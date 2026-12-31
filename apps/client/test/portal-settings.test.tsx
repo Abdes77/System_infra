@@ -671,6 +671,7 @@ describe('the values', () => {
     ['RATE_LIMITED', text.errors.busy],
     ['TENANT_BUSY', text.errors.busy],
     ['BAD_REQUEST', text.errors.general],
+    ['TENANT_MOVING', text.errors.general],
     ['INTERNAL_SERVER_ERROR', text.errors.general],
   ])('says the refusal %s in our words and keeps what was typed', async (code, words) => {
     await mount();

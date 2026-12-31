@@ -69,6 +69,21 @@ export const configOf = (more: Partial<ResolvedConfig> = {}): ResolvedConfig => 
 /** The path of a request without `/api/`: `rpc/portal/me`, `portal/signin/start`. */
 export const pathOf = (request: Request): string => new URL(request.url).pathname.slice(5);
 
+/** What the page told the other tabs of the browser since `stubFetch`. */
+export const told: string[] = [];
+let hears: (event: MessageEvent) => void = () => {};
+/** The page hears `word` from another tab. */
+export const hear = (word: string): void => hears(new MessageEvent('message', { data: word }));
+/** In place of the real one, which would reach the tests that run in other threads. */
+class OtherTabs {
+  postMessage(word: string): void {
+    told.push(word);
+  }
+  addEventListener(_name: string, listener: typeof hears): void {
+    hears = listener;
+  }
+}
+
 type Answer = (request: Request) => Response | Promise<Response>;
 
 /** Answers every `fetch` with `reply`; gives the requests made. Call it before a module loads. */
@@ -76,6 +91,8 @@ export function stubFetch(reply: Answer): Request[] {
   const requests: Request[] = [];
   vi.stubGlobal('__BUILD_ID__', 'build-test');
   vi.stubGlobal('__APP_ENV__', 'test');
+  told.length = 0;
+  vi.stubGlobal('BroadcastChannel', OtherTabs);
   vi.stubGlobal('fetch', async (input: string | Request, init?: RequestInit) => {
     const request =
       input instanceof Request ? input : new Request(new URL(input, window.location.origin), init);

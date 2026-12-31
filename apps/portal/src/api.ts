@@ -103,18 +103,18 @@ function retryAfterMs(error: unknown): number {
 }
 
 /** Waits `ms`; rejects with the signal's reason as soon as it is aborted. */
-function pause(ms: number, signal: AbortSignal | undefined): Promise<void> {
+function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);
-      reject(signal?.reason);
+      reject(signal.reason);
     };
     const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', stop);
+      signal.removeEventListener('abort', stop);
       resolve();
     }, ms);
-    if (signal?.aborted) stop();
-    else signal?.addEventListener('abort', stop, { once: true });
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
   });
 }
 
@@ -127,9 +127,21 @@ function countSlow(change: 1 | -1): void {
   if (slowReads === 0) emitAppEvent('slow', false);
 }
 
+/** Aborted when the session of the page ends or becomes somebody else's; the next has its own. */
+let tenure = new AbortController();
+
+/**
+ * The person of the page went. What was called for them says nothing to who comes after, neither a
+ * refusal nor that it is slow, and a read that waits for its next try is not made in their name.
+ */
+export function endTenure(): void {
+  tenure.abort();
+  tenure = new AbortController();
+}
+
 interface Call {
   path: readonly string[];
-  signal?: AbortSignal | undefined;
+  signal: AbortSignal;
   next: () => Promise<unknown>;
 }
 
@@ -186,13 +198,16 @@ export function createPortalClient({ link }: { link?: () => string } = {}): Port
         ...(link ? { 'x-portal-link': link() } : {}),
       }),
       interceptors: [
-        async (call) => {
+        async ({ path, signal: given, next }) => {
+          // A link has no part in the session: its calls go on when that ends.
+          const mine = link ? [] : [tenure.signal];
+          const signal = AbortSignal.any([...mine, ...(given ? [given] : [])]);
           try {
-            return await withRetries(call);
+            return await withRetries({ path, signal, next });
           } catch (error) {
             // Whoever gave the call up is not interested in its refusal, and it may be about the
             // person before.
-            if (!call.signal?.aborted) announce(error, call.path, link === undefined);
+            if (!signal.aborted) announce(error, path, link === undefined);
             throw error;
           }
         },

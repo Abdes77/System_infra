@@ -490,7 +490,10 @@ describe('inviting', () => {
     [refused('TENANT_READ_ONLY'), en.billing.readOnly.refused],
     [refused('FORBIDDEN'), words.errors.forbidden],
     [refused('NOT_FOUND'), words.errors.gone],
-    [refused('TENANT_BUSY'), words.errors.busy],
+    [refused('RATE_LIMITED'), words.errors.busy],
+    // It may be of the read after the save (TUI23S19), so it may not say "Not saved".
+    [refused('TENANT_BUSY'), words.errors.general],
+    [refused('TENANT_MOVING'), words.errors.general],
     [new Error('offline'), words.errors.general],
   ])('says the refusal without a field (%#)', async (error, sentence) => {
     await mount();
@@ -499,6 +502,21 @@ describe('inviting', () => {
     await send();
     expect(sheet()?.textContent).toContain(sentence);
     expect(control(words.name).value).toBe('Nina');
+  });
+
+  it('shows in the list what was saved although the answer says it is not certain', async () => {
+    await mount();
+    await fillInvitation();
+    fake.refusals['portalUsers.invite'] = refused('TENANT_BUSY');
+    fake.people = [...fake.people, personOf('nina')];
+    await send();
+    expect(sheet()?.textContent).toContain(words.errors.general);
+    expect(host.querySelector('[data-person="nina@customer.test"]')).not.toBeNull();
+    // A refusal that is certain reads nothing.
+    const reads = made('portalUsers.list').length;
+    fake.refusals['portalUsers.invite'] = refused('FORBIDDEN');
+    await send();
+    expect(made('portalUsers.list')).toHaveLength(reads);
   });
 
   it.each([
@@ -663,6 +681,24 @@ describe('changing', () => {
     expect(made('portalUsers.update')[1]).toEqual({ id: 'id-anna', version: 7, name: 'Typed' });
   });
 
+  it('gives back no role that another admin took while the drawer was open', async () => {
+    await mount();
+    await choose('anna', 'change');
+    expect(ticked('Client')).toBe('true');
+    await type(words.name, 'Anna B');
+    fake.people = [personOf('anna', { version: 9, roleIds: [] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(ticked('Client')).toBe('false');
+    expect(control(words.name).value).toBe('Anna B');
+    await save();
+    expect(made('portalUsers.update').at(-1)).toEqual({
+      id: 'id-anna',
+      version: 9,
+      name: 'Anna B',
+    });
+  });
+
   it('counts a conflict with what it stored itself as saved', async () => {
     fake.people = [personOf('anna', { roleIds: ['r-client', 'r-old'] })];
     await mount();
@@ -804,6 +840,9 @@ describe('the menu of a row', () => {
     ['sessions', 'sessionsEnd', refused('TENANT_READ_ONLY'), en.billing.readOnly.refused],
     ['reset', 'resetSignIn', refused('NOT_FOUND'), actions.errors.not_found],
     ['sessions', 'sessionsEnd', new Error('offline'), actions.errors.general],
+    ['sessions', 'sessionsEnd', refused('TENANT_BUSY'), actions.errors.busy],
+    ['resend', 'resendInvitation', refused('TENANT_BUSY'), actions.errors.general],
+    ['resend', 'resendInvitation', refused('RATE_LIMITED'), actions.errors.busy],
   ])('%s refused (%#)', async (action, procedure, error, sentence) => {
     await mount();
     fake.refusals[`portalUsers.${procedure}`] = error;
@@ -859,7 +898,8 @@ describe('the menu of a row', () => {
     await mount();
     fake.refusals['portalUsers.enable'] = refused('TENANT_BUSY');
     await choose('dora', 'enable');
-    expect(said().textContent).toBe(actions.errors.busy);
+    // The refusal may be of the read after the save (TUI23S19).
+    expect(said().textContent).toBe(actions.errors.general);
     await choose('dora', 'enable');
     expect(dialog()).toBeNull();
     expect(said().textContent).toBe('Name dora can sign in again.');

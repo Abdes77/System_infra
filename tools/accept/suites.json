@@ -735,7 +735,7 @@
       "command": "pnpm test:portal",
       "step": "TUI23S18",
       "timeout": 351,
-      "minPassed": 57,
+      "minPassed": 61,
       "extras": true
     }
   ]

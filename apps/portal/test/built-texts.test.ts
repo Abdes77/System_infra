@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { FEATURES } from '../../../packages/api-contract/src';
 import { cutCatalog, PORTAL_CATALOG } from '../catalog';
 
 const root = join(import.meta.dirname, '..');
@@ -64,6 +65,8 @@ const OF_SETTINGS = /^records:\w+\.settings\./;
 
 describe('the texts of the built portal', () => {
   let modules: string[] = [];
+  /** The files as anybody can load them, by name. */
+  const files: Record<string, string> = {};
 
   beforeAll(async () => {
     const result = await build({
@@ -72,7 +75,19 @@ describe('the texts of the built portal', () => {
       logLevel: 'silent',
       build: { write: false, minify: false },
     });
-    const { output } = result as { output: { type: string; moduleIds?: string[] }[] };
+    const { output } = result as {
+      output: {
+        fileName: string;
+        code?: string;
+        source?: string | Uint8Array;
+        map?: unknown;
+        moduleIds?: string[];
+      }[];
+    };
+    for (const file of output) {
+      files[file.fileName] = file.code ?? Buffer.from(file.source ?? '').toString();
+      if (file.map) files[`${file.fileName}.map`] = 'a map';
+    }
     modules = [...new Set(output.flatMap((file) => file.moduleIds ?? []))]
       .map((id) => id.replace(/^\0/, '').replace(/\?.*$/, ''))
       .filter((id) => id.startsWith(repo) && !id.includes('/node_modules/'))
@@ -97,6 +112,29 @@ describe('the texts of the built portal', () => {
     // Each exception is still needed.
     expect(never.filter((start) => !missing.some((line) => line.startsWith(start)))).toEqual([]);
   });
+
+  // The files are open to anybody, signed in or not (TUI23S19).
+  it('are beside no text of a member, no mark of the staff, no feature described and no source', () => {
+    const all = Object.values(files).join('\n');
+    expect(all).toContain('erp.portal.link');
+    expect(Object.keys(files).filter((name) => /\.(?:map|tsx?|md|env)$/.test(name))).toEqual([]);
+    expect(all).not.toMatch(/sourceMappingURL|sourcesContent/);
+    expect(all).not.toMatch(/STAFF_(?:ONLY|WORKSPACE)/);
+    const texts = (entry: string | Texts): string[] =>
+      typeof entry === 'string' ? [entry] : Object.values(entry).flatMap(texts);
+    const own = texts(cut).join('\n');
+    const isThere = (text: string) => all.includes(JSON.stringify(text).slice(1, -1));
+    // The whole sentences: a shorter text may be one of the portal by chance.
+    const ofMembers = texts(full).filter((text) => text.length > 60 && !own.includes(text));
+    expect(ofMembers.length).toBeGreaterThan(1000);
+    expect(ofMembers.filter(isThere)).toEqual([]);
+    expect(isThere((cut as { portal: { refused: Texts } }).portal.refused.readOnly as string)).toBe(
+      true,
+    );
+    const described = Object.values(FEATURES).map(({ description }) => description);
+    expect(described.length).toBeGreaterThan(20);
+    expect(described.filter(isThere)).toEqual([]);
+  }, 30_000);
 
   it('are all that is in it: a built module names something of each entry of the list', () => {
     // Loosely, for a key may stand in a condition or a table: the last names of its path, in quotes.

@@ -137,6 +137,12 @@ export function PersonDrawer({
         setConflict('reloaded');
         void work.cache.invalidateQueries({ queryKey: PEOPLE_KEY });
       },
+      onError: (error, sent) => {
+        // It may have been saved all the same: the list behind the drawer shows whether it was.
+        const { general } = refusalOf(sent.stored ? 'change' : 'invite', error);
+        if (general.includes('people.form.errors.general') && work.cache.mine())
+          void work.cache.invalidateQueries({ queryKey: PEOPLE_KEY });
+      },
     },
     queryClient,
   );

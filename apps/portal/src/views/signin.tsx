@@ -33,12 +33,19 @@ const WIDE = 'w-full max-md:h-11 aria-disabled:opacity-50';
 /** One whose text holds an address, which may take more than one line. */
 const LONG = 'h-auto min-h-9 w-full py-2 whitespace-normal wrap-anywhere max-md:min-h-11';
 
-/** The address in the fragment of an invitation's link (`#email=…`), decoded once; '' without. */
+/** An email address as far as it may be shown: one word with an `@`, without a sign nobody sees. */
+const WORD = /^[^\s\p{C}@]+@[^\s\p{C}@]+$/u;
+
+/**
+ * The address in the fragment of an invitation's link (`#email=…`), decoded once; '' without. Anybody
+ * can write such a link and the page names the address in a sentence of its own, so nothing counts
+ * that is no address.
+ */
 function invitedAddress(): string {
   const [, written] = /^#(?:.*&)?email=([^&]*)/.exec(window.location.hash) ?? [];
   try {
     const email = decodeURIComponent(written ?? '').trim();
-    return email.length <= EMAIL_MAX ? email : '';
+    return email.length <= EMAIL_MAX && WORD.test(email) ? email : '';
   } catch {
     return '';
   }

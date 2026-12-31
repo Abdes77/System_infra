@@ -39,13 +39,16 @@ const ISSUES = {
 
 export type Action = keyof typeof ISSUES;
 
-/** The refusals without a path, for each action; `general` for every other one. */
+/**
+ * The refusals without a path, for each action; `general` for every other one. Inviting, changing,
+ * sending again and switching on or off read once more after they saved, and TENANT_BUSY may be of
+ * that read: there it is one of the others, which say that nobody knows whether it was done.
+ */
 const personCodes = {
   FORBIDDEN: 'people.form.errors.forbidden',
   NOT_FOUND: 'people.form.errors.gone',
   TENANT_READ_ONLY: 'billing:readOnly.refused',
   RATE_LIMITED: 'people.form.errors.busy',
-  TENANT_BUSY: 'people.form.errors.busy',
   QUOTA_EXCEEDED: 'people.form.errors.quota',
   general: 'people.form.errors.general',
 };
@@ -54,19 +57,20 @@ const actionCodes = {
   NOT_FOUND: 'people.actions.errors.not_found',
   TENANT_READ_ONLY: 'billing:readOnly.refused',
   RATE_LIMITED: 'people.actions.errors.busy',
-  TENANT_BUSY: 'people.actions.errors.busy',
   general: 'people.actions.errors.general',
 };
+/** Of the actions that read nothing after they saved. */
+const plainCodes = { ...actionCodes, TENANT_BUSY: 'people.actions.errors.busy' };
 
 const CODES: Record<Action, Record<string, string> & { general: string }> = {
   invite: personCodes,
   change: personCodes,
   resend: actionCodes,
-  reset: actionCodes,
-  sessions: actionCodes,
+  reset: plainCodes,
+  sessions: plainCodes,
   disable: actionCodes,
   enable: actionCodes,
-  remove: actionCodes,
+  remove: plainCodes,
   save: {
     FORBIDDEN: 'values.errors.forbidden',
     NOT_FOUND: 'values.errors.not_found',

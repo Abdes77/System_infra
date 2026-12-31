@@ -124,6 +124,18 @@ test('a member sees their own links only, and who may not share a record cannot'
   // Nor can they end the other one past the screen.
   const revoked = await call(sales, WORKSPACE, 'portalLinks.revoke', { id: theirs.data.link.id });
   expect(revoked.status).toBe(404);
+  // The other two pages of the portal are not there by their addresses either, and ask for nothing.
+  const asked: string[] = [];
+  sales.on('request', (request) => {
+    if (/\/rpc\/portal[A-Z]/.test(request.url())) asked.push(request.url());
+  });
+  for (const path of ['', '/domain']) {
+    await sales.goto(`http://${WORKSPACE}/settings/portal${path}`);
+    await expect(title(sales, 'Page not found')).toBeVisible();
+  }
+  expect(asked).toEqual([]);
+  for (const procedure of ['portalUsers.list', 'portalSettings.get', 'portalDomains.list'])
+    expect((await call(sales, WORKSPACE, procedure)).status, procedure).toBe(403);
   await sales.context().close();
 
   // --- One who may not see the total of a quote, which the link would show.

@@ -7,8 +7,8 @@
 const KEY = 'erp.portal.link';
 /** 32 bytes as base64url, as the server makes them. */
 const FORM = /^[A-Za-z0-9_-]{43}$/;
-/** The addresses the router draws the page of a link for. */
-const LINK_PAGE = /^\/l\/?$/i;
+/** The addresses the router draws the page of a link for, however they are written. */
+const LINK_PAGE = /^\/+(?:l|%6c)\/*$/i;
 
 export interface HeldLink {
   token: string;
@@ -72,7 +72,8 @@ function takeFromAddress(): boolean {
   const { href, pathname, search } = window.location;
   const at = href.indexOf('#');
   if (at < 0 || !LINK_PAGE.test(pathname)) return false;
-  window.history.replaceState(window.history.state, '', pathname + search);
+  // With one slash: `//l` would name another site.
+  window.history.replaceState(window.history.state, '', pathname.replace(/^\/+/, '/') + search);
   const token = href.slice(at + 1);
   if (!FORM.test(token)) return false;
   if (readToken()?.token !== token) keep({ token, expiresAt: null });

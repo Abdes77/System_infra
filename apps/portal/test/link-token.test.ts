@@ -38,7 +38,7 @@ describe('the first import of the app', () => {
 });
 
 describe('a link in the address', () => {
-  it.each(['/l', '/l/', '/L', '/l?utm=1'])('of %s is taken out and kept', async (path) => {
+  it.each(['/l', '/l/', '/L', '/l?utm=1', '/%6C'])('of %s is taken out and kept', async (path) => {
     const entries = window.history.length;
     const { readToken } = await load(`${path}#${TOKEN_A}`);
     expect(window.location.href).toBe(`${window.location.origin}${path}`);

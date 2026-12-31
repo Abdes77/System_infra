@@ -329,7 +329,9 @@ export function domainPage(surface: DomainSurface) {
           {notice?.kind === 'error' ? (
             <Alert variant="destructive">
               <AlertDescription>
-                {t(`errors.${problemOf(notice.error, notice.call, surface)}`)}
+                {errorCode(notice.error) === 'TENANT_READ_ONLY'
+                  ? translate('billing:readOnly.refused')
+                  : t(`errors.${problemOf(notice.error, notice.call, surface)}`)}
               </AlertDescription>
             </Alert>
           ) : null}

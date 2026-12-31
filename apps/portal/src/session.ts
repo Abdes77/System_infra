@@ -5,7 +5,7 @@
 import { clearRuntimeCache, endOwnWork, ownCache } from '@erp/runtime';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useState, useSyncExternalStore } from 'react';
-import { onAppEvent, type PortalClient, portalApi, queryClient } from './api';
+import { endTenure, onAppEvent, type PortalClient, portalApi, queryClient } from './api';
 import { onEmpty } from './empty';
 import { endSession } from './signin-api';
 
@@ -120,6 +120,7 @@ queryClient.getQueryCache().subscribe(({ type, query }) => {
   const before = holder;
   holder = personKey(person);
   if (before === null || before === holder) return;
+  endTenure();
   queryClient.removeQueries({ predicate: (other) => other !== query });
   queryClient.getMutationCache().clear();
   endOwnWork();
@@ -137,6 +138,7 @@ export function dropSession(): void {
   dropped += 1;
   holder = null;
   // First: what emptying the caches sets off must find its work given up.
+  endTenure();
   endOwnWork();
   queryClient.clear();
   forgetRuntime();
@@ -145,6 +147,36 @@ export function dropSession(): void {
 
 onAppEvent('unauthenticated', dropSession);
 onEmpty(dropSession);
+
+/**
+ * What a tab tells the others of this browser, which share its cookie and would hear of it with their
+ * next poll only: somebody is signing out, the server has said that the session ended, a code was
+ * taken. Nothing of a person is in it.
+ */
+type Word = 'left' | 'ended' | 'entered';
+function openChannel(): BroadcastChannel | null {
+  try {
+    return new BroadcastChannel('erp.portal.session');
+  } catch {
+    // A browser that keeps nothing for this site may refuse it, as it refuses the storage; the
+    // other tabs then find out with their next poll.
+    return null;
+  }
+}
+const tabs = openChannel();
+const tell = (word: Word): void => tabs?.postMessage(word);
+tabs?.addEventListener('message', ({ data }: MessageEvent<Word>) => {
+  if (data === 'left') {
+    // The other tab may be closed before it has an answer, so this one waits for none.
+    setSignOut('unknown');
+    // Not in a tab that never asked who is there: the page of a link has no part in the session.
+    if (queryClient.getQueryState(ME_KEY)) dropSession();
+    return;
+  }
+  // A new session is in the place of the one before too: signing out again here would end that one.
+  if (signOutState === 'unknown') setSignOut('done');
+  if (data === 'entered') void queryClient.invalidateQueries({ queryKey: ME_KEY });
+});
 
 let signingOut: Promise<'done' | 'unknown'> | undefined;
 
@@ -156,9 +188,11 @@ export function signOut(): Promise<'done' | 'unknown'> {
   signingOut ??= (async () => {
     setSignOut('asking');
     dropSession();
+    tell('left');
     const outcome = (await endSession()) ? 'done' : 'unknown';
     signingOut = undefined;
     setSignOut(outcome);
+    if (outcome === 'done') tell('ended');
     return outcome;
   })();
   return signingOut;
@@ -173,6 +207,7 @@ export async function enterSession(): Promise<Person | 'refused' | 'unknown'> {
   // The new cookie is in the place of the old one, whatever became of a sign-out before.
   setSignOut('none');
   dropSession();
+  tell('entered');
   const mine = dropped;
   try {
     return await queryClient.fetchQuery(meQuery());

@@ -145,6 +145,41 @@ describe('what no choice stands for', () => {
     expect(emptied[QUOTE]).toEqual({ ...before[QUOTE], update: { allow: true, via } });
   });
 
+  it('is never made wider by any choice: only the action or field that was chosen changes', () => {
+    // Beside narrow rules, refusals that are written out: of the four actions one is as none (the
+    // policy asks for `allow: true`), of a named action it is what keeps it from following `read`.
+    const rules: RoleRules = {
+      [QUOTE]: {
+        read: { allow: true, via: [{ field: F1 }] },
+        create: { allow: false },
+        update: { allow: true, when, via: [{ field: F2 }] },
+        delete: { allow: true, when: OWN_RECORDS },
+        fields: { [NAME]: 'hidden', [F2]: 'readonly' },
+        tags: { secret: 'hidden' },
+        actions: { export: { allow: false }, approve: { allow: true, when } },
+      },
+      [CONTACT]: { read: { allow: false }, actions: { export: { allow: false } } },
+    };
+    const { create: _refused, ...held } = rules[QUOTE] as TypeRule;
+    for (const action of RULE_ACTIONS)
+      for (const reach of REACHES) {
+        const after = setReach(rules, QUOTE, action, reach, [F1]);
+        const { [action]: _chosen, ...others } = after[QUOTE] ?? {};
+        const { [action]: _before, ...same } = held as TypeRule;
+        expect(others, `${action} ${reach}`).toEqual(same);
+        expect(after[CONTACT]).toEqual(rules[CONTACT]);
+      }
+    // One choice after another, and back: nothing else has moved on the way.
+    let there: RoleRules = rules;
+    for (const reach of REACHES) there = setReach(there, QUOTE, 'read', reach, [F1]);
+    there = setReach(there, QUOTE, 'read', 'linked', [F1]);
+    there = setFieldAccess(there, QUOTE, F1, 'readonly');
+    expect(there).toEqual({
+      ...rules,
+      [QUOTE]: { ...held, fields: { ...held.fields, [F1]: 'readonly' } },
+    });
+  });
+
   it('is not changed in place', () => {
     const copy = structuredClone(before);
     setReach(before, QUOTE, 'update', 'none');

@@ -186,14 +186,14 @@ async function click(element: HTMLElement) {
   await act(async () => element.click());
   await settle();
 }
-async function add(hostname: string) {
+async function add(hostname: string, press = words.add) {
   const input = host.querySelector('#domain-hostname') as HTMLInputElement;
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   await act(async () => {
     set?.call(input, hostname);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await click(button(words.add));
+  await click(button(press));
 }
 
 describe('a name', () => {
@@ -330,6 +330,20 @@ describe('a refusal', () => {
       'portal.shop.test',
     );
   });
+
+  it.each(['portal', 'workspace'] as const)(
+    'because nothing can be changed at the moment says that, on the %s page',
+    async (which) => {
+      // Not "Try again", which would never help (TUI23S19).
+      fake.refusals.request = refused('TENANT_READ_ONLY');
+      await mount(which);
+      await add('portal.shop.test', which === 'portal' ? words.add : en.shell.domain.add);
+      expect(alerts()).toEqual([en.billing.readOnly.refused]);
+      expect((host.querySelector('#domain-hostname') as HTMLInputElement).value).toBe(
+        'portal.shop.test',
+      );
+    },
+  );
 
   it('while own addresses are not set up leaves the names listed and removable', async () => {
     fake.names = [nameOf('old.shop.test'), activeName('older.shop.test')];
