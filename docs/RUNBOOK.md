@@ -4575,7 +4575,7 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 
 The payments of the invoices, voided ones too, are kept beside them (track T15I): `retained/<tenant>/payments/<YYYY-MM>-deletion-<operation>-rows-<pass>.jsonl.gz`, one file per month in which a payment was recorded, gzip with one JSON object per line. Of a deletion that ended `done` the last pass counts, and it is whole. **A workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server** (see "Invoices (track T15I)").
 
-They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035); for a payment the day it was recorded counts. **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
 
 Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them:
 
@@ -5666,12 +5666,12 @@ stored: such a row says `proposed` with an `expires_at` that has passed.
 
 In this order:
 
-1. Staff run `upgrades.plan` for the tenant. With `ok: true` and no issues, run `upgrades.apply`. Pages and navigation do not change and every `invoicing.*` procedure is `NOT_FOUND`. The new types and company fields exist, and drafts can be made through `records.*`.
-2. Read what the plan says first:
-   - `duplicate_key` with `reserved_key`: a stored document holds a bare key (`product`, `country`, `vat_number`). Nothing is applied. Rename the key to `x_...` in the stored document by hand (values hang on the field's id, none is lost), then plan again.
-   - A workspace's own fields such as `x_country` or `x_vat_number` do not clash. They stay beside the new, empty ones, and their values are not copied. The admin fills the new fields, by import for many. The template's company forms list their fields one by one and do not show the new ones until TUI12 adds them. The new country field takes a two-letter code (`SE`).
-   - An object the tenant changed as a whole (the company, a role; storage 1) is listed as `kept`: the new rules do not come in. An admin adds the country rule on the company and the rules on the new types on the role. Until then `admin` cannot make a product or an invoice.
-3. Staff switch on `money.entities` and `money.packs` (`overrides.setFeature`; a client server may take up to 30 seconds). The admin makes the company, with its country and its VAT number (`money.entities.update`), and applies its pack (`money.packs.apply`).
+1. Staff run `upgrades.plan` for the tenant and read what it says:
+   - `duplicate_key` with `reserved_key`: a stored document holds a bare key (`product`, `country`, `vat_number`). Nothing can be applied. Rename the key to `x_...` in the stored document by hand (values hang on the field's id, none is lost), then plan again.
+   - A workspace's own fields such as `x_country` or `x_vat_number` do not clash. They stay beside the new, empty ones, and their values are not copied. After the upgrade the admin fills the new fields, by import for many. The template's company forms list their fields one by one and do not show the new ones until TUI12 adds them. The new country field takes a two-letter code (`SE`).
+   - An object the tenant changed as a whole (the company, a role; storage 1) is listed as `kept`: the new rules do not come in. After the upgrade an admin adds the country rule on the company and the rules on the new types on the role. Until then `admin` cannot make a product or an invoice.
+2. With `ok: true` and no issues, staff run `upgrades.apply`. Pages and navigation do not change and every `invoicing.*` procedure is `NOT_FOUND`. The new types and company fields exist, and drafts can be made through `records.*`.
+3. Staff switch on `money.entities` and `money.packs` (`overrides.setFeature`; a client server may take up to 30 seconds). The admin gives the company its country and its VAT number (`money.entities.update`; a further company: `money.entities.create`) and applies its pack (`money.packs.apply`).
 4. Staff switch on `finance.tax`, `finance.periods` and `invoicing.core`. An invoice in another currency takes the company's rate of the day (feature `money.currencies`) or an `exchangeRate` sent with the posting.
 5. An admin assigns the role `finance`. Of the template's roles only `admin` can post before that.
 
@@ -5684,11 +5684,11 @@ Nothing was written. A check of the last 30 days was not there, VIES could not b
 | It answers | Cause | What to try |
 | --- | --- | --- |
 | `unavailable`, `source` `null` | `VIES_SOURCE` is `off` | set it (`docs/HUMAN_TODO.md`, item 5.T15V-1) |
-| `unavailable`, and the call without `legalEntityId` answers | the company's own VAT number is not accepted by VIES | correct the company's VAT number (`money.entities.update`) |
+| `unavailable`, and the call without `legalEntityId` answers `valid` or `invalid` with a `checkedAt` of this moment (an older one is a stored answer and says nothing about VIES now) | the company's own VAT number is not accepted by VIES | correct the company's VAT number (`money.entities.update`) |
 | `unavailable` both ways | VIES or the member state gives no answer | wait and post again |
-| `ValidationError` `too_many` | the day's `finance.vatChecksPerDay` calls (default 200) are used up | wait for midnight UTC, or raise the limit |
+| the refusal `VALIDATION` with `too_many` | the day's `finance.vatChecksPerDay` calls (default 200) are used up | wait for midnight UTC, or raise the limit |
 
-The posting is accepted once a check of the company's own request answers `valid`, or a `valid` one of the last 365 days counts. A check asked without `legalEntityId` does not count. Never change the buyer's VAT number or country to get a posting through, and never edit stored checks.
+The posting is accepted once a check of the company's own request answers `valid`, or a `valid` one of the last 365 days counts. A `valid` check asked without `legalEntityId` does not count. When VIES answers `invalid`, the posting goes by that: a line that needs a valid number is then refused `vat_number_invalid`. Never change the buyer's VAT number or country to get a posting through, and never edit stored checks.
 
 ### A gap or a counter
 

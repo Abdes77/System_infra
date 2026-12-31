@@ -10081,7 +10081,7 @@ Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `
 | KI2 balance of base amounts (log `KINV2`) | T15IS07: 0 of 30 unbalanced | 0 unbalanced (629 passed, 1 skipped) | pass |
 | KD2 gap-free numbers (log `KINV3`) | T15IS07: 180 consecutive of 200 posts, 20 refused | the same | pass |
 
-The K1, K2, K4 and K6 starts are from `autobuild/kpi.json` before the first step of the track; main grew by the work of other tracks since, so their differences are not this track's alone.
+The K1, K2 and K4 starts are from `autobuild/kpi.json`, that of KA from `docs/acceptance/suites.json`, all at main 73dab2b50f, before the first step of the track; main grew by the work of other tracks since, so their differences are not this track's alone. K6 is held against T15IMAIN, main as merged last (ac70546eec); before the first step it was 319.71 kB and 80.3 ms.
 
 **The full verify** that proves the code is GitHub run 53004966574, every job green on `df78b81a37`; only files under `autobuild/` and `docs/` changed after it (`docs/DECISIONS.md`, T15IS19).
 
@@ -10089,8 +10089,8 @@ The K1, K2, K4 and K6 starts are from `autobuild/kpi.json` before the first step
 
 | File | Clause | Review |
 | --- | --- | --- |
-| `docs/contracts/tenancy.md` §1.4 | `invoicing_payments`: `SELECT, INSERT, UPDATE`; and the joins with T15K and T15D at merges 2a, 2b and 3 | T15IS02b, T15Imerge2a, 2b, 4 |
-| `docs/contracts/permissions.md` §6.1 and §6.2, `system-importers.allow.json`, `system-importers.test.ts` | `post.ts`, `recalc.ts` and `payments.ts` of `invoicing` may use the system's module; what they read and write | T15IS10 |
+| `docs/contracts/tenancy.md` §1.4 | `invoicing_payments`: `SELECT, INSERT, UPDATE`; and the joins with T15K, T15D and main at merges 2a, 2b, 3, 5 and 6 | T15IS02b, T15Imerge2a, 2b, 5, 6, `merge3.review.md` |
+| `docs/contracts/permissions.md` §6.1 and §6.2, `system-importers.allow.json`, `system-importers.test.ts` | `post.ts`, `recalc.ts` and `payments.ts` of `invoicing` may use the system's module; what they read and write | T15IS06, T15IS08, T15IS10; the joins at merges 4, 6, 7 and 9: T15Imerge4, 6, 9 |
 | `docs/contracts/permissions.md` §6.2 | the place of a service read as the system, and `overDefault` | T15IS16b |
 | `docs/contracts/permissions.md` §4.3; `docs/contracts/records.md` §6.9 to 6.11 and 6.17 | a posted document is judged by the version before the state | T15IS17a |
 

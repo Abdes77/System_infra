@@ -198,7 +198,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server` and `blocks` (design part 17, D1).
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
-  track T15X); no package imports it yet (track T15S is the first).
+  track T15X); the invoices (track T15I) use its checks of OCR references and Peppol ids, and track T15S
+  will be the first to write UBL with it.
 - `packages/intake` imports only `@erp/money` of the workspace (not even `@erp/script-sdk`) and, outside it,
   `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
   package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
@@ -1479,7 +1480,7 @@ holds no tax rates: the country packs are their one source (`packages/country-pa
 The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
 In track T15J `determine.ts` and `calculate.ts` were unchanged. Of the callers, T15I (invoices,
 "Invoices (track T15I)") is built; T15U (the US pack and its provider) and T15N (the nexus reading)
-are named there as later tracks.
+are not built yet.
 
 - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
@@ -1569,8 +1570,9 @@ are named there as later tracks.
 ## 6d. E-invoice library (track T15X)
 
 The design is `docs/design/part-15.md` (D17: the UBL is made after posting; D18: the platform builds
-the UBL itself, so any access point can carry it; section 4.2: the names). The package is not used
-by the app yet. `packages/einvoice` (`@erp/einvoice`) writes Peppol BIS Billing 3.0 UBL itself and
+the UBL itself, so any access point can carry it; section 4.2: the names). The app writes no UBL
+yet; the invoices (track T15I) use `ocrOk`, `swedishOcr` and `parseParticipantId`.
+`packages/einvoice` (`@erp/einvoice`) writes Peppol BIS Billing 3.0 UBL itself and
 checks an invoice against a written subset of the rules. It is pure (no clock, no random number, no
 I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`, file
 `src/index.ts`), no dependency and no XML library. Amounts are whole minor units; they are printed
@@ -1624,7 +1626,7 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
 - `ocr.ts`: `swedishOcr(digits, { lengthDigit })` adds the optional length digit and the Luhn check
   digit (at most 25 digits in all, else a `RangeError`) and `ocrOk(text, { lengthDigit })` is true for
   2 to 25 digits with a valid check digit. `luhn.ts` is internal (`luhnDigit`, `luhnOk`).
-- Track T15S builds the `EInvoice` from records and is the first importer. Record source of each
+- Track T15S builds the `EInvoice` from records and is the first to do so. Record source of each
   member: `typeCode` from `kind`; `number`, `issueDate`, `dueDate`, `deliveryDate`, `currency`,
   `buyerReference`, `orderReference` and `note` from the same columns of `rt_invoice`; `digits` from
   `currencyDigits(currency)` of `@erp/money`; `taxCurrency` and `taxDigits` from the entity's base
@@ -17095,7 +17097,7 @@ The design is `docs/design/part-15.md`, D11 to D16 and section 4.6. This section
 
 ### Types and tables
 
-The CRM template has four types: `invoice` (document, `tenant.rt_invoice`), `invoice_line` (`rt_invoice_line`), `invoice_tax` (`rt_invoice_tax`, rows only the system makes) and `product` (no table of its own). `company` has seven new fields: `vat_number`, `registration_number`, `country`, `billing_address`, `billing_email`, `peppol_id` and `payment_terms_days`. The three tables of the document and their guards are T15D's ("Posted documents (track T15D)"). Code finds the three types by their table and their fields by their column (`context.ts`), never by key or id. An invoice and a credit note are one type (`kind`), counted by one number series per company (`INV-{FY}-{seq:6}`, taken at posting).
+The CRM template has four types: `invoice` (document, `tenant.rt_invoice`), `invoice_line` (`rt_invoice_line`), `invoice_tax` (`rt_invoice_tax`, rows only the system makes) and `product` (no table of its own). `company` has seven new fields: `vat_number`, `registration_number`, `country`, `billing_address`, `billing_email`, `peppol_id` and `payment_terms_days`. The three tables of the document and their guards are T15D's ("Posted documents (track T15D)"). Code finds the three types by their table and their fields by their column (`context.ts`), never by key or id. An invoice and a credit note are one type (`kind`), counted by one number series per company and financial year (`INV-{FY}-{seq:6}`, taken at posting).
 
 This track adds two tables, both protected with `tenant_fn.protect`:
 
@@ -17135,7 +17137,7 @@ It runs on every `record.*` event (queue `automation`, `account: 'records'`, `ga
 
 The right `post` decides, so a field hidden from the poster never stops a posting. A refusal that rests on values of the document tells nothing about a hidden one: it is `hidden_field`. From a poster who may not see the status, every refusal about the document is `hidden_field` at `id`.
 
-**The VAT-number rule** (`tax-context.ts`). A draft goes by a stored check of the last 30 days and never calls VIES. A posting asks when it has no check of the last 30 days. When VIES gives no answer, or the day's calls are used up, a `valid` check of the last 365 days is enough, unless a newer one said `invalid`; else it is refused `vat_check_unavailable` at `buyer_vat_number`. A check counts for the company that asked, with its own VAT number. VIES is asked only when a line needs the answer.
+**The VAT-number rule** (`tax-context.ts`). A draft goes by a stored check of the last 30 days and never calls VIES. A posting asks when it has no check of the last 30 days. When VIES gives no answer, or the day's calls are used up, a `valid` check of the last 365 days is enough, unless a newer one said `invalid`; else it is refused `vat_check_unavailable` at `buyer_vat_number`. A `valid` check counts only for the VAT number of the company that asked; an `invalid` one counts whoever asked, and a posting asks again when it is older than a day. VIES is asked only when a line needs the answer.
 
 **What is copied.** An invoice takes from the seller (the company's address, the first account of the settings, the payment terms, the OCR reference) and from the customer the `buyer_*` fields that are empty. A customer's VAT number without a country prefix is completed with the buyer's country. A credit note copies nothing from the customer: an empty buyer field comes from the credited invoice.
 
