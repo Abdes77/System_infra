@@ -330,7 +330,7 @@ describe('closing a tenant', () => {
     expect(accessProblems(dialog())).toEqual([]);
   });
 
-  it.each(['stripe_no_answer', 'stripe_refused', 'subscription_changed'])(
+  it.each(['stripe_no_answer', 'stripe_refused', 'stripe_not_found', 'subscription_changed'])(
     'says why when the server refuses: %s',
     async (why) => {
       const others = link.answer;

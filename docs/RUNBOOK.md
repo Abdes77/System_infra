@@ -129,16 +129,26 @@ it in Stripe when it is to be forgiven. An open payment page is expired. The sta
 | --- | --- | --- |
 | Stripe did not answer | `stripe_no_answer` | Try again in some minutes. Stays it so, look at Stripe's status and at `STRIPE_SECRET_KEY` of the staff application |
 | Stripe will not end the subscription | `stripe_refused` | Open the subscription it names in Stripe and end it there (one with a schedule: release the schedule first), then close the tenant again |
+| Stripe knows neither the subscription nor its customer | `stripe_not_found` | See below the table |
 | Its subscription changed | `subscription_changed` | Close it again |
 
-A subscription that Stripe does not have at all, nor its customer (one made with a test key, say), also answers
-`stripe_refused`: first check that the key is the right one and of the right mode.
+`stripe_not_found` comes from a wrong key or from a row that was made with another one (in test mode, say). First check that
+the staff application has the right `STRIPE_SECRET_KEY`, of the right mode. When it has, search for the subscription's id in the
+Stripe dashboard, in live **and** in test mode. Only when it is in neither, or only in test mode, does it charge nobody: then end
+its row by hand, as the database owner, note it in the operations log, and close the tenant again:
+
+```sql
+update auth.subscription set status = 'canceled', ended_at = now()
+ where stripe_subscription_id = '<sub_…>' and reference_id = '<tenant id>';
+```
 
 ### A closed workspace is still charged
 
 The alert `billing_closed_charged` (critical, looked at every five minutes) names a closed workspace with a subscription
 that goes on: it was closed before the release that ends subscriptions at the closing, or by an old server beside
-it, or somebody took the subscription up again in Stripe, or an `unpaid` one was paid later.
+it, or somebody took the subscription up again in Stripe, or it is an `unpaid` one that Stripe would not set to end (it
+charges nothing until its debt is paid). Where a closing had asked for the end, the hourly part `closingEnds` sets it again by
+itself; an alert older than two hours needs a person.
 
 1. In Stripe open the customer (search for the address of the person responsible for payment, or list the ids with the
    query below) and cancel the subscription **at the end of the period**. Not at once: the customer has paid for it.

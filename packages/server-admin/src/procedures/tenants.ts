@@ -17,7 +17,6 @@ import {
 import { newId } from '@erp/db/id';
 import {
   ClosingRefused,
-  type EndedForClosing,
   isPlatformSubdomain,
   ProvisionError,
   provision,
@@ -422,7 +421,7 @@ const CLOSE_ROUNDS = 3;
  * Stripe first (../lifecycle/closing.ts): the subscriptions are set to end with their paid period, and only
  * then the workspace is closed, in one transaction that looks once more whether one goes on. So a closed
  * workspace is never one that is still charged; when Stripe does not do it the closing is refused
- * (`CONFLICT` `stripe_no_answer`, `stripe_refused`, `subscription_changed`) and what was set is taken back.
+ * (`CONFLICT` `stripe_no_answer`, `stripe_refused`, `stripe_not_found`, `subscription_changed`) and what was set is taken back.
  */
 export const tenantsClose = impl.tenants.close.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
@@ -436,7 +435,7 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
   if (!known) throw errors.NOT_FOUND();
   const by = context.staff.staffId;
   for (let round = 0; round < CLOSE_ROUNDS; round += 1) {
-    let ended: EndedForClosing;
+    let ended: Awaited<ReturnType<typeof endSubscriptions>>;
     try {
       ended = await endSubscriptions(tenantId, by);
     } catch (error) {
@@ -449,6 +448,12 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
       if (!(await lockTenant(tx, tenantId))) return null;
       const charging = await chargingSubscriptions(tx, tenantId);
       if (charging.some((id) => !ended.left.includes(id))) return 'changed' as const;
+      // A payment page made since could still be paid.
+      const [page] = await tx.query<{ id: string | null }>(
+        'select checkout_session_id as id from platform.tenant_billing where tenant_id = $1::uuid',
+        [tenantId],
+      );
+      if ((page?.id ?? null) !== ended.page) return 'changed' as const;
       const [found] = await tx.query<TenantRow>(
         `update platform.tenants
             set status = 'closed',

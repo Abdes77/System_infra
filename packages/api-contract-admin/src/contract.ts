@@ -362,7 +362,8 @@ const tenants = {
   /**
    * Closes a workspace. Its subscriptions are first set at Stripe to end with their paid period, so that
    * nothing is charged any more; nothing is paid back. `CONFLICT`, and nothing is closed: `stripe_no_answer`,
-   * `stripe_refused` (Stripe will not end the subscription that `fields` names), `subscription_changed`
+   * `stripe_refused` (Stripe will not end the subscription that `fields` names), `stripe_not_found` (it knows
+   * neither that subscription nor its customer), `subscription_changed`
    * (it changed again and again meanwhile: try again).
    */
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),

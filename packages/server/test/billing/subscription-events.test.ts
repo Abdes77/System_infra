@@ -6,7 +6,7 @@ import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { attachTenantCheckout, HANDLED_EVENTS } from '../../src/billing/events.ts';
+import { attachTenantCheckout, HANDLED_EVENTS, onBillingEvent } from '../../src/billing/events.ts';
 import { createCheckout, createTenantCheckout } from '../../src/billing/index.ts';
 import {
   type BillingRig,
@@ -106,6 +106,47 @@ describe('a failed payment whose event never came', () => {
     expect(await clockOf(tenantId)).toBeNull();
     await rig.mock.cancel(sub);
     expect((await subscriptionsOf(tenantId)).map((r) => r.status)).toEqual(['canceled']);
+    expect(await clockOf(tenantId)).not.toBeNull();
+  });
+
+  it('starts it no sooner than the invoice was asked for, also with an old event', async () => {
+    const { tenantId, sub } = await paid();
+    await rig.hold(() => rig.mock.renew(sub, 'failed'));
+    const invoice = rig.mock.state.invoices.get(held(sub).latest_invoice as string);
+    const old = { ...updated(sub), created: Math.floor(Date.now() / 1000) - 20 * 86_400 };
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.billing_subscription_marks set newest_event_at = now() - interval '30 days'
+          where stripe_subscription_id = $1`,
+        [sub],
+      ),
+    );
+    await post(old);
+    const since = (await clockOf(tenantId))?.getTime() ?? 0;
+    expect(since).toBeGreaterThanOrEqual((invoice?.created as number) * 1000);
+  });
+
+  it('starts none while the payment of one that is over is still on its way', async () => {
+    const { tenantId, sub } = await paid();
+    await rig.hold(() => rig.mock.renew(sub, 'failed'));
+    const status = { value: 'processing' };
+    const data = [{ payment: { type: 'payment_intent', payment_intent: { status: '' } } }];
+    const stripe = Object.create(rig.stripe) as typeof rig.stripe;
+    const list = async () => ({
+      data: data.map((one) => ({
+        payment: { ...one.payment, payment_intent: { status: status.value } },
+      })),
+      has_more: false,
+    });
+    Object.defineProperty(stripe, 'invoicePayments', { value: { list } });
+    await rig.hold(() => rig.mock.cancel(sub));
+    const end = () => buildEvent('customer.subscription.deleted', held(sub));
+    const apply = (event: unknown) =>
+      onBillingEvent(event as Parameters<typeof onBillingEvent>[0], { stripe });
+    await apply(end());
+    expect(await clockOf(tenantId)).toBeNull();
+    status.value = 'requires_payment_method';
+    await apply(end());
     expect(await clockOf(tenantId)).not.toBeNull();
   });
 

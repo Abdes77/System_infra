@@ -18,7 +18,9 @@
 // afterwards: closed again meanwhile, the ends are set again, so that of two people at once neither leaves a
 // closed workspace that is charged.
 //
-// `expireOpenCheckout`: a payment page that is still open could be paid for a workspace nobody can use.
+// `expireOpenCheckout`: a payment page that is still open could be paid for a workspace nobody can use. One
+// that was paid a moment ago, whose event is not here yet, is attached as its event would do it
+// (`attachTenantCheckout`), so that its subscription is one of those that are set to end.
 //
 // What Stripe answers is saved over the token read before it was asked, as an event does it. The idempotency
 // key is new for each request, for the request says what is to be and not what is to change: done twice it
@@ -29,6 +31,7 @@ import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import {
+  attachTenantCheckout,
   ENDED,
   endMissing,
   endsWithPeriod,
@@ -36,7 +39,8 @@ import {
   keepSubscription,
   tokenOf,
 } from './events.ts';
-import { endedRow } from './store.ts';
+import { idOf } from './revenue.ts';
+import { endedRow, findSubscription } from './store.ts';
 import {
   END_CALL,
   type EndWanted,
@@ -54,8 +58,11 @@ const NO_DAY = 'none';
 /** How often a subscription is read again because its row was written meanwhile. */
 const ROUNDS = 5;
 
-/** Why a workspace is not closed: Stripe gave no answer, or it will not end this subscription. */
-export type ClosingRefusal = 'stripe_no_answer' | 'stripe_refused';
+/**
+ * Why a workspace is not closed: Stripe gave no answer, it will not end this subscription, or it knows neither
+ * the subscription nor its customer, which a wrong key says too.
+ */
+export type ClosingRefusal = 'stripe_no_answer' | 'stripe_refused' | 'stripe_not_found';
 
 export class ClosingRefused extends Error {
   constructor(
@@ -81,7 +88,7 @@ export interface EndedForClosing {
 export interface GoesOn {
   /** Those whose end was taken back. */
   takenBack: string[];
-  /** Those that run and have no end, whoever saw to it. */
+  /** Those that are current and have no end, whoever saw to it. */
   running: string[];
   /** Those with an end that is not ours. */
   ending: string[];
@@ -108,6 +115,13 @@ function saidNo(error: unknown): boolean {
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
   return typeof status === 'number' && [400, 402, 404].includes(status);
 }
+
+const notFound = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === 'resource_missing';
+
+/** Whether our row says that the subscription ends with its period. */
+const rowEnds = async ({ deps }: Work, id: string): Promise<boolean> =>
+  (await endedRow(id, new Date(), deps.db))?.cancel_at_period_end === true;
 
 /** A subscription as Stripe has it now, with our row brought up to it; null when it is over. */
 async function look(work: Work, id: string): Promise<Stripe.Subscription | null> {
@@ -186,9 +200,8 @@ export async function endForClosing(
       else if (came) done.ending.push({ subscriptionId: id, ours: came === 'ours' });
     } catch (error) {
       console.error('billing: a subscription is not set to end', scrubError(error));
-      throw new ClosingRefused(saidNo(error) ? 'stripe_refused' : 'stripe_no_answer', id, {
-        cause: error,
-      });
+      const no = notFound(error) ? 'stripe_not_found' : 'stripe_refused';
+      throw new ClosingRefused(saidNo(error) ? no : 'stripe_no_answer', id, { cause: error });
     }
   }
   return done;
@@ -199,18 +212,27 @@ const isOpen = async ({ api, tenantId }: Work): Promise<boolean> =>
 
 /** Takes the end of one subscription back when it is that of a closing. */
 async function goOnOne(work: Work, id: string, done: GoesOn): Promise<void> {
-  const seen = await look(work, id);
+  let seen: Stripe.Subscription | null;
+  try {
+    seen = await look(work, id);
+  } catch (error) {
+    // Stripe does not know it, and nothing says that an end was set: there is none to take back.
+    if (notFound(error) && !(await rowEnds(work, id))) return;
+    throw error;
+  }
   if (!seen || seen.status === 'incomplete') return;
   const mark = markOf(seen);
   if (!mark) {
-    (endsWithPeriod(seen) ? done.ending : done.running).push(id);
+    if (endsWithPeriod(seen)) done.ending.push(id);
+    else if (isCurrent(seen)) done.running.push(id);
     return;
   }
   if (!endsWithPeriod(seen)) {
     // Taken back, or given another day, by hand at Stripe: that stays, and only the mark goes.
     const same: EndWanted = seen.cancel_at ? { day: seen.cancel_at } : 'not_with_period';
     const left = await change(work, id, same, '', (sub) => !markOf(sub));
-    if (left) (left.cancel_at ? done.ending : done.running).push(id);
+    if (left?.cancel_at) done.ending.push(id);
+    else if (left && isCurrent(left)) done.running.push(id);
     return;
   }
   const day = Number(mark);
@@ -221,7 +243,7 @@ async function goOnOne(work: Work, id: string, done: GoesOn): Promise<void> {
   const now = await change(work, id, back ?? none, '', free);
   if (!now) return;
   done.takenBack.push(id);
-  if (!now.cancel_at) done.running.push(id);
+  if (!now.cancel_at && isCurrent(now)) done.running.push(id);
 }
 
 /**
@@ -254,18 +276,21 @@ export async function goOnAfterOpening(
 }
 
 /**
- * Expires the payment page the workspace was sent to, when it can still be paid. One that was paid a moment
- * ago is left: its event tells staff (`billing_unattached`). Throws `ClosingRefused`.
+ * Expires the payment page the workspace was sent to, when it can still be paid, or attaches what was bought on
+ * it a moment ago. Answers the page: the closing makes sure that there is no newer one. Throws `ClosingRefused`.
  */
-export async function expireOpenCheckout(tenantId: string, deps: BillingDeps = {}): Promise<void> {
+export async function expireOpenCheckout(
+  tenantId: string,
+  deps: BillingDeps = {},
+): Promise<string | null> {
   const { api, deps: given } = workOf(tenantId, deps);
   const { sessionId } = await api.billing_checkout_session(tenantId);
-  if (!sessionId) return;
+  if (!sessionId) return null;
   const { sessions } = given.stripe.checkout;
-  const statusNow = async () => {
+  const now = async () => {
     try {
       const session = await sessions.retrieve(sessionId, {}, END_CALL);
-      return session.metadata?.tenantId === tenantId ? session.status : null;
+      return session.metadata?.tenantId === tenantId ? session : null;
     } catch (error) {
       // Not in this Stripe account: nobody can pay it here.
       if ((error as { statusCode?: unknown } | null)?.statusCode === 404) return null;
@@ -273,13 +298,23 @@ export async function expireOpenCheckout(tenantId: string, deps: BillingDeps = {
     }
   };
   try {
-    if ((await statusNow()) !== 'open') return;
-    try {
-      await sessions.expire(sessionId, {}, END_CALL);
-    } catch (error) {
-      // Paid or run out a moment ago, or a failure: only the session itself tells.
-      if ((await statusNow()) === 'open') throw error;
+    let session = await now();
+    if (session?.status === 'open') {
+      try {
+        session = await sessions.expire(sessionId, {}, END_CALL);
+      } catch (error) {
+        // Paid or run out a moment ago, or a failure: only the session itself tells.
+        session = await now();
+        if (session?.status === 'open') throw error;
+      }
     }
+    const bought = idOf(session?.subscription);
+    if (session?.status === 'complete' && session.payment_status !== 'unpaid' && bought) {
+      if (!(await findSubscription(bought, given.db))) {
+        await attachTenantCheckout(api, given, session);
+      }
+    }
+    return sessionId;
   } catch (error) {
     console.error('billing: a payment page is not expired', scrubError(error));
     throw new ClosingRefused('stripe_no_answer', null, { cause: error });

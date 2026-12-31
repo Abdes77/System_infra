@@ -271,8 +271,10 @@ describe('closing', () => {
     mock.state.subscriptions.delete(sub);
     const known = mock.state.customers.get(customer);
     mock.state.customers.delete(customer);
-    expect(reasonOf(await close(id))).toEqual({ reason: 'stripe_refused', fields: [sub] });
+    expect(reasonOf(await close(id))).toEqual({ reason: 'stripe_not_found', fields: [sub] });
     expect(await statusOf(id)).toBe('active');
+    // Nothing was set, so nothing is left to do every hour.
+    expect(await endLeft(id)).toEqual([]);
     mock.state.customers.set(customer, known);
     expect((await close(id)).status).toBe(200);
     expect((await rowOf(sub))?.status).toBe('canceled');
@@ -320,6 +322,73 @@ describe('closing', () => {
     expect((await stripe.checkout.sessions.retrieve(session.id)).status).toBe('expired');
   });
 });
+
+describe('a payment page', () => {
+  async function pageOf(id: string) {
+    const [price] = (await stripe.prices.list({ lookup_keys: ['standard'] })).data;
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: price?.id as string, quantity: 1 }],
+      customer_email: 'payer@example.test',
+      success_url: 'https://app.erp.test/done',
+      metadata: { tenantId: id },
+      subscription_data: { metadata: { tenantId: id } },
+    });
+    const api = platformApi('admin');
+    const { version } = await api.billing_checkout_session(id);
+    expect(await api.billing_checkout_store(id, version, session.id, 'a'.repeat(64))).toBe(true);
+    return session.id;
+  }
+
+  it('paid a moment ago, its event not here yet: that subscription ends too, and can go on', async () => {
+    const id = await workspace();
+    const session = await pageOf(id);
+    await mock.pay(session);
+    const sub = (await stripe.checkout.sessions.retrieve(session)).subscription as string;
+    expect(await rowOf(sub)).toBeUndefined();
+    expect((await close(id)).status).toBe(200);
+    expect(ends(sub)).toBe(true);
+    expect(await rowOf(sub)).toEqual({ status: 'active', ends: true });
+    expect(await opened(id)).toBe('goes_on');
+    expect(ends(sub)).toBe(false);
+  });
+
+  it('made while it closes: expired as well', async () => {
+    const id = await workspace();
+    await buy(id);
+    let second = '';
+    fault = async (method, path) => {
+      if (isEnd(method, path) && !second) {
+        // The store refuses a workspace with a subscription; a page of an older server is there all the same.
+        second = 'made';
+        const session = await stripe.checkout.sessions.create({
+          mode: 'subscription',
+          line_items: [{ price: at(await firstSub(id)).items.data[0].price.id, quantity: 1 }],
+          success_url: 'https://app.erp.test/done',
+          metadata: { tenantId: id },
+        });
+        second = session.id;
+        await sql(
+          `insert into platform.tenant_billing (tenant_id, checkout_session_id, checkout_terms)
+           values ($1, $2, $3) on conflict (tenant_id) do update
+             set checkout_session_id = excluded.checkout_session_id,
+                 checkout_terms = excluded.checkout_terms`,
+          [id, second, 'b'.repeat(64)],
+        );
+      }
+      return undefined;
+    };
+    expect((await close(id)).status).toBe(200);
+    expect((await stripe.checkout.sessions.retrieve(second)).status).toBe('expired');
+  });
+});
+const firstSub = async (tenantId: string) =>
+  (
+    await sql<{ id: string }>(
+      'select stripe_subscription_id as id from auth.subscription where reference_id = $1',
+      [tenantId],
+    )
+  )[0]?.id as string;
 
 describe('closing when Stripe does not do it', () => {
   it('no answer: refused, nothing is closed, nothing is left set', async () => {
@@ -413,6 +482,73 @@ describe('closing when Stripe does not do it', () => {
     expect(asked).toHaveLength(2);
     expect(ends(sub)).toBe(true);
     expect(await charged(id)).toEqual([]);
+  });
+});
+
+/** Two subscriptions, in the order in which they are asked about. */
+async function buyTwo(tenantId: string): Promise<[string, string]> {
+  const made = [await buy(tenantId), await buy(tenantId)];
+  const rows = await sql<{ id: string }>(
+    `select stripe_subscription_id as id from auth.subscription
+      where stripe_subscription_id = any($1::text[]) order by subscription.id`,
+    [made],
+  );
+  return rows.map((one) => one.id) as [string, string];
+}
+
+describe('two people at once', () => {
+  it('a refused closing takes back what another one set, and Stripe is silent: the hourly part ends it', async () => {
+    const id = await workspace();
+    const [one, two] = await buyTwo(id);
+    let other: 'waits' | 'done' = 'waits';
+    fault = async (method, path, body) => {
+      if (!isEnd(method, path)) return undefined;
+      const set = body.includes('cancel_at_period_end=true');
+      if (set && path.includes(two) && other === 'waits') return 'down';
+      if (!set && other === 'waits') {
+        other = 'done';
+        expect((await close(id)).status).toBe(200);
+      } else if (set && other === 'done' && (await statusOf(id)) === 'closed') return 'down';
+      return undefined;
+    };
+    expect(reasonOf(await close(id)).reason).toBe('stripe_no_answer');
+    expect(await statusOf(id)).toBe('closed');
+    expect([ends(one), ends(two)]).toContain(false);
+    expect(await charged(id)).toHaveLength(1);
+    fault = () => undefined;
+    expect(await hourly(id)).toMatchObject({ units: 1, detail: { waiting: 1, failed: 0 } });
+    expect([ends(one), ends(two)]).toEqual([true, true]);
+    expect(await charged(id)).toEqual([]);
+    expect((await hourly(id)).units).toBe(0);
+  });
+
+  it('a closing that failed while the hourly part was at work is not settled by it', async () => {
+    const id = await workspace();
+    const [one, two] = await buyTwo(id);
+    await close(id);
+    fault = () => 'down';
+    await opened(id);
+    let failing: 'no' | 'now' | 'over' = 'no';
+    fault = async (method, path) => {
+      if (failing === 'now') return isEnd(method, path) && !ends(one) ? 'lost' : 'down';
+      // The first goes on already; then somebody closes, without luck.
+      if (failing === 'no' && isEnd(method, path) && !ends(one)) {
+        failing = 'now';
+        await stripe.subscriptions.update(one, {
+          cancel_at_period_end: true,
+          metadata: { closing_end: 'none' },
+        });
+        expect(reasonOf(await close(id)).reason).toBe('stripe_no_answer');
+        failing = 'over';
+      }
+      return undefined;
+    };
+    await hourly(id);
+    expect([ends(one), ends(two)]).toEqual([true, false]);
+    expect(await endLeft(id)).toHaveLength(1);
+    await hourly(id);
+    expect([ends(one), ends(two)]).toEqual([false, false]);
+    expect(await endLeft(id)).toEqual([]);
   });
 });
 

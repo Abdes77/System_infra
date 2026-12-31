@@ -2924,6 +2924,7 @@
       "refused": {
         "stripe_no_answer": "The tenant was not closed: Stripe did not answer, so it is not certain that the customer would no longer be charged. Try again in a few minutes.",
         "stripe_refused": "The tenant was not closed: Stripe will not end the subscription {{subscription}}, so the customer would go on being charged. End it at Stripe, then close the tenant again.",
+        "stripe_not_found": "The tenant was not closed: Stripe knows neither the subscription {{subscription}} nor its customer. The key of the staff application may be the wrong one. What to do: docs/RUNBOOK.md, \"Close a tenant: what happens to its payment\".",
         "subscription_changed": "The tenant was not closed: its subscription changed at the same moment. Try again."
       }
     },

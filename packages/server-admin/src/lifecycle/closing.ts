@@ -7,7 +7,8 @@
 //   opening   `tenants.reopen`: noted in the transaction that opens, then Stripe. No answer: the same.
 // So an open workspace whose newest note is `CLOSING_ASKED` still has to be looked at. The call does it at
 // once (`undoEnds`, `takeEndsBack`), else the hourly part `closingEnds` of the lifecycle tick, until it is done
-// and noted (`CLOSING_SETTLED`). What it takes back is known by the mark at Stripe, never by the note: an end
+// and noted (`CLOSING_SETTLED`). It also sets the end again on a closed workspace that is charged although a
+// closing asked for it: two people at once and a silent Stripe can leave one. What it takes back is known by the mark at Stripe, never by the note: an end
 // that the customer asked for has none. Two alerts watch it:
 //
 //   billing_closed_charged  critical, tenant  300 s  a closed workspace has a subscription that goes on being
@@ -55,6 +56,16 @@ const billing = () => ({
   stripe: createStripeClient(),
 });
 
+/** The newest note that asks for something, whether or not it is settled. */
+async function newestAsk(tenantId: string): Promise<string | null> {
+  const [ask] = await authDb('admin').query<{ id: string }>(
+    `select a.id::text as id from platform.staff_audit a
+      where a.target = $1 and a.action = $2 order by a.at desc, a.id desc limit 1`,
+    [`tenant:${tenantId}`, CLOSING_ASKED],
+  );
+  return ask?.id ?? null;
+}
+
 /** Notes `action` for the tenant; `staffId` null: the hourly part. */
 async function note(
   action: string,
@@ -85,12 +96,12 @@ async function note(
 export async function endSubscriptions(
   tenantId: string,
   staffId: string,
-): Promise<EndedForClosing> {
-  await expireOpenCheckout(tenantId, billing());
+): Promise<EndedForClosing & { page: string | null }> {
+  const page = await expireOpenCheckout(tenantId, billing());
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
-  if (ids.length === 0) return { ending: [], left: [] };
+  if (ids.length === 0) return { ending: [], left: [], page };
   await note(CLOSING_ASKED, tenantId, staffId, { subscriptionIds: ids });
-  return endForClosing(tenantId, ids, billing());
+  return { ...(await endForClosing(tenantId, ids, billing())), page };
 }
 
 /** In the transaction that opens: the ends of the closing are to be taken back. */
@@ -103,11 +114,15 @@ export async function askForTakingBack(
   if (ids.length > 0) await note(CLOSING_ASKED, tenantId, staffId, { subscriptionIds: ids }, tx);
 }
 
-/** Takes the ends of a closing back at Stripe and notes that; nothing is noted for a closed workspace. */
+/**
+ * Takes the ends of a closing back at Stripe and notes that; nothing is noted for a closed workspace, nor when
+ * a closing asked anew meanwhile: what that one set may have been set after the look, so it is looked at again.
+ */
 async function takeEndsBack(tenantId: string, staffId: string | null): Promise<GoesOn> {
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+  const ask = await newestAsk(tenantId);
   const goes = await goOnAfterOpening(tenantId, ids, billing());
-  if (!goes.closed) {
+  if (!goes.closed && ask !== null && ask === (await newestAsk(tenantId))) {
     await note(CLOSING_SETTLED, tenantId, staffId, {
       takenBack: goes.takenBack,
       stillEnding: goes.ending,
@@ -166,17 +181,42 @@ async function unsettled(
   return rows.map((row) => row.id);
 }
 
+/**
+ * Closed workspaces that are charged although a closing asked for the end: a taking back that crossed the
+ * closing, and could not be put right. Those closed before are for staff (`billing_closed_charged`).
+ */
+async function closedByUs(tenantIds: readonly string[] | null): Promise<string[]> {
+  const ours: string[] = [];
+  for (const { tenantId } of await closedAndCharged(authDb('admin'), tenantIds)) {
+    if (await newestAsk(tenantId)) ours.push(tenantId);
+  }
+  return ours;
+}
+
 /** The hourly part with the age a note must have (tests); the tick's default is `closingEnds`. */
 export const createClosingEnds =
   (olderThanMs: number) =>
   async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
-    const waiting = await unsettled(olderThanMs, ctx.tenantIds ? [...ctx.tenantIds] : null);
+    const only = ctx.tenantIds ? [...ctx.tenantIds] : null;
+    const work = [
+      ...(await closedByUs(only)).map((tenantId) => ({
+        tenantId,
+        run: async () => {
+          const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+          await endForClosing(tenantId, ids, billing());
+        },
+      })),
+      ...(await unsettled(olderThanMs, only)).map((tenantId) => ({
+        tenantId,
+        run: () => takeEndsBack(tenantId, null),
+      })),
+    ];
     let units = 0;
     let failed = 0;
-    for (const tenantId of waiting) {
+    for (const { run } of work) {
       if (ctx.left() < STOP_MS) break;
       try {
-        await takeEndsBack(tenantId, null);
+        await run();
         units += 1;
       } catch (error) {
         failed += 1;
@@ -187,7 +227,7 @@ export const createClosingEnds =
         });
       }
     }
-    return { ran: true, units, detail: { waiting: waiting.length, failed } };
+    return { ran: true, units, detail: { waiting: work.length, failed } };
   };
 
 export const closingEnds = createClosingEnds(CLOSING_CALL_MS);

@@ -786,6 +786,8 @@ interface Applying {
 /** The invoice of a payment event. */
 interface AboutInvoice {
   id: string | null;
+  /** The clock starts no sooner than this, whenever the event is of. */
+  notBefore?: Date | null;
   subscriptionId: string;
 }
 
@@ -1019,7 +1021,8 @@ async function changeClock(
         return;
       }
     }
-    const since = owed ? at : null;
+    const from = about?.notBefore;
+    const since = owed ? (from && from > at ? from : at) : null;
     const saved = await unless(['TENANT_NOT_FOUND'], () =>
       api.billing_clock_save(tenantId, since, seen, asOf),
     );
@@ -1094,7 +1097,7 @@ async function invoiceEvent(
 /**
  * The newest invoice of a subscription that is overdue or over, when it is a debt and no clock runs: its
  * failure was not told, or not yet (`invoice.payment_failed` got lost), and is judged like one that was. Null
- * for one that was paid, was never tried or is forgiven, for a subscription that never began, and while a
+ * for one that was paid, was never tried, is forgiven or whose payment is still on its way (`inProcess`), for a subscription that never began, and while a
  * clock runs, which keeps its start. Stripe is asked only when all else fits.
  */
 async function unpaidNewest(
@@ -1119,7 +1122,21 @@ async function unpaidNewest(
   if (!invoice) return null;
   // Of an overdue one a draft is owed too, as `hasDebt` has it.
   const owed = isDebt(invoice) || (invoice.status === 'draft' && OVERDUE.has(sub.status));
-  return owed ? { id, subscriptionId } : null;
+  if (!owed || (sub.status === 'canceled' && (await inProcess(deps, id)))) return null;
+  // The event can be older than the invoice: nobody is overdue before he was asked to pay.
+  const notBefore = dateOf(invoice.status_transitions?.finalized_at ?? invoice.created);
+  return { id, subscriptionId, notBefore };
+}
+
+/** Whether a payment of the invoice was made and has not arrived yet, a bank debit say: no failure so far. */
+async function inProcess(deps: BillingDeps, invoice: string): Promise<boolean> {
+  const { invoicePayments } = deps.stripe ?? stripeClient();
+  const expand = ['data.payment.payment_intent'];
+  const { data } = await invoicePayments.list({ invoice, limit: 100, expand }, EVENT_READ);
+  return data.some(({ payment }) => {
+    const intent = payment?.payment_intent;
+    return typeof intent === 'object' && intent?.status === 'processing';
+  });
 }
 
 /** Whether the event names a signup whose workspace is not made yet: it is no tenant's until then. */

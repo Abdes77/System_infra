@@ -82,7 +82,12 @@ const NOT_DELETED = new Set([
 ]);
 
 /** The conflicts of `tenants.close` that have words of their own (`close.refused`). */
-const NOT_CLOSED = new Set(['stripe_no_answer', 'stripe_refused', 'subscription_changed']);
+const NOT_CLOSED = new Set([
+  'stripe_no_answer',
+  'stripe_refused',
+  'stripe_not_found',
+  'subscription_changed',
+]);
 
 /** What is said of a closing that failed. */
 function closingProblem(error: unknown): string {
