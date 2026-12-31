@@ -215,10 +215,12 @@ function useViewRows(source: Extract<RowsSource, { view: string }> | null, query
 
 /**
  * The rows of `source`, page by page, with its columns; null reads nothing. `query` names a column
- * by its `name` for both sources. A sort or a filter by a column the source does not have, cannot
- * sort or filter by, or does not show this person is left out, so that a block with an old setting
- * draws rows. The source may change from one to the other while the block is drawn: both are read
- * by the same React hooks each time, and the one that is not named asks nothing.
+ * by its `name` for both sources. A sort or a filter by a column the source does not have, or does
+ * not show this person, is left out, so that a block with an old setting draws rows; for a view also
+ * one by a column not marked for it. For records it is what `knownSort` leaves out: a sort by a field
+ * whose type has no order is sent and refused, so offer only columns with `sort`. The source may
+ * change from one to the other while the block is drawn: both are read by the same React hooks each
+ * time, and the one that is not named asks nothing.
  */
 export function useRows(source: RowsSource | null, query: RowsQuery = {}): RowsState {
   const view = source && 'view' in source ? source : null;

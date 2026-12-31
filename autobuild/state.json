@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "e537f659ce4fd8e3fb45bcb45a872e5f4c34624e",
-    "issued": false,
-    "issued_at": "2026-12-31T22:43:02Z",
+    "issued": true,
+    "issued_at": "2026-12-31T23:34:20Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "b770dc7d26d4f448ecc1a7dffd96cf2894cab2ed"
   },
   "steps": {
     "TBLK2S01": {
