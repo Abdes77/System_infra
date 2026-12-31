@@ -207,7 +207,7 @@ ran() { # <name>
 # ---------- the full verify on GitHub (order 1031) ----------
 
 REPO=Abdes77/System_infra
-BRANCH=claude/final-build-tblk1
+BRANCH=claude/final-build-tblk1-f
 JOBS='static tests_(1) tests_(2) tests_(3) tests_(4) tests_(5) tests_(6) tests_(7) tests_(8) verify browser_(1) browser_(2) browser_(3) second-factor e2e'
 
 # The runs of `ci` for pull requests from a branch, newest first: id, commit, status, result, begin.
