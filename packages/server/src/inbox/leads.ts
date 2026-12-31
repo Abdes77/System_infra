@@ -253,7 +253,7 @@ export interface LeadItem {
   lastChannel: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
-  /** Null, too, for a caller from whom `last_message_at` or the text of messages is hidden. */
+  /** Null, too, for a caller from whom the text of messages is hidden. */
   lastInboundAt: string | null;
 }
 
@@ -339,7 +339,8 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 /**
  * Lead rows the store returned, with the fields the list shows and their inbox state. When the customer
  * last wrote goes with the record's own time of the last message and with the text of messages: a caller
- * from whom either is hidden is not told it.
+ * from whom the text is hidden is not told it, and one from whom the time is hidden gets no list here
+ * (`listLeads`), nor the time if one ever came this way.
  */
 async function leadItems(
   db: TenantDb,
