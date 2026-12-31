@@ -155,3 +155,51 @@ For TS6DS14:
 - Changed here and used there: `packages/db/src/archive-drop.ts` and `archive-moves.ts` (`runMeetsCleaningSql` became `runMetMoveEndSql`, not exported from `@erp/db`).
 - TS6DS16 (runbook): a delivery that ends `interrupted` on its last attempt in a window is sent again by hand; `archive_run_open` ends by itself.
 - TS6DS10b's two low points belong to the notice sweep and a platform function; no step has them.
+
+## Repairs of the review
+
+Local branch `ts6d-s14a-repair`, from `e07d10ebab`. Each finding was looked at in the code first; M1 and S1 to S5 hold.
+
+- **M1, closed.** The transaction of the tenant can end before the library is done (its limit of 5 seconds, unchanged; also a lost
+  connection). Both forms of the review were built. The store's adapter asks right before it writes a member, an invitation or an
+  organization, behind the wait for the seats, whether that transaction still stands, and refuses if not
+  (`assertRecorded`, `auth/changes.ts`). A change that was committed by then gets its rows in one transaction after it (`writeLate`),
+  and the call goes on, so an accepted invitation still gives its roles. While the workspace moves, an invitation is put back; for a
+  member the rows follow by `writePastMove` and the call ends as a failure of ours, never as `TENANT_MOVING`. The review named the
+  library's hooks only: `changeRecorded` (the directory's removal, cancelled invitations) had the same gap and now uses the same
+  code. An acceptance held up between its two changes is refused and the library opens the invitation again.
+- **S1.** Cases for a removal, a new member and an acceptance whose row cannot be committed. The acceptance was not reported before
+  (the library answered its own 500); it is now (`noteUnrecorded`, `auth/unavailable.ts`).
+- **S2.** The hook behind leaving ends a change only when one is open, else it writes the row by itself (`recordMade`).
+- **S3, figures.** One change holds 1 connection of the tenant's pool (10 for a shared database, 3 for a dedicated one,
+  `tenant-db.ts:80`) and 1 of the tenant's 4 places (`tenant-work.ts`) from its begin to its end, at most 5 seconds, and at most 1 of
+  the 4 platform connections of the process at a time (`platform-api.ts:171`). Many joins at once: 4 wait for the seat lock and hold all
+  platform connections; the holder of the lock needs no other connection, so they go on one after the other, and one that waited past
+  its limit is refused. While they wait, other platform calls of that process wait too, as before this step. Found while testing: the
+  first write of a workspace in a database notes it in `hosting.tenants`, and other first writes wait for that row, so at most
+  5 seconds, once. The test takes all 4 platform connections with 12 joins at once: all end, and each member has its row.
+- **S4.** A kept write tries every second to its end. Whoever takes over a lease or claim that was never given back waits
+  2.5 seconds (`keptWritesFirst`: the token refresh, `inbox.send`, `inbox.sweep`), so it comes second also from another process. Not a
+  guarantee when the kept write itself takes longer than that; then the old way out stays (a marked connection is brought back).
+- **S5.** `replaces` is both tokens of the box, not the refresh token alone.
+- **S6** belongs to the second brief, **S7** is left as asked.
+
+Tests: 31 new cases in `hosting/member-change-window.test.ts`, `hosting/oauth-moving.test.ts` and `inbox/send/job.test.ts`.
+On the source of `e07d10ebab` 24 of the 99 cases of these files fail; with the repair 99 pass. The two cases of S5 pass on that source
+for another reason (the argument has another shape); with only the new comparison taken out both fail. `member-change-window` was run
+eight times in a row, 59 passed each time.
+
+Changed old tests (reasons in `docs/DECISIONS.md`): the undo of an invitation loses its connection while the row is written, for an
+earlier loss is made good now; the "quicker caller" of the tokens no longer spends the dead one, and the marked connection has a case
+of its own; KINB3 and the last attempts of `inbox.send` leave out the wait of a take-over (some sixty crashes, no move). No assertion
+was taken away but one: that the quicker caller fails, which it no longer does.
+
+| command | result |
+| --- | --- |
+| `pnpm test packages/server/test/{auth,sso,scim,connectors,jobs,hosting,inbox,intake,advertising,isolation,permissions,security,procedures}` | 585 files, 22040 passed |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, together | exit 0 each |
+| `pnpm kpi:k1 --gate` | K1: 0 leaks (4950 cases, 0 failed) |
+
+Left: a commit of the tenant that fails itself, so that nobody knows whether it was made (an invitation is put back, a member's request
+fails and is reported); rows kept for the end of a move are lost with a process that ends first; and the library failing for a reason of
+its own between its commit and our hook, as before this step (members and audit log, low, not repaired here).

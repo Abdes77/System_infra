@@ -17,7 +17,7 @@ import {
   MigrationChangedError,
   readMigrationFile,
   whereIs,
-  withTryLock,
+  withMigrationLock,
 } from './migrate.ts';
 
 const FILE = '5984_trial_limits_repair.sql';
@@ -147,9 +147,13 @@ export async function repair5984(options: Repair5984Options = {}): Promise<Repai
   const database = whereIs(platformUrl);
   try {
     // The lock of `pnpm db:migrate`, so the two never run beside each other.
-    return await withTryLock(
+    return await withMigrationLock(
       sql,
-      'erp:migrate:meta',
+      'meta',
+      (what) =>
+        log(
+          `repair-5984: ${database}: ${what.replace('another run holds the migration lock', 'a migration holds the lock')}`,
+        ),
       async (): Promise<Repair5984Result> => {
         const other = await wrongRole(sql);
         if (other) {
@@ -198,8 +202,6 @@ export async function repair5984(options: Repair5984Options = {}): Promise<Repai
           return { state: 'ran', repaired, left, retries };
         }
       },
-      undefined,
-      () => log(`repair-5984: ${database}: a migration holds the lock; waiting for it`),
     );
   } finally {
     await sql.end({ timeout: 5 });

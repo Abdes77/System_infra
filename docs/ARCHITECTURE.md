@@ -1072,14 +1072,23 @@ cannot work again.
 write transaction that writes its audit row and event (`auth/changes.ts`): the hook before the library's change opens
 it, the hook after it adds the row and commits. The transaction holds the tenant's shared hosting lock all the time, and
 a move takes that lock alone before it closes the tenant: the change is refused before the library was called, or the
-move waits for its row. The two stores share no transaction: when the library has committed and the tenant's commit
-fails, an invitation is put back, and for a member the request fails and is reported.
+move waits for its row. When that transaction ends first (its limit of 5 seconds, a lost connection), the store's
+adapter writes nothing more (`assertRecorded`), and a change that was committed by then gets its rows in a transaction
+after it (`writeLate`), by `writePastMove` while the workspace moves; the call then fails as an error of ours, never with
+`TENANT_MOVING`. The two stores share no transaction: when the tenant's commit itself fails, an invitation is put back,
+and for a member the request fails and is reported. A change holds one connection of the tenant's pool (10, dedicated 3)
+and one of the tenant's 4 places from its begin to its end, and at most one of the 4 platform connections of the process
+at a time. Who waits for the seat lock holds a platform connection and its holder needs no other, so no ring closes: many
+joins at once wait in a row, and one that waited past its limit is refused.
 
 **What an outside system answered** (TS6DS14a). `callConnector` asks `assertTenantWritable` before a method other than
 GET and HEAD, unless the caller says that it takes the call back (`takesBack`); `payInvoice` of the advertising money
 asks right before it pays. What cannot be asked for twice and was answered in the window is written once the move is
 over by `writePastMove` (`hosting/past-move.ts`, up to 30 minutes, in the database that serves the tenant then): tokens
-of a vendor, the call record of a write, a sent part of the inbox. It lives in the process: one that ends first loses it.
+of a vendor, the call record of a write, a sent part of the inbox, the rows of a change of members. It tries every
+second. A lease or claim that was never given back may belong to such a write, so whoever takes it over waits 2.5 seconds
+first (`keptWritesFirst`: the token refresh, `inbox.send`, `inbox.sweep`). It lives in the process: one that ends first
+loses it.
 
 ### The region guard (track TS7B)
 

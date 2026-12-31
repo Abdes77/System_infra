@@ -394,7 +394,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
       tokens: answer.tokens,
       kind: 'connect',
       ...signInTarget(connection, def),
-      replaces: openTokens(connection, def).refreshToken ?? null,
+      replaces: openTokens(connection, def),
     });
     // The workspace moves since the exchange: the tokens are stored when it is over.
     if (stored === 'later') return failed(MOVING);

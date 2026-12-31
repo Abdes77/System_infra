@@ -225,10 +225,12 @@ export interface StoreTokensInput {
    */
   apiHost?: string;
   /**
-   * The refresh token these tokens take the place of, null for none: the box must still hold it. For a
-   * store whose lease may have run out while the workspace moved (`store-surely.ts`).
+   * The tokens these take the place of (`openTokens`), none for none: the box must still hold both. The
+   * refresh token alone would not tell two sign-ins apart at a vendor that gives none, nor two
+   * refreshes where it stays the same. For a store whose lease may have run out while the workspace moved
+   * (`store-surely.ts`).
    */
-  replaces?: string | null;
+  replaces?: { accessToken?: string; refreshToken?: string };
 }
 
 /**
@@ -286,7 +288,10 @@ export async function storeTokens(
       const owner = boxOwner(row);
       const values: Record<string, string> =
         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
-      if (replaces !== undefined && (values[REFRESH] ?? null) !== replaces) {
+      if (
+        replaces !== undefined &&
+        (values[REFRESH] !== replaces.refreshToken || values[ACCESS] !== replaces.accessToken)
+      ) {
         throw new OAuthLeaseLostError();
       }
       values[ACCESS] = tokens.accessToken;
@@ -848,4 +853,20 @@ export async function refreshLeaseRunning(db: TenantDb, connectionId: string): P
     ),
   );
   return row?.running === true;
+}
+
+/**
+ * Whether the connection's row still names a refresh lease, running or not: one that ran out was never
+ * given back, so its holder died, or keeps the new tokens until the workspace has moved.
+ */
+export async function refreshLeaseHeld(db: TenantDb, connectionId: string): Promise<boolean> {
+  if (!isId(connectionId)) return false;
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.integration_oauth
+        where connection_id = $1::uuid and refresh_lease_id is not null`,
+      [connectionId],
+    ),
+  );
+  return rows.length > 0;
 }

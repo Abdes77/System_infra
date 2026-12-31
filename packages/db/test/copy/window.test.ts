@@ -417,7 +417,9 @@ describe('pnpm db:migrate and the window', () => {
         migrating.catch(() => {});
         await pollUntil(async () => said.length > 0);
         expect(said).toEqual([
-          expect.stringContaining(`the window of the move ${first.moveId} holds the migration lock`),
+          expect.stringContaining(
+            `the window of the move ${first.moveId} holds the migration lock`,
+          ),
         ]);
         // The next one stands behind the migration, although a window is open that it could share with.
         const kept = await turn(second.moveId);

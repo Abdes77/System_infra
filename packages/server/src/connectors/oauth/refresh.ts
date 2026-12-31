@@ -38,7 +38,8 @@
 //
 // A new token the vendor gave is stored whatever else its answer holds, and the store is tried again
 // when the database fails: the old refresh token may be dead the moment the vendor answered. While the
-// workspace moves the store goes on after the answer `oauth_refresh_busy` (`store-surely.ts`).
+// workspace moves the store goes on after the answer `oauth_refresh_busy` (`store-surely.ts`), and whoever
+// takes over the lease after the move leaves it the time to come first (`keptWritesFirst`).
 //
 // The request is built from the row read under the lease. With account hosts its host must be the
 // one its settings give, there and again under the row lock of `storeTokens` or, when the vendor
@@ -56,6 +57,7 @@
 import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import { EgressError, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
+import { keptWritesFirst } from '../../hosting/past-move.ts';
 import { getConnector, oauthFlowUsable, platformValues } from '../registry.ts';
 import { retryAfterOf } from '../retry-after.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
@@ -83,6 +85,7 @@ import {
   REFUSED_CODE,
   REFUSED_LAST_DAYS,
   readOAuthStatus,
+  refreshLeaseHeld,
   refreshLeaseRunning,
   releaseRefreshLease,
   signInTarget,
@@ -377,9 +380,13 @@ export async function refreshConnection(
     throw error;
   }
 
-  // 6. One refresh at a time.
+  // 6. One refresh at a time. A lease that ran out and was never given back: its holder may keep the
+  //    tokens the vendor gave it until the workspace has moved (`store-surely.ts`). They come first, for
+  //    the token in the box is dead then. Not of a marked connection, whose leases run out by themselves.
+  const heldBefore = status?.refreshFailedCode !== REFUSED_CODE && (await refreshLeaseHeld(db, id));
   const leaseId = await claimRefreshLease(db, actor, id, def);
   if (leaseId === null) return waitForHolder(db, id, within, status);
+  if (heldBefore) await keptWritesFirst();
 
   /** Tokens stored or the failure marked (each clears the lease), or the lease was lost. */
   let settled = false;
@@ -546,7 +553,7 @@ export async function refreshConnection(
       tokens: answer.tokens,
       kind: first ? 'connect' : 'refresh',
       leaseId,
-      replaces: grant.type === 'refresh_token' ? grant.refreshToken : null,
+      replaces: openTokens(row, def),
       ...target,
     });
     settled = true;

@@ -483,6 +483,8 @@ async function inboxWorld(work: 'send' | 'reply'): Promise<World> {
     tenantId: t.tenantId,
     each() {
       sendHooks.testTransport = transport;
+      // `later` waits by itself for what is kept.
+      sendHooks.takeOver = async () => {};
       replyHooks.now = () => new Date(Date.now() + 6_000);
       inboxModelHooks.writeUsage = async () => {};
       inboxModelHooks.runtime = { get: async () => ({ limits: {} }) as unknown as TenantState };
@@ -575,6 +577,7 @@ async function inboxWorld(work: 'send' | 'reply'): Promise<World> {
     },
     async close() {
       sendHooks.testTransport = null;
+      sendHooks.takeOver = null;
       replyHooks.now = () => new Date();
       inboxModelHooks.runtime = null;
       inboxModelHooks.writeUsage = async () => {};
