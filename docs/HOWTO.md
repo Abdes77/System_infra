@@ -2168,8 +2168,12 @@ of the signed-in person outside the page's query client registers with `onEmpty`
 **A welcome for customers.** Nothing is written into the app. A company gives its customers a welcome with a block
 `text` at the top of its home page for the portal (the portal role's home page, else the first page of its menu).
 
-**A role for customers that may change records.** A rule that asks only who made a record lets a customer move it to
-another company. Use "Records that match a condition" and ask for the link to the customer's record as well.
+**A role for customers that may change records.** A rule for update that asks only who made a record does not hold it to
+the customer's company: they may move it to any other company their role can read. Ask for the link to the customer's
+record as well; the store checks the rule on the changed record too. In the builder that is "Linked through …" with
+that link, which lets everybody of the customer change the record. Only the maker **and** only with the link is a
+condition over `user.id` and `user.portalRecord`; the lines of the roles editor offer neither, so it is written with
+`builder.draftApply` or in a template (example: `own` in `tools/seed/portal.mjs`), and the editor then shows it as JSON.
 
 ## Add an AI task
 

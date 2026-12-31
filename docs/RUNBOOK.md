@@ -2951,19 +2951,22 @@ Until both, every portal route answers 404.
 
 1. Staff switch `portal` on for the company, as above. Each of these is a feature of its own, only if wanted:
    `portal.links` (public links), `portal.domains` (an own address), `files.attachments` (files of a record),
-   `builder.role_apps` (a home page per role).
+   `builder.role_apps` (a home page per role), `views.core` (saved views for lists and boards). Steps 3 and 4
+   need the feature `builder` and the rights to edit roles and pages and to publish.
 2. An admin (right `manageMembers`) opens Settings, "Customer portal" (`/settings/portal`), ticks "Customers
    can use the portal", gives a title if wanted and saves. The page shows the portal's address.
 3. In the builder: "New role", "Who holds this role?" "Customers in the portal". Choose what each action
-   reaches ("Their own record" first, on the record type that stands for the customer). If customers may
-   change or delete records "they made themselves", choose "Records that match a condition" and ask for both
-   the link to the customer's record and who made it: who made a record alone lets a customer move it to
-   another company.
-4. In the builder: the pages for customers, their menu items and the views their blocks use; name the
-   customers' role on each of them. Give them a welcome with a block `text` at the top of their home page
+   reaches ("Their own record" first, on the record type that stands for the customer; "Linked through …" for
+   what belongs to it). If customers may update or delete records, choose "Linked through …" with the link to
+   the customer's record there too, not "Records they made themselves": that choice does not hold a record to
+   its company, and "Linked through …" does, for everybody of that customer. Both conditions in one rule cannot
+   be chosen on this screen (`docs/HOWTO.md`, "Add a screen to the portal").
+4. In the builder: the pages for customers, their menu items and the saved views their blocks use, if any; name
+   the customers' role on each of them. Give them a welcome with a block `text` at the top of their home page
    (without `builder.role_apps` that is the first page of their menu). Publish.
 5. Settings, "Customer portal", "Invite a customer": email address, name, the record they are, their roles.
-   They get an invitation by email.
+   They get an invitation by email at once, so invite nobody before the project `portal` is deployed: the
+   address in it would not open.
 6. Optional: "Public links" (`/settings/portal/links`, every member) and "Portal address"
    (`/settings/portal/domain`, right `customize`).
 
