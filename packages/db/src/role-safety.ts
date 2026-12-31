@@ -4,11 +4,12 @@
 // role when it is null), so the standby switch-over (tools/standby/switch.mjs,
 // docs/design/part-31.md 2.7) checks the application roles of a database it opens with the same
 // query over its own connection.
-import type { UnsafeDbRoleReason } from './contract.ts';
+import type { DatabaseEntry, UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
+import { answerWithin, NoAnswerError } from './no-answer.ts';
 import { isPostgresError } from './pg-error.ts';
-import { errorFields, roleCheckIds } from './region-sweep.ts';
+import { errorFields, type ListWait, roleCheckIds } from './region-sweep.ts';
 import { appRegionProblem } from './regions.ts';
 import { databaseUrl, listDatabases } from './registry.ts';
 import { unsafeReason } from './role-check.ts';
@@ -99,11 +100,20 @@ async function lookAll(
   if (failed) throw failed.error;
 }
 
+/**
+ * How long a database that the environment names may take for the check, and before it the list of
+ * databases. One that goes silent after the sign-in never answers, and every later caller would share
+ * that one wait: the check must end, with an error, so that a later call looks again. The list and the
+ * credentials are asked for the whole process (registry.ts); one of those that never came is asked
+ * again once `PENDING_SHARE_MS` is over.
+ */
+const CHECK_MS = 10_000;
+
 const lookAt =
   (kind: 'client' | 'admin') =>
   (url: string): Look =>
   (signal) =>
-    unsafeReason(url, kind, undefined, signal);
+    unsafeReason(url, kind, CHECK_MS, signal);
 
 /** Each URL once, in order. */
 const distinct = (named: readonly (readonly [string, string])[]): string[] => [
@@ -131,17 +141,10 @@ const REGISTRY_CHECK_MS = 3000;
 const IN_USE_MS = 300_000;
 
 /**
- * `ids` without the dedicated databases nobody wrote to lately (`touched_at`, touch.ts): they are
- * asleep or about to be. One that is used again is touched, and the next check looks at it.
+ * `ids` without the dedicated databases of `listed` nobody wrote to lately (`touched_at`, touch.ts):
+ * they are asleep or about to be. One that is used again is touched, and the next check looks at it.
  */
-async function withoutIdle(
-  ids: readonly string[],
-  kind: 'client' | 'admin',
-  env: Env,
-): Promise<string[]> {
-  if (ids.length === 0) return [];
-  // Cached since `roleCheckIds`; one that cannot be read leaves nothing out.
-  const listed = await listDatabases({ role: kind, env }).catch(() => []);
+function withoutIdle(ids: readonly string[], listed: readonly DatabaseEntry[]): string[] {
   const now = Date.now();
   const idle = listed.filter(
     (entry) =>
@@ -161,6 +164,10 @@ async function withoutIdle(
  * the database: taking that one out of service (`disabled`) ends the refusal. Only of the registry's
  * may one fail to answer: that is one log line, and so is a list that cannot be read. An
  * `APP_REGION` that is unfit leaves out none that is named: nothing tells whose they are.
+ *
+ * A list that is not there in time is not taken for an unreadable one alone: what it names is not
+ * known, so the check refuses, after it looked at what the environment names. A credential that the
+ * platform never answers for refuses as the list does: the role in it was not seen.
  */
 async function checkAll(
   kind: 'client' | 'admin',
@@ -173,11 +180,12 @@ async function checkAll(
     async (signal) => {
       let url = '';
       try {
-        url = await databaseUrl(id, kind, env);
+        url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, kind, env));
         const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS, signal);
         if (reason) console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
         return reason;
       } catch (error) {
+        if (url === '' && error instanceof NoAnswerError) throw error;
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
@@ -185,13 +193,23 @@ async function checkAll(
       }
     };
   const lookUp = async (): Promise<Look[]> => {
-    const ids = await roleCheckIds(kind, env);
+    const late: Look[] = [];
+    const wait: ListWait = {
+      limitMs: CHECK_MS,
+      onListFailed: (error) => {
+        if (error instanceof NoAnswerError) late.push(() => Promise.reject(error));
+      },
+    };
+    // The one question that `roleCheckIds` asks too; a list that cannot be read leaves nothing out.
+    const list = answerWithin(CHECK_MS, listDatabases({ role: kind, env })).catch(() => []);
+    const ids = await roleCheckIds(kind, env, wait);
     // Which of the named ones are the client's to look at is known only now.
     const named = own.filter(([id]) => ids.includes(id) || appRegionProblem(env) !== null);
     const others = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
     return [
+      ...late,
       ...(kind === 'client' ? distinct(named).map(lookAt(kind)) : []),
-      ...(await withoutIdle(others, kind, env)).map(listed),
+      ...(others.length > 0 ? withoutIdle(others, await list) : []).map(listed),
     ];
   };
   await lookAll(

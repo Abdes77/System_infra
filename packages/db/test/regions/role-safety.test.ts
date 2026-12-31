@@ -11,7 +11,13 @@ import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localUrl } from '../../../../tools/db/regions-target.mjs';
 import { UnsafeDbRoleError } from '../../src/contract.ts';
-import { REGISTRY_LIST_TTL_MS, resetRegistryCaches, setRegistryClock } from '../../src/registry.ts';
+import {
+  CREDENTIAL_TTL_MS,
+  PENDING_SHARE_MS,
+  REGISTRY_LIST_TTL_MS,
+  resetRegistryCaches,
+  setRegistryClock,
+} from '../../src/registry.ts';
 import { assertSafeDbRole } from '../../src/role-safety.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
 import { closeConnections } from '../../src/testing.ts';
@@ -133,7 +139,8 @@ async function withoutList(work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** The server's messages AuthenticationOk and ReadyForQuery. */
+/** The server's message ReadyForQuery, and AuthenticationOk before it. */
+const READY = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 const SIGNED_IN = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0, 0x5a, 0, 0, 0, 5, 0x49]);
 
 /**
@@ -342,6 +349,125 @@ describe('a regional deployment', () => {
   });
 });
 
+/** Leads these variables to a server that lets the client in and then answers no statement. */
+async function goesSilent(names: readonly string[]): Promise<Silence> {
+  const silent = `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`;
+  for (const name of names) vi.stubEnv(name, silent);
+  const server = servers.at(-1) as Server;
+  const open = () => new Promise<number>((done) => server.getConnections((_, n) => done(n)));
+  return { open, asked: async () => (await open()) > 0 };
+}
+
+interface Silence {
+  /** Whether something waits for an answer that does not come. */
+  asked(): Promise<boolean>;
+  /** The connections to the silent server. */
+  open(): Promise<number>;
+  /** How many looks at the role have ended, of those that this server answers. */
+  looked?(): number;
+}
+
+/**
+ * A door to the platform's database that swallows each statement with `text` in it, and whatever
+ * else that connection says, until `heal()`; every other connection is answered. `butFirst`: the
+ * first such statement is answered in full, and the connection goes silent after it.
+ */
+async function swallows(
+  text: string,
+  { butFirst = false, kind = 'client' as 'client' | 'admin' } = {},
+): Promise<{ url: string; heal(): void; answered(): boolean } & Silence> {
+  const real = new URL(String(regions.stub('eu')[`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]));
+  let swallowed = 0;
+  let healed = false;
+  let answered = false;
+  let looked = 0;
+  const door = createServer((from) => {
+    let looks = false;
+    const to = connect(Number(real.port || 5432), real.hostname);
+    let dead = false;
+    let ends = false;
+    for (const socket of [from, to]) socket.on('error', () => {});
+    from.on('data', (data) => {
+      looks ||= data.includes('rolbypassrls');
+      const last = data.includes(text) && butFirst && !answered;
+      if (!healed && !dead && !last && ((ends && answered) || data.includes(text))) {
+        dead = true;
+        swallowed += 1;
+      }
+      ends ||= last;
+      if (!dead) to.write(data);
+    });
+    to.on('data', (data) => {
+      if (ends && data.subarray(-READY.length).equals(READY)) answered = true;
+      from.write(data);
+    });
+    from.on('close', () => {
+      if (looks) looked += 1;
+      to.destroy();
+    });
+    to.on('close', () => from.destroy());
+  });
+  await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+  servers.push(door);
+  const url = new URL(real);
+  url.hostname = '127.0.0.1';
+  url.port = String((door.address() as { port: number }).port);
+  return {
+    url: url.toString(),
+    asked: async () => swallowed > 0,
+    open: async () => swallowed,
+    looked: () => looked,
+    answered: () => answered,
+    heal: () => {
+      healed = true;
+    },
+  };
+}
+
+/**
+ * What a check says that waits in `silence`, on a clock that passes its limits at once. `beside`: a
+ * real database is asked beside it once the limit is over; from there the clock goes no faster than
+ * the real one, or it would drop that database before it could answer.
+ */
+async function overTheLimit(
+  silence: Silence,
+  kind: 'client' | 'admin',
+  { beside = false, limitMs = 10_000 } = {},
+): Promise<string> {
+  const turn = () => new Promise((next) => setImmediate(next));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let said: string | undefined;
+    const before = silence.looked?.();
+    const first = outcome(kind).then((text) => {
+      said = text;
+    });
+    const until = performance.now() + 4_000;
+    // The look at the platform runs beside the question that hangs. It ends first: the clock would
+    // drop it too, and its error would be taken for the one of that question.
+    while (!(await silence.asked()) || (before !== undefined && silence.looked?.() === before)) {
+      if (performance.now() > until) throw new Error('nobody asked the silent database');
+      await turn();
+    }
+    await vi.advanceTimersByTimeAsync(limitMs - 1_000);
+    expect(said).toBeUndefined();
+    // The limit; then what the other looks may still take.
+    await vi.advanceTimersByTimeAsync(1_000);
+    let at = performance.now();
+    while (said === undefined) {
+      if (performance.now() > until) throw new Error('the check did not end');
+      await turn();
+      const passed = Math.floor(performance.now() - at);
+      at += passed;
+      await vi.advanceTimersByTimeAsync(beside ? passed : 50);
+    }
+    await first;
+    return said;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("the control plane's deployment", () => {
   it('makes no connection to a named database of region na, whatever its role', async () => {
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase) });
@@ -404,12 +530,132 @@ describe("the control plane's deployment", () => {
     expect(await outcome(kind)).toBe('owns-tenant-table');
     // Before the readiness route gives up at 5 s.
     expect(performance.now() - start).toBeLessThan(4_500);
-    // Signed in, the connection is given back at once; one that still opens, by the driver after 30 s.
+    // Signed in, the connection is given back at once. One that still opens is not looked at here.
     if (!signsIn) return;
     const server = servers.at(-1) as Server;
     await vi.waitFor(async () =>
       expect(await new Promise((done) => server.getConnections((_, n) => done(n)))).toBe(0),
     );
+  });
+
+  it.each([
+    // The region of the deployment, and its variables that lead to the silent database.
+    ['client', 'the platform', 'eu', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['client', 'a tenant database', 'eu', ['CLIENT_TENANT_DATABASE_URL'], {}],
+    // Two that read the list of databases from the platform first.
+    [
+      'client',
+      'the platform, with a list',
+      'eu',
+      ['CLIENT_PLATFORM_DATABASE_URL'],
+      { eu2: 'safe' },
+    ],
+    ['client', 'the platform of another region', 'na', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'the platform', 'eu', ['ADMIN_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'a tenant database', 'eu', ['ADMIN_TENANT_DATABASE_URL'], {}],
+  ] as const)(
+    '%s: silent after the sign-in is %s: the check ends, and the database checks out once it answers',
+    async (kind, _, region, names, more) => {
+      const env = region === 'na' ? regions.stub('na') : regions.stubWithHelpers('eu');
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      if ('eu2' in more) {
+        vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', localUrl('client', regions.euDatabase));
+      }
+      const answers = new Map(names.map((name) => [name, process.env[name]]));
+      const silence = await goesSilent(names);
+      expect(await overTheLimit(silence, kind)).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+      // The connection of the check itself is given back; the list, which every check asks the
+      // platform for, is asked for the whole process and keeps its one.
+      const lists = names[0].includes('PLATFORM') ? 1 : 0;
+      await vi.waitFor(async () => expect(await silence.open()).toBe(lists));
+      for (const [name, value] of answers) vi.stubEnv(name, value);
+      expect(await outcome(kind)).toBe('safe');
+    },
+  );
+
+  it('an unsafe role is told although the list of databases never comes', async () => {
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu'))) {
+      vi.stubEnv(key, value);
+    }
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', owner(regions.euDatabase));
+    const silence = await goesSilent(['CLIENT_PLATFORM_DATABASE_URL']);
+    expect(await overTheLimit(silence, 'client', { beside: true })).toBe('owns-tenant-table');
+  });
+
+  it.each([
+    ['the list of databases', 'databases_list'],
+    ['a sealed credential', 'database_endpoint'],
+  ])(
+    'never answered is only %s: refused, not passed; on the same address the check passes later',
+    async (_, statement) => {
+      const door = await swallows(statement);
+      deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
+      expect(await overTheLimit(door, 'client', { beside: true })).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+      door.heal();
+      setRegistryClock(() => Date.now() + PENDING_SHARE_MS);
+      expect(await outcome()).toBe('safe');
+      // The database whose list or credential was missing is now among those looked at.
+      expect(clientsOf(regions.naDatabase)).toHaveLength(1);
+    },
+  );
+
+  // The databases only the registry knows, which this deployment and the staff look at too (F3).
+  it.each([
+    ['client', 'the list of databases', 'databases_list'],
+    ['client', 'a sealed credential', 'database_endpoint'],
+    ['admin', 'the list of databases', 'databases_list'],
+    ['admin', 'a sealed credential', 'database_endpoint'],
+  ] as const)(
+    '%s: never answered is only %s: refused, and later the unsafe role behind it is found',
+    async (kind, _, statement) => {
+      await seal('na1', localUrl('admin', regions.naDatabase), 'admin');
+      await seal('eu2', bypass(regions.euDatabase), kind);
+      try {
+        const door = await swallows(statement, { kind });
+        deploy('eu', { [`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]: door.url });
+        expect(await overTheLimit(door, kind, { beside: true })).toBe(
+          'other: NoAnswerError: the database gave no answer within 10 s',
+        );
+        expect(lines.filter((l) => !l.startsWith('regions.list_failed '))).toEqual([]);
+        door.heal();
+        setRegistryClock(() => Date.now() + PENDING_SHARE_MS);
+        expect(await outcome(kind)).toBe('bypassrls');
+        expect(lines).toContain(unsafeLine('eu2', 'bypassrls'));
+      } finally {
+        await unseal();
+      }
+    },
+  );
+
+  it('never answered is only the list, beside safe named databases: refused, twice', async () => {
+    const door = await swallows('databases_list');
+    deploy('eu', {
+      CLIENT_PLATFORM_DATABASE_URL: door.url,
+      CLIENT_TENANT_DATABASE_URL_EU2: localUrl('client', regions.euDatabase),
+    });
+    for (const _ of [1, 2])
+      expect(await overTheLimit(door, 'client', { beside: true })).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+    // The second check shared the question of the first.
+    expect(await door.open()).toBe(1);
+  });
+
+  it('a credential known to the list and never answered when it is asked again: refused', async () => {
+    const door = await swallows('database_endpoint', { butFirst: true });
+    deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
+    // It runs out between the list of the databases and the look at them.
+    setRegistryClock(() => Date.now() + (door.answered() ? CREDENTIAL_TTL_MS + 1 : 0));
+    expect(await overTheLimit(door, 'client', { beside: true, limitMs: 3_000 })).toBe(
+      'other: NoAnswerError: the database gave no answer within 3 s',
+    );
+    expect(await door.open()).toBe(1);
+    expect(clientsOf(regions.naDatabase)).toEqual([]);
+    expect(lines).toEqual([]);
   });
 
   it('a database that refuses is said at once although another one hangs', async () => {

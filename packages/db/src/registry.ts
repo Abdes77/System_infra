@@ -34,8 +34,12 @@ export const REGISTRY_LIST_TTL_MS = 60_000;
 export const CREDENTIAL_TTL_MS = 5 * 60_000;
 /** How long a missing or unopenable `dispatch` credential is remembered, in milliseconds. */
 export const UNUSABLE_TTL_MS = 60_000;
-/** How long a query for the list still without an answer is waited for by a call with `maxAgeMs`. */
-const LIST_SHARE_MS = 30_000;
+/**
+ * How long a question to the registry still without an answer is shared by later calls. One that is
+ * never answered must not stand for the answer as long as an answer itself would. It still holds one
+ * of the few connections of the platform's pool.
+ */
+export const PENDING_SHARE_MS = 30_000;
 
 export interface ListDatabasesOptions {
   /** The role whose platform connection reads the list; default the process role. */
@@ -101,7 +105,10 @@ export function resetRegistryCaches(): void {
   unusable.clear();
 }
 
-/** The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept. */
+/**
+ * The value of `key` while it is fresh, also one still on its way for up to `PENDING_SHARE_MS`, else
+ * `load()`; a failure or an unkept value is not kept.
+ */
 function cached<T>(
   map: Map<string, Entry<T>>,
   key: string,
@@ -111,7 +118,8 @@ function cached<T>(
 ): Promise<T> {
   const now = clock();
   const hit = map.get(key);
-  if (hit && hit.expiresAt > now) return hit.value;
+  const pendingUntil = (entry: Entry<T>) => entry.expiresAt - ttlMs + PENDING_SHARE_MS;
+  if (hit && (hit.settled ? hit.expiresAt : pendingUntil(hit)) > now) return hit.value;
   const value = load();
   const entry: Entry<T> = { expiresAt: now + ttlMs, value };
   map.set(key, entry);
@@ -154,7 +162,7 @@ const listKey = (platformUrl: string, role: DbRole): string => `${platformUrl}\0
  * (`platform_api.databases_list`); cached 60 seconds per platform URL and role. `dispatch` has no
  * platform connection: its list is empty. With `maxAgeMs` a cached list asked for longer ago is
  * not used; calls at the same time still share one query, unless that one has not answered for
- * `LIST_SHARE_MS`. When the new query fails, the list it would have replaced stays for the callers
+ * `PENDING_SHARE_MS`. When the new query fails, the list it would have replaced stays for the callers
  * that take one of that age.
  */
 export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<DatabaseEntry[]> {
@@ -167,7 +175,7 @@ export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<Da
   if (hit) {
     // Its age counts from the time it was asked for, so what the list says is never older.
     const age = clock() - (hit.expiresAt - REGISTRY_LIST_TTL_MS);
-    if (age > (hit.settled ? (opts.maxAgeMs as number) : LIST_SHARE_MS)) {
+    if (age > (hit.settled ? (opts.maxAgeMs as number) : PENDING_SHARE_MS)) {
       older = hit;
       lists.delete(key);
     }

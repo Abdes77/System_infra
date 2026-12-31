@@ -10,6 +10,7 @@ import type { DbRole, PlatformApi } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import type { Env } from './env.ts';
+import { answerWithin } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
 import {
   appRegion,
@@ -229,30 +230,50 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   return servedRegistryIds(role, env);
 }
 
+/** For a caller that must come to an end: how long the list may take, and why it was not read. */
+export interface ListWait {
+  /** After it the list counts as one that cannot be read, with a NoAnswerError. Default: no limit. */
+  limitMs?: number;
+  onListFailed?: (error: unknown) => void;
+}
+
+const waited = <T>({ limitMs }: ListWait, read: Promise<T>): Promise<T> =>
+  limitMs === undefined ? read : answerWithin(limitMs, read);
+
 /**
  * The databases whose login role the role check looks at (role-safety.ts): `localDatabaseIds`, but
  * with an unreadable list the control plane keeps every id its environment names and knows nothing
  * of (`servedByMemory`), so that a database that is its own is never used unchecked; and as
  * `admin`, whose databases of the environment are all checked anyway, a credential that does not
  * open or a list that cannot be read is one line too: neither may keep the staff side from starting.
+ * What a list that did not come in time means is the caller's to say (`wait`).
  */
-export async function roleCheckIds(role: 'client' | 'admin', env: Env): Promise<string[]> {
-  if (role !== 'admin') return servedRegistryIds(role, env, true);
+export async function roleCheckIds(
+  role: 'client' | 'admin',
+  env: Env,
+  wait: ListWait = {},
+): Promise<string[]> {
+  if (role !== 'admin') return servedRegistryIds(role, env, { undecided: true, ...wait });
   try {
     const onUnopened = (id: string): void => credentialUnopened(role, id);
-    return await tenantDatabaseIds({ role, env, onUnopened });
+    return await waited(wait, tenantDatabaseIds({ role, env, onUnopened }));
   } catch (error) {
+    wait.onListFailed?.(error);
     listFailed(role, error);
     return configuredDatabaseIds(env, role);
   }
 }
 
 /** `localDatabaseIds` of a role that is split by region; `undecided` as for `servedByMemory`. */
-async function servedRegistryIds(role: DbRole, env?: Env, undecided = false): Promise<string[]> {
+async function servedRegistryIds(
+  role: DbRole,
+  env?: Env,
+  { undecided, ...wait }: { undecided?: boolean } & ListWait = {},
+): Promise<string[]> {
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
   const onUnopened = (id: string): void => credentialUnopened(role, id);
-  try {
+  const read = async (): Promise<string[]> => {
     const ids = new Set<string>();
     for (const region of servedDatabaseRegions(appRegion(env))) {
       for (const id of await tenantDatabaseIds({ role, env, region, onUnopened })) ids.add(id);
@@ -261,7 +282,11 @@ async function servedRegistryIds(role: DbRole, env?: Env, undecided = false): Pr
     for (const id of own) ids.delete(id);
     for (const id of await keepServed(own, role, env)) ids.add(id);
     return [...ids].sort();
+  };
+  try {
+    return await waited(wait, read());
   } catch (error) {
+    wait.onListFailed?.(error);
     listFailed(role, error);
     return servedByMemory(own, role, error, env, undecided).sort();
   }
