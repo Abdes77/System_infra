@@ -1050,3 +1050,7 @@ that touches the code named, which repairs the cause with a test and never loose
   An error is repaired in the test's types, never by `any` or a comment that silences it.
 
 - 2026-12-31 (chain E, review owed on Fable, access-policy): **AP-F1** (permissions inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/access-policy.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, signin): **SI-1** (sign-in, authenticator enrolment; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signin.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, signin): **SI-2** (staff sign-in; severity low if the design's choice is accepted; read; open: to be accepted in the threat model or changed; owner: chain E). Report: `autobuild/reports/fable-owed/signin.md`.
