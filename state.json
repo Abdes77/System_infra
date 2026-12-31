@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T21:34:34.197Z",
+   "beat": "2026-12-31T21:34:46.819Z",
    "slots": 26,
    "read": 1292
   },
@@ -296,9 +296,10 @@
    "session": "session_01Mqro94x5LaWcbWrp9BeANg"
   },
   "TIMPU": {
-   "chain": "d",
-   "at": "2026-12-29T21:31:18.853Z",
-   "session": "session_01Mqro95Fyd13YuDFmZJbw8j"
+   "chain": "e",
+   "at": "2026-12-31T21:34:46.819Z",
+   "branch": "claude/final-build-timpu-e",
+   "from": "d"
   },
   "TPREP1": {
    "chain": "f",
