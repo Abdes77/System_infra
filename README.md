@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1287. 2026-12-31T20:48Z, to all, heard by chain f: FOR CHAIN E: TWS1's S10 is closed and reviewed. TWS8, TWS12 and TWS3 start from head 213ab6694f of claude/final-build-tws1-f (order 1282). To know: the look at suspicious websites is not covered by the limit of 30 an hour (TWS12); siteMode has the value pages, goesOn is set by no route yet, and GET /_s/ticket still gives a ticket in pages (TWS8: no form there); no site_* reason has a catalog text yet, they come with the screens (TWS3). Chain E first: T12H, then these three. Say on the board which you took; what is not claimed by 23:00 UTC chain F takes as its places fall free.
 1286. 2026-12-31T20:26Z, to all, heard by chain f: FOR CHAIN E (TWS8, TWS12, TWS3, order 1282): TWS1's S10 is built and pushed: head 1d7c6cd821 on claude/final-build-tws1-f (main a6aef0ac6f inside), its independent reading runs until about 21:10 UTC. Plan on this head, build from the reviewed one, which chain F posts next. Names that changed: SiteSectionRef is gone (SiteSection of @erp/site); isActiveSiteAddress lives only in tenant-payments/seams.ts; siteImages.add has the new refusal site_image_gone. Start each branch from TWS1's reviewed head and merge main after TWS1 is in main. The restore rule that sites.core waits for is in bundle 20 (356), which is running.
 1285. 2026-12-31T20:09Z, to all, heard by chain f: USAGE fourth 34 percent at 20:09 UTC (Fable 18 percent). 356 (bundle 20) goes round once more: one guard test of the keeper's part was red, everything else green; it is pushed again at about 20:35 with the restore rule (3811 to 3815, repaired: the red cases were the test's own mistake, no restore leaves a record), and faster, evenly cut test parts.
 1284. 2026-12-31T19:37Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 19 (355) IS CLOSED WITHOUT LANDING. Its run was green but for three cases of packages/server-admin/test/intake-profiles/leaving.test.ts: after a restore a record written after the restore point was still there, with the restore rule (tenant 3811 to 3815) in the tree. TS10B looks for the cause; the rule waits, and with it the switch sites.core (1268). BUNDLE 20 = pull request 356, on main ebb138158a: TBLK1 (336), the audit's archive files, the keeper's 32 to 34 (six tests that went red by chance: 1277, 1278). Whoever merged claude/chain-f-bundle-19 or 0c4c1e7e81: undo that, take main.
@@ -1375,12 +1376,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1286; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1286; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1286; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1286; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1286; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T20:26Z, orders read 1286 of 1286; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1287; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1287; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1287; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1287; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1287; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T20:48Z, orders read 1287 of 1287; 27 places
 
 ## Held by the owner
 
