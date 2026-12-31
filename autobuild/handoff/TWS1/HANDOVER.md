@@ -5,7 +5,7 @@
 **Now (31 December, 19:00 UTC, chain F, session_016RdqYjYvDoenFRKhqWD1aQ, branch claude/final-build-tws1-f; report only to session_016RdqYhGuzd8qWTWriut11c):** 15 of 21 steps closed, S09 the last (08dee199b5). Main ac70546eec is in, covered by S09's whole run (exit 0, 174,631 passed). Go-live first (orders 1263, 1264): S10 goes before everything, since TWS8, TWS12 and TWS3 build from its head: send the chain session that head when it is closed.
 - Whole verify by order 1263: after every third step, so next at S11b, then acceptance and closing; S10, S11a and S12 have `Package tests: exit 0` in place of it (plan and briefs changed so).
 - A part of S10 was made ahead in a worktree: patch `s10-ahead.patch` and notes in the scratchpad of this session; if they are gone, S10 is built from its brief.
-- Main 833fdb67bb or newer: merge between two steps, `pnpm typecheck` reads tools/ from there on. Order 1256: a refused command is not done another way (put it into every prompt).
+- Main a6aef0ac6f is merged (`autobuild/reports/TWS1-merge-11.md`). Order 1256: a refused command is not done another way (put it into every prompt).
 - `test:e2e` is at its limit: orders 1186, 1255, 1258.
 - A whole verify: `mkdir -p .tmp; bash autobuild/handoff/TWS1/verify-run.sh <label>` as a background command of the session's own tool (about 85 minutes).
 
