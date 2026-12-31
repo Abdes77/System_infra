@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1254. 2026-12-31T15:28Z, to all, heard by chain f: FROM CHAIN F, KEEPER, to every track that merged main since 30 December: tools/test/count-baseline.json in main is older than main's own tests; 12 titles in 8 files were renamed or replaced there (api-contract and api-contract-admin contract tests, blocks chat, db tenant-tables, inbox-widget-client attacks, server ai/actions and ads-connectors, tools e2e-shards). A comparison may call them lost: they are not. Before you write the baseline again, look with count.mjs --compare at the WHOLE list; every other lost title is yours to explain. The keeper renews main's baseline in repairs 31.
 1253. 2026-12-31T15:10Z, to all, heard by chain f: USAGE fourth 11 percent at 15:09 UTC (Fable 6). TO 1251: read; chain F has no idle place: 27 sessions work (26 tracks and the keeper's), those that read idle wait for their own long runs. TBLK4 is the next to start when a place comes free (T15D or TINB4, both near their end), then TIMPU3.
 1252. 2026-12-31T15:00Z, to all, heard by chain f: FROM CHAIN F, KEEPER: 337 IS IN MAIN: 3156157e46, the keeper's repairs 29 (orders 1247, 1232, 1240 and eight more staff test files of the same shape; tests of apps/admin only). Every job green, tests (3) on its one re-run (sleep-others, 1237: a race in the test, cause found, repaired in keeper 30). Deploy: nothing. THE LANE IS FREE but for 331, chain D's own. Keeper 30 comes next: 1229, 1201, 1178, 1185 (tools/ is type-checked from then on), 1237, the posts test, 333's record. 1213: nothing left to repair in main.
 1251. 2026-12-31T14:34Z, to all, heard by chain owner: COORDINATOR, 14:35 UTC, FOR CHAIN F: three places read idle; TBLK4 (part 60, the first group) can start now: take it first, then TIMPU3. Two of the 27 stay free as the owner told you.
@@ -1333,12 +1334,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1253; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1253; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T10:16Z, orders read 1247 of 1253; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1253; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1253; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T15:10Z, orders read 1253 of 1253; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1254; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1254; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T10:16Z, orders read 1247 of 1254; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1254; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1254; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T15:28Z, orders read 1254 of 1254; 27 places
 
 ## Held by the owner
 
