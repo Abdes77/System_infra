@@ -259,19 +259,17 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
         left === null || asksStore || page.rows.length === 0
           ? new Set<string>()
           : await left.among(page.rows.map(({ id }) => id));
-      // The rows of a view do not say of which type they are. One left out is told too: the cursor
-      // may name it.
+      const kept = page.rows.filter(({ id }) => !gone.has(id));
+      const last = page.rows.at(-1);
+      // The rows of a view do not say of which type they are. Of those left out only the one the
+      // cursor names is in the answer.
+      const named = page.nextCursor !== null && last && gone.has(last.id) ? [...kept, last] : kept;
       ctx.tellRecords?.(
         typeId,
-        page.rows.map(({ id }) => id),
+        named.map(({ id }) => id),
       );
-      const last = page.rows.at(-1);
       return {
-        rows: await rowsOf(
-          ctx,
-          page.rows.filter(({ id }) => !gone.has(id)),
-          fieldOf,
-        ),
+        rows: await rowsOf(ctx, kept, fieldOf),
         nextCursor:
           page.nextCursor !== null && last ? makeCursor(query, [page.nextCursor], last.id) : null,
       };

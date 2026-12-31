@@ -1216,7 +1216,8 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
     const { tenantId } = place.workspace;
     const { store } = await inboxRecords(tenantId);
     // Two that a merge moved, and one whose status somebody set by hand: the inbox knows of no merge.
-    const [kept, moved, other, byHand] = place.leads.map(({ id }) => id) as [
+    // The one kept is made between the two, so that a merge names it first once and second once.
+    const [moved, kept, other, byHand] = place.leads.map(({ id }) => id) as [
       string,
       string,
       string,
@@ -1269,6 +1270,19 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
       expect(gone.get('admin')).toBe(3);
       // The status is hidden from them: they do not see what only the status says.
       expect(gone.get('blind')).toBe(2);
+      // One a page: where a merged lead stood, both give an empty page and go on.
+      const { blind } = place.people;
+      const single = await compareTwins({
+        what: 'blind, 1',
+        ask: blind.ask,
+        view: { procedure: VIEW, input: { limit: 1 } },
+        twin: { procedure: 'inbox.leads.list', input: { limit: 1 } },
+        rowsOf: twinRows(blind),
+        hidden: blind.hidden,
+        pages: 200,
+      });
+      const all = place.leads.length;
+      expect(single).toEqual({ pages: all, rows: all - 2 });
       // Also in another order, which the twin does not have.
       const byName = await place.people.timeless.ask(VIEW, {
         sort: [{ column: 'name', dir: 'asc' }],

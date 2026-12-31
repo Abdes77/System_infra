@@ -392,10 +392,22 @@ describe('recordView over a store that keeps what it is asked', () => {
     // The next page begins after the last record the store gave, so that one is told as well.
     expect(decoded(page.nextCursor as string)).toMatchObject({ k: [theirs], id: uuid(2) });
     expect(tellRecords.mock.calls).toEqual([[TYPE, [uuid(1), uuid(2)]]]);
+    // One that is left out and that no cursor names is nowhere in the answer, so it is not told.
+    for (const [rows, nextCursor] of [
+      [[record(1), record(2), record(3)], theirs],
+      [[record(1), record(3), record(2)], null],
+    ] as const) {
+      const tell = vi.fn();
+      const given = { rows: [...rows], nextCursor };
+      const more = { hidden: [F.other], answer: given, tellRecords: tell };
+      await world({ options: { except }, ...more }).ask();
+      expect(tell.mock.calls).toEqual([[TYPE, [uuid(1), uuid(3)]]]);
+    }
+    expect(among).toHaveBeenCalledTimes(3);
 
     const none = world({ options: { except: async () => null }, hidden: [F.other] });
     expect((await none.ask()).rows).toHaveLength(2);
-    expect(among).toHaveBeenCalledTimes(1);
+    expect(among).toHaveBeenCalledTimes(3);
   });
 
   it('join is not asked for no rows, and may give no other column', async () => {
