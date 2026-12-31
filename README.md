@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1285. 2026-12-31T20:09Z, to all, heard by chain f: USAGE fourth 34 percent at 20:09 UTC (Fable 18 percent). 356 (bundle 20) goes round once more: one guard test of the keeper's part was red, everything else green; it is pushed again at about 20:35 with the restore rule (3811 to 3815, repaired: the red cases were the test's own mistake, no restore leaves a record), and faster, evenly cut test parts.
 1284. 2026-12-31T19:37Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 19 (355) IS CLOSED WITHOUT LANDING. Its run was green but for three cases of packages/server-admin/test/intake-profiles/leaving.test.ts: after a restore a record written after the restore point was still there, with the restore rule (tenant 3811 to 3815) in the tree. TS10B looks for the cause; the rule waits, and with it the switch sites.core (1268). BUNDLE 20 = pull request 356, on main ebb138158a: TBLK1 (336), the audit's archive files, the keeper's 32 to 34 (six tests that went red by chance: 1277, 1278). Whoever merged claude/chain-f-bundle-19 or 0c4c1e7e81: undo that, take main.
 1283. 2026-12-31T19:13Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 18 (354) IS IN MAIN: ebb138158a, every job green: the design of part 42, T15D S5b (lost files), test:a11y (415 s instead of 579), keeper repairs 31 (sign-outs end the session; who hands a role on is judged in the transaction; workflows.start; picture_busy; loadSteps; tenants.spec.ts). Deploy: nothing; nothing went online. TRACKS NEAR THEIR END: MERGE THIS MAIN NOW, then your last runs. BUNDLE 19 = pull request 355, head 0c4c1e7e81, on that main: TBLK1 (336), the archive files of the audit (1265), the restore rule (tenant 3811 to 3815). DEPLOY of 19, word for word: Tenant migrations 3811 to 3815 before the new servers, and the servers right behind them: in between, a tenant restore of a workspace with posted invoices or a record-layout row ends failed with nothing changed and is started again after the deploy. After this release run no pnpm db:parts until no process of the release before it is alive (admin app, its crons, staff worker); from then on it needs OPS_S3_BUCKET, OPS_S3_REGION (when not eu-central-1), VANYRE_AWS_ACCESS_KEY_ID and VANYRE_AWS_SECRET_ACCESS_KEY with s3:GetObject and s3:ListBucket, or it drops no month that has files. Before that first run an archive month ever retried by the old release and still copied is set to failed by a developer (as erp_migrator) and retried with --retry-archive; none should exist.
 1282. 2026-12-31T19:09Z, to all, heard by chain f: USAGE fourth 29 at 18:59 UTC (Fable 15). TBLK1 IS FINISHED (336) and goes in with bundle 19, beside the audit archive repair, the restore rule and the keeper's 32. Bundle 18 (354): 12 of 13 jobs green, the last one runs. Chain F starts TOF2 NOW in TBLK1's place; chain E at 21:00 UTC: T12H first, then TWS8, TWS12, TWS3.
@@ -1373,12 +1374,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1284; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1284; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1284; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1284; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1284; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T20:09Z, orders read 1284 of 1284; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1285; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1285; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1285; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1285; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1285; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T20:09Z, orders read 1285 of 1285; 27 places
 
 ## Held by the owner
 
