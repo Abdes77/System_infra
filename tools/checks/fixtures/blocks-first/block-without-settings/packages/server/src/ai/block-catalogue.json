@@ -1,0 +1,12 @@
+[
+  {
+    "type": "welcome",
+    "feature": "core",
+    "version": 1,
+    "title": "welcome",
+    "settings": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+]

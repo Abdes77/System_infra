@@ -587,6 +587,11 @@ export const FEATURES = [
     description:
       'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
   },
+  {
+    key: 'blocks.general',
+    description:
+      "Building pages from the modules' own lists, operations and settings, with the blocks layout, lines, summary and settings; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

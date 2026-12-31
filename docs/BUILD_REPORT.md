@@ -10029,3 +10029,55 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+## Final build, track TBLK1
+
+Track TBLK1 built what the later tracks of part 60 stand on: the check that counts hand-coded screens, shared parts
+of a page in `@erp/ui`, the package in which modules name their data and acts, and the seam through which a block
+will reach them. How it works: `docs/ARCHITECTURE.md`, "Blocks first: the check and the names (track TBLK1)". How to
+use it: `docs/HOWTO.md`, "Hand-coded screens: the list and its check" and "Name a module's view or operation".
+
+| Step | Built | Result |
+| --- | --- | --- |
+| S01 | the check `blocks-first` and its list of every screen | done |
+| S02 | only down compared with main; `--count`, `--blocks`; the line in `progress` | done |
+| S03 | one `problemOf` in `@erp/ui/problem`; seven copies removed | done |
+| S04 | `@erp/ui/page-parts` | done |
+| S05 | `packages/module-registry` | done |
+| S06 | `pnpm modules:catalogue` and the check `module-catalogue` | done |
+| S07 | `BlockRuntime.modules`, `RuntimeApi.call`, the key `blocks.general` (off) | done |
+| S08 | everything together; a new hand-coded screen is refused in a trial | done |
+| S08b | the staff list's browser test finds its workspace however many there are | done |
+| S09 | acceptance | done |
+| S10 | documents | done |
+
+**KPIs** (TBLK1S09, on the code of `b74630ba3a` with main `3156157e46`):
+
+| Figure | Target | Reading |
+| --- | --- | --- |
+| KB1 hand-coded screens | every screen has a line; the figure is printed | 89 to convert, 20 stay |
+| Fixtures of `blocks-first`, `module-catalogue` | all found | 19 of 19, 7 of 7 |
+| KB4 shell and requests | at most 2 kB over main, at most 350 kB; no request more | 342.57 kB (+0.62 kB); no request more |
+| K1 isolation | 0 leaks | 0 |
+| K2 permissions | 100 % | 100 % |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 24.4 ms, 425.1 ms |
+| K4 upgrade under load | 0 failed; no job lost or run twice | 0 of 5111; 1534 job events, 0 lost, 0 twice |
+| K6 navigation p95, shell | 150 ms, 350 kB | 67.4 ms, 342.57 kB |
+| K7 | 100 | 100 |
+
+Browser suite 275 passed, `test:a11y` 69 passed.
+
+**Commands that prove it:** `node tools/checks/blocks-first.mjs --count --blocks`, `node tools/checks/module-catalogue.mjs`,
+`pnpm check:selftest`, `pnpm test packages/runtime/test/modules/cost.test.tsx`, `pnpm kpi:k6 --gate`, `pnpm verify`.
+
+**Frozen clause changed:** `packages/blocks/test/contract/hooks.test.tsx`, cases for the optional member `modules`
+of `BlockRuntime`; none changed (`docs/DECISIONS.md`, CONTRACT 2026-12-30).
+
+**What changes for people using the app:** nothing.
+
+**Not verified:** no real screen reader or phone; nothing was deployed. No real module has declared a view or
+operation yet: the recipe's examples were tried in a scratch copy only, and the view's cannot pass before TBLK2.
+In K4 the slowest 5 % of the requests took 2,191 ms or more, against 876 ms in the reading before; K4 has no target
+for that and the reason was not looked for.
+
+Deploy: nothing
