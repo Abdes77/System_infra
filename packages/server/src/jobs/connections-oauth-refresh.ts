@@ -51,6 +51,7 @@ import {
 } from '../connectors/oauth/refresh.ts';
 import { REFUSED_CODE, REFUSED_LAST_DAYS } from '../connectors/oauth/store.ts';
 import { connectorTypes, oauthFlowUsable } from '../connectors/registry.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 
 export const CONNECTIONS_OAUTH_REFRESH_JOB = 'connections.oauth.refresh';
 /** The schedule's period. */
@@ -170,6 +171,8 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
         if (!result.ok && result.code === 'secrets_unavailable') counted -= 1;
         if (!leftDue(result)) settled += 1;
       } catch (error) {
+        // The workspace moves: every other one would be refused too, and the run comes again.
+        if (hostingRefusal(error)) throw error;
         // One connection's error never stops the others; only its class is kept.
         failure = error instanceof Error ? error.name : 'Error';
       }
