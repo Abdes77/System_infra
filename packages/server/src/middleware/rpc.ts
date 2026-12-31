@@ -20,7 +20,7 @@
 // All of these checks, the gate included, are `authorizeProcedure`, which a signed-in route
 // outside `/api/rpc` calls too (`routes/audit-export.ts`). A connection failure of the database
 // answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
-import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
+import { contract, type ErrorCode, type ProcedureMeta, procedureMetas } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -64,12 +64,7 @@ export { holdsAnyGrant } from './gate.ts';
 export { stageRefusal } from './stage.ts';
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
-const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
-  contractToJson(contract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as ProcedureMeta,
-  ]),
-);
+const METAS = procedureMetas<ProcedureMeta>(contract);
 
 /**
  * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of

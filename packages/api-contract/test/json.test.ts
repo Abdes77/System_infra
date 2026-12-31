@@ -2,7 +2,14 @@
 import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { contract, contractToJson, procedure, procedurePaths } from '../src/index.ts';
+import {
+  contract,
+  contractToJson,
+  procedure,
+  procedureMetas,
+  procedurePaths,
+  publicContract,
+} from '../src/index.ts';
 
 const reversed = (router: object): object =>
   'meta' in ((router as { '~orpc'?: object })['~orpc'] ?? {})
@@ -72,5 +79,20 @@ describe('contractToJson', () => {
       }),
     };
     expect(() => contractToJson(odd)).toThrow(/x input: only Zod schemas/);
+  });
+});
+
+describe('procedureMetas', () => {
+  it.each([
+    ['the whole contract', contract],
+    ['its public part', publicContract(contract)],
+  ])('gives the paths and metas of contractToJson: %s', (_what, router) => {
+    const metas = procedureMetas(router);
+    expect(metas.size).toBeGreaterThan(0);
+    expect(JSON.stringify([...metas])).toBe(
+      JSON.stringify(
+        contractToJson(router).procedures.map((p) => [p.path.replaceAll('.', '/'), p.meta]),
+      ),
+    );
   });
 });

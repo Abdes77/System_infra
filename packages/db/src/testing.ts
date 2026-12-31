@@ -84,7 +84,8 @@ function openConn(url: string) {
 /**
  * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
  * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open. `env` names the databases (default: the environment of the run).
+ * whatever was left open (in K1 it is made as good as new instead, `onKeptConn`). `env` names the
+ * databases (default: the environment of the run).
  */
 export async function withConn<T>(
   role: DbRole,
@@ -92,7 +93,9 @@ export async function withConn<T>(
   fn: (conn: SqlRunner) => Promise<T>,
   env?: Env,
 ): Promise<T> {
-  const { conn, end } = openConn(urlOf(role, target, env));
+  const url = urlOf(role, target, env);
+  if (handsOn(url)) return onKeptConn(url, fn);
+  const { conn, end } = openConn(url);
   try {
     return await fn(conn);
   } finally {
@@ -222,8 +225,80 @@ const RUN_DATABASE = /^erp_test(?:_platform|_tenant(?:_b)?)?$/;
 const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
 
 type Kept = ReturnType<typeof openConn> & { idle?: ReturnType<typeof setTimeout> };
-/** By URL (so by role and database): the connection that waits for its next use, at most one. */
-const kept = new Map<string, Kept>();
+/** By URL (so by role and database): the connections that wait for their next use. */
+const kept = new Map<string, Kept[]>();
+
+function takeKept(url: string): Kept {
+  const waiting = kept.get(url)?.pop();
+  stopTimer(waiting?.idle);
+  return waiting ?? openConn(url);
+}
+
+/** Keeps `mine` for the next use, for `ms` at most; closes it when `most` of its URL wait already. */
+async function keep(url: string, mine: Kept, most: number, ms: number): Promise<void> {
+  const waiting = kept.get(url) ?? [];
+  if (waiting.length >= most) return mine.end();
+  kept.set(url, [...waiting, mine]);
+  mine.idle = startTimer(() => {
+    kept.set(
+      url,
+      (kept.get(url) ?? []).filter((other) => other !== mine),
+    );
+    void mine.end();
+  }, ms);
+  mine.idle.unref();
+}
+
+/**
+ * Whether `withConn` hands its connection on to the next caller: off, but for K1
+ * (tools/kpi/k1.vitest.config.ts). Its cases opened 13,000 connections, and each starts a server
+ * process that checks a password and reads the catalog anew, longer than most of what is asked on it.
+ */
+const handsOn = (url: string): boolean =>
+  process.env.ERP_TEST_KEEP_CONNS === '1' && RUN_DATABASE.test(new URL(url).pathname.slice(1));
+
+/**
+ * `withConn` on a connection an earlier call may have used. Between two calls it is made as good as
+ * new: what was left open is rolled back, and `discard all` drops the role, the settings, the
+ * session's locks, its prepared statements and its temporary tables; the counts of what it read and
+ * wrote go to the server's. It is closed instead when the call failed, or ended while a statement of
+ * its own still ran.
+ */
+async function onKeptConn<T>(url: string, fn: (conn: SqlRunner) => Promise<T>): Promise<T> {
+  const mine = takeKept(url);
+  let running = 0;
+  let over = false;
+  const conn: SqlRunner = {
+    async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+      if (over) throw new Error('withConn: the connection was used after its call had ended');
+      running += 1;
+      try {
+        return await mine.conn.query<R>(text, params);
+      } finally {
+        running -= 1;
+      }
+    },
+  };
+  let asNew = false;
+  try {
+    const result = await fn(conn);
+    over = true;
+    if (running === 0) {
+      asNew = await mine.conn
+        .query('rollback')
+        .then(() => mine.conn.query('select pg_stat_force_next_flush()'))
+        .then(() => mine.conn.query('discard all'))
+        .then(
+          () => true,
+          () => false,
+        );
+    }
+    return result;
+  } finally {
+    over = true;
+    await (asNew ? keep(url, mine, 3, 2_000) : mine.end());
+  }
+}
 
 /**
  * `withConn` for the helpers of this file, which run once or more for nearly every tenant of a
@@ -240,13 +315,9 @@ async function withKeptConn<T>(
   fn: (conn: SqlRunner) => Promise<T>,
 ): Promise<T> {
   const url = urlOf(role, target);
-  if (!RUN_DATABASE.test(new URL(url).pathname.slice(1))) return withConn(role, target, fn);
-  const waiting = kept.get(url);
-  if (waiting) {
-    kept.delete(url);
-    stopTimer(waiting.idle);
-  }
-  const mine: Kept = waiting ?? openConn(url);
+  if (handsOn(url) || !RUN_DATABASE.test(new URL(url).pathname.slice(1)))
+    return withConn(role, target, fn);
+  const mine = takeKept(url);
   let result: T;
   try {
     result = await fn(mine.conn);
@@ -254,16 +325,7 @@ async function withKeptConn<T>(
     await mine.end();
     throw error;
   }
-  if (kept.has(url)) {
-    await mine.end();
-    return result;
-  }
-  kept.set(url, mine);
-  mine.idle = startTimer(() => {
-    kept.delete(url);
-    void mine.end();
-  }, KEEP_MS);
-  mine.idle.unref();
+  await keep(url, mine, 1, KEEP_MS);
   return result;
 }
 

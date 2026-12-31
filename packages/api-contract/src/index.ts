@@ -70,6 +70,7 @@ export {
   eachProcedure,
   type JsonValue,
   type ProcedureJson,
+  procedureMetas,
   procedurePaths,
 } from './json.ts';
 export {
