@@ -2881,7 +2881,8 @@ schedule of `docs/HUMAN_TODO.md` section 6 runs
 
 (plus `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database; `--target <t>` for a local
 target; `--from YYYY-MM-DD` also makes the months back to that day, for a database that was restored
-from older data). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
+from older data; and the settings of the ops store, without which no archived audit month is dropped:
+"Archive runs of old audit months"). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
 `database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
 Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
 between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
@@ -4707,18 +4708,29 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
 
+**The run needs the ops store.** Before a month is dropped, the command looks for each of its files in the ops store and compares the size with the registered one (`platform.retained_archives`). So it needs, beside the database URLs, the settings the admin app has: `OPS_S3_BUCKET`, `OPS_S3_REGION` (when it is not `eu-central-1`), `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`. The key must be allowed `s3:GetObject` and `s3:ListBucket` on the bucket; without the second one S3 answers 403 for a file that is missing, and the command cannot tell. For a local target set `OPS_DIR` to the folder the admin app writes to (an absolute path); the command never guesses a folder. It downloads no archive. Making and dropping the other parts needs none of this and goes on in every case.
+
+| Line after `archive <part>:` (exit 1) | Meaning | What to do |
+| --- | --- | --- |
+| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month |
+| `not dropped: its files could not be looked for (<reason>)` | the store did not answer: a wrong key or bucket (`403`, `NoSuchBucket`), or it is away; the run stays `copied` | repair the access; the next run drops the month |
+| `refused archive_file_missing (<file> is not in the ops store)`, or `(no file with the <n> rows of tenant <id> is registered)` | the month is whole in the database, a file of it is not where it should be; the run is `failed` | check first that the bucket is the one the admin app writes to, and find out what removed the file; then `--retry-archive` as in step 4 below |
+| `refused archive_file_size (<file> has <n> bytes in the ops store, <m> are registered)` | the file is not the one that was written | the same |
+
+The tick looks in the same way before it sets a run `copied`; a run it ends `failed` with one of these two codes is in `lifecycle.archiveRuns` and raises the alert `archive_refused`.
+
 **A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
 
 1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
 2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
 3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
-4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again and the next `pnpm db:parts` drops it. Each such copy writes files with its number in the name (`<YYYY-MM>-archive-2.jsonl.gz`, then `-3`); the earlier file of a tenant is taken away once the new one is registered, so `lifecycle.archives` lists one per month. An earlier file with more rows than the new one is kept and stays in the list: compare the two before you rely on either.
 
 **Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
 
 ## Retained data
 
-The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
+The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz` (`<YYYY-MM>-archive-<n>.jsonl.gz` when the month was copied again): gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
 
 ## The catalogue of businesses
 

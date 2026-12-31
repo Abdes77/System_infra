@@ -281,8 +281,10 @@ export interface S3OpsStoreOptions {
 const statusOf = (e: unknown): number | undefined =>
   (e as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
 const nameOf = (e: unknown): string => String((e as { name?: unknown } | null)?.name ?? 'Error');
+// A bucket that is not there says nothing about a file.
 const isMissing = (e: unknown): boolean =>
-  statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e));
+  nameOf(e) !== 'NoSuchBucket' &&
+  (statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e)));
 
 /** An S3 failure as a store error: the error's name and status only, never its message. */
 function s3Failure(action: string, e: unknown): OpsStoreError {

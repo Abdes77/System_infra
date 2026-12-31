@@ -48,6 +48,7 @@ import {
   tenantTables,
 } from '../../../db/test/lifecycle/support.ts';
 import { type FleetTickSummary, runFleetTick, startFleetTicks } from '../../src/fleet/tick.ts';
+import { archiveLook } from '../../src/lifecycle/archive-look.ts';
 import { EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import { EXPORT_ENTRY_ROWS } from '../../src/lifecycle/export.ts';
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
@@ -431,7 +432,7 @@ describe.each([
     expect(wait).toBeGreaterThanOrEqual(30 * DAY);
     expect(wait).toBeLessThan(30 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
@@ -498,7 +499,7 @@ describe.each([
       ).map((x) => x.part);
     await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
     expect(await copied()).toEqual(due);
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual(
       due.map((x) => ({
         databaseId: 'main',
         part: x,

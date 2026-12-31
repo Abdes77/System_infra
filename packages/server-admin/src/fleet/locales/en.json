@@ -98,7 +98,7 @@
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
-      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Investigate which rows differ before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
+      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Or a retained file of the month is missing or has another size (archive_file_missing, archive_file_size in the list of archive runs). The month is still in the database, whole. Investigate which rows differ, or where the file went, before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
     },
     "partitions_short": {
       "title": "Dated parts of {{table}} end too soon",

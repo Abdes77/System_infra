@@ -203,6 +203,11 @@ export interface RetainedFileCursor {
   writer: WriterCursor | null;
   /** Every row and the tail are written, and saved: nothing but the finish is left. */
   ended?: true;
+  /**
+   * A finished object of an earlier copy stood under the key when this file was begun. It stays
+   * until the finish of this one takes its place, so an object under the key proves nothing.
+   */
+  over?: true;
 }
 
 /** A retained file once registered: what a certificate or a run report names. */
@@ -282,12 +287,14 @@ export async function writeRetainedFile(
   const { store } = input;
   let file = input.file;
   // A finish that completed before its cursor said so: the object holds exactly the saved rows.
-  if (file.writer && (await store.stat(file.key))) {
+  if (file.writer && !file.over && (await store.stat(file.key))) {
     if (!file.ended) {
       // Still the holder: one that is not any more would register the rows of its own, older cursor.
       file = { ...file, ended: true };
       await input.save(file);
     }
+    // The finish may have stopped between the object and its pieces.
+    await removePieces(store, file.key);
     return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
@@ -356,8 +363,8 @@ export class RetainedMismatchError extends Error {
 /**
  * Registers a finished retained file in `platform.retained_archives` and answers the registered
  * row. A second call for a deletion's file finds the row and changes nothing (`RetainedMismatchError`
- * when it is of another content: the registry would vouch for a file that is not there); an archive's file has
- * the same key each time its month is copied (T11FS09), so its row takes the new copy's facts.
+ * when it is of another content: the registry would vouch for a file that is not there); an archive's file may
+ * be registered twice by one copy (`archive.ts`), so its row takes the facts of the last time.
  * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
  */
 export async function registerRetainedFile(
@@ -460,10 +467,16 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
 
 /**
  * Removes what an unfinished retained file left in the store: its pending object and (S3) every
- * unfinished upload of its key. A finished file is not touched. Safe to repeat.
+ * unfinished upload of its key. A finished file is not touched, nor is the earlier one it was to
+ * take the place of (`over`). Safe to repeat.
  */
 export async function abortRetainedFile(store: OpsStore, file: RetainedFileCursor): Promise<void> {
-  if (await store.stat(file.key)) return;
-  if (store.kind === 's3') await store.abortOtherUploads(file.key, null);
-  await store.remove(`${file.key}${PENDING_SUFFIX}`);
+  if (!file.over && (await store.stat(file.key))) return;
+  await removePieces(store, file.key);
+}
+
+/** Removes the pieces of a file, not the file: its pending object and (S3) its unfinished uploads. */
+export async function removePieces(store: OpsStore, key: string): Promise<void> {
+  if (store.kind === 's3') await store.abortOtherUploads(key, null);
+  await store.remove(`${key}${PENDING_SUFFIX}`);
 }
