@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-30T04:10:29Z",
-  "runner": "016VpDmoksWvfhkySvXnWjzD",
-  "lean": true,
+  "runner": "016RdqYjdPqnZoHhQp4FkU2n",
+  "lean": false,
   "current": {
     "id": "TUI23S17",
     "phase": "review",
     "attempt": 1,
     "base": "0bcd06526ba83d88d141f2eb89f38f62d4cf2770",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T17:29:12Z",
     "idle": 0,
     "review_try": 1,
@@ -192,6 +192,7 @@
     "TUI23S20",
     "TUI23S21"
   ],
-  "watchdog": "trig_01UipbdGu8qxnjr1d1JUkwQR",
-  "runner_started_at": "2026-12-30T04:10:33Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-30T04:10:33Z",
+  "taken_over_at": "2026-12-31T13:19:58Z"
 }
