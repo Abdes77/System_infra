@@ -3470,3 +3470,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T15IS07 | KINV3 | 0 gaps, 0 repeats in 180 numbers; 20 of 200 postings at once refused, 6 of them after they took a number (3 faults, 3 connections ended) | target met; `packages/server/test/invoicing/gap-free.test.ts` |
 | 2026-12-30 | T15IMAIN | K6 | navigation p95 82 ms; shell 350.03 kB gzip | target missed; visited p95 78.1 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | T15IMAIN | K6 | navigation p95 86.4 ms; shell 341.16 kB gzip | target met; visited p95 76.2 ms, hovered p95 86.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IMAIN | K6 | navigation p95 83.9 ms; shell 341.95 kB gzip | target met; visited p95 80.1 ms, hovered p95 83.9 ms; browser test e2e/perf/navigation.spec.ts |
