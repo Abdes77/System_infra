@@ -1227,7 +1227,7 @@
           "cmd": "node autobuild/steps/timpc-checks.mjs static",
           "timeout_s": 900
         },
-        "node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-ids.test.ts 5 'ids:>=5'",
+        "node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-ids.test.ts 7 'ids:>=5' 'same name:>=2'",
         "node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup.test.ts 13 'KIMP44:>=3' 'cut:>=7' 'colleague:>=2'",
         "node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58",
         {

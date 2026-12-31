@@ -29,6 +29,9 @@ A client that knows only the project's id takes a set-up back, wherever it was c
 
 The workspace, the hints and the client are those of TIMPCS07.
 
+- `crmPlace()` in `setup-client.ts` always gives two administrators and the features `builder` and `builder.theme`: `without builder:` needs a parameter there, or `makePlace` directly. The hints are set in `setup.test.ts`, not in the client: this file calls `setTemplateSetup` itself and undoes it.
+- Since TIMPCS07's review the client may call `propose` a second time in one way, at `not_ready`; and `ops` answers `not_ready` with `id_taken` when a colleague rolled the version back between `publish` and `settle`.
+
 - **`taken back:`** settled, then `undo.next` is `rollback`: `builder.rollback` to `toVersion`, `undo.next` is `revert`: `setup.revert`; the plan equals the one before, the published configuration that of before (roles and theme too). Then the whole way again with a new record type.
 - **`cut back:`** the client is stopped after `builder.rollback`; after `setup.revert`; and with the answer of each lost, so that it is sent again. Started anew with only the project's id it ends as the uncut one does: `state` `proposed`, `undo.next` null.
 - **`colleague back:`** a colleague rolls the version back; the maker's client learns from the view that `revert` is next and ends the same. A colleague publishes something else after the set-up: `later_version`, and the client stops and says so.

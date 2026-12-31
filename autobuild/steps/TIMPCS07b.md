@@ -1,8 +1,8 @@
-# TIMPCS07b · A name that is only an id is no name
+# TIMPCS07b · A name that is only an id is no name, and no name twice
 
 ## Outcome
 
-A person who brings pipelines or stages from a connected platform is never offered "4471209" as the name of a new option: where the platform's list of names is missing, the set-up says that the name is open.
+A person who brings pipelines or stages from a connected platform is never offered "4471209" as the name of a new option: where the platform's list of names is missing, the set-up says that the name is open. And a record type or field that somebody else published meanwhile is not made a second time.
 
 ## Read
 
@@ -33,6 +33,8 @@ A person who brings pipelines or stages from a connected platform is never offer
 - **`ops` and `settle`.** Such an item, chosen to be created and not named by the person, is `not_ready` for `ops`; it is ready once the person gives a name, uses an existing option or leaves it out. If the code speaks for something smaller, take it and give the reason. `settle` follows with no rule of its own.
 - It also covers projects planned before TIMPVW's step.
 - `ids:` tests, each through the procedures: the list is there, the name is suggested; the list is missing, the option is open and `ops` refuses; the person names it, `ops` goes; an uploaded file with digits is as before; the list comes later, the name is there at the next `propose` and a name the person gave stays.
+- **Two of one name** (found by TIMPCS07's review). When a colleague publishes a record type "Product" between the proposal and `draftApply`, the set-up still makes its own, and there are two of that name; an option in the same case is `stale`. See it fail in a test first, then make a new record type behave as an option does
+  (and a new field, which nobody tried), in `ops`, with the person proposing again. A name is compared as the proposal compares it. Of a type the person cannot see nothing is told: what `propose` does for a hidden one of the same name holds here too. Tests: `same name: a record type`, `same name: a field`.
 - What the note tells follows the visibility rules of the item: nothing hidden is named by it.
 
 ## Working on this machine
@@ -55,7 +57,7 @@ A person who brings pipelines or stages from a connected platform is never offer
 
 ## Done when
 
-- `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-ids.test.ts 5 'ids:>=5'` exits 0; each of the tests that refuse fails once the guard is taken out
+- `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-ids.test.ts 7 'ids:>=5' 'same name:>=2'` exits 0; each of the tests that refuse fails once the guard is taken out
 - `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup.test.ts 13 'KIMP44:>=3' 'cut:>=7' 'colleague:>=2'` and `pnpm test packages/server/test/intake packages/server/test/intake-setup` pass
 - `node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58` exits 0
 - the report has a section `Plan changes needed:` ("none" is an answer)
