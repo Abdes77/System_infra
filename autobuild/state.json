@@ -2,7 +2,7 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-29T22:06:22Z",
-  "runner": "01Mqro95Fyd13YuDFmZJbw8j",
+  "runner": "01LiNex34fqoVzPPdwPSkc7p",
   "lean": true,
   "current": {
     "id": "TIMPUS03a",
@@ -110,6 +110,7 @@
     "TIMPUS12",
     "TIMPUS13"
   ],
-  "watchdog": "trig_01LD3KVSffP3wB3HF1KJKMoY",
-  "runner_started_at": "2026-12-29T22:06:25Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-29T22:06:25Z",
+  "taken_over_at": "2026-12-31T21:40:27Z"
 }
