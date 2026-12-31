@@ -1,0 +1,64 @@
+# TWS3S17 · The attack, and the independent review
+
+## Outcome
+
+Everything built before TADI was attacked by somebody who did not build it, what was found is repaired with a test, and a second agent on the strongest model has read the crossing of tenants, sites and persons, and the write without audit, as docs/REQUIREMENTS.md section 12 asks before the merge.
+
+## Read
+
+- autobuild/SPEC.md, "Independent review", "Honest weak points", "Contracts"; docs/design/part-45.md section 13
+- for each question below the files it names, not the whole diff; the review reports of S02, S04, S05, S06, S09, S12
+- docs/contracts/tenancy.md 1.5, 2.1, 5.1, 5.3
+
+## Owns
+
+- packages/server/test/sites/consent/attack.test.ts (new): one named case for each question below, which stays
+- repairs in every file this track owns; docs/THREAT_MODEL.md (a section of this track), docs/DECISIONS.md (end)
+
+## Interfaces
+
+Answer each with a case or a proof, in a table (question, tried how, result, repaired where). **A** is read again on Fable, **B** is final here.
+
+- **A1 Crossing** (consent/visitors.ts, answers.ts, visits/route.ts, fold.ts): a cookie, a token, a ticket, a beacon, a version, a section, a visitor's id of one site, company or person used at another; the same ids in both; a site moved to another name; two hosts of one site; `among` (does a job ever run for a company nobody asked about); the claim with the ticket's words; and `DoorRule.young` (door/counters.ts, index.ts, rules.ts): is every other rule, and every endpoint of another track, exactly as it was; can `unasked` do more than write "not asked" from a country that does not ask?
+- **A2 The unaudited write** (packages/db/src/site-beacons.ts, migration 4522, tenancy.md 5.1): every path to `tenant.site_beacons` in the whole repository, by search and by the catalog; whether `insertBeacon` can write anything else; whether the clause says exactly what the code does.
+- **A3 `siteVisitors.*`** (procedures/site-visitors.ts, visits/figures.ts, consent/forget.ts): other roles, support, preview, key, assistant; what small numbers tell about one person.
+- **A4 The seam `recordSiteStep`** (visits/steps.ts): the wrong company, a stranger's visitor.
+- **B1 Before the yes**, where the law asks (client/*.ts, consent/routes.ts): does anything reach the device or the database, by script, without it, by a prefetch, a robot, a replayed request, an old kept page, a page of an earlier release with today's script?
+- **B2 After the no** (consent/back.ts, visits/keep.ts): what is left in any table, memory, log, error report, audit row, event, queue payload, backup copy or export; whether a restore brings it back.
+- **B3 The country** (consent/here.ts, country.ts, laws.ts): every way to be tracked from the EU without a yes; what a forged header does to somebody else (the answer must be: nothing).
+- **B4 Load** (door/rules.ts, answers.ts, route.ts, fold.ts): what one address, one visitor and one site can make the database do in an hour; whether consent can use up the door's trust, to the harm of a site's forms; whether one network can use up a site's new visitors or page views, so that somebody else's yes is lost.
+- **B5 What a person reads** on the question, on `/_s/c` and in the privacy text: is each sentence true of the code?
+
+## Done when
+
+- attack.test.ts passes, and `pnpm test packages/server/test/sites packages/server/test/isolation packages/server/test/security packages/db/test/contract packages/db/test/write-path`.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass; the report has the table. A finding outside this track's files is not repaired in passing: it stands under "For the chain session:" without a recipe (the repository is public).
+
+## For the reviewer
+
+You are the independent review on Fable that docs/REQUIREMENTS.md section 12 asks for. You saw neither the work nor this step's. **Read and judge A1 to A4 only**, and for them do not check the table: ask the questions anew from the code and try what nobody listed. B1 to B5 were answered on Opus and are final. Repair what you find, with a case. Your report lists `docs/contracts/tenancy.md` by its full path and says in one sentence whether the exception of clause 5.1 is as narrow as it claims. If your account's Fable usage is above 70 % for the week, the orchestrator has this done on Opus and writes the line into autobuild/FABLE_OWED.md.
+
+## Out of scope
+
+The origins (S21), new features.
+
+## Do not change
+
+packages/server/src/images/**, packages/server/src/knowledge/**, packages/server/src/auth/**, packages/server/src/middleware/stage.ts, packages/server/src/sites/door/** (but what "Owns" names), tools/kpi/sites.mjs, tools/build/site-script.mjs, docs/contracts/**: other tracks own them. A test that is wrong there is reported under `For the chain session:`, never worked round. TWS1 (steps S11 to S13) and TWS8 (forms) are built at the same time: into a list several tracks share goes one line, in the order of the key; everything else goes into files of our own.
+
+## Proving it
+
+- `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
+- Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
+- Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
+- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS3S17: ` (a `CONTRACT` line as the command prints it). The report has `Used:`, `Deviations:`, `Skipped:` and `For the chain session:`.
+- The reviewer runs the step's tests, follows each new function to all its callers, and lists what was run and what was only read. If anything outside autobuild/ and docs/ was changed, the first line of the review report says so.
+
+## After the review
+
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S17`. **Neither builder nor reviewer runs these or writes their line `Verify: …`**; of the tests of other packages they run what their change can reach.
+
+  - `pnpm verify`
+  - `KWS_STEP=TWS3S17 node tools/kpi/sites.mjs --only KWS11 --gate`
+  - `pnpm kpi:k1 --gate`
+  - `pnpm kpi:k2 --gate`

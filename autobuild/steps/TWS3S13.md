@@ -1,0 +1,62 @@
+# TWS3S13 · The screen *Website visitors*, and words for the refusals
+
+## Outcome
+
+An admin of a company with `sites.tracking` opens *Website visitors* in the menu and sees, for one website and a time, how it is used, and can have a person forgotten. Every refusal a website procedure can give has words in the catalog, ready for the screens other tracks owe.
+
+## Read
+
+- autobuild/SPEC.md, Q45.316, Q45.317, "Out of scope" (part 60); autobuild/RULES.md, builder rules 16 and 17
+- docs/HOWTO.md: "Add a screen to the shell" (1 to 3), "Blocks first", "Add a settings page with a form drawer"
+- packages/api-contract/src/contract/site-visitors.ts and sites.ts; packages/server/src/procedures/sites.ts (`siteAnswer`), packages/server/src/sites/store.ts (`SiteStoreErrorCode`), sites/images.ts (`SitePictureErrorCode`)
+- as patterns: apps/client/src/views/settings/usage.tsx, apps/client/src/views/settings/parts/ PageFrame.tsx, FormDrawer.tsx, problem.ts; apps/client/src/screens/settings.usage.tsx; packages/blocks/src/fields/FieldInput.tsx (choosing a record) and what `@erp/blocks` exports of it
+- packages/i18n/src/init.ts (`NAMESPACES`), locales/en.json; autobuild/designs/vanyre/ (list, detail, colours); packages/server/test/shell/entries.test.ts, registration.test.ts
+
+## Owns
+
+- apps/client/src/views/websites/ visitors.tsx and its parts, reason.ts (new), apps/client/src/screens/websites.visitors.tsx (new)
+- packages/server/src/procedures/site-visitors.ts (the shell entry only), packages/server/test/shell/entries.test.ts
+- packages/i18n: namespace `sites` in init.ts and locales/en.json, what `pnpm i18n:test-language` writes
+- apps/client/test/website-visitors.test.tsx, packages/server/test/sites/reasons.test.ts (new); docs/DECISIONS.md (end)
+
+## Interfaces
+
+1. **The entry**: key `website-visitors`, place `menu`, group `admin`, icon `globe`, route `/websites/visitors`, feature `sites.tracking`, right `customize`.
+2. **What it shows**, from one call of `siteVisitors.figures`: a choice of website (hidden with one) and of the last 7, 28 or 90 days; one sentence with whom the figures leave out (`answers`); the totals; **one table by page and version**. With `tooFew` the totals and a sentence why there is no more. Nothing opens further: what more is wanted comes with TWS13.
+3. **Forget a visitor**: a drawer that says what will happen, a choice of record type and record, a question before it is done, and the answer with the number; 0 says that no visit belongs to this person.
+4. **The words**: `sites:reasons.<code>` for every code of Q45.317, one or two plain sentences that say what to do next. `siteReason(error)` gives the key, or the general one for a code it does not know. reasons.test.ts takes the codes from the types and from every reason `siteAnswer` can raise, so that a new code without a text turns it red; `site_not_a_person` is left out with its reason.
+5. **Blocks first.** Part 60's module views are not in this branch (`packages/module-registry` is missing), and no block of today reads a procedure of a module. So this is a hand-coded page made of the parts of `@erp/ui`, and the report has `NOT FROM BLOCKS: Website visitors: no block reads a module's view before TBLK2, TBLK5 and TBLK6`. If `packages/module-registry` is there when you begin (main was merged), build it as a standard page of blocks instead.
+6. States: loading, no website, no visit yet (says what must be on), error with `siteReason`, no permission. Phone width, keyboard, screen reader; numbers and days by the language of the person; logical directions; colours from tokens.
+
+## Done when
+
+- `pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n` passes: each state, one call for each choice, a refusal in words, `forget` with its question and its outcome, a role without the right.
+- `pnpm test:a11y` passes with this page in its list, or, if the suite's time does not take it, the page's own axe case runs in S14's browser test and the report says so. No limit is raised.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass. Two pictures of the page (wide and 390 px) lie in .tmp/ and the report names them.
+
+## For the reviewer
+
+You did not see the work. Would the page mislead somebody: a figure of tracked visitors read as all visitors, a version mixed with another? Open it with no site, one site, a year of data, in the test language and right to left. Is there a piece that `@erp/ui` or a block already has? Rule 17 is yours to apply. Do the words tell a person who knows nothing of the code what to do?
+
+## Out of scope
+
+*Your website*, *address* (their texts are ready here), what the site brought (TWS13), a panel on the record.
+
+## Do not change
+
+packages/server/src/images/**, packages/server/src/knowledge/**, packages/server/src/auth/**, packages/server/src/middleware/stage.ts, packages/server/src/sites/door/** (but what "Owns" names), tools/kpi/sites.mjs, tools/build/site-script.mjs, packages/site/**, docs/contracts/**: other tracks own them. A test that is wrong there is reported under `For the chain session:`, never worked round. TWS1 (steps S11 to S13) and TWS8 (forms) are built at the same time: into a list several tracks share goes one line, in the order of the key; everything else goes into files of our own.
+
+## Proving it
+
+- `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
+- Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
+- Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
+- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS3S13: ` (a `CONTRACT` line as the command prints it). The report has `Used:`, `Deviations:`, `Skipped:` and `For the chain session:`.
+- The reviewer runs the step's tests, follows each new function to all its callers, and lists what was run and what was only read. If anything outside autobuild/ and docs/ was changed, the first line of the review report says so.
+
+## After the review
+
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S13`. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+
+  - `pnpm test:a11y`
+  - `pnpm test packages/i18n packages/ui packages/blocks packages/builder packages/runtime packages/api-contract packages/site packages/server packages/server-admin apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools`
