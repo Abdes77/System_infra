@@ -10029,3 +10029,59 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+## Final build, track TUP3
+
+Track TUP3 built own pages (part 47): the table `tenant.personal_pages` (migration 4730), the part `pages` of the
+personal layer, the five procedures of `personal.pages`, the cut of a stored page to the rights of the moment, the
+address `/my/<id>` with the own pages in the menu, and the measure KUP10 (`docs/ARCHITECTURE.md`, "Own pages (track
+TUP3; docs/design/part-47.md)"). Nothing changes for people using the app: `personal.pages` starts off and is in no
+plan. With it on, a member sees their pages; no screen makes, renames, orders or removes one yet, only the procedures
+do.
+
+| Step | What | State |
+| --- | --- | --- |
+| TUP3S01 | Placing: own pages behind the role's menu | done |
+| TUP3S02 | The table `personal_pages`, the part `pages` and the removal of a page | done |
+| TUP3S03 | Making, changing, removing and listing own pages | done |
+| TUP3S04 | Opening an own page: cut to the rights of the moment, and the judge of it | done |
+| TUP3S05 | The address `/my/<id>`, and the menu gets its own pages | done |
+| TUP3S06 | The whole path in a browser, and KUP10 as a measure | done |
+| TUP3S07 | Hardening of the whole track, and its independent review | done |
+| TUP3S08 | Acceptance: these documents, the readings, the browser suite | done; GitHub's run of the whole of `verify` is read after it |
+
+`main` was merged into the track four times (ac70546eec, 3156157e46, 833fdb67bb, ebb138158a).
+
+| KPI | Target | Reading | Date |
+| --- | --- | --- | --- |
+| KUP10 | right, field or type taken away between saving and opening: 0 parts outside present rights; `personal.pages.get` at most 150 ms at p95 | 1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e | 2026-12-31 |
+| K1 | 0 leaks | 0 leaks (4933 cases, 0 failed; tenant tables covered 165 of 165; tenant procedures covered 365 of 365; tenant jobs covered 83 of 83) | 2026-12-31 |
+| K2 | 100 % | 100% (26275 of 26275 matrix cases pass, 0 fail) | 2026-12-31 |
+| K4 | 0 failed requests in the rehearsed upgrade | 0 failed of 5403; old session worked; jobs 1621 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 9410 ms, p95 12817 ms; queue empty after 20 s | 2026-12-31 |
+| K6 | navigation and shell within their limits | navigation p95 107.1 ms; shell 342.31 kB gzip | 2026-12-31 |
+| Browser suite (`pnpm test:e2e`) | all pass | 284 passed, 0 failed, 0 flaky, 0 skipped, 2239.9 s | 2026-12-31 |
+| Accessibility suite (`pnpm test:a11y`) | all pass | 78 passed, 0 failed, 442.9 s | 2026-12-31 |
+
+Over its limit: the K1 command took 348 s against the suite's 240 s (complete, no leak). No limit was raised. K3, K5 and K7
+were not read: no list, total, sign-up or job of theirs changed.
+
+**Frozen clauses changed:** none.
+
+**Independent review.** Each step had its own review; the whole track was reviewed once more in TUP3S07 by a reader
+who had not seen it (`autobuild/reports/TUP3S07.review.md`): no change needed, three low findings left with their
+reason (a version after a restore tells the page's owner an upper bound of the saves; the user in the query key of
+`/my/<id>` is a second guard no test can tell apart; a colleague who polls the change feed sees that something
+changed which they are not shown).
+
+**Screens.** Built: `/my/<id>` and the own entries of the menu. Deferred (`autobuild/UI_DEFERRED.md`, row TUP3):
+building, renaming, ordering and removing a page by hand.
+
+**Open.** `docs/OPEN_QUESTIONS.md` C47-7 (own pages in the workspace's download; built is "no"). Finding TUP5-F6 reaches
+own pages (`docs/THREAT_MODEL.md`, the personal layer). The menu of TUP1 and the pages of this track are still to be
+joined by whichever lands second.
+
+Deploy: the migration 4730 (tenant), additive; no variable, no start-up check, no job; `personal.pages` starts off.
+
+Not verified: nothing was deployed and no production database migrated. No screen makes a page, so none was made by
+hand in a browser. A personal write against a running restore swap was judged by reading alone. No erasure calls
+`forgetPersonal` yet.

@@ -4501,7 +4501,10 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
 ## Add a part of the personal layer
 
 For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
-separated from a colleague's by your code alone.
+separated from a colleague's by your code alone. The first part that is built, and the example to follow, is own pages
+("Own pages" there): migration `4730_personal_pages.sql`, the statements in `packages/server/src/personal/pages.ts`,
+the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the rows
+`packages/server/test/personal/rows/tup3.ts`.
 
 ### The table
 
@@ -4520,6 +4523,10 @@ separated from a colleague's by your code alone.
    table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`
    (`packages/server-admin/src/restore/versions.ts`) when its rows are deleted for good. Call no other column
    `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
+   `REMOVALS` goes by the audit action, which is `personal.changed` for every part and for the sweep: the audit
+   function of the removal names the row's last version, `{ version }`, as `removeOwnPage` does. An entry with an
+   empty detail is not lost, but the restore then counts all entries of that member as the number, so versions come
+   back higher than needed (harmless; a lower one would not be).
 
 ### The code
 
@@ -4531,10 +4538,12 @@ separated from a colleague's by your code alone.
 - Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
   and `$2`.
 - Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
-  stands. Without it an erasure can miss rows; called later it can deadlock. `part` is `layout`, `fields` or `pages`:
+  stands (`changePages` of `pages.ts` does it for all three changes). Without it an erasure can miss rows; called later
+  it can deadlock. Changes of more than one row read them `order by id for update`, as the batches of `forget` do. `part` is `layout`, `fields` or `pages`:
   `share` has no mark, so a change of a share marks `pages`, whose page it shows (`on` is true, the page is there).
 - A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
-  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
+  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out, as it leaves out a
+  row of the change feed with the subject `personal` and a user (give `feed` that subject and no other). The batches of the
   sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
   topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
   in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).
