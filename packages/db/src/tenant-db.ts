@@ -484,6 +484,23 @@ export async function reportingStatement(
 }
 
 /**
+ * Runs `work` with a connection of its own to the reporting copy at `url`, for `reportingStatement`,
+ * and closes it at once when `work` ends, also while the copy still owes an answer. The connection
+ * is in no pool and nothing writes on it. Internal to this package (reporting.ts).
+ */
+export async function withReportingConnection<T>(
+  url: string,
+  work: (own: Sql) => Promise<T>,
+): Promise<T> {
+  const own = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  try {
+    return await work(own);
+  } finally {
+    own.end({ timeout: 0 }).catch(() => {});
+  }
+}
+
+/**
  * Ends every pool of this process (a tool before it exits; tests), and waits for the touches its
  * last writes started, 5 seconds at most (touch.ts).
  */
