@@ -70,15 +70,20 @@ it('tells when the customer last wrote to who reads the time of the last message
 });
 
 it.each([
-  ['the time of the last message', NO_TIME],
   ['every message', NO_MESSAGE],
   ['the text of messages', NO_TEXT],
 ])('does not tell it to a member from whom %s is hidden', async (_what, held) => {
-  // The page of the unread ones is made another way, and is the only one without that time to sort by.
-  const unread = { filter: { unreadOnly: true } };
-  for (const input of held === NO_TIME ? [unread] : [{}, unread]) {
+  for (const input of [{}, { filter: { unreadOnly: true } }]) {
     const items = await listed(held, input);
     expect(items).toHaveLength(1);
     expect(items[0]?.lastInboundAt).toBeNull();
+  }
+});
+
+it('gives a member from whom the time of the last message is hidden no list sorted by it', async () => {
+  await setUserRoles(ws.db, actor, ws.mover.userId, [NO_TIME.id]);
+  const as = app.as(ws.mover.session, ws.host);
+  for (const input of [{}, { filter: { unreadOnly: true } }]) {
+    expect((await answer(as.call('inbox.leads.list', input))).status).toBe(422);
   }
 });
