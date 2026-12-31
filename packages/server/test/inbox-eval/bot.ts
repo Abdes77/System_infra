@@ -33,6 +33,10 @@
 //   gets a message's own text here too, or none (`withoutFile`); the transcript, and so the judge,
 //   keeps the library's description of the file.
 //
+// Left out too: an email thread that somebody else than the customer writes into (`readContext`,
+// TINB4S08f). There is one writer here, so a reading says nothing about who is told what in a shared
+// thread; TINB4's own tests prove it.
+//
 // Every email sender counts as proven here. In production the proof (`inbox_messages.sender_proven`)
 // decides over tools that act for the lead, and also whether a start word by email lifts an opt-out
 // (`ingest.ts`): from an unproven sender it does not, and the inbox stays silent where a scenario on

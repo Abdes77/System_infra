@@ -10194,7 +10194,7 @@ Readings of TEVL2S08 (`autobuild/archive/TEVL2/reports/TEVL2S08.md` and `TEVL2S0
 | KE4 | stand-in reports of both tasks have every field; live run skipped | a report with every field, live | not verified without a key |
 | KEB | 0 files under `e2e/` touched by the track's own commits | 0 | pass |
 
-K1 to K7 were not measured again and stand as on `main`: the track changes no product code of the app. There `kpi:k1` finds 0 leaks in its runs to the end (`docs/KPI_LOG.md`) but passes its 240 s limit, and is recorded as `fail` (timed out) in `docs/acceptance/suites.json`; the suite `verify` is also recorded as `fail` there (stopped at 1,000 s on 21 December 2026).
+K1 to K7 were not measured again and stand as on `main`: the track changes no product code of the app. In `docs/acceptance/suites.json` of main 2efc83bb8f `kpi:k1` is recorded as `pass` (236.8 s of its 240 s, 31 December 2026) and the suite `verify` as `fail` (stopped at 1,000 s on 21 December 2026).
 
 Not verified: a live run against a real model (no key; `docs/HUMAN_TODO.md` TEVL2-1).
 
