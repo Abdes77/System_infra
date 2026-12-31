@@ -1881,7 +1881,7 @@ What is **not** protected:
 - **The owner role `erp_migrator` passes every guard.** A purge, the swap of a restore and a migration need that. A
   migration that changes posted rows is caught by its review and by nothing else.
 - **A restore of a tenant is refused while its guarded rows differ** (`rt_invoice`, `rt_invoice_line`,
-  `rt_invoice_tax`, `document_renders`): a tenant that posted, was paid or stored a file after the moment asked for
+  `rt_invoice_tax`, `document_renders`, `invoicing_payments`): a tenant that posted, was paid or stored a file after the moment asked for
   cannot be put back to it (`changed_since:<table>`). The check runs before the run, and again in the swap for what
   was written meanwhile, so the answer can come late; nothing is lost then
   (`packages/server-admin/test/restore/swap.test.ts`, the cases V).

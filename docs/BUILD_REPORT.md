@@ -10231,9 +10231,11 @@ Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `
 | KI2 balance of base amounts (log `KINV2`) | T15IS07: 0 of 30 unbalanced | 0 unbalanced (629 passed, 1 skipped) | pass |
 | KD2 gap-free numbers (log `KINV3`) | T15IS07: 180 consecutive of 200 posts, 20 refused | the same | pass |
 
+**On the code that lands** (merge 16, main 2efc83bb8f), read again: K1 0 failed of 5,040 cases, tables 169/169, procedures 377/377, jobs 86/86; K2 27,957 of 27,957; K6 343.56 kB and p95 89.3 ms, where main alone on the same machine has 342.58 kB and 79.2 ms. The track's own bound of 342.95 kB was main of merge 14 plus 1.0 kB; the track still adds less than that (0.98 kB), main grew. K4, KI1, KI2 and KD2 were not read again.
+
 The K1, K2 and K4 starts are from `autobuild/kpi.json`, that of KA from `docs/acceptance/suites.json`, all at main 73dab2b50f, before the first step of the track; main grew by the work of other tracks since, so their differences are not this track's alone. K6 is held against T15IMAIN, main as merged last (ac70546eec); before the first step it was 319.71 kB and 80.3 ms.
 
-**The full verify** that proves the code is GitHub run 53004966574, every job green on `df78b81a37`; only files under `autobuild/` and `docs/` changed after it (`docs/DECISIONS.md`, T15IS19).
+**The full verify** of the track's own code is GitHub run 53004966574, every job green on `df78b81a37`. Merges 15 and 16, migration 3816 and their tests came after it; the run of pull request 334 on its last commit stands for those.
 
 **Frozen clauses changed** (record lines in `docs/DECISIONS.md`):
 
@@ -10242,13 +10244,15 @@ The K1, K2 and K4 starts are from `autobuild/kpi.json`, that of KA from `docs/ac
 | `docs/contracts/tenancy.md` §1.4 | `invoicing_payments`: `SELECT, INSERT, UPDATE`; and the joins with T15K, T15D and main at merges 2a, 2b, 3, 5 and 6 | T15IS02b, T15Imerge2a, 2b, 5, 6, `merge3.review.md` |
 | `docs/contracts/permissions.md` §6.1 and §6.2, `system-importers.allow.json`, `system-importers.test.ts` | `post.ts`, `recalc.ts` and `payments.ts` of `invoicing` may use the system's module; what they read and write | T15IS06, T15IS08, T15IS10; the joins at merges 4, 6, 7 and 9: T15Imerge4, 6, 9 |
 | `docs/contracts/permissions.md` §6.2 | the place of a service read as the system, and `overDefault` | T15IS16b |
+| `docs/contracts/permissions.md` §6.2 | what invoicing reads as the system, said in full | `T15Iperm62` |
+| `docs/contracts/tenancy.md` §2.5 | a restore compares `invoicing_payments` and never writes it | `T15Imerge16` |
 | `docs/contracts/permissions.md` §4.3; `docs/contracts/records.md` §6.9 to 6.11 and 6.17 | a posted document is judged by the version before the state | T15IS17a |
 
 The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in slices from the branch of its own repair (reviews `sqlisolationslices` and `sqlisolationslicesfable`), with the same checks.
 
 **Independent reviews.** The rows T15I of `autobuild/FABLE_OWED.md`, all done: T15IS06 (`T15IS06.review.md`), T15IS07 and T15IS14 (`T15I-final.review.md`), T15IS09, 10 and 12 (`T15I-owed-09-10-12.review.md`), T15IS16b, 17, 17a and 17b (their own reports). Each step has a report `autobuild/reports/<step>.review.md` where a review ran. The required review of the whole (`T15I-final.review.md`) approved with two low findings, T15I-R1 and T15I-R2 (`autobuild/FINDINGS.md`).
 
-**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 14 (main, last `ac70546eec`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14) and `merge3.review.md`.
+**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 16 (main, last `2efc83bb8f`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14), `15`, `16` and `merge3.review.md`.
 
 **Not verified:**
 
@@ -10262,7 +10266,7 @@ The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in s
 **Deploy:**
 
 - **A workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server.** Before that a deleted workspace would lose its posted invoices or their payments. When this report was written S5a was in `main` (`5067f0a71`) with no release on record, and T15IS17b was on this branch only. Posting stays off.
-- Migrations, additive: tenant `1520` and `1521`, platform `4175` (it writes the whole list of kinds, so it runs after `4172`). A later migration of the kinds, such as `4174` or `4179` on other branches, must list `payments` too and take a number above `4175`.
+- Migrations, additive: tenant `1520`, `1521` and `3816` (the restore rule with the payments; without it every restore of a workspace is refused, so the three go together), platform `4175` (it writes the whole list of kinds, so it runs after `4172`). A later migration of the kinds, such as `4174` or `4179` on other branches, must list `payments` too and take a number above `4175`.
 - Staff apply the CRM template upgrade. `invoicing.core` is in no plan. No new variable, online step or start-up check.
 - Release note: `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade; staff then turn `invoicing.core` off.
 
