@@ -2,7 +2,7 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-29T22:05:53Z",
-  "runner": "01Mqro96Lnrfpbmp6mnL7drF",
+  "runner": "016RdqYjzEE9tAqjedavSNwa",
   "lean": true,
   "current": null,
   "steps": {
@@ -109,7 +109,7 @@
     "TIMPCS08",
     "TIMPCS09"
   ],
-  "watchdog": "trig_01GMj2dGKbaWUKkcwg8hSepx",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:05:56Z",
-  "taken_over_at": "2026-12-30T18:42:13Z"
+  "taken_over_at": "2026-12-31T13:47:09Z"
 }
