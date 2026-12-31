@@ -1,6 +1,6 @@
 STATUS: DONE
 
-The documents say what is built, every reading is taken and met, and the browser suite passed whole (284 tests). No product file, test or check was changed. GitHub's run of the whole of `verify` is still to be read by the session that started this step.
+The documents say what is built, every reading is taken and met, and the browser suite passed whole (284 tests). No product file, test or check was changed. GitHub's run was read afterwards by the session that started this step: every job green (the line `Verify:`).
 
 Verify: GitHub run 53035453242, head 6439b8963fb743c2bedbc1695fc16a0f1afde973, every job green
 
@@ -12,7 +12,7 @@ Done when: `node tools/checks/frozen.mjs --reviewed` gave `frozen ok: 54 frozen 
 Done when: docs/ARCHITECTURE.md (section "Own pages", the table's row, both paragraphs about the archive, the sentences of the personal layer's section that were no longer true), docs/HOWTO.md, docs/THREAT_MODEL.md (rows PL-6 to PL-10 and one remaining point), docs/BUILD_REPORT.md ("Final build, track TUP3") and three lines in docs/DECISIONS.md are there. Then `node tools/verify.mjs --only typecheck` gave `verify: ok in 12.0 s`, `--only lint` `verify: ok in 23.1 s`, `--only check` `verify: ok in 129.9 s`.
 Done when: `K1 seconds:`, `K3, K5, K7:`, `Frozen files:`, `Deleted files:`, `Deploy:` and `For the chain session:` stand in this report.
 
-K1 seconds: 348 of 240. This is the whole command with its preparation; the time of the suite alone is not printed. Complete, no leak, missed on time; no limit raised.
+K1 seconds: 348 of 240. This is the whole command with its preparation; the time of the suite alone is not printed. Complete, no leak, missed on time; no limit raised. K2's command took 117 s of its 100 s the same way: complete, met, missed on time (found by the review).
 K3, K5, K7: not read. The track changed no list, total, sign-up or job of theirs.
 Frozen files: no frozen clause changed by the track (no file of docs/contracts or `*/test/contract`); both reviewed checks pass, the history is whole (`git rev-parse --is-shallow-repository` gave `false`).
 Deleted files: none
@@ -20,11 +20,10 @@ Deploy: migration 4730_personal_pages (additive); no new variable, no start-up c
 
 Rule 14: nothing to search; documents and readings only. No package added, no file copied.
 
-Deviations: (1) `Verify:` is `started, not ended`, as the brief's state of 31 December orders; no local whole run was started, and no GitHub run was read. (2) `test:a11y` was also run, `pnpm accept:run --only test:a11y --strict`, `pass 442.9 s`, 78 passed: `--floor` failed on it as `main` does (64 recorded against a floor of 67 on origin/main too). It ran alone, after the browser suite and before the readings.
+Deviations: (1) no local whole run was started and the builder read no GitHub run; the session that started this step wrote the line `Verify:` and corrected this report after the review. (2) `test:a11y` was also run, `pnpm accept:run --only test:a11y --strict`, `pass 442.9 s`, 78 passed: `--floor` failed on it as `main` does (64 recorded against a floor of 67 on origin/main too). It ran alone, after the browser suite and before the readings.
 
 Skipped: none.
 
-For the chain session: GitHub's run is to be read and written in here; a red job gives the step back.
 For the chain session: (TUP3S07, 1) C47-7 waits for the owner; built is the default, own pages are not in the company's download. TUP2's `personalData.export` is the other way to give a person their pages: the functions of `packages/server/src/personal/pages.ts` take a `PersonalUser` alone, and the maker `exportUser` is there for it.
 For the chain session: (TUP3S07, 2) neither TUP1 nor TUP2 is in `main`. The second to land joins: the menu (`withOwnPages` is not called for a menu `applyPersonalNav` draws, own entries keep `/my/<id>`, a hidden page stays hidden); the group `personal`, which this branch writes in `contract/index.ts` and `procedures/index.ts` and TUP1's branch in `personal/index.ts` of both; `assistant/rules/personal.ts` and `test/isolation-inputs/personal.ts`, which both branches have.
 For the chain session: (TUP3S07, 3) for TAS11 and TUP4: `personal.pages.create`, `update`, `remove`, `get`, `list`; the 31st page is `VALIDATION` with `{ path: 'pages', code: 'too_many' }`; other codes are `title` `required` and `too_long`, `root` `too_large` and those of `screens.share`, `commandId` `invalid_format`, and `CONFLICT` with `{ reason: 'version' }`.

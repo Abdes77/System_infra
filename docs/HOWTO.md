@@ -4525,8 +4525,9 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
    `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
    `REMOVALS` goes by the audit action, which is `personal.changed` for every part and for the sweep: the audit
    function of the removal names the row's last version, `{ version }`, as `removeOwnPage` does. An entry with an
-   empty detail is not lost, but the restore then counts all entries of that member as the number, so versions come
-   back higher than needed (harmless; a lower one would not be).
+   empty detail does not do: the restore then has only the number of all entries of that member to go by. That is
+   high enough while no restore has raised the versions (higher than needed does no harm). After one it can be too low,
+   and a removed row comes back under a version a browser may still hold for other content.
 
 ### The code
 

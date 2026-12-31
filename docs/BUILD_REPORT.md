@@ -10048,9 +10048,9 @@ do.
 | TUP3S05 | The address `/my/<id>`, and the menu gets its own pages | done |
 | TUP3S06 | The whole path in a browser, and KUP10 as a measure | done |
 | TUP3S07 | Hardening of the whole track, and its independent review | done |
-| TUP3S08 | Acceptance: these documents, the readings, the browser suite | done; GitHub's run of the whole of `verify` is read after it |
+| TUP3S08 | Acceptance: these documents, the readings, the browser suite | done; GitHub's run 53035453242 of the whole of `verify` and the browser jobs is green on 6439b8963f, only documents, readings and two raised floors came after it |
 
-`main` was merged into the track four times (ac70546eec, 3156157e46, 833fdb67bb, ebb138158a).
+`main` was merged into the track four times (ac70546eec, 3156157e46, a6aef0ac6f, ebb138158a).
 
 | KPI | Target | Reading | Date |
 | --- | --- | --- | --- |
@@ -10062,8 +10062,8 @@ do.
 | Browser suite (`pnpm test:e2e`) | all pass | 284 passed, 0 failed, 0 flaky, 0 skipped, 2239.9 s | 2026-12-31 |
 | Accessibility suite (`pnpm test:a11y`) | all pass | 78 passed, 0 failed, 442.9 s | 2026-12-31 |
 
-Over its limit: the K1 command took 348 s against the suite's 240 s (complete, no leak). No limit was raised. K3, K5 and K7
-were not read: no list, total, sign-up or job of theirs changed.
+Over their limits: the K1 command took 348 s against the suite's 240 s (complete, no leak), the K2 command 117 s against
+100 s (complete, no failure). No limit was raised. K3, K5 and K7 were not read: no list, total, sign-up or job of theirs changed.
 
 **Frozen clauses changed:** none.
 

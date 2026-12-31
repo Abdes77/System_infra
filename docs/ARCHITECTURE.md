@@ -16667,8 +16667,8 @@ it is deferred, `autobuild/UI_DEFERRED.md`, row TUP3); what a member sees is the
 ### Table and part
 
 `tenant.personal_pages` (migration 4730; the row in the table list above): one row for each page. `screen` holds
-blocks, their settings and references, no record data; `title` is the member's own text. Every statement is in
-`packages/server/src/personal/pages.ts` and goes by a `PersonalUser`, never by a request's context. The part
+blocks, their settings and references, no record data; `title` is the member's own text. Every statement that names the
+table is in `packages/server/src/personal/pages.ts` and goes by a `PersonalUser`, never by a request's context. The part
 (`parts/pages.ts`) gives the start of the app the ids, titles and order in one statement that does not read `screen`,
 and deletes the pages of a person who is forgotten, in batches. It has no `sweep`: what a member may no longer see is
 cut at each opening.
