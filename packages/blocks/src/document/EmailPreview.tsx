@@ -12,6 +12,7 @@ import {
 } from '../hooks.ts';
 import { drawable } from './allow.ts';
 import { DocumentFrame } from './DocumentFrame.tsx';
+import { ReaderBoundary } from './ReaderBoundary.tsx';
 
 /** The least width of a tab. A style, so that no class for it stands in the first load. */
 const TAB = { minWidth: '5rem' };
@@ -45,20 +46,26 @@ export function EmailPreview({ pageId, recordId, withoutRecord = false }: EmailP
   const box = useRef<HTMLDivElement>(null);
   if (!emails) return null;
   if (recordId === null && !withoutRecord) return <Note>{t('preview.choose')}</Note>;
+  const retry = () => {
+    box.current?.focus();
+    setAttempt((n) => n + 1);
+  };
   return (
     <div ref={box} tabIndex={-1} data-slot="email-preview" className="outline-none">
       {/* Drawn anew for another e-mail, and for another try: a new reader asks again. */}
-      <Loaded
+      <ReaderBoundary
         key={`${pageId} ${recordId} ${attempt}`}
-        pageId={pageId}
-        recordId={recordId}
-        withoutRecord={withoutRecord}
-        emails={emails}
-        onRetry={() => {
-          box.current?.focus();
-          setAttempt((n) => n + 1);
-        }}
-      />
+        loading={<Loading />}
+        failed={<Problem text={t('email.failed')} onRetry={retry} />}
+      >
+        <Loaded
+          pageId={pageId}
+          recordId={recordId}
+          withoutRecord={withoutRecord}
+          emails={emails}
+          onRetry={retry}
+        />
+      </ReaderBoundary>
     </div>
   );
 }
@@ -109,6 +116,11 @@ function Loaded({ pageId, recordId, withoutRecord, emails, onRetry }: LoadedProp
     const known = /^[a-z_]+$/.test(code) && i18n.exists(`print:error.${code}`);
     return <Problem text={t(known ? `error.${code}` : 'email.failed')} onRetry={onRetry} />;
   }
+  return <Loading />;
+}
+
+function Loading() {
+  const { t } = useTranslation('print');
   return (
     <div role="status" className="flex flex-col gap-3.5 rounded-xl border bg-card p-4.5">
       <span className="sr-only">{t('email.loading')}</span>
