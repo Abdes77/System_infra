@@ -219,10 +219,12 @@ describe('calendar data()', () => {
 
   it('leaves out a source whose type or start field the user does not see', () => {
     const needs = calendarBlock.data?.(settings, scope, [itemType([DUE]), meetingType()]);
-    expect(needs?.map((n) => n.typeId)).toEqual([MEETING]);
-    expect(calendarBlock.data?.(settings, scope, [itemType()])?.map((n) => n.typeId)).toEqual([
-      ITEM,
-    ]);
+    expect(needs?.map((n) => n.source === 'records' && n.typeId)).toEqual([MEETING]);
+    expect(
+      calendarBlock
+        .data?.(settings, scope, [itemType()])
+        ?.map((n) => n.source === 'records' && n.typeId),
+    ).toEqual([ITEM]);
     expect(calendarBlock.data?.(settings, scope, [])).toEqual([]);
   });
 });

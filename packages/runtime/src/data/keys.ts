@@ -115,6 +115,9 @@ export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const
 export const plansKey = (tenantId: string, configVersion: number) =>
   [...formulasKey(tenantId), 'plans', configVersion] as const;
 
+/** The entry of a hook that asks the plans of no type; nothing ever fills it. */
+export const PLANS_NOT_ASKED_KEY = ['formulas.none'] as const;
+
 /** The computed values of every record type. */
 export const computedPrefix = (tenantId: string) => [...formulasKey(tenantId), 'computed'] as const;
 

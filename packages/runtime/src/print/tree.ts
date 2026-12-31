@@ -50,16 +50,22 @@ function childNodes(node: BlockNode): BlockNode[] {
   return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
 }
 
-/** The data needs of every visible block of the tree, once each. */
-export function printNeeds(root: BlockNode, walk: PrintWalk): DataNeed[] {
-  const out = new Map<string, DataNeed>();
+/** What a print can load: records. */
+export type PrintableNeed = Extract<DataNeed, { source: 'records' }>;
+
+/**
+ * The needs of records of every visible block of the tree, once each. A view of a module is not
+ * loaded for a print: its block prints without rows, as a list that cannot be loaded does.
+ */
+export function printNeeds(root: BlockNode, walk: PrintWalk): PrintableNeed[] {
+  const out = new Map<string, PrintableNeed>();
   const visit = (node: BlockNode) => {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const r = resolveNode(node, walk);
     if (r?.def.print && r.def.data) {
       try {
         for (const need of r.def.data(r.settings, walk.scope, walk.recordTypes)) {
-          out.set(JSON.stringify(need), need);
+          if (need.source === 'records') out.set(JSON.stringify(need), need);
         }
       } catch {
         // a block whose needs cannot be worked out prints without data

@@ -116,6 +116,8 @@ export interface ModuleRowsState {
   error: BlockDataError | null;
   /** True when a further page exists. */
   hasMore: boolean;
+  /** Present when the view looked at its first rows only: there are more than it can page to. */
+  truncated?: true;
   /** Loads the next page; does nothing when there is none. */
   loadMore(): void;
   refetch(): void;

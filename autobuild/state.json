@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TBLK2S08",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e537f659ce4fd8e3fb45bcb45a872e5f4c34624e",
+    "issued": false,
+    "issued_at": "2026-12-31T22:43:02Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -67,7 +76,7 @@
     },
     "TBLK2S08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TBLK2S09": {
       "status": "todo",
@@ -121,6 +130,5 @@
     "TBLK2S16"
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
-  "runner_started_at": "2026-12-31T13:52:07Z",
-  "reason": "notes from TBLK2S07 for later briefs"
+  "runner_started_at": "2026-12-31T13:52:07Z"
 }
