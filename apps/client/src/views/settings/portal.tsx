@@ -109,6 +109,7 @@ export function PortalPage() {
               me={data}
               onClose={() => setEditing(null)}
               onSaved={(message) => say(message, false, false)}
+              onGone={(message) => say(message, true, false)}
             />
           ) : null}
         </div>

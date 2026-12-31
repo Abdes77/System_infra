@@ -66,8 +66,13 @@ export function SaidLine({ said }: { said: Said | null }) {
   );
 }
 
-/** The line itself, for a drawer whose opener is gone when it closes. */
-export const saidLine = () => document.querySelector<HTMLElement>('[data-slot="portal-said"]');
+/**
+ * What takes the focus when the row a drawer was opened from is gone at its closing: the line, or the
+ * title of the list while the line says nothing (it is out of sight then and takes no focus).
+ */
+export const besideRow = () =>
+  document.querySelector<HTMLElement>('[data-slot="portal-said"]:not(:empty)') ??
+  document.querySelector<HTMLElement>('[data-slot="portal-people-title"]');
 
 /** Whether the line took the focus already: a dialog that closes late must not take it back. */
 export const lineHasFocus = () =>
@@ -160,6 +165,7 @@ export function PersonActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
+          collisionPadding={8}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             button.current?.focus();
@@ -186,8 +192,10 @@ export function PersonActions({
               if (!lineHasFocus()) button.current?.focus();
             }}
           >
-            <DialogHeader>
-              <DialogTitle>{t(`people.actions.ask.${asking}.title`, { name })}</DialogTitle>
+            <DialogHeader className="px-6 sm:ps-0">
+              <DialogTitle className="leading-snug wrap-anywhere">
+                {t(`people.actions.ask.${asking}.title`, { name })}
+              </DialogTitle>
               <DialogDescription>
                 {t(`people.actions.ask.${asking}.text`, { name })}
               </DialogDescription>

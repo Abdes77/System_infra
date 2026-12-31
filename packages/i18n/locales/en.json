@@ -11989,6 +11989,9 @@
       "revoke": {
         "button": "Revoke",
         "named": "Revoke the link to {{record}}",
+        "namedWhich": "Revoke the link to {{record}}, {{which}}",
+        "ends": "ends {{date}}",
+        "nth": "{{which}}, number {{number}}",
         "working": "Revoking…",
         "title": "Revoke the link to {{record}}?",
         "text": "From now on nobody can open it. This cannot be undone.",

@@ -169,8 +169,8 @@ export function FormDrawer({
             place.current?.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>{leave?.title ?? t('leave.title')}</DialogTitle>
+          <DialogHeader className="px-6 sm:ps-0">
+            <DialogTitle className="leading-snug">{leave?.title ?? t('leave.title')}</DialogTitle>
             <DialogDescription>{leave?.text ?? t('leave.text')}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col">

@@ -15,7 +15,7 @@ import { SELECT_CLASS } from '../parts/controls';
 import { FormDrawer } from '../parts/FormDrawer';
 import { PageStateView } from '../parts/PageFrame';
 import { conflictReason } from '../parts/problem';
-import { saidLine } from './PersonActions';
+import { besideRow } from './PersonActions';
 import {
   changeOf,
   differing,
@@ -67,8 +67,12 @@ async function save(work: OwnWork, { values, stored, gone }: Sent): Promise<Save
     });
     return { kind: 'saved', row };
   } catch (error) {
-    if (conflictReason(error) !== 'version') throw error;
+    // `NOT_FOUND` is said of a person who was removed, and of a company without the portal: read again,
+    // the list tells the two apart.
+    const missing = errorCode(error) === 'NOT_FOUND';
+    if (!missing && conflictReason(error) !== 'version') throw error;
     const row = await readPerson(work, stored).catch(() => 'unread' as const);
+    if (missing && row !== null) throw error;
     // An earlier save whose answer was lost has stored it: nobody else was at work.
     if (row && row !== 'unread' && storedAlready(values, valuesOf(stored), valuesOf(row), gone)) {
       return { kind: 'saved', row };
@@ -82,6 +86,7 @@ export function PersonDrawer({
   me,
   onClose,
   onSaved,
+  onGone,
 }: {
   /** The person to change, as the row had them at the opening; null invites a new one. */
   user: PortalUserRow | null;
@@ -89,6 +94,8 @@ export function PersonDrawer({
   onClose: () => void;
   /** Called with what is to be said after a save. */
   onSaved: (message: string) => void;
+  /** Called before the closing when somebody else removed the person, with what is to be said. */
+  onGone: (message: string) => void;
 }) {
   const { t, i18n } = useTranslation('portalSettings');
   const ids = useId();
@@ -117,9 +124,11 @@ export function PersonDrawer({
           return;
         }
         const { row } = result;
-        if (row === null || row === 'unread') {
-          setConflict(row === null ? 'gone' : 'unread');
-          if (row === null) void work.cache.invalidateQueries({ queryKey: PEOPLE_KEY });
+        if (row === 'unread') return setConflict('unread');
+        if (row === null) {
+          // The row goes first, so that the closing knows that what opened the drawer is gone.
+          await work.cache.invalidateQueries({ queryKey: PEOPLE_KEY });
+          if (work.cache.mine()) setConflict('gone');
           return;
         }
         const was = valuesOf(sent.stored);
@@ -400,8 +409,11 @@ export function PersonDrawer({
           : undefined
       }
       onSubmit={submit}
-      onClose={onClose}
-      focusElsewhere={saidLine}
+      onClose={() => {
+        if (conflict === 'gone') onGone(t('people.form.errors.gone'));
+        onClose();
+      }}
+      focusElsewhere={besideRow}
     >
       {textField('email')}
       {textField('name')}

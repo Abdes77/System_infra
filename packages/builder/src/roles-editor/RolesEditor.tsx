@@ -106,7 +106,7 @@ export function RolesEditor() {
               type="button"
               size="sm"
               variant={r.id === roleId ? 'secondary' : 'ghost'}
-              className="justify-start"
+              className="h-auto min-h-8 flex-wrap justify-start py-1 text-start whitespace-normal"
               data-role-key={r.key}
               aria-current={r.id === roleId ? 'true' : undefined}
               onClick={() => setRoleId(r.id)}

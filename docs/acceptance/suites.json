@@ -917,5 +917,21 @@
     "seconds": 23.1,
     "at": "2026-12-29T14:01:44.365Z",
     "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKRG3 {\"signupMs\":825,\"provisionMs\":246,\"database\":\"na1\"}\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  14:01:23\n   Duration  20.67s (tests 71%, import 17%, transform 12%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 12:17 UTC checkpoints 3 timed, 746 asked for, writing 285.9 s, flushing 0.8 s; log of changes 16725 MB, writing 6.3 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+  },
+  {
+    "id": "test:portal",
+    "command": "pnpm test:portal",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 260.8,
+    "at": "2026-12-31T14:46:47.152Z",
+    "counts": {
+      "passed": 57,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0,
+      "didNotRun": 0
+    },
+    "tail": "  ✓  22 [company] › e2e/portal/company/manage.spec.ts:84:1 › a portal from the switch to the customer’s screen, and what the admin takes away again (1.2m)\n  ✓  46 [customers] › e2e/portal/start.spec.ts:26:1 › the portal of a company shows its name and its colours (879ms)\n  ✓  45 [customers] › e2e/portal/signin.spec.ts:80:1 › a wrong code, then the right one; the session ends with the browser (4.8s)\n  ✓  48 [customers] › e2e/portal/signin.spec.ts:101:1 › too many requests, at the address and at the code (1.2s)\n  ✓  47 [customers] › e2e/portal/start.spec.ts:54:1 › a session of Anna answers who she is (2.6s)\n  ✓  50 [customers] › e2e/portal/start.spec.ts:61:1 › the next test uses the same session, and no second code (187ms)\n  ✓  49 [customers] › e2e/portal/signin.spec.ts:129:1 › the profile is asked for before the sign-in; \"Stay signed in\", and a new name that stays (3.7s)\n  ✓  51 [customers] › e2e/portal/start.spec.ts:93:1 › a customer of a test is signed in twice and not a third time (3.9s)\n  ✓  53 [customers] › e2e/portal/start.spec.ts:104:1 › a link that ended does not open, and only its end keeps it closed (187ms)\n  ✓  54 [customers] › e2e/portal/start.spec.ts:135:1 › time passes on the clock of the page (738ms)\n  ✓  55 [customers] › e2e/portal/start.spec.ts:150:1 › the address of no company says that there is no portal (712ms)\n  ✓  52 [customers] › e2e/portal/signin.spec.ts:153:1 › a sign-out, and the back button shows no name (4.0s)\n[WebServer] 2:46:39 PM [vite] (client) [Unhandled error] Error: thrown by the second tab\n[WebServer] \n[WebServer] 2:46:39 PM [vite] (client) [Unhandled rejection] Unknown Error: refused without an error\n[WebServer] \n  ✓  56 [customers] › e2e/portal/start.spec.ts:171:1 › the helpers find a key in place of a text, a second tab and what the console says (1.5s)\n  ✓  57 [customers] › e2e/portal/signin.spec.ts:172:1 › a sign-out that is cut off: no way into the pages of the first, and the next gets their own (7.8s)\n\n  57 passed (4.0m)"
   }
 ]

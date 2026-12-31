@@ -528,6 +528,7 @@ function Address({ address, onCopied }: { address: string; onCopied: () => void 
           id={id}
           readOnly
           dir="ltr"
+          className="max-md:h-11"
           autoComplete="off"
           spellCheck={false}
           aria-describedby={`${id}-once`}

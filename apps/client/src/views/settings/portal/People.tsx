@@ -160,12 +160,13 @@ export function People({
   );
   const name = (user: PortalUserRow) => (
     <>
-      <span dir="auto" className="block text-sm font-bold wrap-anywhere">
-        {user.name}
+      {/* The text has its own direction; the line begins where the page's lines do. */}
+      <span className="block text-sm font-bold wrap-anywhere">
+        <bdi>{user.name}</bdi>
       </span>
-      <bdi dir="ltr" className="block text-[13px] font-normal text-muted-foreground wrap-anywhere">
-        {user.email}
-      </bdi>
+      <span className="block text-[13px] font-normal text-muted-foreground wrap-anywhere">
+        <bdi dir="ltr">{user.email}</bdi>
+      </span>
     </>
   );
   const row = (user: PortalUserRow) => ({ 'data-person': user.email, tabIndex: -1 });
@@ -242,7 +243,13 @@ export function People({
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id={`${ids}-title`} className="text-base font-bold">
+          <h2
+            id={`${ids}-title`}
+            // Takes the focus when the row it was in is gone (`besideRow`).
+            tabIndex={-1}
+            data-slot="portal-people-title"
+            className={`rounded-sm text-base font-bold ${FOCUSED}`}
+          >
             {t('people.title')}
           </h2>
           <p className="text-[13px] text-muted-foreground">{t('people.help')}</p>

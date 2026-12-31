@@ -34,6 +34,7 @@ import { PageFrame, type PageState, PageStateView } from './parts/PageFrame';
 import { linkOpen, linksPage, pageAllowed, portalPage } from './portal/access';
 import { PageLink } from './portal/PageLink';
 import { type Said, SaidLine } from './portal/PersonActions';
+import { tellApart } from './portal-links/apart';
 import { LinkDrawer } from './portal-links/LinkDrawer';
 import { LINKS_KEY, linksQuery, makersQuery, type PortalLinkRow } from './portal-links/queries';
 import { RevokeLink } from './portal-links/RevokeLink';
@@ -147,19 +148,16 @@ function Links({ me }: { me: PageMe }) {
     const type = typeOf(link);
     return (
       <>
-        <span dir="auto" className="block text-sm font-bold wrap-anywhere">
-          {recordOf(link)}
+        {/* The text has its own direction; the line begins where the page's lines do. */}
+        <span className="block text-sm font-bold wrap-anywhere">
+          <bdi>{recordOf(link)}</bdi>
         </span>
         {type ? (
           <span className="block text-[13px] font-normal text-muted-foreground">{type}</span>
         ) : null}
         {link.note ? (
-          <span
-            dir="auto"
-            data-slot="link-note"
-            className="block text-[13px] font-normal wrap-anywhere"
-          >
-            {link.note}
+          <span data-slot="link-note" className="block text-[13px] font-normal wrap-anywhere">
+            <bdi>{link.note}</bdi>
           </span>
         ) : null}
       </>
@@ -180,11 +178,24 @@ function Links({ me }: { me: PageMe }) {
       ) : null}
     </div>
   );
+  const apart = tellApart(
+    links.filter((link) => link.state !== 'revoked'),
+    recordOf,
+    ({ note, expiresAt }) =>
+      [note, t('links.revoke.ends', { date: when(expiresAt) })].filter(Boolean).join(', '),
+  );
+  const whichOf = ({ id }: PortalLinkRow): string | undefined => {
+    const found = apart.get(id);
+    if (!found) return undefined;
+    const { words, number } = found;
+    return number === null ? words : t('links.revoke.nth', { which: words, number });
+  };
   const revoke = (link: PortalLinkRow) =>
     link.state === 'revoked' ? null : (
       <RevokeLink
         link={link}
         name={recordOf(link)}
+        which={whichOf(link)}
         onSaid={(words, failed, focus) =>
           setSaid((old) => ({ text: words, failed, focus, number: (old?.number ?? 0) + 1 }))
         }
@@ -223,7 +234,8 @@ function Links({ me }: { me: PageMe }) {
   const head = (column: string) => (
     <TableHead className={TABLE_HEAD_CLASS}>{t(`links.columns.${column}`)}</TableHead>
   );
-  const cell = 'px-3 whitespace-normal wrap-anywhere';
+  // Not `wrap-anywhere`: the narrow columns would break in the middle of a word.
+  const cell = 'px-3 whitespace-normal wrap-break-word';
   const table = () => (
     <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
       <Table aria-label={t('links.title')}>

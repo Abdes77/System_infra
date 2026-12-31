@@ -62,7 +62,8 @@ async function state(page: Page, name: string, there: Locator): Promise<void> {
   await scan(page, `${name} (en)`);
   await speak(page, 'ar-XB');
   await expect(there, `${name} (ar-XB)`).toBeVisible();
-  await scan(page, `${name} (ar-XB)`);
+  // The state stands and another language asks for no data: no time is waited besides.
+  await scan(page, `${name} (ar-XB)`, { leastMs: 0 });
   await picture(page, `portal-${name}-ar`);
   await speak(page, 'en');
   await picture(page, `portal-${name}`);

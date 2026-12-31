@@ -692,6 +692,51 @@ describe('changing', () => {
     expect(control(words.name).value).toBe('Typed');
   });
 
+  // Another member removed them: the server knows nobody of that id, or a newer version was there first.
+  it.each(['NOT_FOUND', 'CONFLICT'])(
+    'keeps the focus on the page when the person of the open drawer is gone (%s)',
+    async (code) => {
+      await mount();
+      await choose('anna', 'change');
+      await type(words.name, 'Typed');
+      fake.people = fake.people.filter((p) => p.id !== 'id-anna');
+      fake.refusals['portalUsers.update'] = refused(code, { reason: 'version' });
+      await save();
+      expect(sheet()?.textContent).toContain(words.errors.gone);
+      expect(host.querySelector('[data-person="anna@customer.test"]')).toBeNull();
+      await click(button(en.common.cancel, sheet()));
+      await click(button(en.common.leave.leave, dialog()));
+      expect(sheet()).toBeNull();
+      expect(said().textContent).toBe(words.errors.gone);
+      expect(document.activeElement).toBe(said());
+    },
+  );
+
+  it('gives the focus to the title of the list when the row went while the drawer was open', async () => {
+    await mount();
+    await choose('anna', 'change');
+    fake.people = fake.people.filter((p) => p.id !== 'id-anna');
+    const { queryClient } = await import('../src/api');
+    await act(async () => queryClient.invalidateQueries({ queryKey: ['portal-people'] }));
+    await settle();
+    expect(host.querySelector('[data-person="anna@customer.test"]')).toBeNull();
+    await click(button(en.common.cancel, sheet()));
+    expect(sheet()).toBeNull();
+    expect(said().textContent).toBe('');
+    expect(document.activeElement?.textContent).toBe(en.portalSettings.people.title);
+  });
+
+  it('keeps the drawer as it is when the whole list is refused, not the person', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await type(words.name, 'Typed');
+    fake.refusals['portalUsers.update'] = refused('NOT_FOUND');
+    fake.refusals['portalUsers.list'] = refused('NOT_FOUND');
+    await save();
+    expect(sheet()?.textContent).toContain(words.errors.gone);
+    expect(sheet()?.querySelector('button[type=submit]')).not.toBeNull();
+  });
+
   it('says that the person could not be read after a conflict', async () => {
     await mount();
     await choose('anna', 'change');

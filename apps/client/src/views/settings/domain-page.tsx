@@ -24,12 +24,13 @@ import {
   TableRow,
 } from '@erp/ui';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
-import { type ComponentType, type FormEvent, useState } from 'react';
+import { type ComponentType, type FormEvent, useEffect, useRef, useState } from 'react';
 import { type api, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { type PageState, PageStateView } from './parts/PageFrame';
+import { useReturnFocus } from './parts/return-focus';
 
 type Domain = Awaited<ReturnType<typeof api.domains.list>>['domains'][number];
 type Call = 'request' | 'verify' | 'remove';
@@ -156,6 +157,14 @@ export function domainPage(surface: DomainSurface) {
     const [notice, setNotice] = useState<Notice>(null);
     const [hostname, setHostname] = useState('');
     const [removing, setRemoving] = useState<Domain | null>(null);
+    const said = useRef<HTMLDivElement>(null);
+    const returnFocus = useReturnFocus();
+    // The pressed button is disabled while the call runs and may be gone after it: the focus that was
+    // lost with it goes to what is said.
+    useEffect(() => {
+      const at = document.activeElement;
+      if (notice && (!at || at === document.body)) said.current?.focus();
+    }, [notice]);
 
     const refresh = () => client.invalidateQueries({ queryKey });
     const add = useMutation({
@@ -214,13 +223,13 @@ export function domainPage(surface: DomainSurface) {
             <TableBody>
               {data.domains.map((d) => (
                 <TableRow key={d.hostname} data-domain={d.hostname}>
-                  <TableCell dir="ltr" className="break-all max-sm:whitespace-normal">
-                    {d.hostname}
+                  <TableCell className="break-all max-sm:whitespace-normal">
+                    <bdi dir="ltr">{d.hostname}</bdi>
                   </TableCell>
                   <TableCell
                     data-slot="domain-status"
                     data-status={d.status}
-                    className="max-sm:whitespace-normal"
+                    className="whitespace-normal"
                   >
                     {t(d.status)}
                     {d.expiresAt ? (
@@ -266,7 +275,7 @@ export function domainPage(surface: DomainSurface) {
           .map((d) => (
             <Alert key={d.hostname} data-failing-for={d.hostname}>
               <AlertDescription>
-                <strong>{t('failingTitle')}</strong> <span dir="ltr">{d.hostname}</span>{' '}
+                <strong>{t('failingTitle')}</strong> <bdi dir="ltr">{d.hostname}</bdi>{' '}
                 {t('failing', {
                   since: when(i18n.language, d.failingSince as string),
                   until: when(
@@ -283,8 +292,8 @@ export function domainPage(surface: DomainSurface) {
           .filter((d) => d.status === 'pending')
           .map((d) => (
             <div key={d.hostname} className="flex flex-col gap-1" data-record-for={d.hostname}>
-              <p className="text-sm" dir="ltr">
-                {d.hostname}
+              <p className="text-sm break-all">
+                <bdi dir="ltr">{d.hostname}</bdi>
               </p>
               <RecordTable domain={d} t={t} />
             </div>
@@ -307,18 +316,25 @@ export function domainPage(surface: DomainSurface) {
         </div>
         {Head ? <Head /> : null}
 
-        {notice?.kind === 'error' ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t(`errors.${problemOf(notice.error, notice.call, surface)}`)}
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {notice && notice.kind !== 'error' ? (
-          <p role="status" className="text-sm">
-            {t(notice.kind, { hostname: notice.hostname })}
-          </p>
-        ) : null}
+        <div
+          ref={said}
+          tabIndex={-1}
+          data-slot="domain-said"
+          className="rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 empty:hidden"
+        >
+          {notice?.kind === 'error' ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {t(`errors.${problemOf(notice.error, notice.call, surface)}`)}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {notice && notice.kind !== 'error' ? (
+            <p role="status" className="text-sm">
+              {t(notice.kind, { hostname: notice.hostname })}
+            </p>
+          ) : null}
+        </div>
         {listing.isError && (data || !surface.retry) ? (
           <Alert variant="destructive">
             <AlertDescription>{t('loadFailed')}</AlertDescription>
@@ -359,9 +375,15 @@ export function domainPage(surface: DomainSurface) {
         {surface.retry ? <PageStateView state={state}>{list}</PageStateView> : list}
 
         <Dialog open={removing !== null} onOpenChange={(open) => (open ? null : setRemoving(null))}>
-          <DialogContent closeLabel={translate('common:close')}>
-            <DialogHeader>
-              <DialogTitle>{t('removeTitle', { hostname: removing?.hostname })}</DialogTitle>
+          <DialogContent
+            closeLabel={translate('common:close')}
+            className="bg-card"
+            {...returnFocus}
+          >
+            <DialogHeader className="px-6 sm:ps-0">
+              <DialogTitle className="leading-snug wrap-anywhere">
+                {t('removeTitle', { hostname: removing?.hostname })}
+              </DialogTitle>
               <DialogDescription>{t('removeText')}</DialogDescription>
             </DialogHeader>
             <DialogFooter>

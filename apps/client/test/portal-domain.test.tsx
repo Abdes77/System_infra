@@ -270,6 +270,44 @@ describe('a name', () => {
   });
 });
 
+describe('the focus', () => {
+  const said = () => host.querySelector('[data-slot="domain-said"]');
+
+  it('goes back to the button when the question is left', async () => {
+    fake.names = [activeName('portal.shop.test')];
+    await mount();
+    const remove = button(words.remove);
+    remove.focus();
+    await click(remove);
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+    await click(button(words.cancel, dialog()));
+    expect(document.activeElement).toBe(remove);
+  });
+
+  it('goes to what is said when the name went with its button', async () => {
+    fake.names = [activeName('portal.shop.test')];
+    await mount();
+    const remove = button(words.remove);
+    remove.focus();
+    await click(remove);
+    await click(button(words.remove, dialog()));
+    expect(listed()).toEqual([]);
+    expect(said()?.textContent).toBe('portal.shop.test was removed.');
+    expect(document.activeElement).toBe(said());
+  });
+
+  it('stays with who went on to something else', async () => {
+    fake.names = [nameOf('portal.shop.test')];
+    fake.verified = false;
+    await mount();
+    const input = host.querySelector('#domain-hostname') as HTMLInputElement;
+    input.focus();
+    await click(button(words.verify));
+    expect(said()?.textContent).toBe(words.notYet);
+    expect(document.activeElement).toBe(input);
+  });
+});
+
 describe('a refusal', () => {
   it.each([
     ['invalid', validation('invalid')],

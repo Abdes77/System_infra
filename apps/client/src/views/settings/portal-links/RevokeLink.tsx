@@ -33,11 +33,14 @@ const withRow = (list: Listing | undefined, row: PortalLinkRow): Listing | undef
 export function RevokeLink({
   link,
   name,
+  which,
   onSaid,
 }: {
   link: PortalLinkRow;
   /** What the list calls the record. */
   name: string;
+  /** What tells the link from the others to a record of that name; without one, the name is enough. */
+  which: string | undefined;
   /** `focus`: the person is still where the action left them, so the line may take the focus. */
   onSaid: (text: string, failed: boolean, focus: boolean) => void;
 }) {
@@ -74,7 +77,11 @@ export function RevokeLink({
         type="button"
         variant="outline"
         size="sm"
-        aria-label={t('links.revoke.named', { record: name })}
+        aria-label={
+          which
+            ? t('links.revoke.namedWhich', { record: name, which })
+            : t('links.revoke.named', { record: name })
+        }
         aria-disabled={busy || undefined}
         className="self-start aria-disabled:opacity-50 max-md:h-11"
         onClick={() => {
@@ -92,11 +99,18 @@ export function RevokeLink({
             if (!lineHasFocus()) button.current?.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">
+          <DialogHeader className="px-6 sm:ps-0">
+            <DialogTitle className="leading-snug wrap-anywhere">
               {t('links.revoke.title', { record: name })}
             </DialogTitle>
-            <DialogDescription>{t('links.revoke.text')}</DialogDescription>
+            <DialogDescription>
+              {which ? (
+                <bdi className="block font-medium wrap-anywhere" data-slot="which-link">
+                  {which}
+                </bdi>
+              ) : null}
+              {t('links.revoke.text')}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAsking(false)}>

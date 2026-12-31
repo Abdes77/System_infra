@@ -555,6 +555,48 @@ describe('revoking', () => {
     expect(buttons(words.revoke.button, row('a'))).toHaveLength(0);
   });
 
+  it('gives every link a button of its own name, and says in the question which one it is', async () => {
+    const soon = '2027-01-02T10:00:00.000Z';
+    fake.links = [
+      linkOf('noted', { note: 'For Pat' }),
+      linkOf('soon', { expiresAt: soon }),
+      linkOf('first'),
+      linkOf('second'),
+      linkOf('other', { recordId: 'r2', label: 'Red Rafts' }),
+      linkOf('nameless', { label: '' }),
+      linkOf('hidden', { label: null }),
+      // It has no button, so it makes nothing of the others ambiguous.
+      linkOf('ended', { recordId: 'r2', label: 'Red Rafts', state: 'revoked', revokedAt: soon }),
+    ];
+    await mount();
+    await click(host.querySelector('[role=checkbox]') as HTMLElement);
+    const names = Object.fromEntries(
+      listed().map((id) => [
+        id,
+        row(id as string)
+          ?.querySelector('button')
+          ?.getAttribute('aria-label'),
+      ]),
+    );
+    const end = `ends ${when('2027-01-05T10:00:00.000Z')}`;
+    expect(names).toEqual({
+      noted: `Revoke the link to Blue Boats, For Pat, ${end}`,
+      soon: `Revoke the link to Blue Boats, ends ${when(soon)}`,
+      first: `Revoke the link to Blue Boats, ${end}, number 1`,
+      second: `Revoke the link to Blue Boats, ${end}, number 2`,
+      other: 'Revoke the link to Red Rafts',
+      nameless: `Revoke the link to ${people.recordUnnamed}`,
+      hidden: `Revoke the link to ${people.recordHidden}`,
+      ended: undefined,
+    });
+    const which = () => dialog()?.querySelector('[data-slot="which-link"]')?.textContent;
+    await ask('second');
+    expect(which()).toBe(`${end}, number 2`);
+    await click(button(en.common.cancel, dialog()));
+    await ask('other');
+    expect(which()).toBeUndefined();
+  });
+
   it('takes the row from the list of the open ones', async () => {
     fake.links = [linkOf('a'), linkOf('b')];
     await mount();
