@@ -6,7 +6,7 @@ Every way the design names of getting more out of a view than its twin gives is 
 
 ## Read
 
-- autobuild/SPEC.md Q60.30; docs/design/part-60.md section 5, the whole table (the rows that name a view, a filter, `params` or `recordView`)
+- autobuild/SPEC.md Q60.30 and "Corrections", 17; docs/design/part-60.md section 5, the whole table (the rows that name a view, a filter, `params` or `recordView`)
 - packages/server/test/isolation/{world,registry,procedure-cases,cases,faults}.ts, part-32.test.ts as an example; packages/server/test/module-views/{inputs,support}.ts, twins.test.ts
 - packages/permissions/test/matrix/part-32.test.ts and part-32-oracle.ts; tools/kpi/{k1,k2}.mjs and their vitest configs (which files they take)
 - packages/server-admin/test/module-views; the reports of S01 to S08, their "left out" lines
@@ -30,19 +30,21 @@ Rows, for each view where they apply:
 1. an id, a param and a cursor of another customer; a cursor of another person of the same customer, of another view, with a changed character
 2. without its feature, without its grant, a portal user, a support session that may only read, no session, a workspace that is locked: each compared with the twin's own answer, status and code
 3. filter and sort by a hidden, an unknown and an unmarked column: the three whole answers equal; hidden compared with `eq`, `lt`, `in`, inside `not` and `or`, on the right side; no statement runs (the statement counter of the suite)
-4. a record hidden by a role's rule, by a branch, removed a moment ago; a hidden field; the number of rows, `nextCursor` and `hidden` tell nothing the twin does not tell
-5. `params` with SQL words, 200 kB, an unknown member, an id of the wrong kind
-6. a role changed between two pages: the second page has the rights of now
-7. the assistant and the public API: a `never` view is not offered, no view is in the public contract
+4. the column of the default sort hidden from this person, no sort named: the order says nothing of it (it is the ids', or the view refuses as its twin does), and the decoded cursor holds no value of it; asked of every view that has a default sort, through a fixture that hides it where the product's view cannot
+5. a record hidden by a role's rule, by a branch, removed a moment ago; a hidden field; the number of rows, `nextCursor` and `hidden` tell nothing the twin does not tell
+6. `params` with SQL words, 200 kB, an unknown member, an id of the wrong kind
+7. a role changed between two pages: the second page has the rights of now
+8. the assistant and the public API: a `never` view is not offered, no view is in the public contract
 
 The matrix file: for every view × (roles of the oracle) × (feature on, off): allowed or refused as the oracle, written from the table of S03 to S06 and not from the meta, says.
 
 ## Done when
 
-- both files are part of K1 and K2 by their place; `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0 within the times of tools/accept/suites.json (240 s and 100 s), with the seconds before and after in the report as `K1:` and `K2:`
+- both files are part of K1 and K2 by their place; `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` both run to their end and exit 0. K1's whole run takes 211 to 393 s on this machine already without this step (docs/KPI_LOG.md, the last on main), so the 240 s of `accept:run` prove nothing here; that limit is not touched
+- what this step adds is small: all its cases in K1 together take at most 40 s, those in K2 at most 10 s, by the times Vitest prints for the two files alone (`--reporter=default`). More than that: fewer sign-ins and one world shared by the rows, not fewer rows. The report says it: `K1: <whole run> s, of it <n> s of this step`, `K2:` the same
 - each case was seen to fail once: for each row, break the code for a moment, see it red, put it back; a table in the report says how. No such change stays (`git diff`)
 - the test that wants a call of `viewCases` for each view fails with a fixture view that has none
-- no case waits by time; each file under 60 s alone, no test over 2 s
+- no case waits by time; no test over 2 s
 
 ## Commands
 

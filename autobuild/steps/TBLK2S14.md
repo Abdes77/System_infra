@@ -6,9 +6,26 @@ All views work through the real client of the app on a real server, beside their
 
 ## Before this step is begun (the track session, not the builder)
 
-Not before TBLK1 is in `main`. Between two steps: `git fetch origin`, `git merge origin/main`. Then:
+Not before TBLK1 is in `main`. Between two steps, with a clean tree. **Never a plain `git merge`**: `main` moved TBLK1's run files to its archive, git reads that as a renamed folder, and this track's `plan.json`, `SPEC.md`, `state.json`, `PLAN_REVIEW.md` land there or vanish, without a conflict; so do its briefs and `tblk2.sh` once `main` has no `autobuild/steps/` left (tried in a copy; `-Xno-renames` does not help). Instead:
 
-- `autobuild/{SPEC.md,plan.json,state.json}`, the reports and briefs of TBLK2: this branch's. `autobuild/archive/TBLK1/`: exactly as `main` has it (`git checkout origin/main -- autobuild/archive/TBLK1`). TBLK1's files at their old places (`autobuild/steps/TBLK1S*`, `tblk1.sh`, `autobuild/reports/TBLK1*`, its handoff and spec) go with that merge, because `main` moved them; nobody deletes them before it.
+```bash
+mkdir -p .tmp/tblk2 && cp autobuild/steps/tblk2.sh .tmp/tblk2/keep.sh   # the merge may take the script away
+git fetch origin main:refs/remotes/origin/main
+git merge --no-commit --no-ff origin/main                               # it may stop on conflicts: go on
+bash .tmp/tblk2/keep.sh keep-own
+```
+
+`keep-own` does this, and then proves it:
+
+```bash
+git rm -rqf autobuild/archive/TBLK1
+git checkout origin/main -- autobuild/archive/TBLK1
+git checkout HEAD -- 'autobuild/steps/TBLK2S*' autobuild/steps/tblk2.sh autobuild/{plan.json,SPEC.md,state.json,PLAN_REVIEW.md}   # and every other file of TBLK2 HEAD has
+```
+
+It ends with exit 0 only when the archive equals `main`'s, holds no file of TBLK2, and every file of this track under `autobuild/` is as in `HEAD`. `tblk2.sh publish` does the same when it has to merge main. Then, still before the commit:
+
+- TBLK1's files at their old places (`autobuild/steps/TBLK1S*`, `tblk1.sh`, `autobuild/reports/TBLK1*`, its handoff and spec) go with that merge, because `main` moved them; nobody deletes them before it.
 - packages/ui, tools/checks/blocks-first*, docs: `main`'s side where TBLK1S08 to S10 changed them; docs/DECISIONS.md keeps both sides; `pnpm install`, `pnpm modules:catalogue`, `pnpm contract:record` (docs/HOWTO.md, "How to change a frozen contract", item 3).
 - `node tools/checks/blocks-first.mjs`, `module-catalogue.mjs`, `assistant-actions.mjs`, `frozen.mjs --reviewed` pass; `bash autobuild/steps/tblk2.sh joined` exits 0. The merge is committed.
 
@@ -30,12 +47,12 @@ If TBLK1 is not in `main` when S13 is closed, this step waits; nothing of TBLK2 
 ## Interfaces
 
 - **Through the real client**: `moduleCall` of apps/client over the real router and PostgreSQL (no stand-in between them): each view of the client's catalogue, first and second page, a filter, a sort, a refusal. The staff views through the staff router with the staff catalogue.
-- **The KPI "same as the twin"**: twins.test.ts reaches 1,000 rounds in all over people, filters and pages, printed as one line, 0 differences, within the time a test file may take; split it into files if it needs more than 60 s.
+- **The KPI "same as the twin"**: twins.test.ts reaches 1,000 rounds in all over people, filters and pages. It stays one file, in tests of a few rounds each; its last test asserts itself that the rounds counted are at least 1,000 and the differences 0, and prints the line `TWINS: <rounds> rounds, <differences> differences`. The gate runs the file and reads that line; the word in your report proves nothing.
 - **A trial for the next track**: write a small view of your own for a table and for a function, as docs/design/part-60.md 4.2 tells an author, count the files and lines it takes, take it away again. What was hard goes into the report for S16.
 
 ## Done when
 
-- together.test.ts and together.test.tsx as above; `pnpm test packages/server/test/module-views/twins.test.ts` with its line of 1,000 rounds
+- together.test.ts and together.test.tsx as above; `pnpm test packages/server/test/module-views/twins.test.ts --reporter=default` (without it Vitest hides what a passed test prints when an agent starts it) exits 0 with the line `TWINS: <1000 or more> rounds, 0 differences`; with one difference put in by hand, or fewer rounds, it is red
 - `node tools/checks/frozen.mjs --reviewed` passes: `packages/blocks/test/contract/define.test.ts` with its review
 - `Shell:` with shellKb of this tree beside that of the merged main (`bash autobuild/steps/tblk2.sh main-shell`): at most 2 kB more, never over 350
 - the report has at the first column: `Trial:` (files, lines, minutes), `Twins:` (rounds, differences), `Shell:`, `Joined:` (main's commit), `For the chain session:` (what other tracks must know)

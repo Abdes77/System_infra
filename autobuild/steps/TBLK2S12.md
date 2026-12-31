@@ -15,7 +15,7 @@ Every finding of S11 is repaired at its cause, so that the next view cannot have
 
 ## Do not change
 
-- the tests S11 wrote: they pass as they are, or the report says which expectation is wrong and why, and it stays red until the reviewer agreed; docs/contracts/**; packages/*/test/contract/** (a finding that needs one: the way of docs/HOWTO.md, and its path in the report); autobuild/reports/TBLK2S11.md; TBLK1* files, tblk1.sh, tblk2.sh
+- the tests S11 wrote (the three `review-60.test` files; the gate protects them): they pass as they are. Is an expectation of one wrong, change nothing in it and build nothing around it: report `STATUS: BLOCKED` with the finding's id and why, so that somebody who did not build this decides; docs/contracts/**; packages/*/test/contract/** (a finding that needs one: the way of docs/HOWTO.md, and its path in the report); autobuild/reports/TBLK2S11.md; TBLK1* files, tblk1.sh, tblk2.sh
 
 ## Interfaces
 

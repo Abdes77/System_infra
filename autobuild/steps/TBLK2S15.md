@@ -18,7 +18,7 @@ The track's figures are measured on the final code and written down. You run eve
 
 1. `pg_ctlcluster 16 main start`; `node tools/db/ensure.mjs`
 2. `bash autobuild/steps/tblk2.sh main-shell`
-3. `bash autobuild/steps/tblk2.sh run kb2 'node tools/perf/module-views.mjs --gate'`
+3. `bash autobuild/steps/tblk2.sh run kb2 'node tools/perf/module-views.mjs --gate'`. It removes its 5,000 customers itself and says how many are left: 0, or K3 in point 4 is no reading. Not 0: say so and stop.
 4. `bash autobuild/steps/tblk2.sh run accept 'K6_STEP=TBLK2S15 pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k6,kpi:k7 --strict'` (about 70 minutes; each suite has its own limit of `tools/accept/suites.json`, which is never raised)
 5. `bash autobuild/steps/tblk2.sh accepted`: exit 0. The gate runs the same command. Read figures from the files it reads, not from your memory.
 

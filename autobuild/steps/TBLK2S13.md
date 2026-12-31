@@ -15,7 +15,7 @@ An agent that did not see the work has tried to make a view skip a row, give one
 
 ## Do not change
 
-- an expectation of a test that is there; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh; code that is in `main` (a fault there: `PRIVATE FINDING` in your last message, nothing in a file)
+- an expectation of a test that is there; the three `review-60.test` files of S11 (the gate protects them; is an expectation in one wrong: `STATUS: BLOCKED` with the finding's id); docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh; code that is in `main` (a fault there: `PRIVATE FINDING` in your last message, nothing in a file)
 
 ## What to try
 

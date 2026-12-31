@@ -14,24 +14,24 @@
   "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYj7yYCi5Q9WamUZnqE",
   "notes": [
     "Gates (autobuild/CHAIN_C.md, difference 8): each step runs its own checks and the phases typecheck, lint and check; `skip_verify` only keeps ab.mjs from stopping plan.verify at 1,000 s, and `bash autobuild/steps/tblk2.sh verified <step>` asks for the whole run in its place. No limit is raised, no test or check is left out.",
-    "Shared whole runs (orders 1214 and 1123; about two hours each on this machine): A = S01, S02, S03, run with S03. B = S04 to S08, run with S08. C = S09 to S13, run with S13; or with S14 when TBLK1 is in this branch before S13 ends. D = S14, which S15 and S16 share because they change no code (the gate compares every file). So three or four runs for 16 steps. `verified` passes a sharing step in its review with its own checks and its own review, and names whose run it shares; at S03, S08, S13 and S14 it wants the last run whole, at exit 0, on the code as reviewed, on a commit that holds the commits of every step before it, none of whose reviews was given up. Nothing of the next group begins before that. A step whose review ab.mjs gave up (`dropped`) stops the track until another agent has reviewed it (`autobuild/reports/<step>.again.md`, line `Review: pass`).",
+    "Shared whole runs (orders 1214 and 1123; about two hours each on this machine): A = S01, S02, S03, run with S03. B = S04 to S08, run with S08. C = S09 to S13, run with S13; or with S14 when TBLK1 is in this branch before S13 ends. D = S14, which S15 and S16 share because they change no code (the gate compares every file, and finds the run by the content of the code, not by the name of a commit). So three or four runs for 16 steps. `verified` passes a sharing step in its review with its own checks and its own review, and names whose run it shares; at S03, S08, S13 and S14 it wants the last run whole, at exit 0, on the code as reviewed, on a commit that holds the commits of every step before it, none of whose reviews was given up. Nothing of the next group begins before that. A step whose review ab.mjs gave up (`dropped`) stops the track until another agent has reviewed it (`autobuild/reports/<step>.again.md`, line `Review: pass`).",
     "Why these groups: A ends with the first served view, so the shape and the filter are run with something that uses them. B is all the makers and the browser before anybody judges them. C begins with S11's red tests on purpose: they are repaired in S12, so a whole run before S12 could not be green. D is the code that is merged.",
     "The orchestrator, at S03, S08, S13 and S14, after the build gate: `bash autobuild/steps/tblk2.sh may-push`. Exit 0, the GitHub way: the reviewer; then `tblk2.sh publish <step>` (commits what was reviewed, merges main when the branch conflicts with it, pushes: the group's one run begins); one background command `tblk2.sh await <step>`; then the gate. Exit 1, the local way: `tblk2.sh start <step>`, one background `tblk2.sh await <step>` (3: the same again), then the reviewer, then the gate. publish says 4: `start`, `await`, gate. await says 5: `tblk2.sh cancel`, then `start`, `await`, gate. Red: the gate hands it to the reviewer, who may repair any step of the group, then publish or start again. The GitHub way needs an open draft pull request of this branch. The other steps: builder, gate, reviewer, gate. No agent waits for a run. At the end `git worktree remove --force /home/user/tblk2-verify`.",
-    "Early start: this branch was cut from TBLK1's head 5dcae2d03d with main ac70546eec. S01 to S13 stand on TBLK1S01 to S07, which are reviewed, and need nothing of TBLK1S08 to S10. The one moment where TBLK1 comes from main is between S13 and S14, or earlier between any two steps if it is merged by then: how is in the brief of S14, first section, and `tblk2.sh joined` is S14's first check. Until then nobody touches, deletes or archives a file of TBLK1 (autobuild/steps/TBLK1S*, tblk1.sh, reports, handoff); that merge moves them as main did. If TBLK1 changes packages/module-registry, packages/blocks/src/modules.ts or module-call.ts before it is merged, the track session compares at once (`git diff 5dcae2d03d origin/claude/final-build-tblk1-f -- packages apps`).",
+    "Early start: this branch was cut from TBLK1's head 5dcae2d03d with main ac70546eec. S01 to S13 stand on TBLK1S01 to S07, which are reviewed, and need nothing of TBLK1S08 to S10. The one moment where TBLK1 comes from main is between S13 and S14, or earlier between any two steps if it is merged by then: how is in the brief of S14, first section, and `tblk2.sh joined` is S14's first check. Until then nobody touches, deletes or archives a file of TBLK1 (autobuild/steps/TBLK1S*, tblk1.sh, reports, handoff); that merge moves them as main did, and `keep-own` keeps ours where they are. If TBLK1 changes packages/module-registry, packages/blocks/src/modules.ts or module-call.ts before it is merged, the track session compares at once (`git diff 5dcae2d03d origin/claude/final-build-tblk1-f -- packages apps`).",
     "Before ab.mjs init: autobuild/state.json, autobuild/PLAN_REVIEW.md and autobuild/reports/TBLK1* in this branch are TBLK1's. Init writes a new state.json; TBLK1's lives on in its own branch and comes back in main's archive.",
-    "Merging main: only between two steps, with a clean tree. After each merge `pnpm install`, `pnpm modules:catalogue`, `node tools/checks/blocks-first.mjs`, `node tools/checks/module-catalogue.mjs`, `node tools/checks/frozen.mjs --reviewed`; the last needs the whole history (`git fetch --unshallow origin` in a new container). A merge changes the code, so a green whole run from before it does not count for a group that is still open.",
+    "Merging main: only between two steps, with a clean tree, and never by a plain `git merge`: once main holds TBLK1's archive, git takes that for a renamed folder and moves or drops this track's run files without a conflict. `git merge --no-commit --no-ff origin/main`, then `tblk2.sh keep-own` from a copy of the script (first section of the brief of S14); `publish` does it by itself. After each merge `pnpm install`, `pnpm modules:catalogue`, `node tools/checks/blocks-first.mjs`, `node tools/checks/module-catalogue.mjs`, `node tools/checks/frozen.mjs --reviewed`; the last needs the whole history (`git fetch --unshallow origin` in a new container). A merge changes the code, so a green whole run from before it does not count for a group that is still open.",
     "Fable: one review, S11, high, required by COORDINATION.md section 13, point 1; it also reads apps/client/src/module-call.ts and apps/admin/src/module-call.ts again, which TBLK1 left to it. It is a step of its own because its result is failing tests, and S12 repairs them. It begins only while the account's Fable usage is under 70 %; above that the section's rule holds (Opus at high now, a line in autobuild/FABLE_OWED.md, Fable before the merge if the usage allows). Every other review is opus high by an agent that did not see the work; S08's is the independent review of the frozen file packages/blocks/test/contract/define.test.ts and lists it by full path.",
     "Split and joined against the spec's outline: none; the ids are those the design and other tracks name. Changed: S14 is opus high instead of medium (it repairs across packages after a merge); S16's review is opus high instead of sonnet (order for this plan); S15 leaves `verify` to the shared run, because accept:run would stop it at 1,000 s, and adds test:e2e, test:a11y, e2e-gate:reviewed, K4 and K7 as part 60 section 9 and COORDINATION.md ask for every closing.",
     "New procedures: each view brings its isolation input, its row of the billing stage, its rule for the assistant (packages/server/src/assistant/rules/views.ts, class of its twin), its labels and its catalogue entry in the same step, or the main tests go red. No new feature key, no migration, no new suite in tools/accept/suites.json: the attack cases are part of K1 and K2, the rest of `pnpm test`; KB2 is run by the track alone.",
-    "Time and load: 4 CPUs, 15 GB. `tblk2.sh lanes` runs its parts one after the other with two workers (beside a second lane 148 of 8,820 cases ran out of time, TBLK1); each part is a command of its own, so a builder can run two of them side by side with one worker each. Only one lane calls `verify.mjs --only` (each call empties .tmp/verify). bundle:report, kpi:*, KB2, the browser suites and the whole run are alone.",
+    "Time and load: 4 CPUs, 15 GB. `tblk2.sh lanes` runs its parts one after the other with two workers (beside a second lane 148 of 8,820 cases ran out of time, TBLK1); each part is a command of its own, so a builder can run two of them side by side with one worker each. Only one lane calls `verify.mjs --only` (each call empties .tmp/verify). K1's whole run takes 211 to 393 s here before this track, over the 240 s of `accept:run`: S09 and S12 run it to its end, and what S09 adds takes at most 40 s of K1 and 10 s of K2. KB2 removes its 5,000 customers itself, because K3 is read in the same database among 1,000. bundle:report, kpi:*, KB2, the browser suites and the whole run are alone.",
     "Public repository: a fault found in code that is in main already gets no test, no text and no step in any file; the agent names it in its last message as PRIVATE FINDING, and the track session hands it on. Tests against code of this track are allowed, because it is not in main.",
-    "Warnings of `ab.mjs validate`, both meant: the last step is `docs` and not `accept`, because the documents give the figures of S15 (the spec's order, as in TBLK1); M4 has no `integrate` step, because S14 is it, in M5, after TBLK1 came from main. S14 to S16 do not protect autobuild/steps/tblk1.sh, because the merge before S14 moves it."
+    "Warnings of `ab.mjs validate`, both meant: the last step is `docs` and not `accept`, because the documents give the figures of S15 (the spec's order, as in TBLK1); M4 has no `integrate` step, because S14 is it, in M5, after TBLK1 came from main. S14 to S16 do not protect autobuild/steps/tblk1.sh, because the merge before S14 moves it. The three `review-60.test` files that S12 and S13 protect do not exist yet: S11 writes them, each only if a finding needs it."
   ],
   "requirements": {
     "Q60.20": "viewProcedure in both contracts with one shape; names, procedures and specs are the same set",
     "Q60.21": "Filter, sort and cursor: only marked columns this person sees; hidden, unknown and unmarked refused with the same words",
-    "Q60.22": "sqlView: keyset pages on the sort columns and the id, parameters only, no count, within KB2",
-    "Q60.23": "listView and oneView: at most 500 rows, truncated said and logged once an hour",
+    "Q60.22": "sqlView: keyset pages on the sort columns and the id, the position an index condition where nothing is null, parameters only, no count, within KB2",
+    "Q60.23": "listView and oneView: at most 500 rows, truncated said and logged once an hour; every order can be held by a cursor",
     "Q60.24": "recordView: ids, filter and hidden fields through the record store as the caller",
     "Q60.25": "can: operations possible per row; a name outside the module is an error at start",
     "Q60.26": "Staff makers with the staff permission; a customer's data opened as the twin opens it",
@@ -59,7 +59,7 @@
       "id": "TBLK2-K1",
       "name": "Same as the twin",
       "target": "1,000 random people, filters and pages: 0 differences",
-      "how": "pnpm test packages/server/test/module-views/twins.test.ts",
+      "how": "pnpm test packages/server/test/module-views/twins.test.ts --reporter=default (it asserts the rounds and the differences itself; the gate of S14 reads its line `TWINS: … rounds, 0 differences`)",
       "step": "TBLK2S14"
     },
     {
@@ -731,7 +731,10 @@
       "skip_verify": true,
       "protect": [
         "autobuild/steps/tblk1.sh",
-        "autobuild/steps/tblk2.sh"
+        "autobuild/steps/tblk2.sh",
+        "packages/server/test/module-views/review-60.test.ts",
+        "packages/server-admin/test/module-views/review-60.test.ts",
+        "packages/runtime/test/modules/review-60.test.tsx"
       ]
     },
     {
@@ -791,7 +794,10 @@
       "skip_verify": true,
       "protect": [
         "autobuild/steps/tblk1.sh",
-        "autobuild/steps/tblk2.sh"
+        "autobuild/steps/tblk2.sh",
+        "packages/server/test/module-views/review-60.test.ts",
+        "packages/server-admin/test/module-views/review-60.test.ts",
+        "packages/runtime/test/modules/review-60.test.tsx"
       ]
     },
     {
@@ -847,6 +853,10 @@
         {
           "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/server-admin packages/api-contract-admin' 'pnpm test packages/runtime packages/blocks' 'pnpm test apps/client apps/admin' 'pnpm test packages/api-contract packages/module-registry packages/records/test/store tools/modules tools/checks tools/perf' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
           "timeout_s": 4800
+        },
+        {
+          "cmd": "mkdir -p .tmp/tblk2; bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views/twins.test.ts --reporter=default' > .tmp/tblk2/twins.out 2>&1; c=$?; tail -n 40 .tmp/tblk2/twins.out; [ $c = 0 ] && sed 's/\\x1b\\[[0-9;]*m//g' .tmp/tblk2/twins.out | awk '/^TWINS: [0-9]+ rounds, 0 differences$/ && $2 >= 1000 {ok=1} END {if (!ok) print \"no line TWINS: with 1,000 rounds or more and 0 differences\"; exit !ok}'",
+          "timeout_s": 900
         },
         {
           "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",

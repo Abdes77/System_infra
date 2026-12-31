@@ -6,7 +6,7 @@ Data that is records reaches a block as a view without a second way around the r
 
 ## Read
 
-- autobuild/SPEC.md Q60.24, Q60.27 and "Corrections", 7; docs/design/part-60.md section 5, point 3 and the row of `recordView`
+- autobuild/SPEC.md Q60.24, Q60.27 and "Corrections", 7, 17; docs/design/part-60.md section 5, point 3 and the row of `recordView`
 - packages/server/src/inbox/leads.ts lines 40 to 60, 180 to 340, 560 to 665; src/procedures/inbox.ts (`asMember`, `leads`); packages/api-contract/src/contract/inbox.ts lines 555 to 580
 - packages/records/src/store/list.ts (what `list` refuses for a hidden field), docs/contracts/records.md 6.2 to 6.4; how `t.config.recordTypes` tells which fields a person sees
 - packages/server/src/assistant/rules/inbox.ts line 170 (`pageGrounds`); packages/server/src/module-views and the reports of S02 to S04
@@ -30,13 +30,14 @@ Data that is records reaches a block as a view without a second way around the r
 - `version` of a row is the record's. Nothing of the record but the view's columns leaves the server.
 - `where` narrows only; it is joined by `and` and can never widen what the store gives.
 
-**`inbox.leads`**: feature `inbox.core`, no grant, as its twin. Columns: `name` (the lead type's label field; sort and filter where the store allows), `channels`, `lastChannel`, `lastMessagePreview`, `lastMessageAt` (sort), `assignee` (user; filter), joined `unreadCount`, `lastInboundAt`. Params: `channel`, `assignee` as the twin's filter, if they are not simply filters. The twin's `unreadOnly` is left out. Default order: newest message first. An inbox that is not set up: the twin's own refusal. Assistant: `read` with the grounds of the twin's rows.
+**`inbox.leads`**: feature `inbox.core`, no grant, as its twin. Columns: `name` (the lead type's label field; sort and filter where the store allows), `channels`, `lastChannel`, `lastMessagePreview`, `lastMessageAt` (sort), `assignee` (user; filter), joined `unreadCount`, `lastInboundAt`. Params: `channel`, `assignee` as the twin's filter, if they are not simply filters. The twin's `unreadOnly` is left out. Default order: newest message first. Does the company hide `lastMessageAt` from this person, the twin refuses the whole question, since the store does not sort by a hidden field; so does the view, when no sort is named (`hiddenDefault: 'refuse'`, S02). With a visible sort named it answers. Never another order without a word, and nothing of the time in a cursor. An inbox that is not set up: the twin's own refusal. Assistant: `read` with the grounds of the twin's rows.
 
 **The places of a new view** (all in this step, or the main tests go red): its spec in `packages/module-registry/src/modules/<module>.ts` with its line in `index.ts`; its procedure in `packages/api-contract/src/contract/views.ts`; its handler in `packages/server/src/procedures/views/<module>.ts`; its isolation input (made by the helper of S01) in `packages/server/test/isolation-inputs/views.ts`; its row in `packages/server/src/assistant/rules/views.ts`, of the class of its twin; English texts of its labels in `packages/i18n/locales/en.json`, in the module's own namespace (`ar-XB.json` as the repository makes it); `pnpm modules:catalogue`. No new feature key and no `publicApi`.
 
 ## Done when
 
 - records.test.ts: a record hidden by a role's rule, by a branch, removed a moment ago; a hidden field (in `hidden`, not in `values`, refused in filter and sort as an unknown one); a person without the type; an unbound and a stale inbox; a join that answers for an id nobody asked
+- the company hides `lastMessageAt` from a role: without a sort the view refuses where its twin does (`VALIDATION` on `sort`, the words of an unknown column); with `name` as sort it answers, and no decoded cursor holds a time
 - twins.test.ts: `inbox.leads` and `inbox.leads.list`, at least 200 rounds: random roles, filters, pages to the end; same rows, same order, same values
 - `packages/records` and the twin are unchanged (`git diff --stat`)
 - the suites named in S01 and the checks named in S03 pass with the new view

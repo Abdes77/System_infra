@@ -21,12 +21,12 @@ Somebody who builds a module can show its data in a block after reading one page
 
 1. which maker for what (table of the four), and the twin rule: a view has its twin's feature, grant and narrowing, and calls the same function
 2. the places a view needs, in order, each with its file and the check or test that finds it missing; the staff ones apart, with `effect`, permission and `READ_ONLY_PROCEDURES`
-3. what may be marked `sort` and `filter`, and the index that goes with it; what a joined or added column may not be
+3. what may be marked `sort` and `filter`, and the index that goes with it: `notNull`, `order`, when the cursor is a row comparison, and how a test proves it with `explain`; the order of a list without a sortable column (`order`, `whole`); what a joined or added column may not be
 4. the attack cases: the one call of `viewCases`, the rows of the matrix, the twin comparison, a review by an agent that did not see the work
 5. reading it in a block: `useRows(source)`, `useModuleRow`, `DataNeed`; what a block sees when the view is not for this person
 6. how to measure it (`node tools/perf/module-views.mjs`)
 
-DECISIONS lines: the audit view leaves out `detail`; `unreadOnly` left out; the id's direction in `sqlView`; `truncated`; the seats' twin.
+DECISIONS lines: the audit view leaves out `detail`; `unreadOnly` left out; the id's direction in `sqlView`; `truncated`; the seats' twin; `people.all` gives what `people.list` gives to the same question and no further page (the whole list is `members.all`); a hidden default sort is never applied.
 
 ## Done when
 

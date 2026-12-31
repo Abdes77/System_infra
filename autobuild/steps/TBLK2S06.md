@@ -34,13 +34,13 @@ The staff app has the same makers over the platform's tables, with the staff per
 | `plans.all` (`listView`) | `plans.list` | `tenants.read` | id is the plan's key; the plan's columns a table shows; no `version` |
 
 - `tenants.all` counts nothing. `health` and the last active day are looked up after the page is cut, as the twin does; a filter by health goes the twin's way. The twin's free text search is a filter by name that uses the same index, or is left out and named.
-- Text order: the twin sorts by `lower(name)`; the view gives the same order, and the cursor carries what is compared.
+- **Order**: `name` has `order: lower(t.name)` with no collation added and is `notNull`; `createdAt` is `notNull` (S03). So the statements sort as the twin's do (`t.created_at desc, t.id desc`; `lower(t.name), t.id`), the position is a row comparison, and the cursor carries what is compared, the name in lower case. `plans.all`: `order` by the plan's `sort`, then its key, as the twin.
 
 ## Done when
 
 - packages/server-admin/test/module-views: both views beside their twins (every filter, both orders, pages to the end, at least 100 rounds), each staff role with and without the permission, no session, a tenant's session on the staff host; the statement log holds no `count(`
 - the test of the unchanged metas; coverage, gate and audit tests pass with the two new names; calling a view leaves no staff audit row, as its twin
-- `explain` of both orders on the tenants of the test uses the named index
+- `explain (format json)` of the first and a late page in both orders, on at least 5,000 tenants made in a transaction of the test that is rolled back, read by the test: the named index, the cursor's row comparison in its `Index Cond`, no `Sort` of more than a page
 - `pnpm check:imports`, `node tools/checks/module-catalogue.mjs` pass; neither name of a staff view is in the client's bundle (`grep` in apps/client/dist after `pnpm bundle:report`)
 
 ## Commands

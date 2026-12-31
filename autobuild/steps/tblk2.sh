@@ -44,7 +44,7 @@
 #   bash autobuild/steps/tblk2.sh publish <step>
 #       After the review (TBLK2S15: after the build): asks may-push, commits the reviewed tree with
 #       its report, pushes it. That starts the run. GitHub starts none on a conflict with main, so
-#       main is merged then (docs/DECISIONS.md keeps both sides). Exit 4: not now, take the local
+#       main is merged then (docs/DECISIONS.md keeps both sides, this track's run files stay). Exit 4: not now, take the local
 #       way; 6: the merge needs a hand (it says what), then the same command again.
 #   bash autobuild/steps/tblk2.sh github <step>
 #       One look at the run of the code as it is now: 0 green, 3 unfinished, 1 red or none, 2 not read.
@@ -55,8 +55,14 @@
 #   While a local run goes, nothing else may use a test database, a browser, a port or many CPUs: the
 #   worktrees share erp_test and the machine. `lanes` and `run` wait for its end by themselves.
 #   bash autobuild/steps/tblk2.sh joined
-#       Fails unless TBLK1 is in main, main's archive of it is in this branch as main has it, and none
-#       of its run files is left at the old places.
+#       Fails unless TBLK1 is in main, main's archive of it is in this branch as main has it, none of
+#       its run files is left at the old places, and every run file of this track is at its own place.
+#   bash autobuild/steps/tblk2.sh keep-own
+#       For an open merge of main (`git merge --no-commit --no-ff origin/main`): main moved TBLK1's run
+#       files to its archive, git takes that for a renamed folder and moves this track's after them, or
+#       drops them, without a conflict. This puts main's archive back as it is and this track's files
+#       as in HEAD, and fails unless both are so. The merge may take this script away: run a copy,
+#       `cp autobuild/steps/tblk2.sh .tmp/tblk2/keep.sh` before it.
 #   bash autobuild/steps/tblk2.sh findings red|fixed
 #       Runs the test each `Finding:` line of autobuild/reports/TBLK2S11.md names: red wants every one
 #       to fail by its own expectation, fixed wants every one to pass.
@@ -154,6 +160,35 @@ owner() { # <step>: the step whose full verify it shares (its own name when it h
   esac
 }
 before() { local k; for k in $STEPS; do [ "$k" = "$1" ] && return; echo "$k"; done; }
+# The run files of this track: the four at the top of autobuild/, its briefs, reports and handoff.
+OWN='^autobuild/((plan\.json|SPEC\.md|state\.json|PLAN_REVIEW\.md)|steps/(TBLK2S[^/]*|tblk2\.sh)|(reports|handoff|failed)/.*TBLK2.*)$'
+own_there() { # they are at their places, and this track's (that none lies in the archive, its equality with main's says)
+  local bad=0 f n
+  for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16; do
+    [ -s "autobuild/steps/TBLK2S$n.md" ] || { echo "autobuild/steps/TBLK2S$n.md is gone"; bad=1; }
+  done
+  for f in steps/tblk2.sh state.json; do [ -s "autobuild/$f" ] || { echo "autobuild/$f is gone"; bad=1; }; done
+  grep -qF '"project": "erp-final-TBLK2"' autobuild/plan.json 2> /dev/null || { echo "autobuild/plan.json is not this track's"; bad=1; }
+  for f in SPEC.md PLAN_REVIEW.md; do
+    head -n 1 "autobuild/$f" 2> /dev/null | grep -qF TBLK2 || { echo "autobuild/$f is not this track's"; bad=1; }
+  done
+  return $bad
+}
+keep_own() {
+  local archive=autobuild/archive/TBLK1 own bad=0
+  [ -e "$(git rev-parse --git-path MERGE_HEAD)" ] || { echo 'keep-own: no merge is open'; return 1; }
+  git merge-base --is-ancestor MERGE_HEAD origin/main || { echo 'keep-own: the open merge is not one of main'; return 1; }
+  if git cat-file -e "MERGE_HEAD:$archive" 2> /dev/null; then
+    git rm -rqf --ignore-unmatch "$archive" && git checkout -q MERGE_HEAD -- "$archive" || return 1
+    git diff --quiet MERGE_HEAD -- "$archive" || { echo "$archive is not as main has it"; bad=1; }
+  fi
+  own=$(git ls-tree -r --name-only HEAD autobuild | grep -E "$OWN") || return 1
+  printf '%s\n' "$own" | git checkout -q HEAD --pathspec-from-file=- || return 1
+  printf '%s\n' "$own" | xargs -d '\n' git diff --quiet HEAD -- || { echo "a file of this track is not as in HEAD"; bad=1; }
+  own_there || bad=1
+  [ $bad = 0 ] && echo "main's archive is as main has it, and the $(printf '%s\n' "$own" | wc -l) run files of this track are as before the merge"
+  return $bad
+}
 reviewed() { # <step>: it is done, and its review was not given up (or was done again by another agent)
   local at
   at=$(node -e 'const s=JSON.parse(require("fs").readFileSync("autobuild/state.json","utf8")).steps[process.argv[1]]||{};process.stdout.write(`${s.status} ${s.review}`)' "$1") || return 1
@@ -183,7 +218,8 @@ joined() {
   left=$(git ls-files 'autobuild/steps/TBLK1S*' 'autobuild/steps/tblk1.sh' 'autobuild/reports/TBLK1*' 'autobuild/handoff/TBLK1/*' 'autobuild/specs/TBLK1/*' | while read -r f; do git cat-file -e "origin/main:$f" 2> /dev/null || echo "$f"; done)
   [ -z "$left" ] || { echo 'main keeps these no more at their old place:'; echo "$left"; bad=1; }
   git merge-base --is-ancestor "$(git log -1 --format=%H origin/main -- autobuild/archive/TBLK1)" HEAD || { echo 'the merge of TBLK1 is not in this branch'; bad=1; }
-  [ $bad = 0 ] && echo 'TBLK1 is in this branch as main has it'
+  own_there || bad=1
+  [ $bad = 0 ] && echo "TBLK1 is in this branch as main has it, and this track's run files are at their places"
   return $bad
 }
 
@@ -385,11 +421,15 @@ with_main() { # <trailer>: merges main when the branch conflicts with it, and lo
   # Both sides of the list of decisions are kept (autobuild/CHAIN.md, rule 4); a local setting, for this merge only.
   attributes=$(git rev-parse --git-path info/attributes); mkdir -p "$(dirname "$attributes")"
   had=$(cat "$attributes" 2> /dev/null); printf '%s\ndocs/DECISIONS.md merge=union\n' "$had" > "$attributes"
-  git merge -q --no-ff -m "Merge main into $BRANCH" -m "$1" origin/main > /dev/null 2>&1; local code=$?
+  git merge -q --no-ff --no-commit origin/main > /dev/null 2>&1; local code=0
   if [ -n "$had" ]; then printf '%s\n' "$had" > "$attributes"; else rm -f "$attributes"; fi
+  # Not a plain merge: git would move this track's run files into the archive of TBLK1 (keep-own).
+  keep_own || code=1
+  [ -z "$(git diff --name-only --diff-filter=U)" ] || code=1
+  [ $code != 0 ] || git commit -q -m "Merge main into $BRANCH" -m "$1" || code=1
   if [ $code != 0 ]; then
     echo 'these files need a hand (autobuild/CHAIN.md, "Rules that keep parallel tracks from colliding"):'; git diff --name-only --diff-filter=U
-    git merge --abort; echo 'the merge was taken back; nothing was pushed'; return 1
+    git merge --abort; echo 'the merge was taken back; nothing was pushed. By hand: the first section of autobuild/steps/TBLK2S14.md'; return 1
   fi
   pnpm install --frozen-lockfile > "$dir/install.log" 2>&1 || { echo "pnpm install failed after the merge: $dir/install.log; nothing was pushed"; return 1; }
   # What main brings most often: a coded screen without its line, a frozen file recorded by both.
@@ -515,6 +555,7 @@ case "$what" in
   cancel) cancel ;;
   shares) owner "$1" ;;
   joined) joined ;;
+  keep-own) keep_own ;;
   findings)
     idle || exit 75
     export VITEST_MAX_WORKERS=2
@@ -604,12 +645,18 @@ JS
     # let them share the one whole run of TBLK2S14, only while every file of the code is the same.
     # What they write in docs/ is read by the phase `check`, which their gates run beside this.
     if { [ "$1" = TBLK2S15 ] || [ "$1" = TBLK2S16 ]; } && [ "$(fp)" = "$(fp HEAD)" ]; then
-      if green TBLK2S14 && ! alive verify-TBLK2S14 && [ "$(cat "$dir/verify-TBLK2S14.start" 2> /dev/null)" = "$(fp)" ]; then
-        echo "the green full verify of TBLK2S14 here is one of this very code: shared"; exit 0
-      fi
-      for at in $(git log -30 --format=%H --grep='^TBLK2S14 reviewed: the code'); do
-        [ "$(fp "$at")" = "$(fp)" ] || continue
-        github "$at" && { echo "the green full verify of TBLK2S14 on GitHub is one of this very code: shared"; exit 0; }
+      code=$(fp); seen=" $(fpd) " # this very tree, docs/ included, was looked up above
+      for k in TBLK2S14 TBLK2S15; do # for TBLK2S15 its own was looked at above
+        [ "$k" != "$1" ] && green "$k" && ! alive "verify-$k" && [ "$(cat "$dir/verify-$k.start" 2> /dev/null)" = "$code" ] || continue
+        echo "the green full verify of $k here is one of this very code: shared"; exit 0
+      done
+      # By content, not by name: the run may stand on the commit `publish` made, on the merge of main
+      # it made after that, or on the one that carries the readings of TBLK2S15.
+      for at in $(git log -60 --first-parent --format=%H); do
+        [ "$(fp "$at")" = "$code" ] || continue
+        want=$(fpd "$at"); case "$seen" in *" $want "*) continue ;; esac
+        seen="$seen$want "
+        github "$at" && { echo "the green full verify of this very code on GitHub, looked up by $at: shared"; exit 0; }
       done
     fi
     echo "$1 has no green full verify of its code, neither here nor on GitHub"
