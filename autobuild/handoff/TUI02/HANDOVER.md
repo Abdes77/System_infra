@@ -1,10 +1,10 @@
 # Hand-over of track TUI02
 
-## Now (chain F, 31 December 2026, 22:50 UTC; wins over everything below)
+## Now (chain F, 31 December 2026, 22:25 UTC; wins over everything below)
 
 - Branch `claude/final-build-tui02-f`, draft pull request 340 (takes the place of 318). Main 2efc83bb8f (bundle 20) is merged in. S01 to S10, S13a and S13b are closed: 16 of 24. GitHub's run 53040221377 is green on a4935ab8c1.
 - **The plan is cut in two** (`plan.json`, notes FABLE and LANDING; `PLAN_REVIEW.md`). First part: S01 to S10, S13a to S13d; it lands alone, from this branch. Second part: S11a, S12c, S16 to S19, in a second pull request.
-- **S13c is issued.** It is built ahead (`reports/TUI02S13c.md` comes with it) and being reviewed on Fable. Main 76bcacd23a (bundle 21, the company portal: roles for customers in the role editor) conflicts with this branch and is being merged first, inside S13c.
+- **S13c is issued.** It is built ahead (`reports/TUI02S13c.md` comes with it) and being reviewed on Fable. Main 76bcacd23a (bundle 21, the company portal: roles for customers in the role editor) conflicts with this branch; it is merged once, together with bundle 22 (about 02:00 UTC), after S13d. The portal part is being resolved ahead in a side worktree. Until then GitHub starts no run here: S13c and S13d prove their verify with `tui02-checks.mjs run-verify`.
 - **Built ahead, not reviewed:** S11a as `S11a.patch` beside this file (on top of S13a as built, 990729b4eb).
 - `pause` before S13d's last gate, then as the note LANDING says.
 - For the second pull request: `expectedVersion` of `builder.rollback` (`rollback.md` beside this file; the brief of S16 points to it), and L1 and L2 of S13c's report.

@@ -14,6 +14,8 @@ export interface TagsEditorProps {
   tags: readonly string[];
   editable: boolean;
   computed: boolean;
+  /** Its formula was taken out here: what came from the fields it read falls away with it. */
+  uncomputed: boolean;
   /** The workspace's other tags. */
   suggestions: readonly string[];
   touches: readonly TagTouch[];
@@ -23,7 +25,7 @@ export interface TagsEditorProps {
 }
 
 export function TagsEditor(props: TagsEditorProps) {
-  const { tags, editable, computed, suggestions, touches, groupRef, onChange } = props;
+  const { tags, editable, computed, uncomputed, suggestions, touches, groupRef, onChange } = props;
   const { t, i18n } = useTranslation('builder');
   const base = useId();
   const [label, setLabel] = useState('');
@@ -61,10 +63,14 @@ export function TagsEditor(props: TagsEditorProps) {
     <p data-slot="tags-computed" className="m-0 text-xs text-muted-foreground">
       {t('data.tags.computed')}
     </p>
+  ) : uncomputed ? (
+    <p data-slot="tags-uncomputed" role="status" className="m-0 text-sm">
+      {t('data.tags.uncomputed')}
+    </p>
   ) : null;
 
   if (!editable) {
-    if (tags.length === 0 && !computed) return null;
+    if (tags.length === 0 && computedNote === null) return null;
     return (
       <div data-slot="field-tags" className="flex flex-col gap-1.5 text-sm">
         {tags.length > 0 ? (

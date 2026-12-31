@@ -152,6 +152,39 @@ describe('export', () => {
     expect(besides(host)).toBe('Exporting has a rule of its own.');
   });
 
+  it('says that no PDF is made where a link stands beside another rule', async () => {
+    // permissions.md §2.13: no link is joined with another condition, so a PDF is refused (fail
+    // closed), while a list (CSV) follows both rules record by record.
+    const link = { allow: true, via: [{ field: COMPANY }] };
+    const titled = {
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } },
+    };
+    const note = 'With these two rules the role makes no PDF';
+    const cases: [read: unknown, exporting: unknown, isSaid: boolean][] = [
+      [link, titled, true],
+      [titled, link, true],
+      [link, { ...link, ...titled }, true],
+      [link, structuredClone(link), false],
+      [titled, { ...titled, when: { v: 1, root: { op: 'or', args: [] } } }, false],
+      [link, { allow: true }, false],
+      [{ allow: true }, link, false],
+      [link, { allow: false }, false],
+      [link, undefined, false],
+      [undefined, link, false],
+    ];
+    for (const [read, exporting, isSaid] of cases) {
+      const { host } = await open(
+        { ...(read ? { read } : {}), ...(exporting ? { actions: { export: exporting } } : {}) },
+        RULES,
+      );
+      const box = dealBox(host).querySelector('[data-slot="role-named-actions"]');
+      expect(box?.textContent?.includes(note), JSON.stringify([read, exporting])).toBe(isSaid);
+      view?.unmount();
+      view = undefined;
+    }
+  });
+
   it('keeps a link with an action in words, and one the key governs locked without it', async () => {
     const rule = { allow: true, via: [{ field: COMPANY, action: 'update' }] };
     const { host, source } = await open({ ...READ, actions: { export: rule } }, RULES);

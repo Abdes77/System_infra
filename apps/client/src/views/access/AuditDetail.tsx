@@ -2,6 +2,7 @@
 // may not see). The changes of a record are shown as field, value before and value after, with the
 // field names of the reader's configuration; anything else as names and values. Everything is
 // text, so markup in a value is shown as it is. No id of a field or of a person stands for a name.
+import { formatMoney } from '@erp/blocks';
 import { text, useTranslation } from '@erp/i18n';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -24,6 +25,10 @@ const LINKS: ReadonlySet<Field['type']> = new Set<Field['type']>([
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** An amount as a money field stores it: minor units and their currency. */
+const isMoney = (value: unknown): value is { amount: number; currency: string } =>
+  isObject(value) && Number.isInteger(value.amount) && typeof value.currency === 'string';
 
 const isEmpty = (detail: unknown) =>
   detail === null ||
@@ -80,6 +85,7 @@ function Changes({ typeId, changes }: { typeId: unknown; changes: [string, unkno
   const show = (field: Field | undefined, value: unknown): string => {
     if (isEmpty(value)) return t('audit.detail.empty');
     if (typeof value === 'boolean') return t(value ? 'audit.detail.yes' : 'audit.detail.no');
+    if (field?.type === 'money' && isMoney(value)) return formatMoney(value, i18n.language);
     const option = (id: unknown) => field?.options?.find((o) => o.id === id);
     const one = (v: unknown): string => {
       const found = option(v);

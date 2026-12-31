@@ -87,6 +87,7 @@ const TAGS = uuid(5);
 const UNIT = uuid(6);
 const COMPANY = uuid(7);
 const FILES = uuid(8);
+const PRICE = uuid(14);
 const ALICE = uuid(10);
 const BOB = uuid(11);
 const GONE = uuid(12);
@@ -112,6 +113,7 @@ const RESOLVED = {
           { id: UNIT, key: 'unit', type: 'orgUnit', name: { en: 'Branch' } },
           { id: COMPANY, key: 'company', type: 'legalEntity', name: { en: 'Company' } },
           { id: FILES, key: 'files', type: 'attachment', name: { en: 'Files' } },
+          { id: PRICE, key: 'price', type: 'money', name: { en: 'Price' } },
         ],
       },
     ],
@@ -541,6 +543,24 @@ describe('the details', () => {
       ['Branch', empty, linked],
       ['Company', linked, linked],
       ['Files', empty, `${linked}, ${linked}`],
+    ]);
+  });
+
+  it('show an amount with its currency, not as the minor units it is stored in', async () => {
+    const eur = (amount: unknown) => ({ amount, currency: 'EUR' });
+    const changes = {
+      [PRICE]: [eur(12500), { amount: 12500, currency: 'KWD' }],
+      // What is no amount stays as it is stored.
+      price: [null, eur('12500')],
+    };
+    fake.list = () => page([row(1, { detail: { typeId: TYPE, version: 2, changes } })]);
+    await mount();
+    const cells = [...(await detailsOf(0)).querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent?.replaceAll('\u00a0', ' ')),
+    );
+    expect(cells).toEqual([
+      ['Price', '€125.00', 'KWD 12.500'],
+      ['Price', text.detail.empty, '{"amount":"12500","currency":"EUR"}'],
     ]);
   });
 

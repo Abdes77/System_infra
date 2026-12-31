@@ -128,6 +128,18 @@ export function ruleAt(rules: RoleRules, typeId: string, action: string): unknow
     : own(type, action);
 }
 
+/**
+ * Whether these two stored rules of one role leave it no PDF: a rule with links is joined with no
+ * other conditional rule (permissions.md §2.13, fail closed), while a list follows both. Another
+ * role of the same person may still give one.
+ */
+export function closesPdf(read: unknown, exporting: unknown): boolean {
+  const isLimited = (rule: unknown): rule is Json =>
+    isObject(rule) && rule.allow === true && (rule.when !== undefined || rule.via !== undefined);
+  if (!isLimited(read) || !isLimited(exporting) || same(read, exporting)) return false;
+  return read.via !== undefined || exporting.via !== undefined;
+}
+
 /** `map` with one member set or taken out; every other one stays as it is, in its place. */
 function withMember(map: Json, key: string, change: RuleChange): Json {
   if ('set' in change) return { ...map, [key]: change.set };

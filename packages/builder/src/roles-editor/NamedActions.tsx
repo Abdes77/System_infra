@@ -11,7 +11,7 @@ import type { ConditionLookups } from '../condition/types.ts';
 import { useBuilder } from '../context.tsx';
 import type { RoleRules } from './model.ts';
 import { ReachPicker, type ReachType, type ReachWords } from './ReachPicker.tsx';
-import { ruleAt, withRule } from './reach.ts';
+import { closesPdf, ruleAt, withRule } from './reach.ts';
 import { useSeen } from './TagRules.tsx';
 
 const EXPORT = 'export';
@@ -80,6 +80,11 @@ export function NamedActions({ type, rules, keys, onRules, ...picker }: NamedAct
       {drawn ? (
         <div hidden={!shows} className="flex flex-col gap-2">
           <p className="m-0 text-sm text-muted-foreground">{t('roles.namedHint')}</p>
+          {closesPdf(ruleAt(rules, type.id, 'read'), exporting) ? (
+            <p data-slot="role-export-no-pdf" role="status" className="m-0 text-sm">
+              {t('roles.exportNoPdf')}
+            </p>
+          ) : null}
           <div className="grid gap-3 md:grid-cols-2">
             {[EXPORT, ...shown].map((key) => {
               const action = `actions.${key}`;

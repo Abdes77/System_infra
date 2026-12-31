@@ -392,6 +392,7 @@ export function FieldForm({
         tags={draft.tags}
         editable={tagsOn}
         computed={computed}
+        uncomputed={everComputed && !computed}
         suggestions={suggestions}
         groupRef={tagsGroup}
         touches={

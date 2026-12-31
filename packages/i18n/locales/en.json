@@ -2035,6 +2035,7 @@
         "full": "A field has at most {{max}} tags. Remove one first.",
         "list": "Tags: {{tags}}",
         "computed": "This field is computed, so it also carries the tags of the fields it reads.",
+        "uncomputed": "Without its formula this field is no longer hidden or read-only because of the fields it read, and no longer has their tags. Roles that could not see it for that reason may then see it, with the results already stored in it. If it must stay hidden, hide it in those roles or give it tags of its own.",
         "aRole": "A role",
         "touch": {
           "hidden": "{{role}} will no longer see this field.",
@@ -2089,6 +2090,7 @@
       "exportOff": "Exporting is not allowed.",
       "exportOwn": "Exporting has a rule of its own.",
       "namedHint": "This never reaches further than reading: nobody exports a record they may not read.",
+      "exportNoPdf": "With these two rules the role makes no PDF: a rule with links cannot be combined with another rule. A list (CSV) follows both rules. For a PDF, choose “As reading” or “Every record”.",
       "mode": {
         "asRead": "As reading",
         "none": "Not allowed",
