@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": {
-    "id": "TBLK2S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8e53ade466d5eff1ca83cd7b85b9e208308d281c",
-    "issued": true,
-    "issued_at": "2026-12-31T16:21:43Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "3ce6ebfdb28a00baa15888e110bfeccc757855f7"
-  },
+  "current": null,
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -33,11 +23,15 @@
       "review": "applied"
     },
     "TBLK2S03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/db/test/logs packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'"
-      ]
+      ],
+      "done_at": "2026-12-31T17:34:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK2S04": {
       "status": "todo",
@@ -111,5 +105,6 @@
     "TBLK2S16"
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
-  "runner_started_at": "2026-12-31T13:52:07Z"
+  "runner_started_at": "2026-12-31T13:52:07Z",
+  "reason": "briefs of S04 to S06 get S03's notes"
 }
