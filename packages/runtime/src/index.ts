@@ -78,6 +78,7 @@ export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';
+export { type RecordPage, type RecordPageSource, recordPageOf } from './render/record-page.ts';
 /** "Share" beside a screen of the assistant, with its form; loaded with the first one drawn. */
 export const ShareScreen = lazy(() => import('./share/ShareScreen.tsx'));
 

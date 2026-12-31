@@ -780,6 +780,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
+| `pnpm dev:workspace [--target dev\|e2e]` | the staff workspace app on `http://work.localhost:5175` with its API on 3005, beside the stack (database migrated and seeded); it stands for `WORKSPACE_TENANT_HOST` (default acme), which needs the feature `staff`, else everything but `/api/health` is 404 |
 | `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until track TS6B has landed) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
@@ -3511,7 +3512,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
    `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
    The kind and its members go into `expectedProposalSchema` of `case.ts` first.
-9. **The card's line** in `autobuild/UI_DEFERRED.md`.
+9. **The card** (built by track TUI16). A new kind is said in `packages/blocks/src/blocks/chat/proposal.ts` (what
+   Confirm would do, and `complete` only when the card says all of it) and drawn in `parts/ProposalCard.tsx` (with its
+   word in `DONE` there), with the texts `records:chat.proposal.<kind>` and `records:chat.proposal.said.<kind>`. Tests:
+   `packages/blocks/test/chat/card.test.tsx` and `decide.test.tsx`.
 
 ## Keep a table after deletion
 
@@ -4622,6 +4626,85 @@ control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, 
 (made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
 `server.mjs` and in `money-back.mjs`.
 
+## Add a part to an AI answer
+
+A part is what an answer of `ai.converse` shows beside its text (`docs/ARCHITECTURE.md`, sections 28 and "The AI chat
+on screen"). It holds references, never values: the screen reads them again with the viewer's rights.
+
+1. **The contract.** A schema in `answerPartSchema` (`packages/api-contract/src/schemas/ai.ts`) and the same member in
+   `AskPart` (`packages/blocks/src/hooks.ts`).
+2. **The server.** A display tool in `packages/server/src/ai/parts.ts`: its entry in `DISPLAY_TOOLS` and its case in
+   `checkDisplayCall` (the `default` there is `show_chart`), which checks the call against what the caller may read and
+   refuses what names anything else. Name the tool in the system texts of `ai/loop.ts` (`DISPLAY_FIRST_LINE`,
+   `DISPLAY_RULES`, `proposalSystemPrompt`). A part made from a stored row is stored as a reference (`StoredPart`) and
+   given out through `showParts` (`ai/proposals.ts`).
+3. **The screen.** One case in `Part` of `packages/blocks/src/blocks/chat/AnswerParts.tsx`, its component under
+   `parts/` (in `PartRoot` of `parts/PartFrame.tsx`, no live region of its own, lazy if it brings a library). Add the
+   kind to `COUNTED` of `useSaid.ts` and its two texts `records:chat.said.<kind>_one` and `_other` to
+   `packages/i18n/locales/en.json`; then `pnpm i18n:test-language`.
+4. **Tests.** `packages/blocks/test/chat/parts.test.tsx`; `packages/server/test/ai/parts.test.ts` and `loop.test.ts`
+   (they list the tools); the kind in `partKinds` of `packages/server/test/ai-eval/case.ts` for an evaluation case.
+5. **Hostile cases** in `hostile.test.tsx`: text with HTML and addresses in every name it draws; a type, field or record
+   the person does not have is "Not available" with no id; nothing in it draws a card, a button or a link from text.
+
+## Script an AI answer in a browser test
+
+The server of the suite has no key, so the stand-in of the model answers, and it reads `AI_STAND_IN_FILE` of
+`.env.e2e` at each turn. Use `e2e/ai.ts`:
+
+1. `scriptAnswers([{ match, steps }])`: a question that contains `match` (make it unique) gets these model turns, each
+   `{ toolCalls }` or, as the last one, `{ text }`. A call replaces the whole script before it. `readsRecords(typeId, ids)` is the turn that reads records, so that the answer rests on
+   them; `proposesUpdate`, `proposesCreate` and `proposesWorkflow` are the proposal calls.
+2. `clearAnswers()` in `test.afterEach`.
+3. The workspace `fjord` has `ai.history`, `ai.actions` and `workflows.core` (`e2e/README.md`); `typeOf`,
+   `makeRecord`, `converse`, `chatOn` and `cardIn` are the other helpers.
+
+No browser test asks a live model.
+
+## Show the progress of a long operation
+
+Use `PhaseProgress` of `@erp/blocks-staff/progress` (staff console). The page reads the server again while
+the operation is open and hands the newest answer on; the component fetches nothing and has no timer. Give
+it `title`, `phases` (`key` is the server's own word, `label` translated, `state` one of `waiting`,
+`current`, `done`, `failed`, `stopped`, `skipped`; `count` only when the server sent both numbers, `at` only
+the server's time), `status` (`tone` and one translated sentence that does not repeat the tone's word),
+`readAt` and `stale` (the last read failed). No percentage, no estimate. Work out the phases in a pure
+function of the answer (`routes/waves/control/phases.ts`, `views/care/restore/run/phases.ts`) and test it
+for every state the server has. The header of `packages/blocks-staff/test/progress/phase-progress.test.tsx`
+shows the use.
+
+## Add a staff page
+
+For looking after customers; see "Blocks first" for whether it may be coded at all.
+
+1. A container (`page.tsx`: queries, changes, address) and a view (`*-view.tsx`) that gets everything by
+   props and imports neither the API, the router, the query library nor oRPC.
+2. The route in `apps/admin/src/views/care/routes.tsx` with `lazyRouteComponent` and a `validateSearch`
+   (run the search through it again in the page); a menu entry, if any, in `views/care/nav.ts` with its
+   permission (its label must not hold "Upgrades" or "Operations"); a customer's tab in
+   `views/care/tenant-tabs.tsx`.
+3. Build it from `views/page-parts.tsx` (`StaffPage`, `PageState`, `TableBox`, `ConfirmDialog`),
+   `ConfirmCare` of `views/care/confirm.tsx` and `TOUCH` of `views/touch.ts`. Loading, empty, error,
+   no-permission and read-only states; text from the catalog; offer only what `staff.me` permits.
+4. Every change asks first whether the same person is still signed in: call `useSameStaff` of
+   `views/same-staff.ts` and await its check right before sending.
+5. Mark the page's root with `data-care-page="care-page:<name>"` and prove that it is outside the first load
+   with `node autobuild/archive/TUI19/steps/tui19-checks.mjs lazy <name>`.
+6. Component tests in `apps/admin/test` with `care-support.tsx`; a browser step with `scanned` of
+   `e2e/care-pages.ts` in `e2e/a11y`.
+
+## Add a workspace block
+
+A block of the staff's own workspace (`apps/workspace`), also offered in the console.
+
+1. A folder `packages/blocks-staff/src/workspace/<name>/` (`definition.ts`, `settings.ts`,
+   `Component.tsx`, as `note/`), type `staffws.<name>`, feature `staff` or a new key; one line in
+   `registerWorkspaceBlocks` (`src/workspace/index.ts`). Never put code into `apps/workspace/src`.
+2. It imports nothing else of `blocks-staff` (the rule `workspace-blocks-own-folder`; the list of the
+   shared packages it may import is in `test/workspace/imports.test.ts`) and reads data only through the
+   hooks of `@erp/blocks`.
+3. Texts under the namespace `staffws`, its name under `builder.pages.block`, then `pnpm i18n:test-language`.
+4. A test beside `test/workspace/note.test.tsx`; run `pnpm check:markers` and `pnpm verify`.
 
 ## Move the posting wire of LinkedIn to a new API version
 
