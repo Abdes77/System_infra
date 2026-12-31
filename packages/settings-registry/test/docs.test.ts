@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createRegistry,
+  defineBoundModule,
   defineModule,
   defineSetting,
   describeField,
@@ -79,6 +80,59 @@ describe('renderSettingsDocs', () => {
     expect(() =>
       renderSettingsDocs(registry, (key) => (key === 'demo:settings.reply.tone' ? undefined : 'x')),
     ).toThrow(/demo:settings\.reply\.tone/);
+  });
+
+  it('lists the modules that keep their settings themselves below the others, each with its procedures and page', () => {
+    const bound = (module: string, retired?: true) =>
+      defineBoundModule(
+        module,
+        {
+          page: `/settings/${module}`,
+          read: {
+            procedure: `${module}.get`,
+            pick: () => ({ values: {}, version: null }),
+          },
+          write: { procedure: `${module}.set`, input: () => null, paths: { mode: 'mode' } },
+          ...(retired ? { retired } : {}),
+        },
+        [
+          defineSetting({
+            module,
+            key: 'mode',
+            field: f.boolean(),
+            default: true,
+            scopes: ['tenant'],
+            tenantEditable: true,
+            labelKey: 'alpha:settings.enabled',
+          }),
+        ],
+      );
+    const out = renderSettingsDocs(registry, label, [bound('zeta'), bound('beta')]);
+    expect(out.startsWith(rendered)).toBe(true);
+    expect(out.match(/^##+ .*$/gm)).toEqual([
+      '## alpha',
+      '## demo',
+      '## Kept by the module itself',
+      '### beta',
+      '### zeta',
+    ]);
+    expect(out.slice(out.indexOf('### zeta'))).toBe(
+      [
+        '### zeta',
+        '',
+        'Read with `zeta.get`, written with `zeta.set`. Page: `/settings/zeta`.',
+        '',
+        '| Key | Label | Accepts | Default | Layers | Tenant-editable |',
+        '| --- | --- | --- | --- | --- | --- |',
+        '| `mode` | Enabled | yes / no | `true` | tenant | yes |',
+        '',
+      ].join('\n'),
+    );
+    expect(renderSettingsDocs(registry, label, [])).toBe(rendered);
+    expect(renderSettingsDocs(registry, label, [bound('gone', true)])).toBe(rendered);
+    expect(renderSettingsDocs(createRegistry([]), label, [bound('beta')])).not.toContain(
+      'No module declares settings.',
+    );
   });
 
   it('escapes pipes and line breaks in cells', () => {

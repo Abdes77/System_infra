@@ -454,10 +454,10 @@ describe('the committed files', () => {
   it('are the fresh run, byte for byte, without a fault', async () => {
     const input = await repositoryInput();
     for (const list of ['client', 'staff'] as const) {
-      const { parts, procedures }: CatalogueInput = input[list];
+      const { parts, procedures, settings }: CatalogueInput = input[list];
       expect(procedures.length).toBeGreaterThan(50);
       expect(readFileSync(CATALOGUE_FILES[list], 'utf8')).toBe(
-        catalogueText(buildCatalogue({ parts, procedures })),
+        catalogueText(buildCatalogue({ parts, procedures, settings })),
       );
     }
     // Each list is judged by its own contract.

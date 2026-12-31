@@ -2,11 +2,16 @@
 // them from the declared views and operations and the `meta` of their procedures. This check fails
 // when a file differs from a fresh run, and for every fault `catalogueProblems` finds: a procedure
 // that is not there, an effect that does not fit, a text that is missing, a reference to no view, a
-// name that main has and this tree has not. Both functions are those of tools/modules/catalogue.ts.
+// name that main has and this tree has not; for the settings of a module (tools/modules/
+// settings-entries.ts) also a procedure of another scope, a `read` that changes, a `write` that only
+// reads, and a module that is bound and in the settings registry at once. Both functions are those of
+// tools/modules/catalogue.ts.
 // A root without `packages/module-registry/src/index.ts` (a selftest fixture) gives the input as
 // JSON: `current/parts.json` and `current/procedures.json`, each `{ "client": [], "staff": [] }`
 // (declared parts as JSON; `path` and `meta` of a procedure), and `current/labels.json`, catalog key
-// to English text. Main's files stand under `main/` (main-version.mjs).
+// to English text; where a module has settings also `current/settings.json`, `{ "registry": [],
+// "bound": [] }` (declared modules as JSON, for the client). Main's files stand under `main/`
+// (main-version.mjs).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +34,15 @@ async function inputOf() {
     JSON.parse(read(root, `current/${name}.json`)),
   );
   const of = (list) => ({ parts: parts[list], procedures: procedures[list] });
-  return { client: of('client'), staff: of('staff'), labels: (key) => texts[key] };
+  const declared = join(root, 'current/settings.json');
+  const settings = existsSync(declared)
+    ? JSON.parse(read(root, 'current/settings.json'))
+    : undefined;
+  return {
+    client: { ...of('client'), settings },
+    staff: of('staff'),
+    labels: (key) => texts[key],
+  };
 }
 
 /** The entries of a file, or null when it is not a list of named entries. */

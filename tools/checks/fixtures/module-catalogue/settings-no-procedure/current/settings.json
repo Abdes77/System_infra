@@ -1,0 +1,50 @@
+{
+  "registry": [
+    {
+      "module": "menu",
+      "settings": [
+        {
+          "module": "menu",
+          "key": "mode",
+          "labelKey": "menu:settings.mode",
+          "helpKey": null,
+          "field": {
+            "description": {
+              "kind": "boolean"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "bound": [
+    {
+      "module": "desk",
+      "settings": [
+        {
+          "module": "desk",
+          "key": "mode",
+          "labelKey": "desk:settings.mode",
+          "helpKey": null,
+          "field": {
+            "description": {
+              "kind": "boolean"
+            }
+          }
+        }
+      ],
+      "spec": {
+        "page": "/settings/desk",
+        "read": {
+          "procedure": "desk.settings.get"
+        },
+        "write": {
+          "procedure": "desk.settings.put",
+          "paths": {
+            "mode": "mode"
+          }
+        }
+      }
+    }
+  ]
+}

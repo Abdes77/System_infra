@@ -3,9 +3,83 @@
   "status": "running",
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TBLK4S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2190f936602da530e1caf8dcf08aa74e3f71b3cb",
+    "issued": false,
+    "issued_at": "2026-12-31T21:58:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TBLK4S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TBLK4S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK4S14": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TBLK4S01",
     "TBLK4S02",

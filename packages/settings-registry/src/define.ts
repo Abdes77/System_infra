@@ -14,6 +14,12 @@ export type StoredLayer = 'preset' | 'tenant';
 
 const STORED_LAYERS: readonly StoredLayer[] = ['preset', 'tenant'];
 
+/** Another page of the app on which this value is changed more easily, and what the link says. */
+export interface SettingElsewhere {
+  readonly href: string;
+  readonly labelKey: string;
+}
+
 export interface SettingSpec<F extends AnyField> {
   module: string;
   key: string;
@@ -27,6 +33,7 @@ export interface SettingSpec<F extends AnyField> {
   helpKey?: string;
   /** Audit and logs say "changed", never the value. Default false. */
   sensitive?: boolean;
+  elsewhere?: SettingElsewhere;
 }
 
 /** One declared setting: everything the resolver, the store, the docs and a form need. */
@@ -42,6 +49,18 @@ export interface SettingDeclaration<T = unknown> {
   readonly labelKey: string;
   readonly helpKey: string | null;
   readonly sensitive: boolean;
+  /** Left out when there is no better place. */
+  readonly elsewhere?: SettingElsewhere;
+}
+
+/** A path of this app: one slash first (two, or a backslash, would leave the app), no space. */
+const PAGE_PATTERN = /^\/(?![/\\])\S*$/;
+
+/** Throws unless `value` is the address of a page of this app; `what` names the place. */
+export function assertPage(value: unknown, what: string): asserts value is string {
+  if (typeof value !== 'string' || !PAGE_PATTERN.test(value)) {
+    refuse(`${what} must be the address of a page of this app (/settings/…).`);
+  }
 }
 
 function deepFreeze<T>(value: T): T {
@@ -52,7 +71,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function refuse(message: string): never {
+export function refuse(message: string): never {
   throw new SettingDeclarationError(message);
 }
 
@@ -69,6 +88,10 @@ export function defineSetting<F extends AnyField>(
   const name = `${spec.module}.${spec.key}`;
   assertLabelKey(spec.labelKey, `labelKey of ${name}`);
   if (spec.helpKey !== undefined) assertLabelKey(spec.helpKey, `helpKey of ${name}`);
+  if (spec.elsewhere !== undefined) {
+    assertPage(spec.elsewhere.href, `elsewhere.href of ${name}`);
+    assertLabelKey(spec.elsewhere.labelKey, `elsewhere.labelKey of ${name}`);
+  }
   if (
     spec.field === null ||
     typeof spec.field !== 'object' ||
@@ -108,6 +131,7 @@ export function defineSetting<F extends AnyField>(
     labelKey: spec.labelKey,
     helpKey: spec.helpKey ?? null,
     sensitive: spec.sensitive ?? false,
+    ...(spec.elsewhere === undefined ? {} : { elsewhere: Object.freeze({ ...spec.elsewhere }) }),
   });
 }
 
@@ -115,6 +139,8 @@ export function defineSetting<F extends AnyField>(
 export interface ModuleSettings {
   readonly module: string;
   readonly settings: readonly SettingDeclaration[];
+  /** The module's own page, which draws it: the general form leaves the module out. */
+  readonly page?: string;
   find(key: string): SettingDeclaration | undefined;
 }
 
@@ -122,10 +148,12 @@ export interface ModuleSettings {
 export function defineModule(
   module: string,
   settings: readonly SettingDeclaration[],
+  options: { page?: string } = {},
 ): ModuleSettings {
   if (typeof module !== 'string' || !MODULE_PATTERN.test(module)) {
     refuse(`"${String(module)}" is not a module name.`);
   }
+  if (options.page !== undefined) assertPage(options.page, `page of ${module}`);
   const byKey = new Map<string, SettingDeclaration>();
   for (const declaration of settings) {
     if (declaration.module !== module) {
@@ -138,6 +166,7 @@ export function defineModule(
   return Object.freeze({
     module,
     settings: list,
+    ...(options.page === undefined ? {} : { page: options.page }),
     find: (key: string) => byKey.get(key),
   });
 }

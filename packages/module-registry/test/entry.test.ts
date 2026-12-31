@@ -146,6 +146,18 @@ describe('entry points', () => {
     expect(importsOf(file)).not.toEqual([]);
   });
 
+  it('the settings name the settings registry alone', () => {
+    const { own, files } = graph(resolveWorkspace('@erp/module-registry/settings'));
+    expect(own).toEqual(['@erp/settings-registry']);
+    const folders = new Set(files.map((file) => file.split(path.sep)[0]));
+    expect([...folders].sort()).toEqual([
+      'module-registry',
+      'money',
+      'settings-registry',
+      'workflow',
+    ]);
+  });
+
   it('the manifest: its entries, no side effects, no dependency it does not use', () => {
     const manifest = manifestOf(PKG);
     expect(manifest.exports).toEqual({
@@ -153,6 +165,7 @@ describe('entry points', () => {
       './catalogue': './src/catalogue.ts',
       './catalogue.json': './src/catalogue.json',
       './names': './src/names.ts',
+      './settings': './src/settings/index.ts',
     });
     expect(manifest.sideEffects).toBe(false);
     expect(Object.keys(manifest.dependencies)).toEqual(['@erp/records', '@erp/settings-registry']);

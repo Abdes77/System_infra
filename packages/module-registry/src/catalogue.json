@@ -1,1 +1,169 @@
-[]
+[
+  {
+    "name": "assistant",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.assistant.title",
+    "settings": [
+      {
+        "key": "voice.keep_recordings",
+        "labelKey": "assistant:voice.keepRecordings"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "intake",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.intake.title",
+    "settings": [
+      {
+        "key": "ai.sends",
+        "labelKey": "intake:ai.sends"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "knowledge",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.knowledge.title",
+    "settings": [
+      {
+        "key": "ai.sends",
+        "labelKey": "knowledge:settings.aiSends"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "personal",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.personal.title",
+    "page": "/settings/personal",
+    "settings": [
+      {
+        "key": "layout",
+        "labelKey": "shell:personal.layout"
+      },
+      {
+        "key": "fields",
+        "labelKey": "shell:personal.fields"
+      },
+      {
+        "key": "pages",
+        "labelKey": "shell:personal.pages"
+      },
+      {
+        "key": "share",
+        "labelKey": "shell:personal.share"
+      },
+      {
+        "key": "keep_visible",
+        "labelKey": "shell:personal.keepVisible"
+      },
+      {
+        "key": "off_for",
+        "labelKey": "shell:personal.offFor"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "shell",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.shell.title",
+    "settings": [
+      {
+        "key": "navigation.desktop",
+        "labelKey": "shell:navigation.desktop"
+      },
+      {
+        "key": "navigation.mobile",
+        "labelKey": "shell:navigation.mobile"
+      },
+      {
+        "key": "navigation.members",
+        "labelKey": "shell:navigation.members",
+        "elsewhere": {
+          "href": "/settings/navigation",
+          "labelKey": "shell:moduleSettings.chooseByName"
+        }
+      },
+      {
+        "key": "modules.locked",
+        "labelKey": "shell:modules.locked"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  }
+]

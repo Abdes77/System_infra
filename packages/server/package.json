@@ -59,6 +59,7 @@
     "@erp/intake-files": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",

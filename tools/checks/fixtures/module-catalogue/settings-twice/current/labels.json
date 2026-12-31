@@ -1,0 +1,6 @@
+{
+  "desk:settings.mode": "Mode",
+  "menu:settings.mode": "Mode",
+  "shell:moduleSettings.modules.desk.title": "Desk",
+  "shell:moduleSettings.modules.menu.title": "Menu"
+}

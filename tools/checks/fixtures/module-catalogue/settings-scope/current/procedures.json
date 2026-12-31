@@ -1,0 +1,41 @@
+{
+  "client": [
+    {
+      "path": "desk.settings.get",
+      "meta": {
+        "effect": "read",
+        "feature": "core",
+        "grant": "customize",
+        "scope": "public"
+      }
+    },
+    {
+      "path": "desk.settings.set",
+      "meta": {
+        "effect": "change",
+        "feature": "core",
+        "grant": "customize",
+        "scope": "tenant"
+      }
+    },
+    {
+      "path": "settings.module.get",
+      "meta": {
+        "effect": "read",
+        "feature": "core",
+        "grant": "customize",
+        "scope": "tenant"
+      }
+    },
+    {
+      "path": "settings.module.set",
+      "meta": {
+        "effect": "change",
+        "feature": "core",
+        "grant": "customize",
+        "scope": "tenant"
+      }
+    }
+  ],
+  "staff": []
+}

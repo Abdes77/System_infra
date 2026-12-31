@@ -1,8 +1,10 @@
 // The server's one registry of module settings (design part 37, M6; autobuild/SPEC.md Q37.122).
 // Every module of MODULE_SETTINGS is registered when this file loads. Imports nothing but
-// `@erp/settings-registry` and modules.ts (no database, no environment): `pnpm settings:docs`
-// (TSETS07) loads it alone.
+// `@erp/settings-registry`, the list of the modules that keep their settings themselves and
+// modules.ts (no database, no environment): `pnpm settings:docs` (TSETS07) loads it alone.
+import { BOUND_SETTINGS } from '@erp/module-registry/settings';
 import {
+  type BoundModule,
   createRegistry,
   type ModuleSettings,
   SettingDeclarationError,
@@ -14,8 +16,19 @@ const registered = new Map<string, ModuleSettings>();
 /** The registry built from `registered`; rebuilt after a change. */
 let built: SettingsRegistry | null = null;
 
-/** Adds a module's settings. Throws `SettingDeclarationError` when the module is registered already. */
+/** The module of that name that keeps its settings itself; none for any other name. */
+export function boundModuleOf(name: string): BoundModule | undefined {
+  return BOUND_SETTINGS.find((mod) => mod.module === name);
+}
+
+/**
+ * Adds a module's settings. Throws `SettingDeclarationError` when the module is registered already
+ * or keeps its settings itself.
+ */
 export function registerModuleSettings(mod: ModuleSettings): void {
+  if (boundModuleOf(mod.module) !== undefined || 'spec' in mod) {
+    throw new SettingDeclarationError(`The module ${mod.module} keeps its settings itself.`);
+  }
   if (registered.has(mod.module)) {
     throw new SettingDeclarationError(`The module ${mod.module} is registered twice.`);
   }

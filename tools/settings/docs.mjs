@@ -30,16 +30,17 @@ export function enLabel(catalogKey) {
 
 const load = (rel) => tsImport(pathToFileURL(join(repoRoot, rel)).href, here);
 
-/** The documentation of a registry (the one of the settings-registry package). */
-export async function renderSettingsDocsWith(registry) {
+/** The documentation of a registry and of the modules that keep their settings themselves. */
+export async function renderSettingsDocsWith(registry, bound = []) {
   const { renderSettingsDocs } = await load('packages/settings-registry/src/index.ts');
-  return renderSettingsDocs(registry, enLabel);
+  return renderSettingsDocs(registry, enLabel, bound);
 }
 
-/** The documentation of the server's registry of module settings. */
+/** The documentation of the server's registry of module settings and of every bound module. */
 export async function renderedSettingsDocs() {
   const { moduleSettingsRegistry } = await load('packages/server/src/settings-module/registry.ts');
-  return renderSettingsDocsWith(moduleSettingsRegistry());
+  const { BOUND_SETTINGS } = await load('packages/module-registry/src/settings/index.ts');
+  return renderSettingsDocsWith(moduleSettingsRegistry(), BOUND_SETTINGS);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === here) {

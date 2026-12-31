@@ -1,7 +1,8 @@
 // The server's registry of module settings (TSETS04; autobuild/SPEC.md Q37.122): every module of
 // MODULE_SETTINGS is registered when registry.ts loads, a module is registered once, a test
 // removes its fixture module through the seam of testing.ts, and registry.ts and modules.ts import
-// nothing but the registry package and the modules' declaration files (TSETS07 loads them alone).
+// nothing but the registry package, the list of the modules that keep their settings themselves
+// (pure as well, TBLK4S01) and the modules' declaration files (TSETS07 loads them alone).
 import { readFileSync } from 'node:fs';
 import { closeConnections } from '@erp/db/testing';
 import { SettingDeclarationError } from '@erp/settings-registry';
@@ -78,14 +79,18 @@ describe('moduleSettingsRegistry', () => {
     expect((server as Record<string, unknown>).unregisterModuleSettings).toBeUndefined();
   });
 
-  it('registry.ts and modules.ts import only the registry package and declaration files', () => {
+  it('registry.ts and modules.ts import only the registry package, the bound list and declaration files', () => {
     const importsOf = (file: string) =>
       [
         ...readFileSync(new URL(`../../src/settings-module/${file}`, import.meta.url), 'utf8')
           .replace(/\/\/.*$/gm, '')
           .matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g),
       ].map((m) => m[1] ?? m[2]);
-    expect(importsOf('registry.ts')).toEqual(['@erp/settings-registry', './modules.ts']);
+    expect(importsOf('registry.ts')).toEqual([
+      '@erp/module-registry/settings',
+      '@erp/settings-registry',
+      './modules.ts',
+    ]);
     // A module's declaration file (the shell's navigation, the voice, the knowledge and the intake settings)
     // imports the registry only; the personal layer's (TUP5S03) also its limits, which are data of
     // @erp/config.
