@@ -208,7 +208,13 @@ session (Opus), started 21:15 UTC:
 | TEVL2 (closing)                     | `claude/final-build-tevl2-e`  | session_01LiNex3mHLxykf4pjY2vayA |
 | Repairs 14                          | `claude/keeper-repairs-14-e`  | session_01LiNex2xk9XqwBZ7n1nGMo5 |
 
-Next: TS6E and TS7C (claimed; start when TS6B is in `main`), T12I after T12H, TAB4. Waiting, still
+Started at 21:36 UTC, on copies of chain D's branches (order 1292): TIMPS
+(session_01LiNewzUhNXcmjPEqHrdddP), TIMPSC (session_01LiNex3PPTn2e8ALapL5EPs), TIMPVW
+(session_01LiNex1X2JBuMA2J459E6pC), TIMPU (session_01LiNex34fqoVzPPdwPSkc7p), TADR
+(session_01LiNex2ioFBhMon6ZMmSUqo) and TADA (session_01LiNex2Ard3nLaRTD42h798), the last two for
+their free steps only. A session on `claude/fable-owed-e` works off the owed Fable reviews.
+
+Next: TS6E and TS7C (claimed; start when TS6B is in `main`), T12I and TUI03 after T12H. Waiting, still
 chain E's: TADP, TADT2, TADI, TADO and TADV (TADS, TADM, TADR). Who builds what is on the board, not
 here.
 
