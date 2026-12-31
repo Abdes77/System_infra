@@ -10270,7 +10270,6 @@ The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suit
 **Not met, or open** (as of this section; `autobuild/reports/TUI10S19.md` and its review):
 
 - A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
-- The two pictures `document-two-pages` show the top of the document only; their entry in `shots.ts` is repaired, they are not taken again yet.
 - A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
 - The page editor still has no way to add an empty page. Sending an e-mail template, scheduled reports and the advice about stored totals on report blocks (TS9C) are not built; the time of stored figures is shown ("Figures as of").
 - Publishing a starter's template and a second person's blank field are proven in server and matrix tests, not in the browser.
