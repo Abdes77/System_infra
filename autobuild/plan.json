@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tup1",
-  "branch": "claude/final-build-tup1",
+  "branch": "claude/final-build-tup1-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -9,7 +9,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro95qnMcr5mbrPkFTDby",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYj1sBPFMPbjPQ5rKXP",
   "requirements": {
     "Q47.101": "The lists: PERSONAL_LISTS, a closed table of the lists inside the settings of blocks, and a test over the standard registry",
     "Q47.102": "Laying together: applyPersonalNav and applyPersonalPage by the three rules, in one pass, never throwing; an empty layout returns the input object itself",
