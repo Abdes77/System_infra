@@ -27,12 +27,13 @@ export interface PersonalSweepInput {
   until: number;
 }
 /**
- * What a part answers for the user: nothing, it is finished with them; or `again`, it wrote
- * something and there is more. A part that wrote nothing never answers `again`: the run would be
- * started anew without an end.
+ * What a part answers for the user: nothing, it is finished with them; `again`, it wrote something
+ * and there is more; or `time`, the time ran out and nothing was written. A part that wrote nothing
+ * never answers `again`: the run would be started anew without an end. Nor does it answer nothing:
+ * the user would be stamped although nobody looked.
  */
 // biome-ignore lint/suspicious/noConfusingVoidType: a part that answers nothing is `Promise<void>`
-export type PersonalSweepResult = void | { again: true };
+export type PersonalSweepResult = void | { again: true } | { time: true };
 
 export interface PersonalPartEntry {
   key: PersonalCallPart;

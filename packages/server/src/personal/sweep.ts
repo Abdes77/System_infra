@@ -11,6 +11,11 @@
 //   whole. Everything done for a user can be done twice.
 // - A run goes on in a next one (`again`) only when that one has less to do: this run finished
 //   somebody, or a part wrote something and has more.
+// - A member over whom the time runs out before anybody was finished would stand first for ever, and
+//   nobody behind them would be swept. So they are moved behind those who wait, by `swept_at`.
+//
+// So `swept_at` is a user's place in the walk, and is no proof that they were judged then: nothing
+// may read it as that. A value is deleted by its own `lost_since` alone (fields-sweep.ts).
 import { PERSONAL_LIMITS } from '@erp/config';
 import {
   ownRows,
@@ -47,10 +52,11 @@ export interface SweepOptions {
 
 /**
  * What became of one user. `finished` is stamped, `forgotten` has no row left. The others are not
- * stamped: `failed`; `time`, the budget ran out over them; `again`, a part wrote something and has
- * more; `not_set_up`, the tenant has no configuration, so nobody's reach can be judged.
+ * stamped: `failed`; `time`, the budget ran out over their parts; `forgetting`, it ran out over
+ * forgetting them, which gets on with each run; `again`, a part wrote something and has more;
+ * `not_set_up`, the tenant has no configuration, so nobody's reach can be judged.
  */
-type Swept = 'finished' | 'forgotten' | 'failed' | 'time' | 'again' | 'not_set_up';
+type Swept = 'finished' | 'forgotten' | 'failed' | 'time' | 'forgetting' | 'again' | 'not_set_up';
 
 interface Run {
   ctx: JobContext;
@@ -119,7 +125,8 @@ async function sweepParts(run: Run, who: PersonalUser, access: Recipient): Promi
     try {
       const { db, commit, signal } = ctx;
       const answer = await part.sweep({ db, who, access, now, commit, signal, until });
-      if (answer?.again === true) return 'again';
+      if (answer && 'again' in answer) return 'again';
+      if (answer && 'time' in answer) return 'time';
     } catch (error) {
       noteFailure(run, part.key, error);
       failed = true;
@@ -134,7 +141,7 @@ async function forgetGone(run: Run, who: PersonalUser): Promise<Swept> {
   const { commit, actor } = ctx;
   try {
     const whole = await forgetBatches(who, { id: 'sweep', commit, actor, parts, until });
-    return whole ? 'forgotten' : 'time';
+    return whole ? 'forgotten' : 'forgetting';
   } catch (error) {
     noteFailure(run, 'forget', error);
     return 'failed';
@@ -163,6 +170,17 @@ async function sweepOne(run: Run, row: SweepRow): Promise<Swept> {
   return sweepParts(run, who, access);
 }
 
+/**
+ * Moves a user over whom the time ran out behind everybody who is due, and leaves them due: the
+ * queue's next try begins with the others and comes to them last.
+ */
+async function moveBehind({ ctx, now }: Run, who: PersonalUser): Promise<void> {
+  const place = new Date(now.getTime() - SWEPT_LATELY_MS - 1);
+  await ctx.commit(
+    personalBatch('stamp', (tx) => stampSwept(tx, [who], place), { actor: ctx.actor }),
+  );
+}
+
 /** One run for the tenant of `ctx`. See the head of this file. */
 export async function sweepRun(ctx: JobContext, options: SweepOptions = {}): Promise<JobResult> {
   const { budgetMs = SWEEP_BUDGET_MS, now = new Date(), parts = PERSONAL_PARTS } = options;
@@ -184,7 +202,8 @@ export async function sweepRun(ctx: JobContext, options: SweepOptions = {}): Pro
   // Whether the run ended before the walk did, and whether a part asked for the next one.
   let cutShort = false;
   let again = false;
-  for await (const row of walk(ctx, now)) {
+  const rows = walk(ctx, now);
+  for await (const row of rows) {
     ctx.signal.throwIfAborted();
     if (finished.length + forgotten >= PERSONAL_LIMITS.sweepUsers || Date.now() >= until) {
       cutShort = true;
@@ -194,7 +213,11 @@ export async function sweepRun(ctx: JobContext, options: SweepOptions = {}): Pro
     if (swept === 'not_set_up') return;
     if (swept === 'finished') finished.push(sweepUser(row));
     if (swept === 'forgotten') forgotten += 1;
-    if (swept === 'time') cutShort = true;
+    if (swept === 'time' || swept === 'forgetting') cutShort = true;
+    // Whoever was finished before them is not due again: then they have the next run's whole time.
+    if (swept === 'time' && finished.length + forgotten === 0 && !(await rows.next()).done) {
+      await moveBehind(run, sweepUser(row));
+    }
     if (swept === 'again') again = true;
     if (cutShort || again) break;
   }

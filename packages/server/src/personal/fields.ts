@@ -89,11 +89,22 @@ function fieldOrNotFound(row: Row | undefined, tenantId: string): OwnField {
 
 // ---------- reading ----------
 
-/** The fields of `who` in use, of one type or of all; with `removed`, those taken away instead. */
+/** Whether a field can still be had: in use, or taken away less than `lostDays` days before `now`. */
+const isKept = (removedAt: Date | null, now: Date): boolean =>
+  removedAt === null || now.getTime() - removedAt.getTime() < PERSONAL_LIMITS.lostDays * DAY_MS;
+
+/**
+ * The fields of `who` in use, of one type or of all; with `removed`, those taken away instead that
+ * `restoreField` still takes back at `now`: an older one waits for the sweep and is not told of.
+ */
 export async function ownFields(
   tx: TenantReadTx | TenantWriteTx,
   who: PersonalUser,
-  { typeId, removed = false }: { typeId?: string | undefined; removed?: boolean | undefined } = {},
+  {
+    typeId,
+    removed = false,
+    now = new Date(),
+  }: { typeId?: string | undefined; removed?: boolean | undefined; now?: Date } = {},
 ): Promise<OwnField[]> {
   if (typeId !== undefined && !UUID.test(typeId)) return [];
   const own = ownRows('personal_fields', who);
@@ -104,7 +115,10 @@ export async function ownFields(
       order by type_id, position, id`,
     [...own.params, typeId ?? null, removed],
   );
-  return rows.map((row) => fieldOf(row, tx.tenantId)).filter((field) => field !== null);
+  return rows
+    .map((row) => fieldOf(row, tx.tenantId))
+    .filter((field) => field !== null)
+    .filter((field) => isKept(field.removedAt, now));
 }
 
 /**
@@ -394,10 +408,7 @@ async function lockKept(
     [...own.params, id],
   );
   const field = fieldOrNotFound(row, tx.tenantId);
-  const { removedAt } = field;
-  const kept =
-    removedAt === null || now.getTime() - removedAt.getTime() < PERSONAL_LIMITS.lostDays * DAY_MS;
-  if (!kept) throw new NotFoundError();
+  if (!isKept(field.removedAt, now)) throw new NotFoundError();
   return field;
 }
 

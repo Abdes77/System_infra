@@ -6,9 +6,17 @@ import { describe, expect, it } from 'vitest';
 import { DELAY_P95_MAX_MS, FAIR_P95_MAX_MS, p95 } from '../jobs.mjs';
 import { kup4Reading, STATEMENTS_BEFORE } from '../personal/kup4.mjs';
 import {
+  bothHalves,
   GONE,
+  JSON_MAX,
+  JSON_MIN,
+  kup7OwnReading,
   kup7Reading,
+  OWN_WANTED,
+  ownWrong,
   plainState,
+  RECORDS,
+  RECORDS_LOST,
   USERS as SWEPT,
   USER_MAX_MS,
   WANTED,
@@ -202,6 +210,150 @@ describe('KUP7, the sweep', () => {
       'nobody known': { gone: null, swept: true, things: [] },
     });
     expect(Object.keys(plain)).toEqual(['back', 'leaver', 'member', 'nobody known']);
+  });
+});
+
+describe('KUP7, own fields and own values', () => {
+  const did = [
+    ['mark', 'mark', 'mark', 'stamp'],
+    ['mark', 'stamp'],
+    ['mark', 'stamp'],
+    ['mark', 'delete', 'delete', 'stamp'],
+  ];
+  type Values = { values: string[]; fields: string[]; mark: boolean };
+  type State = Record<keyof typeof OWN_WANTED, Values>;
+  const wanted = () => structuredClone(OWN_WANTED) as State;
+  const kills = () =>
+    did.flatMap((of, step) =>
+      of.map((_, i) => ({
+        step,
+        point: i + 1,
+        signal: 'SIGKILL',
+        answered: false,
+        commits: i + 1,
+        runs: 1,
+        outcome: 'done',
+        twice: ['stamp'],
+        state: wanted(),
+      })),
+    );
+  const whole = () => ({
+    calm: { did, twice: ['stamp'], state: wanted() },
+    kills: kills(),
+    full: {
+      width: { records: RECORDS, json: 4_000, stored: 4_100 },
+      outcome: 'done',
+      ms: 6_540,
+      state: wanted(),
+      held: { kept: RECORDS - RECORDS_LOST, lost: 0 },
+    },
+  });
+
+  it('measure KUP7: own values pass when every end is the undisturbed one, and say so', () => {
+    const reading = kup7OwnReading(whole());
+    expect(reading).toMatchObject({ value: 6.5, pass: true });
+    expect(reading.detail).toContain('12 kill points over 4 sweeps');
+    expect(reading.detail).toContain('12 of 12 end as the undisturbed one');
+    expect(reading.detail).toContain('0 values deleted');
+    expect(reading.detail).toContain('0 left over');
+    expect(reading.detail).toContain('done within one run of 6.5 s');
+    expect(reading.detail).toContain('4000 bytes of JSON (row 4100 bytes)');
+  });
+
+  it('measure KUP7: a value deleted in reach, one left over and a wrong note each miss', () => {
+    expect(ownWrong(wanted())).toEqual({ deleted: 0, left: 0 });
+    const lost = whole();
+    lost.kills[4]?.state.partly.values.shift();
+    expect(kup7OwnReading(lost)).toMatchObject({ pass: false });
+    expect(kup7OwnReading(lost).detail).toContain('1 values deleted');
+    expect(kup7OwnReading(lost).detail).toContain('not 2/1');
+    const left = whole();
+    left.kills[11]?.state.fields.fields.push('removed for 40 days');
+    left.kills[11]?.state.fields.values.push('old alone: removed for 40 days');
+    expect(kup7OwnReading(left)).toMatchObject({ pass: false });
+    expect(kup7OwnReading(left).detail).toContain('2 left over');
+    // Neither lost nor left, and yet another end.
+    const note = whole();
+    (note.full.state.partly.values as string[])[2] = 'kept: bare, lost on day 35';
+    expect(ownWrong(note.full.state)).toEqual({ deleted: 0, left: 0 });
+    expect(kup7OwnReading(note).pass).toBe(false);
+    // All alike and all wrong is no pass either.
+    const wrong = whole();
+    for (const one of [wrong.calm, wrong.full, ...wrong.kills]) one.state['role taken'].mark = true;
+    expect(kup7OwnReading(wrong).pass).toBe(false);
+    expect(kup7OwnReading(wrong).detail).toContain('which itself ends wrong');
+  });
+
+  it('measure KUP7: a second time that wrote anything but its stamp, and a run never done, miss', () => {
+    const wrote = whole();
+    (wrote.kills[0] as { twice: string[] }).twice = ['mark', 'stamp'];
+    expect(kup7OwnReading(wrote).pass).toBe(false);
+    const calm = whole();
+    calm.calm.twice = ['delete', 'stamp'];
+    expect(kup7OwnReading(calm).pass).toBe(false);
+    const never = whole();
+    (never.kills[3] as { outcome: string }).outcome = 'again';
+    expect(kup7OwnReading(never).pass).toBe(false);
+  });
+
+  it('measure KUP7: the largest user is done within one run, with every value counted', () => {
+    const change = (over: object) => ({ ...whole(), full: { ...whole().full, ...over } });
+    for (const outcome of ['again', 'failed']) {
+      expect(kup7OwnReading(change({ outcome })).pass, outcome).toBe(false);
+    }
+    const kept = RECORDS - RECORDS_LOST;
+    const one = kup7OwnReading(change({ held: { kept: kept - 1, lost: 0 } }));
+    expect(one).toMatchObject({ pass: false });
+    expect(one.detail).toContain('1 values deleted');
+    const rest = kup7OwnReading(change({ held: { kept, lost: 3 } }));
+    expect(rest).toMatchObject({ pass: false });
+    expect(rest.detail).toContain('3 left over');
+    expect([RECORDS, RECORDS_LOST]).toEqual([20_000, 2_000]);
+  });
+
+  it('measure KUP7: records of another width or number are no reading', () => {
+    const wide = (json: number, records = RECORDS) => {
+      const one = whole();
+      one.full.width = { records, json, stored: json };
+      return () => kup7OwnReading(one);
+    };
+    for (const json of [JSON_MIN, JSON_MAX]) expect(wide(json)().pass).toBe(true);
+    for (const json of [JSON_MIN - 1, JSON_MAX + 1, Number.NaN]) {
+      expect(wide(json)).toThrow('bytes of JSON');
+    }
+    expect(wide(4_000, RECORDS - 1)).toThrow('19999 records');
+    expect([JSON_MIN, JSON_MAX]).toEqual([3_072, 5_120]);
+  });
+
+  it('measure KUP7: own values with a kill that was none, too few points or an empty sweep are no reading', () => {
+    for (const change of [
+      { answered: true },
+      { signal: null },
+      { commits: 0 },
+      { commits: 2 },
+      { point: 40 },
+    ]) {
+      const one = whole();
+      Object.assign(one.kills[4] as object, change);
+      expect(() => kup7OwnReading(one), JSON.stringify(change)).toThrow(/sweep 2, commit 1/);
+    }
+    const few = whole();
+    few.calm.did = did.slice(0, 3);
+    expect(() => kup7OwnReading(few)).toThrow('8 kill points');
+    const empty = whole();
+    empty.calm.did = [...did, []];
+    expect(() => kup7OwnReading(empty)).toThrow('kill points');
+  });
+
+  it('measure KUP7: both halves decide', () => {
+    const half = (value: number, pass: boolean) => ({ value, pass, detail: `half ${value}` });
+    expect(bothHalves(half(1, true), half(2, true))).toEqual({
+      value: { msAUser: 1, sLargestUser: 2 },
+      pass: true,
+      detail: 'half 1; half 2',
+    });
+    expect(bothHalves(half(1, false), half(2, true)).pass).toBe(false);
+    expect(bothHalves(half(1, true), half(2, false)).pass).toBe(false);
   });
 });
 

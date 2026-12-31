@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP2S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "51bcc3e3dc88f502f52ea3914f2fb0fd349cd37a",
+    "issued": false,
+    "issued_at": "2026-12-31T21:18:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -41,7 +50,11 @@
     },
     "TUP2S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "merge_settled_protected": [
+        "packages/server/src/assistant/locales/en.json",
+        "tools/contract-frozen.json"
+      ]
     },
     "TUP2S06": {
       "status": "todo",

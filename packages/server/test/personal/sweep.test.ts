@@ -502,6 +502,125 @@ describe('the end of a run', () => {
   });
 });
 
+// A member whose reading alone takes the whole time must not keep the others from ever being swept.
+describe('a user who runs out of time', () => {
+  /** A part that takes the whole time of a run over the users of `slow`, and writes nothing. */
+  function slowFor(slow: readonly string[]) {
+    return askedPart('fields', async ({ who, until }) => {
+      if (!slow.includes(who.userId)) return;
+      await pause(Math.max(0, until - Date.now()) + 5);
+      return { time: true };
+    });
+  }
+  /** Their place in the walk behind whoever is due: one millisecond past the 20 hours. */
+  const BEHIND = later(-20 * HOUR - 1).toISOString();
+  const placesOf = async (t: SweepTenant, ids: readonly string[]) => {
+    const state = await stateOf(t);
+    return ids.map((id) => state[id]?.sweptAt ?? null);
+  };
+  const short = { budgetMs: 1500 };
+
+  it('sweep time 1: the first of two always runs out of time: the second is swept in the next run, and the chain ends', async () => {
+    const t = await sweepTenant();
+    const [slow, other] = (await addMembers(t, 2)) as [string, string];
+    await seedUsers(t, [slow, other], { sweptAt: daysAgo(3) });
+    const { part, asked } = slowFor([slow]);
+    const lines = quietly();
+    const run = () => runSweep(t, { parts: [part], ...short });
+    const reports = () => lines().filter(([line]) => line === 'personal.sweep_failed').length;
+
+    expect(await run()).toMatchObject({ outcome: 'failed', commits: 1 });
+    expect(await placesOf(t, [slow, other])).toEqual([BEHIND, daysAgo(3).toISOString()]);
+    expect(await didOf(t)).toEqual(['stamp']);
+    // Who is moved is still due: the second run comes to them after the other.
+    expect((await run()).outcome).toBe('again');
+    expect(asked).toEqual([slow, other, slow]);
+    expect(await placesOf(t, [slow, other])).toEqual([BEHIND, AT]);
+    // Nobody waits any more: a throw for the queue, no further `again`, and nothing written.
+    expect(await run()).toMatchObject({ outcome: 'failed', commits: 0 });
+    expect(asked).toEqual([slow, other, slow, slow]);
+    expect(await placesOf(t, [slow, other])).toEqual([BEHIND, AT]);
+    expect(reports()).toBe(0);
+  });
+
+  it('sweep time 2: alone in the workspace nothing is moved, and each run throws', async () => {
+    const t = await sweepTenant();
+    await seedUsers(t, [t.member], { sweptAt: daysAgo(3) });
+    const { part, asked } = slowFor([t.member]);
+    quietly();
+    for (const n of [1, 2]) {
+      const ran = await runSweep(t, { parts: [part], ...short });
+      expect(ran).toMatchObject({ outcome: 'failed', commits: 0 });
+      expect(String(ran.error)).toContain('were left unfinished');
+      expect(asked).toHaveLength(n);
+    }
+    expect(await placesOf(t, [t.member])).toEqual([daysAgo(3).toISOString()]);
+  });
+
+  it('sweep time 3: the second of three is slow: the first is stamped, nobody is moved, the third is swept by the run after next', async () => {
+    const t = await sweepTenant();
+    const ids = (await addMembers(t, 3)) as [string, string, string];
+    await seedUsers(t, ids);
+    const { part, asked } = slowFor([ids[1]]);
+    quietly();
+    const run = () => runSweep(t, { parts: [part], ...short });
+    expect(await run()).toMatchObject({ outcome: 'again', commits: 1 });
+    expect(await placesOf(t, ids)).toEqual([AT, null, null]);
+    expect(await run()).toMatchObject({ outcome: 'failed', commits: 1 });
+    expect(await placesOf(t, ids)).toEqual([AT, BEHIND, null]);
+    expect((await run()).outcome).toBe('again');
+    expect(await placesOf(t, ids)).toEqual([AT, BEHIND, AT]);
+    expect(asked).toEqual([ids[0], ids[1], ids[1], ids[2], ids[1]]);
+  });
+
+  it('sweep time 4: killed between the move and the throw, it is repeated without harm', async () => {
+    const t = await sweepTenant();
+    const [slow, other] = (await addMembers(t, 2)) as [string, string];
+    await seedUsers(t, [slow, other]);
+    const { part, asked } = slowFor([slow]);
+    quietly();
+    const killed = await runSweep(t, { parts: [part], killAfter: 1, ...short });
+    expect(killed).toMatchObject({ outcome: 'failed', commits: 1 });
+    expect(String(killed.error)).toContain('killed');
+    expect((await runSweep(t, { parts: [part], ...short })).outcome).toBe('again');
+    expect(asked).toEqual([slow, other, slow]);
+    expect(await placesOf(t, [slow, other])).toEqual([BEHIND, AT]);
+  });
+
+  it('sweep time 5: two slow users take turns, and whoever waits behind them is swept', async () => {
+    const t = await sweepTenant();
+    const [one, two, other] = (await addMembers(t, 3)) as [string, string, string];
+    await seedUsers(t, [one, two, other]);
+    const { part, asked } = slowFor([one, two]);
+    quietly();
+    for (const outcome of ['failed', 'failed', 'again']) {
+      expect((await runSweep(t, { parts: [part], ...short })).outcome).toBe(outcome);
+    }
+    expect(asked.slice(0, 3)).toEqual([one, two, other]);
+    expect(await placesOf(t, [one, two, other])).toEqual([BEHIND, BEHIND, AT]);
+  });
+
+  it('sweep time 6: forgetting that runs out of time moves nobody', async () => {
+    const t = await sweepTenant();
+    const gone = await leaver(t, { goneSince: daysAgo(31), sweptAt: daysAgo(3), things: ['a'] });
+    await seedUsers(t, [t.member], { sweptAt: daysAgo(2) });
+    const whole = thingsPart(1);
+    const part = thingsPart(1, {
+      forget: async (tx, who) => {
+        await pause(short.budgetMs);
+        return whole.forget(tx, who);
+      },
+    });
+    quietly();
+    expect((await runSweep(t, { parts: [part], ...short })).outcome).toBe('failed');
+    expect(await didOf(t)).toEqual(['forget']);
+    expect(await placesOf(t, [gone, t.member])).toEqual([
+      daysAgo(3).toISOString(),
+      daysAgo(2).toISOString(),
+    ]);
+  });
+});
+
 describe('killed, and twice', () => {
   /** One user of each kind, with the changes one after another: 9 in all. */
   async function everyKind() {

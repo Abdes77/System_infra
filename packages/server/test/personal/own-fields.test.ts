@@ -338,6 +338,25 @@ describe('own fields', () => {
     expect(await tracesOf(me)).toEqual(before);
   });
 
+  it('own fields 15a: a removed field is listed exactly as long as it can be taken back', async () => {
+    const me = member(t);
+    const now = new Date();
+    const [a, b] = [await addField(me, { label: 'a' }), await addField(me, { label: 'b' })];
+    const days = PERSONAL_LIMITS.lostDays * DAY;
+    await remove(me, a.id, new Date(now.getTime() - days + 1));
+    await remove(me, b.id, new Date(now.getTime() - days));
+    expect(await labels(me, { removed: true, now })).toEqual(['a']);
+    expect(await labels(me, { removed: true, now: new Date(now.getTime() - 1) })).toEqual([
+      'a',
+      'b',
+    ]);
+    // By the clock of the request, which every caller but a test leaves out.
+    expect(await labels(me, { removed: true })).not.toContain('b');
+    expect(await refusal(restore(me, b.id, now))).toBe(NOT_FOUND);
+    expect((await restore(me, a.id, now)).removedAt).toBeNull();
+    expect(await fieldRows(me)).toHaveLength(2);
+  });
+
   it('own fields 16: taking back asks the limits again', async () => {
     const me = member(t);
     const field = await addField(me);

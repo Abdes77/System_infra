@@ -1,11 +1,13 @@
 // The sweep of the personal layer in processes of its own, for KUP7 and KUP13 (commands:
 // child-io.ts): seeds workspaces, makes single runs through the real runner (one of them killed),
-// or is the one worker of the measure. The parts of the product are empty, so the part here is
-// that of the sweep's tests: a user's things are rows, and its sweep deletes those titled `lost`.
+// or is the one worker of the measure. The part here is that of the sweep's tests: a user's things
+// are rows, and its sweep deletes those titled `lost`. A single run at a given time (`at`) has the
+// parts of the product instead, for KUP7's second half, whose workspaces are fields-world.ts.
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { Pin } from '../../../packages/config/src/index.ts';
 import { commitVersion } from '../../../packages/config/src/server/index.ts';
+import { resetLoaderCaches } from '../../../packages/config/src/server/loader.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import {
   assertSafeDbRole,
@@ -27,7 +29,7 @@ import {
   type WorkerHandle,
 } from '../../../packages/jobs/src/index.ts';
 import { PERSONAL_SWEEP_JOB } from '../../../packages/server/src/jobs/personal-sweep.ts';
-import { sweepRun } from '../../../packages/server/src/personal/sweep.ts';
+import { type SweepOptions, sweepRun } from '../../../packages/server/src/personal/sweep.ts';
 import { seedTenant } from '../../../packages/server/src/testing.ts';
 import {
   addMembers,
@@ -41,6 +43,7 @@ import { ROLE_IDS } from '../../../packages/server/test/procedures/support.ts';
 import { seedPlan, unique } from '../../../packages/server/test/request-path/support.ts';
 import { readTemplate, seedTemplate, templatesDir } from '../../seed/templates.mjs';
 import { note, serve } from './child-io.ts';
+import { ownCommands } from './fields-world.ts';
 
 const DAY = 86_400_000;
 const actor = { userId: null, staffId: null, requestId: 'kpi-sweep' };
@@ -167,13 +170,19 @@ const noQueue = {
 
 let kill = Number.POSITIVE_INFINITY;
 let did: string[] = [];
+let sweeping: SweepOptions = { parts };
 
 /**
  * One run for the tenant, its context made by the real runner as for a job of the schedule. With
  * `killAfter` the process kills itself with SIGKILL right after that commit, before anything else.
+ * With `at` (milliseconds) the parts are those of the product and the run judges by that time.
  */
-async function once({ tenantId, killAfter }: { tenantId: string; killAfter?: number }) {
+async function once(input: { tenantId: string; killAfter?: number; at?: number }) {
+  const { tenantId, killAfter, at } = input;
   kill = killAfter ?? Number.POSITIVE_INFINITY;
+  sweeping = at === undefined ? { parts } : { now: new Date(at) };
+  // Days lie between two sweeps at given times, and a process keeps roles for 30 seconds alone.
+  if (at !== undefined) resetLoaderCaches();
   did = [];
   const job = {
     id: newId(),
@@ -183,7 +192,9 @@ async function once({ tenantId, killAfter }: { tenantId: string; killAfter?: num
     lastAttempt: false,
     createdOn: new Date(),
   };
-  return { outcome: await runJob(job, { queue: noQueue, role: 'client' }), did };
+  const started = performance.now();
+  const outcome = await runJob(job, { queue: noQueue, role: 'client' });
+  return { outcome, did, ms: performance.now() - started };
 }
 
 const committing =
@@ -207,7 +218,7 @@ defineSchedule({
       const started = performance.now();
       let outcome = 'failed';
       try {
-        const result = await sweepRun({ ...ctx, commit: committing(ctx) }, { parts });
+        const result = await sweepRun({ ...ctx, commit: committing(ctx) }, sweeping);
         outcome = result === undefined ? 'done' : 'again';
         return result;
       } finally {
@@ -289,4 +300,4 @@ const quiet = async () => {
 };
 
 if (!jobByName(PERSONAL_SWEEP_JOB)) throw new Error('the sweep is not defined');
-serve({ six, many, fleet, state, once, queues, send, work, stop, probe, quiet });
+serve({ six, many, fleet, state, once, queues, send, work, stop, probe, quiet, ...ownCommands });
