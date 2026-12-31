@@ -1083,7 +1083,9 @@ catalog namespace `inventory`; block types `inventory.lines`, `inventory.summary
   `mergeLines`, the roles `inventory`, `cogs`, `stock_adjustment`, `grni` in `ACCOUNT_ROLES`;
   `defineLedgerSource`, `LedgerSource` (`key`, `topics`, `idOf`, `load`, `build`), the job
   `ledger.autopost` with its posting rows, `ledger_entry.json`'s `kind` choice. Used by T16L only.
-- T11F (if merged): T16C adds the five typed tables to `RETAINED_ON_DELETION`. T12I (if merged):
+- T11F (if merged): T16C adds those of the five typed tables to `RETAINED_ON_DELETION`
+  that are no document table or line table of one: these the registry keeps without an entry
+  (T15D, step S5a; `docs/HOWTO.md`, "Add a document table", point 6). T12I (if merged):
   the template marks `stock_move` and `stock_entry` `retainOnErasure: true`. Each is rule 10 of
   `autobuild/CHAIN.md`, not a need.
 
