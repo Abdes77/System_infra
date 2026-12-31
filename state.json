@@ -10708,6 +10708,14 @@
    "scope": "all",
    "kind": "feature",
    "text": "the free limited version and free trials are just things we want to test, the point is that we can easily test any kind of offer, with a dedicated website or page, and that we can also test for conversion different pages of the website and automatiquely keep the ones that perform best, an ai automation should also be able to create different versions of a website or page by itself and tracking should cover everything it can"
+  },
+  {
+   "n": 1272,
+   "at": "2026-12-31T16:59:56.961Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "WHAT ORDER 1271 CHANGES, from the owner's conversation (docs/REQUIREMENTS.md sections 17 and 19, pull request follows). Most of it is planned: offers (TOF1 to TOF3), tests of offers (TAB5), sites in tests (TWS6), the owner's own site with plans (TWS15), proposals (TWS14, TAB4), tracking (TWS3). FOUR DIFFERENCES for the chains that hold these tracks: (1) the owner's OWN pages and sites start in the mode where the winner is applied by itself; customers' sites keep that company's yes for each version; prices and offers stay 'show staff first'. The written hard limits still come first (section 17). (2) Single PAGES are tested, not only whole sites, and an offer gets a page or site of its own in a few steps from the admin app. (3) The automation writes whole versions of a page by itself: texts, order and choice of parts, design values, not texts only (TWS14). (4) Tracking covers all it can: source, parts seen, reading depth, clicks, forms begun and given up, version shown, signup, first use, payment, renewal, cancelling; consent is asked only where the law asks (26 December, C45-3), so design 45's D11 'the same question everywhere' falls. The order of building (14) is not changed by this. Vanyre-erp's database history is 30 days now; my-neon-project is deleted. 1000: TS7E has its yes."
   }
  ],
  "parts": {
