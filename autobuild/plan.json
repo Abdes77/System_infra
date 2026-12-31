@@ -1435,6 +1435,44 @@
       "skip_verify": true
     },
     {
+      "id": "TS10BS28d",
+      "title": "An export proves that it holds the operation before it writes to its unfinished file",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A race between two workers over one file, so opus at high for build and review; given to this track by the chain session.",
+      "depends_on": [
+        "TS10BS28c"
+      ],
+      "covers": [
+        "Q33.66"
+      ],
+      "checks": [
+        "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS28d --min=40 packages/server-admin/test/export-delete packages/server-admin/test/lifecycle/export.test.ts -- 'a late worker of an export leaves the unfinished file of the next holder as it is' 'an export whose file is gone says so and can be made again' 'a late worker of another rule never writes over a finished export' 'an export finished under the old name is still downloaded and expires' 'an export begun under another rule starts over and never takes a finished file' 'an export that starts over never takes a finished file, its own or another one'",
+          "timeout_s": 2400
+        },
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo '022f64ae7b588569d9c42f369c14ddc7dec353dcb66ccd3f973f1248c95e8950  autobuild/steps/ts10b-suites.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-suites.mjs TS10BS28d",
+          "timeout_s": 7200
+        }
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs",
+        "autobuild/steps/ts10b-suites.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TS10BS28b",
       "title": "The records of a moved type that stay deleted after a restore",
       "milestone": "M4",
@@ -1444,7 +1482,7 @@
       "why": "A restore must not bring back what a person deleted, over tables whose names are only known at run time and inside the lock of the swap, so opus at high for build and review; TS10BS34 is its independent isolation review.",
       "depends_on": [
         "TS10BS28",
-        "TS10BS28c"
+        "TS10BS28d"
       ],
       "covers": [
         "Q33.66"
