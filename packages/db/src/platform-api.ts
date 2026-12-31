@@ -209,6 +209,15 @@ export const PING_LIMIT_MS = 5000;
 /** How long `database_touch` waits for an answer, in milliseconds. */
 export const TOUCH_LIMIT_MS = 5000;
 
+/**
+ * How long a question to the registry (`databases_list`, `database_region`, `database_endpoint`,
+ * `dispatch_endpoint`) waits for an answer, in milliseconds. One that is never answered would keep
+ * its connection, one of the pool's few; after the limit it is cancelled, and the driver closes a
+ * connection on which that brings no answer either. Longer than the callers' own waits (30 s at
+ * most), so that theirs end first.
+ */
+export const REGISTRY_LIMIT_MS = 35_000;
+
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
@@ -293,6 +302,23 @@ async function withinLimit(
     if (!timedOut) conn?.release();
   }
 }
+
+/** The type `text` of PostgreSQL. */
+const TEXT_OID = 25;
+
+/**
+ * The parameters of a query with a limit, each text and number sent as `text`, which its cast in the
+ * SQL reads (`$2::int`). For a parameter without a type the driver first asks the server for it, and
+ * a query cancelled while that question is unanswered waits on without an end; with one, the driver
+ * closes the connection when the server does not answer the cancel within 5 s (its
+ * `cancel_timeout`), and the pool opens another.
+ */
+const typedTexts = (conn: postgres.ReservedSql, params: readonly unknown[]): never[] =>
+  params.map((value) =>
+    typeof value === 'string' || typeof value === 'number'
+      ? conn.typed(String(value) as never, TEXT_OID)
+      : value,
+  ) as never[];
 
 const iso = (d: Date): string => d.toISOString();
 
@@ -475,14 +501,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const result =
         limitMs === undefined
           ? await pool.unsafe(text, params as never[])
-          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, params as never[]));
+          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, typedTexts(conn, params)));
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }
   }
-  const first = async (text: string, params?: unknown[]): Promise<Row | null> =>
-    (await rows(text, params))[0] ?? null;
+  const first = async (text: string, params?: unknown[], limitMs?: number): Promise<Row | null> =>
+    (await rows(text, params, limitMs))[0] ?? null;
   // A jsonb argument travels as text and is cast in SQL. `$n::jsonb` stores the same since every
   // connection takes `JSON_TYPES` (json-types.ts).
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
@@ -1606,7 +1632,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return (r as Row).written as boolean;
     },
     async databases_list() {
-      const result = await rows('select * from platform_api.databases_list()');
+      const result = await rows(
+        'select * from platform_api.databases_list()',
+        [],
+        REGISTRY_LIMIT_MS,
+      );
       return result.map((r) => ({
         id: r.id as string,
         kind: r.kind as DatabaseEntry['kind'],
@@ -1618,24 +1648,30 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       }));
     },
     async database_region(databaseId) {
-      const r = await first('select platform_api.database_region($1::text) as region', [
-        databaseId,
-      ]);
+      const r = await first(
+        'select platform_api.database_region($1::text) as region',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
       return (r?.region as string | null | undefined) ?? null;
     },
     async database_endpoint(databaseId) {
-      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
-        databaseId,
-      ]);
+      const r = await first(
+        'select platform_api.database_endpoint($1::text) as sealed',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
       return (r?.sealed as string | null | undefined) ?? null;
     },
     async database_touch(databaseId) {
       await rows('select platform_api.database_touch($1::text)', [databaseId], TOUCH_LIMIT_MS);
     },
     async dispatch_endpoint(databaseId) {
-      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
-        databaseId,
-      ]);
+      const r = await first(
+        'select platform_api.dispatch_endpoint($1::text) as sealed',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
       return (r?.sealed as string | null | undefined) ?? null;
     },
     async experiments_open() {
