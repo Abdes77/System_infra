@@ -32,21 +32,40 @@ for (const [mode, width] of [
       );
     const RULES = `http://${ACME}/settings/sign-in`;
 
-    test(`the sign-in rules and their question (${mode})`, async ({ page }) => {
-      const scan = await asAdmin(page);
+    /** The page with acme's own rules on it. */
+    async function withRules(page: Page): Promise<void> {
       await page.goto(RULES);
       await expect(page.getByRole('switch', { name: 'Password' })).toBeChecked();
-      await scan('sign-in-rules');
+    }
+    /** Rules that would lock this administrator out. */
+    async function changeRules(page: Page): Promise<void> {
       await page.getByRole('radio', { name: 'Required' }).click();
       for (const name of ['Google', 'Microsoft']) await page.getByRole('switch', { name }).click();
-      const save = page.getByRole('button', { name: 'Save', exact: true });
-      const question = page.getByRole('dialog', { name: 'Save these rules?' });
+    }
+    const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    test(`the sign-in rules, and rules that would lock one out (${mode})`, async ({ page }) => {
+      const scan = await asAdmin(page);
+      await withRules(page);
+      await scan('sign-in-rules');
+      await changeRules(page);
       // This administrator has no second step: the server says so at its field.
-      await save.click();
+      await save(page);
       await expect(page.getByRole('alert')).toContainText('you would lock yourself out');
       await scan('sign-in-rules-refused');
+    });
+
+    // A test of its own: together with the one above it took 21.4 s of its 30 s, and on a slow
+    // machine all of them.
+    test(`the question before the sign-in rules are saved (${mode})`, async ({ page }) => {
+      const scan = await asAdmin(page);
+      await withRules(page);
+      await changeRules(page);
+      await save(page);
+      await expect(page.getByRole('alert')).toContainText('you would lock yourself out');
       await answer(page, 'policySet', 200, { version: 1, applied: false, sessionsEnded: 12 });
-      await save.click();
+      await save(page);
+      const question = page.getByRole('dialog', { name: 'Save these rules?' });
       await expect(question).toContainText('This ends 12 sign-ins.');
       await scan('sign-in-rules-question');
     });

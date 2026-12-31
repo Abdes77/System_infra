@@ -32,6 +32,19 @@ async function leaveFrom(page: Page, provider: Provider): Promise<void> {
   await page.getByRole('link', { name: `Sign in with ${NAMES[provider]}` }).click();
 }
 
+/**
+ * As `leaveFrom`, until the provider has led back to the platform. The way has three whole pages on
+ * it (the platform's sign-in page twice, then the page that was wanted), so its first half is waited
+ * for by itself, and what a test then expects is the second half alone.
+ */
+async function goThrough(page: Page, provider: Provider, leave = leaveFrom): Promise<void> {
+  const back = page.waitForResponse((res) =>
+    new URL(res.url()).pathname.startsWith('/api/auth/callback/'),
+  );
+  await leave(page, provider);
+  await back;
+}
+
 /** Somebody signs in on the platform address and leaves that session there. */
 async function leaveSession(page: Page): Promise<string> {
   const email = newMember('acme');
@@ -44,7 +57,7 @@ for (const provider of ['google', 'microsoft'] as const) {
   test(`${NAMES[provider]}: from acme and back to the wanted page`, async ({ page }) => {
     const email = newMember('acme');
     await atProvider(page, provider, email);
-    await leaveFrom(page, provider);
+    await goThrough(page, provider);
     await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
     expect(await emailOf(page)).toBe(email);
   });
@@ -54,7 +67,7 @@ test('a person new to the app has an account now, and acme is explained in the p
   page,
 }) => {
   await atProvider(page, 'google', `${unique('new')}@e2e.test`);
-  await leaveFrom(page, 'google');
+  await goThrough(page, 'google');
   await expect(page).toHaveURL(`http://${APP}/`);
   await expect(alert(page)).toContainText('has no access for this account');
 });
@@ -101,7 +114,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
   for (const [provider, email, more, name, sentence] of cases) {
     code = null;
     await atProvider(page, provider, email, more);
-    await leaveFrom(page, provider);
+    await goThrough(page, provider);
     await expect(alert(page)).toContainText(sentence);
     await expect(page).toHaveURL(PAGE);
     expect(code).toBe(name);
@@ -116,7 +129,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
 test('a refusal is read although somebody is signed in on the platform', async ({ page }) => {
   await leaveSession(page);
   await atProvider(page, 'google', `${unique('unverified')}@e2e.test`, { emailVerified: false });
-  await leaveFrom(page, 'google');
+  await goThrough(page, 'google');
   await expect(page).toHaveURL(PAGE);
   await expect(alert(page)).toContainText('Google has not confirmed your email address.');
   // It stays: nothing leads on to the picker or into the workspace.
@@ -131,7 +144,9 @@ test('what was shared and the choice to stay arrive', async ({ page }) => {
   await atProvider(page, 'google', email);
   await page.goto(`http://${ACME}/login?shared=${SHARED}`);
   await page.getByRole('checkbox', { name: 'Stay signed in' }).click();
-  await page.getByRole('link', { name: 'Sign in with Google' }).click();
+  await goThrough(page, 'google', () =>
+    page.getByRole('link', { name: 'Sign in with Google' }).click(),
+  );
   await expect(page).toHaveURL(`http://${ACME}/shared/${SHARED}`);
   expect(await emailOf(page)).toBe(email);
   expect(await hoursLeft(page)).toBeGreaterThan(29 * 24);
@@ -143,7 +158,7 @@ test("the first person's session is left on the platform: the second one enters"
   await leaveSession(page);
   const second = newMember('acme');
   await atProvider(page, 'google', second);
-  await leaveFrom(page, 'google');
+  await goThrough(page, 'google');
   await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
   expect(await emailOf(page)).toBe(second);
 });
