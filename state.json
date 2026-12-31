@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T21:09:50.383Z",
+   "beat": "2026-12-31T21:25:41.073Z",
    "slots": 27,
    "read": 1290
   }
@@ -568,6 +568,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 361,
+   "track": "TUI23",
+   "branch": "claude/final-build-tui23-f",
+   "chain": "f",
+   "deploy": "no migration, no new variable; settings and builder go out with the client; the portal app reaches nobody until the hosting project portal exists and is deployed",
+   "at": "2026-12-31T21:25:41.073Z"
   }
  ],
  "laneHeadSince": "2026-12-31T18:40:57.023Z",
