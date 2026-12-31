@@ -2,7 +2,7 @@
 // scenario runs in one of its own (`node --import tsx db-limits.child.ts <scenario> <config>`). It
 // answers one line of JSON; the test beside it counts the connections in `pg_stat_activity` meanwhile.
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import { type AddressInfo, createServer } from 'node:net';
+import { type AddressInfo, connect, createServer } from 'node:net';
 import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
   authDb,
@@ -312,6 +312,59 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       usable.push(...states.map((state) => state.usable));
     }
     return { checks: usable.length, usable: usable.filter(Boolean).length };
+  },
+
+  /**
+   * A copy that goes silent, and a check of it that gives up while its question to the copy still
+   * waits for a connection: nobody may ask it later, on a connection that then never comes back.
+   */
+  async givenUp() {
+    const real = new URL(process.env.CLIENT_TENANT_DATABASE_URL_LB as string);
+    let silent = false;
+    let later = 0;
+    const server = createServer((from) => {
+      if (silent) later += 1;
+      const to = connect(Number(real.port || 5432), real.hostname);
+      for (const socket of [from, to]) socket.on('error', () => {});
+      from.on('data', (data) => {
+        if (!silent) to.write(data);
+      });
+      to.on('data', (data) => from.write(data));
+      from.on('close', () => to.destroy());
+      to.on('close', () => from.destroy());
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    server.unref();
+    const url = new URL(real);
+    url.hostname = '127.0.0.1';
+    url.port = String((server.address() as AddressInfo).port);
+    process.env.REPORTING_TENANT_DATABASE_URL_LB = url.toString();
+    // No `statementMs`: nothing else ends a question to a silent copy.
+    setDbLimits({ tenantConnections: 2 });
+    setTenantWorkWaitMs(20_000);
+    const { usable } = await reportingState('lb');
+    dropReportingState('lb');
+    await read(ids[0], (tx) => tx.query('select 1'));
+    // In this order for the one connection of the outer ones: a transaction, the check's question to
+    // the database itself, a transaction until the check has given up, its question to the copy.
+    const first = await hold(ids[0]);
+    const check = reportingState('lb');
+    await sleep(200);
+    const second = hold(ids[0]);
+    await sleep(200);
+    silent = true;
+    first.release();
+    const { reason } = await check;
+    const holding = await second;
+    holding.release();
+    await Promise.all([first.done, holding.done]);
+    const after = await Promise.race([
+      outcomeOf(() => read(ids[0], (tx) => tx.query('select 1'))),
+      sleep(8000).then(() => 'no connection came free'),
+    ]);
+    return { usable, reason, later, after };
   },
 
   /** Statements that end just when their cancel leaves; none may hit the statement after it. */

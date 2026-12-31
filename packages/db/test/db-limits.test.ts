@@ -336,6 +336,20 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a check of a silent reporting copy that gave up while it waited keeps no connection',
+    async () => {
+      const { answer } = await scenario('givenUp');
+      expect(answer).toMatchObject({
+        usable: true,
+        reason: 'error',
+        later: 0,
+        after: { ok: true },
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
     'a cancel that comes late never reaches the next statement of the connection',
     async () => {
       const { answer } = await scenario('cancels');

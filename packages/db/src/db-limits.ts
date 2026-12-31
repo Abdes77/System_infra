@@ -150,7 +150,10 @@ export interface Places<C> {
    * a plain error at once where waiting could never end; `withdraw` leaves the line.
    */
   take(): { taken: Promise<TakenPlace<C>>; withdraw(): void };
-  /** Closes its connections, those in use once given back or after `timeout` seconds. */
+  /**
+   * Closes its connections, those in use once given back or after `timeout` seconds. Those that
+   * wait still get one, but with 0: then they are refused at once, as nobody wants their answer.
+   */
   end(timeout: number): Promise<void>;
 }
 
@@ -163,6 +166,9 @@ const noConnectionLeft = (): Error =>
   new Error(
     'no database connection is left for a transaction inside another one (setDbLimits, tenantConnections)',
   );
+
+const poolEnded = (): Error =>
+  Object.assign(new Error('the database pool has ended'), { code: 'CONNECTION_ENDED' });
 
 /** Whether one more of its kind may have one of `max` slots: the outer ones leave the last. */
 function hasRoom(slots: readonly Slot[], max: number, inner: boolean): boolean {
@@ -280,6 +286,10 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
   state.holders ??= new AsyncLocalStorage<Holder>();
   const { holders } = state;
   let ended = false;
+  /** Whether it ended with no time left: no connection is opened any more. */
+  let cut = false;
+  /** Lets each of its own that waits in a line leave it. */
+  const waiting = new Set<(error: Error) => void>();
 
   /** The slot with its connection, once what it held before has closed. */
   const ready = async (slot: Slot, until: number): Promise<C> => {
@@ -295,6 +305,7 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
       slot.closing = null;
     }
     try {
+      if (cut) throw poolEnded();
       slot.connection ??= open();
     } catch (error) {
       giveBack(state, slot);
@@ -310,12 +321,7 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
     },
     open,
     take() {
-      if (ended) {
-        const error = Object.assign(new Error('the database pool has ended'), {
-          code: 'CONNECTION_ENDED',
-        });
-        return { taken: Promise.reject(error), withdraw: ignore };
-      }
+      if (ended) return { taken: Promise.reject(poolEnded()), withdraw: ignore };
       const parent = holderAround(state);
       const around = countHolding(parent);
       const line = around > 0 ? state.inner : state.outer;
@@ -331,6 +337,7 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
           inner: around > 0,
           grant(slot) {
             clearTimeout(timer);
+            waiting.delete(leave);
             resolve(slot);
           },
         };
@@ -339,8 +346,10 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
           if (at === -1) return;
           line.splice(at, 1);
           clearTimeout(timer);
+          waiting.delete(leave);
           reject(error);
         };
+        waiting.add(leave);
         line.push(waiter);
         serve(state);
         if (!line.includes(waiter)) return;
@@ -364,6 +373,10 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
     },
     async end(timeout) {
       ended = true;
+      if (timeout === 0) {
+        cut = true;
+        for (const leave of [...waiting]) leave(poolEnded());
+      }
       const own = state.slots.filter((slot) => slot.owner === places && slot.use !== 'closing');
       await Promise.all(
         own.map((slot) =>
