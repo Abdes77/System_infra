@@ -141,7 +141,7 @@ function Problems({ stepId, body }: { stepId: string; body: WorkflowBody }) {
   const issues = useCheck().places.steps.get(stepId) ?? [];
   if (issues.length === 0) return null;
   return (
-    <ul data-slot="drawer-issues" className="m-0 text-sm text-destructive" style={LIST}>
+    <ul data-slot="drawer-issues" className="m-0 list-disc text-sm text-destructive" style={LIST}>
       {issues.map((issue) => (
         <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
           {problemText(t, body, issue)}

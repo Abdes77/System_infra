@@ -390,7 +390,7 @@ function Problems({
     <Alert variant="destructive" data-slot="workflow-issues">
       <AlertTitle>{t('list.problems')}</AlertTitle>
       <AlertDescription>
-        <ul className="m-0" style={LIST}>
+        <ul className="m-0 list-disc" style={LIST}>
           <IssueList issues={own} body={body} />
         </ul>
       </AlertDescription>

@@ -110,7 +110,8 @@ export function WorkflowList(props: WorkflowListProps) {
             <p className="m-0 text-sm text-muted-foreground">
               {starts} · {t('list.stepCount', { count: row.stepCount })}
             </p>
-            <div className="text-sm">{problems(row, name)}</div>
+            {/* A card has no column head: a lone "None" would not say of what. */}
+            {row.issueCount === 0 ? null : <div className="text-sm">{problems(row, name)}</div>}
           </li>
         ))}
       </ul>

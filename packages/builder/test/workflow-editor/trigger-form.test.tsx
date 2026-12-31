@@ -429,6 +429,8 @@ describe('a schedule', () => {
     expect(times().map((li) => li.querySelector('time')?.getAttribute('datetime'))).toEqual(
       instants,
     );
+    // Without bullets they stand under their heading, not indented as a list with its marks cut off.
+    expect(times()[0]?.parentElement?.classList.contains('list-none')).toBe(true);
   });
 
   it('works the times out again, and for a wrong zone shows its problem and none', async () => {

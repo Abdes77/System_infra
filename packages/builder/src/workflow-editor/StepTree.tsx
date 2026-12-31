@@ -380,7 +380,7 @@ export function StepTree({ lookups, told, offId, saysRefusal, onSave }: StepTree
       </p>
       {drawLane(top, 1, headingId)}
       {hidden.length === 0 ? null : (
-        <ul className="m-0 text-sm text-destructive" style={ISSUES}>
+        <ul className="m-0 list-disc text-sm text-destructive" style={ISSUES}>
           {hidden.map(({ issue, number }) => (
             <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
               {t('editor.stepProblem', {

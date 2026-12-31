@@ -327,7 +327,7 @@ describe('what the tree draws', () => {
       [{ ...one, type: 'wait', until: { formula: 'due' } }, 'Waits until due'],
       [
         { ...one, type: 'callConnector', connectionId: id(5), operation: 'request', input: {} },
-        'Calls request',
+        'Calls the operation “request”',
       ],
       [
         { ...one, type: 'ai', instruction: { en: 'x' }, output: { kind: 'number' }, saveAs: 'n' },
@@ -368,6 +368,7 @@ describe('what the tree draws', () => {
       expect(part(s(1), 'step-issues')?.textContent).toBe(
         'Something it names no longer exists, or you may not see it.',
       );
+      expect(part(s(1), 'step-issues')?.classList.contains('list-disc')).toBe(true);
     });
   });
 });

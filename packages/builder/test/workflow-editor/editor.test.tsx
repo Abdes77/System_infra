@@ -118,6 +118,10 @@ describe('the page of one workflow', () => {
       'A schedule or an incoming call must run with the rights of a role.',
     );
     expect(slot('workflow-issues')?.textContent).toContain('No step is marked as the first one.');
+    // A list of problems is drawn as one.
+    expect(slot('workflow-issues')?.querySelector('ul')?.classList.contains('list-disc')).toBe(
+      true,
+    );
     expect(document.body.textContent).not.toContain('run_as_required');
   });
 

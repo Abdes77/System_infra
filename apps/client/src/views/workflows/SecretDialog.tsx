@@ -72,28 +72,34 @@ export function SecretDialog({
       <DialogContent
         showCloseButton={false}
         data-secret-dialog=""
-        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-card"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden bg-card"
         onEscapeKeyDown={stay}
         onInteractOutside={stay}
         {...focus}
       >
-        <DialogHeader>
-          <DialogTitle>{t('addresses.secret.title')}</DialogTitle>
-          <DialogDescription>{t('addresses.secret.warning')}</DialogDescription>
-        </DialogHeader>
-        <Value
-          label={t('addresses.secret.address')}
-          value={url}
-          copy={t('addresses.copyAddress')}
-          slot="address-value"
-        />
-        <Value
-          label={t('addresses.secret.value')}
-          value={secret}
-          copy={t('addresses.secret.copy')}
-          slot="secret-value"
-        />
-        <SignatureRecipe url={url} />
+        {/* Only this scrolls: "I have copied it", the one way out, stays in sight below it. */}
+        <div
+          data-slot="secret-body"
+          className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto p-1"
+        >
+          <DialogHeader>
+            <DialogTitle>{t('addresses.secret.title')}</DialogTitle>
+            <DialogDescription>{t('addresses.secret.warning')}</DialogDescription>
+          </DialogHeader>
+          <Value
+            label={t('addresses.secret.address')}
+            value={url}
+            copy={t('addresses.copyAddress')}
+            slot="address-value"
+          />
+          <Value
+            label={t('addresses.secret.value')}
+            value={secret}
+            copy={t('addresses.secret.copy')}
+            slot="secret-value"
+          />
+          <SignatureRecipe url={url} />
+        </div>
         <DialogFooter>
           <Button type="button" data-action="copied" className="h-11 sm:h-9" onClick={onDone}>
             {t('addresses.secret.done')}

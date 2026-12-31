@@ -135,7 +135,11 @@ export function StepCard(props: StepCardProps) {
           {words}
         </p>
         {issues.length === 0 ? null : (
-          <ul data-slot="step-issues" className="m-0 text-sm text-destructive" style={LIST}>
+          <ul
+            data-slot="step-issues"
+            className="m-0 list-disc text-sm text-destructive"
+            style={LIST}
+          >
             {issues.map((issue) => (
               <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
                 {problemText(t, props.body, issue)}

@@ -259,6 +259,8 @@ describe('the names a workflow offers', () => {
     expect(offered).not.toContain('x_spy');
     expect(record?.querySelector('li')?.textContent).toContain(UNNAMED);
     await appears(() => dialog()?.querySelector('[data-slot="drawer-issues"] li'), 'no problem');
+    const issues = dialog()?.querySelector('[data-slot="drawer-issues"]');
+    expect(issues?.classList.contains('list-disc')).toBe(true);
     expect(record?.querySelector('li')?.textContent).toContain(gone);
     expect(record?.querySelector('li textarea')).toBeNull();
     expect(told()).not.toMatch(/x_scout|x_spy/i);

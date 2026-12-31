@@ -227,7 +227,7 @@ function NextRuns({ trigger }: { trigger: ScheduleTrigger }) {
           {t('trigger.noNextRuns')}
         </p>
       ) : (
-        <ol className="m-0 text-sm" style={{ paddingInlineStart: 20 }}>
+        <ol className="m-0 list-none p-0 text-sm">
           {times.map((time) => (
             <li key={time.at}>
               <time dateTime={time.at}>{time.words}</time>

@@ -150,6 +150,8 @@ describe('the list', () => {
     expect(card.className).toContain('break-words');
     expect(card.textContent).toContain('Weekly summary');
     expect(card.textContent).toContain('Every Monday at 08:00, Europe/Stockholm · 0 steps');
+    // No column head stands over a card, so nothing says a lone "None".
+    expect(card.textContent).not.toContain('None');
     expect(cards.querySelector('.whitespace-nowrap:not([data-slot])')).toBeNull();
     // The section tabs wrap instead of pushing the page sideways.
     expect(host.querySelector('nav[aria-label="Sections"]')?.className).toContain('flex-wrap');

@@ -221,7 +221,7 @@ describe('whose rights', () => {
     const check = vi.fn(async () => ({ issues: [], features: [] }));
     await open({ kind: 'trigger' }, { kind: 'button' }, { check });
     expect(drawer().textContent).toContain('exactly what that person may');
-    expect(drawer().textContent).toContain('Only somebody who may do all of this himself');
+    expect(drawer().textContent).toContain('Only somebody who may do all of this can publish it');
     await click(radio('role'));
     expect(drawer().textContent).toContain('exactly what this role may');
   });

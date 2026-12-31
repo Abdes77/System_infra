@@ -7639,7 +7639,7 @@
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
       "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
-      "connector_refused": "The connection or the outside system refused the call this step made.",
+      "connector_refused": "The connected system or its connection refused the call this step made.",
       "ai_declined": "The AI declined to answer this step's instruction.",
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
       "ai_unavailable_route": "No AI model is available to the workspace for this step.",
@@ -7935,10 +7935,10 @@
         "asked": "People were asked to approve.",
         "recordWritten": "The record was written.",
         "recordLeft": "The record was left as it was.",
-        "emailSent": "The e-mail was sent.",
-        "emailNobody": "There was nobody to send it to, so no e-mail was sent.",
-        "emailNotSent": "The e-mail did not go to every address.",
-        "http": "The outside system answered with HTTP status {{status}}.",
+        "emailSent": "The email was sent.",
+        "emailNobody": "There was nobody to send it to, so no email was sent.",
+        "emailNotSent": "The email did not go to every address.",
+        "http": "The connected system answered with HTTP status {{status}}.",
         "waited": "Waited.",
         "notWaited": "Did not need to wait.",
         "ai": "Answered; the answer is not shown here."
@@ -10546,7 +10546,7 @@
         "unknownRole": "A removed role",
         "asStarter": "It can do and read exactly what that person may.",
         "asRole": "It can do and read exactly what this role may.",
-        "publish": "Only somebody who may do all of this himself can publish it."
+        "publish": "Only somebody who may do all of this can publish it."
       },
       "function": {
         "schedule": "running on a schedule",
@@ -10748,7 +10748,7 @@
         "waitHours_one": "Waits {{count}} hour",
         "waitHours_other": "Waits {{count}} hours",
         "waitUntil": "Waits until {{formula}}",
-        "call": "Calls {{operation}}",
+        "call": "Calls the operation “{{operation}}”",
         "ai": {
           "text": "Asks the AI for a text",
           "choice": "Asks the AI to choose",
@@ -10783,14 +10783,14 @@
         "idHint": "A formula that gives the record."
       },
       "email": {
-        "name": "Send an e-mail",
+        "name": "Send an email",
         "to": "Send to",
         "address": "Address {{n}}",
         "add": "Add an address",
         "remove": "Remove address {{n}}",
         "none": "Add at least one address.",
-        "full": "An e-mail goes to at most {{max}} addresses.",
-        "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of e-mails.",
+        "full": "An email goes to at most {{max}} addresses.",
+        "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of emails.",
         "subject": "Subject",
         "body": "Text"
       },

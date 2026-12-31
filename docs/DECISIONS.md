@@ -19442,3 +19442,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI04S16: the drawers of a run and of the addresses keep the slot `sheet-content` and carry their own slot inside, as the editor's drawer does since S10: by that slot the scan and the run drawer's own focus rule know a drawer.
 - TUI04S16: in the journey the button asks the administrators for an approval in place of a wait of an hour: that approval is the "somebody else's" which the colleague types the address of.
 - TUI04S16: the scan of the dialog of a secret gives the browser dots in place of the secret, because a finding of axe quotes the markup; the real secret is read in the journey only, where the page is left before a failed test writes it down.
+- TUI04S16b: a step card of a call reads "Calls the operation “request”" instead of naming the operation as its connection does: the name needs the connections, which the builder asks for only when a drawer or "Add step" is opened (TUI04S08).
+- TUI04S16b: in the dialog of a secret only the text scrolls and "I have copied it" stays below it, because it is the one way out and lay below the fold at both widths.
+- TUI04S16b: the workflow screens say "email" and "connected system" like Settings, and "may do all of this can publish it" without "himself"; a phone card of a workflow without problems shows no "None".
+- TUI04S16b: the badge of an approval stays at the end of the title's row, where the settings pages' shared frame puts what stands beside a title; a second head for one page would be a copy.

@@ -497,7 +497,14 @@ describe('the secret of an address', () => {
     await settle();
     expect(secretDialog()).not.toBeNull();
     expect(drawer()).not.toBeNull();
-    expect(dialog.className.split(' ')).toContain('overflow-y-auto');
+    // On a small screen what it says scrolls, and the one button that closes it stays in sight.
+    expect(dialog.className.split(' ')).toContain('max-h-[calc(100dvh-2rem)]');
+    const body = q('[data-slot="secret-body"]') as HTMLElement;
+    expect(body.className.split(' ')).toContain('overflow-y-auto');
+    expect(body.contains(secretField())).toBe(true);
+    expect(body.contains(q('[data-slot="recipe"]'))).toBe(true);
+    expect(dialog.contains(copied())).toBe(true);
+    expect(body.contains(copied())).toBe(false);
   });
 
   it('is nowhere after "I have copied it", and the focus is back on its button', async () => {

@@ -72,7 +72,7 @@ const addAddress = async (host: ParentNode) => {
   await areas(host);
 };
 
-describe('Send an e-mail', () => {
+describe('Send an email', () => {
   it('writes exactly the addresses, the subject and the text', async () => {
     const f = await open(Email, email);
     await addAddress(f.host);
@@ -90,7 +90,7 @@ describe('Send an e-mail', () => {
     expect(f.now()).toEqual(expected);
     valid(bodyOf(email), expected);
     expect(slot(f.host, 'email-note')?.textContent).toBe(
-      "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of e-mails.",
+      "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of emails.",
     );
   });
 
@@ -146,7 +146,7 @@ describe('Send an e-mail', () => {
     expect(slot(f.host, 'address-add')?.getAttribute('aria-disabled')).toBe('true');
     await click(slot(f.host, 'address-add'));
     expect(f.changes).toEqual([]);
-    expect(slot(f.host, 'email-full')?.textContent).toBe('An e-mail goes to at most 20 addresses.');
+    expect(slot(f.host, 'email-full')?.textContent).toBe('An email goes to at most 20 addresses.');
   });
 });
 
