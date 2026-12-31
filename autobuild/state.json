@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T18:06:51Z",
   "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
   "lean": true,
-  "current": {
-    "id": "TOF1S01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a3dd7e91e8bf28aa70e2b458ba39e7df041f5e15",
-    "issued": false,
-    "issued_at": "2026-12-31T20:17:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF1S01": {
       "status": "todo",
@@ -41,9 +32,13 @@
       "attempts": 0
     },
     "TOF1S01a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-31T21:36:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
