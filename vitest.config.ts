@@ -221,9 +221,10 @@ export const MODULE_STATE_SEAMS: Record<string, 'resets' | 'no state' | RegExp[]
   // packages/ads-signals/test/cases-run.ts: test cases, as REGISTERS_TESTS
   registerCaseFiles: 'no state',
   registerFile: 'no state',
-  // packages/blocks/src/standard.ts, packages/print/src/blocks/index.ts: they fill the registry
-  // they are given
+  // packages/blocks/src/{standard,portal}.ts, packages/print/src/blocks/index.ts: they fill the
+  // registry they are given
   registerStandardBlocks: 'no state',
+  registerPortalBlocks: 'no state',
   registerPrintBlocks: 'no state',
   registerReportBlocks: 'no state',
 

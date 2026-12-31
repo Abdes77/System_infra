@@ -84,6 +84,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
+| test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -10038,6 +10043,68 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+## Final build, track TOF2, first part
+
+**TOF2S01 (31 December 2026): a change of seats keeps the company's price** (Q42.207). A company that adds or
+removes users on its own plan keeps the price it pays, in the preview, in the charge and at Stripe, whatever
+the plan is sold at now and also when its price is archived or has no lookup key. Another plan costs that
+plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
+`stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
+
+S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
+`billing.plans` still shows the price of now for the company's own plan (S08).
+
+Deploy: nothing (no migration, variable or online step).
+
+Not verified: that Stripe itself takes a change of quantity on an archived price; only the stand-in was asked.
+
+## Final build, track TUI23
+
+Track TUI23 (31 December 2026) built the screens of the customer portal and of the company's side of it. How it
+works: `docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)"; switching on: `docs/RUNBOOK.md`, "The portal
+project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migration and no online step.
+
+**The portal's screens reach nobody until the owner has made the hosting project `portal` and it is deployed**
+(`docs/HUMAN_TODO.md`, "Portals", item 1). `ci.yml` has no step for it.
+
+**For whom:**
+
+- A company's customers: sign-in by a mailed code, their profile, the pages and records their portal role gives
+  them, changes and files, and the page behind a public link.
+- A company's admins: Settings, Portal (switch, people, address, public links).
+- The company's builder: a role for the portal, with its marks, notes and warnings.
+
+**Figures** (rows `TUI23S21` of `docs/KPI_LOG.md`; 31 December 2026):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KU23.1 portal's first load | at most 250 kB gzip | 194.9 kB | met |
+| KU23.2 with the page runtime | at most 330 kB | 320.59 kB | met |
+| KU23.3 client's first load | at most main + 0.2 kB, at most 350 kB | 341.66 kB, main 341.94 kB | met |
+| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61 twice, 247.4 s (builder) and 267.9 s (gate) | met; the aim of 230 s was not reached |
+| KU23.5 added to `test:e2e`, `test:a11y` | 0 tests, stack start within 2 s | 0; 10.3 s before, 9.7 s after (S03) | met |
+| KU23.6 accessibility | 0 serious or critical on at least 28 states | 0 on 44 states, en and ar-XB | met |
+| KU23.7 a link's token elsewhere | 0 | 0 where the link tests search | met |
+| KU23.8 requests of a quiet link page, 5 minutes | 0 | 0 (fake clock) | met |
+| KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
+| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
+
+**Not in it** (`autobuild/archive/TUI23/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
+*Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
+language, portal content in the CRM template; values calculated while a customer types and fields shown by a
+formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
+
+**Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
+name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
+searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
+final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+the independent review and the last merge of main), was red by six tests of
+`packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
+and `pnpm test:a11y` were not run whole on the final content either; main's last readings of them, 275 and 69 passed,
+come with bundle 20, and with them `node tools/accept/run.mjs --floor` passes. The whole run on GitHub is that of the
+bundle this track lands with. `autobuild/kpi.json` holds the readings of bundle 20 since that merge; this track's own
+are the rows TUI23S21 of `docs/KPI_LOG.md`.
 
 ## Final build, track TBLK1
 

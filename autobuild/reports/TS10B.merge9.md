@@ -58,3 +58,10 @@ Tests ran on scratch databases of this merge (309 migrations, `logs` = `legacy`)
 
 - The full `pnpm verify`, the browser suites, `pnpm test:moved` and `pnpm test:split`: they use the shared databases, which another step was using.
 - The independent review of the changed contract and of the job is owed.
+
+## Beside it: main 76bcacd23a (bundle 21), merged by the session in the same pause
+
+107 commits, mostly the portal's screens and settings, the builder and billing seats. Conflicts only in `autobuild/FINDINGS.md` and
+`docs/DECISIONS.md`, both sides kept. No migration, and no added line in `packages` or `apps` names a record table or catches a refused
+record write. `typecheck`, `lint`, `check` and `frozen.mjs --reviewed` ran on the result; the test suites run with the steps after it and
+with the full verify that is still owed.

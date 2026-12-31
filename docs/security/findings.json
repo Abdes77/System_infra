@@ -1435,8 +1435,8 @@
     "severity": "medium",
     "boundary": "Members of one company, field rights in the inbox (track TINB4)",
     "where": "packages/server/src/inbox/leads.ts",
-    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member gets a cursor that names the lead alone, whose time the server reads again, and one that names a time is refused.",
-    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page)",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member is refused the unread leads as the list of every lead refuses them, whatever the cursor.",
+    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a member from whom that time is hidden is refused the unread leads as every lead)",
     "step": "TINB4S09",
     "closedBy": "packages/server/test/procedures/inbox-unread-cursor.test.ts"
   },
