@@ -98,7 +98,7 @@ class Refused extends Error {
     super(`${path} was answered ${status}: ${JSON.stringify(data)}`);
   }
 }
-/** How often the client asks anew because somebody was faster; on the way back, how often it asks at all. */
+/** How often the client asks anew because somebody was faster; on the way back, how many steps it tries. */
 const TURNS = 4;
 
 /** Calls on the project: sent once more when no answer came, as it was. */
@@ -193,9 +193,11 @@ async function publish(ask: Ask, expectedRevision: string): Promise<End | undefi
 export async function takeBack(send: Send, projectId: string): Promise<BackEnd> {
   const ask = asker(send, projectId);
   let refused: unknown;
-  for (let turn = 1; turn <= TURNS; turn++) {
+  for (let steps = 0; ; steps++) {
     const view = await ask<View | null>('intake.setup.get');
     if (view === null || view.undo.next === null) return { state: view?.undo.reason ?? 'back' };
+    // Only now, for the last step may have been the one that ended it.
+    if (steps === TURNS) throw refused ?? new Error('the way back does not end');
     const { next, toVersion } = view.undo;
     try {
       if (next === 'rollback') await ask('builder.rollback', { toVersion });
@@ -205,7 +207,6 @@ export async function takeBack(send: Send, projectId: string): Promise<BackEnd> 
       refused = error;
     }
   }
-  throw refused ?? new Error('the way back does not end');
 }
 
 // ---------- the wire ----------

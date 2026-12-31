@@ -238,6 +238,36 @@ describe('the way back', () => {
       TEST_MS,
     );
   }
+
+  for (const [refusals, how] of [
+    [2, 'is carried out at the third try: the client learns that it is finished'],
+    [Number.POSITIVE_INFINITY, 'is never carried out: the client gives up and says why'],
+  ] as const) {
+    it(
+      `cut back: ${ROLLBACK} is refused and ${how}`,
+      async () => {
+        const { place, owner, projectId, live } = await settled();
+        const { send, trace } = wireOf(place, owner);
+        let tries = 0;
+        // As when versions are being published at the same moment.
+        const busy: Send = async (path, input) =>
+          path === ROLLBACK && ++tries <= refusals
+            ? { status: 409, data: { code: 'CONFLICT' } }
+            : send(path, input);
+        const end = takeBack(busy, projectId);
+        if (refusals === 2) {
+          expect(await end).toEqual({ state: 'back' });
+          expect(trace).toEqual([GET, GET, ...CALLS]);
+          expect(await standOf(place, projectId)).toEqual((await whole()).stand);
+        } else {
+          await expect(end).rejects.toThrow(`${ROLLBACK} was answered 409`);
+          expect(tries).toBe(4);
+          expect(await publishedIn(place)).toEqual(live);
+        }
+      },
+      TEST_MS,
+    );
+  }
 });
 
 // ---------- a colleague ----------
