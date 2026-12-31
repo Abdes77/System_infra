@@ -4553,6 +4553,7 @@ The last step of CI job `deploy`, "Deploy the North American client app", runs o
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
 | `pnpm test:second-factor` | the tests of the page `/login/second-factor` (`e2e/second-factor`, `playwright.second-factor.config.ts`): the stack of `pnpm test:e2e` with `SIGNIN_METHODS=password,totp`, and globex requiring a second factor; on GitHub the job `second-factor`, which `e2e` waits for |
+| `pnpm test:portal [files]` | the portal for a company's own customers (`e2e/portal`, `playwright.portal.config.ts`): the stack of `pnpm test:e2e` with the portal app and the demonstration portal; on GitHub the job `portal`, which `e2e` waits for |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases, and a server that does not wait for the disk (`tools/db/throwaway.mjs`: only because nothing in it is worth keeping); migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
@@ -4597,7 +4598,7 @@ The last step of CI job `deploy`, "Deploy the North American client app", runs o
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
 The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`,
-`test:second-factor`) and `pnpm kpi:k5` and
+`test:second-factor`, `test:portal`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
 (`tools/e2e/reset.mjs`) and start their own servers, which Playwright stops at the end. They
 share those ports, the database and `apps/client/dist`, so they run one at a time, and never
@@ -9060,7 +9061,7 @@ while rows remain.
 
 Facts from the code and the T20AS DECISIONS lines (design: `docs/design/part-20.md`). Track T20A
 builds the first part of the customer portal: the people outside a workspace sign in on a portal
-address of their own and see who they are. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20A).
+address of their own and see who they are. Its screens: "The portal's screens (track TUI23)".
 
 **Two APIs.** The portal API is `createPortalApp` (`packages/server/src/portal/app.ts`, exported as
 `@erp/server/portal`), a second Hono app beside the member API. It loads nothing of the sign-in
@@ -9147,8 +9148,8 @@ an address; a disabled, removed or re-addressed user loses every session and cod
 transaction; switching the portal off deletes every portal session and code of the tenant.
 `tenantPortalUrl(tenantId, path)` builds invitation links.
 
-**Hosting.** `apps/portal` is a third hosting project with an API-only build (no `vite.config.ts`;
-`isApiOnly` in `tools/build/functions.mjs`): `server/hosted.ts` is the function entry, `server/index.ts`
+**Hosting.** `apps/portal` is a third hosting project; since track TUI23 it builds the portal app (`vite.config.ts`)
+beside the function: `server/hosted.ts` is the function entry, `server/index.ts`
 the local server (`pnpm dev:stack` starts it on port 3102 with `PORTAL_DOMAIN=portal.localhost:3002`).
 The project needs no `TENANT_SECRETS_KEYS`. `deploy-config` and `deploy-build` check it with their own rules.
 
@@ -9160,7 +9161,7 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 
 **What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
 T20C: see "Portal fair use (track T20C)" below; T20D: public links, see "Public links (track T20D)";
-T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
+T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The sign-in page and the other screens: "The portal's screens (track TUI23)".
 
 ## Custom portal domains (track T20E)
 
@@ -9168,6 +9169,7 @@ Facts from the code, the step reports and the T20ES DECISIONS lines (design: `do
 sections 2.23, 3.3 and 4; where they differ the code wins). A tenant with the feature `portal.domains`
 reaches its portal on a hostname of its own, besides the default `<workspace>.<PORTAL_DOMAIN>`. The
 page for it is deferred (`autobuild/UI_DEFERRED.md`, row T20E); the procedures work.
+(Built since by track TUI23: "The portal's screens (track TUI23)".)
 
 **Table and functions.** Migration `packages/db/migrations/platform/2002_portal_domains.sql` adds
 `platform.portal_domains` (hostname is the primary key; tenant, DNS record, state, requested, checked and
@@ -9243,6 +9245,7 @@ Facts from the code, the step reports, their reviews and the `- T20BS` lines of 
 people of its customer portal roles of their own, and they read and write through the portal API what those
 roles show. The screens are deferred (`autobuild/UI_DEFERRED.md`, rows T20B). Clauses: `configuration.md`
 §2.8, §5.13 and §8.3, `permissions.md` §1.5, §1.7 and §2.14.
+Those screens were built since by track TUI23: "The portal's screens (track TUI23)".
 
 **Audience of a role.** A role body has `audience`, `members` (the default, also when absent) or `portal`
 (`packages/config/src/portal.ts`: `isMemberRole`, `isPortalRole`). A portal role is held only by portal users
@@ -9397,8 +9400,8 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
 A member shares one record and gets an address that opens it read-only, without a sign-in, until a date.
 The rules are `docs/contracts/permissions.md` §5.9, the design `docs/design/part-20.md` 2.18 to 2.22, the
 attacks and residual risks `docs/THREAT_MODEL.md`, "Public links (track T20D)". Feature `portal.links`
-(off; it needs `portal` too). Migration `tenant/2001_portal_links.sql` (additive). There is no screen yet
-(track TUI23).
+(off; it needs `portal` too). Migration `tenant/2001_portal_links.sql` (additive). The page
+behind a link is `/l` of the portal app ("The portal's screens (track TUI23)").
 
 **The table** `tenant.portal_links`: `tenant_id`, `id`, `token_hash` (SHA-256 of the token), `record_type_id`,
 `record_id`, `role_id`, `page_id`, `param_name`, `note` (at most 200 characters), `expires_at`, `revoked_at`,
@@ -17183,6 +17186,93 @@ histories with faults and kills (`test/pretended.test.ts`).
 
 **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
 written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
+
+## The portal's screens (track TUI23)
+
+The app a company's own customers open at `<company>.<PORTAL_DOMAIN>` or on the company's own address: sign-in by an
+e-mailed code, the pages the company built for them, their profile, and the page behind a public link. It speaks only
+to the portal's API ("Portals: sign-in and address (track T20A)" and the sections after it) and decides no right: what a
+customer may not see is not in an answer. The requirements are `QU23.1` to `QU23.23`. The company's side, its settings
+and what the builder says about customers (`QU23.24` to `QU23.38`), stands at the end of this section.
+
+**The app** `apps/portal` (Vite, React; `pnpm dev:stack` serves it on 3002, the API on 3102). By file, all under `src/`:
+
+- `main.tsx`: imports `link-token.ts` before everything else, asks bootstrap and the texts side by side, draws the router.
+- `portal.ts`: whether there is a portal and how it looks, from `GET /api/portal/bootstrap`, outside React and outside the
+  query clients. `views/root.tsx` draws the page or why there is none (`views/unavailable.tsx`), one toast per kind of
+  refusal, the line for a new build (`refresh.tsx`) and the quiet line of a read that waits (`slow.tsx`).
+- `api.ts`: the client. Every call passes its one interceptor: a read refused with `RATE_LIMITED` or `TENANT_BUSY` is tried
+  again twice, a procedure of `PORTAL_WRITES` never; refusals become app events (`unauthenticated`, `gone`, `refused`,
+  `slow`, `refresh-required`). `gone`, when `portal.me` or `portal.config` is not there or shut, empties everything and asks
+  bootstrap again.
+- `session.ts`: who is signed in (`portal.me`, every 30 s), sign-out and what is forgotten with a session (`onEmpty` of
+  `empty.ts`, `onForget`). The cookie cannot be read by the page, so while the answer to a sign-out is not known
+  (`/signin?left=1`) it asks nothing about a person. `signin-api.ts` and `views/signin.tsx` are the two steps, `next.ts` says
+  which addresses a sign-in may lead to.
+- `router.tsx`: `/signin`, `/`, `/profile`, `/p/<page>`, `/l`. The first load holds the sign-in; the page runtime is the
+  lazy entry `pages.tsx` (with `page-client.ts`), fetched when somebody asked for a code, and `link-page.tsx`.
+  `page-data.ts` reads `portal.config`, again whenever `permissionsVersion` changed, so a role that is taken away is gone
+  from the screen within a poll.
+- `runtime-api.ts`: the portal's API as the `RuntimeApi` of `@erp/runtime`, the one place that says what a page may ask.
+  Every other procedure is refused there without a call.
+- `link-token.ts`, `link-session.ts`: the secret of a public link leaves the address before any other code runs and stands
+  under one key of `sessionStorage`; each link has a client of its own that sends it as `x-portal-link` and asks nothing on
+  a clock.
+- `registry.ts`: the blocks of `registerPortalBlocks` (`docs/BLOCKS.md`, "Blocks in the portal").
+
+**What the build may hold.** `vite.config.ts` fails for a module of the builder, the staff packages, the server or another
+app, and for a block without the audience `portal`. `catalog.ts` lists the texts, by namespace, group or single name;
+the names of a block's settings are left out by themselves. `test/built-texts.test.ts` compares it with a real build in both
+directions, and `e2e/portal/a11y.spec.ts` collects every text the running app asks for and does not find.
+`pnpm bundle:report --app portal` holds the first load to 250 kB and 330 kB with the runtime.
+
+**A record's files** are drawn by the block `detail` for members and customers alike: `packages/blocks/src/fields/Files.tsx`,
+with the data from `packages/runtime/src/data/files.ts` (`useRecordFiles`).
+
+**How long a change takes to arrive.** A role, a disabled person or a revoked link counts at the next request. The switch of
+the portal and the company's payment stage are kept up to 30 s by each process of the API, so an open page shows them within
+that time and one poll. The switch also ends every session at once: a page that asks before the API heard of the
+switch leads to the sign-in page, and one that asks after it says that there is no portal at this address. A link reads the
+switch itself and closes at its next request.
+
+**Tests.** Units in `apps/portal/test`. `pnpm test:portal` runs `e2e/portal` on the demonstration portal of
+`tools/seed/portal.mjs`: `signin`, `data`, `links`, `a11y` (every state in both languages and at 390 px, and by keyboard)
+and `company/gone` (what is taken away under an open page). The rules are in `e2e/README.md`.
+
+**The company's settings** are three pages of the member app, each a chunk of its own, under
+`apps/client/src/views/settings/`, with the texts of the namespace `portalSettings`. The handler files of the procedures
+register their entries; `portal/access.ts` holds feature and right of all three, and who may not open a page gets the
+not-found page without a call.
+
+| Page | Feature, right | What it is |
+| --- | --- | --- |
+| `/settings/portal` (`portal.tsx`) | `portal`, `manageMembers` | the values in one form with one save (`portal/Values.tsx`, `values-form.ts`), the customers (`portal/People.tsx`), the drawer that invites and changes one (`PersonDrawer.tsx`, `person-form.ts`), the menu of a row (`PersonActions.tsx`) |
+| `/settings/portal/links` (`portal-links.tsx`) | `portal.links`, every member | the links, one's own or with `manageMembers` everybody's; `portal-links/LinkDrawer.tsx` makes one, `RevokeLink.tsx` ends one |
+| `/settings/portal/domain` (`portal-domain.tsx`) | `portal.domains`, `customize` | the component of `/settings/domain` (`domainPage(surface)` in `domain-page.tsx`) with another source |
+
+- A refusal is said in our words, chosen by action, path and code (`portal/texts.ts`, `portal-links/texts.ts`). A save that
+  meets a newer version keeps what was typed and shows the stored value under each field that differs.
+- The address of a link holds its token and is answered once. It lives in the state of `LinkDrawer` alone: in no query, no
+  mutation, no storage and no address, and it goes with the drawer.
+- A record is chosen with `RecordPicker` of `@erp/blocks`, the search box of a reference field without a page around it. Its
+  list closes at Escape, at Tab, at a choice and at a press elsewhere.
+- A drawer gives the focus back to what opened it; when the save took that away (a row under a search), `focusElsewhere` of
+  `FormDrawer` names what gets it, here the line that says what was done.
+
+**The builder**, with the feature `portal` (without it only the mark of a stored role for customers is drawn):
+
+- `roles-editor/portal.tsx` and `portal-model.ts`: for whom a new role is, asked once; a role for customers has no
+  permissions and chooses what each action reaches ("Their own record", "Linked through …"). `setReach` writes these rules
+  and `reachOf` reads them.
+- `portal-notes.tsx`: `rolePickerRoles` gives every role picker the audience of a role, which it marks; `useNamedNote` and
+  `PortalNote` say whom the choice of roles leaves out (page, menu item, view), which blocks customers do not see and
+  which roles show a field to them. Notes only: nothing is held back by them.
+- The server refuses a permission in a role for customers and a change of its audience, at the draft and at publishing
+  (`ROLE_ISSUES` in `store.ts` are the codes the draft says in catalog words).
+
+**Their tests**: units in `apps/client/test/portal-*.test.tsx` and `packages/builder/test`; in the browser
+`e2e/portal/company`: `manage` (from the switch to the customer's screen and back), `links-settings`, `domain` (against the
+hosting's stand-in) and `builder-roles` (role, page and menu item made, published and seen by a customer).
 
 ## Blocks first: the check and the names (track TBLK1)
 
