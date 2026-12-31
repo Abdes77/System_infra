@@ -3,6 +3,7 @@
 I did not see the work. Nothing found is serious: no way to get a version given that is out, wanted back, unchecked, switched off or past a limit, and no way to write a list or a mode without the right to. The four repairs of the step are right; I took two of them out and saw their cases fail, for the other two I have the builder's word. Three new low points and one more side of an old one stay open, for the tracks that build the first kinds.
 
 Model: fable
+Verify: exit 0 in 6183 s, 175,696 tests, run by the track's session after the review: `main` ac70546eec was merged after the builder's run (TAB3S14b.review.verify.json)
 Own fault: in the merged place kept.ts I let every read write its answer into the cache, so an older answer replaces a newer one; kept.test.ts found it ("has it counted from his call, and its end is that of his wait alone", 1 of 10 red). Taken back, the file is as it was.
 Since TAB3S14a: in its files only this step's repairs G1 and G3 changed (apply-fns.ts, apply.ts, applies.ts and close.ts of the platform, tenant-apply.ts, tenant-applies.ts, tenant-watch.ts, steps/watch.ts, the judge of KTB 7), and both are right; lifecycle/delete.ts got lines of `main` beside the test engine's, whose own lines and order are unchanged; the migrations new since then are `main`'s and none of 4320 to 4329 or 4380.
 
