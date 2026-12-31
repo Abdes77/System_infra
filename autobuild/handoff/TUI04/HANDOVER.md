@@ -26,3 +26,9 @@ Branch: `claude/final-build-tui04-f`, with a draft pull request of its own that 
 - In `autobuild/FINDINGS.md`: TUI04S08-F1 (a workflow cannot fill `json` inputs of a connector, medium), TUI04S09a-F1 (the kind of an action cannot be switched in the page editors, medium), TUI04S01f-F1; and tests of main that were red by chance: `shell-other-user`, `billing-change`, `lock-order`, `ads-wire-google/media`.
 - `docs/HUMAN_TODO.md`: TUI04-1.
 - `Deploy: no new variable, no migration, no new secret; all workflows.* keys stay off.`
+
+## Closing, 31 December 2026
+
+All steps closed, archived, the owed Fable review of TUI04S01d closed. Main `2efc83bb8f` and bundle 21
+(`cd8892af03`) are merged. The track waits for its place in bundle 22: no push while it waits. After
+"merged": delete the check-in `trig_01EB8SYBPbwQxhC7ArGndxHU` and stop.

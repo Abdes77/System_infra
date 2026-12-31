@@ -10290,7 +10290,7 @@ green (tests, browser suite, static checks). K1 0 leaks in 4,982 cases, 235.2 of
 other work was stopped at 240 s. K2 26,541 of 26,541. K6 343.94 kB, navigation p95 71.3 ms. After that run came a
 repair of the check at a template upgrade (a field's default formula; `TUI04S01d.fable.review.md`,
 `TUI04default.review.md`), bundle 21, and the pickers of a workflow leaving portal roles out: checked by typecheck,
-lint, `pnpm check` and the tests of the touched packages, not yet by a browser run.
+lint, `pnpm check`, the tests of the touched packages and the track's two browser tests, not yet by a full run.
 
 `test:pwa` was not run for this acceptance: its record in `docs/acceptance/suites.json` is another track's run of 30 December,
 stopped at its limit of 60 s.
