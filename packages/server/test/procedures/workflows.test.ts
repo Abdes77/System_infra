@@ -360,15 +360,17 @@ describe('workflows.start', () => {
     expect((await adminStore.get(DEAL, target.id))?.values[DESCRIPTION]).toBe('clicked');
   }, 60_000);
 
-  it('answers NOT_FOUND unless the workflow is a published, enabled button workflow with its keys on', async () => {
+  it('answers NOT_FOUND unless the workflow is a published, enabled button workflow of the clicker’s roles with its keys on', async () => {
     const target = await deal('Not found deal');
     const count = await runCount();
-    for (const [label, workflowId] of [
+    for (const [label, workflowId, who = 'admin'] of [
       ['unknown', newId()],
       ['record trigger', W.rec],
       ['disabled', W.off],
-    ] as const) {
-      const res = await call('admin', 'workflows.start', {
+      ['unknown, of a viewer', newId(), 'viewer'],
+      ['viewer without the trigger role', W.roles, 'viewer'],
+    ] as [string, string, Who?][]) {
+      const res = await call(who, 'workflows.start', {
         workflowId,
         recordId: target.id,
         commandId: newId(),
@@ -390,7 +392,7 @@ describe('workflows.start', () => {
     expect(await runCount()).toBe(count);
   }, 60_000);
 
-  it('answers FORBIDDEN without one of the trigger’s roles, for a record the clicker cannot read (also as a service role) and for a record of another type', async () => {
+  it('answers FORBIDDEN for a record the clicker cannot read (also as a service role) and for a record of another type', async () => {
     const lead = await deal('Forbidden lead');
     const won = await deal('Forbidden won', 'won');
     const company = await adminStore.create(COMPANY, {
@@ -398,7 +400,6 @@ describe('workflows.start', () => {
     });
     const count = await runCount();
     const refusals: [string, Who, Key, string | undefined][] = [
-      ['viewer without the trigger role', 'viewer', 'roles', lead.id],
       ['auditor on a lead they cannot read', 'auditor', 'click', lead.id],
       ['auditor on a lead, service-role workflow', 'auditor', 'bot', lead.id],
       ['a company on a deal button', 'admin', 'click', company.id],
