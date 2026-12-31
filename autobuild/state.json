@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "016RdqYjgCGWJamEKtJVgC4c",
   "lean": true,
-  "current": {
-    "id": "TUI09S16",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1421e29f36e1a744cd563afc7b9808f26eece85d",
-    "issued": true,
-    "issued_at": "2026-12-31T13:30:29Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ceb8e69f22f1e9be80ded8b4c8ede4a1f75b93ca"
-  },
+  "current": null,
   "steps": {
     "TUI09S01": {
       "status": "done",
@@ -173,8 +163,15 @@
       "review": "applied"
     },
     "TUI09S16": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T15:37:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/seed/index.mjs"
+      ]
     },
     "TUI09S17": {
       "status": "todo",
@@ -239,13 +236,5 @@
   ],
   "watchdog": "trig_01ExjwLXPeUyxHXLxMhWodtS",
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-31T13:18:57Z",
-  "last_failure": {
-    "id": "TUI09S16",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S16 60 e2e/calendar-phone.spec.ts e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts\" exited with code 1 (twice in a row). Last output:\nCluster is already running.\ntui09-checks journeys: 60.8 s, at most 60: shorten the journeys, raise nothing",
-    "log": "autobuild/logs/TUI09S16.build.1.log",
-    "at": "2026-12-30T16:05:02Z"
-  }
+  "taken_over_at": "2026-12-31T13:18:57Z"
 }
