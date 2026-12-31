@@ -8,10 +8,11 @@
 // and that feature the history of a record (`history.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
-// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
-// view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
-// boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
-// handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+// (`inbox.ts`, `meetings.ts`); with `call` of its own the views of the modules (`modules.ts`). A
+// read that names a view of the configuration (`viewId`) is expanded by `views.ts` to the view's
+// ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is handed
+// every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 // With the option `offline` (docs/design/part-21.md 2.13, 2.14) the four reads are answered by
@@ -138,6 +139,7 @@ import {
   typeKey,
 } from './keys.ts';
 import { createMeetingsAccess } from './meetings.ts';
+import { createModulesAccess, useModuleCatalogue } from './modules.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -1726,6 +1728,27 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // The modules' views are there, or not, for as long as this runtime lives. An oRPC client answers
+  // every name, so only a `call` of its own counts. What a person may not use is null in them.
+  const [hasModules] = useState(() => Object.hasOwn(api, 'call'));
+  const catalogue = useModuleCatalogue();
+  const grants = me.data?.grants;
+  const modules = useMemo(
+    () =>
+      hasModules && tenantId && userId && features && grants
+        ? createModulesAccess({
+            call: (procedure, input) => (api as Required<RuntimeApi>).call(procedure, input),
+            tenantId,
+            userId,
+            features,
+            grants,
+            client,
+            cache,
+            catalogue,
+          })
+        : undefined,
+    [hasModules, api, tenantId, userId, features, grants, client, cache, catalogue],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1746,6 +1769,7 @@ function MeGate({
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
+            ...(modules ? { modules } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1801,6 +1825,7 @@ function MeGate({
       dataSourcesAccess,
       inbox,
       meetings,
+      modules,
     ],
   );
 

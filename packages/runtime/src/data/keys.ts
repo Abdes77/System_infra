@@ -1,7 +1,7 @@
 // Query keys: `['records', tenantId, typeId, kind, query]`. The tenant and the type come first so
 // that one prefix reaches every cached query of a type, and a tenant switch never reads the
 // previous tenant's entries.
-import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
+import type { ModuleRowsQuery, RecordsQuery, TotalsQuery } from '@erp/blocks';
 import type { QueryKey } from '@tanstack/react-query';
 
 export const ME_KEY = ['me'] as const;
@@ -151,6 +151,28 @@ export const dataSourceKey = (
         .sort()
         .map((name) => [name, params[name] ?? null]),
     ),
+  ] as const;
+
+// What a view of a module answered (`views.*`): `['modules', tenantId, view, params, filter, sort,
+// pageSize]`, so one prefix reaches every answer of a view, and a tenant switch never reads the
+// previous tenant's. Not under `records`: the device copy never stores them. The user is not in it:
+// the client is emptied for the next one (`followOwner`).
+export const modulesKey = (tenantId: string) => ['modules', tenantId] as const;
+
+export const moduleViewKey = (tenantId: string, view: string) =>
+  [...modulesKey(tenantId), view] as const;
+
+/**
+ * Equal questions have equal keys: a param that is null is one left out, as to the server, and no
+ * sort is an empty one. The order of the names inside does not count (`hashKey`).
+ */
+export const moduleQueryKey = (tenantId: string, q: ModuleRowsQuery) =>
+  [
+    ...moduleViewKey(tenantId, q.view),
+    Object.fromEntries(Object.entries(q.params ?? {}).filter(([, value]) => value != null)),
+    q.filter ?? null,
+    q.sort?.length ? q.sort : null,
+    q.pageSize ?? null,
   ] as const;
 
 // The imports a user started here (`import-jobs.ts`): `['importJobs', tenantId, userId, typeId]`.

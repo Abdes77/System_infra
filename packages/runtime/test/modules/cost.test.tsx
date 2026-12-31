@@ -199,6 +199,34 @@ describe('a page of today', () => {
     });
   }
 
+  it('asks the same of a client with `call` alone: the real provider offers the modules', async () => {
+    const pages = ['company_list', 'dashboard'].map((key) => `/p/${pageId(key)}`);
+    const drawn = async (call?: RuntimeApi['call']) => {
+      const requests: string[][] = [];
+      const offered: boolean[] = [];
+      function Page() {
+        offered.push(useBlockRuntime('Page').modules !== undefined);
+        return <PageView />;
+      }
+      for (const href of pages) {
+        const client = countingApi(call);
+        await draw(href, { api: client.api, children: <Page /> });
+        requests.push(client.requests);
+      }
+      return { requests, offered: [...new Set(offered)] };
+    };
+    // The chunks are loaded for the two drawings that are compared.
+    await drawn();
+    const call = vi.fn(async () => null);
+    const before = await drawn();
+    const after = await drawn(call);
+    expect(before.offered).toEqual([false]);
+    expect(after.offered).toEqual([true]);
+    expect(after.requests).toEqual(before.requests);
+    expect(call).not.toHaveBeenCalled();
+    expect(loaded).toEqual([]);
+  });
+
   it('would be seen loading a catalogue', async () => {
     await import('../../../module-registry/src/catalogue.json');
     await import('../../../api-contract-admin/src/modules/catalogue.json');

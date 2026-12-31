@@ -24,6 +24,8 @@ import { computedPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from '.
 export const POLL_MS = 30_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
+/** Period of the lists the feed does not name (the inbox, the meetings, a module's views) with it. */
+export const NEWEST_FEED_MS = 60_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
 export const FRESH_MS = 5_000;
 
@@ -283,7 +285,7 @@ const REFUSALS = new Set([
   'TENANT_LOCKED',
 ]);
 /** True when `error` says that the user may not have what was asked. */
-const refuses = (error: unknown): boolean =>
+export const refuses = (error: unknown): boolean =>
   REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */

@@ -13,6 +13,7 @@ import {
   useAction,
   useAsk,
   useCsv,
+  useModuleRows,
   usePrint,
   useRecordOpener,
   useRecordTypes,
@@ -125,6 +126,7 @@ function standIn() {
     },
     reports: { export: answer('reports.export', { outputId: 'o1' }) },
     ai: { ask: answer('ai.ask', { answer: '', stopped: 'done' }) },
+    call: answer('call', { rows: [], nextCursor: null, hidden: [] }),
   } as unknown as RuntimeApi;
   return { api, calls, acts: () => calls.filter((name) => !READS.has(name)) };
 }
@@ -599,6 +601,7 @@ describe('AnswerScreen', () => {
       const print = usePrint();
       const reports = useReports();
       const ask = useAsk();
+      const view = useModuleRows({ view: 'people.all' });
       const flow = { do: 'runWorkflow', workflowId: newId() } as unknown as Parameters<
         typeof action.run
       >[0];
@@ -619,6 +622,7 @@ describe('AnswerScreen', () => {
         await note('report', reports?.exportPage({ format: 'pdf' }));
         await note('ask', ask?.ask([{ role: 'user', content: 'x' }]));
         results.push(`printPage: ${action.printPage ? 'there' : 'absent'}`);
+        results.push(`view: ${view.status}`);
       };
       return (
         <button type="button" data-testid="probe" onClick={() => void run()}>
@@ -643,6 +647,7 @@ describe('AnswerScreen', () => {
       'report: absent',
       'ask: absent',
       'printPage: absent',
+      'view: unavailable',
     ]);
     expect(stand.acts()).toEqual([]);
     await app?.unmount();
@@ -654,6 +659,7 @@ describe('AnswerScreen', () => {
     expect(new Set(stand.acts())).toEqual(
       new Set([
         'workflows.start',
+        'call',
         'records.create',
         'records.update',
         'records.remove',
