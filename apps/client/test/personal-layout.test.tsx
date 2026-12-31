@@ -440,4 +440,36 @@ describe('the personal layer in the client', () => {
     expect(listed()).toContain(COMPANY);
     expect(listed()).not.toContain(CONTACT);
   });
+
+  it('client 10: who signed in while a page waited for the code of the layer keeps their own cache', async () => {
+    let come: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      come = resolve;
+    });
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', async () => {
+      await gate;
+      return import('@erp/config');
+    });
+    try {
+      const { queryClient } = await import('../src/api.ts');
+      const pages = await import('../src/page-data.ts');
+      const { heldRuntimeClient, loadRuntimePage, runtimeClient } = pages;
+      const { registry } = await import('../src/views/shell.tsx');
+      const [first, second] = [meWith(LAYER), meWith(LAYER, 'u2')];
+      queryClient.setQueryData(['me'], first as never);
+      queryClient.setQueryData(['config'], stored() as never);
+      const loaded = loadRuntimePage(registry, `/p/${LIST}`);
+      // The next user is there, their configuration not yet.
+      queryClient.setQueryData(['me'], second as never);
+      queryClient.removeQueries({ queryKey: ['config'] });
+      const theirs = runtimeClient(second);
+      come();
+      await loaded;
+      expect(heldRuntimeClient(first)).toBeUndefined();
+      expect(heldRuntimeClient(second)).toBe(theirs);
+      expect(fake.api.records.list).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+    }
+  });
 });

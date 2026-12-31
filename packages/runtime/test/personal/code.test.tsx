@@ -28,11 +28,16 @@ describe('the code that lays a layer, loaded only for who has one', () => {
   const texts = () =>
     [...document.querySelectorAll('[data-testid="home"] > p')].map((p) => p.textContent);
   /** The app of modules loaded afresh, whose code of the layer is what `code` gives. */
-  const freshApp = async (code: () => unknown, personal?: PersonalLayer) => {
+  const freshApp = async (
+    code: () => unknown,
+    personal?: PersonalLayer,
+    before?: () => Promise<void>,
+  ) => {
     vi.resetModules();
     const asked = vi.fn(code);
     vi.doMock('../../src/personal/laying.ts', async () => (await asked()) as object);
     const { mountApp: mountFresh } = await import('../render/helpers.tsx');
+    await before?.();
     app = await mountFresh(cfg, '/p/home', personal ? { personal } : {});
     return asked;
   };
@@ -63,7 +68,7 @@ describe('the code that lays a layer, loaded only for who has one', () => {
     expect([...seen].filter((was) => was !== '')).toEqual(['c,a']);
   });
 
-  it('code 2: when it cannot be loaded the role’s app is drawn', async () => {
+  it('code 2: when it cannot be loaded the role’s app is drawn, and the next page tries again', async () => {
     await freshApp(() => {
       throw new Error('the chunk is gone');
     }, mine);
@@ -71,6 +76,12 @@ describe('the code that lays a layer, loaded only for who has one', () => {
       await settle();
       expect(texts()).toEqual(['a', 'b', 'c']);
     });
+    // The network is back: the loader of the next page asks for it, and the app is drawn with it.
+    vi.doMock('../../src/personal/laying.ts', real);
+    const { loadPersonalCode } = await import('../../src/index.ts');
+    await loadPersonalCode();
+    await app?.go('/p/home?again=1');
+    expect(texts()).toEqual(['c', 'a']);
   });
 
   it('code 3: without a layer it is not asked for; one that comes later leaves the app on screen', async () => {
@@ -101,5 +112,59 @@ describe('the code that lays a layer, loaded only for who has one', () => {
     });
     expect(asked).toHaveBeenCalledTimes(1);
     expect(texts()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('code 5: a start waits once in all, and what comes after that is drawn when it is there', async () => {
+    const gate = deferred<undefined>();
+    const asked = await freshApp(
+      async () => {
+        await gate.promise;
+        return real();
+      },
+      mine,
+      // The loader of the page has waited its time before the shell is there.
+      async () => {
+        const { loadPersonalCode } = await import('../../src/index.ts');
+        vi.useFakeTimers();
+        try {
+          let over = false;
+          const loader = loadPersonalCode().then(() => {
+            over = true;
+          });
+          await vi.advanceTimersByTimeAsync(2900);
+          expect(over).toBe(false);
+          await vi.advanceTimersByTimeAsync(100);
+          await loader;
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+    expect(texts()).toEqual(['a', 'b', 'c']);
+    // Nothing else draws the app again.
+    await act(async () => gate.resolve(undefined));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['c', 'a']);
+    });
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('code 6: a start with own fields alone waits as well: they stand in the forms of its pages', async () => {
+    const gate = deferred<undefined>();
+    const field = { id: 'own', typeId: 'type' } as PersonalLayer['fields'][number];
+    await freshApp(
+      async () => {
+        await gate.promise;
+        return real();
+      },
+      { layouts: {}, fields: [field], pages: [] },
+    );
+    expect(app?.host.textContent).toBe('loading');
+    await act(async () => gate.resolve(undefined));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['a', 'b', 'c']);
+    });
   });
 });

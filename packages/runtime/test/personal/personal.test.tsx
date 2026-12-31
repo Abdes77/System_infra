@@ -238,6 +238,14 @@ describe('personalMenu', () => {
       '  G1',
       '  G2',
     ]);
+    // An item the order does not name follows the hidden one before it: the top level is laid once.
+    expect(menuWith({ root: entry(['inbox', 'b', 'a'], ['b']) }, shellOf(inbox))).toEqual([
+      'Inbox',
+      'Group',
+      '  G1',
+      '  G2',
+      'A',
+    ]);
   });
 
   it('menu 3: order and hiding inside a group, at any depth', () => {

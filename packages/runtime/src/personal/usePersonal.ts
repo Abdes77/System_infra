@@ -99,18 +99,16 @@ function drawingOf(layer: PersonalLayer, code: typeof import('./laying.ts')): Pe
 
 /** `drawingOf` once for each layer; undefined until its code is there. */
 let drawings: ((layer: PersonalLayer) => Personal) | undefined;
-let loading: Promise<void> | undefined;
+/** The loading under way: `done` when it ended, `waited` when nobody waits for it any longer. */
+let loading: { done: Promise<void>; waited: Promise<void> } | undefined;
 
 /** How long a start waits for the code of the layer before the role's app is drawn without it. */
 const CODE_WAIT_MS = 3000;
 
-/**
- * Loads the code that lays a layer. Resolves when it is there, when it cannot be loaded (the next
- * call tries again) or after `CODE_WAIT_MS`; never rejects: without it the role's app is drawn.
- */
-export async function loadPersonalCode(): Promise<void> {
-  if (drawings) return;
-  loading ??= import('./laying.ts').then(
+/** Starts the loading, or joins the one under way; after a failed one the next call tries again. */
+function load(): { done: Promise<void>; waited: Promise<void> } {
+  if (loading) return loading;
+  const done = import('./laying.ts').then(
     (code) => {
       drawings = remembered((layer: PersonalLayer) => drawingOf(layer, code));
     },
@@ -122,8 +120,18 @@ export async function loadPersonalCode(): Promise<void> {
   const late = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, CODE_WAIT_MS);
   });
-  await Promise.race([loading, late]);
-  clearTimeout(timer);
+  const waited = Promise.race([done, late]).then(() => clearTimeout(timer));
+  loading = { done, waited };
+  return loading;
+}
+
+/**
+ * Loads the code that lays a layer. Resolves when it is there, when it cannot be loaded or
+ * `CODE_WAIT_MS` after its loading began: who comes later (the shell after the loader of its page,
+ * the next page) does not wait that long again. Never rejects: without it the role's app is drawn.
+ */
+export async function loadPersonalCode(): Promise<void> {
+  if (!drawings) await load().waited;
 }
 
 /** How a layer is drawn, the same object for the same layer; without its code as if there were none. */
@@ -154,8 +162,14 @@ export function useDrawnLayer(layer: PersonalLayer | undefined): {
   useEffect(() => {
     if (!wanted || drawings) return;
     let mounted = true;
-    void loadPersonalCode().then(() => {
+    const again = () => {
       if (mounted) setTries((n) => n + 1);
+    };
+    const { done, waited } = load();
+    void waited.then(() => {
+      again();
+      // Slower than the start waits: the app on screen is drawn anew once it is there.
+      if (!drawings) void done.then(again);
     });
     return () => {
       mounted = false;

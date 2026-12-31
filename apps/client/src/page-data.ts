@@ -109,8 +109,13 @@ export async function loadRuntimePage(registry: BlockRegistry, href: string): Pr
   }
   const openable = openablePages(config);
   // The page is read as the shell will draw it: in the user's own order, without what they hid.
-  const layer = personalLayer(cachedAnswer(), me.features);
-  if (layer) await loadPersonalCode();
+  const answer = cachedAnswer();
+  const layer = personalLayer(answer, me.features);
+  if (layer) {
+    await loadPersonalCode();
+    // Another user may have signed in meanwhile, or the answer changed: begin with what is so now.
+    if (cachedMe() !== me || cachedAnswer() !== answer) return loadRuntimePage(registry, href);
+  }
   const own = layer ? { rootOf: personalOf(layer).personalRoot } : {};
   await loadPage({ config, registry, api, openable, ...own }, runtimeClient(me), href, me);
 }
