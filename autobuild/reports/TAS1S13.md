@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S13: after TAS8: independent review of the whole track
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 5,111 s on GitHub, not on this machine: job `verify` of run 53009876602 on head a6d31008e (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S13 with its review.
 Findings: 0 critical, 0 high, 1 medium, 5 low
 
 All six are closed. The patch `TAS1S13-wip-not-reviewed.patch` was applied and then judged as somebody else's work: its four repairs stand, one of them (F-TAS1-03) had a fault of its own and was corrected. F-TAS1-05 and F-TAS1-06 are new.

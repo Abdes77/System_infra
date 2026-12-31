@@ -7,7 +7,8 @@
   "max_attempts": 4,
   "models": [
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "notes": [
     "Boundary: TAS1S01 to TAS1S12a need nothing of TAS8; every step from TAS1S04 on does (its title says \"after TAS8\"). Before the first of them the session runs the precondition test of its brief itself (packages/server/src/assistant/ has decide, runAction, cardOf). While it fails: node autobuild/ab.mjs pause \"waits for TAS8\"; no agent is issued. The test stays in the briefs as a safety net.",
@@ -2372,7 +2373,7 @@
         "grep -qE '^- TAS1S13: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S13'; exit 1; }"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [
