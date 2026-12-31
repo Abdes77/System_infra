@@ -10285,6 +10285,13 @@ The pictures are `autobuild/archive/TUI04/reports/TUI04-screens/<name>-desktop.j
 | Cost on normal pages (KU4e) | 0 added requests; one `workflows.check` per 400 ms pause |
 | Catalog growth | `en.json` 129.71 kB to 139.59 kB (`gzip -9`), against main `ebb138158a`, the main merged into the track |
 
+**At the closing (31 December, main `2efc83bb8f` merged, then bundle 21):** GitHub's full run on `9272b24841`
+green (tests, browser suite, static checks). K1 0 leaks in 4,982 cases, 235.2 of 240 s; an earlier run beside
+other work was stopped at 240 s. K2 26,541 of 26,541. K6 343.94 kB, navigation p95 71.3 ms. After that run came a
+repair of the check at a template upgrade (a field's default formula; `TUI04S01d.fable.review.md`,
+`TUI04default.review.md`), bundle 21, and the pickers of a workflow leaving portal roles out: checked by typecheck,
+lint, `pnpm check` and the tests of the touched packages, not yet by a browser run.
+
 `test:pwa` was not run for this acceptance: its record in `docs/acceptance/suites.json` is another track's run of 30 December,
 stopped at its limit of 60 s.
 

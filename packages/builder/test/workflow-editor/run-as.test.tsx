@@ -2,6 +2,7 @@
 import { treeIssues, type WorkflowBody, workflowBodySchema } from '@erp/workflow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byLabel, click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { CUSTOMERS } from './fixtures.ts';
 import {
   dialog,
   flow,
@@ -82,6 +83,15 @@ describe('whose rights', () => {
     expect(workflowBodySchema.safeParse(stored(source)).success).toBe(true);
     expect(treeIssues(stored(source))).toEqual([]);
     expect(focused().dataset.slot).toBe('workflow-edit-rights');
+  });
+
+  it('offers no role of the portal, which no run can act as; a stored one is said', async () => {
+    await open({ kind: 'role', roleId: SALES });
+    expect([...(role()?.options ?? [])].map((o) => o.value)).toEqual(['', SALES]);
+    view?.unmount();
+    document.body.innerHTML = '';
+    await open({ kind: 'role', roleId: CUSTOMERS });
+    expect(role()?.selectedOptions[0]?.textContent).toBe('A removed role');
   });
 
   it.each<[WorkflowBody['runAs']]>([[{ kind: 'trigger' }], [{ kind: 'role', roleId: SALES }]])(

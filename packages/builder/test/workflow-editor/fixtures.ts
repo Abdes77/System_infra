@@ -9,6 +9,8 @@ export const DEAL = id(10);
 export const TITLE = id(11);
 export const STAGE = id(12);
 export const SALES = id(41);
+/** A role for the customers of the portal: no form of a workflow offers it. */
+export const CUSTOMERS = id(42);
 export const ON_DEAL = id(51);
 export const EVERY_MONDAY = id(52);
 export const ON_BUTTON = id(53);
@@ -113,6 +115,13 @@ export function layerOf(workflows: typeof FOUR): ConfigLayer {
           rev: 1,
           body: { name: text('Sales'), grants: {}, rules: {} },
         },
+        {
+          id: CUSTOMERS,
+          kind: 'role',
+          key: 'customers',
+          rev: 1,
+          body: { name: text('Customers'), audience: 'portal', grants: {}, rules: {} },
+        },
         ...workflows.map((w) => ({ ...w, kind: 'workflow' as const, rev: 1 })),
       ],
     } satisfies ConfigDoc,
@@ -156,6 +165,18 @@ export const CHECKED_BODIES: [name: string, body: unknown, problems: [string, st
     [
       ['runAs.roleId', 'missing_ref'],
       ['trigger.fields.1', 'missing_ref'],
+    ],
+  ],
+  [
+    'a role of the portal, to run as and for a button',
+    flow(
+      'c',
+      { kind: 'button', roles: [SALES, CUSTOMERS] },
+      { runAs: { kind: 'role', roleId: CUSTOMERS } },
+    ),
+    [
+      ['runAs.roleId', 'missing_ref'],
+      ['trigger.roles.1', 'missing_ref'],
     ],
   ],
   [

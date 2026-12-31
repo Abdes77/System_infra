@@ -6,10 +6,10 @@ import { canonicalJson, type Trigger, type WorkflowBody, workflowBodySchema } fr
 import { useId, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { issueText } from './issue-text.ts';
+import { memberRolesOf } from './role-choices.ts';
 import { useCheck } from './use-workflow-check.ts';
 
 // The app's build has no class for it here (it reads the classes of `@erp/ui`).
@@ -32,7 +32,7 @@ export function RunAsPicker({ value, trigger, onChange }: RunAsPickerProps) {
   const { store, api } = useBuilder();
   const check = useCheck();
   const base = useId();
-  const roles = rolesOf(store.objects);
+  const roles = memberRolesOf(store.objects);
   const offersPerson = !needsRole(trigger.kind);
   const roleId = value.kind === 'role' ? value.roleId : '';
   const lastRole = useRef(roleId);

@@ -23,13 +23,13 @@ import {
   RolePicker,
 } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FormulaBodyProvider, FormulaInput } from './inputs/FormulaInput.tsx';
 import { OfferedNames } from './inputs/offered.tsx';
 import { issueText } from './issue-text.ts';
 import { LEGEND, needsRole, type RunAs, RunAsPicker } from './RunAsPicker.tsx';
+import { memberRoleChoices } from './role-choices.ts';
 import { browserZone, ScheduleFields } from './ScheduleFields.tsx';
 import { useCheck } from './use-workflow-check.ts';
 import { WebhookInputs } from './WebhookInputs.tsx';
@@ -310,7 +310,7 @@ function ButtonFields({
   const { store } = useBuilder();
   const problems = useProblems(value);
   const id = useId();
-  const roles = rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
+  const roles = memberRoleChoices(store.objects, value.roles ?? []);
   return (
     <>
       <div className="flex flex-col gap-1.5">

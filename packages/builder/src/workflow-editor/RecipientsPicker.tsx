@@ -10,7 +10,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { RolePicker } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
 import {
   workflowNameSchema,
   workflowNamesAt,
@@ -19,6 +18,7 @@ import {
 } from './inputs/names.ts';
 import { useOffered } from './inputs/offered.tsx';
 import { issueText } from './issue-text.ts';
+import { memberRoleChoices } from './role-choices.ts';
 import { StepFormula } from './steps/ValuesEditor.tsx';
 import { useIssues } from './use-workflow-check.ts';
 import { useWorkflowEditor } from './WorkflowEditor.tsx';
@@ -88,7 +88,7 @@ export function RecipientsPicker({ value, onChange, path, label }: RecipientsPic
       />
       <RolePicker
         label={t('recipients.roles', { label })}
-        roles={rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name }))}
+        roles={memberRoleChoices(store.objects, roles)}
         value={roles}
         max={Math.max(0, max - users.length - fields.length)}
         onChange={(list) => set('roles', list)}

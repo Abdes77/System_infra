@@ -278,6 +278,9 @@ describe('new workflow', () => {
     expect(offered).toEqual(expect.arrayContaining(['Europe/Stockholm', 'UTC']));
     await create();
     expect(dialog()?.textContent).toContain('Choose a role.');
+    // Of the draft's two roles only the members': no run can act as one of the portal.
+    const roles = (field('Runs with the rights of the role') as HTMLSelectElement).options;
+    expect([...roles].map((o) => o.value)).toEqual(['', SALES]);
     await setValue(field('Runs with the rights of the role'), SALES);
     await setValue(zone, 'Moon/Base');
     await create();

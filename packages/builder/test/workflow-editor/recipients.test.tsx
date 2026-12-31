@@ -8,7 +8,7 @@ import { PEOPLE_QUERY_MAX } from '../../../api-contract/src/contract/people.ts';
 import { PEOPLE_SEARCH_MAX } from '../../src/workflow-editor/RecipientsPicker.tsx';
 import Notify from '../../src/workflow-editor/steps/Notify.tsx';
 import { click, setValue } from '../forms/helpers.tsx';
-import { id, SALES } from './fixtures.ts';
+import { CUSTOMERS, id, SALES } from './fixtures.ts';
 import { typeFormula } from './formula.ts';
 import { focused, press, settle } from './helpers.tsx';
 import {
@@ -256,6 +256,21 @@ describe('roles, record and limit', () => {
     await act(async () => roleBox().focus());
     await press(roleBox(), 'Enter');
     expect(to()).toEqual({ roles: [SALES] });
+    await click(group(form?.host as HTMLElement, 'Tell: roles').querySelector('button'));
+    expect(to()).toEqual({});
+  });
+
+  it('offers no role of the portal; one that is stored keeps its name and can be taken out', async () => {
+    const offered = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
+    await open();
+    await act(async () => roleBox().focus());
+    expect(offered()).toHaveLength(1);
+    expect(offered()[0]).toContain('Sales');
+    form?.view.unmount();
+    await open({ roles: [CUSTOMERS] });
+    const chip = document.querySelector(`[data-role-id="${CUSTOMERS}"]`);
+    expect(chip?.textContent).toContain('Customers');
     await click(group(form?.host as HTMLElement, 'Tell: roles').querySelector('button'));
     expect(to()).toEqual({});
   });

@@ -3,7 +3,7 @@
 // the whole of `@erp/config` would keep every export of it, the parser in the first load included.
 // It answers what `workflowCheck` (packages/server/src/procedures/workflows.ts) answers staff; the
 // server's `browser-check.test.ts` holds the two together.
-import { effectiveConfig, toSchemaView, workflowFormulaIssues } from '@erp/config';
+import { effectiveConfig, isMemberRole, toSchemaView, workflowFormulaIssues } from '@erp/config';
 import { type WorkflowIssue, workflowBodySchema, workflowRefs } from '@erp/workflow';
 import type { DraftState } from '../source.ts';
 
@@ -32,7 +32,10 @@ export function browserCheck(
 
   const { trigger, runAs } = parsed.data;
   const types = new Map(schema.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
-  const roles = new Set(effective.objects.filter((o) => o.kind === 'role').map((o) => o.id));
+  // A role for the customers of the portal is none a workflow can name.
+  const roles = new Set(
+    effective.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])),
+  );
   if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
     issues.push({ path: 'runAs', code: 'run_as_required' });
   }

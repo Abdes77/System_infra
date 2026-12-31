@@ -28,10 +28,10 @@ import {
   RecordTypePicker,
 } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
 import { OfferedFields } from './inputs/offered.tsx';
 import { workflowAddOps, workflowTakenKeys } from './ops.ts';
 import { RefusedNote } from './RefusedNote.tsx';
+import { memberRolesOf } from './role-choices.ts';
 import { browserZone, zonesOffered } from './ScheduleFields.tsx';
 
 /** The longest name of a workflow (the format's bound of a name). */
@@ -60,7 +60,7 @@ export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: N
   const prefix = useKeyPrefix();
   const base = useId();
   const kinds = workflowStarterKindsOffered(features);
-  const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
+  const roles = useMemo(() => memberRolesOf(store.objects), [store.objects]);
   const zones = useMemo(zonesOffered, []);
   const [kind, setKind] = useState<WorkflowStarterKind | undefined>(kinds[0]);
   const [name, setName] = useState<Record<string, string>>({});
