@@ -30,6 +30,21 @@ export const MAX_AMOUNT = 1_000_000_000_000;
 // follow a point: never a text as a person typed it, which they would read by its language.
 const PLAIN = 'en';
 
+/**
+ * The currencies of a price's list, made once for all lists: 50 prices have 8,800 of them, and
+ * React passes over an element it has drawn before.
+ */
+const CURRENCY_OPTIONS = (
+  <>
+    {CURRENCY_CODES.map((code) => (
+      <option key={code} value={code}>
+        {code}
+      </option>
+    ))}
+  </>
+);
+const LISTED_CURRENCIES: ReadonlySet<string> = new Set(CURRENCY_CODES);
+
 export type Price = { label: string; amountMinor: number | null; currency: string };
 
 /** The signs `language` writes between the thousands and before the decimals. */
@@ -453,11 +468,10 @@ function Prices({ of }: { of: TabProps }) {
                         change(i, { ...price, currency, amountMinor }, text);
                       }}
                     >
-                      {[...new Set([...CURRENCY_CODES, price.currency])].map((code) => (
-                        <option key={code} value={code}>
-                          {code}
-                        </option>
-                      ))}
+                      {CURRENCY_OPTIONS}
+                      {LISTED_CURRENCIES.has(price.currency) ? null : (
+                        <option value={price.currency}>{price.currency}</option>
+                      )}
                     </select>
                   )}
                 </Field>

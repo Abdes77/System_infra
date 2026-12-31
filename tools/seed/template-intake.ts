@@ -44,6 +44,9 @@ const TARGET_TYPES: Record<TargetField['type'], true> = {
   orgUnit: true,
 };
 
+const isTargetType = (type: string): type is TargetField['type'] =>
+  Object.hasOwn(TARGET_TYPES, type);
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function readJson(file: string): unknown {
@@ -143,24 +146,26 @@ export function targetsOf(folder: string): TargetType[] {
     const bound = new Map(
       Object.entries(new Map(Object.entries(concepts.types)).get(type.key) ?? {}),
     );
-    const fields = type.fields
-      .filter((field) => Object.hasOwn(TARGET_TYPES, field.type))
-      .map((field): TargetField => {
-        const fieldOptions = options.get(field.id);
-        const referenceTo = typeKeys.get(field.targetTypeId ?? '');
-        const fieldConcepts = bound.get(field.key);
-        return {
-          key: field.key,
-          labels: labels.get(field.id) ?? [],
-          type: field.type,
-          required: field.required === true,
-          writable: field.computed === undefined && field.autoNumber === undefined,
-          indexed: field.indexed === true,
-          ...(fieldOptions && { options: fieldOptions }),
-          ...(referenceTo !== undefined && { referenceTo }),
-          ...(fieldConcepts && { concepts: fieldConcepts }),
-        };
-      });
+    const fields = type.fields.flatMap((field): TargetField[] => {
+      const { type } = field;
+      if (!isTargetType(type)) return [];
+      const fieldOptions = options.get(field.id);
+      const referenceTo = typeKeys.get(field.targetTypeId ?? '');
+      const fieldConcepts = bound.get(field.key);
+      const target: TargetField = {
+        key: field.key,
+        labels: labels.get(field.id) ?? [],
+        type,
+        // What the store fills in by itself, no import has to bring.
+        required: field.required === true && field.defaultValue === undefined,
+        writable: field.computed === undefined && field.autoNumber === undefined,
+        indexed: field.indexed === true,
+        ...(fieldOptions && { options: fieldOptions }),
+        ...(referenceTo !== undefined && { referenceTo }),
+        ...(fieldConcepts && { concepts: fieldConcepts }),
+      };
+      return [target];
+    });
     return { key: type.key, labels: labels.get(type.id) ?? [], fields };
   });
 }

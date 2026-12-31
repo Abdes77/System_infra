@@ -328,6 +328,14 @@ describe('the node side: shared and isolated files', () => {
       ['packages/db/test/a.test.ts', 'packages/*/test/a.test.ts'],
       ['tools/a.test.ts', 'packages/**'],
       ['a/b[1].test.ts', 'a/b[[]1[]].test.ts'],
+      // the plain beginning of a pattern, compared before the pattern is compiled
+      ['packages/db-x/test/a.test.ts', 'packages/db/**'],
+      ['packages/db', 'packages/db/**'],
+      ['packages/server-admin/test/a.test.ts', 'packages/server*/**/*.test.{ts,tsx}'],
+      ['packages/server/a.test.ts', 'packages/server*/**/*.test.{ts,tsx}'],
+      ['tools/a.test.ts', '{packages,tools}/**'],
+      ['tools/a.test.ts', 'packages/../tools/*.test.ts'],
+      ['tools/a.test.ts', '**/*.test.ts'],
     ] as const) {
       expect(globMatches(file, glob), `${file} ${glob}`).toBe(matchesGlob(file, glob));
     }

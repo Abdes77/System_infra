@@ -38,6 +38,7 @@ const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const DIRECTION = objectOf('field', 'direction', MESSAGE).id;
 const AUTHOR = objectOf('field', 'author', MESSAGE).id;
+const BODY = objectOf('field', 'body', MESSAGE).id;
 const SENT_AT = objectOf('field', 'sent_at', MESSAGE).id;
 const read = { read: { allow: true } };
 const direction = (value: 'in' | 'out') => ({
@@ -103,6 +104,12 @@ const NO_AUTHOR = role(9, 'x_reply_no_author', {
   [MESSAGE]: { ...read, fields: { [AUTHOR]: 'hidden' } },
 });
 
+/** Creates messages, and may not write their text: `inbox.messages.send` refuses them (TINB4S08e). */
+const NO_TEXT = role(0, 'x_reply_no_text', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { ...read, create: { allow: true }, fields: { [BODY]: 'readonly' } },
+});
+
 // The mover's roles are read again at every call.
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 let ws: Workspace;
@@ -163,6 +170,7 @@ beforeAll(async () => {
     NO_TIME,
     NO_DIRECTION,
     NO_AUTHOR,
+    NO_TEXT,
   ]);
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.whatsapp', 'inbox.ai.reply']);
   const bind = await answer(
@@ -319,6 +327,12 @@ describe('part 36 K2: inbox.conversations.replyOptions', () => {
   it('a create right with a condition counts as maySend', async () => {
     expect(await optionsOf(await moverAs(CONDITIONAL))).toEqual(
       expected({ send: true, readMessages: true }),
+    );
+  });
+
+  it('a create right without the right to write the text is no right to send', async () => {
+    expect(await optionsOf(await moverAs(NO_TEXT))).toEqual(
+      expected({ send: false, readMessages: true }),
     );
   });
 

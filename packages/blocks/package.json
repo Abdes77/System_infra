@@ -6,6 +6,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./markdown": "./src/blocks/text/markdown-view.tsx",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
   "scripts": {
@@ -14,6 +15,7 @@
   "dependencies": {
     "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/money": "workspace:*",

@@ -1,0 +1,1 @@
+@erp/server: workspace-server-only-in-entry

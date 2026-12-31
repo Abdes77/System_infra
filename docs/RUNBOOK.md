@@ -433,7 +433,7 @@ be empty; were it not, nobody who pays would get a workspace.
    day, run step 5 and these two once more, and the queries for "one day after the release".
    Look also for events the old servers lost ("Events an old server lost", below).
 7. From the day of the release, every working day: the list of open payment alerts ("Every working day", under "Close by
-   hand"). Nobody is told of them otherwise until the staff app has its page of alerts (TUI19).
+   hand"). The staff app shows them on `/alerts` (TUI19); nobody is told of them otherwise.
 8. When both queries of step 6 give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
 
 The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
@@ -2031,6 +2031,7 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 ## Inbox: personal data and deleting a tenant
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
+Since TINB4: `tenant.inbox_lead_assessments.written_values` (and `pending_values` of a write under way) and the conversation keys of `tenant.inbox_identity_keys` hold personal data too, so an erasure of one person (T12I) clears them, with that person's rows of `tenant.inbox_identity_confirmations`.
 
 ## Inbox: a Meta token was revoked (track TINB2)
 
@@ -2136,6 +2137,33 @@ rows (billing, domains, plan) stay as they are. This is not "Restore a backup or
 above, which puts the whole database at an earlier host state; use that one when the damage is
 wider than one tenant. Only a staff member with the `owner` role holds the permission
 `tenants.restore`; `support` does not.
+
+**On the screen** (track TUI19): the customer's tab "Restore" (`/tenants/<id>?tab=restore`) has "Allow
+restoring for this customer" (point 1), the moment and reason with "Show what would change" (point 3), the
+report (point 4), the start (point 5), progress by phase, cancel before the swap (point 6), past runs and their
+undo point (point 8). It does not offer to switch the feature off while the newest run has not ended. The
+customer's plan tab can still switch it off then: do not. A run in `needs_command` is still finished by the
+command of point 7; the screen shows it.
+
+The start asks for the subdomain and for what the preview makes necessary. Nothing is chosen or ticked
+beforehand, and what was deleted has to be answered before anything is sent:
+
+- Records or comments were deleted since: "They stay deleted" (`keepDeleted: "all"`) or "They come back"
+  (`confirmDeleted: true`), for all of them together. Ask the company first (point 4). To keep only some of
+  them deleted, start from the same preview with the command of point 5, with `--keep-deleted <id,id>` for
+  those and `--confirm-deleted` for the others, which come back (without it: `deleted_review_required`), and
+  `--confirm-access-changes` when access changes. The report on the screen lists the first 200 ids of each
+  kind, `tenantRestore.get` up to 10,000.
+- Files were taken off a record: they come back whatever is chosen, and that has a tick of its own
+  (`confirmDeleted: true`). Have those that must not return taken off again right after the restore.
+- Roles, groups or units of people, what a role may do, org units, pages and the like change back: the screen
+  lists them and has the tick "I have read whose access changes, and what" (`confirmAccessChanges: true`);
+  without the tick the server refuses. Org units, and people who are no members now, have no name there:
+  `tenantRestore.get` (`{ runId }`) gives their whole ids. Members who lose access, lowered roles and public
+  links that end are listed too, but the server asks no tick for them: read them.
+- "Give removed people their access back" (`restoreRemovedAccess: true`) is needed only when the workspace would
+  have no owner without it: the run then ends `no_owner_after`, nothing changed; start again from the same
+  preview with it. With it the screen names who gets what back (`access.giveBack`).
 
 1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
    tenant and every plan. In the admin app (or `overrides.setFeature` with
@@ -2366,6 +2394,13 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+Merged leads (track TINB4). A restore to a time before a merge brings both lead records back unmerged, with the
+merge suggestion as it stood then (both lead tables are `restore`), and the next run of `inbox.leads.merge` (an
+automatic pair) or a member merges them again; a suggestion written after that time is gone, and a member merges.
+The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go
+back to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does,
+in the schedule. Open: F-TINB4-mergemain-6 (restore, merge suggestions; low).
+
 ## Passkeys and the platform domain (track T05)
 
 A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party id, design
@@ -2445,11 +2480,13 @@ needs to go down; idle tabs already poll every 60 s.
 
 Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
 
+More precisely (TINB4S06d): past the limit the conversation is not handed over; the customer gets the fixed safety notice, the message stays unanswered until a later run reaches the model, and staff get `inbox.unanswered` with the cause `limit`, at most once an hour per conversation, instead of the once-a-day notice. This also replaces what the correction below says of the message counting as handled.
+
 Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
-The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, until the month ends or the limit is raised, and only where limits are enforced ("Tenant limits"). The turn is recorded as `limit`, and the message stays unanswered until a later run reaches the model. The customer gets the fixed safety notice, at most once an hour per conversation, again with a message they write after that hour. Staff get `inbox.unanswered` with the cause `limit` for each such conversation, also at most once an hour. An hour brings at most 5 of these notices for website chats and 30 for all other channels together, each cap shared with the other causes except forged mail; past a cap one closing notice stands for the rest. A long stop can therefore bring many notices: raise the limit, or set the channel's `ai_mode` to `off` and let the team answer.
 
 ## Inbox AI: a stuck lease or an unanswered conversation
 
@@ -2502,8 +2539,8 @@ staff worker every 30 seconds) evaluates its rules and refreshes each tenant's h
 (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
 emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
 the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
-acknowledges one. The email's link `/alerts?id=<id>` opens a screen that is not built yet (it waits
-for the owner's mockups); until then read the alert through `alerts.list`.
+acknowledges one. The email's link `/alerts?id=<id>` opens that alert on the page "Alerts" of the staff
+app (track TUI19), where it is read, acknowledged and, for a payment, closed with a note.
 
 **What each alert means and what to do.**
 
@@ -2623,8 +2660,9 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
 
-**Every working day, from the day of the release: look at the open payment alerts.** Until TUI19's page is there
-nobody else shows them, and no e-mail is sent. Reading only, on the platform database:
+**Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
+page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
+reading only, on the platform database:
 
 ```sql
 select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state') as why,
@@ -2659,9 +2697,8 @@ Which customer paid is on the subscription at Stripe: the alert names ids only. 
 
 No row: nothing to do. An alert you dealt with and could not close stays in the list: note its date.
 
-The staff app has no page for alerts yet (TUI19 builds it, with the
-button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
-open until the page is there.
+In the staff app: `/alerts`, open the alert, "Close with a note" (role with `alerts.manage`). Where the
+page offers no button, it says why a person cannot close that alert.
 
 **Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
 before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
@@ -2672,6 +2709,9 @@ usage metric is at 90 % or more of its plan limit; the reason names the metric),
 no call for 14 days) and `unreadable` (watch: the tenant's database could not be read; look at the
 platform logs). A tenant without a snapshot, or one older than an hour, means the tick is not running:
 check the staff worker (`worker_down`) and `FLEET_TICKS` (it must not be `off`).
+
+On the screen: the customer list shows health and can filter by it; a customer's tab "Health"
+(`/tenants/<id>?tab=health`) shows the reasons, the figures and 30 or 90 days of each metric.
 
 **Credits.** The daily credits call is now made by the fleet tick (the sentence under "Service
 credits each month" that nothing calls it yet no longer holds); `pnpm credits:run` stays for a
@@ -2696,6 +2736,8 @@ A defect or an error opens the critical alert `isolation_defect` for that databa
 `isolation_running` when a check is already running, and its lease ends after 15 minutes). From a
 terminal on demand: `pnpm isolation:probe --role admin` with the admin database variables set (see
 "Check tenant isolation on a running database"; this one prints but does not store a row).
+
+On the screen: `/alerts`, "Run the isolation check now"; the last ten checks are listed below it.
 
 **On a defect.** Do not wait for the next hour. Read the check's `databases` (`isolation.checks`):
 each defect names the table or role, never a tenant's data. Fix it (a missing policy or a changed role
@@ -2849,7 +2891,8 @@ schedule of `docs/HUMAN_TODO.md` section 6 runs
 
 (plus `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database; `--target <t>` for a local
 target; `--from YYYY-MM-DD` also makes the months back to that day, for a database that was restored
-from older data). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
+from older data; and the settings of the ops store, without which no archived audit month is dropped:
+"Archive runs of old audit months"). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
 `database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
 Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
 between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
@@ -3403,9 +3446,12 @@ hosting project, then redeploy. What then changes:
 ## Rollouts: step by step (track T11E)
 
 Use this to move every customer on a template to a new version of it, in waves, instead of
-choosing up to 100 customers under Upgrades. The screens are not built yet (they wait for the
-owner's mockups), so call the staff API procedures named here with a staff session. You need the
-owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
+choosing up to 100 customers under Upgrades. In the staff app (track TUI19) this is "Upgrades", tabs
+"In waves" (`/upgrades/waves`) and "Change sets" (`/upgrades/change-sets`); the procedures named below are
+what the screens call: a change set is made, previewed and applied on its tab, "Start waves with version N"
+opens the filled-in form, "New upgrade in waves" creates, and the page of one upgrade
+(`/upgrades/waves/<id>`) holds the report, "Start", "Pause", "Go on", "Cancel the upgrade" and the progress.
+You need the owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
 the staff worker every 30 seconds (`FLEET_TICKS` must not be `off`) or the admin cron route every
 minute.
 
@@ -3447,6 +3493,9 @@ A rollout pauses by itself when the check after a wave fails. You get the warnin
 `rollout_paused` (email to `ALERT_EMAILS`, and `alerts.list`), and `rollouts.get` shows the state
 `paused`, `pauseReason` and the gate of the wave. No further customer is upgraded until you act.
 
+On the screen: the alert on `/alerts` links to the waves; the page of the upgrade shows what the check
+found, the failed customers with their reasons, and "Go on" or "Cancel the upgrade".
+
 **Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
 lists all):
 
@@ -3479,6 +3528,13 @@ A rollout you paused yourself raises no alert, and `rollouts.resume` continues t
 Use this when the new version is wrong for customers who already have it. Each rollback writes a
 new configuration version that copies the one before the upgrade, so history is kept; it is not a
 data restore.
+
+**On the screen:** pause, then "Take back..." on the page of the upgrade: everybody, one wave (wave 0 too)
+or chosen customers. It reads the ids of every matching upgraded customer first and names each in exactly
+one call of at most 100, so there is no calling again while `left` is above 0. A refused customer is listed
+once with the reason and is not tried again in that run. While something else holds the upgrade it repeats
+the call three times, 10 seconds apart, then stops and says what is left. Keep the page open until it ends.
+The steps below are for the procedures.
 
 1. If the rollout is `running`, `rollouts.pause` it (otherwise `CONFLICT` `rollout_running`).
 2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
@@ -4517,17 +4573,29 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
 - `retained/<tenant>/documents/<YYYY-MM>-<table>-deletion-<operation>.jsonl.gz`: gzip, one JSON object per line. The first line is about the file: the tenant's companies whole and, under `types`, what each field is called (a value under `extra` is keyed by the id of its field). Every other line is one document: `document` (the row), `children` (its lines and tax rows by table) and `files` (kind, name, size, SHA-256 and `entry`, the name in the bundle).
-- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both.
-- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
+- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both. `lost` in such an entry: the earlier deletions gave up that many files, so look in their bundles for the notes of the next line.
+- `<document id>/<kind>.missing.json` in place of a file: it was lost for good, and staff gave it up. `<kind>.altered.json` beside a file: the file is kept as it was found, but it is not the one that was stored. Both say the size and SHA-256 the file had when it was stored and the reason staff gave; the second also those that were found. `lost` with a bundle in the certificate is how many such files that bundle has; a bundle that was written anew (next line) stands there beside the one it replaces, so do not add them up: `documentFilesLost` of the operation is the number.
+- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile, or because a later request with another reason or number for lost files (or none) took the deletion over: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
 
-They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+**To read them without the app.** Staff with `audit.read` list them with `lifecycle.archives { tenantId }` (it works for a deleted tenant too); staff with `tenants.write` get a link of 15 minutes with `lifecycle.archiveLink { archiveId }` (audited). Then, in the folder of the downloads:
 
-Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them:
+```
+sha256sum documents-<name>.jsonl.gz documentfiles-<name>.tar.gz   # as in the certificate, under "retained"
+gunzip -c documents-<name>.jsonl.gz | head -n 1                   # the companies and the names of the fields
+gunzip -c documents-<name>.jsonl.gz | grep '<number or id>'       # one document, with its lines and "files"
+tar -tzf documentfiles-<name>.tar.gz                              # what is in the bundle
+tar -xzf documentfiles-<name>.tar.gz '<document id>/'             # the files of one document
+sha256sum '<document id>/pdf.pdf'                                 # as the document says under "files"
+```
+
+They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+
+Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them. For a missing or altered file the deletion first looks through all stored files of the posted documents (`progress.documentFilesLookedAt` meanwhile) and then says how many are missing, how many altered and of how many: `progress.documentFilesMissing`, `documentFilesAltered` and `documentFilesInAll`, also in the answer (`fields`, after the operation) and in the dialog. When the look takes longer than the request (8 seconds) the dialog never shows them: read them in the operation's progress once it is `failed`. Files that an earlier deletion has in its bundles are not counted. When both numbers are 0 the file was there again when it was looked for: ask again.
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again |
-| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right |
+| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again; lost for good: below |
+| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right; lost for good: below |
 | `no_file_store` | there are stored files, but no file storage is set up here | set `FILES_S3_BUCKET` in the admin project and the staff worker |
 | `documents_incomplete` | the documents were not those written, three times over; or a finished file was not the one that was written, or a posted document has no time of posting (`progress.documentIds`); or the deletion was begun by a release that did not keep them | run `tenants.delete` again; when it comes back, look for who writes them; when `progress.removalStartedAt` is there, export what is left of them before you go on |
 
@@ -4543,9 +4611,23 @@ rollback;
 
 Without the second line nobody is shown a row, the owner of the table neither, so an empty answer then says nothing. After a second line without an error it means that the document has no stored files.
 
-There is no way yet to delete a tenant whose file is lost for good; keep the tenant until there is.
+**When a file is lost for good.** A deletion can go on without it, with a reason that stays on record. This cannot be undone. So first:
 
-**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them.
+1. See that the deletion looks into the right storage. It does not use the client project's settings: the request runs in the admin project, and what it leaves runs in the admin project's cron or in the staff worker, each with a `FILES_S3_BUCKET` of its own. So opening a file in the customer's app proves nothing here.
+   - Always, whatever the numbers are: compare `FILES_S3_BUCKET` and `FILES_S3_REGION` in the settings of the admin project and of the staff worker, at the places where they are hosted, with those of the client project; all three have to be the same. That some files were found with the right SHA-256 (`documentFilesInAll` less the missing and the altered ones) does not show that it is the right bucket: an older copy of it has the older files and lacks the newer ones, which looks just like single lost files. Then open that bucket at the storage provider and look for the missing files under `t/<tenant id>/` by the file ids of the query above. Is a setting wrong, repair it, start that server again and ask for the deletion without a reason. Is a file there under its id, the settings are still wrong somewhere: do not go on.
+   - All missing (also when it is one of one): take the storage for the wrong one until you know better.
+2. Look for the files in the copies of the bucket, and ask the customer for theirs. A file with the right SHA-256 can always be put back.
+3. Ask for the deletion with the reason, 10 to 500 characters (name no person in it), and with the number you were told, missing and altered together. It gives up no more than that many: when more are lost by then, or the staff worker looks into another storage, it stops again with the new numbers and nothing removed. Fewer is fine. The number is not tied to certain files: when one came back and another was lost since, the number still covers it, so ask soon after you were told. There is no field for it in the dialog: call `tenants.delete` in the browser console of the admin app, signed in with `tenants.write`:
+
+```
+await (await fetch('/api/rpc/tenants/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: { tenantId: '<tenant id>', confirmSubdomain: '<subdomain>', confirmPostedDocuments: <number>, acceptLostFiles: { reason: '<why the files are lost>', files: <missing and altered> } } }) })).json()
+```
+
+The reason counts for that one request. It stands in the staff audit row of `tenants.delete` with the number (written before anything runs, so also when the deletion fails later) and in the notes in the bundles; the row of the operation in `platform.tenant_operations` keeps it too, in `cursor`, which no page and no procedure shows; `progress.documentFilesLost` and `lost` in the certificate count the files; on a deletion that failed without `progress.removalStartedAt` that number only says what its bundles were written without: nothing was given up. When the deletion fails or is asked for again, give both again: without them a lost file stops the deletion as before, also one that had been waiting and is taken over. It does not help with `no_file_store`, `documents_incomplete` or a file storage that does not answer (the deletion is tried again, then fails with the code of the error).
+
+**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them. So no account gets a feature that posts (track T15I) before both show a release that has `packages/server-admin/src/lifecycle/documents.ts`.
+
+**The books after a restore.** A deletion locks no period: it ends the tenant's writes in the database instead ("A deleted workspace put back" below), so nothing has to be unlocked afterwards. The other way round needs a look. "Restore one tenant to a past moment" never touches the period locks, so those that a half-done deletion had already removed do not come back with the rows, and every period is open then. Before anybody posts in such a workspace again, read the locks in its audit log (the kept file of it, for what the deletion had removed) and set them again with `finance.periods.lock`, as in "Reopen a locked period". When a whole database is put back from a backup the locks are those of that moment.
 
 **A deleted workspace put back.** When rows of a workspace whose deletion passed the line are to be used again (its data is put back from a backup, or "Restore one tenant to a past moment" is run on it to save data for the customer), its database still refuses every write: people read `TENANT_MOVING` (the workspace is being moved), and a restore run answers `CONFLICT` `deletion_begun`. After the rows are back, and only by decision of the owner, open it as `erp_migrator` on that workspace's tenant database, for this one id:
 
@@ -4662,18 +4744,33 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
 
+**The run needs the ops store.** Before a month is dropped, the command looks for each of its files in the ops store and compares the size with the registered one (`platform.retained_archives`). So it needs, beside the database URLs, the settings the admin app has: `OPS_S3_BUCKET`, `OPS_S3_REGION` (when it is not `eu-central-1`), `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`. The key must be allowed `s3:GetObject` and `s3:ListBucket` on the bucket; without the second one S3 answers 403 for a file that is missing, and the command cannot tell. For a local target set `OPS_DIR` to the folder the admin app writes to (an absolute path); the command never guesses a folder. It downloads no archive. Making and dropping the other parts needs none of this and goes on in every case.
+
+| Line after `archive <part>:` (exit 1) | Meaning | What to do |
+| --- | --- | --- |
+| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month |
+| `not dropped: its files could not be looked for (<reason>)` | the store did not answer: a wrong key or bucket (`403`, `NoSuchBucket`), or it is away; the run stays `copied` | repair the access; the next run drops the month |
+| `refused archive_file_missing (<file> is not in the ops store)`, or `(no file with the <n> rows of tenant <id> is registered)` | the month is whole in the database, a file of it is not where it should be; the run is `failed` | check first that the bucket is the one the admin app writes to, and find out what removed the file; then `--retry-archive` as in step 4 below |
+| `refused archive_file_size (<file> has <n> bytes in the ops store, <m> are registered)` | the file is not the one that was written | the same |
+
+The tick looks in the same way before it sets a run `copied`; a run it ends `failed` with one of these two codes is in `lifecycle.archiveRuns` and raises the alert `archive_refused`.
+
 **A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
 
 1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
 2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
 3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
-4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again and the next `pnpm db:parts` drops it. Each such copy writes files with its number in the name (`<YYYY-MM>-archive-2.jsonl.gz`, then `-3`); the earlier file of a tenant is taken away once the new one is registered, so `lifecycle.archives` lists one per month. An earlier file with more rows than the new one is kept and stays in the list: compare the two before you rely on either.
+
+After the release that brought the numbered file names, let `pnpm db:parts` run only once no process of the release before it is alive any more (the admin app and
+its crons, the staff worker). A month that was put back with `--retry-archive` before that release and is still `copied` is copied once more first. `--retry-archive`
+takes only a `failed` run, so a developer sets that one row of `platform.archive_runs` (state `copied`) to `failed` as `erp_migrator` before it.
 
 **Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
 
 ## Retained data
 
-The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
+The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz` (`<YYYY-MM>-archive-<n>.jsonl.gz` when the month was copied again): gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
 
 ## The catalogue of businesses
 
@@ -5567,3 +5664,73 @@ no link opens: `overrides.setFeature` opens again those that neither ended nor h
 
 A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
 these means the link ended.
+
+## A person says "my conversation is gone" or "I cannot confirm" (track TUI16)
+
+**The conversation.** Ask which sentence the chat shows.
+
+| Sentence | Cause | Where to look |
+| --- | --- | --- |
+| "This conversation no longer exists. Start a new one." | the person deleted it, or it expired (`ai.conversationDays`, 90 days by default) | audit `ai.conversation_remove`, `ai.conversations_expire` (a count only) |
+| "This conversation ended because your access changed. Start a new one." | the person's roles, units or field rights changed; it cannot be opened again | audit `ai.conversation_close`; `closed_at`, `closed_reason` in `tenant.ai_conversations` |
+| "This answer uses records you may no longer read, so it is not shown." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; `docs/ARCHITECTURE.md`, section 28 |
+| "This conversation is not kept: ..." | no `ai.history`, a preview or a support session: nothing was stored | the workspace's features |
+| "This conversation is full. Start a new one." | it has 40 messages, the most one takes | nothing; the old one stays in the list |
+| the chat is empty after a reload | it starts a new conversation; the kept one is in the list | nothing |
+
+**Confirm.** The card says why. Every write of a proposal is in the audit log: `ai.action_start`, `ai.action_confirm`,
+`ai.action_fail`, `ai.action_dismiss` (object `ai_proposal`). `tenant.ai_proposals` holds `state`, `decided_at` (Confirm
+was pressed, or it is decided), `expires_at` and `result`, which for a failed one is `{ "code": ... }`. `expired` is never
+stored: such a row says `proposed` with an `expires_at` that has passed.
+
+| What the person sees | Meaning | What to do |
+| --- | --- | --- |
+| no Confirm, and "This proposal cannot be shown in full, so it cannot be confirmed here. ..." | a value or a name cannot be said: files, a unit, a record or person the person cannot read, an option that is gone, a field the person may not change, a workflow that was switched off or is another role's | make the change on the record |
+| "The record could not be loaded." | the reading failed, so there is no Confirm yet | "Try again" on the card |
+| "Show the whole text first. Then you can confirm." | a text of more than 300 characters was not opened | press "Show all" |
+| "Expired. Ask again." | a proposal can be confirmed for one hour | ask again |
+| "This record changed after the proposal was made." | somebody changed a proposed field while the card was open | ask again |
+| "Failed." with a reason | the server refused the change and did not make it: the record changed, no right or the record is gone, not valid, the workflow runs of the month are used up | the code in `result`; ask again once the cause is gone |
+| "A limit of this workspace is reached, so this cannot be done now." without "Failed." | no room for a new record (quota `records.count`); the proposal stays open for its hour | make room or raise the limit, then Confirm |
+| "This workspace is locked.", "... is read-only until the payment is made. ..." | the state of the workspace; nothing was done, the proposal stays open for its hour | the workspace's billing state |
+| "This proposal can no longer be confirmed or dismissed." | it was decided elsewhere (another tab), it failed before, or the chat went on in a preview, which keeps nothing | the audit actions above |
+| "This answer uses records you may no longer read. Ask again." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; ask again |
+| "Confirm was pressed and the result is not known." | `ai.action_start` without an end | "Confirm again" finds out, and does it once at most; where the card offers only "Check again", read the record and the audit log |
+| "It is not known whether this was done." | no answer came, or the workspace was being moved | the card reads the conversation again by itself, and offers "Check again" when that fails. When Confirm is back, pressing it does the change once at most. After a reload open the conversation from the list |
+| "Not confirmed. Nothing was changed." | the card cannot be shown in full, or the workspace has no `ai.actions` any more | the workspace's features; else make the change on the record |
+| "This did not work. Try again." | the proposal itself was refused, as a rule because `ai.actions` was switched off a moment ago | the workspace's features |
+
+## Inbox leads: an interrupted merge
+
+Use this when two leads stay apart after a member accepted a suggestion, or a suggestion stays in state `merging`.
+
+1. Read the row in `tenant.inbox_merge_suggestions` (of the tenant): `state` `merging`, `keep_lead_id`,
+   `updated_at` and `merge_cursor`. `merge_cursor.step` is the next step to run: 1 checks, 2 identities, keys and
+   bookings, 3 conversations, 4 the assessment row, 5 unread state, 6 the two lead records, 7 nothing points at
+   the merged lead, 8 the suggestion is marked `merged`. It holds only step names, ids and command ids.
+2. The sweeper (`inbox.sweep`) queues `job.inbox.leads.merge` again for a `merging` row not updated for 5 minutes,
+   and the job resumes from the cursor; nothing is written twice.
+3. A row that stays: no lead binding, or a stale one (bind again, `docs/HOWTO.md`, "Bind the assessment map"); an
+   assessment write open on the merged lead (`tenant.inbox_lead_assessments.writing_seq`), which the sweep
+   finishes first, in an account that is not open only after it opened; a rule of the workspace that refuses the
+   mark of the merged lead (put the record or the rule right); or a failing job (`jobs.failures`).
+4. A merge cannot be undone yet. Do not edit the rows by hand. A pair that must not merge is dismissed with
+   `inbox.leads.suggestions.dismiss` while it is `open`.
+
+## Inbox leads: an assessment that does not appear
+
+1. Is `inbox.ai.leads` on for the tenant, the tenant active and its account open (`inbox.leads.assess` drops the
+   events of an account that is not open), and is there a model on its route?
+2. Is the lead binding there and not stale (`docs/HOWTO.md`, "Bind the assessment map")?
+3. The daily AI limit of the plan (`limits.aiRequests`, "Inbox AI: the daily limit") and the month's AI tokens
+   (`ai.tokens_month`): past either the model is not asked and the turn is `limit`.
+4. Read the turn rows: `tenant.inbox_ai_turns` with `task` `inbox.leads` (`assessed`, `limit`, `failed`), and the
+   row of the lead in `tenant.inbox_lead_assessments`: `requested_at`, `last_run_at`, `assessed_seq`, `error_code`
+   and `writing_seq`. A set `writing_seq` not updated for 5 minutes is a run that died; the sweeper queues the job
+   again and its run finishes the stored write. Without the feature, a model on the route or a fitting lead binding
+   the sweeper drops the stored write instead (or confirms it when the record already has it); in an account that
+   is not open the write stays until it opens.
+5. No assessment is expected for a lead that is won, lost or merged, for a website visitor's words on the lead of
+   the person whose address they typed, for an email that proved no sender on the lead of a verified person, or for
+   a message marked `automated`. An assessment that changes nothing within an hour writes no new record version
+   (the time is exact on the row). `inbox.leads.assessNow` asks for one.

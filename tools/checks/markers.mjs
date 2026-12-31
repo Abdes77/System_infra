@@ -1,9 +1,13 @@
 // Verifies that each staff-only package has src/marker.ts with its marker string, re-exported
-// from its entry file; builds apps/client; fails when a marker string is in apps/client/dist.
-// Creates nothing but the client build output. Fixtures pass `--no-build` and `--dist=<folder>`.
+// from its entry file, and that apps/workspace/src holds nothing but its three files; builds
+// apps/client, then apps/workspace, and reads every file of both. A `STAFF_ONLY::` mark may be in
+// neither, a `STAFF_WORKSPACE::` mark not in the client; the workspace app must hold both of its
+// own, else finding none in the client would prove nothing. Creates nothing but the two builds.
+// Fixtures pass `--no-build` and `--dist=<folder>`, the client's build; the workspace app's stands
+// beside it in `workspace-dist`.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -17,12 +21,14 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
+// The marks the workspace app must hold: of its blocks and of the app itself.
+const workspaceMarks = ['STAFF_WORKSPACE::blocks-staff::7f3a', 'STAFF_WORKSPACE::workspace::7f3a'];
+// All apps/workspace/src may hold: a staff block is written in packages/blocks-staff/src/workspace.
+const workspaceFiles = ['index.ts', 'main.tsx', 'marker.ts'];
 const errors = [];
-const markers = [];
 for (const dir of staff) {
   const name = dir.split('/')[1];
   const marker = `STAFF_ONLY::${name}::7f3a`;
-  markers.push(marker);
   const file = join(root, dir, 'src', 'marker.ts');
   if (!existsSync(file)) {
     errors.push(`${dir}/src/marker.ts is missing`);
@@ -45,36 +51,68 @@ for (const dir of staff) {
   }
 }
 
-if (!noBuild) {
-  const r = spawnSync('pnpm', ['--filter', '@erp/client', 'build'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  if (r.status !== 0) {
-    process.stderr.write(`${r.stdout}${r.stderr}`);
-    errors.push('apps/client does not build');
+// Every file and link under `dir`, as a path relative to it.
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => !e.isDirectory())
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'));
+
+const workspaceSrc = join(root, 'apps', 'workspace', 'src');
+if (!existsSync(workspaceSrc)) errors.push('apps/workspace/src is missing');
+else {
+  for (const file of filesIn(workspaceSrc)) {
+    if (!workspaceFiles.includes(file)) {
+      errors.push(
+        `apps/workspace/src/${file}: this app has no code of its own, only ${workspaceFiles.join(', ')}; a staff block belongs in packages/blocks-staff/src/workspace`,
+      );
+    }
   }
 }
 
-const dist = join(root, distArg ?? 'apps/client/dist');
-let scanned = 0;
-if (existsSync(dist)) {
-  const walk = (d) => {
-    for (const n of readdirSync(d)) {
-      const p = join(d, n);
-      if (statSync(p).isDirectory()) walk(p);
-      else {
-        scanned++;
-        const text = readFileSync(p, 'latin1');
-        for (const m of [...markers, 'STAFF_ONLY::']) {
-          if (text.includes(m))
-            errors.push(
-              `${distArg ?? 'apps/client/dist'}/${p.slice(dist.length + 1)} contains ${m}`,
-            );
-        }
-      }
+// Builds the app, unless a fixture brings the build, and reads it: refuses each mark that begins
+// with one of `banned` and returns how many files it read and the marks they hold.
+function readBuild(app, dist, banned) {
+  if (!noBuild) {
+    const r = spawnSync('pnpm', ['--filter', `@erp/${app}`, 'build'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) {
+      process.stderr.write(`${r.stdout}${r.stderr}`);
+      errors.push(`apps/${app} does not build`);
     }
-  };
-  walk(dist);
-} else errors.push(`${distArg ?? 'apps/client/dist'} does not exist`);
-finish('markers', errors, `${staff.length} markers, ${scanned} client files clean`);
+  }
+  const held = new Set();
+  if (!existsSync(join(root, dist))) {
+    errors.push(`${dist} does not exist`);
+    return { files: 0, held };
+  }
+  const files = filesIn(join(root, dist));
+  for (const file of files) {
+    const text = readFileSync(join(root, dist, file), 'latin1');
+    for (const mark of new Set(text.match(/STAFF_(ONLY|WORKSPACE)::[\w:-]*/g))) {
+      held.add(mark);
+      if (banned.some((b) => mark.startsWith(b))) errors.push(`${dist}/${file} contains ${mark}`);
+    }
+  }
+  return { files: files.length, held };
+}
+
+const client = readBuild('client', distArg ?? 'apps/client/dist', [
+  'STAFF_ONLY::',
+  'STAFF_WORKSPACE::',
+]);
+const workspaceDist = distArg ? 'workspace-dist' : 'apps/workspace/dist';
+const workspace = readBuild('workspace', workspaceDist, ['STAFF_ONLY::']);
+for (const mark of workspaceMarks) {
+  if (!workspace.held.has(mark)) {
+    errors.push(
+      `${workspaceDist} does not contain ${mark}, so its absence elsewhere proves nothing`,
+    );
+  }
+}
+finish(
+  'markers',
+  errors,
+  `${staff.length + workspaceMarks.length} markers, ${client.files} client files and ${workspace.files} workspace files clean`,
+);

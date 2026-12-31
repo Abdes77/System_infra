@@ -42,6 +42,8 @@ const LIMITS: PictureLimits = { workMs: 10_000, waitMs: 8_000, waiting: 20, atOn
 const MAX_WAIT_MS = 60_000;
 /** Kept back from the time of a picture: ending a thread and answering must fit in it as well. */
 const ENDING_MS = 500;
+/** How long a picture waits after a thread did not start, before its one more try. */
+const AGAIN_MS = 250;
 
 const MB = 1_048_576;
 /** What one picture may add to the process, by estimate; measured it stays under 512 MB. */
@@ -59,7 +61,7 @@ const ENCODING = 17;
 /** The code of the threads, beside this module and beside the bundle of a hosted function. */
 const SCRIPT = new URL('./picture-worker.mjs', import.meta.url);
 
-const TASK_ERRORS = new Set<unknown>(['picture_memory', 'picture_broken']);
+const TASK_ERRORS = new Set<unknown>(['picture_memory', 'picture_broken', 'picture_busy']);
 
 interface Size {
   width: number;
@@ -136,7 +138,20 @@ const notLoaded = (error: unknown): boolean => {
   return name === 'SyntaxError' || code === 'MODULE_NOT_FOUND' || code === 'ERR_MODULE_NOT_FOUND';
 };
 
-/** Runs one task in a thread of its own; answers when the thread is gone and its memory with it. */
+/**
+ * Whether the server had no file handle, thread or memory left for the thread to open its script.
+ * Node says `online` before it opens it.
+ */
+const outOf = (error: unknown): boolean => {
+  const { code } = (error ?? {}) as { code?: unknown };
+  return code === 'EMFILE' || code === 'ENFILE' || code === 'EAGAIN' || code === 'ENOMEM';
+};
+
+/**
+ * Runs one task in a thread of its own; answers when the thread is gone and its memory with it.
+ * `picture_busy`: the thread did not start, as on a server that has no thread or file handle left.
+ * Nothing had looked at the picture then, so it says nothing of the picture; `given` is gone.
+ */
 async function inThread(
   task: Task,
   given: ArrayBuffer,
@@ -161,19 +176,25 @@ async function inThread(
     thread.stdout.resume();
     thread.stderr.resume();
     return await new Promise((resolve) => {
+      let started = false;
+      const ended = (): PictureError => (started ? 'picture_broken' : 'picture_busy');
+      thread.once('online', () => {
+        started = true;
+      });
       timer = setTimeout(
         () => resolve({ error: 'picture_time' }),
         Math.max(0, until - performance.now()),
       );
       thread.once('message', (answer: unknown) => resolve({ answer }));
       thread.on('messageerror', () => resolve({ error: 'picture_broken' }));
-      thread.on('error', (error) =>
-        resolve({ error: notLoaded(error) ? 'picture_unavailable' : 'picture_broken' }),
-      );
-      thread.once('exit', () => resolve({ error: 'picture_broken' }));
+      thread.on('error', (error) => {
+        if (outOf(error)) started = false;
+        resolve({ error: notLoaded(error) ? 'picture_unavailable' : ended() });
+      });
+      thread.once('exit', () => resolve({ error: ended() }));
     });
   } catch {
-    return { error: 'picture_broken' };
+    return { error: 'picture_busy' };
   } finally {
     clearTimeout(timer);
     await worker?.terminate();
@@ -188,10 +209,9 @@ const errorIn = (answer: unknown): PictureError => {
 async function work(
   bytes: Uint8Array,
   widths: readonly number[],
-  workMs: number,
+  until: number,
   { encode, resize, ...decoders }: Codecs,
 ): Promise<SafePicture | { error: PictureError }> {
-  const until = performance.now() + workMs - Math.min(ENDING_MS, workMs / 5);
   // The caller keeps its bytes and may have changed them while this picture waited: what is judged
   // now is what is decoded.
   const file = new Uint8Array(bytes);
@@ -320,7 +340,13 @@ export function createPictureMaker(
       if ('error' in header) return header;
       if (!(await turn(waitMs))) return { error: 'picture_busy' };
       try {
-        return await work(bytes, wishes, workMs, compiled);
+        const until = performance.now() + workMs - Math.min(ENDING_MS, workMs / 5);
+        const made = await work(bytes, wishes, until, compiled);
+        if (!('error' in made) || made.error !== 'picture_busy') return made;
+        // A thread did not start: once more from the beginning, within the same time.
+        if (performance.now() + AGAIN_MS >= until) return made;
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS));
+        return await work(bytes, wishes, until, compiled);
       } finally {
         done();
       }
@@ -331,8 +357,8 @@ export function createPictureMaker(
 }
 
 /**
- * New WebP files of a foreign JPEG, PNG or WebP, or one error code. `picture_busy` is the one error
- * worth trying again; `picture_unavailable` says that this server lacks a file of its own. Rejects
+ * New WebP files of a foreign JPEG, PNG or WebP, or one error code. `picture_busy` (no turn in time,
+ * or twice no thread) is the one error worth trying again; `picture_unavailable` says that this server lacks a file of its own. Rejects
  * with a `TypeError` only for wrong options, never for the bytes.
  */
 export const safePicture = createPictureMaker();
