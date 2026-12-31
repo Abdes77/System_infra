@@ -2,18 +2,9 @@
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
-**Now (30 December, 20:26 UTC): resting until Tuesday 5 January, 21:03 UTC, when the chain session wakes this track with main's newest id. The hourly check-in is switched off by it.**
-- **Closed:** 13 of 21 steps, S01 to S08a3, S08c, S08d.
-- **Open, not half built:** S08b (apps/site) is built, committed (4e0398fc9e), pushed, its build gate passed on a green full verify (exit 0, 4,248 s, 173,907 passed, `verify-S08b-m9.txt`), main 9a262aa7a4 in it. **Owed: the review of its review phase.** It was started at 20:23 and stopped two minutes later for the week's usage; it changed nothing. No full verify is owed unless the reviewer changes code.
-- The run is PAUSED on purpose ("main has to be merged before S09").
-First work on Tuesday, in this order:
-1. The wake rule at the top of this file.
-2. `ab.mjs resume`, `next` (says that the review was issued and that its agent has not reported: none is running, so start it) with the additions in `review-S08b-prompt.md`; then `pause "main has to be merged before S09"` before its gate; `gate --wait 540`.
-3. One line to the chain session that S08b is closed. Take the 28 old files autobuild/steps/TUI08S*.md out in a commit of their own (the guard brought them back; main has them in autobuild/archive/TUI08).
-4. The ruling below into autobuild/SPEC.md, autobuild/specs/TWS1/SPEC.md, briefs S12, S13a, S13b and NOTES; the three points of TWS1S08b.reading-3.md (4, 5, 6) into brief S12.
-5. Merge main's newest id by a builder agent, as in TWS1-merge-9.md; `replan` if the plan changed; `resume`; S09.
-For S10: `minPassed` of `test:e2e` is 266 now; S13a: `test:a11y` 64; S13b: `report.mjs --extras` ends with 1 on main's own files too (kpi:k1, kpi:k2, test:pwa).
-A full verify is started as a background command of the session's own tool, never with nohup alone: `bash autobuild/handoff/TWS1/verify-run.sh <label>` (it builds erp_test anew and writes and pushes `verify-<label>.txt` here; `mkdir -p .tmp` first). The private running notes are kept as `orchestrator-notes.md` here, as .tmp may be lost.
+**Now (31 December, chain F, session_016RdqYjYvDoenFRKhqWD1aQ, branch claude/final-build-tws1-f; report only to session_016RdqYhGuzd8qWTWriut11c):** 14 of 21 steps closed (S08b too). Main ac70546eec is merged (`autobuild/reports/TWS1-merge-10.md`). Briefs S09 to S13b, both SPEC files and the plan's checks were corrected on 31 December: they hold everything these notes gave to coming prompts, so the printed prompt is enough. Next: S09, then the loop. The merge of main has no full verify of its own yet: S09's covers it.
+The wake rule above was chain D's. A full verify is a background command of the session's own tool: `mkdir -p .tmp; bash autobuild/handoff/TWS1/verify-run.sh <label>`; it builds erp_test anew, writes and pushes `verify-<label>.txt`.
+Open for the chain session: `test:e2e` read 2,331 of 2,400 s with 266 tests, main asks for 269 now (orders 1186, 132).
 
 **Ruling on cancelled companies (30 December, 07:54 and 10:47), to be written into both SPEC files, briefs S12, S13a, S13b and NOTES when S08b is closed:** a company that cancelled and whose paid time is over has its website offline. Only where the stage is `shut` and the choice is `keep`: ask `platform_api.workspace_end(tenant).cancelled` (boolean, never null; TUI26, 474274dac5, migration 5990); true: offline, why `closed`; false: the choice holds. Place: packages/server/src/sites/serve.ts, about line 260. Whichever of TWS1 and TUI26 lands second adds it with its test; no copy of TUI26's function.
 

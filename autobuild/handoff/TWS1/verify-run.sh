@@ -18,6 +18,6 @@ Q=$(git diff $H -- packages apps tools docs | sha256sum | cut -c1-16)
 git add $R && git commit -q -m "TWS1: result of the full verify $L, saved by a script
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Mqro98ShsW5JcpgVULimLH" -- $R
+Claude-Session: https://claude.ai/code/session_016RdqYjYvDoenFRKhqWD1aQ" -- $R
 for i in 1 2 3 4; do git push && break; sleep $((i*20)); done
 cat $R
