@@ -245,7 +245,7 @@ export async function attachmentOf(
 /** A block node of `type` (version 1) with `settings` and, for a root, its slots. */
 export function printBlock(
   type: string,
-  settings: Record<string, unknown>,
+  settings: BlockNode['settings'],
   slots?: Record<string, BlockNode[]>,
 ): BlockNode {
   return { id: newId(), type, v: 1, settings, ...(slots ? { slots } : {}) };
@@ -284,5 +284,5 @@ export function dealField(
     key,
     rev: 1,
     body: { typeId, name: { en: key }, order: 400, ...body },
-  } as ConfigObject;
+  } as unknown as ConfigObject;
 }
