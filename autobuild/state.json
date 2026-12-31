@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:30:48Z",
-  "runner": "016VpDmoyR56qxuJvPdT16kR",
+  "runner": "01LiNex3ARMrAVw49bsmMtTQ",
   "lean": true,
-  "current": {
-    "id": "TS7ES02a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "1e8676ba131d33ef39d66e1eb243230598bf8a6d",
-    "issued": false,
-    "issued_at": "2026-12-25T11:25:24Z"
-  },
+  "current": null,
   "steps": {
     "TS7ES01": {
       "status": "done",
@@ -23,7 +16,7 @@
     },
     "TS7ES02a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 0
     },
     "TS7ES02b": {
       "status": "todo",
@@ -135,8 +128,7 @@
     "TS7ES12",
     "TS7ES13"
   ],
-  "watchdog": "trig_01VQqyoNmtC2RLqJcdmdyozV",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T01:30:52Z",
-  "taken_over_at": "2026-12-29T16:09:22Z",
-  "reason": "the corrected plan (planfix) is not in force; the owner's answer about state.json is open, see autobuild/PAUSED.md"
+  "taken_over_at": "2026-12-31T21:22:06Z"
 }
