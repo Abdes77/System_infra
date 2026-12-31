@@ -119,6 +119,7 @@ function repo({ review = { model: 'x', effort: 'high' } } = {}) {
       const later = Date.now() / 1000 + 3600;
       utimesSync(join(dir, LOG), later, later);
     },
+    open: (id) => { db.runs.find((r) => r.id === id).status = 'in_progress'; },
     /** A ci run of the pull request; `jobs` changes conclusions, null takes the job out; `before` are earlier attempts. */
     ci: (id, sha, { conclusion = 'success', branch = BRANCH, jobs = {}, before = [] } = {}) => {
       const list = (change) => JOBS.filter((n) => change[n] !== null)
@@ -591,4 +592,132 @@ test('shell: the second number holds once the first part of the track is in the 
   passes(t.run(['shell', '3']));
   size(341);
   passes(t.run(['shell', '3', '1']));
+});
+
+// ---------- one whole run for two steps that stand on each other (orders 1214 and 1263) ----------
+
+const ASKS = 'node autobuild/steps/tui02-checks.mjs report TUI02S13c';
+/** TUI02S13b in its review with a change of the reviewer, committed; TUI02S13c stands on it and holds the whole run. */
+function sharing({ depends = ['TUI02S13b'], checks = [ASKS], status = 'todo' } = {}) {
+  const t = repo();
+  const file = (name, step = 'TUI02S13b') => `autobuild/reports/${step}${name}.md`;
+  t.write('autobuild/plan.json', JSON.stringify({ branch: BRANCH, steps: [
+    { id: 'TUI02S13b', review: {} }, { id: 'TUI02S13c', depends_on: depends, checks, review: {} },
+  ] }));
+  t.write(file(''), 'STATUS: DONE\nVerify: GitHub\n');
+  t.write(file('.review'), 'Read it all.\nVerify: GitHub\n- Whole run owed: TUI02S13c\n');
+  const built = t.commit('TUI02S13b: the build');
+  t.write('packages/a/index.ts', 'export const a = 3;\n');
+  const sha = t.commit('TUI02S13b: the review');
+  t.write('autobuild/state.json', JSON.stringify({ current: { id: 'TUI02S13b', phase: 'review', built }, steps: { TUI02S13c: { status } } }));
+  /** The next step under way in its review, with code of its own and a green run. */
+  const next = ({ status = 'done', review = 'applied' } = {}) => {
+    t.write(file('', 'TUI02S13c'), 'STATUS: DONE\nVerify: GitHub\n');
+    t.write(file('.review', 'TUI02S13c'), 'Read it all.\n');
+    t.write('packages/a/index.ts', 'export const a = 5;\n');
+    const mine = t.commit('TUI02S13c: the build');
+    t.write('autobuild/state.json', JSON.stringify({ current: { id: 'TUI02S13c', phase: 'review', built: mine }, steps: { TUI02S13b: { status, review } } }));
+    return mine;
+  };
+  return { t, sha, file, next, gate: (step = 'TUI02S13b') => t.run(['report', step]) };
+}
+
+test('owed: the step closes without a run of its own when the later step asks for it', () => {
+  const { gate, t, file } = sharing();
+  const r = gate();
+  passes(r);
+  assert.match(r.out, /owed: the gate of TUI02S13c asks/);
+  for (const text of ['Verify: GitHub', 'Whole run owed: TUI02S13d', 'It says "Whole run owed: TUI02S13c", which is wrong']) {
+    t.write(file('.review'), `Read it all.\n${text}\n`);
+    refuses(gate(), /no run at all/);
+  }
+});
+
+test('owed: only for the step named in the script, never for the step that holds the run', () => {
+  const other = repo();
+  githubBuild(other);
+  other.review('Whole run owed: TUI02S13c');
+  refuses(other.gate(), /no run at all/);
+  const { t, next, file, gate } = sharing();
+  const mine = next();
+  t.write(file('.review', 'TUI02S13c'), 'Whole run owed: TUI02S13c\n');
+  refuses(gate('TUI02S13c'), /no run at all/);
+  t.ci(41, mine);
+  passes(gate('TUI02S13c'));
+});
+
+test('owed: refused when the later step does not stand on this one, does not ask, or is over', () => {
+  refuses(sharing({ depends: [] }).gate(), /does not stand on TUI02S13b/);
+  passes(sharing({ checks: [`${ASKS} 'Repaired:' 'Left open:'`] }).gate());
+  for (const check of [ASKS.replace('report', 'lines'), `${ASKS} || true`, `${ASKS}d`, { cmd: ASKS, needs_env: ['NOT_SET'] }]) {
+    refuses(sharing({ checks: [check] }).gate(), /does not ask for a whole run/);
+  }
+  for (const status of ['done', 'skipped', 'blocked']) refuses(sharing({ status }).gate(), new RegExp(`is ${status}`));
+});
+
+test('owed: open changes and a red on this code are not passed over', () => {
+  const { t, gate, sha, file } = sharing();
+  t.ci(31, sha, { conclusion: 'cancelled', jobs: { static: 'failure', verify: 'failure', e2e: 'failure', 'tests (1)': 'cancelled' } });
+  refuses(gate(), /Red before green: 31 static:/);
+  t.add(file('.review'), 'Red before green: 31 static: a cause\n');
+  passes(gate());
+  t.ci(32, sha, { conclusion: 'failure', jobs: { static: 'failure' } });
+  t.add(file('.review'), 'Red before green: 32 static: a cause\n');
+  refuses(gate(), /run 32 on this code ended failure/);
+  t.ci(33, sha);
+  passes(gate());
+  t.write('packages/a/index.ts', 'export const a = 4;\n');
+  refuses(gate(), /not committed/);
+});
+
+test('owed: the later step asks for a red or an open run that came after the gate, and for the review', () => {
+  const { t, sha, next, file, gate } = sharing();
+  t.ci(51, next());
+  passes(gate('TUI02S13c'));
+  t.ci(52, sha, { conclusion: 'failure', jobs: { 'tests (1)': 'failure' } });
+  refuses(gate('TUI02S13c'), /Red before green: 52 tests \(1\):/);
+  t.write(file('.review', 'TUI02S13c'), 'Red before green: 52 tests (1): a cause\n');
+  passes(gate('TUI02S13c'));
+  t.ci(53, sha, { conclusion: null });
+  t.open(53);
+  refuses(gate('TUI02S13c'), /is not over \(53\)/);
+  for (const how of [{ review: 'dropped' }, { status: 'todo' }]) {
+    const other = sharing();
+    other.t.ci(61, other.next(how));
+    refuses(other.gate('TUI02S13c'), /no independent review/);
+  }
+});
+
+test('owed: `github` says it before a try is spent, and the acceptance asks for both reviews and the same reds', () => {
+  const { t, sha, next, file } = sharing();
+  const mine = next({ review: 'dropped' });
+  t.ci(71, mine);
+  refuses(t.run(['github', 'TUI02S13c']), /TUI02S13b is done with review dropped/);
+  const both = (one, other) => t.write('autobuild/state.json', JSON.stringify({
+    current: { id: 'TUI02S13d', phase: 'build' },
+    steps: { TUI02S13b: { status: 'done', review: one }, TUI02S13c: { status: 'done', review: other } },
+  }));
+  t.write('autobuild/plan.json', JSON.stringify({ branch: BRANCH, steps: [
+    { id: 'TUI02S13b', review: {} }, { id: 'TUI02S13c', depends_on: ['TUI02S13b'], checks: [ASKS], review: {} },
+    { id: 'TUI02S13d', depends_on: ['TUI02S13c'], review: {} },
+  ] }));
+  t.write(file('', 'TUI02S13d'), 'STATUS: DONE\nVerify: GitHub\n');
+  for (const how of [['dropped', 'applied'], ['applied', 'dropped']]) {
+    both(...how);
+    refuses(t.run(['report', 'TUI02S13d']), /no independent review/);
+    refuses(t.run(['github', 'TUI02S13d']), /no independent review/);
+  }
+  both('applied', 'applied');
+  passes(t.run(['report', 'TUI02S13d']));
+  passes(t.run(['github', 'TUI02S13d']));
+  t.ci(72, sha, { conclusion: 'failure', jobs: { static: 'failure' } });
+  refuses(t.run(['report', 'TUI02S13d']), /Red before green: 72 static:/);
+});
+
+test('owed: a local run of this code that ended red is refused, told or not', () => {
+  const { t, sha, file, gate } = sharing();
+  const mark = `commit ${sha}, outside autobuild/ clean`;
+  t.write('.tmp/TUI02S13b-verify.log', `${RUN} start: ${mark}\n Test Files  1 failed (12)\n\n${RUN} end: ${mark}\nexit 1 in 1 s\n`);
+  t.add(file('.review'), 'Red before green: local 1: a cause\n');
+  refuses(gate(), /newest local run .* did not end green/);
 });

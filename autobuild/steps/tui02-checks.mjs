@@ -8,6 +8,9 @@
 //                                  Review gate: nothing more is asked only when the build was proven by its log and nothing
 //                                  differs from the commit of its gate (state.json, current.built). Else, whatever the reports
 //                                  say: the log when the review report says "Verify: exit 0", if not a run on GitHub
+//                                  A step of SHARED below owes its whole run to a later step instead (orders 1214 and 1263): its
+//                                  report or review report says "Whole run owed: <that step>", and no red on this code is untold; the later
+//                                  step's gate asks for its review and for every red on its code once more
 //   github [<step>]                a complete green run of ci of a pull request of the plan's branch on a commit with this code;
 //                                  for the reds before it see below; the step is the one under way when none is named
 //                                  Both proofs, GitHub and local, ask for each red on this code for a line in the report or the
@@ -61,6 +64,8 @@ const dirty = () =>
     .map((l) => l.replace(/^..?\s+/, '').split(' -> ').pop().replace(/^"|"$/g, ''));
 const VERIFIED = /^Verify: exit 0\s*$/m;
 const ON_GITHUB = /^Verify: GitHub\s*$/m;
+/** Steps whose whole run is the one of a later step that holds their code: that step's gate asks for it on the last commit. */
+const SHARED = { TUI02S13b: 'TUI02S13c' };
 const REPO = 'abdes77/system_infra';
 const NOT_AUTOBUILD = ['--', ':(top)', ':(top,exclude)autobuild'];
 const reportOf = (step) => `autobuild/reports/${step}.md`;
@@ -205,8 +210,8 @@ function runsOfThisCode(branch, code) {
 }
 
 /** A red on this code that went away by itself is explained by cause, never passed over: every proof, on GitHub or local, asks here. */
-function explained(step, code, runs) {
-  const files = step ? [reportOf(step), reviewOf(step)].filter((f) => existsSync(f)) : [];
+function explained(step, code, runs, also = []) {
+  const files = (step ? [step, ...also] : also).flatMap((s) => [reportOf(s), reviewOf(s)]).filter((f) => existsSync(f));
   const told = files.flatMap((f) => readFileSync(f, 'utf8').split('\n')).map((l) => l.replace(/^[-*]\s+/, ''));
   const untold = new Set();
   const ask = (red, where) => {
@@ -321,6 +326,8 @@ const MEASURED = {
   ac70546eece2ed0756f061a6728b1f52b8a6af65: 341.94,
   // Its kpi.json says 342.12 kB; three builds on 31 December 2026: 341.95 to 341.96 kB (docs/DECISIONS.md).
   '833fdb67bbf2083fef348a5d899e77c5627f2d84': 341.95,
+  // Its kpi.json says 342.12 kB; two builds on 31 December 2026: 341.94 and 341.96 kB (docs/DECISIONS.md).
+  ebb138158a6e39e2f6c6f6a460751aa84446cb63: 341.95,
 };
 
 /** Is in main once the first part of the track is (plan.json, note "LANDING"). */
@@ -328,27 +335,94 @@ const FIRST_LANDED = 'autobuild/archive/TUI02A/plan.json';
 
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
 
+/** Whether the step `id` stands on `step` in the plan, directly or through others. */
+function standsOn(plan, id, step, seen = new Set()) {
+  const before = plan.steps.find((s) => s.id === id)?.depends_on ?? [];
+  return before.some((d) => d === step || (!seen.has(d) && standsOn(plan, d, step, seen.add(d))));
+}
+
+/**
+ * Whether the whole run of `step` is left to the later step of SHARED. That step must be ahead in the plan, stand on this one and
+ * ask for the proof in its own gate; what is known red on this code must be told here as in every other proof.
+ */
+function owed(step, plan) {
+  const later = SHARED[step];
+  if (!later) return false;
+  const said = [reportOf(step), reviewOf(step)].some((f) =>
+    readFileSync(f, 'utf8').split('\n').some((l) => l.replace(/^[-*]\s+/, '').trim() === `Whole run owed: ${later}`),
+  );
+  if (!said) return false;
+  if (!standsOn(plan, later, step)) stop(`${later} does not stand on ${step} in autobuild/plan.json, so its run cannot hold this code`);
+  // Nothing but the bare command, with line names in quotes: `|| true` or a variable it needs would make it prove nothing.
+  const bare = new RegExp(`^node autobuild/steps/tui02-checks\\.mjs report ${later}( '[^'\\n]*')*$`);
+  const asks = (plan.steps.find((s) => s.id === later).checks ?? []).some((c) => typeof c === 'string' && bare.test(c));
+  if (!asks) stop(`the gate of ${later} does not ask for a whole run ("report ${later}"), so nothing would prove this code`);
+  const state = JSON.parse(read('autobuild/state.json')).steps?.[later];
+  if (['done', 'skipped', 'blocked'].includes(state?.status)) stop(`${later} is ${state.status}: its run cannot hold this code any more`);
+  const open = differs('HEAD');
+  if (open.length) stop(`not committed: ${few(open)}`);
+  const code = git('rev-parse', 'HEAD');
+  const runs = runsOfThisCode(plan.branch, code);
+  const newest = runs.filter((run) => run.status === 'completed' && run.conclusion !== 'cancelled').sort((x, y) => y.id - x.id)[0];
+  if (newest && newest.conclusion !== 'success') stop(`run ${newest.id} on this code ended ${newest.conclusion}: repair it or have it green, then nothing is owed`);
+  const local = localReds(step).find((red) => red.here);
+  if (local) stop(`the newest local run (${local.file}) did not end green: repair it or have it green, then nothing is owed`);
+  explained(step, code, runs);
+  console.log(`the whole run of ${step} is owed: the gate of ${later} asks for it on the commit that holds both`);
+  return true;
+}
+
+/**
+ * For each step that stands on one of SHARED in the same part of the plan, before its own proof counts: the step that may owe and the
+ * one that holds the run are reviewed, and no run on the code of the first is open or red untold. `github` asks it too, so that the
+ * session sees it before a try of a review is spent.
+ */
+function settled(step, plan) {
+  const planned = (id) => plan.steps.find((s) => s.id === id);
+  const steps = JSON.parse(read('autobuild/state.json')).steps ?? {};
+  for (const [from, later] of Object.entries(SHARED)) {
+    if (!planned(from) || planned(from).milestone !== planned(step)?.milestone || !standsOn(plan, step, from)) continue;
+    for (const id of step === later ? [from] : [from, later]) {
+      const { status, review } = steps[id] ?? {};
+      if (status !== 'done' || review !== 'applied') stop(`${id} is ${status ?? 'unknown'} with review ${review ?? 'none'}: its code has no independent review of its own`);
+    }
+    const at = git('log', '-1', '--format=%H', `--grep=^${from}: `);
+    if (!at) stop(`no commit of ${from}`);
+    const runs = runsOfThisCode(plan.branch, at);
+    const open = runs.filter((run) => run.status !== 'completed').map((run) => run.id);
+    if (open.length) stop(`a run on the code of ${from} is not over (${open.join(', ')}): wait for it`);
+    explained(step, at, runs, [from, later]);
+  }
+}
+
 const commands = {
   lines: ([step, ...wanted]) => lines(step, wanted),
-  github: ([step]) => onGithub(step ?? current()?.id),
+  github: ([given]) => {
+    const step = given ?? current()?.id;
+    settled(step, JSON.parse(read('autobuild/plan.json')));
+    onGithub(step);
+  },
   'run-verify': ([step]) => runVerify(step),
   report: ([step, ...wanted]) => {
     lines(step, wanted);
-    const planned = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === step);
+    const plan = JSON.parse(read('autobuild/plan.json'));
+    const planned = plan.steps.find((s) => s.id === step);
     if (!planned) stop(`${step} is not in autobuild/plan.json`);
     const now = current();
     if (now?.id !== step) stop(`${step} is not the step under way in autobuild/state.json (${now?.id ?? 'none'})`);
     if (now.phase !== 'review') {
+      settled(step, plan);
       if (!ON_GITHUB.test(read(reportOf(step)))) proven(step, reportOf(step));
       else if (planned.review) console.log('the full verify runs on GitHub; the gate of the review asks for it');
       else onGithub(step);
       return;
     }
+    settled(step, plan);
     const why = unprovenSince(step, now.built);
     if (why.length === 0) return console.log(`the build was proven, and nothing outside autobuild/ changed since (${now.built.slice(0, 9)})`);
     console.log(`a proof is needed: ${why.join('; ')}`);
     if (VERIFIED.test(read(reviewOf(step)))) proven(step, reviewOf(step));
-    else onGithub(step);
+    else if (!owed(step, plan)) onGithub(step);
   },
   pictures: (given) => {
     const stored = given.includes('--stored');
