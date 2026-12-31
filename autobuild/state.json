@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-29T22:16:38Z",
-  "runner": "01Mqro963Z2RUtXHcKLGBV13",
-  "lean": true,
+  "runner": "01LiNex1SJXy4EpJkVCDgHH3",
+  "lean": false,
   "current": null,
   "steps": {
     "TIMPU3S01": {
@@ -77,7 +77,8 @@
     "TIMPU3S06",
     "TIMPU3S07"
   ],
-  "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:16:41Z",
-  "reason": "The week's usage limit: rest until the chain session wakes this track (Tuesday 5 January 21:03 UTC). Next: TIMPU3S07 from its draft in autobuild/handoff/TIMPU3."
+  "reason": "The week's usage limit: rest until the chain session wakes this track (Tuesday 5 January 21:03 UTC). Next: TIMPU3S07 from its draft in autobuild/handoff/TIMPU3.",
+  "taken_over_at": "2026-12-31T21:18:29Z"
 }
