@@ -49,6 +49,7 @@ import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion, TOTALS_ROLLUPS_FEATURE } from '../context.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError, PrintRenderError, whyEmpty } from '../print/load.ts';
@@ -170,7 +171,7 @@ function noticing(store: RecordStore, preparing: () => boolean): Noticed {
         return await read(...args);
       } catch (error) {
         if (stillPreparing(error)) refusal ??= { error };
-        if (whyEmpty(error) === null) failure ??= { error };
+        if (waitsForDatabase(error) || whyEmpty(error) === null) failure ??= { error };
         throw error;
       }
     };

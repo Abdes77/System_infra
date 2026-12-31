@@ -27,6 +27,7 @@ import { type Change, commitChange, type Json, type TenantWriteTx } from '@erp/d
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
 import { PdfRendererError } from '../adapters/pdf.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { notify } from '../notifications/notify.ts';
 import { PrintRenderError } from '../print/load.ts';
 import {
@@ -216,7 +217,8 @@ export async function reportsExportRun(ctx: JobContext, format: OutputFormat): P
       await fail(ctx, claimed, code);
       return;
     }
-    if (ctx.lastAttempt) await fail(ctx, claimed, code ?? REPORT_FAILED_CODE);
+    if (ctx.lastAttempt && !waitsForDatabase(error))
+      await fail(ctx, claimed, code ?? REPORT_FAILED_CODE);
     throw error;
   }
 }

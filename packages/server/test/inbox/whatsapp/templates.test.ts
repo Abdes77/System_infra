@@ -15,7 +15,13 @@
 //     has parameters it cannot fill" → `an unapproved template is refused…`. "has nothing to offer
 //     until the business names a template" and "uses the staff template for a person's reply" are
 //     not ported: the automatic fallback is not used (docs/DECISIONS.md, TINB2S07).
-import { commitChange, type Json, ValidationError } from '@erp/db';
+import {
+  commitChange,
+  type Json,
+  registerPreCommitCheck,
+  TenantMovingError,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
@@ -382,6 +388,27 @@ describe('inbox.whatsapp.templates.sync', () => {
     expect(after.every((r, i) => r.synced_at >= (before[i]?.synced_at as Date))).toBe(true);
     const recorded = await auditOf('inbox.whatsapp.templates.sync_failed');
     expect(recorded.map((r) => r.object_id)).toContain(one.id);
+  });
+
+  it('ends at once when the database refuses the workspace because it moves, and records no failure', async () => {
+    const recorded = (await auditOf('inbox.whatsapp.templates.sync_failed')).length;
+    const asked = fake.graph.calls.length;
+    let refusals = 0;
+    const stop = registerPreCommitCheck((_change, tx) => {
+      if (tx.tenantId !== t.tenantId || refusals > 0) return;
+      refusals += 1;
+      throw new TenantMovingError(t.tenantId, 'main');
+    });
+    try {
+      await expect(syncWhatsAppTemplates(syncContext())).rejects.toBeInstanceOf(TenantMovingError);
+    } finally {
+      stop();
+    }
+    expect(refusals).toBe(1);
+    // The other channel was not asked for either.
+    expect(fake.graph.calls.length - asked).toBeLessThanOrEqual(1);
+    expect(await auditOf('inbox.whatsapp.templates.sync_failed')).toHaveLength(recorded);
+    expect((await syncWhatsAppTemplates(syncContext())).failed).toEqual([]);
   });
 
   it('on its event syncs the named channel only; an id of no WhatsApp channel of the tenant syncs nothing', async () => {

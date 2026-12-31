@@ -65,6 +65,7 @@ import {
 import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import type { MemberAccess } from '../context.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type LoadedPrint, loadPrintCtx, PrintRenderError } from './load.ts';
 import { findTemplate, hasReportBlocks, titleOfPage } from './template.ts';
 
@@ -305,7 +306,9 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
     let row = null;
     try {
       row = await store.get(typeId, input.recordId);
-    } catch {
+    } catch (error) {
+      // The database lets the tenant in later: nothing says that the record is gone.
+      if (waitsForDatabase(error)) throw error;
       row = null;
     }
     if (!row) throw new PrintRenderError('print_record_missing');

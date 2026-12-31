@@ -28,6 +28,7 @@ import {
   jobByName,
 } from '@erp/jobs';
 import { stepTypes, type WorkflowBody } from '@erp/workflow';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import {
   type AdvanceOptions,
@@ -347,6 +348,7 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     }
     await record(ctx, loaded, outcome, { body, startedAt });
   } catch (error) {
+    if (waitsForDatabase(error)) throw error;
     if (error instanceof RunFailure) {
       return fail(isRunErrorCode(error.code) ? error.code : 'step_unknown');
     }

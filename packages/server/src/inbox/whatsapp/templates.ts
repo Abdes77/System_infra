@@ -26,6 +26,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
+import { waitsForDatabase } from '../../hosting/waits.ts';
 import type { InboxBindings } from '../binding.ts';
 import { connectorTransport } from '../channels/connector-transport.ts';
 import type { OutboundMessage } from '../channels/contract.ts';
@@ -636,6 +637,8 @@ export async function syncWhatsAppTemplates(ctx: JobContext): Promise<TemplatesS
       }
       code = listed.code;
     } catch (error) {
+      // It says nothing of this channel, and the others would meet it too.
+      if (waitsForDatabase(error)) throw error;
       const thrown = (error as { code?: unknown } | null)?.code;
       code = typeof thrown === 'string' ? thrown : 'sync_failed';
     }

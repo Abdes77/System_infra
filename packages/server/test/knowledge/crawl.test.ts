@@ -12,7 +12,7 @@
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
-import type { JobContext, JobResult } from '@erp/jobs';
+import type { FailedContext, JobContext, JobResult } from '@erp/jobs';
 import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
@@ -21,7 +21,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import type { CrawlJobOptions } from '../../src/knowledge/crawl-job.ts';
-import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
+import { crawlFailed, runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { extractHooks } from '../../src/knowledge/extract.ts';
 import {
   type CrawlPage,
@@ -360,6 +360,42 @@ describe('knowledge.crawl on the fixture site (KK1)', () => {
     expect(await runKnowledgeCrawl(jobContext(t, source.id))).toBeUndefined();
     expect(await readSource(t.db, source.id)).toEqual(before);
     expect(s.server.requests).toEqual([]);
+  });
+
+  it('closes the source of a run that was cut off for good, unless another event will read it', async () => {
+    const t = await knowledgeTenant('kc');
+    const { id } = await addSource(t.db, t.actor(), { url: SITE_URL });
+    const status = async () => (await readSource(t.db, id)).status;
+    const { lastAttempt: _last, attempt: _attempt, ...ctx } = jobContext(t, id);
+    const cutOff = { ...ctx, code: 'timeout' };
+    // The event of `addSource` is still to come: its run reads the site.
+    await crawlFailed(cutOff);
+    expect(await status()).toBe('queued');
+    // It is the one that was cut off itself.
+    const [event] = await asMigrator<{ id: string }>(
+      t,
+      `select id::text as id from (
+         select tenant_id, id, topic from tenant.outbox
+         union all select tenant_id, id, topic from tenant.outbox_v2) o
+        where tenant_id = $1::uuid and topic = 'job.knowledge.crawl'`,
+    );
+    const own = { ...cutOff, event: { ...cutOff.event, id: event?.id as string } } as FailedContext;
+    await crawlFailed(own);
+    expect(await readSource(t.db, id)).toMatchObject({
+      status: 'failed',
+      lastErrorCode: 'knowledge_crawl_failed',
+    });
+    // Twice, as the runner may call it, and for a source that was read meanwhile: nothing more.
+    await crawlFailed(own);
+    const closed = await asMigrator(
+      t,
+      `select id from (
+         select tenant_id, id, action, object_id from tenant.audit_log
+         union all select tenant_id, id, action, object_id from tenant.audit_log_v2) a
+        where tenant_id = $1::uuid and action = 'knowledge.crawl.fail' and object_id = $2`,
+      [id],
+    );
+    expect(closed).toHaveLength(1);
   });
 
   it('writes no changed event for an unchanged site and one for one changed page', async () => {

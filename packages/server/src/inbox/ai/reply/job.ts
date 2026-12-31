@@ -55,6 +55,7 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
+import { waitsForDatabase } from '../../../hosting/waits.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
@@ -192,7 +193,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim, runtime.features);
+    await giveUp(ctx, records, claim, runtime.features, error);
     throw error;
   }
 
@@ -224,7 +225,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim, runtime.features);
+    await giveUp(ctx, records, claim, runtime.features, error);
     throw error;
   }
 }
@@ -270,17 +271,21 @@ async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
 
-/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+/**
+ * A failed run: the lease back, and on the last attempt the turn `failed` and handed over; not when
+ * the run only has to wait, for it comes again then.
+ */
 async function giveUp(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
   features: readonly string[],
+  error: unknown,
 ): Promise<void> {
   const { conversationId } = claim;
   try {
     await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) {
+    if (ctx.lastAttempt && !waitsForDatabase(error)) {
       const meeting = records && (await meetingOf(ctx, records, conversationId, features));
       const notice =
         records && (await noticeOf(ctx, records, conversationId, meeting?.bookingId ?? null));

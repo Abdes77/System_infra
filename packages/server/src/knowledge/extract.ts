@@ -14,9 +14,9 @@
 //      used up and `knowledge_ai_limit` when the requests of the day are (`limits.aiRequests`, the
 //      counter of `ai.ask`). A mark clears the page's `content_hash`, so the next crawl reads it
 //      again; the source's `last_error_code` is the crawl's and is never set.
-//   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the allowance
-//      is asked, so a run that fails there or is cut off during the call still leaves the page
-//      marked; a limit's mark or a success overwrites it.
+//   3. A run that fails for good, from the question of the allowance on, marks the page
+//      `knowledge_extract_failed`: here on its last attempt, and by the job's `failed`
+//      (`extractFailed`) when it was cut off. A run that only has to wait marks nothing.
 //   4. The rest runs in `withVersion` (../automations), so a refused allowance is no run of a
 //      version: the version of the automation `knowledge.extract` for this page gives three texts
 //      of the request (`automation.ts`).
@@ -44,7 +44,7 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { JobContext, JobResult } from '@erp/jobs';
+import type { FailedContext, JobContext, JobResult } from '@erp/jobs';
 import {
   comparable,
   type ExtractedFact,
@@ -61,6 +61,7 @@ import { refuseAiCall, writeAiUsage } from '../ai/allowance.ts';
 import { routeOf } from '../ai/route.ts';
 import { AI_TURNS_UNMETERED, cutOff } from '../ai/usage.ts';
 import { noted, withVersion } from '../automations/index.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
 import { KNOWLEDGE_EXTRACT } from './automation.ts';
@@ -220,7 +221,11 @@ const pageEvent = (page: ChangedPage): OutboxEvent => ({
 });
 
 /** The change that marks the page with an extraction code and clears its hash. */
-export function markPage(ctx: JobContext, page: ChangedPage, code: string): Change<void> {
+export function markPage(
+  ctx: Pick<JobContext, 'actor'>,
+  page: ChangedPage,
+  code: string,
+): Change<void> {
   return {
     actor: ctx.actor,
     action: 'knowledge.extract.mark',
@@ -589,7 +594,6 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       return;
     }
     const known = await knownFacts(ctx.db);
-    if (ctx.lastAttempt) await commit(markPage(ctx, page, EXTRACT_FAILED));
     const at = new Date();
     const counters = new UsageCounters();
     const { tenantId } = ctx;
@@ -649,6 +653,25 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
     });
   } catch (error) {
     if (gone(error)) return;
+    if (ctx.lastAttempt && !waitsForDatabase(error)) await failPage(ctx, page);
     throw error;
   }
+}
+
+/** Marks the page as failed; also for a run whose time is up, for nothing comes after it. */
+async function failPage(ctx: Pick<JobContext, 'db' | 'actor'>, page: ChangedPage): Promise<void> {
+  try {
+    await commitChange(ctx.db, markPage(ctx, page, EXTRACT_FAILED));
+  } catch (error) {
+    if (!gone(error)) throw error;
+  }
+}
+
+/**
+ * The job's own "failed for good" (`failed` of `@erp/jobs`): marks a page that a run cut off left as
+ * it was. A page with a mark, or that a newer crawl read, has another hash and is left alone.
+ */
+export async function extractFailed(ctx: FailedContext): Promise<void> {
+  const page = changedPageOf(ctx.event?.payload);
+  if (page !== null && (await readPage(ctx.db, page)) !== null) await failPage(ctx, page);
 }
