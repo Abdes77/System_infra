@@ -46,7 +46,13 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 - `payments.refunds.open` and `.cancel` work for a workspace that is closed or gone (`closedTenant`, also asked again under `cancelRefund`), else `not_closed` as today: a deletion of a shut one waits for the same refunds, and staff must be able to end them. S06 shows them there.
 - D14: TADY (prepaid advertising money) is merged. Its settling in `check` and before the line runs for a workspace that is only shut too, and a deletion it holds takes our closing back like the other holds (D8.6), with a test.
 
+## Added on 31 December (D19)
+
+- **A closed workspace that is still charged.** Closing does not end the subscription at Stripe, and since D19 each new paid period puts the deletion off, so it would be charged and never deleted. The hourly part gives the running subscription of a workspace of status `closed` an end at the end of its paid period, once, through what S03 and S03a built for ending (`billing_end_wishes`; no second way to Stripe), whether or not `lifecycle.auto_delete` is on; a workspace opened again in between is left alone, and staff read of a refusal through `billing_end_refused`. Rolling release: one closed before the release is met by the same rule.
+
 ## Done when
+
+- closed while its subscription runs: one end asked for at Stripe, none twice, the deletion due `keep_days` after the last paid period; opened again before the hour: nothing asked
 
 - every check of the step passes, the slow suites of the lifecycle among them
 - `workspace_end` goes by the time of the database, so a test's own clock makes no workspace gone: the subscription is dated against the database's time (`clock_event_at` too, or `gone_at` is now), and the tick's clock and `databaseNow` move with it

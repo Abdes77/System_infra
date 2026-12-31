@@ -307,6 +307,10 @@ before the day he had been told. R5 stands. For a workspace of status `closed`, 
 `gone_at`, the last paid day (`last_day`) and the dated open-until day (`open_until` of `platform.subscription_end`; an infinite one gives none), both also when
 they are still to come. `gone_at` itself stays as D7 has it (`closed_at`, never before the floor): D14 pays advertising money back from it, and every
 comparison of the deletion (Z6) takes it. Nothing here opens or shuts anybody. An unpaid trial keeps its 30 days, from its closing. Built in S04a, migration 5996.
+Two exact points, ruled after it was built: the end of a subscription for whose period nobody paid is no paid day when it comes after the closing (the
+deletion itself cancels such a one first, and would else put itself off by 90 days); what its last invoice paid still counts. And staff who take back a
+date of their own that has passed also take back the days it gave a closed workspace: never fewer than `keep_days` from the closing and the last paid day.
+A closed workspace whose subscription still runs at Stripe is paid for with each period and so never due: S04b ends that subscription.
 
 ## What the spec had wrong
 
