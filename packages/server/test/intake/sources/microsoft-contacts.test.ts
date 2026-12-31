@@ -76,9 +76,10 @@ afterEach(async () => {
   started = null;
 });
 
-async function start(options: MicrosoftWorldOptions = {}) {
+/** `near`: the gate without its network (kit.ts), for the cases that ask hundreds of times. */
+async function start(options: MicrosoftWorldOptions = {}, near = false) {
   const fake = { ...microsoftFake, world: () => microsoftWorld(options) };
-  const s = await startSource(microsoftContacts, fake);
+  const s = await startSource(microsoftContacts, fake, { near });
   started = s;
   return { s, world: s.world as MicrosoftWorld, open: await s.open() };
 }
@@ -463,7 +464,7 @@ describe('moved', () => {
   it.each(MOVES)(
     '%s, at every stage of a whole read and of a read of changes',
     async (_name, change) => {
-      const t = await start();
+      const t = await start({}, true);
       for (const during of ['whole', 'changes'] as const) {
         // `stage` 0: before the read, which for the changes is between two reads.
         let pages = 1;
@@ -529,7 +530,7 @@ describe('sizes', () => {
   it.each([100, 7, 1])(
     'of %i give every person once',
     async (size) => {
-      const t = await start();
+      const t = await start({}, true);
       const r = await read(t, { size });
       expect(r.code).toBeNull();
       expect(r.rows).toHaveLength(ALL);
@@ -646,7 +647,7 @@ describe('lists of folders', () => {
   it.each(['skip', 'token'] as const)(
     '150 folders, going on by %s',
     async (lists) => {
-      const t = await start({ lists });
+      const t = await start({ lists }, true);
       // Short, so that the tokens of all folders fit and the mark lists them.
       t.world.longTokens(40);
       const added = t.world.addFolders(150);
@@ -1135,7 +1136,7 @@ describe('lost state', () => {
   it.each([true, false])(
     'a folder gone at any stage after that (still listed: %s)',
     async (listed) => {
-      const t = await start();
+      const t = await start({}, true);
       const world = async () => {
         const made = microsoftWorld();
         (t.s as { world: FakeWorld }).world = made;
@@ -1269,7 +1270,7 @@ describe('groups', () => {
   it.each(['skip', 'token'] as const)(
     'over 100, going on by %s',
     async (lists) => {
-      const t = await start({ lists });
+      const t = await start({ lists }, true);
       const added = t.world.addGroups(150);
       const r = await groups(t);
       expect(r.code).toBeNull();

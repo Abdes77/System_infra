@@ -49,6 +49,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/market` | the pure rules of the market: the four documents, what free text may not hold, matching, auctions, states, the fee, the terms and the lists (track TSHO18, "The pure rules of the market" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
+| `packages/module-registry` | the views and operations a module names, once and in data, for pages to use by name: `defineView`, `defineOperation`, `defineModuleParts` and the list `MODULE_PARTS` (track TBLK1, design part 60, 4.1); those of the staff app stand in `packages/api-contract-admin/src/modules/` | pure (browser and server; no module uses it yet) |
 | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
 | `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
 | `packages/linkedin-restli` | hands on LinkedIn's way of writing values into addresses (`value`, `list`, `record`, `fields`, `literal`, type `Written`) out of `packages/ads-wire-linkedin` (`./restli`), so that the posting wire depends on no advertising wire; it does not hold the file, for that package's tests let it import nothing of the workspace (track TPO11) | pure (no app or package but the posting wire imports it) |
@@ -114,9 +115,11 @@ server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
               + intake (TIMPL1; the format of learned import profiles)
-api-contract-admin -> api-contract, config
+api-contract-admin -> api-contract, config, module-registry
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin, automations (track TSI1)
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
+module-registry -> settings-registry, records (/expr, /model)   (track TBLK1; api-contract, api-contract-admin, runtime,
+                 builder, server, server-admin, apps/client and apps/admin may import it; `blocks` may not)
 site          -> blocks (/blocks/text/markdown only), config (/design), i18n (/text), workflow (/canonical)
                  (track TWS7; `server` may import it, no browser app may)
 blocks-staff  -> blocks
@@ -261,6 +264,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
   `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
   `packages/settings-registry/test/entry.test.ts`, track TSET).
+- `packages/module-registry` imports only `@erp/settings-registry`, `@erp/records/model`, `@erp/records/expr` and `zod`,
+  not even the types of the script SDK (rules `not-allowed:module-registry`, `subpath:module-registry->records` and
+  `module-registry-pure` in `.dependency-cruiser.cjs`, `packages/module-registry/test/entry.test.ts`). `packages/blocks`
+  may not import it: blocks know no module (track TBLK1, design part 60, 4.1).
 
 ## 3. Databases, schemas and roles
 
@@ -579,11 +586,20 @@ are `security definer`, owned by `erp_migrator`, `execute` for `erp_admin` only,
 `app.tenant_id` for their transaction. Whatever the caller passes, they refuse (`P0001`, the code
 as the whole message) a table that is not a table of schema `tenant` (`invalid_table`), the tables
 `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`
-(`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
+(`invalid_table`), every other table the rule below refuses (`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
 not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the snapshot to
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
+(migrations 3811 to 3815; only its owner may run it). `replace`: a table on which `erp_admin` holds
+`INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
+`rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` are never written, and a swap whose
+staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
+`record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`
+of a tenant in the layout `split`, are never written. `refuse`: everything else, and by name the websites'
+`sites`, `site_versions`, `site_approvals` and `site_flags`. `packages/db/test/restore/rule.test.ts`
+holds every table against its kind, and says what a new table needs.
 
 Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
 staff script, written through `commitChange`.
@@ -3188,12 +3204,16 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
 | `inbox.whatsapp.templates` (feature `inbox.whatsapp`, grant `customize`) | `list`, `sync` (TINB2S10: `list` answers a WhatsApp channel's rows of `tenant.inbox_wa_templates` by name and language; `sync` queues the job `inbox.whatsapp.templates.sync` for the channel, `{ queued: true }`, at most 10 an hour per channel through `countRequest`, `rate_limited`; an id that is no WhatsApp channel of the caller's tenant is `NOT_FOUND`) |
 | `inbox.widget` (feature `inbox.widget`, grant `customize`) | `rotateKey` (TINB2S10: `{ id, expectedVersion }`; `rotateWidgetKey` gives the widget channel a new signing secret and revokes every session in one change; the public key stays; answers the channel summary, never the secret; `CONFLICT`, `NOT_FOUND` for an id that is no widget channel of the caller's tenant) |
-| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign`, `replyOptions` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`; `replyOptions` (TUI17S01, `packages/server/src/inbox/reply-options.ts`) is a read of what the caller can answer with: `maySend` from the create right on messages, the window from `windowVerdict` with its end only for a caller who may read the customer's last message (no read right on messages: never; a read right with a condition: only when the caller's own store returns that message with its `sent_at`), the AI's state from the threads' holds, and the approved WhatsApp templates of the conversation's own channel, at most 200, only for a caller who may send) |
-| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
+| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign`, `replyOptions` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`; `replyOptions` (TUI17S01, `packages/server/src/inbox/reply-options.ts`) is a read of what the caller can answer with: `maySend` from `maySendAny` (the create right on messages, and no locked field a message cannot do without), the window from `windowVerdict` with its end only for a caller who may read the customer's last message (no read right on messages: never; a read right with a condition: only when the caller's own store returns that message with its `sent_at`), the AI's state from the threads' holds, and the approved WhatsApp templates of the conversation's own channel, at most 200, only for a caller who may send) |
+| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise, with the rights of `send` and the update right on the conversation since TINB4S08e, "The right to send") |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
 | `inbox.ai.settings` (feature `inbox.ai.reply`, grant `customize`) | `get`, `set` (TINB3S08, design part 36 §5: `get` answers `{ settings, version, issues }` through `readAiSettings`, the defaults with the AI off and the issues for a stored value that no longer parses; `set` takes `{ expectedVersion, settings }`, refuses what `parseAiSettings` refuses as `VALIDATION` with the path under `settings`, a stale version as `CONFLICT`, and writes the row in one `commitChange` whose audit names the changed sections, never a value; the version is the inbox settings row's) |
 | `inbox.conversations` (feature `inbox.ai.reply`, no grant) | `takeOver`, `release` (TINB3S08, `packages/server/src/inbox/ai/drafts.ts`: the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it as the store decides it, `mayWrite` of `@erp/records`, else `FORBIDDEN`; `takeOver` holds the lead with `pauseLead`, reason `member`, for `handoff.autoReleaseMinutes` or `until: 'released'`; `release` runs `releaseLead` on the lead's held threads the caller may read and update, a hold out of reach keeps the lead `paused`, otherwise a turn starts where a customer message is unanswered) |
-| `inbox.messages` (feature `inbox.ai.reply`, no grant) | `approveDraft`, `discardDraft` (TINB3S08: the rights of `takeOver`, the message record from `ctx.store` and an outbound `draft` row, else `inbox_not_draft`; `approveDraft` writes the edited text and the author fields through the inbox's system store after those checks, then sets the row `queued` with the send job's event and the conversation answered; `discardDraft` sets the row `skipped` and removes the record) |
+| `inbox.messages` (feature `inbox.ai.reply`, no grant) | `approveDraft`, `discardDraft` (TINB3S08: the rights of `takeOver`, the message record from `ctx.store` and an outbound `draft` row, else `inbox_not_draft`; `approveDraft` asks for an edited text what sending it asks (TINB4S08e, "The right to send"), then writes the edited text and the author fields through the inbox's system store after those checks, then sets the row `queued` with the send job's event and the conversation answered; `discardDraft` sets the row `skipped` and removes the record) |
+| `inbox.settings` (feature `inbox.core`, grant `customize`) | `bindLeads` (TINB4S08, design part 36 §13 L5: `{ map }`, the JSON of `templates/crm/inbox/lead-map.json`, stored as the ids of the fields and status options of the inbox's bound lead type, `{ leadBinding }`; `VALIDATION` with one issue per key; the merges that waited for a binding are queued in the same change) |
+| `inbox.leads.settings` (feature `inbox.ai.leads`, grant `customize`) | `get`, `set` (TINB4S08: the qualification settings, answered and stored as `inbox.ai.settings`: `{ settings, version, issues }`, the version the inbox settings row's; `set` refuses what `parseLeadSettings` refuses with the path under `settings`, a stale version as `CONFLICT`, and its audit names the changed sections, never a value) |
+| `inbox.leads` (feature `inbox.ai.leads`, no grant) | `assessment.get`, `assessNow` (TINB4S08, `packages/server/src/inbox/leads/api.ts`: a lead the caller's `ctx.store` does not return is `NOT_FOUND`; `assessment.get` answers the values of that row through the lead binding, a hidden field absent, with the exact time of the last assessment (null when that field is hidden), `unconfirmed` (null for a caller who is not told who wrote: "What an email's sender proves") and `state` `idle` or `pending`; `assessNow`, effect `spend`, quota `ai.tokens_month`, needs the update right on the lead (`mayWrite` of `@erp/records`, else `FORBIDDEN`) and a lead binding (`inbox_leads_not_bound`), queues `inbox.leads.assess`, at most 10 per lead and UTC day through `countDailyKey`, `inbox_assess_limit`) |
+| `inbox.leads` (feature `inbox.core`, no grant) | `suggestions.list`, `suggestions.accept`, `suggestions.dismiss`, `merge` (TINB4S08: `suggestions.list` answers the open suggestions whose two leads `ctx.store.getMany` returns, newest first, at most 50, paged by `scanReturned` as the `unreadOnly` leads, but with a next cursor only when one the caller may read follows, each with `betweenStrangers` (the same for every suggestion of a pair) and `peopleKey` (TINB4S08b, `pairPeople` of `leads/merge.ts`: a hash over the ids of the identities on both leads), never a key's value; the others need both leads readable, else `NOT_FOUND`, and the update right on both, else `FORBIDDEN`, before anything is written; `accept` and `merge` also need the rights to what a merge writes besides (`leads/merge-rights.ts`), else the same `FORBIDDEN`, and start the merge with the caller as the member who decided, and answer `VALIDATION` `inbox_leads_same`, `inbox_leads_keep`, `inbox_leads_merged`, `inbox_leads_merging`, `inbox_leads_strangers` (two known people no key verified on both sides links, with or without a suggestion, until `strangersConfirmed` with the `peopleKey` the member saw), `inbox_leads_changed` (that key is not of the people on the two leads now, compared by `startMemberMerge` under the locks of both, or missing where strangers are confirmed; this refusal and the one before carry the current key) or `inbox_leads_not_bound`; `dismiss` names the member on the suggestion, so no job merges the pair) |
 | `settings.module` (feature `settings.module`, grant `customize`) | `list`, `get`, `set`, `reset` (track TSET, design part 37 §4: `list`, of TUI08S01, answers the modules `get` answers for, each with the count of its settings and of those a tenant may change, and reads no tenant row; `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind` (track TSCH, `docs/design/part-37.md` §4: `get` answers `{ rules, version, binding: { bound, issues }, calendly: { connected, connectionId, syncedAt, errorCode } }`, never a route key, URI or key; `set` takes `{ rules, expectedVersion }` and answers as `get`, `CONFLICT` reason `schedule_settings_version` on a stale version; `bind` stores the ids of the published type `schedule_booking` and answers `{ binding }`, or `VALIDATION` with one issue per key) |
 | `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect` (track TSCH, `docs/design/part-37.md` §4: `connect` takes a `calendly` connection of the tenant (`NOT_FOUND` otherwise), claims the route, seals the signing key and subscribes, `CONFLICT` `schedule_calendly_connected` when linked; `disconnect` deletes the subscription, releases the route and removes the link; both answer `{ connected, connectionId, syncedAt, errorCode }`; a failed Calendly call is `VALIDATION` `schedule_calendly_call_failed`) |
@@ -4070,8 +4090,8 @@ too), in its own pool of at most 2 connections.
 **The manifests.** `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) gives every table of
 schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
 rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
-`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
-for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
+`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ, and
+the rows stay as they are where `tenant_fn.rule_of_restore` says so; for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
 `restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
 the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
 the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
@@ -4249,7 +4269,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...`, `exports/<tenant>/<operation>.tar.gz` and `deletions/<tenant>/<operation>.json.gz` exist. The last are the list of finished deletions (`lifecycle/deleted.ts`): the runner writes one, a copy of the certificate, right before `deleteTenant`; `returnedTenants` compares the list with `platform.tenants` for the hourly rule `deletion_undone` and `pnpm deletions:check`, so a deleted tenant that a restore of the platform database brought back is named. No link opens an entry and nothing removes it. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
-**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. An owner run whose lease ran out answers `waits for another run`, and one that gives up leaves the mark `dropping` of another, so a month that is gone is always noted `done` by the next run. `pnpm rehearse:archive` rehearses it under load.
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied` once every registered file was found in the ops store with its size (`lifecycle/archive-look.ts`). A copy made again (`--retry-archive`) has a number (`archive_runs.cursor.attempt`) and writes `<YYYY-MM>-archive-<n>.jsonl.gz`, so no late worker names a file of another copy; the earlier row gets `removed_at` and its file goes only after the new one is registered. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which looks for the files once more (the caller hands the look in; without one a month that has files stays) and drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. An owner run whose lease ran out answers `waits for another run`, and one that gives up leaves the mark `dropping` of another, so a month that is gone is always noted `done` by the next run. `pnpm rehearse:archive` rehearses it under load.
 
 **Automatic deletion.** It is off for every tenant until staff give the tenant the key `lifecycle.auto_delete` by an override. Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time.
 
@@ -6025,6 +6045,7 @@ person and the kind in its changes, and what each promises is:
   harmless, and it never touches a released file.
 - `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
   `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+  Its callers are the inbox's files from outside (`inbox/storage.ts`, "Media and system-written files").
 - `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
   outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
   redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
@@ -7243,6 +7264,8 @@ Tenant migrations `3600_inbox_settings` (binding, per-tenant limits), `3601_inbo
 
 A channel's provider account is claimed in `platform.inbox_routes` before its row is written and released when the write fails or the channel is removed; a second tenant claiming the same account gets `inbox_route_taken` (`ROUTE_TAKEN`). `POST /api/inbox/hooks/test` (`packages/server/src/routes/inbox-hooks.ts`) is the test channel's webhook: it reads the account id from the unproven body for one use (`inbox_route_find('test', id)`), opens that tenant's channel, checks the signature with the channel's secret, and only then stages the message with `stageInbound`; an unknown account, a feature off or a bad signature all answer 401 and write nothing. The host of the request never decides the tenant. Later webhook kinds add a route kind and a path the same way.
 
+A channel that goes into an error is marked and told to the administrators (`inbox.channel.error`) in one change, at three places: a provider's signal (`inbox/signals.ts`), the reconcile of the routes (`inbox/routes.ts`) and the poll of the mailboxes (`inbox/email/poll.ts`). All three tell them with `notifyAll` (`notifications/notify.ts`), which names at most `MAX_RECIPIENTS` in one `notify` and goes on with the next group, so a workspace with more than 200 administrators keeps the mark and all of them are told (TINB4S08f).
+
 ### Jobs and events
 
 | Job | Queue and feature | Runs on | What it does |
@@ -7250,7 +7273,9 @@ A channel's provider account is claimed in `platform.inbox_routes` before its ro
 | `inbox.ingest` | interactive, `inbox.core` | event `inbox.message.staged` | turns a staged message into lead, conversation and message records; lead state; notifies the assignee (`notify.ts`) |
 | `inbox.email.poll` | automation, `inbox.email` | schedule, 60 s | reads each email channel's mailbox over the mail socket, stages new mail, moves the cursor in the same change; handles a UIDVALIDITY change; sets the channel to `error` with `last_error_code` on a sign-in or connection failure |
 | `inbox.send` | interactive, `inbox.core` | topic `job.inbox.send`, queued by `queueOutbound` | sends the parts of an outbound message one by one with an idempotency key per part, records delivery state, suppresses automatic mail, retries |
-| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending` |
+| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending`; tells staff of a meeting whose message never arrived, and takes back one whose reply run died (TINB4S08i) |
+| `inbox.leads.assess` | automation, `inbox.core` | `inbox.message.stored`, `job.inbox.leads.assess` | assesses a lead (TINB4S07b); `account` `drops`: while the account is not open the event is recorded done without a run, so no stored message stays open in the outbox; the next message, turn, merge or "assess now" makes up for it, because an assessment reads the whole history. Meanwhile the sweep leaves a stored lead write as it is (`assessState` of `inbox/leads/job.ts`) |
+| `inbox.leads.merge` | automation, `inbox.core` | `job.inbox.leads.merge` | merges two leads (TINB4S04); `account` `records`: it goes on in every stage, asks no model and sends nothing. A merge that meets a lead write of an assessment left open for five minutes (its run died) ends without a continuation; the sweep resumes it after that write ended, which in a shut account is once it is open again (`waitsForWriteSql` of `leads/match.ts`). After a tenant restore a command id of its cursor (or of a stored lead write) may be used while no version bears it: the write is then made under a new id (`updateOnce` of `leads/merge.ts`, `save` of `leads/write.ts`) |
 | `inbox.routes.reconcile` | automation, `inbox.core` | schedule, daily | compares `platform.inbox_routes` with the tenant's channel rows: releases orphans older than 900 s, claims a missing route; a conflict is reported as `inbox_route_taken`; event `inbox.routes.reconciled` |
 
 Other events: `inbox.email.polled`, `inbox.message.stored` and the delivery events of the send job. All five jobs have entries in `packages/server/test/isolation-jobs/inbox.ts`.
@@ -7286,7 +7311,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 | `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
 | `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
 | `inbox.messages.send` | `inbox.core` | member | `{ leadId, conversationId?, channel?, text, commandId }` -> message item |
-| `inbox.messages.retry` | `inbox.core` | member | `{ messageId }` -> `{ state }` |
+| `inbox.messages.retry` | `inbox.core` | member (the rights of `send`, and the update right on the conversation) | `{ messageId }` -> `{ state }` |
 | `inbox.leads.list` | `inbox.core` | member | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? <= 50 }` -> `{ items: lead item[], nextCursor }` |
 | `inbox.leads.timeline` | `inbox.core` | member | `{ leadId, cursor?, limit? <= 100 }` -> `{ items: message item[], nextCursor }` |
 | `inbox.leads.markRead` | `inbox.core` | member | `{ leadId }` -> `{}` |
@@ -7329,6 +7354,12 @@ A template is sent with `inbox.messages.send` `template: { name, language, param
 
 The ingest writes `job.inbox.media.fetch` in the change that stores the message. `inbox.media.fetch` (`inbox/media.ts`, queue `bulk`, feature `inbox.core`) downloads at most 10 items through the channel's connection (25 MiB each), writes each with `storeSystemAttachment` (`files/system-file.ts`: type judged from the bytes, row `uploaded_by` null, `files.scan` queued) and attaches them to the message record's `attachments` (an optional binding key). What cannot be stored or attached becomes a note in the message body. The email poll writes its attachments the same way. Such files may be claimed only by a system write (`docs/contracts/records.md` 1.8 and the attachment clause of 6.8).
 
+**The storage limit of files from outside** (TINB4S08g, `inbox/storage.ts`). Every file that comes from outside asks the workspace's limit `storage.bytes` before it is stored, by `storageLeft` with the real sum of its files. The limits are those of the runtime row with the billing state applied (`tenantAllowance`), as a member's own upload is asked: a trial has the storage limit of its offer. Without the key, and where the limits only observe, nothing is refused; a limit of 0 allows no file.
+- An attachment of a message (`inbox.media.fetch` for WhatsApp, Messenger and Instagram, `keepAttachments` for the email poll) is asked with the bytes that came, never with a declared size. Past the limit the message is stored, assessed and answered as always; the file is not kept, and the message's body has the same note as for any file that could not be stored (`message.attachmentNotStored`). The note names no reason, because the AI answers from that body, and a website visitor reads theirs. No notification is sent. The file is not asked for again when there is room later, as any other that failed for good. `inbox.media.fetch` ends its run with each file it refuses while others are still to fetch (audit `inbox.media.no_room`), as with each it stores, so an attempt that fails later downloads none of them again. A job's context has no limits: they are read once a run when there is a file to store, never for a message without one. When they cannot be read the run fails and is tried again: an email waits in its mailbox for the next poll, and on the last attempt of `inbox.media.fetch` the file is not kept and the message has the note.
+- The two jobs ask and then store, and reserve nothing: files that several runs of `inbox.media.fetch` take at the same moment can pass the limit together, each by at most 25 MiB. One poll runs per workspace and takes its files one after the other.
+- A visitor's upload is asked at its start (next section).
+- A customer's message, conversation and lead are never refused for a full `records.count`: a customer who writes is not lost because the plan is full. The members' own ways of creating records ask that limit as before.
+
 ### The website chat
 
 A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind `widget`), a signing secret sealed in the channel row, at most 10 allowed origins (`https://` only; `http://` only under `APP_ENV=test`) and an optional greeting. The routes (`routes/inbox-widget.ts`, service in `inbox/widget/service.ts`):
@@ -7341,7 +7372,7 @@ A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind
 
 The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
 
-An upload start counts as one of the 30 messages. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
+An upload start counts as one of the 30 messages. It is refused, with the one refusal of these routes, when the workspace has no room for it under its storage limit (`visitorRoom` of `inbox/storage.ts`, TINB4S08g): asked in the change that writes the file's row, before the row and the link, under a lock of the workspace, with the uploads of all visitors that were started and not sent counted in. So starts never pass the limit together. Where the limits only observe there is no lock, and what they observe is counted after the change. The attachments of messages do not count unsent uploads, and an upload is not asked for again when it is sent, because a message is never refused for that: so the limit can be passed by at most the unsent uploads of all visitors together, which had room when the last of them started. An upload that is never sent holds its room for other visitors' uploads until `files.sweep` ends it, more than 24 hours after its start; visitors can write all the while, and the attachments of messages are not affected. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
 
 ### Proof of ownership and the refusal floor
 
@@ -7361,10 +7392,36 @@ Added at the merge of `main` and its review (`autobuild/archive/TINB2/reports/TI
 - On a lead with a proven identity, a website chat writes nothing to the lead record, neither its messages nor answers sent in it. Members find the chat by the unread count, the timeline and the conversation list.
 - `inbox.messages.send` with a lead and no conversation never picks a website chat, unless its visitor is alone on the lead; otherwise `inbox_no_channel` and the member names the conversation.
 - `inbox/lead-scope.ts`: the AI's context, guard and own handover end at the conversation's scope (its identity and those joined to it by keys proven on both sides). A person's hold still covers the whole lead.
+- When a member merges two leads (TINB4S04, `inbox/leads/merge.ts`), whoever is the person of each side is written to `tenant.inbox_identity_confirmations` (3632), and those identities are one scope from then on: all proven identities of a side, else its visitor when they are alone there. An automatic merge (`shared_channel_key` only, never of a won or lost lead, never of a pair a member dismissed) writes none. The merge runs in the job `inbox.leads.merge`, resumable from `inbox_merge_suggestions.merge_cursor`; the ingest's last change locks the message's identity and starts again on the kept lead when a merge moved it.
 - `leadIsTheirs` of the same file (bundle 4): whether a turn may act for the lead (the booking tools): the scope is the whole lead, and on email every waiting message proves its sender. The proof (`inbox/email/sender-proof.ts`), the adapter's mark `automated` that keeps every automatic turn off (`GATE_SQL` of `inbox/ai/reply/claim.ts`) and the message's place in the thread are columns of `tenant.inbox_messages` (migration `3618_inbox_messages_sender`), since a stored message keeps no payload. Rows from before that migration prove nobody.
+- `strangerMailSql` of `inbox/leads-resolve.ts` (TINB4S08f): which emails of a conversation somebody else than its person may have written. Whoever knows a Message-ID can write into a thread, so an email is a stranger's when it came from another address than the thread's person (`inbox_messages.other_sender`, written in step 5 of the ingest, migration `3637`), or when it proves no sender in a thread whose person has written one that does. A thread in which nobody proved anything and one address alone writes (a contact form, a mailbox whose provider's word is not believed) has none. Rows from before `3637` say nothing of the address; the second half holds for them too. Its readers: the reply turn ("A stranger in the thread" below) and `unheardMail`, so no assessment of the lead hears one.
+- A merge takes the bookings along (TINB4's merge with main): step 2 of `leads/merge.ts` gives every hold the system made for the merged lead (`tenant.schedule_holds`, `caller_kind = 'inbox_lead'`, `caller_key`) to the kept one with `moveCallerHolds` of `schedule/holds.ts`, in the change that moves the identities. That change takes the booking lock (the row of `tenant.schedule_settings`) before any other lock, as a booking and the swap of a tenant restore do, so none of them can wait for another in a circle. A booking of a turn that began before the merge is either written first and moves, or finds under the lock that its lead is merged (`leadMergedAway` of `leads/merged.ts`) and writes nothing. When both leads have a future booking, both stand: the kept lead has two, is offered and books no other while one of them is ahead, and the AI cancels neither: `cancel_meeting` says which meetings there are and has the model hand over (`schedule_several_bookings`), because it cannot say which one is meant and "another time" begins with a cancel. A handover then names all of them to the customer. A turn that booked before the merge and whose reply is refused after it still takes back its own booking (`leadOfWriter` of `leads/merged.ts`).
 - A person's reply from Meta's own app holds the lead when `handoff.providerInboxTakeover` is on (the default), applied once by its time.
 - A message Meta delivers on `standby` (another app controls the conversation) is stored but starts no AI turn.
 - The website chats of a tenant share at most half of its daily AI requests (`WIDGET_AI_SHARE`, `inbox/limits.ts`).
+
+### What an email's sender proves
+
+Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an email is on the lead of the address it would be answered at, and may be somebody else's. Which lead it lands on, and what the members see, has not changed.
+
+- One definition of the proof: `senderProven` of `inbox/email/sender-proof.ts`, judged when the poll reads the mail and kept in `tenant.inbox_messages.sender_proven` (3618, with `automated` and `seq`; the file, the migration and their hunks are bundle 4's, taken as they are). One From, no other Reply-To, `dmarc=pass` for that From in the topmost header of a Google mailbox, and the sender is the person of the thread (step 5 of the ingest). `provenMailSql` of `inbox/leads-resolve.ts` is the one reading of the column for merges and assessments.
+- `verifiedIdentitySql` (same file): an identity of a proving channel, and an email address only once one of its emails is proven. `provenIdentitySql` stays what says which lead a message joins.
+- **Merges.** `shared_channel_key` needs a key verified on both sides; else the pair is `unverified_channel_key` and waits for a member. An open `shared_channel_key` suggestion is judged again when its job runs and once more in the change that starts the merge (`verifiedKeySql`, `toUnverified` of `inbox/leads/match.ts`): the two must share a key verified on both sides at that moment, so one written before 3618, or whose key is gone, is not merged on its word. `betweenStrangers` judges the people on the two leads by the same condition (`verifiedPairSql`), whatever the suggestions say. A genuine email later writes a new `shared_channel_key` suggestion, which merges.
+- **Assessments** (`leadProof`, `heardThreadSql`, `unheardMail` of `inbox/lead-scope.ts`; `wordsThatCount` of `inbox/leads/job.ts`; `leadHistory`). On a lead with a verified identity an unproven email starts no run, is not sent to the model and gives no fact, key, score, status or mark. The AI's `mark_not_a_fit` counts there only while no unproven email is on the lead, since the turn may have read one; on a lead with nothing but unproven emails it counts for the conversation it was made in, and ends with a message in another one ("The mark of not being a fit"). A message marked `automated` (its receiving server calls the sender forged) is heard on no lead, verified or not: it starts no run and is not in the history, as no reply turn is told of it. A lead without a verified identity is its writer's own: every other email counts, and `inbox_lead_assessments.from_unproven` (3634) notes it. When somebody on it is verified later, the next run takes back what those emails gave: the mark, the status and score, the keys found in them and the open suggestions those keys made. The facts stay, marked ("Facts nobody confirmed" below).
+- **Merged records.** What was said in unproven emails is carried to no lead with a verified person (`originsOf` of `inbox/leads/merge.ts`), and the keys found in them go when the merge ends. The address and the name of an identity a member confirmed are taken, as for a website visitor.
+- **The name.** The ingest gives a lead without a name the name a sender gave, but not that of an unproven email when somebody on the lead is verified (`updateLead` of `inbox/ingest.ts`). A name from an unproven email is marked as not confirmed; a proven sender's name takes its place. An unproven email names an identity (`inbox_identities.display_name`) only when it makes it, and never replaces the name of one. An identity of an unknown channel kind (its channel was removed before 3616) counts as an email address, so it verifies nothing by itself (`emailIdentitySql`).
+- **The price.** Only Google mailboxes prove anybody today, and every message older than 3618 proves nobody. Elsewhere two leads with one email address are only suggested to a member, never merged alone; and emails on a lead with another proven channel are not assessed. In a Google mailbox the same holds for a customer whose domain has no DMARC. What a contact form said (the visitor only in Reply-To) no longer counts for the status and the score once that visitor writes a proven email; its facts stay, marked. A lead with nothing but unproven emails loses nothing.
+- **Facts nobody confirmed** (TINB4S08d, `inbox/leads/unconfirmed.ts`). `inbox_lead_assessments.unconfirmed` (3635) holds the ids of the fields whose fact comes from an unproven email: `fields` for the values on the record, `pending` for a write that is stored and not confirmed. Ids only, never a value.
+  - Order of trust: a member's value, then proven words, then unproven ones. Proven words write over a marked fact, or take its mark away when they say the same; a run with unproven emails writes over no fact without a mark. A member's edit is seen by the record's history at once (`unconfirmedFields`) and taken into the row by the next write; a member who puts the old value back has made it theirs.
+  - A mark is made before the value is on the record and goes after another one is there, so a run cut off in between leaves one too many, never one too few. Who read the lead before a value was replaced is told that the old value is not confirmed.
+  - The lead's email and phone follow the identity whose key they are, whatever the row says: confirmed once it is verified or a member's merge confirmed it, not confirmed while only unproven emails came from that address.
+  - A merge carries no fact an assessment wrote (the kept lead is assessed again), except a name nobody confirmed, which a kept lead without a name gets with its mark. A marked value of the kept lead gives way to one of the merged lead that has no mark. The merged record keeps its facts with their marks: step 4 makes its row anew with those and nothing else, which step 7 does not count as something left.
+  - Shown by `inbox.leads.assessment.get` as `unconfirmed`: keys of `values`, so a field hidden from the caller is not named. It says something about who wrote, so it goes with the messages, as `senderProven` does (TINB4S08j): null, "not told", for a caller who may read no message or from whom their text is hidden. Never an empty list, which would say that every fact is confirmed. `hidesText` of `inbox/leads.ts` is the one question for both: the caller's own store refuses it or not (`docs/contracts/permissions.md` §3.1, §3.5). It names no message that exists, is asked of every lead alike and before any mark is read, so neither the null nor its time tells that there is a mark. Who may read some messages only is refused nothing and gets the list, also of a lead with none of their messages: a null there would tell of a message they may not read.
+- **The reasons hold no value** (TINB4S08j). The texts of `lead.assess.*` that an assessment writes to the lead (`reasons`, `missing`) or answers (`area.why`) name the criterion ("The budget is below the business's minimum.") and never an amount, a minimum, a place, a postcode, a state or a radius: `reasons` is a field of its own, read by members from whom the fact's field or the qualification settings are hidden, also on a shared screen and its copy. A text may be filled with another built-in text only; `rules.test.ts` goes over every one.
+- **No contact detail.** A marked phone number, address or name goes nowhere by itself. The readers of the lead's record: `readContext` of `inbox/ai/reply/generate.ts` gives the booking tools null for each (the booking's `customer_*` fields, and from there the calendar event), gives a turn that may have those tools no marked name, and leaves them out of `leadKeys`, but for the writer's own address, where the reply goes. Replies are sent to the identity's own address, never to a field of the lead (`inbox/send/prepare.ts`). The ingest, the send job and the merge write the record and send nothing. Outside these: a workflow a company builds itself can send to any address its formula reads (`workflows/steps/email.ts`), a lead's marked one too; it is not told of the mark. Nor is anybody who sees the value elsewhere than in the assessment: lists and details, a CSV export, a screen shared by a link and its copy on paper (`share/page.ts`, `share/copy.ts`) show a marked phone number, address or name as any other value, to the people whose rights show them the field.
+- **Later mails.** An unproven email that arrives when the lead already is a verified person's gives nothing: it is on the conversation for the members, starts no assessment and is not read by one.
+- **The proof beside a message.** `inbox.leads.timeline`, `inbox.messages.list` and `inbox.messages.send` give `senderProven` with each message: true or false for a stored incoming email of a mailbox whose provider's word is believed; null for every other message, one still `staged`, one from before 3618, and an email of any other mailbox (`senderProof` of `email/sender-proof.ts`, the one definition; the column holds null then). It is read only for messages the caller's store returned (`messageFacts` of `inbox/leads.ts`), and is null for a caller from whom the text of messages is hidden (TUI17, `hidesText`, which `unconfirmed` of an assessment asks too). Whoever acts on the column takes null as not proven: `provenMailSql`, `leadIsTheirs`, `messageStates`, `toUnverified` and the start word of the ingest.
+- **Still open.** An unproven email is on the lead as before: it is in the lead's timeline, its unread count, `last_message_*`, and in the history of a reply turn without booking tools, unless it is a stranger's in a person's thread (`strangerMailSql`, TINB4S08f): that is in no reply turn's history and in no assessment.
 
 ## Speed and data-loss repairs (track TPERF)
 
@@ -7746,6 +7803,8 @@ Correction (review of TINB3S12): `replaced_with_fallback` is a failing code, not
 
 **The job `inbox.reply`.** Queue `interactive`, feature `inbox.ai.reply`, on the event `inbox.message.stored` and on the topic `job.inbox.reply { conversationId }`. Gates read from the thread row (channel `ai_mode` not `off`, AI settings on, not paused, `message_seq` above `handled_through_seq`); a 5-second debounce is answered with `{ again: { afterSeconds } }` of `@erp/jobs`; the claim sets `reply_lease_until` 60 seconds ahead where no live lease is held (`REPLY_LEASE_SECONDS`); the context is read with no transaction open; one model turn (15 s budget) and the guard; then one transaction through `queueOutbound(..., { within })` that checks the pause and `handled_through_seq` again and writes the `inbox_ai_turns` row, so a member's message that arrived during the model call wins. In mode `draft` the message is stored as an outbound `draft` row that a member approves or discards; in `auto` it is queued for the `inbox.send` job. The sweeper repairs a turn whose message row has no record.
 
+More precisely (TINB4S06b): outside office hours the turn asks the model too, whatever `hours.afterHoursMode` says, to find an emergency: `handoff_to_human` called with urgency `high`. An emergency is answered and handed over as in office hours. Without one, or when the model cannot be asked (the AI limit of the day or the month; a call that still fails on the last attempt), the result is the one the business set (`auto_reply`: the after-hours message, once per closed period; `silent`: nothing, the messages stay unanswered) and nothing the model wrote or called is used. A silent turn's messages are asked about once (`stayedSilent` of `reply/commit.ts`); a silent turn that could not reach the model (its row names no model) does not count, so a later run for them still asks. In an emergency, at any hour, the guard puts the AI disclosure directly after the first sentence instead of at the front and adds no opening message (`discloseAfterSafety` of `guard.ts`), and a turn without a text to send gives the customer the handover notice.
+
 **Pause encoding.** `tenant.inbox_threads.ai_paused_until` is null (not paused), a future time (paused until then; a past time counts as not paused, so the idle release is the clock running out and needs no job) or `'infinity'` (paused until a member releases it). `ai_paused_reason` is `member`, `provider` or `ai`; `ai_paused_by` is the member for `member`. A hold covers every open thread of the lead (`pauseLead`, `releaseLead`, `leadPaused` in `inbox/handoff/locks.ts`). The AI's own handover (`handOver` of `reply/commit.ts`) holds until released (`'infinity'`, finding F-36).
 
 More precisely (review of TINB3S12): when `handOver` meets a live hold of a member or of the provider's app, that hold keeps its reason and member and only gets the end `'infinity'`, so it is never turned into the AI's own. That is finding F-36: the send-time withhold ignores an `ai` hold, so turning a member's hold into the AI's would let an AI message queued before the takeover go out.
@@ -7756,9 +7815,30 @@ More precisely (review of TINB3S12): when `handOver` meets a live hold of a memb
 
 **The notification kind `inbox.handoff`** (feature `inbox.ai.reply`): sent for every AI handover to the conversation's assignee when they may read it, else to members with the update right whose own store answers the conversation (at most `MAX_RECIPIENTS`); and once a UTC day, with reason `ai_limit`, when the daily limit stopped a turn. The notification holds the conversation's id only.
 
+More precisely (TINB4S06d, `reply/cannot-answer.ts`): when the model cannot answer (the AI limit of the day or the month; the call still fails on the last attempt), at any hour, the writer gets one fixed safety notice by the `system`, at most once an hour per conversation (behind the closing message when that is due; 911 only for a default legal entity in the US or Canada), withheld at send as an AI message is; the messages stay unanswered (`handled_through_seq`) for a later run, and the notice is neither the AI's first reply nor one of `maxBotReplies` (its turn row has the code `safety_notice` in `guard_codes`). Staff get `inbox.unanswered` (its text says why: `limit`, `unreachable`, or `opted_out` for a writer the AI never answers) at most once an hour per conversation and cause, instead of the once-a-day limit notice and of `inbox.handoff` for such a failure. A message that is only a stop or start word is told to nobody; a message still unanswered when its writer opts out is told (`job.inbox.reply { optOut, seq, unanswered: true }`). A drafted notice a member approves unedited leaves the messages unanswered too.
+
+More precisely (TINB4S08b, `notifyUnanswered` of `reply/handoff.ts`): of the website chats (`UNPROVEN_KEY_CHANNELS`) at most `CHAT_NOTICES_PER_HOUR` (5) `inbox.unanswered` are raised per tenant within any 60 minutes, counted from `tenant.notifications` under a tenant advisory lock taken after the thread's row lock. One past the cap is written with no channel on (`notify` with `heldBack`; its `subject.window` names the hour) and its recipients get one closing notice an hour (`cause: 'more'`, about no record, with the email of the kind), whose `count` of chats held back from that member is brought up to date and makes it unread again. Other channels and `inbox.handoff` are never capped, which is also how staff of a website chat hear at once of an emergency the model named when its call then breaks off or its turn cannot be written (`tellEmergency` of `reply/commit.ts`; `subject.emergencySeq`), so that the attempt that hands over does not tell the same members again; past the daily limit no model runs, so an emergency among the chats held back is not recognised, and the closing notice and the writer's safety notice are what covers it.
+
+Since TINB4S08c all other channels together have a cap of the same kind (`NOTICE_CAPS`): `MESSAGE_NOTICES_PER_HOUR` (30), because anybody can send emails in any number of names. The two caps are counted apart, under the same lock, and each has its closing notice (`cause: 'more_messages'` for this one). `inbox.handoff` is not capped on any channel, so an emergency the model named before its call broke off is now told at once on every channel, not only in website chats.
+
+**A marked message** (bundle 4, joined with these rules at TINB4's merge with main). While a message its adapter marked `automated` waits, no turn starts in the conversation (`gatesHold` of `reply/claim.ts`), and staff are told by `inbox.handoff` with `subject.cause` `marked` (`toldOfMarked` of `reply/job.ts`). It is one more cause of `notifyUnanswered`: the recipients of a handover, once an hour and conversation, and not beside a notice of an emergency that still waits there. It has a cap of its own, of `MESSAGE_NOTICES_PER_HOUR` too, and is held back past it, because a forged From costs its sender nothing and can bear any name; counted with the other causes, 30 of them an hour would hold back the notice of every ordinary customer. Both share the closing notice. No model reads such a mail, so nothing held back is known to be an emergency, and the closing notice says that any of them may be urgent. A marked message of a writer who opted out is told as `opted_out`. An email that only proves nobody is not marked: it gets a turn, without the booking tools and told of everything, so an emergency in it is found and told as any other; a stranger's gets the turn of the next paragraph.
+
+**A stranger in the thread** (TINB4S08f, `strangerMailSql`). Under its claim a run asks once which of the waiting messages a stranger wrote (`waitingStrangers` of `reply/claim.ts`).
+- Only strangers wrote: `leaveToStaff` of `reply/job.ts`. Nothing is written to the customer, and nothing is held, handed over, marked, booked or cancelled in their name, whatever the AI's reply limit says. The model is asked as after hours (`stay_silent`): for an emergency only, without the tools of a provider, and nothing else it writes or calls is used. Staff are told, then the messages count as handled (turn row `silent`), so the customer's next one gets a turn as always. When the model fails, staff are told at once and the next attempt asks again; the last one, or the daily limit, ends it without a handover.
+- The customer's own mail waits beside it, before or after: the turn answers that alone. The stranger's words are not in its prompt, and it has no booking tools (`leadIsTheirs`). Staff are told of the stranger first. An emergency in the stranger's mail is then not looked for: the notice stands for it.
+- Staff are told by `inbox.unanswered` with the cause `other_sender`, once an hour and conversation. It counts under the cap of the marked messages (`NOT_THE_CUSTOMER` of `reply/handoff.ts`), so strangers hold back no notice of a customer. An emergency is told by `inbox.handoff` past the cap, also once an hour and conversation (`emergencyTold`), because no hold ends the row of such mails. That notice bears the cause `other_sender` too (review of TINB4S08f): no handover follows it and the customer's own mail is answered on, so it stands for no notice about the customer. `staffTold` and `notToldYet` of `reply/handoff.ts` leave out an emergency notice with a cause, so the customer's mail the AI cannot answer within that hour, and a handover of it, are told as ever; within its hour the ordinary notice of the same conversation is not raised beside it.
+  The notice has a text of its own (TINB4S08g, `strangerText` of `notifications/kinds.ts`, keys `inbox.handoff.title.other_sender` and `.body.other_sender`): an urgent message came from somebody who is not proven to be the customer, the AI goes on answering the customer, read it now. Every other `inbox.handoff` keeps its text.
+- The STOP word keeps its rule: it opts the thread's person out whoever wrote it.
+- What waits is counted from the `handled_through_seq` that `claimTurn` reads under its lock, not from the gate's earlier reading (TINB4S08i). The turn is told the customer's waiting messages also when a hundred others of the lead say they are later: the timeline's page is by the time a sender chose, so what waits beside a full page is read by its place in the thread (`waitingBeside` of `reply/generate.ts`).
+
 **Tables.** `3620_inbox_ai.sql`: `tenant.inbox_settings.ai` (the settings JSON, at most 16,384 bytes, checked by `inboxAiSettingsSchema`), `tenant.inbox_channels.ai_mode` (`off`, `draft`, `auto`) and the columns `ai_paused_until`, `ai_paused_by`, `ai_paused_reason`, `reply_lease_until`, `handled_through_seq` of `tenant.inbox_threads`. `3621_inbox_ai_turns.sql`: `tenant.inbox_ai_turns` (one row per model turn: `conversation_id`, `seq`, `task` `inbox.reply` or `inbox.leads`, `outcome`, `tokens`, `model`, `prompt_version`, `guard_codes`, `message_id`), primary key from `tenant_id`, protected, holding no conversation text.
 
 **Procedures.** Six, all feature `inbox.ai.reply`: `inbox.ai.settings.get` and `.set` (grant `customize`); `inbox.conversations.takeOver` and `.release`, `inbox.messages.approveDraft` and `.discardDraft` (no grant; the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it, else `FORBIDDEN`). `inbox.channels.update` also takes `aiMode`. The rows of section 10 give inputs and outputs.
+
+**The right to send** (TINB4S08e). Every way a message leaves on a member's word asks what `inbox.messages.send` asks of its writer, before anything is written. One check, `assertMaySend` of `inbox/outbound.ts`: the create right on the message type, and none of the fields a message cannot do without (`conversation`, `direction`, `author`, `body`) hidden or read-only for them. `queueOutbound` asks it, and `assertMaySendAs` of `inbox/leads.ts` for the two ways that store no new record; there a condition of the create rule must hold on the message as one of theirs. With a link rule (`via`) each condition, also a branch's, is judged on the message as one of theirs, as the store judges a new record; only whether the caller may read the record a branch points to, or change it where the branch says `action: 'update'`, is asked of the store on the message as it is stored (review). `maySendAny` is the same question without the refusal; `maySend` of `inbox.conversations.replyOptions` answers with it (merge of main, 25 December 2026).
+- `inbox.messages.retry` asks it, the read right on the message, its conversation and that conversation's lead (`NOT_FOUND`), and the update right on the conversation (`FORBIDDEN`). A create rule with a condition must hold on the message as it is stored too, so who may create only messages of their own sends only their own again. `inbox_not_failed` is told only to who has these rights.
+- `inbox.messages.approveDraft` asks it for a text that differs from the draft's; a `preview` the caller may not write is left empty. The same text, or none, is no edit: the approval then asks what it asked before.
+- **The daily limit of a channel** has one definition, `atSendLimit` of `inbox/outbound.ts`, asked under the channel's lock by `takeSendPlace` (a send, a retry, an approval): the outbound messages queued on this UTC day, drafts not counted. A message sent again counts in the day it is sent again, each time (`inbox_messages.sent_again`, migration 3636), and an approved draft in the day it is approved. At the limit the answer is `inbox_send_limit` and nothing is queued.
 
 **What TINB4 relies on.** `inboxModelTurn` with task `inbox.leads` (the task is already in `INBOX_AI_TASKS` and in the check of `inbox_ai_turns.task`; it shares the daily limit), and the `extra` hook of `turnTools` for a tool such as `update_lead_fields`.
 
@@ -8511,6 +8591,7 @@ Track TSCH2 connects a tenant's Google or Microsoft calendar to the schedule and
 | tenant `3731_schedule_holds_caller` | `tenant.schedule_holds` | (existing table) | three columns: `caller_kind` (`inbox_lead` or `website_visitor`) and `caller_key` (the lead's id, or the hash of the visitor's token), both or neither, and `calendar_error_code` |
 | tenant `3732_schedule_offers` | `tenant.schedule_offers` | `keep` | the times offered to a caller, by kind and key, with `expires_at` |
 | tenant `3733_schedule_holds_caller_idx` | `tenant.schedule_holds` | (existing table) | the index `schedule_holds_caller_idx`, made `concurrently` |
+| tenant `3734_schedule_holds_visitor` | `tenant.schedule_holds` | (existing table) | `visitor_keys` (TINB4S08f): on a booking of the AI for a lead only a website chat knows, one hash per contact detail they gave; null on every other |
 
 The id of a booking's event is in the column `calendar_event_id` that `schedule_holds` already had.
 
@@ -8527,7 +8608,7 @@ A transient failure is thrown and the queue tries again. One of an event's call 
 
 ### Booking for a caller (`schedule/booking-callers.ts`)
 
-One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked`, `schedule_nothing_to_cancel` and, for a website visitor of the inbox, `schedule_contact_missing` and `schedule_visitor_limit`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
 | Caller | Known by | Acts through | Offers last | Books | Cancels |
 | --- | --- | --- | --- | --- | --- |
@@ -8536,6 +8617,12 @@ One module books for three kinds of caller and imports nothing of `inbox/`: `off
 | `user` | their own actor | their own record store | 24 hours, per user | source `manual`, `commandId` honoured, no limit of one | the booking named, as far as their store lets them update it |
 
 Only a slot in `tenant.schedule_offers` for the same kind and key, not expired, is booked, and `bookSlot` checks it again against the bookings and the calendar. "One live future booking" is checked in `writeHold` under the booking lock. The same slot again answers the same booking (`repeated`). The tenant is `caller.db`'s.
+
+**A lead only a website chat knows** (TINB4S08f; `visitor` of an `inbox_lead` caller, which the tools set when `leadPeople` knows no proven identity of the lead). Every chat session is a new lead, so one booking per lead limits nobody.
+- A booking needs a name and an email address or phone number, from the start form or as the visitor wrote them in the chat (`book_meeting` takes them then); else `schedule_contact_missing`, and the AI offers times and asks for them. What is no address or number counts as not given.
+- Two limits, one refusal (`schedule_visitor_limit`, `visitorLimit` of `schedule/holds.ts`), counted in `writeHold` under the booking lock from the holds themselves, by the database's clock: the AI makes at most `AI_VISITOR_MEETINGS_PER_DAY` (3) such bookings per tenant and UTC day, a cancelled one counted too; and one address or number has one ahead in all sessions. `visitor_keys` holds the hashes that are compared: an address without case, invisible characters, what people paste around it (`<…>`, `mailto:`, a comma, semicolon or colon after it; TINB4S08i, and the booking holds it without them too) and what follows a plus sign (and the dots of a Gmail address), a number by its last eight digits. The visitor is not told which of the two it is, since an address is only typed.
+- Past a limit times are still offered, with the word that the team will confirm. A time the visitor picks ends the turn in a handover, whether the model asks for one or not (`RunMeetings.toConfirm`), so staff get `inbox.handoff`.
+- A person known on another channel, a member's booking and the public booking pages have none of this.
 
 **When a caller's booking is live** is one rule for offering, booking, cancelling and reading, `callerBookings` in `schedule/book.ts`: by its record, never by its hold. A member may move the record, and the hold follows only with the next sweep, never once it has ended. The lead's or visitor's holds that are not cancelled are read whatever their end (the newest 200), and their records through the system store:
 
@@ -8547,6 +8634,8 @@ Only a slot in `tenant.schedule_offers` for the same kind and key, not expired, 
 | cancelled, not written yet or gone, its hold live | not live, but booking is `schedule_caller_booked` without a `booking` until the sweep ends the hold |
 
 The check under the lock goes by the holds. So `bookSlot` for a caller first gives each confirmed hold of theirs whose record is over that record's times, as the sweep would, in the change of the new hold and under the same lock; the audit row of `schedule.book` names them (`moved`).
+
+A lead can become part of another while a call for it runs. `HoldCaller.gone`, which the inbox gives (`leadMergedAway`), is asked by `writeHold` under the booking lock; when it says so, nothing is written and the answer is `schedule_unavailable`. `moveCallerHolds` of `schedule/holds.ts` gives the holds of one caller to another of the same kind under that lock. So a lead can have several live future bookings. Every answer then has the first in `booking` and the rest in `others`, and `cancelBookings` without a `bookingId` cancels none of them: it answers `schedule_several_bookings`, one more code of a refusal.
 
 **A field the user may not write.** The record store drops such a field and saves the rest. A booking saved without its status or its times is refused as `FORBIDDEN`: its hold is released, and its record cancelled where the user may do that. (The CRM template requires these fields, so there the store itself refuses.) A dropped customer field leaves the booking as it is; the answer shows the record as saved.
 
@@ -8563,7 +8652,27 @@ They call the module as the turn's lead and put its answer into words; no bookin
 
 **A refused reply.** When the guard refuses the reply, the booking this turn made is cancelled and the customer's handover notice says so; a repeated booking and a cancel stay as they are.
 
+**No meeting is left that nobody was told of** (TINB4S08e; `settleMeetings` of `inbox/ai/reply/job.ts`, `openMeetings` and `takeBack` of `reply/meeting.ts`).
+- The customer hears of a booking by the text of the model that knew of it from its tools (`TurnDecision.namedMeetings`; the turn's row has the code `meeting_named` in `guard_codes`) or by the sentence of a handover; staff hear of it by a notice that names it. A booking of the conversation of which neither is so is taken back, as after a refused reply: record, hold and calendar event.
+- When: before a turn is written whose text or notice does not name it (also one that says nothing, or only a fixed text); when the turn is lost (`TurnLost`: a member answered or holds the lead, the customer opted out, another turn answered); after a last attempt, or a notice, that reached nobody (told within the hour, held back). An attempt that fails before the last leaves the booking to the next one, which names it, hands it over or takes it back.
+- What the run did not book stays: a booking somebody was told of, one named by the turn that was faster, one of a turn under way in another conversation of the lead, one of a member.
+- A meeting the turn cancelled at the customer's word stays cancelled. When the model's own text did not reach the customer, staff are told at once that it is off. While that text is being written nobody is told: its turn row is not stored yet, so `settleMeetings` leaves out what the run cancelled (`said`), and tells of it when the turn is lost or fails (review).
+- A take-back that fails is told to staff. When that cannot be written either, the run fails and is repeated.
+- `openMeetings` works all this out from what is stored (the AI's holds of the lead of the last day, the times offered in its conversations, the turn rows with their messages, the notices), so a run that was cut off and is repeated ends the same way, also when no turn may start any more (`leftOver`). While the lease of the cut-off attempt is live it comes back when that ends.
+- Which meetings a text tells of is kept on its message (TINB4S08i, migration 3638): `inbox_messages.names_bookings` and `names_cancelled`, ids only, written with the turn, empty when it names none. So a text in another conversation of the lead tells of a meeting only when it names it. A message from before 3638 has null in both; for it the older rule holds (a text after the booking, in a conversation the time was offered in).
+- Who holds the conversation's lease decides about its meetings (TINB4S08i). `leftOver` takes the lease before it takes a meeting back (`holdLease` of `reply/claim.ts`). A turn that outlived its lease leaves the meetings to the next holder (`settleMeetings`), and its own text is not written when it tells of one and the lease is another's by then (`TurnLost` `overtaken`): that meeting may just have been taken back. Its run then comes back, because the holder may have been the sweep, which answers nobody; it ends at its gates when another turn answered. The same when a meeting the text tells of was cancelled by then (`isOff` of `reply/commit.ts`): another conversation of the lead has a lease of its own, whose holder may have taken it back. A text written in the very moment of the cancel told of the meeting all the same, so staff hear that it is off (`live_said` of `openMeetings`).
+- A booking a member changed since is theirs: it is not taken back.
+- The notice is `inbox.handoff` with `subject.meeting` (`stands` with `bookingId`, `cancelled` with `cancelledBookingId`), once per booking and state, never capped, also while the lead is held: to the recipients of a handover and to the member who holds the lead. Its text names the time through the reader's own store.
+
+**A meeting whose message never arrived, or whose run died** (TINB4S08i).
+- When a message that names a meeting ends without reaching the customer, the members get that same notice: the meeting stands, or is off, when it is, and that the answer was not sent; one notice for a meeting that was moved, with both times. The booking stays: only a member cancels it. `tellUnsentMeetings` of `inbox/ai/reply/unsent.ts` does it, called by `inbox.send` right after it withheld or failed a message (in a change of its own; what fails there is the sweep's), and by `inbox.sweep` for all of the last day: a message the provider said later it did not deliver, a draft that was discarded or replaced, one whose send job died, and a draft or a message of a paused channel that waits for more than an hour (`UNSENT_AFTER_MINUTES`), or for ten minutes when the meeting starts within the hour (`UNSENT_SOON_MINUTES`). A notice that fails keeps no other from being raised.
+- Nobody is told of a meeting that is over, that was cancelled or taken up again since (its record is asked), or that another message told the customer of or still may, in any conversation of the lead.
+- `inbox.sweep` also sees to a meeting whose run died in its last attempt. `leftConversations` of `reply/meeting.ts` names conversations with a booking or a cancel of the AI that is ten minutes to a day old and that neither a text that names it nor a notice followed (a text from before texts named their meetings counts when it is younger), without a younger one of the lead (a booking where its time was offered, a cancelled one where somebody was told of the meeting, however long ago that was); `leftOver`, the reply job's own, decides and acts, and leaves a turn under way alone. With a booking it takes back the sweep queues a run of `inbox.reply` in the same change as the lease, because the message that turn was for has no answer; one that was answered since, or that a member holds, ends at the gates of that run. At most `SWEEP_MEETINGS` (25) messages and as many conversations a run, drawn anew each time, so those that stay (a member's own cancel) keep no other waiting. With 200 such conversations a sweep takes about half a second. A meeting that fails fails the sweep, but not before the rows that still wait had their next run.
+- A message a gate of the send job holds back carries in `updated_at` the time its job comes back (`releaseClaim` of `inbox/send/job.ts`), so the sweep queues no second job for it while that one waits. Nor does it for a message that waits for an earlier one of its conversation (`pendingPredecessorSql`): its job looks again every two seconds by itself.
+
 **A handover with a live booking** (`inbox/ai/reply/meeting.ts`). Whatever ends a turn in a handover, `runReply` reads the lead's live booking then, through `liveBooking`, after the cancel above. In `auto` mode a handover that sends the customer a text adds a sentence with the meeting's time. One that sends them nothing (a draft, the last failed attempt, the reply limit) puts the booking's id into the subject of the notification `inbox.handoff`, beside the conversation's id: the notification stores no time, and its body names the meeting when it is read, through the reader's own record store (`bodyDetail` of the kind, `packages/server/src/notifications/render.ts`). A reader who may not read the booking or its status sees the body as before. A booking whose time is not known is mentioned without one. What cannot be read, for example with the schedule unbound, is not mentioned, and the handover goes on.
+
+With TINB4 the last failed attempt of a turn whose model could not answer tells staff by `inbox.unanswered` instead of `inbox.handoff`, and the customer gets the fixed notice, which names no meeting. The booking's id is then in the subject of that notification, which names the meeting in the same way, as is the notice of the AI limit (day or month) and the one of an emergency told at once (`tellEmergency`). A turn after hours, whose words go to the customer only in an emergency, gets no tool of a provider: a meeting booked there would be one the customer never heard of.
 
 **The prompt.** A provider may name a prompt part (`promptPart`). `buildTurnPrompt` puts the parts of the providers that gave tools after the core text, in the order of their names, and the prompt version becomes `<base version>:<name>.<first 8 hex of the part's hash>`. A turn without such tools has the prompt and the version it had before.
 
@@ -13399,8 +13508,8 @@ absent without `inbox.ai.reply`, files without `files.attachments`.
 The one new procedure is `inbox.conversations.replyOptions` (`packages/server/src/inbox/reply-options.ts`,
 `inbox.core`, a read without a grant). It answers, for a conversation the caller may read (else `NOT_FOUND`):
 
-- `maySend`: the right to create messages at the level of the type; a rule with a condition is decided by
-  `send`.
+- `maySend`: the right to create messages at the level of the type, with no locked field a message cannot do
+  without (`maySendAny`); a rule with a condition is decided by `send`.
   Without a thread it is false, with window `none`, `ai` null and no templates.
 - `window`: `none`, `open` or `closed` by the same rule `send` uses; `closesAt` only for a caller who may read
   the message it is counted from.
@@ -13547,9 +13656,11 @@ Each has an entry in Settings with this label, feature and grant, registered in 
 (two) and `import-schedules.ts`. Each page is its own chunk. With `money.packs` the company page also shows each
 company's country pack, with "Apply" and "Update".
 
-**Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
-neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
-`countries.ts`, `controls.ts`, `problem.ts`.
+**Shared parts**: `FormDrawer` (a sheet at the end side; it asks before typed text is lost and neither closes nor
+submits while saving), `PageFrame` (loading, error with "Try again", empty), `PageStateView`, `useReturnFocus`,
+`SELECT_CLASS` and `usePhone` are in `@erp/ui/page-parts` (every text is a required prop), `problemOf` in
+`@erp/ui/problem` (track TBLK1). `FormDrawer.tsx` and `PageFrame.tsx` of `views/settings/parts/` only pass in the texts
+of `common`; `countries.ts` stays there.
 
 **Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
 a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
@@ -17156,3 +17267,255 @@ histories with faults and kills (`test/pretended.test.ts`).
 
 **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
 written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
+
+## Blocks first: the check and the names (track TBLK1)
+
+What the tracks TBLK2 to TBLK12 stand on (`docs/design/part-60.md`): a check that keeps the number of screens drawn by code
+falling, small parts that pages share, a package in which modules name their data and their acts, and the seam through which
+a block reaches them. **People using the app see nothing of it**: no module names anything yet, nothing gives `modules` to a
+block, and the feature `blocks.general` is off and in no plan.
+
+### 1. The check `blocks-first`
+
+`tools/checks/blocks-first.mjs`, part of `pnpm check`. It finds what is drawn by code, in four kinds: `route` (an address of
+`apps/client` or `apps/admin`, from `createRoute` and from the files of `apps/client/src/screens/`, that draws anything but
+`PageView` or `StandardPage`), `block` (a type without settings, or named after a module), `panel` (a `registerRecordPanel`
+whose `Component` is not `blockPanel(…)`) and `table` (a tenant table `…_settings`, `…_prefs`, `…_defaults`, `…_policy` or
+`…_options`, but not `module_settings`). What it cannot see stands in the head of the file.
+
+`tools/checks/blocks-first-allow.json` holds one line for each, sorted by kind and name:
+
+| Member | Meaning |
+| --- | --- |
+| `kind`, `name` | what is found, a route as `client /settings/members` |
+| `reason` | why it is drawn by code, at least 20 characters |
+| `track` or `stays: true` | who converts it, or that it stays code; one of the two |
+| `expected` | the track that had planned the screen before this check; the line may stand until that track is in `autobuild/archive/` without the screen |
+| `added` | the track that adds a line under the exception below |
+
+`ceiling` is, per kind, the number of lines that name a track; `alsoCounted` names block types the rule cannot see.
+
+- **Only down.** The file is compared with main's at the merge base of `HEAD` and `origin/main`
+  (`tools/checks/main-version.mjs`, git only, never the network). A new line with a `track`, or a higher ceiling, is refused.
+  The one exception, until `autobuild/archive/TBLK12` exists: `"track": "TBLK12"` with `"added": "<track id>"`. A new line that
+  `stays` passes with its reason; the review of its step judges the reason.
+- When main at the merge base has no such file, there is nothing to compare; when it cannot be read, the check says "not
+  compared with main" and passes. When the newest `origin/main` has a lower ceiling than this tree, it passes with a warning.
+- `--count` prints the figures and `--count --blocks` on how many pages each general block stands; neither judges.
+  `node autobuild/coord.mjs progress` prints the line "Hand-coded screens: … to convert, … stay" from main's file.
+
+### 2. Shared parts in `packages/ui`
+
+- `@erp/ui/problem`: `problemOf(error, map, fallback = 'generic')` gives `{ key, values?, path? }`. The map is asked for
+  `CODE:reason`, then `CODE:<issue code>` (the first issue that has a line), then `CODE`. Also `errorCode`, `issuesOf`,
+  `conflictReason`. Each settings page keeps its map (`MEMBER_PROBLEMS`, `EMAIL_PROBLEMS`, …) beside its texts.
+- `@erp/ui/page-parts`: `PageFrame`, `PageStateView`, `FormDrawer`, `useReturnFocus`, `usePhone`, `SELECT_CLASS`. Every text
+  is a required prop. Neither entry is exported from `@erp/ui`, so that the client's first load does not get them from there.
+
+### 3. The names: `packages/module-registry`
+
+| Entry | Holds |
+| --- | --- |
+| `@erp/module-registry` | `defineView`, `defineOperation`, `defineModuleParts`, `defineModuleList`, `MODULE_PARTS`, `PART_NAME_PATTERN`, `ModulePartError` and the types |
+| `@erp/module-registry/names` | `PART_NAME_PATTERN` alone; the file imports nothing |
+| `@erp/module-registry/catalogue` | the types of the catalogue (`CatalogueEntry`) and `catalogueProcedures`; loads no declaration |
+| `@erp/module-registry/catalogue.json` | the generated catalogue of the client |
+
+- A **view** is a named read and is always served by the procedure `views.<module>.<name>`. An **operation** is a named act
+  over a procedure it names. Params and args are `{ field, labelKey, helpKey? }` with a field of `f.*`
+  (`@erp/settings-registry`). A broken declaration throws a `ModulePartError` when the code loads.
+- Tenant modules are one file each in `packages/module-registry/src/modules/` and one entry of `MODULE_PARTS`. Those of the
+  staff app stand in `packages/api-contract-admin/src/modules/` (`STAFF_MODULE_PARTS`, entry `@erp/api-contract-admin/modules`),
+  so that no staff name reaches the client.
+- `pnpm modules:catalogue` (`tools/modules/catalogue.ts`) writes both `catalogue.json` files. Feature, scope, grant or staff
+  permission, and effect are read from the `meta` of the procedure, never from the declaration. What JSON cannot hold is said:
+  `toInput: true` means that the declaration has to be loaded to run the operation.
+- The check `module-catalogue` refuses a file that is not a fresh run, a procedure that does not exist, a view that does not
+  only read, an operation that does, a text that is missing in English, a `refresh` or `confirm.preview` that names no such
+  view, and a name that main has and this tree has not. A name is permanent: `retired: true` ends its use.
+- A tenant procedure without `effect` counts as `change`. **A staff procedure has no `effect` in its `meta` (`AdminMeta`) yet**,
+  so the first staff view or operation has to add it there.
+  The first staff part also needs `@erp/settings-registry` as a dependency of `packages/api-contract-admin` and its
+  line in `.dependency-cruiser.cjs`; neither is there yet.
+
+### 4. The seam in the browser
+
+- `packages/blocks/src/modules.ts` holds `ModulesAccess`, the optional member `modules` of `BlockRuntime`, and four hooks:
+  `useModuleRows`, `useModuleRow`, `useOperation`, `useModuleSettings`. Without the member, or for a name that is unknown,
+  retired or not for this person, they answer `unavailable` and call nothing. Blocks import no registry, so the types are written
+  out there; `packages/blocks/test/modules.test.tsx` ties them to those of the catalogue.
+- `RuntimeApi.call?(procedure, input)` (`packages/runtime/src/data/RuntimeDataProvider.tsx`) is given by the app:
+  `moduleCall` in `apps/client/src/module-call.ts`, put on `api` and on every client of `previewApiFor` by `withCall`, and
+  `moduleCall` in `apps/admin/src/module-call.ts`, which nothing calls yet. A bare oRPC client answers every property, so
+  ask `Object.hasOwn(api, 'call')`.
+- **`moduleCall` is the only place where a text becomes the path of a procedure.** It sends only what `catalogueProcedures` of
+  the app's own catalogue names, exactly as written there, and rejects everything else with `NOT_FOUND` before a request. The
+  catalogue is a file of its own, loaded with the first call and never with the shell.
+
+### How the four fit
+
+A module declares a part (3); the command writes its name with the rights of its procedure into the catalogue (3); the runtime
+will build `modules` from the catalogue and `call` (4); a block uses it by name, and says a refusal with `problemOf` (2). So a
+screen can be a page of blocks, its address leaves the list, and the ceiling falls (1).
+
+| Still missing | Track |
+| --- | --- |
+| `viewProcedure`, the `views` group, the makers on the server, `view`, `useRows` and `useOne` of `modules` | TBLK2 |
+| the action `runOperation`, `operation` and `run` of `modules`, the pattern in `@erp/config` | TBLK3 |
+| bound modules (kind `settings` in the catalogue, two procedures in `catalogueProcedures`), `settings`, `settingsHref` | TBLK4 |
+
+## Lead matching and qualification in the inbox (track TINB4)
+
+Track TINB4 scores the leads of the unified inbox from what their conversations say and joins two leads that are
+one person. Spec: `autobuild/SPEC.md` QINB.60 to QINB.71; design `docs/design/part-36.md` D3, D12, D15 and section
+13. It builds on "Unified inbox (track TINB)", "Meta, WhatsApp and website chat channels (track TINB2)" (who a lead
+joins) and "AI replies and takeover in the inbox (track TINB3)" (the model turn, the notices). The code is
+`packages/server/src/inbox/leads/`. The screens are not built (`docs/BUILD_REPORT.md`, "Screens still open").
+Everything about who a sender is, what an unproven email or a typed key may do, and how facts nobody confirmed are
+marked stands in "Who a lead joins, and what reaches across it" and "What an email's sender proves"; this part adds
+the rest.
+
+**Qualification fields and the lead map.** The CRM template's lead type gained `address`, `service`, `urgency`,
+`budget`, `score`, `qualified`, `status`, `reasons`, `missing`, `assessed_at` and `merged_into`. The inbox knows an
+assessment by its own keys (`LEAD_ASSESSMENT_KEYS` of `leads/binding.ts`, each with its field type);
+`templates/crm/inbox/lead-map.json` names the field of each key, the status field and which of its options mean
+qualified, not a fit, merged and closed. `inbox.settings.bindLeads` looks those field keys up once on the lead
+type the inbox is bound to and stores the ids in `tenant.inbox_settings.lead_binding`. `score`, `qualified`,
+`assessedAt` and `mergedInto` are required; a key left out is never written. A binding that no longer fits the
+type answers `inbox_leads_binding_stale`, and nothing is assessed until the map is bound again.
+
+**Settings.** `tenant.inbox_settings.leads` holds one JSON object checked by one zod schema (`leads/settings.ts`:
+required facts, services, service area by postal codes, or by a radius, which no rule can measure, so the place stays unverified, budget floor, weights, qualifying score), at
+most 16,384 bytes. Its version is the inbox settings row's, shared with the other settings of that row.
+
+**Matching** (`leads/match.ts`). Keys of an identity are channel keys or, when an assessment finds an address or a
+number in what the customer wrote, keys with `source = 'conversation'`. `resolveLead` reads channel keys only, so
+a conversation key never attaches an identity; it only suggests. A pair of leads is suggested once per pair and
+reason (`tenant.inbox_merge_suggestions`): `shared_channel_key`, `unverified_channel_key`, `conversation_key` or
+`member`. A suggestion holds the kind of the key, never its value. A key a visitor only typed, against one a
+channel proved, is treated as "Who a lead joins, and what reaches across it" says.
+
+**The scope of the AI.** A turn reads the conversations of one person (`leadScope` of `inbox/lead-scope.ts`), not of
+every conversation on the lead. A member's merge widens it: whom the member confirmed as one person is written to
+`tenant.inbox_identity_confirmations`; an automatic merge writes none. Whose words an assessment reads follows the
+same rules and the proof of an email's sender (`wordsThatCount` of `leads/job.ts`, `unheardMail`).
+
+**Merging** (`leads/merge.ts`, job `inbox.leads.merge`). `startMerge` sets the suggestion to `merging`, writes whom a
+member confirmed and queues the job; `mergeLeads` runs eight steps of `merge_cursor.step`: checks; identities,
+keys and bookings; conversations; the assessment row; unread state; the two lead records; nothing points at the
+merged lead any more, else again from the second; the suggestion `merged`, the other suggestions re-pointed and
+an assessment of the kept lead asked for. Each step is one transaction, or record writes whose command ids are in
+the cursor first, so a run cut off anywhere is resumed by the job's retry or the sweeper. No record is deleted:
+the merged lead stays with the status "merged" and a reference to the kept one.
+- A merge starts without a member only for `shared_channel_key`, while the two leads share a key verified on both
+  sides at that moment (`verifiedKeySql`), never of a lead that is won or lost and never of a pair a member
+  dismissed. A suggestion whose leads share no such key becomes `unverified_channel_key` and waits for a member.
+- Two leads are of strangers when each has a proven person and no key is verified on both sides
+  (`betweenStrangers`). That is asked of the people on the leads, so also of a pair without a suggestion: a member's
+  merge of strangers needs `strangersConfirmed` with the `peopleKey` of who is there.
+- **What a member needs for a merge** (`leads/merge-rights.ts`, F-TINB4-14), because the merge writes with the
+  inbox's system store: the update right on both leads; neither the lead's status field nor the field of
+  `mergedInto` hidden or locked; the read and update right on conversations with their `lead` field open; the read right
+  on all messages (a rule with a condition or a link rule is refused as it stands), with the text not hidden (`hidesText`); each conversation of the merged lead readable and theirs to
+  update; and each of the kept lead readable, because the AI answers in the conversations of one from what was
+  written in the other's once a member said they are one person. A conversation nobody owns counts as its lead's
+  owner's, so the role `sales`, which updates what it owns, still merges its leads. Each refusal is the same
+  `FORBIDDEN`. The conversations are asked in one statement a question, however many there are (`mayAllLinked` of
+  `@erp/records`, by their link rows). A field of a lead the member may not write is not filled on the kept lead:
+  when some are locked for them, `merge_cursor.fillable` names from the start the only fields the merge fills
+  besides those the inbox keeps of its messages, so one bound after the decision is not filled either. What was
+  left is in `notCarried` of step 6's audit row and stays on the merged lead. An automatic merge asks none of this.
+- A merge takes the bookings of the merged lead along, under the booking lock, so a kept lead may hold two; it
+  books no third while one of them is ahead, and the AI cancels neither ("Who a lead joins").
+- When a rule of the workspace refuses values the merged lead gives, the kept record stays as it is, the merge
+  ends and the audit row of step 6 names the fields (`notCarried`, ids, no value). When the merged lead's mark
+  itself is refused, the merge waits and the sweep resumes it.
+- A merge that meets an assessment write left open on the merged lead looks again every 30 seconds while that
+  write is younger than five minutes; after that it ends and the sweep resumes it once the write has ended.
+- The sweeper (`inbox/sweep.ts`) queues again a `merging` suggestion that was not updated for 5 minutes, and an
+  `open` one older than 5 minutes that merges without a member; one that cannot be merged now is asked again
+  after twice the time each round (at most a day).
+
+**The assessment.** The rules are pure functions in `leads/assess/*`: the facts and the settings give a score,
+"qualified" and the reasons, with no model, database or clock. The texts of reasons hold no value. The facts are
+read by one model turn (`extractLeadFacts` of `leads/fields.ts` through `inboxModelTurn`, task `inbox.leads`, the
+forced tool `record_lead_facts`) over the person's last 200 messages. The model gets the messages, who wrote each,
+when and on which platform, and the names of the services from the settings; no field of the lead record, no id and no name the inbox holds. A fact stays only with
+a quote that is in a message the customer wrote, and an address, a number or an amount only as that message has
+it. The reply turn's tool `update_lead_fields` only notes that facts were given; the assessment reads them itself.
+
+**The job `inbox.leads.assess`** (registered under `inbox.core`; its handler asks for `inbox.ai.leads` first). It runs on an inbound `inbox.message.stored` and on
+`job.inbox.leads.assess`, which a reply turn, a finished merge, a write that met too many conflicts, `assessNow`
+and the sweeper write. Requests are folded: at most one run a lead per 60 seconds, and one run answers all requests
+made before it began. A record write of an earlier run is finished first. A lead that is won, lost or merged is not
+assessed and no turn is spent. A value a member set or cleared is theirs from then on: the record history is read
+against `inbox_lead_assessments.written_values` (what the inbox wrote itself). One assessment is one record write
+through its stored command id, and it always carries the lead's status, so that a lead made won, lost or merged
+meanwhile is a conflict. A run that asked the model, that found no words to ask about, or that the AI limit stopped, leaves an `inbox_ai_turns` row
+(`assessed`, `limit` or `failed`); no text is stored.
+
+**The mark of not being a fit** (`not_a_fit_code`, F-TINB4-15). The reply turn's `mark_not_a_fit` is a judgement of the
+whole lead that lasts, so the assessment takes it only while the lead is one person's (`onePerson` of
+`wordsThatCount`): a proven one, a website visitor alone on it, or visitors a member's merge confirmed as one. Once
+visitors nobody confirmed are together on a lead nobody proved, a mark that is stored ends, whoever it was made of,
+and one that comes is not taken. On a lead with unproven emails only, a mark speaks for the conversation it was made
+in: it stays while that goes on, since the AI is paused for that address and marks nothing again, and ends with a
+message in a conversation no turn marked. A turn that marks has the code `marked_not_a_fit` in its `guard_codes`,
+also when its outcome is another (`handoff`). A mark that ends is `lifted` in the row until a run has set a status
+"not a fit" the inbox wrote back to that of a new lead; a member's status stays. When somebody joins the lead while a
+run works, its request stays open, so that their own message is assessed.
+
+**Tables.** `3630` (lead binding and settings, `inbox_lead_assessments`, `inbox_merge_suggestions`, the outcome
+`assessed`), `3631` (`source` of identity keys), `3632` (identity confirmations), `3633` (time of the last
+assessment), `3634` and `3635` (runs with unproven emails, facts nobody confirmed), `3636` (a message sent again),
+`3637` (another sender in an email thread), `3638` (which meetings a text of the AI names), `3639` (index of
+identity keys by lead), `3734` (limit of what the AI books for website visitors).
+
+**Jobs while the account is not open** (`account` of `defineJob`). `inbox.leads.assess` `drops`: nothing a customer
+wrote is lost, because the next assessment reads the whole history. `inbox.leads.merge` `records`: a merge goes
+on, asks no model and sends nothing.
+
+**Notices to staff.** The caps (website chats 5 an hour, the other channels together 30, marked and stranger
+messages 30 of their own), the marked message, the stranger's emergency and the handover rules are in "AI replies
+and takeover in the inbox". TINB4 adds: when the last reply run of a customer's message died, or could not write
+its failure, the sweeper tells staff once (`deadTurns` of `inbox/ai/reply/claim.ts`, `leftUnanswered` of
+`reply/job.ts`; a lease older than 10 minutes counts as dead). In a conversation longer than the messages a turn
+is given, the AI's next answer is not taken for its first.
+
+**What members with few rights are told.** `unconfirmed` of `assessment.get` is null ("not told") for a caller who
+may read no message or from whom their text is hidden. `lastInboundAt` of `inbox.leads.list` is null for a caller
+from whom `last_message_at` or the message text is hidden, and the cursor of the unread leads names no time to
+them.
+
+**Files from outside and the storage limit** (TINB4S08g, `inbox/storage.ts`). An attachment of a message and a
+website visitor's upload stop at the storage limit (`storageLeft`, the limits with the billing state applied). A
+message is still stored, assessed and answered without its file; no message or lead is refused for a full record
+limit.
+
+**Procedures.** Nine; the rows are in section 10. Grant `customize` marks an administrator's; the member ones take
+no grant, and the caller's own record store decides (a lead it does not return is `NOT_FOUND`).
+
+| Procedure | Feature | Grant | Effect | Input -> output |
+| --- | --- | --- | --- | --- |
+| `inbox.settings.bindLeads` | `inbox.core` | `customize` | change | `{ map }` -> `{ leadBinding }` |
+| `inbox.leads.settings.get` | `inbox.ai.leads` | `customize` | read | none -> `{ settings, version, issues }` |
+| `inbox.leads.settings.set` | `inbox.ai.leads` | `customize` | change | `{ expectedVersion, settings }` -> `{ settings, version }` |
+| `inbox.leads.assessment.get` | `inbox.ai.leads` | none | read | `{ leadId }` -> `{ leadId, values, unconfirmed, assessedAt, state }` |
+| `inbox.leads.assessNow` | `inbox.ai.leads` | none (update right on the lead) | spend | `{ leadId }` -> `{ queued }` |
+| `inbox.leads.suggestions.list` | `inbox.core` | none | read | `{ state?, cursor?, limit? <= 50 }` -> `{ items, nextCursor }` |
+| `inbox.leads.suggestions.accept` | `inbox.core` | none (update right on both, and the rights of a merge) | change | `{ id, keepId, strangersConfirmed?, peopleKey? }` -> `{ id, state }` |
+| `inbox.leads.suggestions.dismiss` | `inbox.core` | none (update right on both) | change | `{ id }` -> `{ id, state }` |
+| `inbox.leads.merge` | `inbox.core` | none (update right on both, and the rights of a merge) | change | `{ keepId, mergeId, strangersConfirmed?, peopleKey? }` -> `{ suggestionId, state }` |
+
+`issues` is in the answer of `inbox.leads.settings.get` alone: the row of section 10 names it for `get` and `set` together,
+but a `set` with an issue is refused (`VALIDATION`), so its answer has none.
+
+**What main had that was reused instead of ported.** The `docs/DECISIONS.md` lines that start `- TINB4 (`: the
+lead record type and `inbox_ai_turns` of TINB and TINB3, the binding by keys, the TINB3 settings pattern and prompt
+helpers, the US states and ZIP code of the country pack and `@erp/scheduling`, `resolveLead`, the record store and
+its history, the job worker and sweeper, `inboxModelTurn` on the AI SDK, the quote check of `@erp/knowledge`,
+`mayWrite`, `countDailyKey`, `scanReturned`, the proof of an email's sender, the
+storage limit and `notifyAll`.
+
+**Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
+model.

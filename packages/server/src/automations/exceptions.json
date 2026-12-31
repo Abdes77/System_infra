@@ -45,6 +45,11 @@
       "track": "TSI5"
     },
     {
+      "file": "packages/server/src/inbox/leads/fields.ts",
+      "reason": "the facts of a lead read out of its conversations; the track of the inbox's automations registers it",
+      "track": "TSI5"
+    },
+    {
       "file": "packages/server/src/ai/ads-text/index.ts",
       "reason": "the texts of ads; the track that connects advertising registers them",
       "track": "TSI6"

@@ -18,6 +18,7 @@ export const QUOTA_SITES = {
     'aiBuilder.propose',
     'assistant.send',
     'assistant.continue',
+    'inbox.leads.assessNow',
   ],
   /** Calls of data sources and import previews to outside systems of the calendar month (UTC). */
   'datasources.calls_month': ['dataSources.rows', 'importSchedules.preview'],

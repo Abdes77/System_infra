@@ -21,6 +21,7 @@ import {
   Input,
   inAppHref,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
 import {
   type InfiniteData,
   infiniteQueryOptions,
@@ -34,7 +35,6 @@ import { api, errorCode, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { PageFrame, type PageState } from './parts/PageFrame';
-import { useReturnFocus } from './parts/return-focus';
 
 type Listing = Awaited<ReturnType<typeof api.screens.sharedList>>;
 type Share = Listing['items'][number];
