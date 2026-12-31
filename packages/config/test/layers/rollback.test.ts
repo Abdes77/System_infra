@@ -106,6 +106,17 @@ objectsOf(tied).push(typeObject(TIED_TYPE, 'tied_more'));
 manifestOf(tied).types[TIED_TYPE] = 'tied_thing';
 manifestOf(tied).when = { [TIED_TYPE]: [plain.key] };
 
+/** Its records are rows of a table of their own; the next version has one more column of it. */
+const [TYPED_TYPE, TYPED_TEXT, TYPED_NUMBER] = [newId(), newId(), newId()];
+const typed = moduleOf('typed', 23, TYPED_TYPE, TYPED_TEXT);
+Object.assign(objectOf(typed, 'typed').body, { storage: 'table', table: 'rt_sample' });
+Object.assign(objectOf(typed, 'typed_text').body, { column: 'c_text' });
+manifestOf(typed).tables = ['rt_sample'];
+const typed2 = changed(typed, 2, (copy) => {
+  const more = fieldObject(TYPED_NUMBER, 'typed_number', TYPED_TYPE, 'number');
+  objectsOf(copy).push({ ...more, body: { ...more.body, column: 'c_numeric' } });
+});
+
 const UNIT = objectOf(alpha, 'alpha_unit').id as string;
 const CLASS = objectOf(alpha, 'alpha_class').id as string;
 const unitClass = pack.pack.unit?.classes[0];
@@ -122,9 +133,22 @@ const pack2 = changed(pack, 2, (copy) => {
 const other = packLayer(pack.pack, `other_${tail}`, [alpha, beta]);
 other.doc = EMPTY;
 
-const layers = [start, laterBase, plain, plain2, rowed, tied, alpha, pack, pack2, other];
+const layers = [
+  start,
+  laterBase,
+  plain,
+  plain2,
+  rowed,
+  tied,
+  typed,
+  typed2,
+  alpha,
+  pack,
+  pack2,
+  other,
+];
 const schema = toSchemaView(
-  effectiveConfig({ layers: [laterBase, alpha, plain2, rowed, tied, pack2], doc: EMPTY }),
+  effectiveConfig({ layers: [laterBase, alpha, plain2, rowed, tied, typed2, pack2], doc: EMPTY }),
 );
 
 beforeAll(async () => {
@@ -383,6 +407,25 @@ describe.each([1, 2] as const)('rollback in storage %i', (storage) => {
     await upgrade(t, 3, [start, plain, tied]);
     await save(t, TIED_TYPE);
     await refusesFor(t, found(tied, 1, true));
+  });
+
+  it(`refused: storage ${storage} a type in a table of its own`, async () => {
+    const t = await company([start], [start, typed], [start, typed2]);
+    // A row of a type nobody brings is no record of the module.
+    await write(t, 'insert into tenant.rt_sample (tenant_id, id, type_id) values ($1, $2, $3)', [
+      ...[newId(), newId()],
+    ]);
+    await goesBack(t, [start]);
+    await upgrade(t, 4, [start, typed]);
+    await upgrade(t, 5, [start, typed2]);
+    await save(t, TYPED_TYPE, { [TYPED_TEXT]: 'stays in sight' });
+    // Without a value in the new column only the module as a whole has data.
+    await refusesFor(t, found(typed, 1));
+    expect(await back(t, 5)).toMatchObject({ version: 7, pins: pins(start, typed) });
+    await upgrade(t, 7, [start, typed2]);
+    await save(t, TYPED_TYPE, { [TYPED_NUMBER]: 0 }, true);
+    expect(await hidden(() => back(t, 7))).toEqual([found(typed, 1, true)]);
+    await refusesFor(t, found(typed, 2));
   });
 
   it(`order: storage ${storage} what is refused before and after it`, async () => {
