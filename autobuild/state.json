@@ -187,7 +187,7 @@
     "TAB4S09a",
     "TAB4S09b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01PT1G3Cmd9xdS82buQF7NY3",
   "runner_started_at": "2026-12-25T00:06:40Z",
   "taken_over_at": "2026-12-31T22:28:40Z",
   "reason": "waits for TAB3: TAB3 at 20ec365e193407ed84289112b8897b858743b524 may not be merged yet: TAB3S14a is todo"
