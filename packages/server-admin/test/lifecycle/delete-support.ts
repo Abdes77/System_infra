@@ -231,7 +231,7 @@ export async function settlePlantedRefund(tenantId: string): Promise<void> {
 /**
  * Brings the advertising charge that `plantEveryTable` planted to its end: a draft can still be paid,
  * so the deletion would end it itself (`isCollecting`), which adds a row to the audit log. It is void
- * and Stripe knows, as after a stop. The row stays.
+ * and never had an invoice, as after a stop. The row stays.
  */
 export async function settlePlantedCharge(tenantId: string): Promise<void> {
   const settled = await inTenant(tenantId, (q) =>
