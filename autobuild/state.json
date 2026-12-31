@@ -1,17 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016RdqYh7vVst7u6u9GAHTij",
   "lean": true,
   "current": {
     "id": "TBLK1S08b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "2db05bf9e4de8b3e9d39a788a6fa9bebdb381520",
     "issued": false,
-    "issued_at": "2026-12-31T15:38:50Z",
-    "idle": 0
+    "issued_at": "2026-12-31T15:39:21Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TBLK1S01": {
@@ -112,7 +113,7 @@
     "TBLK1S09",
     "TBLK1S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01AypvBJbXFtuDjw4ZeeW7Rh",
   "runner_started_at": "2026-12-29T13:22:22Z",
   "taken_over_at": "2026-12-31T15:39:18Z",
   "last_failure": {
@@ -122,6 +123,5 @@
     "summary": "\"bash autobuild/steps/tblk1.sh verified TBLK1S08b\" exited with code 1 (twice in a row). Last output:\nno run of GitHub on this code (docs/ included) that was not cancelled\npull request 336: clean (dirty: a conflict with main, and GitHub starts no run)\nTBLK1S07 was kept without a passed review and has no green full verify: nothing is built on it",
     "log": "autobuild/logs/TBLK1S08b.build.1.log",
     "at": "2026-12-31T15:38:50Z"
-  },
-  "reason": "a mistake of the orchestrator in tblk1.sh is repaired"
+  }
 }
