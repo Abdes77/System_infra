@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016RdqYkwkw53gF2W8oRymQQ",
   "lean": true,
-  "current": {
-    "id": "TS10BS25",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f47b37b56518b77ba7a2a7b5ecc3ecc6084efc65",
-    "issued": false,
-    "issued_at": "2026-12-31T13:46:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -201,8 +192,12 @@
       "review": "applied"
     },
     "TS10BS25": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:49:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS26": {
       "status": "todo",

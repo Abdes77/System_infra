@@ -169,6 +169,24 @@ describe('db:typemoves exit codes', () => {
 });
 
 describe('db:typemoves status placements', () => {
+  it('a platform database without its tables is reported, as before the placements', async () => {
+    await ensureMoved();
+    // A tenant database has nothing of schema `platform`.
+    const db = await scratchTenantDatabase('erp_t10a_bare_');
+    try {
+      const url = db.env[`MIGRATOR_TENANT_DATABASE_URL_${db.id.toUpperCase()}`];
+      const r = await run(['status'], {
+        MIGRATOR_PLATFORM_DATABASE_URL: url,
+        MIGRATOR_TENANT_DATABASE_URL: url,
+      });
+      expect(r).toMatchObject({ code: 0, err: [] });
+      expect(r.out[0]).toMatch(/^database main: 0 generated table\(s\), ledger /);
+      expect(r.out.slice(1)).toEqual(['  placements: none', 'pending 0']);
+    } finally {
+      await db.drop();
+    }
+  }, 120_000);
+
   it('status counts placements per state and names the ones in trouble', async () => {
     await ensureMoved();
     // A tenant database of its own: other test files make placements in the shared one meanwhile.

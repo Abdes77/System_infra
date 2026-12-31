@@ -115,6 +115,32 @@ const indexOf = (db: TenantDb, type: RecordTypeDef) =>
     );
     return row;
   });
+/** The parts of the two shared tables that hold rows of the type, by name. */
+const partsOf = (db: TenantDb, type: RecordTypeDef) =>
+  asMigrator(db, async (c) => {
+    const rows = await c.query<{ part: string }>(
+      `select r.tableoid::regclass::text as part from tenant.records_v2 r where r.type_id = $1::uuid
+       union select i.tableoid::regclass::text from tenant.record_index_v2 i where i.type_id = $1::uuid
+       order by part`,
+      [type.id],
+    );
+    return rows.map((r) => r.part);
+  });
+/** The time of the database, and the tables an `analyze` (not the server's own) looked at since. */
+const clockOf = (db: TenantDb) =>
+  asMigrator(db, async (c) => {
+    const [row] = await c.query<{ now: string }>('select clock_timestamp()::text as now');
+    return row?.now as string;
+  });
+const analyzedSince = (db: TenantDb, since: string) =>
+  asMigrator(db, async (c) => {
+    const rows = await c.query<{ part: string }>(
+      `select s.relid::regclass::text as part from pg_stat_all_tables s
+        where s.last_analyze > $1::timestamptz order by part`,
+      [since],
+    );
+    return rows.map((r) => r.part);
+  });
 /** Every record of the type as the store answers, deleted ones as null. */
 const answersOf = async (db: TenantDb, type: RecordTypeDef, ids: readonly string[]) => {
   const store = storeOf(db, [type]);
@@ -393,7 +419,12 @@ describe('a type moved back', () => {
     };
     const { ids } = await listed();
     expect(ids).toHaveLength(4);
+    const parts = await partsOf(db, type);
+    expect(parts).toHaveLength(2);
+    const since = await clockOf(db);
     await revert(db, type);
+    // Fresh statistics for the fill, of the parts that hold the tenant and of no other.
+    expect(await analyzedSince(db, since)).toEqual(parts);
     // No entry of before the move is left to be believed.
     expect(await indexOf(db, type)).toEqual({ fields: 0, entries: 0 });
     expect(await ready()).toEqual([]);
@@ -529,7 +560,7 @@ describe('a type moved back', () => {
       },
     });
     expect([...new Set(batches)].slice(0, 4)).toEqual([0, 50, 100, 120]);
-    // `statement_timeout` is 10 s for the migrator too; far from it also on a slower server.
+    // The migrator has no limit of its own; far from the 10 s an app role has, also on a slower server.
     expect(slowest).toBeLessThan(5_000);
     const [own, shared] = [await rawRows(db, type, table), await rawRows(db, type, SHARED)];
     expect(systemOf(shared)).toEqual(systemOf(own));

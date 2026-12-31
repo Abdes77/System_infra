@@ -253,13 +253,25 @@ async function readPending(platformUrl) {
   }
 }
 
+/** Every tenant with its database id; none on a platform database without the table of tenants yet. */
+async function readTenants(platformUrl, env) {
+  const sql = connect(platformUrl);
+  try {
+    const [has] = await sql.unsafe(`select to_regclass('platform.tenants') is not null as ok`);
+    if (!has?.ok) return [];
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  return listTenants(env);
+}
+
 async function statusLines(env) {
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   // Several ids may name one database: it is read once.
   const byUrl = new Map();
   for (const [id, url] of Object.entries(tenantUrls))
     byUrl.set(url, [...(byUrl.get(url) ?? []), id]);
-  const tenants = await listTenants(env);
+  const tenants = await readTenants(platformUrl, env);
   const databases = [];
   for (const [url, ids] of byUrl) {
     const here = tenants.filter((t) => ids.includes(t.databaseId.toLowerCase())).map((t) => t.id);
