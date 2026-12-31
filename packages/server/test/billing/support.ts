@@ -40,6 +40,7 @@ export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 // `advertising.text` (ad texts, part 41) is granted by override.
 // `finance.periods` (period locks, part 15) likewise.
 // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+// `blocks.general` (the general blocks, part 60) likewise.
 // `checklists.core` (checklists on a record, part 50) is granted by override.
 export const PLAN_FEATURES = FEATURE_KEYS.filter(
   (k) =>
@@ -111,6 +112,7 @@ export const PLAN_FEATURES = FEATURE_KEYS.filter(
     k !== 'finance.periods' &&
     !k.startsWith('automations.') &&
     !k.startsWith('personal.') &&
+    k !== 'blocks.general' &&
     !k.startsWith('checklists.'),
 );
 

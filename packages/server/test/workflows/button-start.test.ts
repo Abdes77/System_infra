@@ -174,23 +174,29 @@ describe('checkButtonStart', () => {
     expect((await checkButtonStart(sales, { workflowId: W.sales })).typeId).toBe(DEAL);
   });
 
-  it('not_found: unknown, no workflow, disabled, another trigger, a feature off', async () => {
+  it('not_found: unknown, no workflow, disabled, another trigger, without the role, a feature off', async () => {
     const admin = await as(g.ws.members.admin);
-    for (const workflowId of [newId(), DEAL, W.off, W.record]) {
-      expect(await refusalOf(checkButtonStart(admin, { workflowId })), workflowId).toBe(
-        'not_found',
-      );
+    // A read-only preview too: neither tells an unknown id from a workflow of another role.
+    const preview = await as(g.ws.members.admin, { preview: PREVIEW_VALUES.readOnly });
+    for (const workflowId of [newId(), DEAL, W.off, W.record, W.sales]) {
+      for (const [who, t] of Object.entries({ admin, preview })) {
+        for (const recordId of [undefined, dealId, newId()]) {
+          expect(
+            await refusalOf(checkButtonStart(t, { workflowId, recordId })),
+            `${who} ${workflowId} ${recordId}`,
+          ).toBe('not_found');
+        }
+      }
     }
     const without = await as(g.ws.members.admin, { features: ['workflows.core'] });
     expect(await refusalOf(checkButtonStart(admin, { workflowId: W.approve }))).toBe('passed');
     expect(await refusalOf(checkButtonStart(without, { workflowId: W.approve }))).toBe('not_found');
   });
 
-  it('forbidden: without the role, for a record that is not readable, of another type or without a type', async () => {
+  it('forbidden: for a record that is not readable, of another type or without a type', async () => {
     const admin = await as(g.ws.members.admin);
     const mover = await as(g.ws.mover);
     const refused: [string, TenantContext, { workflowId: string; recordId?: string }][] = [
-      ['without the role', admin, { workflowId: W.sales, recordId: dealId }],
       ['an unreadable type', mover, { workflowId: W.deal, recordId: dealId }],
       ['an unknown record', admin, { workflowId: W.deal, recordId: newId() }],
       ['a deal on a company button', admin, { workflowId: W.company, recordId: dealId }],
@@ -311,7 +317,7 @@ describe('startButton', () => {
     const admin = await as(g.ws.members.admin);
     expect(await refusalOf(startButton(admin, { workflowId: W.off, commandId }))).toBe('not_found');
     expect(await refusalOf(startButton(admin, { workflowId: W.sales, commandId }))).toBe(
-      'forbidden',
+      'not_found',
     );
     const shut = await as(g.ws.members.admin, { stage: 'restricted' });
     expect(await refusalOf(startButton(shut, { workflowId: W.bare, commandId }))).toBe('read_only');
@@ -328,7 +334,7 @@ describe('the handler of workflows.start', () => {
     expect(Object.keys(await start(admin, W.bare, commandId))).toEqual(['runId']);
 
     await expect(start(admin, W.off)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(start(admin, W.sales)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(start(admin, W.sales)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(start(await as(g.ws.members.sales), W.bare, commandId)).rejects.toMatchObject({
       code: 'CONFLICT',
       data: { reason: 'command_used' },
@@ -373,9 +379,9 @@ describe('a portal role among the roles of a member', () => {
     });
     const mover = await as(g.ws.mover);
     expect(await getUserRoleIds(g.ws.db, g.ws.mover.userId)).toContain(portal);
-    expect(await refusalOf(checkButtonStart(mover, { workflowId: wf }))).toBe('forbidden');
+    expect(await refusalOf(checkButtonStart(mover, { workflowId: wf }))).toBe('not_found');
     expect(await refusalOf(startButton(mover, { workflowId: wf, commandId: newId() }))).toBe(
-      'forbidden',
+      'not_found',
     );
     expect(namesOf(await startableButtons(mover))).not.toContain('Z portal only');
     expect((await namedButtons(mover, new Set([wf]))).size).toBe(0);

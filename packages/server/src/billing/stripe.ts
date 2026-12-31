@@ -131,8 +131,8 @@ export interface SubscriptionChange {
   subscriptionId: string;
   /** The subscription item that carries the per-seat price. */
   itemId: string;
-  /** The new price (the plan's, by lookup key). */
-  priceId: string;
+  /** The new price; left out when the item keeps the one it has (`changeParams`). */
+  priceId?: string;
   /** The new seat count. */
   quantity: number;
   /** The caller chooses (`prorationOf` in ./change.ts). */
@@ -148,17 +148,21 @@ export interface SubscriptionChange {
 
 /**
  * What Stripe is told of a change. The change and its preview both take it from here, so that they
- * cannot be asked for different things.
+ * cannot be asked for different things. A price that stays is not named: "If you're updating an existing
+ * item without changing its price, omit both" (docs.stripe.com/api/subscription_items/update), and an
+ * archived one, which a company may well hold, "can't be added to new invoices or subscriptions"
+ * (docs.stripe.com/products-prices/manage-prices; both read on 31 December 2026).
  */
 function changeParams(change: Omit<SubscriptionChange, 'subscriptionId' | 'idempotencyKey'>) {
+  const price = change.priceId === undefined ? {} : { price: change.priceId };
   return {
-    items: [{ id: change.itemId, price: change.priceId, quantity: change.quantity }],
+    items: [{ id: change.itemId, ...price, quantity: change.quantity }],
     proration_behavior: change.prorationBehavior,
     ...(change.prorationDate === undefined ? {} : { proration_date: change.prorationDate }),
   };
 }
 
-/** Changes the price and quantity of a subscription's item (`POST /v1/subscriptions/:id`). */
+/** Changes the quantity, and the price if given, of a subscription's item (`POST /v1/subscriptions/:id`). */
 export async function updateSubscription(
   change: SubscriptionChange,
   deps: Pick<BillingDeps, 'stripe'> = {},
@@ -173,7 +177,8 @@ export interface ChangePreviewInput {
   customerId: string;
   subscriptionId: string;
   itemId: string;
-  priceId: string;
+  /** Left out when the price stays, as the change will leave it out (`SubscriptionChange`). */
+  priceId?: string;
   quantity: number;
   /** What the change will send (`SubscriptionChange`); default `always_invoice`. */
   prorationBehavior?: ProrationBehavior;

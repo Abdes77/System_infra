@@ -5,11 +5,11 @@
 import { useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import { Badge } from '@erp/ui';
+import { issuesOf } from '@erp/ui/problem';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { bindInbox, queryClient } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
-import { issuesOf } from '../parts/problem';
 import { ActionButton } from './parts/action-button';
 import { FailedCall } from './parts/failed-call';
 import { AS_LOADED, type InboxSettings, inboxSettingsQuery, refreshInbox } from './parts/queries';

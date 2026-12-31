@@ -1820,6 +1820,7 @@ kept. Nothing brings it back except a backup.
 | Nobody was told | an account is deleted although no email could be sent | no notice, no automatic deletion; the alert `deletion_untold` tells staff once the day has passed | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts` |
 | Documents the law makes the customer keep | an account with a posted invoice is deleted by the job, or while its database does not answer | the job asks the account's own database before it makes a deletion, before the notice and at every look, and a last time in the transaction that ends the account's writes, where nobody can post any more; one posted document stops it with a hold and undoes that closing, and no answer is never a yes | `packages/server-admin/test/lifecycle/line.test.ts` ("posted financial documents"), `packages/server-admin/test/lifecycle/auto-switch.test.ts` |
 | The same documents, when staff delete by hand | a deletion removes posted invoices or their files, or claims to have kept what it did not write | the deletion writes them to the ops store first, compares every stored file with its size and hash, and compares what it wrote with the database in the transaction in which nobody can write for the account any more; anything missing or different ends it with nothing removed; staff confirm the number | `packages/server-admin/test/lifecycle/documents.test.ts` |
+| A file given up as lost | staff call a file lost that is not, or a storage that is away makes every file look lost, and the deletion then removes it | only what the deletion itself finds missing or altered can be given up, and no more files than the number staff repeat, which it told them after a look through all of them; a file is missing only when the storage names it so (`NoSuchKey`): every other answer, any other 404 with or without a body among them, a storage that is not set up and a bucket that is not there stop it whatever staff say; it needs `tenants.write`, the reason and the number are in the staff audit log before anything runs, each file has its note, and the certificate counts them; it holds for one request, not for the next nor for one that takes a waiting deletion over | `packages/server-admin/test/lifecycle/lost-files.test.ts`, `packages/server/test/files/object-store.test.ts` |
 | The key seen by customers | a customer reads that its account is marked for deletion | `me.get` and `billing.plans` leave the key out | `packages/server/test/device/open.test.ts`, `packages/server/test/billing/self-service.test.ts` |
 
 What remains:
@@ -1831,6 +1832,12 @@ What remains:
   writes the documents a second time leaves whole copies, with the names of buyers, in the storage for retained files
   until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
   and only staff reach them.
+- **A bucket that is there, but is the wrong one, looks like one that lost every file.** The deletion then says that all
+  are missing, and that this points to a wrong bucket. An older copy of the bucket has some of the files and so looks
+  like single lost ones, which nothing points out; so the runbook has staff, in every case, compare the settings of the two servers
+  that delete (the admin project and the staff worker), not those of the client's. Staff who give a reason all the
+  same, with that number, lose the files: nothing in the code can tell. When only one of the two servers has the
+  wrong bucket, the number told by the other one stops it, unless that number covers what it misses.
 - A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
   again since", and goes on in both cases.
 - The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff
@@ -2206,6 +2213,62 @@ of a role. A normal page of the app does nothing for links. The feature `portal.
 for one tenant or for all without a deployment. The limits are `rate.links` (600 a minute for an
 address), `rate.linksTenant` (6,000 a minute), `rate.perLink` (120 a minute), `portal.links` (1,000 live
 links) and `portal.linkMaxDays` (90).
+
+## The portal in the browser (track TUI23)
+
+Added by TUI23S19, the attack pass over the portal's pages and over the three settings pages of the
+company (`apps/portal`, `apps/client/src/views/settings/portal*`). The server decides what anybody
+reads or writes (the sections "Portal roles and data" and "Public links"); this section is about what
+the browser adds: an address somebody else wrote, the token of a link on the page, a device that several
+people use, what a company or a customer wrote drawn as text, and files that anybody can load.
+
+Actors: somebody who sends a customer an address; a customer who writes a record to deceive another
+person; the next person on the same device; a stranger who reads the files of the build; a member without
+the right, and two admins at once. The proofs named "attacks" are `apps/portal/test/attacks.test.tsx`,
+and "browser" `e2e/portal/attacks.spec.ts`.
+
+| Row | Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- | --- |
+| PB-1 (TUI23) | the page after the sign-in (`next`) | an address leads to another site after the sign-in, or runs a script | only a path of the portal's own pages is followed; everything else is the first page | `apps/portal/test/next.test.ts` with `hostile-next.ts`; browser ("an address and a record written to deceive…") |
+| PB-2 (TUI23) | the address in an invitation (`#email=`) | the page says a stranger's sentence as its own, beside "Sign out and go on as" (repaired by TUI23S19) | only one word with an `@` counts, without a space, a control character, a sign that turns or hides text or a letter drawn as a space; it is drawn as text and leaves the address at once | attacks ("an address somebody else wrote") |
+| PB-3 (TUI23) | the token on the page | it stays in the address, the history, a request's address, a referer, the console or the page; a fragment that is a token and more opens a link, or stays where it is on another spelling of the page (repaired by TUI23S19: `/%6c`, `//l`; after the independent review: `/%4c`); the tab opened for a file begins with a copy of it (repaired after the independent review) | taken out before the router and before any request, on each spelling the router takes for the page: the path is decoded as the router does it and then judged; one form; kept under one key of the tab; a tab opened for a file is emptied of its copy at once; sent in one header. Not controlled: the browser's own history may keep the first address, see the risks below | `apps/portal/test/link-token.test.ts` (the last case of "a link in the address" asks the installed router), `link-page.test.tsx`; `packages/runtime/test/files.test.tsx` ("opens a tab that holds nothing of this one…"); attacks ("a fragment that is a token and more"); `e2e/portal/links.spec.ts` |
+| PB-4 (TUI23) | one person after another, same tab | an answer or a refusal of the first comes late: it signs the second out, takes what they typed, or tells them of a save that was not theirs; a read that waits is made again with the second's session (repaired by TUI23S19) | what was called for a person is given up when they go: it announces nothing and is not tried again; all caches are emptied first | attacks ("one person after another"); `apps/portal/test/session.test.tsx`; browser ("one after the other on a device…") |
+| PB-5 (TUI23) | one person after another, another tab | the other tab shows the first person for up to 30 seconds after the sign-out, and longer when the sign-out had no answer (repaired by TUI23S19) | the tabs tell each other that somebody leaves, before the server is asked, that the session ended, and that somebody came; the sign-in page that names who is signed in forgets them too; the message holds nothing of a person | attacks ("another tab of the same browser"); browser ("one after the other on a device…") |
+| PB-6 (TUI23) | the back button, a page kept in memory | the page of the first person is there again | a page that comes back from the browser's memory is hidden as it goes and loaded anew; a page of the history asks who is signed in | browser; `e2e/portal/signin.spec.ts` ("a sign-out, and the back button shows no name") |
+| PB-7 (TUI23) | what people and companies wrote | markup, a script address or marks that turn text, in a value, a file name, a label, a title; an id in place of a name | React draws text; links are http, https, mailto or tel; no block draws an id; file names lose such marks when they are uploaded | attacks ("what the company, its pages and its records hold", all nine blocks); browser |
+| PB-8 (TUI23) | what the page is told before a sign-in | a colour, a design pack or the address of a logo brings in a style, a file or a script | colours are hex, a pack is one of the list, a logo is an address of the portal's API | attacks ("what the page is told before anybody signed in"); `apps/portal/test/api.test.ts` |
+| PB-9 (TUI23) | an action of a page | a button leads to another site | an action opens a page of the portal by its id and nothing else | attacks ("an action to … stays in the portal") |
+| PB-10 (TUI23) | another site | the portal in a frame, to steer clicks | `frame-ancestors 'none'` and `X-Frame-Options: DENY`, each of which is enough; no script or style of another site | attacks ("the portal in a frame"); browser ("another site shows the portal in no frame…") |
+| PB-11 (TUI23) | the files of the build | they tell a stranger the texts of members, what the staff has, which features exist, or the source | the build ends at a module of the staff, the server or the member app; the catalog is cut down; no source map | `apps/portal/test/built-texts.test.ts`, `build.test.ts`; `pnpm check` (markers) |
+| PB-12 (TUI23) | a browser that keeps nothing | a storage that is full or refused leaves a blank page or somebody signed in | every use of the storage, and of the channel between tabs, may fail | attacks ("a browser that keeps nothing"); `link-token.test.ts` |
+| PB-13 (TUI23) | the settings pages | a member without the right, or a company without the feature, opens one by its address | page not found and nothing asked; the server refuses each procedure | `e2e/portal/company/links-settings.spec.ts` ("a member sees their own links only…"); the pages' tests in `apps/client/test` ("who opens the page", "who is refused", "is not there without the feature…"); `server/test/procedures/portal-users.test.ts` |
+| PB-14 (TUI23) | the address of a new link | it stays in the app after the drawer is closed: in the history, a saved query, a storage | shown once, held by the drawer alone | `apps/client/test/portal-links.test.tsx` ("the address of a new link"); `e2e/portal/company/links-settings.spec.ts` |
+| PB-15 (TUI23) | a role or a person changed twice | a save makes a role wider that it did not touch, or gives back what another admin took | the editor changes the one action or field that was chosen; a save of an older version is a conflict and sends only what differs; the roles of a person are then merged one by one: what is stored, with what this admin ticked and without what they unticked; a role the page does not know is not taken for one that is gone before the roles were read again (both repaired after the independent review) | `builder/test/roles-editor/portal-model.test.ts` ("is never made wider by any choice…"); `apps/client/test/portal-people.test.tsx` ("gives back no role that another admin took…", two cases, "keeps a role that another admin gave…", "keeps a role that another admin made and gave…" and "takes no role away that was made after this page read the roles…") |
+| PB-16 (TUI23) | a company that cannot write, or is moved | a page says that something was saved, or takes what was typed | each page says that nothing can be changed, or that it is not certain, and keeps every field | attacks ("a company whose data can not be changed…"); `e2e/portal/company/in-arrears.spec.ts`; `portal-domain`, `portal-settings` and `portal-people` in `apps/client/test` |
+
+Residual risks of the portal in the browser, accepted:
+
+- **A sign-out without an answer.** The session may live on at the server until its end. The open tabs
+  show nobody and say so, with a button that tries again. A tab that is opened anew without that address
+  is signed in as the person before, for the cookie is still good and no script can take it away. A page
+  of an old build signs out like any other: a sign-out does not name its build (repaired after the
+  independent review).
+- **Tabs of a browser that refuses the channel** hear of a sign-out with their next poll, within 30 seconds.
+- **The token lives in its tab.** Who sits at a tab with a link can open it again until the tab is
+  closed; a script on the page could read it, which is why no script of others is allowed (PB-10). A tab
+  the page opens for a file holds none of it.
+- **The browser's own history of the first address** (PB-3). A browser is given `/l#<token>` before any
+  script runs. The page takes the token out of the entry of its tab; whether the browser's list, a
+  history shared between devices or an extension still holds the first address is the browser's doing.
+  That is the price of a secret in a fragment; the link's end and its revoking bound it.
+- **The id of a page.** `portal.config` holds the id of a page the customer may not open when a button of
+  a page of theirs leads there. It tells that there is such a page and, by its time part, roughly when it
+  was made; neither its name nor what is on it. Its address answers like that of a page that never was.
+- **Marks that turn text in a value** are kept, because languages need them. They can turn the text of
+  their own value; the next one stands in an element of its own.
+- **An invitation can name any address.** A stranger can fill the address of somebody else into the field;
+  a code goes to that address only. One word with an `@` can still be written to be read as words
+  (`call.555@...`); it is shown as the address it is.
 
 ## The personal layer: one member's own app (track TUP5)
 

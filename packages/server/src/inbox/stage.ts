@@ -157,7 +157,9 @@ export async function stageInbound(
 /**
  * What the adapter says of the sender in `metadata`, for the row's own columns (migration 3618):
  * the payload is cleared once the message is stored. `automated`: no automatic turn may answer the
- * message, on any channel; a mark that is no code is one all the same. `proven`: of an email only.
+ * message, on any channel; a mark that is no code is one all the same. `proven`: of an email only;
+ * null where the adapter says that nothing can be known (`email/sender-proof.ts`), and not proven when
+ * it says nothing.
  */
 function senderMarks({ channel, metadata }: NormalizedInbound): {
   proven: boolean | null;
@@ -166,7 +168,7 @@ function senderMarks({ channel, metadata }: NormalizedInbound): {
   const { automated, senderProven } = metadata;
   const mark = typeof automated === 'string' && /^[a-z_]{1,40}$/.test(automated) ? automated : null;
   return {
-    proven: channel === 'email' ? senderProven === true : null,
+    proven: channel === 'email' && senderProven !== null ? senderProven === true : null,
     automated: automated ? (mark ?? 'unknown') : null,
   };
 }

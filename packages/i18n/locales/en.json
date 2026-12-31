@@ -302,6 +302,7 @@
       "remove": "Remove",
       "removeTitle": "Remove {{name}}?",
       "removeText": "{{name}} loses access to this workspace and gives up the seat.",
+      "removeLinks": "The public links {{name}} made end with this.",
       "invitationsHeading": "Open invitations",
       "noInvitations": "No open invitations.",
       "expires": "Expires",
@@ -321,7 +322,8 @@
         "self": "You cannot remove yourself.",
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
-        "generic": "The change was not saved. Try again."
+        "generic": "The change was not saved. Try again.",
+        "portalRole": "A role for customers of the portal cannot be given to a colleague."
       },
       "accept": {
         "title": "Join the workspace",
@@ -633,6 +635,7 @@
     "newRecord": "New record",
     "field": {
       "empty": "—",
+      "unseen": "A record you cannot see",
       "yes": "Yes",
       "no": "No",
       "files_one": "{{count}} file",
@@ -642,14 +645,17 @@
       "search": "Search…",
       "clear": "Clear",
       "loading": "Loading…",
-      "noMatches": "No matches"
+      "noMatches": "No matches",
+      "scrollOnly": "Records of this type have no name field, so you find one by scrolling the list only.",
+      "searchFailed": "The search did not work. Try again."
     },
     "user": {
       "search": "Search people…",
       "clear": "Clear person",
       "noMatches": "No people match",
       "loading": "Loading…",
-      "unknown": "Former member"
+      "unknown": "Former member",
+      "unnamed": "A member without a name"
     },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
@@ -909,6 +915,22 @@
       "noCurrency": "The currency of this workspace could not be loaded, so nothing was saved. Your input is kept; try again in a moment.",
       "enterAgain": "Amounts are entered in {{currency}} here. Check this amount and enter it again.",
       "requiredNote": "Fields marked * are required."
+    },
+    "files": {
+      "download": "Download",
+      "checking": "This file is being checked.",
+      "blocked": "This file was blocked because it is harmful.",
+      "uncheckable": "This file could not be checked, so it cannot be downloaded.",
+      "failed": "This file could not be stored.",
+      "refused": "This file cannot be downloaded anymore.",
+      "notReady": "This file is not ready yet. Try again in a moment.",
+      "notConfigured": "Files are not set up here.",
+      "gone": "This file is not there anymore.",
+      "linkFailed": "The file could not be opened. Try again.",
+      "loading": "Loading the files…",
+      "loadFailed": "The files could not be loaded.",
+      "tryAgain": "Try again",
+      "unavailable": "Files are not available here."
     },
     "detail": {
       "unavailable": "This view is not available.",
@@ -1697,6 +1719,8 @@
     "invalidSettings": "Some settings are not valid yet. They are not sent until they are.",
     "issuesTitle": "The draft has problems that stop publishing",
     "publishIssue": {
+      "portal_role_grant": "A role for customers cannot hold permissions of members.",
+      "audience_changed": "Who holds a role cannot be changed once it was published. Make a new role.",
       "invalid_formula": "A formula does not work, or uses a field that is hidden from you. Someone who can see that field can publish it.",
       "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it.",
       "field_shown": "This would show you the values stored in the field “{{field}}”, which is hidden from you. Someone who can see it can publish this.",
@@ -2073,6 +2097,43 @@
         "make": "Copy the app",
         "refusedAll": "The draft refused the changes. Nothing more was applied.",
         "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
+      },
+      "portal": {
+        "mark": "Portal",
+        "who": "Who holds this role?",
+        "members": "Members of the company",
+        "customers": "Customers in the portal",
+        "once": "This cannot be changed later.",
+        "heldByMembers": "Members of the company hold this role. For customers, make a new role.",
+        "heldByCustomers": "Customers in the portal hold this role. For members, make a new role.",
+        "noGrants": "Customers get no permission in the workspace.",
+        "grants": "This role still holds permissions of members and cannot be saved with them: {{names}}.",
+        "takeAway": "Take it away",
+        "copy": "The new role is for customers in the portal too.",
+        "reach": {
+          "none": "Not allowed",
+          "record": "Their own record",
+          "linked": "Linked through …",
+          "own": "Records they made themselves",
+          "all": "Every record",
+          "condition": "Records that match a condition"
+        },
+        "links": "{{action}}: {{type}}, linked through",
+        "linkGone": "A field that no longer exists",
+        "linkNone": "Not allowed until you choose a field.",
+        "linkMax": "A rule holds at most {{max}} links.",
+        "linkClosed": "The link “{{field}}” opens nothing with this role alone: let the role read {{type}} in a way that is not a link itself.",
+        "linkCreate": "The customer then chooses the record it hangs on.",
+        "linkCreateLimited": "The customer cannot choose the record it hangs on: the field “{{field}}” is read-only or hidden for this role.",
+        "recordCreate": "A new record is never their own record: nobody can create one this way.",
+        "conditionNone": "Not allowed until the condition has a finished line.",
+        "conditionLinks": "This rule also has links to other records. They stay as they are.",
+        "every": {
+          "read": "Every customer sees every {{type}}.",
+          "create": "Every customer can add a new {{type}}.",
+          "update": "Every customer can change every {{type}}.",
+          "delete": "Every customer can delete every {{type}}."
+        }
       }
     },
     "versions": {
@@ -2100,6 +2161,16 @@
       "confirm": "Confirm rollback to version {{version}}",
       "cancel": "Cancel",
       "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
+    },
+    "portal": {
+      "markedName": "{{name}}, portal",
+      "none": "Customers see this only when a portal role is named",
+      "named": "Members without one of these roles no longer see it",
+      "block": "Customers do not see this block",
+      "blocks_one": "Customers do not see {{count}} block of this page",
+      "blocks_other": "Customers do not see {{count}} blocks of this page",
+      "field": "Customers see this field unless the role hides it: {{roles}}",
+      "unique": "A customer can find out by trying whether a value exists: {{fields}}"
     },
     "rolePicker": {
       "search": "{{label}}: search roles",
@@ -2874,6 +2945,12 @@
         "confirm_other": "I know that this tenant has {{count}} posted documents."
       },
       "refused": {
+        "document_file_missing": "The deletion stopped before it removed anything: a stored file of a posted financial document is not in the file storage. Put it back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "files_found": "Stored files looked for: {{files}}. Missing: {{missing}}. Altered: {{altered}}.",
+        "files_all_missing": "Every file is missing: this points to a wrong file storage here, not to lost files. Compare the bucket's name in the settings of the admin project and of the staff worker with that of the client project first.",
+        "document_file_altered": "The deletion stopped before it removed anything: a stored file of a posted financial document is not the one that was stored. Put the right file back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "no_file_store": "The deletion stopped before it removed anything: this tenant has stored files of posted financial documents, but the file storage is not set up here. Ask the platform's owner to set it up, then delete the tenant again.",
+        "documents_incomplete": "The deletion stopped: the posted financial documents could not be kept exactly as they are. Look at the state of the tenant, then delete it again. When the same comes back, see \"Posted documents of a deleted tenant\" in the runbook.",
         "posted_unreadable": "The tenant was not deleted: its database did not say whether it has posted financial documents. Try again later.",
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again.",
         "not_closed": "The tenant was not deleted: someone opened it again. If it had subscriptions at Stripe, they may be cancelled by now: look there.",
@@ -8350,7 +8427,8 @@
         },
         "settings": {
           "get": "Show the inbox setup",
-          "bind": "Set up the inbox"
+          "bind": "Set up the inbox",
+          "bindLeads": "Set up the assessment of leads"
         },
         "channels": {
           "list": "List message channels",
@@ -8377,7 +8455,19 @@
         "leads": {
           "list": "List leads by latest message",
           "timeline": "Read all messages of a lead",
-          "markRead": "Mark a lead as read"
+          "markRead": "Mark a lead as read",
+          "settings": {
+            "get": "Show what qualifies a lead",
+            "set": "Change what qualifies a lead"
+          },
+          "assessment": {
+            "get": "Show the assessment of a lead"
+          },
+          "assessNow": "Assess a lead now",
+          "suggestions": {
+            "list": "List leads that may be the same person",
+            "dismiss": "Dismiss a suggested pair of leads"
+          }
         },
         "test": {
           "receive": "Receive a test message"
@@ -8652,6 +8742,7 @@
       "channel": "Channel",
       "conversation": "Conversation",
       "lead": "Lead",
+      "suggestion": "Leads",
       "message": "Message",
       "comment": "Comment",
       "fact": "Fact",
@@ -8908,6 +8999,7 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "map": "Fields",
       "checklistTemplate": "Checklist",
       "checklist": "Checklist",
       "checklistPhoto": "Photo",
@@ -11569,6 +11661,461 @@
       "nothing": "No fact matches this question. Pinned and basic facts are still given to the AI.",
       "factsTitle": "Facts found for this question",
       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
+    }
+  },
+  "portal": {
+    "unavailable": {
+      "none": {
+        "title": "There is no portal at this address",
+        "text": "Check the address, or ask the company that gave it to you."
+      },
+      "locked": {
+        "title": "The portal is not available at the moment",
+        "text": "The portal of {{name}} is closed for now. Try again later, or ask {{name}} directly."
+      },
+      "unreachable": {
+        "title": "The portal could not be loaded",
+        "text": "Check your connection, then try again in a moment."
+      }
+    },
+    "notFound": {
+      "home": "Go to the start page"
+    },
+    "refused": {
+      "readOnly": "Nothing can be changed at the moment. Your change was not saved.",
+      "full": "Nothing more can be added at the moment. Your change was not saved."
+    },
+    "slow": "This takes a moment, trying again",
+    "newVersion": {
+      "text": "A new version is there. Load the page again to go on.",
+      "load": "Load again"
+    },
+    "signin": {
+      "title": "Sign in",
+      "email": "Email",
+      "sendCode": "Send code",
+      "sending": "Sending…",
+      "sent": "If {{email}} may sign in here, a code is on its way. It works for 10 minutes.",
+      "code": "Code",
+      "remember": "Stay signed in",
+      "submit": "Sign in",
+      "checking": "Checking…",
+      "sendNew": "Send a new code",
+      "sentNew": "If {{email}} may sign in here, a new code is on its way. Only the newest code works. If none arrives, look among your unwanted mail.",
+      "wait_one": "You can ask for a new code in {{count}} second.",
+      "wait_other": "You can ask for a new code in {{count}} seconds.",
+      "otherEmail": "Use another email",
+      "problem": {
+        "emailMissing": "Enter your email address.",
+        "address": "Enter a whole email address, such as name@example.com.",
+        "codeMissing": "Enter the 6 digits of the code from the email.",
+        "code": "The code is wrong or could not be checked just now. Try it again, or ask for a new one.",
+        "busy": "Too many tries. Wait a moment, then try again.",
+        "unavailable": "Signing in is not possible for a moment. Try again in a minute.",
+        "unreachable": "That did not work just now. Check your connection, then try again.",
+        "notKept": "Your browser did not keep the sign-in. Allow cookies for this page, then ask for a new code."
+      },
+      "other": {
+        "text": "You are signed in as {{email}}",
+        "signOut": "Sign out and go on as {{email}}",
+        "stay": "Stay"
+      },
+      "left": {
+        "asking": "Signing you out",
+        "title": "This device may still be signed in",
+        "text": "It is not certain that the last sign-out worked. Sign out again before somebody else uses this device, or sign in below.",
+        "again": "Sign out again"
+      }
+    },
+    "home": {
+      "text": "Nothing has been shared with you yet. As soon as {{name}} shares something with you, it is here."
+    },
+    "profile": {
+      "title": "Your profile",
+      "name": "Name",
+      "email": "Email",
+      "record": "On behalf of",
+      "saved": "Your name is saved.",
+      "nameMissing": "Enter your name.",
+      "refused": "Your name was not saved. Try again in a moment.",
+      "signOut": "Sign out"
+    },
+    "link": {
+      "until": "Can be opened until {{date}}",
+      "closed": {
+        "title": "This link does not open",
+        "text": "It may have ended, or the company has closed it for now. Ask whoever sent it for a new one, or try again later."
+      },
+      "ended": {
+        "title": "This link ended on {{date}}",
+        "text": "Ask whoever sent it for a new one."
+      },
+      "missing": {
+        "title": "Open the link you were sent again",
+        "text": "This page shows something only through its link."
+      },
+      "busy": {
+        "title": "Too many requests at the moment",
+        "text": "Wait a moment, then try again."
+      }
+    }
+  },
+  "portalSettings": {
+    "menu": "Customer portal",
+    "about": "The customer portal gives a company's own customers a place to sign in, at an address of its own. Each of them sees the pages the company shares and only the records that are theirs.",
+    "title": "Customer portal",
+    "help": "Your customers sign in here with a code sent to their email address, and see what you share with them.",
+    "more": "More about the customer portal",
+    "values": {
+      "loadFailed": "The settings of the customer portal could not be loaded.",
+      "address": "Address of the portal",
+      "noAddress": "The portal has no address yet, because no address for portals is set up on this platform.",
+      "copyAddress": "Copy the address of the portal",
+      "open": "Open",
+      "openAddress": "Open the portal in a new tab",
+      "closed": "The portal is off, so nobody can open this address.",
+      "enabled": "Customers can use the portal",
+      "enabledHint": "While it is off, no customer can sign in.",
+      "title": "Title",
+      "titleHint": "Shown to customers at the top of the portal, at most {{max}} characters. Left empty, it is {{name}}.",
+      "noTitle": "no title",
+      "hours": "Hours until a customer has to sign in again",
+      "hoursHint": "From 1 to {{max}}.",
+      "remember": "Offer “Stay signed in”",
+      "rememberHint": "Customers who choose it when they sign in stay signed in for days instead of hours.",
+      "days": "Days with “Stay signed in”",
+      "daysHint": "From 1 to {{max}}.",
+      "on": "on",
+      "off": "off",
+      "rememberFor_one": "on, {{count}} day",
+      "rememberFor_other": "on, {{count}} days",
+      "stored": "Stored now: {{value}}",
+      "changed": "Somebody else changed these settings in the meantime. What you typed is still here. Where it differs, the value stored now stands below it. Save again to store yours.",
+      "saved": "Saved.",
+      "nothing": "Nothing was changed.",
+      "signsOut": {
+        "all": "When you save, every customer who is signed in is signed out.",
+        "hours_one": "When you save, customers who signed in more than {{count}} hour ago are signed out, unless they chose “Stay signed in”.",
+        "hours_other": "When you save, customers who signed in more than {{count}} hours ago are signed out, unless they chose “Stay signed in”.",
+        "hoursAll_one": "When you save, customers who signed in more than {{count}} hour ago are signed out.",
+        "hoursAll_other": "When you save, customers who signed in more than {{count}} hours ago are signed out.",
+        "days_one": "When you save, customers who chose “Stay signed in” more than {{count}} day ago are signed out.",
+        "days_other": "When you save, customers who chose “Stay signed in” more than {{count}} days ago are signed out.",
+        "remember_one": "When you save, customers who chose “Stay signed in” more than {{count}} hour ago are signed out.",
+        "remember_other": "When you save, customers who chose “Stay signed in” more than {{count}} hours ago are signed out."
+      },
+      "offTitle": "Switch the customer portal off?",
+      "offText": "Everybody who is signed in to the portal is signed out at once, and nobody can sign in until you switch it on again. The list of customers stays.",
+      "offConfirm": "Switch off",
+      "errors": {
+        "title": "Use at most 100 characters.",
+        "title_required": "Enter a title, or leave it empty to show the name of the company.",
+        "title_too_long": "Use at most 100 characters.",
+        "hours": "Enter a whole number from 1 to 720.",
+        "days": "Enter a whole number from 1 to 90.",
+        "forbidden": "Not saved: you may not change these settings any more.",
+        "not_found": "Not saved: the customer portal is not part of what your company has any more.",
+        "busy": "Not saved: there are too many requests at the moment. Wait a little, then save again.",
+        "unread": "Not saved: somebody else changed these settings in the meantime, and they could not be read. What you typed is still here. Save again.",
+        "general": "It is not certain that this was saved. What you typed is still here. Check your connection, then save again."
+      }
+    },
+    "people": {
+      "title": "Customers who may sign in",
+      "help": "The people of the portal, by email address.",
+      "search": "Search by email address or name",
+      "searching": "Searching…",
+      "state": "State",
+      "anyState": "Any state",
+      "status": {
+        "invited": "Invited",
+        "active": "Active",
+        "disabled": "Disabled"
+      },
+      "columns": {
+        "person": "Customer",
+        "record": "Linked record",
+        "roles": "Roles",
+        "state": "State",
+        "lastSignIn": "Last sign-in",
+        "actions": "Actions"
+      },
+      "noRecord": "None",
+      "recordHidden": "A record you cannot see",
+      "recordUnnamed": "A record without a name",
+      "noRole": "None",
+      "roleGone": "A role that no longer exists",
+      "roles_one": "{{count}} role",
+      "roles_other": "{{count}} roles",
+      "never": "Never",
+      "count_one": "{{count}} customer",
+      "count_other": "{{count}} customers",
+      "countMore_one": "The first {{count}} customer",
+      "countMore_other": "The first {{count}} customers",
+      "empty": "No customer has been invited to the portal yet.",
+      "nobodyFound": "No customer matches this search and state.",
+      "more": "Load more",
+      "errors": {
+        "general": "The customers could not be loaded.",
+        "forbidden": "You may not see the customers of the portal any more.",
+        "not_found": "The customer portal is not part of what your company has any more.",
+        "more": "More customers could not be loaded. Try again."
+      },
+      "invite": "Invite a customer",
+      "form": {
+        "inviteTitle": "Invite a customer",
+        "changeTitle": "Change {{name}}",
+        "help": "A customer signs in with a code sent to this email address.",
+        "email": "Email address",
+        "name": "Name",
+        "record": "Which record are they?",
+        "type": "Type of record",
+        "chosenRecord": "Record",
+        "noLink": "No record",
+        "asNow": "{{type}} (as now)",
+        "hiddenType": "A type you cannot see",
+        "keptNameless": "Now linked to a record of the type {{type}}. Records of this type have no name, so no other one can be chosen.",
+        "keptHidden": "Now linked to a record of a type you cannot see.",
+        "noNamedType": "No type of record has a name field, so no record can be chosen here.",
+        "roles": "What they may see",
+        "noPortalRole": "No role for customers exists yet. Roles for customers are made in the builder.",
+        "openBuilder": "Open the builder in a new tab",
+        "signsOut": "When you save, {{name}} is signed out.",
+        "staysSignedIn": "When you save, what {{name}} sees follows this choice at once. {{name}} stays signed in.",
+        "send": "Send invitation",
+        "invited": "Invitation sent to {{email}}.",
+        "saved": "{{name}} was saved.",
+        "changed": "Somebody else changed this customer in the meantime. What you typed is still here. Where it differs, the value stored now stands below it. Save again to store yours.",
+        "errors": {
+          "record_missing": "Choose the record, or choose “No record” as the type.",
+          "invalid_email": "That email address is not valid.",
+          "taken": "A customer of the portal has this email address already.",
+          "name_required": "Enter a name.",
+          "name_too_long": "Use a shorter name.",
+          "unknown_record": "This record cannot be chosen: you cannot see it, or it is gone.",
+          "not_portal_role": "A chosen role is no role for customers any more. Take it away and save again.",
+          "out_of_range": "That is more roles than one customer may have.",
+          "exceeds_own_rights": "Not saved: this role allows more than you may do. You may not give it, take it away, or change the email address or the record of somebody who has it.",
+          "quota": "The portal is full: {{used}} of {{limit}} customers. Remove one first.",
+          "forbidden": "Not saved: you may not change the customers of the portal any more.",
+          "gone": "Not saved: this customer is not there any more, or the portal is not part of what your company has any more.",
+          "busy": "Not saved: there are too many requests at the moment. Wait a little, then save again.",
+          "unread": "Not saved: somebody else changed this customer in the meantime, and they could not be read. What you typed is still here. Save again.",
+          "general": "It is not certain that this was saved. What you typed is still here. Check your connection, then save again."
+        }
+      },
+      "actions": {
+        "for": "Actions for {{email}}",
+        "working": "Working…",
+        "change": "Change",
+        "resend": "Send the invitation again",
+        "reset": "Let them ask for a code again",
+        "resetHelp": "For somebody who gets no code because the codes of this hour are used up.",
+        "sessions": "End sessions",
+        "disable": "Disable",
+        "enable": "Enable",
+        "remove": "Remove",
+        "ask": {
+          "disable": {
+            "title": "Disable {{name}}?",
+            "text": "{{name}} is signed out and cannot sign in until you enable them again."
+          },
+          "remove": {
+            "title": "Remove {{name}}?",
+            "text": "{{name}} is signed out and cannot sign in any more. This cannot be undone."
+          }
+        },
+        "done": {
+          "resend": "The invitation was sent again to {{email}}.",
+          "reset": "{{email}} can ask for a sign-in code again.",
+          "sessions_one": "{{count}} session ended for {{email}}.",
+          "sessions_other": "{{count}} sessions ended for {{email}}.",
+          "disable": "{{name}} is disabled and signed out.",
+          "enable": "{{name}} can sign in again.",
+          "remove": "{{name}} was removed."
+        },
+        "errors": {
+          "not_invited": "This customer has signed in already, so there is no invitation to send again.",
+          "resend_limited": "An invitation can be sent five times a day. Try again tomorrow.",
+          "reset_limited": "This can be done three times an hour. Try again later.",
+          "forbidden": "You may not change the customers of the portal any more.",
+          "not_found": "This customer is not there any more, or the portal is not part of what your company has any more.",
+          "busy": "There are too many requests at the moment. Wait a little, then try again.",
+          "general": "It is not certain that this was done. Check your connection, then look at the list."
+        }
+      }
+    },
+    "links": {
+      "menu": "Public links",
+      "title": "Public links",
+      "helpOwn": "The links you made. Each shows one record to anybody who has its address, without a sign-in.",
+      "helpAll": "The links of everybody in the company. Each shows one record to anybody who has its address, without a sign-in.",
+      "new": "New link",
+      "showEnded": "Show ended ones",
+      "noneOpen": "There is no public link now. Links that ended are shown with “Show ended ones”.",
+      "empty": "No public link has been made yet.",
+      "notThere": "The customer portal is not switched on for this company.",
+      "loadFailed": "The public links could not be loaded.",
+      "stale": "The list could not be read again, so it may be out of date.",
+      "moreFailed": "More links could not be loaded. Try again.",
+      "reading": "Reading the links…",
+      "count_one": "{{count}} link",
+      "count_other": "{{count}} links",
+      "countMore_one": "The newest {{count}} link",
+      "countMore_other": "The newest {{count}} links",
+      "columns": {
+        "record": "Record",
+        "role": "Role",
+        "page": "Page",
+        "maker": "Made by",
+        "end": "End",
+        "state": "State",
+        "actions": "Actions"
+      },
+      "pageGone": "A page that no longer exists",
+      "formerMember": "A former member",
+      "makerUnnamed": "A member without a name",
+      "makerUnread": "The name could not be loaded",
+      "state": {
+        "active": "Open",
+        "expired": "Ended",
+        "revoked": "Revoked",
+        "suspended": "Does not open now"
+      },
+      "revokedAt": "Revoked {{date}}",
+      "suspended": {
+        "portal_off": "The customer portal is off or has no address. The link opens again when the portal is switched on.",
+        "not_portal_role": "Its role is no role for customers any more. The link opens again when the role is there again.",
+        "role_cannot_read": "Its role may not see this type of record any more. The link opens again when the role may.",
+        "exceeds_own_rights": "Whoever made it may not share this record through its role any more. The link opens again when they may.",
+        "unknown_page": "Its page is not there for its role any more. The link opens again when the role has the page again.",
+        "page_has_no_record_param": "Its page cannot show a chosen record any more. The link opens again when the page can.",
+        "record_gone": "The record was deleted, or its role may not see it any more. The link opens again when the record is back and the role may see it."
+      },
+      "faults": {
+        "not_portal_role": "This is no role for customers any more.",
+        "role_cannot_read": "This role may not see this record.",
+        "exceeds_own_rights": "This role shows more than you may share yourself.",
+        "unknown_page": "This role has no page that can be shown through a link.",
+        "page_has_no_record_param": "No page of this role can show a chosen record."
+      },
+      "form": {
+        "help": "Anybody who has the address of the link sees the record, without a sign-in.",
+        "choose": "Choose…",
+        "record": "Record",
+        "role": "Role",
+        "page": "Page",
+        "param": "Part of the page that takes the record",
+        "paramAuto": "Chosen by itself",
+        "end": "End",
+        "endsAt": "The link ends on {{date}}.",
+        "note": "Note",
+        "noteHint": "Seen in the list only. {{count}} of {{max}} characters.",
+        "sees": "Anybody with the address sees: {{record}}.",
+        "seesMore": "Anybody with the address sees: {{record}}, and records of these types: {{types}}.",
+        "chosenRecord": "the record you chose",
+        "leftOut": "Not shown, although the role allows it: {{types}}.",
+        "unusable": "Roles that cannot be used:",
+        "noneUsable": "This record cannot be shared, because no role can be used for it.",
+        "noRole": "This record cannot be shared, because no role for customers may see this type of record. Roles for customers are made in the builder.",
+        "portalOff": "No link can be made, because the customer portal is off or has no address.",
+        "toPortal": "Open the settings of the customer portal",
+        "needRecord": "Choose a record first.",
+        "save": "Make the link",
+        "errors": {
+          "forbidden": "You may not share this record.",
+          "unknown_record": "This record cannot be shared: you cannot see it, or it is gone.",
+          "role_missing": "Choose a role.",
+          "page_missing": "Choose a page.",
+          "unknown_page": "This role does not have this page any more, or it cannot be shown through a link. Choose another one.",
+          "no_param": "This part of the page cannot take the record any more. Choose another one.",
+          "end_missing": "Enter a day and a time.",
+          "end_range": "Choose an end between {{from}} and {{to}}.",
+          "note_long": "Use a shorter note.",
+          "note_invalid": "The note holds a character that cannot be stored. Type it again.",
+          "options_busy": "There are too many requests at the moment. Wait a little, then try again.",
+          "options_general": "What this record can be shared through could not be loaded.",
+          "busy": "No link was made: there are too many requests at the moment. Wait a little, then try again.",
+          "notNow": "No link was made: nothing can be changed in this workspace at the moment. Try again later.",
+          "quota": "No link was made: the company has {{used}} of {{limit}} public links. Revoke one first.",
+          "general": "It is not certain that the link was made. If it is in the list, revoke it there, because its address cannot be shown again. Then try again."
+        }
+      },
+      "address": {
+        "title": "The link is ready",
+        "help": "Send this address to whom you want to show the record.",
+        "label": "Address of the link",
+        "copy": "Copy",
+        "copied": "Copied.",
+        "byHand": "It could not be copied. The address is marked: copy it by hand.",
+        "once": "This address is shown only now. It is not shown again after you close this.",
+        "leave": {
+          "title": "Close without copying the address?",
+          "text": "The address is not shown again. Without it nobody can open the link, and you would have to make a new one.",
+          "keep": "Back to the address",
+          "leave": "Close without copying"
+        }
+      },
+      "revoke": {
+        "button": "Revoke",
+        "named": "Revoke the link to {{record}}",
+        "namedWhich": "Revoke the link to {{record}}, {{which}}",
+        "ends": "ends {{date}}",
+        "nth": "{{which}}, number {{number}}",
+        "working": "Revoking…",
+        "title": "Revoke the link to {{record}}?",
+        "text": "From now on nobody can open it. This cannot be undone.",
+        "done": "The link to {{record}} was revoked.",
+        "gone": "This link is not there any more.",
+        "busy": "There are too many requests at the moment. Wait a little, then try again.",
+        "general": "It is not certain that the link was revoked. It may still open. Check your connection, then look at the list."
+      }
+    },
+    "domain": {
+      "menu": "Portal address",
+      "title": "Portal address",
+      "intro": "Let the customer portal answer at an address of your own. Enter the address, create the DNS record shown below at your DNS provider, then verify.",
+      "standard": "Standard address, which always stays:",
+      "standardFailed": "The standard address of the portal could not be loaded.",
+      "loadFailed": "The addresses of the portal could not be loaded.",
+      "addHeading": "Add an address",
+      "hostname": "Address",
+      "hostnameHelp": "For example portal.example.com",
+      "add": "Add address",
+      "listHeading": "Addresses of the portal",
+      "none": "No address of your own yet.",
+      "status": "Status",
+      "actions": "Actions",
+      "pending": "Waiting for the DNS record",
+      "active": "Active",
+      "recordHeading": "Create this DNS record",
+      "recordType": "Type",
+      "recordName": "Name",
+      "recordValue": "Value",
+      "noRecord": "The record could not be loaded right now. Try again in a moment.",
+      "verify": "Verify",
+      "remove": "Remove",
+      "removeTitle": "Remove {{hostname}}?",
+      "removeText": "The portal stops answering at this address. Everybody who is signed in at this address is signed out. The standard address of the portal stays.",
+      "cancel": "Cancel",
+      "added": "{{hostname}} was added. Create the DNS record, then verify.",
+      "verified": "{{hostname}} is verified and now answers for the portal.",
+      "notYet": "The DNS record is not visible yet. Changes can take a while to spread; try again later. We also check by ourselves.",
+      "removed": "{{hostname}} was removed.",
+      "expiresAt": "This request expires on {{date}}. Create the DNS record and verify before then.",
+      "failingTitle": "The DNS check fails",
+      "failing": "The DNS record has not been found since {{since}}. If it is still missing, this address is disconnected on {{until}}.",
+      "errors": {
+        "invalid": "That is not a valid address.",
+        "reserved": "That address belongs to the platform. Use an address of your own.",
+        "tooMany": "The portal has the most addresses it may have. Remove one first.",
+        "taken": "That address is already in use.",
+        "notFound": "That address is not there any more.",
+        "notSetUp": "Own addresses for portals are not set up on this platform yet.",
+        "goneOrNotSetUp": "This name is not there any more, or own addresses are not set up on this platform yet.",
+        "forbidden": "You are not allowed to do that.",
+        "generic": "The change was not saved. Try again."
+      }
     }
   }
 }
