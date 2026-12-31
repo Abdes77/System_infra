@@ -1269,8 +1269,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 337, TBLK1, chain f. Deploy: nothing (keeper's repairs 29: tests of apps/admin only; the track name stands only because the lane asks for one)
+1. Pull request 337, TBLK1, chain f. Deploy: nothing (keeper's repairs 29: tests of apps/admin only; the track name stands only because the lane asks for one)
+2. Pull request 331, TIMPUR, chain d. Deploy: nothing
 
 ## Who builds what
 
