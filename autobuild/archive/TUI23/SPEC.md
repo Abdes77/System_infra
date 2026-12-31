@@ -190,7 +190,7 @@ Look: board 16 (sign-in), 13 and 19 (list on desktop and phone, through the bloc
 ## 5. Security
 
 **Is a review on Fable needed? Once.** No rule of tenant isolation, sign-in or permissions changes on the server: the one server change is two presentation values of a public answer, and the entries of Settings. But this is the first screen of a sign-in, it holds a secret that opens a record without one, and the builder's part writes the roles outsiders get
-(`docs/REQUIREMENTS.md` section 12, `COORDINATION.md` section 13 no. 1). The track session starts it itself, after the gate of `TUI23S19` and before the merge, from a brief of its own: `autobuild/steps/TUI23-fable-review.md` (section 10). Inside `ab.mjs` nothing runs on Fable: builds are on opus or sonnet, reviews on opus. A step that finds it must change a rule in
+(`docs/REQUIREMENTS.md` section 12, `COORDINATION.md` section 13 no. 1). The track session starts it itself, after the gate of `TUI23S19` and before the merge, from a brief of its own: `autobuild/archive/TUI23/steps/TUI23-fable-review.md` (section 10). Inside `ab.mjs` nothing runs on Fable: builds are on opus or sonnet, reviews on opus. A step that finds it must change a rule in
 `packages/server/src/portal`, `packages/permissions` or `packages/config/src/server` stops at the smallest change, names it in its report and adds its isolation and matrix case; the Fable review reads it.
 
 Each point has a test (steps in brackets):
@@ -271,15 +271,15 @@ local run):
 - After S01 it opens a draft pull request. After each code step it pushes, and the run on that head is the step's whole verify; meanwhile it starts the next step. Small steps of one package may share a run: S06 with S07, S11 with S12, S15 with S16. S20 (documents) shares the last one.
 - The run is read once, when it is finished. A red one is repaired before the next integrate step (S10, S17) begins, by the cause.
 - One last run on the final head, after S21 and after main was merged, comes before the pull request leaves the draft.
-- Each run is one line in `autobuild/reports/TUI23-verify.md`: steps, head, address of the run, result. That file is the session's; no agent writes it and no gate asks for it.
+- Each run is one line in `autobuild/archive/TUI23/reports/TUI23-verify.md`: steps, head, address of the run, result. That file is the session's; no agent writes it and no gate asks for it.
 
 **Models.** `models` holds haiku, sonnet and opus, so `ab.mjs` can send nothing to Fable: not a retry, not a third review. `max_attempts` is 2, and the script's second attempt of a Sonnet step only raises the effort (`sonnet/high`). `COORDINATION.md` section 13 gives work that failed once to opus at high. So when `ab.mjs` prints attempt 2 of a step planned on Sonnet (S04, S06, S11, S13, S16, S20, S21), the session starts that agent
 with `model: opus`, `effort: high` and the prompt as printed; the script checks neither. After a report "BLOCKED", `ab.mjs retry` already gives opus at high.
 
-**The Fable review** (section 5). The session starts one agent on `fable` at `high` with `autobuild/steps/TUI23-fable-review.md` as its whole task, once S19 is through its gate; its must findings are repaired on opus, with a test each, and a fresh agent of the same model looks at the repairs. S20 may run meanwhile; S21 begins when no must finding is open. Above 70 % of the account's weekly Fable usage, or when the usage cannot be read, the review runs on opus at high instead, so that the merge
+**The Fable review** (section 5). The session starts one agent on `fable` at `high` with `autobuild/archive/TUI23/steps/TUI23-fable-review.md` as its whole task, once S19 is through its gate; its must findings are repaired on opus, with a test each, and a fresh agent of the same model looks at the repairs. S20 may run meanwhile; S21 begins when no must finding is open. Above 70 % of the account's weekly Fable usage, or when the usage cannot be read, the review runs on opus at high instead, so that the merge
 does not wait, and gets a row in `autobuild/FABLE_OWED.md`.
 
-**Merges of main.** On 30 December 2026, before S07, the session merged bundle 13 (the repaired T20D, TUI18, TPO10) and pull request 310 (TUI08's cut of the first load), both next in the lane. After each later merge of main the session measures the first load anew (`pnpm bundle:report`) and writes `autobuild/steps/TUI23S-base.json`; once client screens are in the branch, it measures the merged main alone.
+**Merges of main.** On 30 December 2026, before S07, the session merged bundle 13 (the repaired T20D, TUI18, TPO10) and pull request 310 (TUI08's cut of the first load), both next in the lane. After each later merge of main the session measures the first load anew (`pnpm bundle:report`) and writes `autobuild/archive/TUI23/steps/TUI23S-base.json`; once client screens are in the branch, it measures the merged main alone.
 
 ## 11. Steps
 

@@ -10066,7 +10066,7 @@ project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migrat
 | KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
 | K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
 
-**Not in it** (`autobuild/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
+**Not in it** (`autobuild/archive/TUI23/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
 *Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
 language, portal content in the CRM template; values calculated while a customer types and fields shown by a
 formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
@@ -10074,7 +10074,7 @@ formula; other pages of the role editor (TUI02); a link made from a record's own
 **Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
 name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
 searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
-final content (`autobuild/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
 the independent review and the last merge of main), was red by six tests of
 `packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
 and `pnpm test:a11y` were not run on the final content either; main's last readings of them, 266 and 64 passed, are

@@ -21,7 +21,7 @@ Three critics read the first plan (commit 984e08c44) on 30 December 2026: comple
 ## C2, steps
 
 - C2.1 MUST: applied, see C1.5.
-- C2.2 MUST: applied as settled: spec section 10, "Whole verify": runs on GitHub, started and read by the track session, recorded in `autobuild/reports/TUI23-verify.md`; no line of a report stands in for one.
+- C2.2 MUST: applied as settled: spec section 10, "Whole verify": runs on GitHub, started and read by the track session, recorded in `autobuild/archive/TUI23/reports/TUI23-verify.md`; no line of a report stands in for one.
 - C2.3 MUST: applied. `TUI23S-gate.mjs tests <file> …` fails on a missing file or one without a test, and stands in the gate of each step that makes test files.
 - C2.4 MUST: applied. `TUI23S-gate.mjs kpis TUI23S21` runs K1, K2 and K6 with `--gate` and writes the three rows of the step.
 - C2.5 MUST: applied. `pnpm i18n:test-language` in each brief that adds keys, `packages/i18n/test` in the gates of S05, S07 to S18.
@@ -33,7 +33,7 @@ Three critics read the first plan (commit 984e08c44) on 30 December 2026: comple
 - C2.11 SHOULD: applied. `apart` fails on changed spec files too, and the specs called unchanged are protected in every step.
 - C2.12 SHOULD: applied. `expiredLink` in S04; the seed and its test belong to S10 and S17 too; `docs/BLOCKS.md` to S07 and S10.
 - C2.13 SHOULD: applied. S03 and S04, S11 before S12, S17 and S18.
-- C2.14 SHOULD: applied. All named files stand in `autobuild/steps/TUI23-fable-review.md`.
+- C2.14 SHOULD: applied. All named files stand in `autobuild/archive/TUI23/steps/TUI23-fable-review.md`.
 - C2.15 SHOULD: applied in part. S21 owns the row of `test:portal` and runs `report.mjs --extras`. `run.mjs --floor` is no gate: it asks about every suite and is red on main today, because the last whole `test:e2e` here ran into its limit. `recorded` holds the number of tests of this suite instead.
 
 ## C3, model and cost
