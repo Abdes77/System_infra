@@ -375,6 +375,7 @@ async function swallows(
       from.write(data);
     });
     from.on('close', () => to.destroy());
+    to.on('close', () => from.destroy());
   });
   await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
   servers.push(door);
@@ -400,7 +401,7 @@ async function swallows(
 async function overTheLimit(
   silence: Silence,
   kind: 'client' | 'admin',
-  { beside = false } = {},
+  { beside = false, limitMs = 10_000 } = {},
 ): Promise<string> {
   const turn = () => new Promise((next) => setImmediate(next));
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -414,7 +415,7 @@ async function overTheLimit(
       if (performance.now() > until) throw new Error('nobody asked the silent database');
       await turn();
     }
-    await vi.advanceTimersByTimeAsync(9_000);
+    await vi.advanceTimersByTimeAsync(limitMs - 1_000);
     expect(said).toBeUndefined();
     // The limit; then what the other looks may still take.
     await vi.advanceTimersByTimeAsync(1_000);
@@ -586,7 +587,9 @@ describe("the control plane's deployment", () => {
     deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
     // It runs out between the list of the databases and the look at them.
     setRegistryClock(() => Date.now() + (door.answered() ? CREDENTIAL_TTL_MS + 1 : 0));
-    expect(await outcome()).toBe('other: NoAnswerError: the database gave no answer within 3 s');
+    expect(await overTheLimit(door, 'client', { beside: true, limitMs: 3_000 })).toBe(
+      'other: NoAnswerError: the database gave no answer within 3 s',
+    );
     expect(await door.open()).toBe(1);
     expect(clientsOf(regions.naDatabase)).toEqual([]);
     expect(lines).toEqual([]);
