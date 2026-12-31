@@ -106,6 +106,7 @@ import {
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
 afterAll(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await closeConnections();
   vi.resetModules();
