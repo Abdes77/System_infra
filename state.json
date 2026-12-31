@@ -48,7 +48,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T13:16:45.744Z",
+   "beat": "2026-12-31T13:16:51.225Z",
    "slots": 27,
    "read": 1248
   }
@@ -408,6 +408,11 @@
    "chain": "f",
    "at": "2026-12-31T13:16:45.744Z",
    "branch": "claude/final-build-tup2-f"
+  },
+  "TBLK2": {
+   "chain": "f",
+   "at": "2026-12-31T13:16:51.225Z",
+   "branch": "claude/final-build-tblk2-f"
   }
  },
  "holds": {
