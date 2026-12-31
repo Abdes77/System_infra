@@ -104,9 +104,10 @@ function make(rng: Rng, number: number): Case {
     const on = readBase(base);
     let layout = kind === 'hostile' ? hostileLayout(rng, on, own) : (layouts.get(target) ?? {});
     let focus: string | undefined;
-    if (giant && target !== MENU) ({ layout, focus } = filledUp(rng, on));
-    else if (rng.chance(0.03)) ({ layout, focus } = heavy(rng, on, layout));
-    let ops = genOps(rng, on, own, layout, focus);
+    let last: PersonalOp[] | undefined;
+    if (giant && target !== MENU) ({ layout, focus, last } = filledUp(rng, on));
+    else if (rng.chance(0.05)) ({ layout, focus } = heavy(rng, on, layout));
+    let ops = last ?? genOps(rng, on, own, layout, focus);
     if (placesBehindLater(ops)) {
       asked.refused += 1;
       ops = [];
@@ -308,6 +309,9 @@ function wrongAnswer(
     if (answer.issue === 'too_large') {
       if (bytesOf(layout) > 60_000) tally.add('too many bytes');
       if (Object.values(layout).some(({ order }) => order.length >= 498)) tally.add('too many ids');
+      if (Object.values(layout).some(({ hidden }) => hidden.length >= 499)) {
+        tally.add('too many marks');
+      }
     }
     return same(Object.keys(answer), ['issue']) ? undefined : 'an issue and a layout';
   }
@@ -335,10 +339,19 @@ function wrongRoom(
   const drawn = (from: PersonalLayout) => readBase(draw(base, from, own)).boxes.get(container);
   const answer = again(layout, [op]);
   if ('layout' in answer) {
-    const now = drawn(answer.layout);
-    return !now || now.groups.flat().includes(id) || entryOf(answer.layout).hidden.includes(id)
-      ? undefined
-      : `${at(container, id)} was taken and is not drawn`;
+    // What was hidden stays so, and has its room for when it is shown.
+    const hidden = entryOf(answer.layout).hidden.includes(id);
+    if (hidden) tally.add('a hidden own field placed');
+    const shown = hidden ? again(answer.layout, [{ op: 'show', container, id }]) : answer;
+    if ('issue' in shown) return `${at(container, id)} was placed, and cannot be shown`;
+    const now = drawn(shown.layout)?.groups.flat();
+    if (!now) return undefined;
+    if (!now.includes(id)) return `${at(container, id)} was taken and is not drawn`;
+    // It had its room: nothing that was drawn went for it.
+    const gone = drawn(layout)
+      ?.groups.flat()
+      .find((one) => !now.includes(one));
+    return gone === undefined ? undefined : `${at(container, gone)} went for ${id}`;
   }
   if (answer.issue !== 'too_large') return undefined;
   // Where the block is hidden nothing is drawn to count.
@@ -547,11 +560,13 @@ describe('a layer over 10,000 generated apps', () => {
       'a full list with own fields',
       'no room for an own field',
       'too many ids',
+      'too many marks',
+      'a hidden own field placed',
     ]) {
       reached(name, 50);
     }
     reached('own fields before the last section, a field moved', 50);
-    reached('too many bytes', 5);
+    reached('too many bytes', 20);
     for (const issue of ['unknown_id', 'not_here', 'must_stay', 'too_large']) reached(issue, 100);
   });
 });

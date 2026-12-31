@@ -443,6 +443,15 @@ describe('issues', () => {
     const move1 = (sign: string) => [place('root', `${sign.repeat(100)}2`, null)];
     expect(change(long('e'), move1('e'))).toHaveProperty('layout');
     expect(change(long('é'), move1('é'))).toEqual(large);
+    // To the byte.
+    const bare = JSON.stringify({ root: said([], ['a', '']) }).length;
+    const filled = (bytes: number) => {
+      const id = 'x'.repeat(bytes - bare);
+      const marked = { layout: { root: said([], [id]) } };
+      return change(nav(...items('a', 'b', id)), [hide('root', 'a')], marked);
+    };
+    expect(filled(PERSONAL_LIMITS.layoutBytes)).toHaveProperty('layout');
+    expect(filled(PERSONAL_LIMITS.layoutBytes + 1)).toEqual(large);
   });
 
   it('issues 8: the first one ends it, in the order of the operations, and nothing is changed', () => {
@@ -773,6 +782,9 @@ describe('cutting', () => {
       root: said(['c', 'a', 'b', 'gone'], ['gone']),
       'gone-too': said(['x'], ['y']),
     });
+    // It goes along with the one it stands behind, not to the end.
+    const first = after(role, [place('root', 'b', null)], { layout });
+    expect(first).toEqual({ root: said(['b', 'gone', 'a', 'c'], ['gone']) });
     // The role comes back, and with it what the user arranged.
     const back = applyPersonalNav(full.nav, after(full, [show('root', 'gone')], { layout: laid }), {
       ...NOTHING_OWN,

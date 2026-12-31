@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": {
-    "id": "TUP1S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0a6100deec5601c1059b384697150d8e1acf4816",
-    "issued": false,
-    "issued_at": "2026-12-31T13:20:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TUP1S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:34:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP1S05": {
       "status": "todo",
@@ -87,5 +82,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "taken_over_at": "2026-12-31T13:20:22Z"
+  "taken_over_at": "2026-12-31T13:20:22Z",
+  "reason": "gap: briefs of S05 to S09 corrected"
 }

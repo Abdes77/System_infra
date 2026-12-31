@@ -7,6 +7,7 @@ import {
   type BlockNode,
   type ConfigInput,
   type ConfigObject,
+  PERSONAL_LIMITS,
   type PersonalLayout,
   type PersonalOp,
   type PersonalOrder,
@@ -15,7 +16,15 @@ import {
   resolveConfig,
 } from '../src/index.ts';
 import { copy, type Rng } from './gen.ts';
-import { type App, baseOf, ownIn, type Reading, readBase, targetsOf } from './personal-support.ts';
+import {
+  type App,
+  type Box,
+  baseOf,
+  ownIn,
+  type Reading,
+  readBase,
+  targetsOf,
+} from './personal-support.ts';
 
 // ---------- the app of a company ----------
 
@@ -674,8 +683,11 @@ export function heavy(
     const { key, groups } = rng.pick(boxes);
     const ids = groups.flat();
     const known = ids.slice(0, ids.length - rng.int(3));
-    const order = [...known, ...gone(500 - rng.int(3) - known.length)];
-    const hidden = rng.chance(0.5) ? gone(500 - rng.int(2)) : [];
+    // Full of marks, or a full order. Never both: together they pass half of the bytes, and then a
+    // request cuts what is gone and nothing is full any more.
+    const marked = rng.chance(0.4);
+    const order = marked ? known : [...known, ...gone(500 - rng.int(3) - known.length)];
+    const hidden = marked ? gone(500 - rng.int(2)) : [];
     return { layout: Object.fromEntries(entries.set(key, { order, hidden })), focus: key };
   }
   const most = 20_000 + rng.int(45_000);
@@ -688,21 +700,49 @@ export function heavy(
   return { layout: Object.fromEntries(entries) };
 }
 
-/** Whole orders of the containers of a giant page, up to about the bytes; `focus` has none yet. */
-export function filledUp(rng: Rng, on: Reading): { layout: PersonalLayout; focus?: string } {
-  const lists = [...on.boxes.values()].filter(
-    ({ kind }) => kind === 'columns' || kind === 'fields',
+/**
+ * Whole orders of the containers of a giant page, and marks until not one more fits into the bytes
+ * a user may have. Then `last`: one mark more, too much by less than its own length; or `focus`: a
+ * container without an order yet.
+ */
+export function filledUp(
+  rng: Rng,
+  on: Reading,
+): { layout: PersonalLayout; focus?: string; last?: PersonalOp[] } {
+  const lists = shuffled(
+    rng,
+    [...on.boxes.values()].filter(({ kind }) => kind === 'columns' || kind === 'fields'),
   );
-  const entries: [string, PersonalOrder][] = [];
-  const most = 62_500 + rng.int(2500);
-  let bytes = 2;
-  for (const { key, groups } of shuffled(rng, lists)) {
-    const order = groups.flatMap((ids) => shuffled(rng, ids));
-    bytes += 39 * order.length + key.length + 30;
-    if (bytes > most) return { layout: Object.fromEntries(entries), focus: key };
-    entries.push([key, { order, hidden: [] }]);
+  const layout: PersonalLayout = {};
+  let room = PERSONAL_LIMITS.layoutBytes - 2;
+  const bytesOf = (key: string, entry: PersonalOrder) =>
+    JSON.stringify({ [key]: entry }).length - 1;
+  let next = 0;
+  for (; next < lists.length; next += 1) {
+    const { key, groups } = lists[next] as Box;
+    const entry = { order: groups.flatMap((ids) => shuffled(rng, ids)), hidden: [] };
+    if (bytesOf(key, entry) > room) break;
+    layout[key] = entry;
+    room -= bytesOf(key, entry);
   }
-  return { layout: Object.fromEntries(entries) };
+  const full = Object.keys(layout);
+  for (const key of full.slice(1)) {
+    const { order, hidden } = layout[key] as PersonalOrder;
+    // Half of a list at most, so that none of the marks is of the last one.
+    for (const id of order.slice(0, Math.floor(order.length / 2))) {
+      const more = JSON.stringify(id).length + (hidden.length > 0 ? 1 : 0);
+      if (more > room) break;
+      hidden.push(id);
+      room -= more;
+    }
+  }
+  const [container] = full;
+  const id = container === undefined ? undefined : layout[container]?.order[0];
+  if (container !== undefined && id !== undefined && rng.chance(0.4)) {
+    return { layout, last: [{ op: 'hide', container, id }] };
+  }
+  const focus = lists[next]?.key;
+  return { layout, ...(focus === undefined ? {} : { focus }) };
 }
 
 /** Ids the company keeps visible: of the app, of what the user hid, and one that is gone. */

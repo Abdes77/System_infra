@@ -129,6 +129,13 @@ function newThing(view: View, box: Box, seen: Set<string>) {
       }
     }
   }
+  // What is hidden keeps its place, so all that is drawn stands as it would with nothing hidden:
+  // the place below is judged there, and a new thing behind a hidden one is drawn where that one was.
+  const placesOpen = idsOf(open, key);
+  const stands = idsOf(now, key).filter((id) => placesOpen.includes(id));
+  if (canon(stands) !== canon(placesOpen.filter((id) => drawn.has(id)))) {
+    return `${key}: [${stands}] stands otherwise than with nothing hidden, [${placesOpen}]`;
+  }
   // The place: behind the nearest one before it that the user placed, or behind others that are new.
   const { order } = said(key);
   const mine = new Set(ownIn(box, own, on));
