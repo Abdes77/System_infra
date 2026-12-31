@@ -8,12 +8,33 @@ import { ADMIN, signInStaff } from './helpers';
 const row = (page: import('@playwright/test').Page, subdomain: string) =>
   page.locator(`[data-tenant="${subdomain}"]`);
 
+// The list shows the 20 newest tenants on its first page. The specs before this file create tenants
+// of their own, so in a run of the whole suite the seeded ones, the oldest, stand on a later page.
+const search = (page: import('@playwright/test').Page, text: string) =>
+  page.getByRole('searchbox', { name: 'Search tenants' }).fill(text);
+
 test('the list shows acme and globex, and the search narrows it', async ({ page }) => {
   await signInStaff(page, 'owner');
   await page.goto(`http://${ADMIN}/tenants`);
+  // Without a search every tenant is in the list: page through it until both were seen.
+  const missing = new Set(['acme', 'globex']);
+  const rows = page.locator('tbody tr[data-tenant]');
+  for (;;) {
+    await expect(rows.first()).toBeVisible();
+    const shown = await rows.evaluateAll((all) => all.map((r) => r.getAttribute('data-tenant')));
+    for (const subdomain of shown) missing.delete(subdomain ?? '');
+    const next = page.getByRole('button', { name: 'Next page' });
+    if (missing.size === 0 || (await next.isDisabled())) break;
+    await next.click();
+    // The next page is there once the first row of this one is gone.
+    await expect(row(page, shown[0] ?? '')).toHaveCount(0);
+  }
+  expect([...missing]).toEqual([]);
+
+  await search(page, 'acme');
   await expect(row(page, 'acme')).toBeVisible();
-  await expect(row(page, 'globex')).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search tenants' }).fill('glob');
+  await expect(row(page, 'globex')).toHaveCount(0);
+  await search(page, 'glob');
   await expect(row(page, 'globex')).toBeVisible();
   await expect(row(page, 'acme')).toHaveCount(0);
 });
@@ -68,6 +89,7 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
 }) => {
   await signInStaff(page, 'support');
   await page.goto(`http://${ADMIN}/tenants`);
+  await search(page, 'acme');
   await expect(row(page, 'acme')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create tenant' })).toHaveCount(0);
 
