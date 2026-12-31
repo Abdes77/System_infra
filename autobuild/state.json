@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:21:44Z",
-  "runner": "016VpDmo1AUKN9wahTv6R3mT",
+  "runner": "016RdqYkBn17q7hWDxqyay77",
   "lean": true,
   "current": {
     "id": "TUI02S09",
     "phase": "build",
     "attempt": 1,
     "base": "0d6b668120559ec56201d20424d3cf80db446aed",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T16:45:30Z"
   },
   "steps": {
@@ -234,6 +234,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
-  "taken_over_at": "2026-12-30T01:37:21Z",
+  "taken_over_at": "2026-12-31T13:20:45Z",
   "reason": "stopped by order 1206; see autobuild/handoff/TUI02/HANDOVER.md"
 }
