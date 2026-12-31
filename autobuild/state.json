@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-31T13:50:52Z",
+  "runner": "016RdqYjt2vHSekhMn2ZYt3L",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TUP2S01",
+    "TUP2S02",
+    "TUP2S03",
+    "TUP2S04",
+    "TUP2S05",
+    "TUP2S06",
+    "TUP2S07",
+    "TUP2S08",
+    "TUP2S09",
+    "TUP2S10"
+  ],
+  "watchdog": null
+}
