@@ -196,6 +196,16 @@ describe('an archived month whose file is lost before the drop', () => {
       expect(isGone(k)).toBe(false);
       db.psql(`update platform.retained_archives set expires_at = now() - interval '1 day' ${where};
         update platform.archive_runs set state = 'copied', error_code = null where part = '${partOf(k)}'`);
+      // Staff gave it more years after that: the month is the only copy left.
+      const years = (n: number) =>
+        db.psql(`insert into platform.tenant_retention (tenant_id, audit_keep_years, reason, updated_by)
+          values ('${a}', ${n}, 'test', '${a}')
+          on conflict (tenant_id) do update set audit_keep_years = excluded.audit_keep_years`);
+      years(10);
+      expect((await dbParts()).lines[0]).toContain('refused archive_file_missing');
+      expect(isGone(k)).toBe(false);
+      db.psql(`delete from platform.tenant_retention where tenant_id = '${a}';
+        update platform.archive_runs set state = 'copied', error_code = null where part = '${partOf(k)}'`);
       expect(await dbParts()).toEqual({ code: 0, lines: [line(k, 'dropped 2 rows')] });
     },
     CASE_MS,

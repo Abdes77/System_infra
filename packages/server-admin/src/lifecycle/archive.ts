@@ -39,9 +39,13 @@
 //
 // A run that code from before these names put back to `queued` has no number and finds the earlier
 // file under its own plain name. That file is left where it is until the finish of the new one takes
-// its place in one step (`over`). A run such code had begun, with the start of a file saved and
-// nothing written, may still have a holder about to remove what stands there: it goes on as the
-// next copy, under names of its own.
+// its place in one step (`over`). A run such code had begun (a cursor without a number) may still
+// have a holder about to remove a file under the names it used: it is begun again as the next copy,
+// under names no copy had (`copyNumber`).
+//
+// Workers of one copy share its names. One that wakes late cannot register a file any more
+// (`ArchiveHolder`), so it brings back no row a later copy took away. It may leave the start of a file in
+// disorder: a file that cannot be resumed, or finished, is written again from its first row.
 //
 // Before the run ends `copied` every registered file of it is looked for in the store
 // (`archive-look.ts`), TENANT_BATCH tenants at a time, resumable (`cursor.look`). One that is missing
@@ -213,8 +217,11 @@ interface ArchiveCursor {
   /** The tenant whose file is open, with `file`; null between two tenants. */
   tenant: string | null;
   file: RetainedFileCursor | null;
-  /** The number of this copy, from the second on (`retryArchiveRun`); absent for the first. */
-  attempt?: number;
+  /**
+   * The number of this copy (`retryArchiveRun`). An ended first copy keeps none; a run that is under
+   * way without one was begun by code that knew none.
+   */
+  attempt: number;
   /** The last tenant whose file was looked for, once every tenant is copied. */
   look?: string;
 }
@@ -225,6 +232,8 @@ interface ClaimedRun {
   periodFrom: string;
   periodTo: string;
   cursor: ArchiveCursor;
+  /** Begun by code that gave copies no number: `cursor` is that code's. */
+  begunBefore: boolean;
   lease: string;
 }
 
@@ -258,21 +267,46 @@ async function claimRun(databaseIds: readonly string[], now: Date): Promise<Clai
     [now.toISOString(), lease, [...databaseIds]],
   );
   if (!row) return null;
-  const { attempt, look } = row.cursor ?? {};
+  const { attempt, look, ...at } = row.cursor ?? {};
+  const known = Number.isSafeInteger(attempt) && Number(attempt) >= 1;
+  const begunBefore = !known && Boolean(at.after || at.tenant);
   return {
+    begunBefore,
     databaseId: row.database_id,
     part: row.part,
     periodFrom: row.period_from,
     periodTo: row.period_to,
     cursor: {
-      after: row.cursor?.after ?? null,
-      tenant: row.cursor?.tenant ?? null,
-      file: row.cursor?.file ?? null,
-      ...(Number.isSafeInteger(attempt) && Number(attempt) > 1 ? { attempt } : {}),
+      after: at.after ?? null,
+      tenant: at.tenant ?? null,
+      file: at.file ?? null,
+      attempt: known ? Number(attempt) : 1,
       ...(look ? { look } : {}),
     },
     lease,
   };
+}
+
+/**
+ * A number no copy of the month had: over that of the open file and every one registered for a
+ * tenant of the database (of `tenantIds` alone when the tick is for those), in force or not.
+ */
+async function copyNumber(
+  run: ClaimedRun,
+  homeId: string,
+  tenantIds: readonly string[] | null,
+): Promise<number> {
+  const [row] = await authDb('admin').query<{ last: number }>(
+    `select coalesce(max(coalesce(substring(k.key from '-archive-([0-9]{1,6})[.]jsonl')::int, 1)), 1) as last
+       from (select a.object_key as key from platform.retained_archives a
+               join platform.tenants t on t.id = a.tenant_id and t.database_id = $1
+              where ($5::uuid[] is null or t.id = any($5::uuid[]))
+                and a.kind = 'audit' and a.source = 'archive'
+                and a.period_from = $2::timestamptz and a.period_to = $3::timestamptz
+             union all select $4::text) k`,
+    [homeId, run.periodFrom, run.periodTo, run.cursor.file?.key ?? null, tenantIds],
+  );
+  return Number(row?.last ?? 1) + 1;
 }
 
 /** One write of the holder (`set` from `$4` on); `lease_lost` when the run is no longer its own. */
@@ -401,7 +435,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     const nameOf = (attempt: number): string =>
       `${monthOf(run.periodFrom).name}-archive${attempt > 1 ? `-${attempt}` : ''}`;
     /** What the run keeps of its cursor when it ends. */
-    const kept = () => JSON.stringify(c.attempt ? { attempt: c.attempt } : {});
+    const kept = () => JSON.stringify(c.attempt > 1 ? { attempt: c.attempt } : {});
 
     /**
      * Takes away what the earlier copies left of the tenant's month: finished files, and pieces of
@@ -409,9 +443,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
      * rows first. A file that a row in force names stays.
      */
     const clearEarlier = async (tenantId: string, key: string | null): Promise<void> => {
-      const earlier = Array.from({ length: (c.attempt ?? 1) - 1 }, (_, i) =>
-        keyOf(tenantId, i + 1),
-      );
+      const earlier = Array.from({ length: c.attempt - 1 }, (_, i) => keyOf(tenantId, i + 1));
       if (earlier.length === 0) return;
       const db = authDb('admin');
       if (key) {
@@ -447,9 +479,10 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     };
 
     /**
-     * `writeRetainedFile`. A file that was to take the place of an earlier one (`over`) and cannot be
-     * finished any more, its pieces gone, was finished by a holder that stopped right after: which
-     * of the two stands there cannot be told, so it is written once more from its first row.
+     * `writeRetainedFile`. A file that cannot be resumed, or not finished once every row is in, is
+     * written once more from its first row: its pieces are gone or are not those the cursor names. A
+     * holder that woke late did that, or one that finished a file `over` an earlier one and stopped
+     * right after, when which of the two stands there cannot be told.
      */
     const writeFile = async (
       tenantId: string,
@@ -457,9 +490,13 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       how: Pick<WriteRetainedFileInput, 'pageSize' | 'readPage' | 'room' | 'save'>,
     ) => {
       try {
-        return await writeRetainedFile({ store, tenantId, file, ...how });
+        return await writeRetainedFile({ store, tenantId, file, ...how, holder: () => run });
       } catch (error) {
-        if (error instanceof OpsStoreError && c.file?.over && c.file.ended) {
+        if (
+          error instanceof OpsStoreError &&
+          c.file &&
+          (error.code === 'resume_failed' || c.file.ended)
+        ) {
           const { ended: _, ...begun } = c.file;
           c.file = { ...begun, rows: 0, after: null, writer: null };
           await save();
@@ -523,7 +560,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         c.file = newRetainedFile({
           tenantId,
           kind: 'audit',
-          name: nameOf(c.attempt ?? 1),
+          name: nameOf(c.attempt),
           source: 'archive',
           periodFrom: run.periodFrom,
           periodTo: run.periodTo,
@@ -535,8 +572,8 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         // Nothing of this copy is written yet: an object under the key is an earlier one's.
         if (!c.file.over && (await store.stat(c.file.key))) {
           if (resumed) {
-            // Begun by code that removes it now; saved before a byte goes under the new name.
-            c.attempt = (c.attempt ?? 1) + 1;
+            // Finished by a holder that woke late; saved before a byte goes under the new name.
+            c.attempt += 1;
             c.file = { ...c.file, key: keyOf(tenantId, c.attempt) };
             await save();
           } else {
@@ -587,6 +624,12 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       }
       const bounds = { lowerId: part.lowerId, upperId: part.upperId };
       const homeId = (seams.tenantDatabaseId ?? ((id: string) => id))(run.databaseId);
+      if (run.begunBefore) {
+        c.attempt = await copyNumber(run, homeId, ctx.tenantIds ? [...ctx.tenantIds] : null);
+        Object.assign(c, { after: null, tenant: null, file: null });
+        delete c.look;
+        await save();
+      }
       let ids: string[] = c.tenant && c.file ? [c.tenant] : [];
       while (room()) {
         if (ids.length === 0) {

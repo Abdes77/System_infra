@@ -6,7 +6,7 @@
 // drop is archive-keep-drop.test.ts and packages/db/test/lifecycle/archive-look.test.ts.
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { AUDIT_TABLES, type DatedPartStatus, datedPartsStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -22,6 +22,7 @@ import { deleteTenant } from '../../src/lifecycle/delete.ts';
 import {
   createS3OpsStore,
   type OpsStore,
+  OpsStoreError,
   opsStore,
   PENDING_SUFFIX,
 } from '../../src/lifecycle/ops-store.ts';
@@ -471,7 +472,175 @@ describe('a copy stopped at any point', () => {
   );
 });
 
+describe('workers of one copy, one of which wakes late', () => {
+  /** Slices until the run is not open; one that throws is followed by the next. */
+  const onAndOn = async (how: Parameters<typeof slice>[0] = {}): Promise<void> => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (let i = 0; i < 20; i++) {
+      const { state } = (await runRow()) ?? {};
+      if (state !== 'queued' && state !== 'running') return;
+      await slice(how)
+        .done()
+        .catch(() => {});
+    }
+  };
+  /** No copy yet, and nothing in the store. */
+  const fresh = async () => {
+    await clean([a, b]);
+    rmSync(join(stores.opsDir, 'retained'), { recursive: true, force: true });
+    await sql(
+      `insert into platform.archive_runs (database_id, part, period_from, period_to, state)
+       values ($1, $2, $3::timestamptz, $4::timestamptz, 'queued')`,
+      [LABEL, real.part, month(-16).toISOString(), month(-15).toISOString()],
+    );
+  };
+
+  it('does not leave a hole in the file when it starts the pending one afresh', async () => {
+    await fresh();
+    const inner = local();
+    let woke = false;
+    await onAndOn({
+      pageSize: 1,
+      store: {
+        ...inner,
+        async writePending(key, position, bytes) {
+          await inner.writePending(key, position, bytes);
+          if (woke) return;
+          woke = true;
+          // The other worker was about to do this when it stood still.
+          await inner.resetPending(key, 0);
+        },
+      },
+    });
+    expect(woke).toBe(true);
+    expect(await runRow()).toMatchObject({ state: 'copied', error_code: null });
+    expect(await lost()).toEqual([]);
+  });
+
+  it('does not put the start of a file over the finished one', async () => {
+    await fresh();
+    const inner = local();
+    let slept = false;
+    const first = slice({
+      store: {
+        ...inner,
+        async promotePending(...args) {
+          if (!slept) {
+            slept = true;
+            // The next worker ends the copy; a third had begun this file before that and wakes now.
+            await onAndOn();
+            expect(await runRow()).toMatchObject({ state: 'copied' });
+            await inner.resetPending(args[0], 0);
+            await inner.writePending(args[0], 0, gzipSync('{"the":"first page"}\n'));
+            first.sleep(ARCHIVE_LEASE_MS + 1_000);
+          }
+          await inner.promotePending(...args);
+        },
+      },
+    });
+    await first.done().catch(() => {});
+    expect(slept).toBe(true);
+    expect(await lost()).toEqual([]);
+  });
+
+  it('does not bring back the row of a file that a later copy took away', async () => {
+    await fresh();
+    const inner = local();
+    let slept = false;
+    const first = slice({
+      store: {
+        ...inner,
+        async readRange(...args) {
+          const bytes = await inner.readRange(...args);
+          if (!slept) {
+            // The finished file is read back; its registration is next.
+            slept = true;
+            await onAndOn();
+            await refuseAndRetry();
+            await onAndOn();
+            first.sleep(ARCHIVE_LEASE_MS + 1_000);
+          }
+          return bytes;
+        },
+      },
+    });
+    expect((await first.done()).detail).toMatchObject({ stopped: 'lease_lost' });
+    expect((await inForce(a)).map((f) => f.key)).toEqual([keyOf(a, 2)]);
+    expect(await lost()).toEqual([]);
+  });
+
+  it('does not stop the copy for good when its pieces make the finish fail each time', async () => {
+    await fresh();
+    const inner = createS3OpsStore({ bucket: 'b', client: fakeS3() });
+    let written = 0;
+    await onAndOn({
+      store: {
+        ...inner,
+        async put(key, bytes) {
+          if (key === `${keyOf(a)}${PENDING_SUFFIX}`) written += 1;
+          // As S3 refuses parts that another worker sent again in another size.
+          if (key === keyOf(a) && written < 2) {
+            throw new OpsStoreError('store_failed', 'complete upload failed: InvalidPart (400)');
+          }
+          await inner.put(key, bytes);
+        },
+      },
+    });
+    expect(await runRow()).toMatchObject({ state: 'copied', error_code: null });
+    expect(await lost(inner)).toEqual([]);
+  });
+
+  it.each(['local', 's3'] as const)(
+    'does not stop the copy for good when it leaves another start of the file (%s)',
+    async (kind) => {
+      await fresh();
+      const store: OpsStore =
+        kind === 's3' ? createS3OpsStore({ bucket: 'b', client: fakeS3() }) : local();
+      const pending = `${keyOf(a)}${PENDING_SUFFIX}`;
+      let older: Uint8Array | null = null;
+      // Stopped once two pages are saved.
+      const reads = { budgetMs: 10_000 };
+      const two = slice({
+        ...reads,
+        pageSize: 1,
+        store: new Proxy(store, {
+          get(target, name) {
+            const own = target[name as keyof typeof target] as unknown;
+            if (typeof own !== 'function') return own;
+            return async (...args: unknown[]) => {
+              const out = await own.apply(target, args);
+              if (name === 'put' || name === 'writePending') {
+                if (older) two.sleep(9_000);
+                older ??= await store.read(pending);
+              }
+              return out;
+            };
+          },
+        }),
+      });
+      await two.done();
+      expect(await runRow()).toMatchObject({ state: 'running', cursor: { file: { rows: 2 } } });
+      await store.put(pending, older as unknown as Uint8Array);
+      await onAndOn({ store });
+      expect(await runRow()).toMatchObject({ state: 'copied', error_code: null });
+      expect(await lost(store)).toEqual([]);
+    },
+  );
+});
+
 describe('a run of the code before', () => {
+  /** The local store, which says when a page was written. */
+  const pausing = (written: () => void): OpsStore => {
+    const inner = local();
+    return {
+      ...inner,
+      async writePending(...args) {
+        await inner.writePending(...args);
+        written();
+      },
+    };
+  };
+
   /** What that code saved right before it removed the file that stood under the name. */
   const begunByOldCode = async () => {
     await queuedByOldCode();
@@ -512,13 +681,52 @@ describe('a run of the code before', () => {
     expect(await lost()).toEqual([]);
   });
 
-  it('is finished under the old name when its removal was done', async () => {
+  it.each([
+    ['nothing was written', false],
+    ['a page was written', true],
+  ])(
+    'is finished so that a second holder that removes the old file late does not matter: %s',
+    async (_name, page) => {
+      await begunByOldCode();
+      await local().remove(keyOf(a));
+      if (page) {
+        // The second holder wrote on under the old name; it knew no number.
+        const writing = slice({
+          pageSize: 1,
+          budgetMs: 10_000,
+          store: pausing(() => writing.sleep(9_000)),
+        });
+        await sql(
+          `update platform.archive_runs set cursor = '{}', state = 'queued' where database_id = $1`,
+          [LABEL],
+        );
+        await writing.done();
+        await sql(
+          `update platform.archive_runs set cursor = cursor - 'attempt' where database_id = $1`,
+          [LABEL],
+        );
+        expect(await runRow()).toMatchObject({ cursor: { tenant: a, file: { key: keyOf(a) } } });
+      }
+      await toEnd();
+      expect(await runRow()).toMatchObject({ state: 'copied' });
+      // The first holder, which stood still before this very removal.
+      await local().remove(keyOf(a));
+      expect(await lost()).toEqual([]);
+      for (const id of [a, b])
+        expect((await inForce(id)).map((f) => f.key)).toEqual([keyOf(id, 2)]);
+    },
+  );
+
+  it('that lost its number goes on under one that no copy had', async () => {
+    await refuseAndRetry();
+    await toEnd();
+    await refuseAndRetry();
+    await toEnd();
+    // The code before took the third copy over and kept no number.
     await begunByOldCode();
-    await local().remove(keyOf(a));
     await toEnd();
     expect(await lost()).toEqual([]);
-    expect((await inForce(a)).map((f) => f.key)).toEqual([keyOf(a)]);
-    expect(stored(a)).toEqual([`${NAME}-archive.jsonl.gz`]);
+    for (const id of [a, b]) expect((await inForce(id)).map((f) => f.key)).toEqual([keyOf(id, 4)]);
   });
 
   it('that it queued again replaces each file in one step: there is one at every moment', async () => {

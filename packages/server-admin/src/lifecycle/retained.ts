@@ -16,6 +16,7 @@
 // and only registers it (the writer's `finish` is not repeated after the object exists).
 import { AUDIT_LOG_SOURCE, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { LifecycleError } from './operations.ts';
 import { type OpsStore, PENDING_SUFFIX, retainedKey } from './ops-store.ts';
 import { hashBack, openWriter, type WriterCursor } from './writer.ts';
 
@@ -274,6 +275,15 @@ export interface WriteRetainedFileInput {
   save(file: RetainedFileCursor): Promise<void>;
   /** The platform connection of the registration; default `authDb('admin')`. */
   db?: SqlRunner;
+  /** The archive run the file is of, with its lease as it is: only its holder registers the file. */
+  holder?(): ArchiveHolder;
+}
+
+/** An archive run and the lease of the one who writes its files. */
+export interface ArchiveHolder {
+  databaseId: string;
+  part: string;
+  lease: string;
 }
 
 /**
@@ -286,6 +296,8 @@ export async function writeRetainedFile(
 ): Promise<{ more: RetainedFileCursor } | { done: RetainedFile }> {
   const { store } = input;
   let file = input.file;
+  const register = (finished: { bytes: number; sha256: string } | null) =>
+    registerRetainedFile(input.tenantId, file, finished, input.db, store, input.holder?.());
   // A finish that completed before its cursor said so: the object holds exactly the saved rows.
   if (file.writer && !file.over && (await store.stat(file.key))) {
     if (!file.ended) {
@@ -295,7 +307,7 @@ export async function writeRetainedFile(
     }
     // The finish may have stopped between the object and its pieces.
     await removePieces(store, file.key);
-    return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
+    return { done: await register(null) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
   let whole = file.ended === true;
@@ -313,7 +325,7 @@ export async function writeRetainedFile(
         await input.save(file);
       }
       const finished = await writer.finish();
-      return { done: await registerRetainedFile(input.tenantId, file, finished, input.db, store) };
+      return { done: await register(finished) };
     }
     if (input.head && !file.writer) await writer.append(await input.head());
     if (last.pieces) {
@@ -365,7 +377,9 @@ export class RetainedMismatchError extends Error {
  * row. A second call for a deletion's file finds the row and changes nothing (`RetainedMismatchError`
  * when it is of another content: the registry would vouch for a file that is not there); an archive's file may
  * be registered twice by one copy (`archive.ts`), so its row takes the facts of the last time.
- * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
+ * `finished` is the writer's answer; null reads the object back for its size and SHA-256. With `holder`
+ * the row is written only while that lease holds the run, in the same statement: one that slept would
+ * bring back the row of a file a later copy took away (`lease_lost`).
  */
 export async function registerRetainedFile(
   tenantId: string,
@@ -373,6 +387,7 @@ export async function registerRetainedFile(
   finished: { bytes: number; sha256: string } | null,
   db: SqlRunner = authDb('admin'),
   store?: OpsStore,
+  holder?: ArchiveHolder,
 ): Promise<RetainedFile> {
   let sum = finished;
   if (!sum) {
@@ -382,11 +397,16 @@ export async function registerRetainedFile(
   const columns = `id::text as id, object_key, kind, source, ${ISO('period_from')},
             ${ISO('period_to')}, ${ISO('expires_at')}, ${ISO('counted_from')}, rows, bytes, sha256`;
   const [written] = await db.query<ArchiveRow>(
-    `insert into platform.retained_archives
+    `with held as (
+       select 1 from platform.archive_runs
+        where database_id = $13::text and part = $14::text and lease_until = $15::timestamptz
+          and state = 'running' for share)
+     insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at, counted_from)
-     values ($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10,
-             $11::timestamptz, $12::timestamptz)
+     select $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::timestamptz, $7::timestamptz,
+            $8::bigint, $9::bigint, $10::text, $11::timestamptz, $12::timestamptz
+      where $13::text is null or exists (select 1 from held)
      on conflict (object_key) do update
        set period_from = excluded.period_from, period_to = excluded.period_to,
            rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
@@ -407,8 +427,12 @@ export async function registerRetainedFile(
       sum.sha256,
       file.expiresAt,
       file.countedFrom ?? null,
+      holder?.databaseId ?? null,
+      holder?.part ?? null,
+      holder?.lease ?? null,
     ],
   );
+  if (!written && holder) throw new LifecycleError('lease_lost');
   // Nothing written: a deletion's file that is registered already.
   const [row] = written
     ? [written]

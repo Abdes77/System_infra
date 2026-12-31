@@ -144,6 +144,22 @@ describe('the drop of an archived month', () => {
   );
 
   it(
+    'that is refused after its number was lost gives the next copy one that no file had',
+    async () => {
+      db.psql(`insert into platform.retained_archives (id, tenant_id, kind, source, object_key,
+          period_from, period_to, rows, bytes, sha256, expires_at, removed_at)
+        select gen_random_uuid(), '${TENANT}', 'audit', 'archive',
+               'retained/${TENANT}/audit/${from.toISOString().slice(0, 7)}-archive' || n || '.jsonl.gz',
+               '${from.toISOString()}', '${to.toISOString()}', 3, 1, 'x', now(), now()
+          from unnest(array['', '-2', '-10']) n`);
+      setRun(`state = 'failed'`);
+      expect(await retryArchiveRun({ env: db.env, databaseId: 'main', part })).toBe(true);
+      expect(run()).toBe('queued - {"attempt": 11}');
+    },
+    CASE_MS,
+  );
+
+  it(
     'waits when the look cannot tell',
     async () => {
       const answer = await finish(async () => {

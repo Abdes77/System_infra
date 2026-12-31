@@ -337,7 +337,9 @@ export async function unreachedArchiveRuns(
  * The next copy gets the next number (`cursor.attempt`; the first copy has none), because the tick
  * names its files by it: this one statement is all that gives a number, and only to a `failed` run,
  * so every worker of one copy reads the same number and no two copies ever have the same. A run that
- * failed before it had copied anything has no file and keeps its number.
+ * code from before the numbers ended has lost its own, so the next one is also over every number
+ * registered for the month and a tenant of the run. A run that failed before it had copied anything
+ * has no file and keeps its number.
  */
 export async function retryArchiveRun(options: {
   env: Env;
@@ -351,7 +353,14 @@ export async function retryArchiveRun(options: {
           set state = 'queued', expected = '{}', error_code = null,
               cursor = case when expected = '{}' and cursor - 'dropping' = '{}' then '{}'
                             else jsonb_build_object(
-                              'attempt', coalesce((cursor ->> 'attempt')::int, 1) + 1) end,
+                              'attempt', 1 + greatest(coalesce((cursor ->> 'attempt')::int, 1), (
+                                select max(substring(a.object_key
+                                             from '-archive-([0-9]{1,6})[.]jsonl')::int)
+                                  from platform.retained_archives a
+                                 where a.kind = 'audit' and a.source = 'archive'
+                                   and a.period_from = archive_runs.period_from
+                                   and a.period_to = archive_runs.period_to
+                                   and expected ? a.tenant_id::text))) end,
               lease_until = null, copied_at = null, finished_at = null
         where lower(database_id) = lower($1) and part = $2 and state = 'failed'
         returning part`,

@@ -20,7 +20,10 @@ interface RegisteredMonth {
   tenantId: string;
   rows: number;
   files: { key: string; bytes: number }[];
-  /** Its file was removed because its years were over: nothing is looked for. */
+  /**
+   * Its file was removed because its years were over, and staff gave it no more since: nothing is
+   * looked for.
+   */
   expired: boolean;
 }
 
@@ -34,12 +37,16 @@ export async function registeredMonths(
 ): Promise<RegisteredMonth[]> {
   const rows = await query(
     `select e.key as tenant_id, e.value::bigint as rows, a.object_key as key, a.bytes,
-            a.removed_at is null as live, a.expires_at < a.removed_at as expired
+            a.removed_at is null as live,
+            a.expires_at < a.removed_at
+              and coalesce(a.period_to + make_interval(years => k.audit_keep_years) < now(), true)
+              as expired
        from jsonb_each_text($1::text::jsonb) e
        left join platform.retained_archives a
          on a.tenant_id = e.key::uuid and a.kind = 'audit' and a.source = 'archive'
         and a.period_from = $2::timestamptz and a.period_to = $3::timestamptz
         and a.rows = e.value::bigint
+       left join platform.tenant_retention k on k.tenant_id = e.key::uuid
       order by e.key::uuid, a.object_key`,
     [JSON.stringify(month.expected), month.periodFrom, month.periodTo],
   );
