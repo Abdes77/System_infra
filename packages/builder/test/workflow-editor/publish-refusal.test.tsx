@@ -39,7 +39,7 @@ import {
   setWidth,
   TITLE,
 } from './helpers.tsx';
-import { appears } from './wait.ts';
+import { appears, sectionTab } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -456,6 +456,68 @@ describe('a refused publish names only what this person may see (TUI04S17)', () 
     expect(resolved).toHaveBeenCalledTimes(before);
     await again(refused);
     expect(rights(host)).toHaveLength(4);
+    expect(resolved).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it('asks anew at each refusal, and names nothing of the one before until it is answered', async () => {
+    let sees = true;
+    let held: Promise<void> | undefined;
+    const answers = { yes: seeing([TITLE, STAGE]), no: seeing(null) };
+    const resolved = vi.fn(async () => {
+      await held;
+      return sees ? answers.yes() : answers.no();
+    });
+    const source = memorySource();
+    const opened = await openWorkflows({ source, resolved });
+    view = opened.view;
+    const { host } = opened;
+    await press((await openMenu(host, 'a_deal'))('Turn off'), 'Enter');
+    // Away from the list, whose menu takes the focus back when it closes.
+    await click(button('Data', host));
+    await settle();
+    source.publish = vi.fn(async () => {
+      throw refusal(at(ON_DEAL, 'run_as_exceeds', MISSING));
+    });
+    await click(button('Publish', host));
+    await appears(() => rights(host)[1]?.includes('Stage') || null, 'no names for who sees them');
+    const heading = () => q(host, 'publish-refusal')?.querySelector<HTMLElement>('h2');
+    expect(focused()).toBe(heading());
+
+    // Drawn again with the same list, in another section: nothing is asked and nothing announced.
+    const before = resolved.mock.calls.length;
+    const tab = await sectionTab(host, 'Pages');
+    await act(async () => {
+      tab.focus();
+      tab.click();
+    });
+    await settle(50);
+    expect(rights(host)[1]).toContain('Stage');
+    expect(resolved).toHaveBeenCalledTimes(before);
+    expect(focused()).toBe(tab);
+
+    // His right to read deals is taken away, and the same publish is refused once more.
+    sees = false;
+    let release = () => {};
+    held = new Promise((answered) => {
+      release = answered;
+    });
+    await click(button('Publish', host));
+    await settle(50);
+    expect(resolved).toHaveBeenCalledTimes(before + 1);
+    const unnamed = () => {
+      expect(rights(host)).toHaveLength(4);
+      for (const name of ['Deal', 'Stage', 'Title']) {
+        expect(rights(host).join(' ')).not.toContain(name);
+      }
+    };
+    unnamed();
+    // Announced once more, for the new refusal; the answer does not take the focus again.
+    expect(focused()).toBe(heading());
+    act(() => tab.focus());
+    release();
+    await settle(50);
+    unnamed();
+    expect(focused()).toBe(tab);
     expect(resolved).toHaveBeenCalledTimes(before + 1);
   });
 });

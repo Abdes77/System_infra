@@ -17,6 +17,15 @@ import { stepLabels } from './step-words.ts';
 /** The refusals already announced: a section that is drawn again does not take the focus. */
 const announced = new WeakSet<readonly DraftIssue[]>();
 
+/** A number for each refusal, the same however often it is drawn. */
+const numbers = new WeakMap<readonly DraftIssue[], number>();
+let given = 0;
+function numberOf(refused: readonly DraftIssue[]): number {
+  const number = numbers.get(refused) ?? ++given;
+  numbers.set(refused, number);
+  return number;
+}
+
 const LIST = { paddingInlineStart: 16 } as const;
 
 /** The record types the rights name, by themselves or by a field alone. */
@@ -39,7 +48,8 @@ function typesNamed(rights: readonly WorkflowMissingRight[], lookups: RightLooku
 /**
  * Hands `children` the `lookups` with only the record types and fields whose names this person may
  * be told. It asks the server which, so it is drawn only for a refusal that names a record type:
- * `PublishRefusal` stands in every section, where nothing may be asked.
+ * `PublishRefusal` stands in every section, where nothing may be asked. Its `key` is the refusal: what
+ * the person was allowed to see at an earlier one is no answer for this one.
  */
 function Nameable({
   types: named,
@@ -119,7 +129,7 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
           </p>
         ) : null}
         {named.length > 0 ? (
-          <Nameable types={named} lookups={lookups}>
+          <Nameable key={numberOf(refused)} types={named} lookups={lookups}>
             {drawCards}
           </Nameable>
         ) : (
