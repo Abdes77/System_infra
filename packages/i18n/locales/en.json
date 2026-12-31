@@ -4914,6 +4914,7 @@
         "feature_off": "Restoring is not allowed for this customer.",
         "invalid_id": "The address of this page names no customer. Open the customer again from the list.",
         "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Ask for the preview in the console of that region.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Nothing was changed. Ask for the preview again when it has ended.",
         "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
         "forbidden": "Nothing was changed: your role may not do this. Ask a colleague who may.",
         "not_found": "Nothing was changed: this customer no longer exists. Open the list of customers again.",
@@ -5151,7 +5152,9 @@
         "deleted_review_required": "A file was taken off its record after the preview and would come back. Make a new preview, read it and start again.",
         "delete_rules_waiting": "Records are still being deleted together with one that stays deleted. Wait some minutes, make a new preview and start again. If it fails again, look under Operations at the failed jobs of this customer.",
         "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Begin again when the export has ended.",
-        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more."
+        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Begin again when it has ended.",
+        "moved_since": "This customer's data was moved to another database after that moment, and its present database holds nothing of it from before. Choose a moment after the move, or ask the platform's operator."
       },
       "command": "The operator runs this command, with their own email address:",
       "readAgain": "Read again",
@@ -5243,6 +5246,7 @@
         "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Nothing was changed. Wait until the export has ended, or cancel the export, then start again. Do not cancel the deletion of a closed customer for this: the platform's operator can put it off.",
         "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
         "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Start the restore in the console of that region.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Nothing was changed. When it has ended, ask for a new preview and start from it.",
         "signed_out": "Nothing was changed: you are no longer signed in. Sign in and try again.",
         "tenant_moving": "This customer's data is being moved, so nothing was begun. Try again when that is done.",
         "rate_limited": "Nothing was changed: too many requests came in a short time. Wait a minute and try again.",

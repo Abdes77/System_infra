@@ -463,18 +463,21 @@ describe('import dialog: an import without a clear answer', () => {
     expect(runs()).toHaveLength(2);
   });
 
-  it.each(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'TENANT_BUSY', 'GATEWAY_TIMEOUT'])(
-    'holds for %s too: rows are written one by one',
-    async (code) => {
-      failing(refused(code));
-      await open();
-      await choose();
-      await confirm();
-      expect(alerts()).toEqual([UNKNOWN]);
-      await confirm();
-      expect(runs()).toHaveLength(1);
-    },
-  );
+  it.each([
+    'INTERNAL_SERVER_ERROR',
+    'SERVICE_UNAVAILABLE',
+    'TENANT_BUSY',
+    'TENANT_MOVING',
+    'GATEWAY_TIMEOUT',
+  ])('holds for %s too: rows are written one by one', async (code) => {
+    failing(refused(code));
+    await open();
+    await choose();
+    await confirm();
+    expect(alerts()).toEqual([UNKNOWN]);
+    await confirm();
+    expect(runs()).toHaveLength(1);
+  });
 
   it('sends again at once after a refusal, which is an answer', async () => {
     failing(refused('RATE_LIMITED'));
