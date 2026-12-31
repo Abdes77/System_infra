@@ -207,14 +207,18 @@ const standOf = ({ state, aborting }: Move): string[] => [
  * Whether the tenant has files that would stay in another region. It is looked at only where that
  * decides: between two regions of one deployment. Otherwise no tenant is opened and the answer is yes:
  * in one region it counts for nothing, and between two deployments the move is refused either way.
+ * A tenant with an open move is not looked into either: it is refused for that, and in its window it
+ * takes no log row of the look. Should that move end just now, the runner asks for files at its start.
  */
 async function mayLeaveFiles(
   context: AdminContext,
   tenantId: string,
   to: string,
 ): Promise<boolean> {
-  const [place] = await authDb('admin').query<{ from: string; to: string }>(
-    `select f.region as "from", d.region as "to"
+  const [place] = await authDb('admin').query<{ from: string; to: string; moving: boolean }>(
+    `select f.region as "from", d.region as "to",
+            exists (select from platform.tenant_moves m where m.tenant_id = t.id
+                     and m.state not in ('done', 'aborted', 'failed')) as moving
        from platform.tenants t
        join platform.databases f on f.id = t.database_id
        join platform.databases d on d.id = $2
@@ -222,6 +226,7 @@ async function mayLeaveFiles(
     [tenantId, to],
   );
   if (!place || !filesDecideMove(place.from, place.to)) return true;
+  if (place.moving) return false;
   const db = await staffTenantDb(context, tenantId, 'move', 'admin');
   return db.read(tenantHasFiles);
 }

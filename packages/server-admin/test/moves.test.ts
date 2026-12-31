@@ -448,6 +448,16 @@ describe('moves.schedule', () => {
     expect(await looksInto(tenantId)).toHaveLength(1);
   });
 
+  it('a tenant in the window of its own move: open_move for another region too, and no look', async () => {
+    inNorthAmerica();
+    const abroad = register({ region: `'ca'` });
+    const tenantId = await tenantIn();
+    await addMove(multi.env, tenantId, 'read_only');
+    multi.main.psql(`select hosting.set_state('${tenantId}', 'read_only', null)`);
+    await only('open_move', 'tenantId', tenantId, { to: abroad });
+    expect(await looksInto(tenantId)).toEqual([]);
+  });
+
   it('beside a deletion: a conflict for another region, else operation_open', async () => {
     inNorthAmerica();
     const abroad = register({ region: `'ca'` });
