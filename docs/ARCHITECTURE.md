@@ -17282,6 +17282,9 @@ no grant, and the caller's own record store decides (a lead it does not return i
 | `inbox.leads.suggestions.dismiss` | `inbox.core` | none (update right on both) | change | `{ id }` -> `{ id, state }` |
 | `inbox.leads.merge` | `inbox.core` | none (update right on both) | change | `{ keepId, mergeId, strangersConfirmed?, peopleKey? }` -> `{ suggestionId, state }` |
 
+`issues` is in the answer of `inbox.leads.settings.get` alone: the row of section 10 names it for `get` and `set` together,
+but a `set` with an issue is refused (`VALIDATION`), so its answer has none.
+
 **What main had that was reused instead of ported.** The `docs/DECISIONS.md` lines that start `- TINB4 (`: the
 lead record type and `inbox_ai_turns` of TINB and TINB3, the binding by keys, the TINB3 settings pattern and prompt
 helpers, the US states and ZIP code of the country pack and `@erp/scheduling`, `resolveLead`, the record store and

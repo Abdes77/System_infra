@@ -10066,6 +10066,9 @@ Reused from main instead of ported (`docs/DECISIONS.md`, the lines that start `-
 
 Readings of TINB4S10 and of the gate of TINB4S10a, 31 December 2026 (`autobuild/reports/TINB4S10a.md`, `docs/KPI_LOG.md`); where two are given, the second is the gate's:
 
+That holds for K3, K5 and K6. Of K4's three readings the third is the gate's; the two of KINB13 are its set of 30 and
+its set of 300 people, and the six of KINB1 are TINB4S10's.
+
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
 | verify | GitHub run 52972691710 on 03f784fbbd: every job green, 174,976 tests passed, 0 failed, 92 skipped (eight test jobs, 742 to 1,393 s). Last complete local run: exit 0 in 4,867 s (069ba9b5d9) | exit 0 | pass; missed on time locally (the suite's 1,000 s) |
@@ -10092,6 +10095,9 @@ Reviews: the plan gave the reviews of TINB4S08e and TINB4S08f to Fable, and they
 is owed for those `autobuild/FABLE_OWED.TINB4.md` lists: the plan review, TINB4S01, S03, S04, S07a, S07b, S08,
 S08b, S08c, S08d, S08j, S09 and the merges with TINB2, `main` and `main` b7b7de539b (some of them had read the
 builder's report first; the file says which). Open findings of the track stand in `autobuild/FINDINGS.md`.
+Owed too, by the same file: the merges of main c504fa1d67, ce3475a2dd and 44b7b2e62c. The merge of main ac70546ee was
+reviewed blind as well (`autobuild/reports/TINB4mergemain8.review.md`); that report names no model, and the file has no
+row for it.
 
 ### Screens still open
 
