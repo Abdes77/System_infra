@@ -13,9 +13,9 @@ export const target =
 
 const MAX_MS = 10;
 const ROUNDS = 300;
-/** Of the page and of the menu as the role has them, and the fewest blocks left of it in a result. */
+/** Of the page and of the menu as the role has them, and the fewest of each left in a result. */
 const BASE = { blocks: 2_000, items: 200 };
-const LEAST_BLOCKS = 1_900;
+const LEAST = { blocks: 1_900, items: 190 };
 
 /** The reading of what layout-child.ts printed; throws when that was not the whole work. */
 export function kup5Reading({ ms, base, least, lists, asExpected, bytes, mayStore }) {
@@ -24,8 +24,11 @@ export function kup5Reading({ ms, base, least, lists, asExpected, bytes, mayStor
     throw new Error(`a page of ${base.blocks} blocks and a menu of ${base.items} items`);
   }
   // A hidden holder spares the function all below it.
-  if (least.blocks < LEAST_BLOCKS) {
-    throw new Error(`${least.blocks} blocks in the result, fewer than ${LEAST_BLOCKS}`);
+  if (least.blocks < LEAST.blocks) {
+    throw new Error(`${least.blocks} blocks in the result, fewer than ${LEAST.blocks}`);
+  }
+  if (least.items < LEAST.items) {
+    throw new Error(`${least.items} items of the menu in the result, fewer than ${LEAST.items}`);
   }
   if (lists.all === 0 || lists.changed < lists.all) {
     throw new Error(`the layer changed ${lists.changed} of ${lists.all} containers`);

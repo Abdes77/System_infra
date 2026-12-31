@@ -209,6 +209,9 @@ describe('KUP5, drawing the largest page and menu', () => {
   it('KUP5 5: fewer than 1,900 blocks in a result, or a smaller page or menu, is no reading', () => {
     expect(() => reading({ least: { blocks: 1_899, items: 190 } })).toThrow('1899 blocks');
     expect(reading({ least: { blocks: 1_900, items: 190 } }).pass).toBe(true);
+    // A hidden group of the menu spares the function its items too: the 19 of it and itself.
+    expect(() => reading({ least: { blocks: 1_911, items: 171 } })).toThrow('171 items');
+    expect(() => reading({ least: { blocks: 1_911, items: 189 } })).toThrow('189 items');
     expect(() => reading({ base: { blocks: 1_999, items: 200 } })).toThrow('1999 blocks');
     expect(() => reading({ base: { blocks: 2_000, items: 199 } })).toThrow('199 items');
   });

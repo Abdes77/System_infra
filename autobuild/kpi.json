@@ -761,12 +761,12 @@
   },
   "KUP4": {
     "value": {
-      "withoutLayer": 2.15,
-      "largestLayer": 7.26
+      "withoutLayer": 2.22,
+      "largestLayer": 5.6
     },
     "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95, with the largest layer ≤ 15 ms more; `me.get` unchanged",
     "pass": true,
-    "detail": "with the largest layer config.resolved 7.3 ms more (p95 23.4 ms off, 30.6 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2.2 ms more with the features on (p95 15.7 ms off, 17.9 ms on, 2000 calls each in turn); me.get p95 12.8 ms off, 13.1 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources fe414f02c3c5c7d2"
+    "detail": "with the largest layer config.resolved 5.6 ms more (p95 24.2 ms off, 29.8 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2.2 ms more with the features on (p95 16.3 ms off, 18.5 ms on, 2000 calls each in turn); me.get p95 13.4 ms off, 13.8 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 70cf9a2ac8522186"
   },
   "KUP7": {
     "value": 13.5,
@@ -791,9 +791,9 @@
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
   },
   "KUP5": {
-    "value": 4.47,
+    "value": 4.98,
     "target": "a page of 2,000 blocks and a menu of 200 items, an order in every container: laid together in ≤ 10 ms at p95",
     "pass": true,
-    "detail": "p95 4.47 ms, slowest 6.4 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources fe414f02c3c5c7d2"
+    "detail": "p95 4.98 ms, slowest 11 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources 70cf9a2ac8522186"
   }
 }
