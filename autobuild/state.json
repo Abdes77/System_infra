@@ -3,16 +3,51 @@
   "status": "running",
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "016RdqYmGiSjSknDHa4QihG6",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TOF2S02": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TOF2S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF2S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF2S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF2S02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "TOF2S02",
+    "TOF2S02a",
     "TOF2S03a",
     "TOF2S03b",
     "TOF2S04",
     "TOF2S05"
   ],
   "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
-  "runner_started_at": "2026-12-31T21:06:39Z"
+  "runner_started_at": "2026-12-31T21:06:39Z",
+  "last_failure": {
+    "id": "TOF2S02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF2S02.md) says:\n# TOF2S02: prices as lines in the platform database\n\nThe step is built and its own tests pass. One test of `packages/server-admin` is red, and only a file this step may not change can make it green.\n\n## What blocks it\n\nThe brief asks for `tenant_billing.price_id`. The export of a company names every column of that table in one of two lists in `packages/server-admin/src/lifecycle/export.ts`, and `packages/server-admin/test/export-delete/export-delete.test.ts` (\"names every platform column it archives: a new column is left out until somebody decides\") is red until the new column is in one. The brief freezes all of `packages/server-admin`, and the plan protects its `src`. The gate runs this test (`pnpm test packages/server-admin/`, one of the two shards). It says:\n\n```\nAssertionError: tenant_billing: expected [ 'billing_user_id', …(12) ] to deeply equal [ 'billing_user_id', …(11) ]\n+   \"price_id\",\n```\n\nThe test is right and nothing is wrong with it: somebody has to decide whether a company's export holds the column. Needed: leave to change `export.ts` in this step, and this entry at the end of `PLATFORM_COLUMNS_LEFT_OUT`:\n\n```ts\n  {\n    table: 'tenant_billing',\n    column: 'price_id',",
+    "log": null,
+    "at": "2026-12-31T21:54:51Z"
+  }
 }

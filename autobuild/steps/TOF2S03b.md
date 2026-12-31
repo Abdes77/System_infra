@@ -16,7 +16,7 @@ The staff server can make a price (our line and the price at Stripe) so that sto
 
 ## Read
 
-- `autobuild/SPEC.md` (Q42.204, 205); `docs/design/part-42.md` 3.3; the closing blocks of `autobuild/reports/TOF2S02.md` and `TOF2S03a.md`
+- `autobuild/SPEC.md` (Q42.204, 205); `docs/design/part-42.md` 3.3; the closing blocks of `autobuild/reports/TOF2S02a.md` and `TOF2S03a.md`
 - `packages/server/src/billing/prices.ts` (`billingMode`, `checkLine`), `checkout.ts` (`priceObjectOf`), `packages/server/src/adapters/stripe-decimals.ts`
 - `packages/server-admin/src/credits/apply.ts` (how this package gets `stripeClient` from `@erp/server`; it has no `stripe` dependency and gets none)
 - `packages/server-admin/test/plans/support.ts` (`removeTestRows` deletes plans: a plan with lines cannot be deleted)

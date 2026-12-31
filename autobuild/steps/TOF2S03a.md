@@ -1,6 +1,6 @@
 # TOF2S03a · Which price holds, in which mode, and the check before a sale
 
-Depends on: TOF2S02. Requirements Q42.210, Q42.211; O3 of `docs/design/part-43.md` 10.2.
+Depends on: TOF2S02a. Requirements Q42.210, Q42.211; O3 of `docs/design/part-43.md` 10.2.
 
 ## Outcome
 
@@ -16,7 +16,7 @@ One file answers for a plan, a signup or a company which price it is shown and c
 
 ## Read
 
-- `autobuild/SPEC.md` (rules, Q42.210, 211); `docs/design/part-42.md` 3.2, 3.3; the closing block of `autobuild/reports/TOF2S02.md`
+- `autobuild/SPEC.md` (rules, Q42.210, 211); `docs/design/part-42.md` 3.2, 3.3; the closing block of `autobuild/reports/TOF2S02a.md`
 - `packages/server/src/billing/checkout.ts` (`priceObjectOf`), `sale.ts`, `change.ts` as S01 left it, `stripe.ts` (`usesStripeMock`, `stripeClient`, `NoKeyHttpClient`), `types.ts`, `index.ts`
 - `packages/server/src/tenant-payments/config.ts` (`connectConfig`: how a mode is read from a key); `packages/server/src/adapters/stripe-decimals.ts`
 - `packages/server/src/procedures/billing.ts` (`priceView`; TOF1S01 moves it to `billing/sale-price.ts`: use it where it is)

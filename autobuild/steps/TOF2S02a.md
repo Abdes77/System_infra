@@ -1,6 +1,12 @@
-# TOF2S02 · Prices as lines in the platform database
+# TOF2S02a · Prices as lines in the platform database
 
 Depends on: nothing of this plan (S01 is on the branch). Requirements Q42.201, Q42.202, Q42.203; O1 and O2 of `docs/design/part-43.md` 10.2.
+
+## Start from the finished work
+
+This step was built once as TOF2S02 and stopped only because its brief froze a file it needs. Its work is the patch `autobuild/failed/TOF2S02*.patch` (find the exact name) and its report `autobuild/failed/TOF2S02*.md` or `autobuild/reports/TOF2S02.md`. Read the report, put the patch into the tree with `git apply`, and do not build anything a second time. Then:
+- add `{ table: 'tenant_billing', column: 'price_id', reason: "a copy for the lists of staff; it never decides a charge" }` at the end of `PLATFORM_COLUMNS_LEFT_OUT` in `packages/server-admin/src/lifecycle/export.ts`, in the words and form of its neighbours, and nothing else in that package;
+- check the patch against this brief once, and run what the new entry and the patch touch: the new tests, `pnpm test packages/server-admin/test/export-delete/`, `pnpm test packages/server/test/isolation/`, typecheck, lint, check. If the patch does not apply, say what stood in the way and put its parts in by hand.
 
 ## Outcome
 
@@ -27,11 +33,13 @@ The platform database holds every price of a plan as a line whose amount can nev
 - `packages/db/src/contract.ts`, `src/platform-api.ts`, `src/schema/platform.ts`; `packages/db/test/client-role.extras.json`
 - `packages/db/test/platform/plan-prices.test.ts` (new)
 - `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{client-functions,platform-api}.test.ts`: rows and cases for the new functions only
+- `packages/server/test/isolation-inputs/definer-functions.ts`: inputs of the staff functions
+- `packages/server-admin/src/lifecycle/export.ts`: the one entry named above
 - `docs/THREAT_MODEL.md` (row CF-7), one line at the end of `docs/DECISIONS.md`
 
 ## Do not change
 
-- Existing migrations and functions; `packages/db/test/contract/**`, `docs/contracts/**` (the growing list is kept in `client-role.extras.json`); anything under `packages/server/src`, `packages/server-admin`, `apps`.
+- Existing migrations and functions; `packages/db/test/contract/**`, `docs/contracts/**` (the growing list is kept in `client-role.extras.json`); anything under `packages/server/src`, `apps`, and `packages/server-admin` but for the one entry.
 - 42xx runs before 59xx on a new database: no table or function of 59xx is used, none replaced.
 
 ## Interfaces
@@ -66,7 +74,7 @@ billing_price_differs(priceId: string, reason: 'archived' | 'differs' | 'missing
 - `signup_set_price` answers true when the price is stored now or was the same before; false, with nothing written, when the signup is not `started`, has another price, or the line is of another plan or not in use. It reads the line `for share`, so a `plan_price_use` at that moment is seen before or after, never in between.
 - `tenant_held_price`: the line of the signup the company came from, while it never had a subscription (the condition of `v_ever_subscribed`, word for word), and only of its present plan and of this mode; in use or not.
 - `billing_price_differs` opens the alert `billing_price_differs:<price id>` in `platform.alerts` (one open per line), with plan key and reason, no amount. It takes only the three reasons.
-- `signup_get` answers whole rows, so it brings `price_id` by itself: `Signup` gets `priceId: string | null`.
+- `signup_get` answers whole rows, so it brings `price_id` by itself: `Signup` gets `priceId?: string`, absent without a price (a frozen contract test compares whole signups).
 - No answer to `erp_client` holds who made a line.
 
 ## Done when
@@ -78,7 +86,7 @@ billing_price_differs(priceId: string, reason: 'archived' | 'differs' | 'missing
 - a new database migrates from nothing, and the migrations run on a database that already has 59xx
 - isolation inputs, `client-functions.test.ts` and `platform-api.test.ts` know every new client function (those without a tenant id in the list for that), and CF-7 names them
 - `docs/DECISIONS.md` has a line `- TOF2S02: ...` with the functions the list grows by, and that no frozen file changed
-- the report `autobuild/reports/TOF2S02.md` holds `Deploy:` (one additive migration before the code), `Not verified:` and `## Closing block`
+- the report `autobuild/reports/TOF2S02a.md` holds `Deploy:` (one additive migration before the code), `Not verified:` and `## Closing block`
 - every short command of this step in the plan exits 0
 
 ## For the reviewer
