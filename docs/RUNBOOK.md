@@ -1076,10 +1076,42 @@ the template `crm`.
 3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
 4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
 
-The quote print template is reachable only through the print procedures (`print.preview`,
-`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
-exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
-app.
+Since track TUI09 the quote page has a "Download PDF" button (`print.button`). A customer's people see it
+once the customer has the feature `print.templates` and its `crm` version holds the quote pages ("Apply
+the CRM upgrade of track TUI09").
+
+## Apply the CRM upgrade of track TUI09
+
+Track TUI09 changed only the pages and the menu of the template `crm`: the drawers of interactions (3
+pages), the quote list, page and drawers (7), the calendar and its entry drawer (2), the menu entries
+"Quotes" and "Calendar", and eight changed pages (the company, contact and deal pages with their
+timeline, and five edit forms whose Cancel opens the record again). No record type, role, migration or
+feature key is new.
+
+1. Deploy both apps first, then run `pnpm seed:templates` (it publishes the new `crm` version; new
+   customers get it at once). The new pages hold blocks and settings that an older build does not
+   know, and how an older build takes them was not tried.
+2. In the staff app open Upgrades and plan for the customers on the older version. A customer's own
+   changes of the same pages show in the change list; read it before Apply. A customer still on the
+   version before track T10D also gets the record types, roles and print template listed in the section
+   above. `packages/server-admin/test/crm-upgrade.test.ts` proves the upgrade from that older version:
+   no conflict, the customer's own field and page change kept.
+3. Give the customer the features its plan holds (`docs/HUMAN_TODO.md`, the item of track TUI09):
+   `records.comments`, `records.history`, `calendar.view`, `print.templates`, `notifications.inbox`.
+4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
+
+## A quote's total stays old
+
+The total of a quote is a stored value (`SUM(quote_line.amount)`), written by the job
+`formula.recompute` after a line is saved or deleted; the lines and their sum are right at once. An
+open quote page shows the new total at its next read (every 30 s; give it 35 s) or on a reload. With the
+change feed (`changes.feed`) the page is not read every 30 s, and whether the feed tells it of a
+recomputed value was not tried: reload. If the total is still old:
+
+1. Look at "Failed jobs" (`jobs.failures`) for `formula.recompute`, and check that a worker is alive.
+2. `formulas.status` shows whether the field `total` is `filling` or `failed` (see "Formulas: a
+   recalculation is slow" and the section on a failed computed field).
+3. Do not write the total by hand.
 
 ## Release the rule that the lines of a quote follow the quote (chain F repair F3)
 

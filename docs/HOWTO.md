@@ -298,8 +298,19 @@ Also, when the type holds money or other data a role must not see:
   `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
 - Records of another type in the timeline of a record: `related` and `add` of the block `timeline`
   version 2 (`docs/BLOCKS.md`, "Timeline"), as `interaction` has them on `company_detail`,
-  `contact_detail` and `deal_detail`. Keep the reference to the shown record `indexed`; `add`
-  needs a page with a create form that takes the record as its parameter, as `interaction_new`.
+  `contact_detail` and `deal_detail`. In order:
+  1. The new type holds an `indexed` reference to the shown record and a date or date-time field
+     that is not computed on read; optionally a title field (a hidden title field takes the whole
+     source away for that role).
+  2. `related` is `{ typeId, fieldId (the reference), dateFieldId, titleFieldId? }`; bind the event
+     `openRelated` to `openDrawer` of a detail page of the new type with `item` = the field `id`.
+  3. `add` is `{ label, typeId, value? }` per button; bind the event `add` to `openDrawer` of a
+     create page, with the shown record's id as a parameter and `kind` = the field `value`.
+  4. That create page (here `interaction_new`, a drawer) has one `form` per origin, of which
+     `visibleWhen` shows one. Each takes its record by `defaults` from the page parameter, copies what
+     that record points at by `copyFrom` (a deal's company and contact, a contact's company), and
+     opens the record it came from on `saved` and on `cancelled`. `cancelled` has no payload: use
+     the page's parameter, not `{ "field": … }`.
 
 ## Add a feature key
 

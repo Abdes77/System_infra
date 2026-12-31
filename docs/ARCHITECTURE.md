@@ -6115,7 +6115,8 @@ action on create, update and remove. A write is repeated at most twice (`MAX_WRI
 without `code` or `status`), always with the same `commandId`; an API error is an answer and is
 never repeated. `BlockDataError` (`packages/blocks/src/hooks.ts`) carries `fields` (the clashing
 fields of a refused merge) and `reason` (for example `referenced`). `BlockRuntime` did not gain
-`useRecordHistory` or `files`: they belong to the deferred screens. The existing form block shows a
+`files` with that track (it belongs to the deferred screens); `useRecordHistory` came with track
+TUI09 ("Timeline, print button and CRM pages on screen (track TUI09)"). The existing form block shows a
 merged save as saved, never asks for a numbered field and keeps its reload message on a `CONFLICT`
 with `fields`; the condition editor converts `hasAny` and `hasAll` on the two new types both ways.
 
@@ -6695,7 +6696,7 @@ Track T10A builds on `packages/print` (track T10P) and adds the server half (`pa
 - **Outputs.** `tenant.print_outputs` (tenant migration `1000`) has one row per file a person asked for, with the state of its job; the file is a `tenant.file_objects` row of kind `print_output`, kept seven days (`OUTPUT_KEEP_DAYS`). The copy rule of `docs/contracts/permissions.md` section 5.2 applies to download and attach: `print_not_ready` until done or after expiry, `print_stale` when the person's `permissionsVersion` changed since the file was made or their store no longer returns the record. The job records the version of the access it built the file with. The daily job `print.outputs.cleanup` (queue `bulk`) removes expired unattached files, failed files and rows stuck in `queued` or `running` for an hour (`print_timeout`).
 - **Procedures.** Eight: `print.templates`, `print.preview`, `print.render` (feature `print.templates`; `render` is a change), `print.emailPreview` (feature `print.emails`), `print.outputGet`, `print.outputList`, `print.outputDownload` (feature `core`) and `print.outputAttach` (feature `files.attachments`, a change). Both `print.*` template features start off for every plan.
 - **Blocks and text.** `BlockRuntime.print` (a `PrintRuntime`) and the hook `usePrint()` of `@erp/blocks` give a block the templates, the preview and the PDF request. Paper texts are in `packages/server/src/print/locales/` (English; `ar` falls back to it); screen texts are in the `print` namespace of the catalog.
-- **Screens.** The screens of this track (the print block screens, the progress dialog, "My files", the builder starters and the document preview) are deferred to the owner's mockups: `autobuild/UI_DEFERRED.md`, rows T10A.
+- **Screens.** The screens of this track (the print block screens, "My files", the builder starters and the document preview) are deferred to the owner's mockups: `autobuild/UI_DEFERRED.md`, rows T10A. The progress dialog and the block `print.button` stand since track TUI09.
 
 ### Report pages and exports (track T10B)
 
@@ -7214,13 +7215,12 @@ the newest next entry of each feed by time, on a tie the feed named first, and s
 feed that has more has no loaded entry left, naming it in `next`; so nothing shown can later get an
 entry above it.
 
-### 25.7 Screens deferred (owner rule 16)
+### 25.7 Screens (put off by T07C, built by TUI09)
 
-The block `timeline`, its composer (text area, `@` people combobox, reply, edit, delete) and their
-browser suites `e2e/timeline.spec.ts` and `e2e/a11y/timeline.spec.ts` are not built; they are listed
-in `autobuild/UI_DEFERRED.md` (rows `T07C`). The block also needs T03's deferred
-`useRecordHistory`, which does not exist yet. Until the screens exist comments are reachable over
-the API only.
+The block `timeline`, its composer (text area, `@` people combobox, reply, edit, delete), the hook
+`useRecordHistory` it needs and the browser suite `e2e/a11y/timeline.spec.ts` (one file in place of
+the pair the rows `T07C` of `autobuild/UI_DEFERRED.md` name) stand since track TUI09; see "Timeline,
+print button and CRM pages on screen (track TUI09)".
 
 ## Deployment build and test hosting (track TDEP)
 
@@ -9602,7 +9602,8 @@ logo), `print.text` (the title), two `print.fields` (the company's name and addr
 the reference `company`; then number, issue date, valid-until date and status), `print.lines` (the
 `quote_line` rows through `quote_line.quote`: product, description, quantity, unit price, discount,
 amount), `print.totals` (the quote's `total`) and `print.pageNumber`. It is reached only through
-the procedures `print.preview` and `print.render`; no screen or button calls them for a quote.
+the procedures `print.preview` and `print.render`; the quote page's `print.button` calls
+`print.render` for it (track TUI09).
 Because the print build reads as the person, `viewer` gets the document without the unit prices,
 amounts or total, and `limited` gets `print_template_missing` (404 `NOT_FOUND` through
 `print.preview`). The proof is `packages/server/test/print/crm-quote.test.ts` (with the fake PDF
@@ -9611,11 +9612,75 @@ renderer).
 ### What did not change
 
 No file under `packages/*/src` or `apps/` changed. There is no migration, no new feature key and no
-tenant table. The screens of the track are not built (owner rule 16): the timeline of related
-records, the quote pages, the logging buttons, the calendar page and the browser proof are the five
-T10D rows of `autobuild/UI_DEFERRED.md`. An upgrade of an existing customer is proved by
-`packages/server-admin/test/crm-upgrade.test.ts`; `pnpm seed` adds demo quotes, lines and
+tenant table. Track T10D built no screen (owner rule 16); the timeline of related records, the quote
+pages, the logging buttons, the calendar page and the browser proof (the five T10D rows of
+`autobuild/UI_DEFERRED.md`) stand since track TUI09, below. An upgrade of an existing customer is
+proved by `packages/server-admin/test/crm-upgrade.test.ts`; `pnpm seed` adds demo quotes, lines and
 interactions (`tools/seed/crm-seed.test.ts`).
+
+### Timeline, print button and CRM pages on screen (track TUI09)
+
+Track TUI09 (part 59) builds the screens that tracks T03, T07C, T10A and T10D put off. No server
+procedure, migration, feature key, environment variable or frozen contract file is new. How to use
+the blocks: `docs/BLOCKS.md`, "Timeline", "Print button", "Calendar", "Data needs" (with it `copyFrom`
+and `createLabel`) and "Detail: delete, and tabs that need a feature".
+
+**History hook.** `useRecordHistory(typeId, id | null)` of `@erp/blocks` answers `HistoryState`
+(`entries`, `isLoading`, `error`, `hasMore`, `loadMore()`, `refetch()`), or null when the runtime
+offers no history (the tenant or the client lacks `records.history`). The runtime
+(`packages/runtime/src/data/history.ts`) reads `records.history` in pages of 25 under `historyKey`:
+`['records', tenant, type, 'history', id, 'pages']`, so whatever reads the type again reads the
+history again, and with six members the device copy never stores it (`shapeOf` of
+`device/persist.ts` takes five). It is asked only with an id. A type check fails when the block's
+entry type and the contract's drift apart (`HISTORY_ENTRY_MATCHES_CONTRACT`).
+
+**Feeds and merge.** The block `timeline` reads comments and events (`useTimeline`), field changes
+(`useRecordHistory`) and one feed `related:<index>` per related source (`useRecords`), and merges
+them with `mergeTimeline`, newest first; "Load more" loads only the feed the merge names in `next`.
+Version 2 adds `related` and `add`; a version 1 node is valid as it is.
+
+**Settings added to standing blocks** (all additive, no version of `form` or `detail` raised):
+`form.copyFrom` (create only; a starting value is, highest first: what the person typed, a copied
+value, a value of `defaults`, the field's formula default), `list.createLabel`, `detail.showDelete`
+and a tab's `feature` (the tab is left out on the screen, and `offeredNodes` of
+`packages/print/src/walk.ts` leaves it out of the print).
+
+**Look** (mock-ups 25, 24, 23): the form's footer and two columns, the detail's cards with the label
+above the value, the calendar's toolbar and grid, 36 px buttons in the list's toolbar. A `choice`
+value is a `Badge` in `detail` and `list` only.
+
+**Where each button is, one place each:**
+
+| Button | File (`packages/blocks/src/blocks/`) |
+| --- | --- |
+| Make a record ("New quote", "Add line") | `list/CreateButton.tsx` |
+| "Edit", "Delete" and the "Download PDF" of the record's page (`printPage`) | `detail/Actions.tsx` |
+| "Save", "Cancel" | the footer of `form/Component.tsx` |
+| "Log a call", "Log a meeting", "Log an e-mail" | `timeline/AddButtons.tsx` |
+| "Download PDF" of a print template | `print.button/Component.tsx` |
+
+**Note for the closing merge.** `list/CreateButton.tsx` uses `MainAction` of `@erp/ui` since the merge
+of main 5067f0a71. `detail/Actions.tsx` and the form's footer do not, although TUI01's part A is in
+main: whoever takes it up puts `MainAction` ("Edit", "Save") and `PageAction` ("Delete",
+"Download PDF") there, on a page of its own and never in a drawer, runs the blocks' tests and
+`e2e/a11y/crm-depth.spec.ts`, and has it reviewed.
+
+**Print button.** `print.button` (feature `print.templates`) offers the person's templates of a record
+type, asks `print.render` and follows the file in `print.button/ProgressDialog.tsx`
+(`print.outputGet`, `print.outputDownload`).
+
+**CRM pages** (`templates/crm` only):
+
+| Pages | What | Needs |
+| --- | --- | --- |
+| `company_detail`, `contact_detail`, `deal_detail` | "Latest activity" (compact, with the "Log …" buttons) and the tab "Activity"; the deal also the tab "Quotes" | `records.comments` for the timeline, `records.history` for field changes |
+| `interaction_new`, `interaction_detail`, `interaction_form` | drawers; `interaction_new` has one form per origin (deal, contact, company, calendar) | the create right |
+| `quote_list`, `quote_detail`, `quote_new`, `quote_form`, `quote_line_new`, `quote_line_detail`, `quote_line_form` | menu "Quotes" under "Sales"; the quote with lines, total, PDF and activity | `print.templates` for the PDF, `records.comments` for "Activity" |
+| `calendar`, `tasks_meetings_entry` | menu "Calendar" under "Sales"; tasks by due date and meetings | `calendar.view` (without it no page and no menu entry) |
+
+`records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox`
+(without it a mention tells nobody) are in no plan; the seed gives all five to `acme` by override, and
+`records.comments`, `records.history` and `notifications.inbox` to `gallery`.
 
 ## 26. The model adapter, routes and the evaluation set (track T13C)
 
@@ -13580,8 +13645,11 @@ of `common`; `countries.ts` stays there.
 
 **Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
 a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
-currency; a save sent before the answer can still store it in `USD`. A shown value (`fields/MoneyValue.tsx`) has the
-amount in the base currency beside it, except in list and board cells. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
+currency. The block `form` holds a save back until the answer is there (`form/money.tsx`, track TUI09 with main's
+rule), so it stores no amount in a currency nobody chose; elsewhere a save sent before the answer can still store it in
+`USD`. A shown value (`fields/MoneyValue.tsx`) has the
+amount in the base currency beside it, except in list and board cells and in the timeline, which shows an amount as it
+was stored. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
 says whether the workspace has `money.currencies`. It exists because `useMoney` always asks the server: without the
 feature no rate table is asked for, and a page without a money value asks nothing about money. Nothing converted is shown
 without a default company, for the base currency, without a rate, or for an amount too large to convert exactly.
