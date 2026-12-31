@@ -29,6 +29,8 @@ The track is measured on its final code: every KPI, the full `pnpm verify`, the 
 5. `node tools/checks/frozen.mjs --reviewed` (it reads the history: in a shallow clone it finds no merge commit, so when `git rev-parse --is-shallow-repository` says `true`, `git fetch --unshallow origin main` first); `node tools/checks/e2e-gate.mjs --reviewed`; `node tools/checks/findings.mjs --report --write`; `pnpm check:licences`; `pnpm accept:run --only check:selftest --strict`.
 6. One full `pnpm verify` as TAB3-common.md says, last.
 
+**Since 31 December 2026:** `main` ac70546eec is merged and the code is that of the whole run `TAB3S14b.review` (exit 0 in 6,183 s). The last reading of KTB4-tick is 1,813 ms of 2,000. Point 6: you do not start the full verify, write `Verify: runs` (TAB3-common.md); the clone is complete, so nothing has to be fetched. Commands that need the machine alone run one after the other; what is only reading or checking may run side by side.
+
 ## Done when
 
 - `node autobuild/steps/tab3-checks.mjs reviewed guard`, `… reviewed whole` (both parts: TAB3S14a and S14b) and `… same-as-reviewed whole` exit 0
