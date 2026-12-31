@@ -1,5 +1,14 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
+## NOW IN CHAIN F (31 December 2026; goes before everything below that says otherwise)
+
+- The track is chain F's since 31 December: branch `claude/final-build-tws11-f`, chain session `session_016RdqYhGuzd8qWTWriut11c`. Chain D's branch and draft pull request 293 are left as they are; the closing pull request of this branch replaces 293. The wake rule and the lines "RESTING" and "On waking" below no longer apply. No hourly check-in is set (it was refused), so somebody has to wake the session after a stop.
+- Main ac70546eec is merged (5df45a4800). S08 is done (18 of 27): `4cbca9ca89`, `0fdf1b3334`; whole verify exit 0 in 4,376 s, 175,998 tests, after two red ones (findings TWS11-S08-1 and -2). Next: S09.
+- **Order 1263**: the whole verify only at S10b, S10e, S11b and the closing; the other steps get `Packages: exit 0 in <n> s` from `notes/packages-now.sh` (copy the scripts of `notes/` to `.tmp/session/`). See `autobuild/steps/TWS11-common.md`.
+- The briefs of S09 to S10f were compared with the code of 31 December and corrected.
+- The five test files repaired in S08 (`long.ts`, `request.test.ts`, `csv.test.ts`, `collect.slow.test.ts`, `door-marks.test.ts`) are repaired by the keeper too: at the next merge of main, main's version wins.
+- `Deploy:` is now tenant migrations 4545 to 4549.
+
 ## THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for chain D's own session `01Mqro99hSRPHaixRZornZFd`
 At the first wake after any stop of more than two hours, before any work:
 1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
