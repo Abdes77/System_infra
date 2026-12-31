@@ -84,12 +84,17 @@ export const servesOpenRoute = (m: RouteModule, alias: WorkspaceAlias | null): b
 
 /**
  * After the host stage, before usage: the tenant is active and its features hold `staff`, else
- * 404 on every route. `runtime` is the reader of the oRPC stage, so both see one state.
+ * 404 on every route but the sign-out (`leaving`), which ends its session whatever the tenant holds.
+ * `runtime` is the reader of the oRPC stage, so both see one state.
  */
-export function staffGate(runtime: RuntimeReader): MiddlewareHandler<AppEnv> {
+export function staffGate(
+  runtime: RuntimeReader,
+  leaving: readonly string[] = [],
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const tenant = c.get('host')?.tenant;
     if (!tenant) return fail(c, 'NOT_FOUND');
+    if (leaving.includes(`${c.req.method} ${c.req.path}`)) return next();
     const state = await runtime.get(tenant.id);
     if (state?.status !== 'active' || !state.features.includes(STAFF_FEATURE)) {
       return fail(c, 'NOT_FOUND');

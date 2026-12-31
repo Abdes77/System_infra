@@ -4,6 +4,7 @@
 // e2e/admin/signin.spec.ts.
 import { createHmac } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
+import { watch } from '../a11y/watch';
 import { browserFetch } from '../helpers';
 import { emailedCode, messagesTo } from '../ui';
 
@@ -40,6 +41,7 @@ export function totpCode(secret: string, at: number = Date.now()): string {
 export async function signInStaff(page: Page, role: StaffRole): Promise<void> {
   const { email, totpSecret } = STAFF[role];
   const before = messagesTo(email).length;
+  await watch(page);
   const sent = await browserFetch(page, ADMIN, '/api/auth/email-otp/send-verification-otp', {
     email,
     type: 'sign-in',
