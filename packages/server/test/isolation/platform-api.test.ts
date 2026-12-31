@@ -117,7 +117,7 @@ async function rolledBack<T>(
 
 /**
  * As `rolledBack` as the migrator, for a case that compares two pictures of whole tables: the
- * transaction sees nothing that another file commits between them, and holds up nobody. When a row it
+ * transaction sees nothing that another file commits between them. When a row it
  * writes was changed by another file since it began, PostgreSQL ends it with 40001: nothing was told
  * yet, and the case is done again from its beginning, on new pictures.
  */

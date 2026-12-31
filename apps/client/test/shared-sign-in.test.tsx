@@ -338,7 +338,7 @@ describe('back to the shared screen after sign-in', () => {
     const app = await open(SHARED);
     expect(app.at()).toBe('/login');
     await app.signIn();
-    // The choice is a chunk of its own: until it is here, what was shown before stays (router.tsx).
+    // The choice is a chunk of its own: for the first second the form stays in its place (router.tsx).
     await until(() => {
       expect(app.at()).toBe('/');
       expect(app.host.textContent).toContain('Globex');

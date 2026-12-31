@@ -35,8 +35,7 @@ beforeEach(async () => {
 });
 
 /**
- * A connection for one case, closed after it. The server has 100 for all the files that run at once,
- * so none is held until the file ends.
+ * A connection for one case, closed after it: the server has 100 for all the files that run at once.
  */
 const connect = (role: ScratchRole): postgres.Sql => {
   const sql = db.connect(role);
@@ -45,7 +44,7 @@ const connect = (role: ScratchRole): postgres.Sql => {
 };
 const opened: postgres.Sql[] = [];
 afterEach(async () => {
-  await Promise.all(opened.splice(0).map((sql) => sql.end()));
+  await Promise.all(opened.splice(0).map((sql) => sql.end({ timeout: 2 })));
 });
 
 let seq = 0;

@@ -3,6 +3,8 @@ import iconv from 'iconv-lite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Room, WorkCounter } from '../../../tools/test/work.ts';
 import { type ReadLimits, type ReadResult, readSource } from '../src/index.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { type Decoded, decodeText } from '../src/text.ts';
 import { describeCases } from './cases/describe.ts';
 import { cp1252, joined, lines, repeated, utf8 } from './make/bytes.ts';
 
@@ -345,15 +347,18 @@ describe('the work of a read', () => {
   const MOST_STEPS = 50_000_000;
   /** Four times the bytes are 4 times the work of a linear reader, and 16 times that of a quadratic one. */
   const MOST_GROWTH = 5;
-  type Read = (bytes: Uint8Array) => void;
+  type Read = (bytes: Uint8Array, decoded: Decoded) => void;
 
   const counter = new WorkCounter();
   let counted: Read;
   let same: Read;
   /** What the counted reads answered. */
-  let answers: Promise<{ rows: unknown[] }>[] = [];
+  let answers: Promise<{ kind: unknown; rows: unknown[] }>[] = [];
 
-  /** What `readSource` does with a vCard, in one go: only a counted read never gives way. */
+  /**
+   * The two parts of `readSource` for a vCard, `detect` (which decodes the text too) and `readVcard`,
+   * in one go: only a counted read never gives way.
+   */
   async function reader(): Promise<Read> {
     vi.resetModules();
     vi.doMock('../src/stretch.ts', () => ({
@@ -364,15 +369,20 @@ describe('the work of a read', () => {
         throw new Error('a counted read gave way');
       },
     }));
+    const { detect } = await import('../src/detect.ts');
     const { Budget, effectiveLimits } = await import('../src/limits.ts');
     const { Notices } = await import('../src/notices.ts');
-    const { decodeText } = await import('../src/text.ts');
     const { readVcard } = await import('../src/vcard.ts');
-    return (bytes) => {
+    return (bytes, decoded) => {
       const budget = new Budget(effectiveLimits());
-      const found = decodeText(bytes, budget);
-      if (!found) throw new Error('no text');
-      answers.push(readVcard(bytes, found, budget, new Notices()));
+      const found = detect(bytes, 't.vcf', budget);
+      const table = readVcard(bytes, decoded, budget, new Notices());
+      answers.push(
+        Promise.all([found, table]).then(([what, { rows }]) => ({
+          kind: typeof what === 'string' ? what : what.kind,
+          rows,
+        })),
+      );
     };
   }
   beforeAll(async () => {
@@ -388,12 +398,19 @@ describe('the work of a read', () => {
 
   async function workOf(bytes: Uint8Array): Promise<Room> {
     answers = [];
+    const decoded = decodeText(bytes, new Budget(effectiveLimits()));
+    if (!decoded) throw new Error('no text');
     const work = counter.countLarge(
-      () => counted(bytes),
-      () => same(bytes),
+      () => counted(bytes, decoded),
+      () => same(bytes, decoded),
       MOST_STEPS,
     );
-    for (const { rows } of await Promise.all(answers)) expect(rows).toHaveLength(1);
+    // Each ran three times: once for its code, once for its steps, once for its memory.
+    expect(answers).toHaveLength(3);
+    for (const { kind, rows } of await Promise.all(answers)) {
+      expect(kind).toBe('vcard');
+      expect(rows).toHaveLength(1);
+    }
     return work;
   }
   /** The kinds of work that grow faster than the bytes from `small` to four times as many. */
