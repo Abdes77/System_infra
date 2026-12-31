@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhSD6LR4oup8rzJ2zT",
   "lean": false,
@@ -164,6 +164,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-31T14:09:09Z",
-  "reason": "main is merged before S22, so its readings are of the code that lands"
+  "taken_over_at": "2026-12-31T14:09:09Z"
 }
