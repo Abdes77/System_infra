@@ -111,7 +111,7 @@ const hasCondition = (rule: unknown): boolean =>
  * the records by a condition on such a field. A link rule follows the read rules of every role of
  * its reader, one step far (design 2.9). `null`: nothing any condition depends on.
  */
-function changedConditions(
+export function changedConditions(
   after: EffectiveConfig,
   schemas: { before: () => SchemaView; after: () => SchemaView },
 ): ChangedConditions | null {

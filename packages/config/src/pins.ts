@@ -1,6 +1,14 @@
-// What is wrong with a tenant's list of pins (configuration.md §3.1, §7.16; design part 48, D1). Pure
-// and safe for the browser; both stores ask it before they write a version with given pins.
-import { type ConfigIssue, type LayerKind, type LayerRef, PINS_MAX } from './contract.ts';
+// A tenant's list of pins (configuration.md §3.1; design part 48, D1): what is wrong with one (§7.16),
+// which both stores ask before they write a version with given pins, and the list after a change
+// (§10.1; D6). Pure and safe for the browser.
+import {
+  ConfigFormatError,
+  type ConfigIssue,
+  type LayerKind,
+  type LayerRef,
+  type LayerTarget,
+  PINS_MAX,
+} from './contract.ts';
 import { byCodeUnit } from './format/issues.ts';
 
 /** The base is the lowest, then the modules, then the packs. */
@@ -48,4 +56,55 @@ export function pinIssues(
 ): ConfigIssue[] {
   const code = firstFault(next, before);
   return code === null ? [] : [{ path: 'pins', code }];
+}
+
+/**
+ * configuration.md §10.1: the pins after `targets`, in the order of §3.1 whatever the order of the
+ * targets. A raised layer keeps its place; added packs come after those that are there, in the order
+ * of the targets, and then each pack that is activated goes to the end, so the last one is active.
+ * The first target that cannot be met throws `ConfigFormatError` with one issue at `targets[<i>]`.
+ */
+export function pinsAfter(pins: readonly LayerRef[], targets: readonly LayerTarget[]): LayerRef[] {
+  const next = new Map(pins.map((pin) => [pin.templateId, pin]));
+  const toAdd = new Map(
+    targets.flatMap((t) => (t.do === 'add' ? [[t.layer.templateId, t.layer] as const] : [])),
+  );
+  const met = new Set<string>();
+  const activated = new Set<string>();
+  const faultOf = (target: LayerTarget): ConfigIssue['code'] | null => {
+    if (target.do === 'activate') {
+      const pack = next.get(target.templateId) ?? toAdd.get(target.templateId);
+      if (!pack) return 'not_pinned';
+      return pack.kind === 'pack' ? null : 'not_a_pack';
+    }
+    const { templateId, kind, version } = target.layer;
+    const pinned = next.get(templateId);
+    if (met.has(templateId)) return 'already_pinned';
+    if (target.do === 'upgrade') {
+      if (!pinned) return 'not_pinned';
+      return version > pinned.version ? null : 'not_newer';
+    }
+    if (pinned) return 'already_pinned';
+    const second = kind === 'base' && [...next.values()].some((pin) => pin.kind === 'base');
+    return second ? 'two_bases' : null;
+  };
+  targets.forEach((target, i) => {
+    const code = faultOf(target);
+    if (code !== null) throw new ConfigFormatError([{ path: `targets[${i}]`, code }]);
+    if (target.do === 'activate') {
+      // Named twice, the later place counts.
+      activated.delete(target.templateId);
+      activated.add(target.templateId);
+      return;
+    }
+    met.add(target.layer.templateId);
+    next.set(target.layer.templateId, target.layer);
+  });
+  for (const templateId of activated) {
+    const pack = next.get(templateId) as LayerRef;
+    next.delete(templateId);
+    next.set(templateId, pack);
+  }
+  // The sort is stable and says nothing of two packs, so they stay as they stand here.
+  return [...next.values()].sort(comparePlace);
 }

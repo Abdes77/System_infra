@@ -1,8 +1,9 @@
 // @erp/config: configuration formats, layers, `resolveConfig` and `planUpgrade`
 // (docs/contracts/configuration.md). Pure and safe for the browser. The formats, layers and rules
 // (S029) are in `./format`; the draft operations and the rebase (S031) are in `./ops`; the change
-// list of a template upgrade (S033) is in `./diff`; the document of a non-publisher's preview
-// (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
+// list of a template upgrade (S033) and of any change of pins (`planLayers`) is in `./diff`; the
+// document of a non-publisher's preview (T04S03) is in `./preview`; what of a body needs
+// `builder.role_apps` (T04S10) is in `./role-apps`;
 // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
@@ -26,7 +27,7 @@ export {
   type RoleDelegationIssue,
   roleDelegationIssues,
 } from './delegation-check.ts';
-export { planUpgrade } from './diff.ts';
+export { planLayers, planUpgrade } from './diff.ts';
 export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './feature-keys.ts';
 export { FEATURES, type FeatureInfo } from './features.ts';
@@ -92,7 +93,7 @@ export { applyOps, rebaseDraft } from './ops.ts';
 export { appIds } from './personal/ids.ts';
 export { PERSONAL_LIMITS } from './personal/limits.ts';
 export type { PersonalOwn } from './personal/own.ts';
-export { pinIssues } from './pins.ts';
+export { pinIssues, pinsAfter } from './pins.ts';
 export {
   isMemberRole,
   isPortalRole,

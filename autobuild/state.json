@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP8S08b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "272575601099c446f10987e165327fe311b972fa",
-    "issued": true,
-    "issued_at": "2026-12-31T13:20:16Z"
+    "issued": false,
+    "issued_at": "2026-12-31T13:20:16Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP8S01": {

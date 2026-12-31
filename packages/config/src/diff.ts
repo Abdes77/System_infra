@@ -1,10 +1,13 @@
-// The change list of a template upgrade (docs/contracts/configuration.md §10.1 to §10.6, R17).
-// Pure and browser-safe: what staff see before an upgrade, the tenant document after it and the
-// open draft rebased onto it. A patch override whose template object changes is merged unit by
-// unit (`rebasePatch`, design part 4, 3.4); staff's choices decide otherwise per unit.
+// The plan of a change of a tenant's pins (docs/contracts/configuration.md §10.1 to §10.6, §10.8,
+// R17): of any targets at once (`planLayers`), and of one template upgraded (`planUpgrade`). Pure
+// and browser-safe: what staff see before the change, the tenant document after it and the open
+// draft rebased onto it. A patch override whose template object changes is merged unit by unit
+// (`rebasePatch`, design part 4, 3.4); staff's choices decide otherwise per unit. Both are made of
+// one comparison of two whole stacks (`compareStacks`): the rows of §10.2 stand there only.
 import {
   type ChangeItem,
   CONFIG_SCHEMA_VERSION,
+  type ComposedLayer,
   type ConfigDoc,
   ConfigFormatError,
   type ConfigIssue,
@@ -13,8 +16,12 @@ import {
   type ConfigObject,
   type ConfigStack,
   type KeptReason,
+  type LayerRef,
+  type LayersPlan,
+  type LayerTarget,
   type LiveObject,
   type MergeUnit,
+  type MissingModule,
   OBJECT_KINDS,
   type PatchEntry,
   type Pin,
@@ -25,7 +32,7 @@ import {
 import { parseConfigDoc } from './format/document.ts';
 import { byCodeUnit, IssueList, isPatchEntry, isPlain } from './format/issues.ts';
 import { referencedIds } from './format/refs.ts';
-import { changeIssues, patchedObject, stackIssues } from './format/stack.ts';
+import { changeIssues, effectiveConfig, patchedObject, stackIssues } from './format/stack.ts';
 import {
   draftWithKeptTags,
   lostTags,
@@ -36,9 +43,10 @@ import {
 } from './kept-tags.ts';
 import { type MergeChoices, rebasePatch } from './merge.ts';
 import { liveBelow, rebaseDraft, same } from './ops.ts';
+import { widenedRoles } from './widened-roles.ts';
 
-function refuse(code: ConfigIssueCode): never {
-  throw new ConfigFormatError([{ path: 'target', code }]);
+function refuse(path: string, code: ConfigIssueCode): never {
+  throw new ConfigFormatError([{ path, code }]);
 }
 
 const pinOf = (layer: Pin): Pin => ({ templateId: layer.templateId, version: layer.version });
@@ -46,10 +54,10 @@ const pinOf = (layer: Pin): Pin => ({ templateId: layer.templateId, version: lay
 const byId = (doc: ConfigDoc): Map<string, ConfigObject> =>
   new Map(doc.objects.map((o) => [o.id, o]));
 
-/** §4: the issues of several functions in one list, each pair once, sorted. */
+/** §4: the issues of several functions in one list, each pair once (the first one), sorted. */
 function oneList(...lists: ConfigIssue[][]): ConfigIssue[] {
   const all = new IssueList();
-  for (const list of lists) for (const issue of list) all.add(issue.path, issue.code);
+  for (const list of lists) for (const i of list) all.add(i.path, i.code, i.message);
   return all.toArray();
 }
 
@@ -259,29 +267,24 @@ export function rebaseDraftPatches(
   return draftWithKeptTags(oldBase, upgraded, moved, t);
 }
 
-/**
- * configuration.md §10.1: the plan of upgrading the tenant's pin of `target.templateId` to
- * `target`. Throws `ConfigFormatError` for a template that is not pinned, a version that is not
- * newer, or a document that does not parse; and `{ path: 'choices', code: 'invalid_shape' }` for
- * `choices` that are no object of objects, that name an object that is no `merged` item of this
- * plan, or a unit choice `rebasePatch` refuses. Without choices nothing a tenant changed is lost.
- */
-export function planUpgrade(
-  current: UpgradeCurrent,
-  target: ConfigLayer,
-  choices?: UpgradeChoices,
-): UpgradePlan {
-  const at = current.layers.findIndex((layer) => layer.templateId === target.templateId);
-  const pinned = current.layers[at];
-  if (!pinned) refuse('not_pinned');
-  if (!(target.version > pinned.version)) refuse('not_newer');
-  if (choices !== undefined && !isPlain(choices)) throw refuseChoices();
-  const from = pinOf(pinned);
-  const to = pinOf(target);
-  const layers = current.layers.map((layer, i) => (i === at ? target : layer));
+/** What two whole stacks say of a change of pins: every member of a plan but its pins. */
+type StackPlan = Pick<UpgradePlan, 'items' | 'doc' | 'issues' | 'draft' | 'draftIssues'>;
 
-  const before = byId(parseConfigDoc(pinned.doc));
-  const after = byId(parseConfigDoc(target.doc));
+/**
+ * configuration.md §10.2 to §10.5 and §10.8: the tenant's document `current.doc` on `current.layers`
+ * against the same document on `next`. `c` is the object live below the document before, `t` the
+ * one after, whatever layer each is in. Throws `ConfigFormatError` for a document that does not
+ * parse, and `{ path: 'choices', code: 'invalid_shape' }` for `choices` that are no object of
+ * objects, that name an object that is no `merged` item of this plan, or a unit choice
+ * `rebasePatch` refuses. Without choices nothing a tenant changed is lost.
+ */
+function compareStacks(
+  current: UpgradeCurrent,
+  next: readonly ConfigLayer[],
+  choices: UpgradeChoices | undefined,
+): StackPlan {
+  if (choices !== undefined && !isPlain(choices)) throw refuseChoices();
+  const [was, now] = [liveBelow(current.layers), liveBelow(next)];
   const published = parseConfigDoc(current.doc);
   const entries = byId(published);
   const hasDraft = current.draft !== undefined && current.draft !== null;
@@ -289,7 +292,6 @@ export function planUpgrade(
   const draftEntries = storedDraft ? byId(storedDraft) : null;
 
   // 3.4: each patch entry whose object below changes is merged (row 4) or made an orphan (row 6).
-  const [was, now] = [liveBelow(current.layers), liveBelow(layers)];
   const rewrites = new Map<string, Rewrite>();
   for (const entry of published.objects as (ConfigObject | PatchEntry)[]) {
     if (!isPatchEntry(entry)) continue;
@@ -308,15 +310,11 @@ export function planUpgrade(
   const rewritten = rewrittenDoc(published, rewrites).objects;
   const ownEntries = byId({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: rewritten });
 
-  // §3.4: a template document holds only own objects, so every entry is live.
-  const live = (o: ConfigObject | undefined): LiveObject | undefined =>
-    o && o.removed !== true ? o : undefined;
   const candidates = new Map<string, LiveObject>();
-  for (const [id, entry] of before) {
-    const c = live(entry);
-    if (c && !after.has(id) && !entries.has(id)) candidates.set(id, c);
+  for (const [id, { object }] of was) {
+    if (!now.has(id) && !entries.has(id)) candidates.set(id, object);
   }
-  // §10.3: what the tenant's entries name after the upgrade; a patch entry names what the object
+  // §10.3: what the tenant's entries name after the change; a patch entry names what the object
   // it makes on the new layers names.
   const named: ConfigDoc = {
     schemaVersion: CONFIG_SCHEMA_VERSION,
@@ -326,14 +324,16 @@ export function planUpgrade(
       return patchedObject(stored, now.get(stored.id)?.object) ?? entry;
     }),
   };
-  const held = (id: string): boolean => live(ownEntries.get(id)) !== undefined && !after.has(id);
+  const held = (id: string): boolean => {
+    const own = ownEntries.get(id);
+    return own !== undefined && own.removed !== true && !now.has(id);
+  };
   const needed = neededIds(candidates, named, held);
 
   const items: ChangeItem[] = [];
-  const ids = new Set([...before.keys(), ...after.keys()]);
-  for (const id of ids) {
-    const c = live(before.get(id));
-    const t = live(after.get(id));
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const c = was.get(id)?.object;
+    const t = now.get(id)?.object;
     if (same(c, t)) continue;
     const e = entries.get(id);
     const rewrite = rewrites.get(id);
@@ -368,15 +368,15 @@ export function planUpgrade(
   items.sort(itemOrder);
 
   // §10.3, §10.4: the published document with its patches rebased, plus the adopted entries, in
-  // ascending order of id.
+  // ascending order of id. An adopted entry names the layer it came from.
   const adopted: ConfigObject[] = [...needed].map((id) => {
-    const c = candidates.get(id) as LiveObject;
+    const { object: c, layer } = was.get(id) as { object: LiveObject; layer: string };
     return {
       id,
       kind: c.kind,
       key: c.key,
       rev: 1,
-      base: { layer: target.templateId, rev: c.rev },
+      base: { layer, rev: c.rev },
       body: c.body,
     } as ConfigObject;
   });
@@ -384,14 +384,14 @@ export function planUpgrade(
     schemaVersion: CONFIG_SCHEMA_VERSION,
     objects: [...rewritten, ...adopted].sort((a, b) => byCodeUnit(a.id, b.id)),
   });
-  const upgraded: ConfigStack = { layers, doc };
+  const changed: ConfigStack = { layers: next, doc };
   const issues = oneList(
-    stackIssues(upgraded),
-    changeIssues({ layers: current.layers, doc: current.doc }, upgraded),
+    stackIssues(changed),
+    changeIssues({ layers: current.layers, doc: current.doc }, changed),
   );
 
-  // §10.5: an open draft is rebased onto the upgraded document, and the patches it touched onto
-  // the new pins, as the store does it; its issues refuse nothing.
+  // §10.5: an open draft is rebased onto the new document, and the patches it touched onto the new
+  // pins, as the store does it; its issues refuse nothing.
   const draft = storedDraft
     ? structuredClone(
         rebaseDraftPatches(
@@ -399,12 +399,146 @@ export function planUpgrade(
           storedDraft,
           rebaseDraft(current.doc, doc, current.draft),
           current.layers,
-          layers,
+          next,
           doc,
         ),
       )
     : null;
-  const draftIssues = draft ? oneList(stackIssues({ layers, doc: draft })) : [];
+  const draftIssues = draft ? oneList(stackIssues({ layers: next, doc: draft })) : [];
+  return { items, doc, issues, draft, draftIssues };
+}
 
-  return { from, to, pins: layers.map(pinOf), items, doc, issues, draft, draftIssues };
+/**
+ * configuration.md §10.1: the plan of upgrading the tenant's pin of `target.templateId` to
+ * `target`, the case of one layer. Throws `ConfigFormatError` for a template that is not pinned, a
+ * version that is not newer, and what `compareStacks` refuses.
+ *
+ * It puts `target` among the other layers **as they are handed to it**. With several pins a new
+ * version can change the text of the others too (a role's rule or a pack's field for a type it
+ * brings, a word, an option, §3.7), and that is not in this plan: whoever has several pins composes
+ * both whole stacks and calls `planLayers`.
+ */
+export function planUpgrade(
+  current: UpgradeCurrent,
+  target: ConfigLayer,
+  choices?: UpgradeChoices,
+): UpgradePlan {
+  const at = current.layers.findIndex((layer) => layer.templateId === target.templateId);
+  const pinned = current.layers[at];
+  if (!pinned) refuse('target', 'not_pinned');
+  if (!(target.version > pinned.version)) refuse('target', 'not_newer');
+  const next = current.layers.map((layer, i) => (i === at ? target : layer));
+  const plan = compareStacks(current, next, choices);
+  // Its issues have been a path and a code alone from the start, and stay so.
+  const plain = (issues: ConfigIssue[]): ConfigIssue[] =>
+    issues.map(({ path, code }) => ({ path, code }));
+  return {
+    from: pinOf(pinned),
+    to: pinOf(target),
+    pins: next.map(pinOf),
+    ...plan,
+    issues: plain(plan.issues),
+    draftIssues: plain(plan.draftIssues),
+  };
+}
+
+/** The `requires` of a module's manifest; nothing for a base and a pack. */
+const requiresOf = ({ kind, manifest }: ComposedLayer): [string, number][] =>
+  kind === 'module' && manifest !== null && 'requires' in manifest
+    ? Object.entries(manifest.requires).sort(([a], [b]) => byCodeUnit(a, b))
+    : [];
+
+/** §10.4: what the modules of these layers need and do not find, missing or older. */
+function missingModules(layers: readonly ComposedLayer[]): MissingModule[] {
+  const versions = new Map(
+    layers.filter((l) => l.kind === 'module').map((l) => [l.key, l.version] as const),
+  );
+  return layers.flatMap((layer) =>
+    requiresOf(layer)
+      .filter(([needs, version]) => (versions.get(needs) ?? 0) < version)
+      .map(([needs, version]) => ({ module: layer.key, needs, version })),
+  );
+}
+
+/** §10.4: one issue for each module that lacks something, which names all it lacks. */
+function requiresIssues(missing: readonly MissingModule[]): ConfigIssue[] {
+  return [...new Set(missing.map((m) => m.module))].map((module) => {
+    const lacks = missing
+      .filter((m) => m.module === module)
+      .map((m) => `${m.needs} from version ${m.version}`);
+    return {
+      path: `pins.${module}`,
+      code: 'requires',
+      message: `The module ${module} needs ${lacks.join(' and ')}.`,
+    };
+  });
+}
+
+/**
+ * §10.4: a record type the tenant keeps although no layer has it any more, on a table only a layer
+ * may bring (`invalid_storage`), said in words that name the type.
+ */
+function keptTypeIssues({ doc, issues }: StackPlan, next: readonly ConfigLayer[]): ConfigIssue[] {
+  const refused = new Set(
+    issues.filter((issue) => issue.code === 'invalid_storage').map((issue) => issue.path),
+  );
+  if (refused.size === 0) return [];
+  const below = liveBelow(next);
+  return doc.objects
+    .filter((o) => o.kind === 'record_type' && o.base !== undefined && !below.has(o.id))
+    .filter((o) => refused.has(`objects.${o.id}`))
+    .map((o) => ({
+      path: `objects.${o.id}`,
+      code: 'invalid_storage',
+      message: `The record type ${o.key} is still in use here, no layer brings it any more, and its table may only be used by a type of a layer.`,
+    }));
+}
+
+const refOf = ({ templateId, version, kind, key, manifest }: ComposedLayer): LayerRef => ({
+  templateId,
+  version,
+  kind,
+  key,
+  rank: kind === 'module' && manifest !== null && 'rank' in manifest ? manifest.rank : null,
+});
+
+/**
+ * configuration.md §10.1: the plan of any change of a tenant's pins, all targets in one version.
+ * `next` are the layers of the pins `pinsAfter` gave for `targets`, and both stacks are composed for
+ * this tenant (`layersOf`, §3.7): it never sees a layer as it was published. The rows are those of
+ * an upgrade, over the whole stacks; beside them it says which layers are new, what modules lack and
+ * which roles give more. Throws `ConfigFormatError` for an empty list of targets, a first target
+ * whose layer is not in `next`, and what `compareStacks` refuses.
+ */
+export function planLayers(
+  current: UpgradeCurrent,
+  next: readonly ComposedLayer[],
+  targets: readonly LayerTarget[],
+  choices?: UpgradeChoices,
+): LayersPlan {
+  const [first] = targets;
+  if (!first) refuse('targets', 'invalid_shape');
+  const templateId = first.do === 'activate' ? first.templateId : first.layer.templateId;
+  const pinned = (layers: readonly Pin[]) => layers.find((l) => l.templateId === templateId);
+  const from = pinned(current.layers);
+  const to = pinned(next);
+  if (!to) refuse('targets[0]', 'not_pinned');
+
+  const plan = compareStacks(current, next, choices);
+  const requires = missingModules(next);
+  const before = new Set(current.layers.map((layer) => layer.templateId));
+  return {
+    ...plan,
+    from: from ? pinOf(from) : null,
+    to: pinOf(to),
+    pins: next.map(pinOf),
+    issues: oneList(requiresIssues(requires), keptTypeIssues(plan, next), plan.issues),
+    targets: structuredClone([...targets]),
+    added: next.filter((layer) => !before.has(layer.templateId)).map(refOf),
+    requires,
+    widened: widenedRoles(
+      effectiveConfig({ layers: current.layers, doc: current.doc }),
+      effectiveConfig({ layers: next, doc: plan.doc }),
+    ),
+  };
 }
