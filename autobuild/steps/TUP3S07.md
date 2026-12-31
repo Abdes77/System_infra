@@ -23,14 +23,13 @@ The orchestrator merged `origin/main` into the branch before this step (`git mer
 
 - repairs in the files the track made or changed, each with a case that was red before; packages/server/test/personal/pages-attacks.test.ts (new)
 - a new migration only when a repair needs one: 4731 to 4739, additive; every migration that exists stays as it is
-- autobuild/FABLE_OWED.md: one row. **This is the named exception to builder rule 11 of RULES.md** (nothing else under autobuild/ but your report and kpi.json)
 - docs/DECISIONS.md (`- TUP3S07:`); autobuild/kpi.json and docs/KPI_LOG.md as the measures write them
 
 ## Work
 
 1. **Attacks** (titles start `own pages attack`): cases 1, 2, 13 and 16 of design section 9 against all five procedures, and what the parts cannot see alone: ids in capitals; a page id of A in B's `config.resolved`; a tree with `__proto__`, 10,000 nodes, a depth of 1,500; a page of numbers like `1e+300`; a title of control and direction characters; 40 `create` at once with 40 commands (30 pages); `update` against `remove`; `create` and `update({ position })` against `forgetPersonal` (no page without its mark, no deadlock); feature, setting and stop off between saving and opening; a left member who comes back; nothing of a page in any log line, audit row, event or error; the open points of the six reviews. Line `Attacks:` with the count and what was found.
 2. **The export once more** (chain session's order): the archive names `tenant.personal_pages` in `leftOut` and holds nothing of a page; deletion, restore and forgetting reach the table (the tests of TUP3S02's line `Reached by:`, run by name); C47-7 stands in docs/OPEN_QUESTIONS.md as what is built. Line `Export:`.
-3. **The row in autobuild/FABLE_OWED.md**: `| TUP3 | TUP3S07 | independent review (section 12, permissions) of the whole track: nothing answered without trimScreen, a page that saves, acts and opens nothing, attack cases 1, 2, 13 and 16; done on Opus at high effort | <the commits of the track, first and last> |`.
+3. **No row in autobuild/FABLE_OWED.md**: this step's review runs on the model section 13 of autobuild/COORDINATION.md requires, so nothing is owed.
 4. **Readings of the repaired source**, one after another, nothing beside them: `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/kpi/personal.mjs --only KUP10 --gate`. K1's suite has a limit of 240 s that `main` itself passes at times: write the number, never raise it.
 
 Finding `TUP5-F6` (autobuild/FINDINGS.md: `markPersonal` never clears `gone_since`; low) belongs to TUP1, whose repair would change `packages/db/src/personal.ts`. Do not repair it here; what the case of the returning member shows goes under `For the chain session:`.
@@ -42,7 +41,7 @@ Finding `TUP5-F6` (autobuild/FINDINGS.md: `markPersonal` never clears `gone_sinc
 - K1, K2 and KUP10 pass with `--gate`; the output is in the report
 - `git diff --name-status HEAD -- packages/db/migrations` shows new files 4731 to 4739 or nothing
 - typecheck, then lint, then check pass
-- the row in autobuild/FABLE_OWED.md is there; the report has `Rule 14:`, `Attacks:`, `Export:`, `For the chain session:` and `Verify: shared run of TUP3S08, not run yet`
+- the report has `Rule 14:`, `Attacks:`, `Export:`, `For the chain session:` and `Verify: shared run of TUP3S08, not run yet`
 
 ## For the reviewer: the independent review (docs/REQUIREMENTS.md section 12)
 

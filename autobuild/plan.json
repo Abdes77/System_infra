@@ -7,7 +7,8 @@
   "max_attempts": 4,
   "models": [
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYm3qYGMJYfM52ALCAM",
   "requirements": {
@@ -788,7 +789,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The last pass over a change to permissions: the attack cases against the whole, and the repairs. Its review is the independent review docs/REQUIREMENTS.md section 12 requires: an agent that has not seen the work reads the whole range of the track. It is planned on opus at high because no Fable is used in this track; a line in autobuild/FABLE_OWED.md says what Fable was to do. The orchestrator sends its parent session a message before that review starts.",
+      "why": "The last pass over a change to permissions: the attack cases against the whole, and the repairs. Its review is the independent review docs/REQUIREMENTS.md section 12 requires, by an agent that has not seen the work, over the whole range of the track; it runs on fable at high, as autobuild/COORDINATION.md section 13 requires for permissions. The chain session is told before it starts.",
       "depends_on": [
         "TUP3S01",
         "TUP3S02",
@@ -817,10 +818,6 @@
         },
         {
           "cmd": "[ ! -s autobuild/reports/TUP3S07.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:' 'Verdict:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S07.review.md || { echo \"TUP3S07: the review has no line starting $w\"; exit 1; }; done",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "grep -qE '^\\| TUP3 \\| TUP3S07 \\|' autobuild/FABLE_OWED.md || { echo 'autobuild/FABLE_OWED.md has no row of TUP3S07'; exit 1; }",
           "timeout_s": 120
         },
         {
@@ -907,7 +904,7 @@
         "packages/db/migrations/tenant/47[0-3]0_*"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
