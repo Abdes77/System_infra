@@ -1,6 +1,6 @@
 // What a member can answer with in one conversation (TUI17S01; autobuild/SPEC.md QU17.1): the read
 // behind `inbox.conversations.replyOptions`. It adds no rule of its own: the send right is
-// `mayCreateAny` as `queueOutbound` asks it, the window `windowVerdict` as `inbox.messages.send`
+// `maySendAny` as `queueOutbound` asks it, the window `windowVerdict` as `inbox.messages.send`
 // asks it, the AI's state `aiReplyIn` and `leadPausedUntil` as a takeover reads the holds, and a
 // template's parameters the reading `checkTemplateParams` uses. It writes nothing.
 //
@@ -21,7 +21,7 @@ import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { leadPausedUntil } from './handoff/locks.ts';
 import { readableConversation } from './leads.ts';
-import { mayCreateAny } from './outbound.ts';
+import { maySendAny } from './outbound.ts';
 import { hasWindow, readWindowThread, windowVerdict } from './send/window.ts';
 import {
   bodyOf,
@@ -196,7 +196,7 @@ export async function replyOptions(
   if (!thread) {
     return { maySend: false, window: { state: 'none', closesAt: null }, ai: null, ...none };
   }
-  const maySend = mayCreateAny(policy, messageType);
+  const maySend = maySendAny(policy, b);
   const withTemplates =
     maySend && thread.kind === 'whatsapp' && features.includes('inbox.whatsapp');
   const bound = templatesBound(b);

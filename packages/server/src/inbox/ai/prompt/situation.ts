@@ -10,8 +10,9 @@
 // longer depends on the source's `handoff.on_release`, which QINB.47 fixes; the AI's own messages
 // are those `isOwnMessage` names (author `ai` or `system`, sent out).
 //
-// The reply job (TINB3S06) acts on `purpose` and `afterHours` before any model call: after
-// hours it either stays silent or sends `afterHoursMessage`, without asking the model.
+// The reply job (TINB3S06) acts on `purpose` before any model call. After hours it asks the model
+// too, only to find an emergency, which is answered at any hour; without one the turn's result is
+// what `afterHours` demands, whatever the model wrote (TINB4S06b).
 import type { TurnHistoryItem, TurnInput } from '../contract.ts';
 import { businessHoursState, type HoursState } from '../hours.ts';
 import type { InboxAiSettings } from '../settings.ts';
@@ -38,7 +39,7 @@ export interface ReplyLimits {
 }
 
 /**
- * What the after-hours mode demands of this turn.
+ * What the after-hours mode demands of this turn, unless the model finds an emergency.
  * - "none": reply normally (the office is open, or the mode leaves replies alone).
  * - "send_message": the only thing sent is the after-hours message.
  * - "stay_silent": nothing is sent.
