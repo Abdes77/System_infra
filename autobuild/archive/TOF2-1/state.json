@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "dbbe9a04939f7c2006b6f7b68488a02e76d9f798",
-    "issued": false,
-    "issued_at": "2026-12-31T19:20:29Z",
+    "issued": true,
+    "issued_at": "2026-12-31T20:51:46Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "895c4ab47dd80d711ae5babbb31a7549af110820"
   },
   "steps": {
     "TOF2S01": {
