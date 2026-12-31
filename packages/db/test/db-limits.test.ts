@@ -324,6 +324,18 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'the checks of three reporting copies at once stay within the connections too',
+    async () => {
+      const { answer, most, tenant } = await scenario('copies');
+      expect(answer).toEqual({ checks: 123, usable: 123 });
+      // Two, and the one that asks for the role of a copy, which does not count.
+      expect(tenant).toBeLessThanOrEqual(3);
+      expect(Object.keys(most)).toEqual(expect.arrayContaining(['copy-la', 'copy-lb', 'copy-lc']));
+    },
+    CASE_MS,
+  );
+
+  it(
     'a cancel that comes late never reaches the next statement of the connection',
     async () => {
       const { answer } = await scenario('cancels');

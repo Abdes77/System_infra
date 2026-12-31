@@ -621,13 +621,17 @@ export async function reportingStatement(
 /**
  * Runs `work` with a connection of its own to the reporting copy at `url`, for `reportingStatement`,
  * and closes it at once when `work` ends, also while the copy still owes an answer. The connection
- * is in no pool and nothing writes on it. Internal to this package (reporting.ts).
+ * is in no pool and nothing writes on it; in a process with `tenantConnections` it is one of those
+ * that all databases share. Internal to this package (reporting.ts).
  */
 export async function withReportingConnection<T>(
   url: string,
   work: (own: Sql) => Promise<T>,
 ): Promise<T> {
-  const own = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  const own =
+    dbLimits()?.tenantConnections === undefined
+      ? postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES })
+      : sharingPool(url, 1);
   try {
     return await work(own);
   } finally {

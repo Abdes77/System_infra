@@ -9,9 +9,11 @@ import {
   isDbUnavailable,
   pingDb,
   platformApi,
+  reportingState,
   setDbLimits,
   TenantBusyError,
 } from '../src/index.ts';
+import { dropReportingState } from '../src/reporting.ts';
 import { endTenantPools, openTenantPool, tenantDbFor, tenantStatement } from '../src/tenant-db.ts';
 import { setTenantWorkWaitMs } from '../src/tenant-work.ts';
 
@@ -288,6 +290,28 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await sleep(200);
     const other = await outcomeOf(() => read(ids[0], (tx) => tx.query('select 1')));
     return { stuck: await Promise.all(stuck), other };
+  },
+
+  /** The checks of three reporting copies at once: they ask on connections of the same few. */
+  async copies() {
+    for (const id of ['LA', 'LB', 'LC']) {
+      const url = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id}`] as string);
+      url.searchParams.set('application_name', `copy-${id.toLowerCase()}`);
+      process.env[`REPORTING_TENANT_DATABASE_URL_${id}`] = url.toString();
+    }
+    setDbLimits({ tenantConnections: 2, statementMs: 5000 });
+    setTenantWorkWaitMs(20_000);
+    const databases = ['la', 'lb', 'lc'];
+    const usable: boolean[] = [];
+    // The first check proves the copy with a connection for its role, which does not count
+    // (`setDbLimits`): one after the other, so that there is one of those at most.
+    for (const id of databases) usable.push((await reportingState(id)).usable);
+    for (let i = 0; i < 40; i += 1) {
+      for (const id of databases) dropReportingState(id);
+      const states = await Promise.all(databases.map((id) => reportingState(id)));
+      usable.push(...states.map((state) => state.usable));
+    }
+    return { checks: usable.length, usable: usable.filter(Boolean).length };
   },
 
   /** Statements that end just when their cancel leaves; none may hit the statement after it. */
