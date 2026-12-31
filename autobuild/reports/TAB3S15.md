@@ -47,3 +47,15 @@ For later steps: TAB3S16 copies the gate's readings from autobuild/kpi.json. The
 Deviations: none. The report says `Verify: runs` as the brief orders, instead of `Verify: exit 0 in <n> s`.
 
 Skipped: none.
+
+## Note of the track's session: K4 beside `main` on the same machine (31 December 2026)
+
+Because of the latency above, `node tools/kpi/k4-compare.mjs --base ac70546eec --head 665914f4e7 --rounds 3` was run with the machine alone. K4's own target (0 failed requests) was met in all six runs.
+
+| | median latency of each run, ms | p95 of each run, ms | median p95, ms |
+| --- | --- | --- | --- |
+| `main` ac70546eec | 18,458; 10,967; 11,043 | 21,793; 14,872; 14,651 | 14,872 |
+| this branch | 18,384; 12,978; 13,470 | 21,889; 16,092; 17,812 | 17,812 |
+
+- **Shown:** the jump from 21 ms to 18 s is this machine's, not the branch's: `main` reads 11 to 18 s here too, and 5 s before the upgrade even begins, so 60 requests a second are more than it carries.
+- **Not settled:** the tool's verdict is "above level" (limit 16,359 ms), so "K4 is not worse than on `main`" is not shown. The runs of `main` alone lie 7 s apart, and the diff changes no code that the measured requests run through, as far as it was read; three rounds cannot tell a small cost from the spread. At closing it is measured again with five rounds, whatever they say is reported together with these three.
