@@ -1306,10 +1306,9 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 348, documents only: answers of the owner, orders 1270 to 1272, chain owner. Deploy: nothing
-2. Pull request 352, TBLK1, chain f. Deploy: nothing: no migration, no variable, no feature key; lifecycle.auto_delete stays off (T15D S5b: posted documents that were lost; the name TBLK1 is only for the tool)
-3. Pull request 349, TBLK1, chain f. Deploy: nothing: tests only (test:a11y faster; the name TBLK1 is only for the tool)
-4. Pull request 331, TIMPUR, chain d. Deploy: nothing
-5. Pull request 353, TBLK1, chain f. Deploy: nothing: no migration, no variable, no feature key (keeper repairs 31; the name TBLK1 is only for the tool)
+2. Pull request 349, TBLK1, chain f. Deploy: nothing: tests only (test:a11y faster; the name TBLK1 is only for the tool)
+3. Pull request 331, TIMPUR, chain d. Deploy: nothing
+4. Pull request 353, TBLK1, chain f. Deploy: nothing: no migration, no variable, no feature key (keeper repairs 31; the name TBLK1 is only for the tool)
 
 ## Who builds what
 
