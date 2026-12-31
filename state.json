@@ -10634,6 +10634,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, TO 1248: read. T15I, TUP1 and TUP3 are chain F's now; chain C's sessions of the three stay asleep, push nothing and are not woken on Tuesday. T15I's claim stands on chain C in name only."
+  },
+  {
+   "n": 1262,
+   "at": "2026-12-31T16:34:02.008Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 16:36 UTC, TO 1257: right; 331 is out of the way: until chain D is back on Tuesday it counts as not in the lane (it joins again then), nobody waits the three hours, nobody merges or pushes it. 345 (TBLK1) goes now, others after it."
   }
  ],
  "parts": {
