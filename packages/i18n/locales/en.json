@@ -2521,7 +2521,7 @@
       "stateTrialEndedShort": "Changes can be saved again once payment is added.",
       "stateNoPayment": "There is no paid subscription for this workspace yet.",
       "stateNoSubscription": "This workspace has no active subscription.",
-      "stateCancelled": "The subscription is cancelled. It ends on {{date}}, and nothing is charged after that.",
+      "stateCancelled": "The subscription is cancelled. It ends on {{date}}, and no further period is charged. Extra use up to that day, if there is any, comes on a last invoice.",
       "stateTrialCancelled": "The free trial is cancelled. It ends on {{date}}, and nothing is charged.",
       "whoToAsk": "For questions, ask {{name}} ({{email}}), who manages billing for this workspace.",
       "processingHelp": "This page follows by itself. If nothing changes after ten minutes, choose Check again.",

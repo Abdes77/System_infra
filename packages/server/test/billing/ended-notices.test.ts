@@ -264,13 +264,13 @@ describe('each point of an end is told once, to the billing user', () => {
   const openSays = (t: BillingTenant, day: Date) => [
     `The subscription of ${t.name} is over.`,
     `The workspace stays open until ${dayOf(day)} (UTC). Access stops on that day.`,
-    'To keep it open, choose a new plan on the billing page before that day.',
+    'To keep it open, buy a new plan on the billing page before that day.',
   ];
   const endedSays = (t: BillingTenant, day: Date) => [
     `The subscription of ${t.name} is over, and the workspace can no longer be used.`,
     `Access ended on ${dayOf(day)} (UTC).`,
     KEPT(plus(day, 90)),
-    'While the data is kept, a new plan chosen on the billing page opens the workspace again with everything in it. If you want a copy of your data, contact support, and we send it to you.',
+    'While the data is kept, a new plan bought on the billing page opens the workspace again with everything in it. If you want a copy of your data, contact support, and we send it to you.',
   ];
   type Says = (t: BillingTenant, day: Date) => string[];
   const rows: [string, Life, string, Says][] = [
@@ -797,7 +797,7 @@ describe('the words of the mails of before', () => {
         'Acme can no longer be used',
         [
           'YOUR WORKSPACE IS SHUT',
-          'Acme can no longer be used because no payment was received. Your data is kept.',
+          'Acme can no longer be used because no payment was received. Nothing has been deleted.',
           'Pay on the billing page of the workspace to open it again.',
           link,
         ],

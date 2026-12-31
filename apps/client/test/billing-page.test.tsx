@@ -453,7 +453,7 @@ describe('a subscription that is over or set to end (review E3)', () => {
       });
       await open();
       expect(slot('billing-state')).toBe(
-        `The subscription is cancelled. It ends on ${day(endsAt)}, and nothing is charged after that.`,
+        `The subscription is cancelled. It ends on ${day(endsAt)}, and no further period is charged. Extra use up to that day, if there is any, comes on a last invoice.`,
       );
       expect(slot('billing-payer')).toBe(role === 'payer' ? undefined : contact);
       if (role === 'payer') expect(filled()).toEqual([PORTAL_BUTTON]);
