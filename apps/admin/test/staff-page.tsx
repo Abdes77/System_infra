@@ -75,7 +75,12 @@ const standing = new Set<() => Promise<void>>();
  */
 export async function endCase(): Promise<void> {
   await stopLateBody();
-  for (const unmount of [...standing].reverse()) await unmount();
+  const failed: unknown[] = [];
+  for (const unmount of [...standing].reverse()) {
+    await unmount().catch((error: unknown) => failed.push(error));
+  }
+  // Said once every page is gone: a page that fails as it goes is a fault of its own case alone.
+  if (failed.length > 0) throw failed[0];
 }
 
 /** Draws `page`; `unmount` takes it away again, and then calls `gone`. */
@@ -85,15 +90,18 @@ export const mount = step(async (page: ReactNode, gone: () => void = () => {}) =
   document.body.append(host);
   const root = createRoot(host);
   const takeAway = async () => {
-    await act(async () => root.unmount());
-    // No step: a case that ends while its own `unmount` is under way must not leave the rest behind.
-    await act(async () => {
-      await turn();
-    });
-    host.remove();
-    client.clear();
-    gone();
-    standing.delete(unmount);
+    try {
+      await act(async () => root.unmount());
+      // No step: a case that ends while its own `unmount` is under way must not leave the rest behind.
+      await act(async () => {
+        await turn();
+      });
+    } finally {
+      standing.delete(unmount);
+      host.remove();
+      client.clear();
+      gone();
+    }
   };
   let going: Promise<void> | undefined;
   const unmount = async () => {

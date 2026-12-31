@@ -2,7 +2,7 @@
 // restoring is switched off, the moment, the preview and the report, by the page's address against
 // the faked staff API; the changes once more on the real client (board order 160).
 import type { AuditEntry, RestoreRunDetail } from '@erp/api-contract-admin';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastKnownRuns } from '../src/views/care/restore/last-known';
 import { bothZones, browserZone, typedMoment } from '../src/views/care/restore/moment';
@@ -1013,6 +1013,23 @@ describe('a case that ran into its time limit', () => {
     await Promise.all([own.unmount(), endCase()]);
     expect(document.body.childElementCount).toBe(0);
     expect(gone).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that a page failed as it went, once, and leaves neither it nor the one before', async () => {
+    function Fails() {
+      useEffect(
+        () => () => {
+          throw new Error('failed as it went');
+        },
+        [],
+      );
+      return null;
+    }
+    await mount(<p>first</p>);
+    await mount(<Fails />);
+    await expect(endCase()).rejects.toThrow('failed as it went');
+    expect(document.body.childElementCount).toBe(0);
+    await endCase();
   });
 
   it('is stopped by the `unmount` of a page that is long gone', async () => {
