@@ -48,7 +48,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T13:11:43.051Z",
+   "beat": "2026-12-31T13:11:46.372Z",
    "slots": 27,
    "read": 1247
   }
@@ -309,10 +309,10 @@
    "branch": "claude/final-build-timpsc"
   },
   "TUI26": {
-   "chain": "d",
-   "at": "2026-12-30T08:21:21.660Z",
-   "session": "session_01Mqro98wq4veWER5seYkyRG",
-   "branch": "claude/final-build-tui26"
+   "chain": "f",
+   "at": "2026-12-31T13:11:46.372Z",
+   "branch": "claude/final-build-tui26-f",
+   "from": "d"
   },
   "TIMPVW": {
    "chain": "d",
