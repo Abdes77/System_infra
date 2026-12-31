@@ -1,0 +1,1 @@
+apps/portal/vercel.json: buildCommand must be exactly pnpm build && node ../../tools/build/functions.mjs portal

@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-30T04:10:29Z",
+  "runner": "016RdqYjdPqnZoHhQp4FkU2n",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI23S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T04:42:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:02:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:24:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:53:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI23S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T06:30:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI23S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:09:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:10:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S09": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T09:49:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S10": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T10:57:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:11:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI23S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:51:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T14:14:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI23S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:09:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:52:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T16:28:32Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI23S17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T13:45:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:10:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S19": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T17:04:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S20": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T19:17:23Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI23S21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:29:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI23S10b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T11:24:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI23S01",
+    "TUI23S02",
+    "TUI23S03",
+    "TUI23S04",
+    "TUI23S05",
+    "TUI23S07",
+    "TUI23S08",
+    "TUI23S09",
+    "TUI23S10",
+    "TUI23S10b",
+    "TUI23S11",
+    "TUI23S12",
+    "TUI23S13",
+    "TUI23S14",
+    "TUI23S15",
+    "TUI23S16",
+    "TUI23S17",
+    "TUI23S18",
+    "TUI23S19",
+    "TUI23S20",
+    "TUI23S21"
+  ],
+  "watchdog": null,
+  "runner_started_at": "2026-12-30T04:10:33Z",
+  "taken_over_at": "2026-12-31T19:33:59Z",
+  "finished_at": "2026-12-31T20:29:35Z"
+}

@@ -658,7 +658,7 @@ Frozen files are every file under `packages/*/test/contract/` and every `docs/co
 test under `e2e/`, the word `retries` there, an axe scan that leaves something out (`.exclude(`,
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
-than `['pwa/**', 'perf/**', 'second-factor/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
+than `['pwa/**', 'perf/**', 'second-factor/**', 'portal/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
 `--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
@@ -957,6 +957,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
+| `pnpm test:portal`, `pnpm seed:portal`, `pnpm bundle:report --app portal` | the browser suite of the customer portal (`e2e/portal`); the demonstration portal, after `pnpm seed`; the size of the portal app (first load at most 250 kB, with the page runtime 330 kB) |
 | `pnpm modules:catalogue` | writes the two `catalogue.json` files of the views and operations ("Name a module's view or operation") |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
@@ -2332,6 +2333,38 @@ A portal user sees only what the portal API gives, so a block may be shown to th
 
 A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
 or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
+
+## Add a screen to the portal
+
+The portal draws a company's configured pages (`docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)"), so a
+screen is a page of blocks first. *Offers* (`TSHO4`) and *Requests* (`TSHO12`) are the first tracks to use this.
+
+1. **Page and menu item.** In the builder, a page and a menu item that name a portal role (and each view its blocks
+   use). Nothing else is needed when the blocks that exist are enough.
+2. **A block, when none does it:** general, with `audiences: ['members', 'portal']`, and its import and line in
+   `registerPortalBlocks` (`packages/blocks/src/portal.ts`); see "Make a block available in the portal".
+3. **Its feature** in `PORTAL_BLOCK_FEATURES` (`packages/config/src/portal.ts`).
+4. **The procedure:** "Add a portal procedure". One that writes also goes into `PORTAL_WRITES`
+   (`apps/portal/src/api.ts`), so that it is never tried twice.
+5. **The runtime group:** what the block asks, as one group in `apps/portal/src/runtime-api.ts`. Every procedure the
+   page runtime has and the portal does not answer is refused there.
+6. **The texts** in `apps/portal/catalog.ts` (a namespace, a group or one name); `apps/portal/test/built-texts.test.ts`
+   fails for one too many or too few.
+7. **A test** in `e2e/portal` (rules in `e2e/README.md`), and for a new state a line in `e2e/portal/a11y.spec.ts`.
+   `pnpm bundle:report --app portal` holds the size.
+
+A new page of the app itself that a sign-in may lead to needs its line in `apps/portal/src/next.ts`; what keeps data
+of the signed-in person outside the page's query client registers with `onEmpty` or `onForget`.
+
+**A welcome for customers.** Nothing is written into the app. A company gives its customers a welcome with a block
+`text` at the top of its home page for the portal (the portal role's home page, else the first page of its menu).
+
+**A role for customers that may change records.** A rule for update that asks only who made a record does not hold it to
+the customer's company: they may move it to any other company their role can read. Ask for the link to the customer's
+record as well; the store checks the rule on the changed record too. In the builder that is "Linked through …" with
+that link, which lets everybody of the customer change the record. Only the maker **and** only with the link is a
+condition over `user.id` and `user.portalRecord`; the lines of the roles editor offer neither, so it is written with
+`builder.draftApply` or in a template (example: `own` in `tools/seed/portal.mjs`), and the editor then shows it as JSON.
 
 ## Add an AI task
 
