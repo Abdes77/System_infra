@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoksWvfhkySvXnWjzD",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjdPqnZoHhQp4FkU2n",
   "milestones": [
     {
       "id": "M1",
@@ -105,7 +105,7 @@
       "id": "KU23.6",
       "name": "Accessibility findings, serious or critical, English and ar-XB",
       "target": "0 on at least 28 states",
-      "how": "e2e/portal/a11y.spec.ts and e2e/portal/company/a11y.spec.ts in pnpm test:portal",
+      "how": "e2e/portal/a11y.spec.ts and e2e/portal/a11y-company.spec.ts in pnpm test:portal",
       "step": "TUI23S21"
     },
     {
@@ -1957,7 +1957,7 @@
         "QU23.37"
       ],
       "checks": [
-        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/company/a11y.spec.ts",
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/a11y-company.spec.ts",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:portal --strict && node autobuild/steps/TUI23S-gate.mjs recorded 300",
           "timeout_s": 900
