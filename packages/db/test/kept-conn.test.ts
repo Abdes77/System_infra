@@ -12,6 +12,7 @@ import {
   purgeTenant,
   tenantDatabases,
   withConn,
+  withTenantConn,
 } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -81,11 +82,13 @@ describe('the connection withConn hands on in K1', () => {
   const stateOf = async (c: SqlRunner) => {
     const [row] = await c.query(
       `select current_user::text as who, session_user::text as session,
-              coalesce(current_setting('app.tenant_id', true), '') as tenant,
+              current_setting('app.tenant_id', true) as tenant,
+              current_setting('erp.document_write', true) as document_write,
               current_setting('statement_timeout') as timeout, current_setting('search_path') as path,
               current_setting('row_security') as row_security,
               now() = statement_timestamp() as no_transaction,
               to_regclass('pg_temp.kept_left') is null as no_table,
+              (select count(*)::int from pg_cursors where is_holdable) as cursors,
               (select count(*)::int from pg_prepared_statements) as prepared,
               (select count(*)::int from pg_listening_channels()) as channels,
               (select count(*)::int from pg_locks
@@ -102,7 +105,6 @@ describe('the connection withConn hands on in K1', () => {
     expect(asNew).toMatchObject({ no_transaction: true, no_table: true, prepared: 0, locks: 0 });
     vi.stubEnv('ERP_TEST_KEEP_CONNS', '1');
     const first = await withConn('migrator', 'platform', async (c) => {
-      await c.query(`select set_config('app.tenant_id', 'left', false)`);
       await c.query(`set statement_timeout = '7s'`);
       await c.query('set search_path = platform');
       await c.query('set row_security = off');
@@ -110,9 +112,10 @@ describe('the connection withConn hands on in K1', () => {
       await c.query('insert into kept_left values (1)');
       await c.query('prepare kept_statement as select 1');
       await c.query('listen kept_channel');
+      await c.query('declare kept_cursor cursor with hold for select 1');
       await c.query('select pg_advisory_lock($1::int8)', [LOCK]);
       const left = await stateOf(c);
-      expect(left).toMatchObject({ tenant: 'left', timeout: '7s', no_table: false, locks: 1 });
+      expect(left).toMatchObject({ timeout: '7s', no_table: false, locks: 1, cursors: 1 });
       expect(left).toMatchObject({ prepared: 1, channels: 1, row_security: 'off' });
       // And a transaction nobody ends.
       await c.query('begin');
@@ -127,6 +130,52 @@ describe('the connection withConn hands on in K1', () => {
     expect(next).toBe(first);
     expect(state).toEqual(asNew);
     expect(rows).toEqual([]);
+  });
+
+  it.each([
+    ['app.tenant_id', 'the session', false],
+    ['app.tenant_id', 'a transaction', true],
+    ['erp.document_write', 'a transaction', true],
+  ])(
+    '%s once set for %s: the next caller finds it missing, not empty',
+    async (name, _for, local) => {
+      const first = await withConn('client', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query('select set_config($1, $2, $3)', [name, 'left', local]);
+        await c.query('commit');
+        return pidOf(c);
+      });
+      for (let i = 0; i < 4; i += 1) {
+        const [pid, state] = await withConn('client', 'tenant', async (c) => [
+          await pidOf(c),
+          await stateOf(c),
+        ]);
+        expect(pid).not.toBe(first);
+        expect(state).toMatchObject({ tenant: null, document_write: null });
+      }
+    },
+  );
+
+  it('withTenantConn takes one another tenant was set on, and sets its own first', async () => {
+    const [a, b] = ['7c1d0e52-0000-7000-8000-00000000000a', '7c1d0e52-0000-7000-8000-00000000000b'];
+    const seen = async (c: SqlRunner) => ({
+      pid: await pidOf(c),
+      tenant: (await stateOf(c))?.tenant,
+    });
+    const first = await withTenantConn('client', 'tenant', a, seen);
+    const second = await withTenantConn('client', 'tenant', b, seen);
+    expect([first.tenant, second.tenant]).toEqual([a, b]);
+    expect(second.pid).toBe(first.pid);
+    expect((await withConn('client', 'tenant', seen)).pid).not.toBe(first.pid);
+  });
+
+  it('every call has a session of its own when the variable is not set', async () => {
+    vi.stubEnv('ERP_TEST_KEEP_CONNS', '');
+    const pids = [
+      await withConn('client', 'platform', pidOf),
+      await withConn('client', 'platform', pidOf),
+    ];
+    expect(pids[0]).not.toBe(pids[1]);
   });
 
   it('takes back a role the call before took', async () => {

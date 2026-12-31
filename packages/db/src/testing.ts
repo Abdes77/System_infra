@@ -94,7 +94,7 @@ export async function withConn<T>(
   env?: Env,
 ): Promise<T> {
   const url = urlOf(role, target, env);
-  if (handsOn(url)) return onKeptConn(url, fn);
+  if (handsOn(url)) return onKeptConn(url, false, fn);
   const { conn, end } = openConn(url);
   try {
     return await fn(conn);
@@ -225,24 +225,30 @@ const RUN_DATABASE = /^erp_test(?:_platform|_tenant(?:_b)?)?$/;
 const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
 
 type Kept = ReturnType<typeof openConn> & { idle?: ReturnType<typeof setTimeout> };
-/** By URL (so by role and database): the connections that wait for their next use. */
+/**
+ * The connections that wait for their next use, by their URL (so by role and database); those on which
+ * a tenant was once set under `SEEN` and the URL. PostgreSQL never forgets such a setting: put back, it is
+ * empty and no longer missing, and a rule can treat the two differently. Only a caller that sets the
+ * tenant itself before it reads may have one of those.
+ */
 const kept = new Map<string, Kept[]>();
+const SEEN = 'tenant once set: ';
 
-function takeKept(url: string): Kept {
-  const waiting = kept.get(url)?.pop();
+function takeKept(key: string): Kept | undefined {
+  const waiting = kept.get(key)?.pop();
   stopTimer(waiting?.idle);
-  return waiting ?? openConn(url);
+  return waiting;
 }
 
-/** Keeps `mine` for the next use, for `ms` at most; closes it when `most` of its URL wait already. */
-async function keep(url: string, mine: Kept, most: number, ms: number): Promise<void> {
-  const waiting = kept.get(url) ?? [];
+/** Keeps `mine` for the next use, for `ms` at most; closes it when `most` wait under `key` already. */
+async function keep(key: string, mine: Kept, most: number, ms: number): Promise<void> {
+  const waiting = kept.get(key) ?? [];
   if (waiting.length >= most) return mine.end();
-  kept.set(url, [...waiting, mine]);
+  kept.set(key, [...waiting, mine]);
   mine.idle = startTimer(() => {
     kept.set(
-      url,
-      (kept.get(url) ?? []).filter((other) => other !== mine),
+      key,
+      (kept.get(key) ?? []).filter((other) => other !== mine),
     );
     void mine.end();
   }, ms);
@@ -255,17 +261,24 @@ async function keep(url: string, mine: Kept, most: number, ms: number): Promise<
  * process that checks a password and reads the catalog anew, longer than most of what is asked on it.
  */
 const handsOn = (url: string): boolean =>
-  process.env.ERP_TEST_KEEP_CONNS === '1' && RUN_DATABASE.test(new URL(url).pathname.slice(1));
+  process.env.ERP_TEST_KEEP_CONNS === '1' && K1_DATABASE.test(new URL(url).pathname.slice(1));
+/** The databases of K1: those of a run, and the copy of its self-test, dropped after the last process. */
+const K1_DATABASE = /^erp_(?:test(?:_platform|_tenant(?:_b)?)?|k1_scratch)$/;
 
 /**
  * `withConn` on a connection an earlier call may have used. Between two calls it is made as good as
  * new: what was left open is rolled back, and `discard all` drops the role, the settings, the
  * session's locks, its prepared statements and its temporary tables; the counts of what it read and
- * wrote go to the server's. It is closed instead when the call failed, or ended while a statement of
- * its own still ran.
+ * wrote go to the server's. What cannot be undone is a tenant that was once set (`SEEN`): such a
+ * connection goes on only to a caller that `setsTenant`. It is closed instead when the call failed, or
+ * ended while a statement of its own still ran.
  */
-async function onKeptConn<T>(url: string, fn: (conn: SqlRunner) => Promise<T>): Promise<T> {
-  const mine = takeKept(url);
+async function onKeptConn<T>(
+  url: string,
+  setsTenant: boolean,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const mine = (setsTenant ? takeKept(SEEN + url) : takeKept(url)) ?? openConn(url);
   let running = 0;
   let over = false;
   const conn: SqlRunner = {
@@ -279,25 +292,50 @@ async function onKeptConn<T>(url: string, fn: (conn: SqlRunner) => Promise<T>): 
       }
     },
   };
-  let asNew = false;
+  /** Where the connection waits next; null: it is closed. */
+  let next: string | null = null;
   try {
     const result = await fn(conn);
     over = true;
-    if (running === 0) {
-      asNew = await mine.conn
-        .query('rollback')
-        .then(() => mine.conn.query('select pg_stat_force_next_flush()'))
-        .then(() => mine.conn.query('discard all'))
-        .then(
-          () => true,
-          () => false,
-        );
-    }
+    if (running === 0) next = await cleaned(mine, url).catch(() => null);
     return result;
   } finally {
     over = true;
-    await (asNew ? keep(url, mine, 3, 2_000) : mine.end());
+    await (next === null ? mine.end() : keep(next, mine, 3, 2_000));
   }
+}
+
+/** Takes from a connection what a call left on it; the key of `kept` it belongs under then. */
+async function cleaned({ conn }: Kept, url: string): Promise<string> {
+  await conn.query('rollback');
+  const [row] = await conn.query<{ untouched: boolean }>(
+    `select pg_stat_force_next_flush(),
+            num_nulls(current_setting('app.tenant_id', true),
+                      current_setting('erp.document_write', true)) = 2 as untouched`,
+  );
+  await conn.query('discard all');
+  return row?.untouched === true ? url : SEEN + url;
+}
+
+/**
+ * `withConn` for a transaction of one tenant: sets `app.tenant_id` first, commits when `fn` is done.
+ * In K1 it may run on a connection that worked for another tenant before (`onKeptConn`).
+ */
+export async function withTenantConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  tenantId: string,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const url = urlOf(role, target);
+  const inTenant = async (c: SqlRunner): Promise<T> => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const result = await fn(c);
+    await c.query('commit');
+    return result;
+  };
+  return handsOn(url) ? onKeptConn(url, true, inTenant) : withConn(role, target, inTenant);
 }
 
 /**
@@ -307,7 +345,7 @@ async function onKeptConn<T>(url: string, fn: (conn: SqlRunner) => Promise<T>): 
  * statements). Two helpers at once have a connection each, one of them is kept. `fn` ends every
  * transaction it begins and sets the tenant itself wherever it needs one: the last use may have
  * left `app.tenant_id` empty. No test statement runs here, so a test's own `withConn` stays a
- * fresh session. When `fn` fails the connection is closed, as `withConn` does.
+ * fresh session (in K1 one as good as new). When `fn` fails the connection is closed, as `withConn` does.
  */
 async function withKeptConn<T>(
   role: DbRole,
@@ -315,9 +353,9 @@ async function withKeptConn<T>(
   fn: (conn: SqlRunner) => Promise<T>,
 ): Promise<T> {
   const url = urlOf(role, target);
-  if (handsOn(url) || !RUN_DATABASE.test(new URL(url).pathname.slice(1)))
-    return withConn(role, target, fn);
-  const mine = takeKept(url);
+  if (handsOn(url)) return onKeptConn(url, true, fn);
+  if (!RUN_DATABASE.test(new URL(url).pathname.slice(1))) return withConn(role, target, fn);
+  const mine = takeKept(SEEN + url) ?? openConn(url);
   let result: T;
   try {
     result = await fn(mine.conn);
@@ -325,7 +363,7 @@ async function withKeptConn<T>(
     await mine.end();
     throw error;
   }
-  await keep(url, mine, 1, KEEP_MS);
+  await keep(SEEN + url, mine, 1, KEEP_MS);
   return result;
 }
 

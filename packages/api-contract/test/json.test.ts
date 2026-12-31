@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   contract,
   contractToJson,
+  portalContract,
   procedure,
   procedureMetas,
   procedurePaths,
@@ -86,6 +87,7 @@ describe('procedureMetas', () => {
   it.each([
     ['the whole contract', contract],
     ['its public part', publicContract(contract)],
+    ['the contract of the portal', portalContract],
   ])('gives the paths and metas of contractToJson: %s', (_what, router) => {
     const metas = procedureMetas(router);
     expect(metas.size).toBeGreaterThan(0);

@@ -46,7 +46,7 @@ import { FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { withConn, withTenantConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import {
   listGroups,
@@ -746,7 +746,7 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+  return withTenantConn('migrator', 'tenant', tenantId, (c) => c.query(sql, params));
 }
 
 /**
@@ -2736,9 +2736,15 @@ export async function createWorld(app: TestApp): Promise<World> {
 /**
  * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
  * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
- * every tenant table and partition again, which cost most of a fingerprint.
+ * every tenant table and partition again, which cost most of a fingerprint. Five seconds without a
+ * read, for a longer case between two of them: a new connection plans the one statement over every
+ * table again, which takes as long as five readings.
  */
-const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
+const HELD_MS = 5_000;
+const held = {
+  tenant: heldConn('migrator', 'tenant', HELD_MS),
+  platform: heldConn('migrator', 'platform', HELD_MS),
+};
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
 
