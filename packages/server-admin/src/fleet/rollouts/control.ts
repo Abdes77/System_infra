@@ -9,8 +9,10 @@
 // next wave with targets. Rollback (T11ES02b): `rollbackRollout` undoes applied targets under the
 // rollout's lease, each with the shared `rollbackUpgrade`.
 import { ConfigConflictError } from '@erp/config';
+import { LayerHasDataError } from '@erp/config/server';
 import { type Actor, authDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { layerHasDataText } from '@erp/server';
 import {
   rollbackUpgrade,
   type TenantOpener,
@@ -211,6 +213,8 @@ export interface RollbackRolloutOptions {
 export interface RollbackRefusal {
   tenantId: string;
   code: string;
+  /** Of `layer_has_data`: the sentence that says which layer and how many entries. */
+  message?: string;
 }
 
 export interface RollbackRolloutResult {
@@ -230,6 +234,7 @@ const ROLLBACK_KNOWN_CODES = new Set([
 
 /** The code of a tenant's refused rollback. */
 function refusalCode(error: unknown): string {
+  if (error instanceof LayerHasDataError) return 'layer_has_data';
   if (error instanceof ConfigConflictError) return String(error.reason);
   if (error instanceof UpgradeRollbackIssuesError) return 'workflow_issues';
   const code = (error as { code?: unknown } | null)?.code;
@@ -259,7 +264,8 @@ function checkFilter(opts: RollbackRolloutOptions): void {
  * Rolls back the `applied` targets of a rollout that match `{ wave?, tenantIds? }`: each tenant
  * whose newest configuration version is still the one the rollout wrote (`config_version`) gets
  * back its previous version through `rollbackUpgrade`, and the target becomes `rolled_back`; a
- * refusal (`not_upgraded`, `not_provisioned`, `workflow_issues`, a known code or `ERROR`) is listed
+ * refusal (`not_upgraded`, `not_provisioned`, `workflow_issues`, `layer_has_data` with its sentence,
+ * a known code or `ERROR`) is listed
  * and changes nothing. The rollout's lease is claimed in one statement before anything is written
  * and released at the end, also after a throw, so two rollbacks at once never roll one tenant back
  * twice. `running` → `rollout_running`; a held lease → `rollout_busy`; `planning`, `ready`, `empty`
@@ -318,8 +324,14 @@ export async function rollbackRollout(
           expectVersion: Number(target.config_version),
           ...(opts.open ? { open: opts.open } : {}),
         });
-      } catch (error) {
-        return { tenantId, code: refusalCode(error) };
+      } catch (caught) {
+        const error = layerHasDataText(caught);
+        const said = error instanceof LayerHasDataError ? error.issues.map((i) => i.message) : [];
+        return {
+          tenantId,
+          code: refusalCode(error),
+          ...(said.length > 0 ? { message: said.join(' ') } : {}),
+        };
       }
       await db.query(
         `update platform.rollout_targets set state = 'rolled_back'

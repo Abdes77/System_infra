@@ -36,7 +36,7 @@ import {
   type VersionInfo,
 } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
-import { reusedFieldIssues, workflowsActiveOf } from '@erp/server';
+import { layerHasDataText, reusedFieldIssues, workflowsActiveOf } from '@erp/server';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
 
 /** The result for one tenant; a failed tenant wrote nothing. */
@@ -318,7 +318,8 @@ export interface RollbackUpgradeOptions {
  * version before it (§7.15), checked under the store's lock by `workflowUpgradeIssues`. Only while
  * nothing was written after it: a newest version that is no upgrade, or not `expectVersion` when
  * given, is refused `not_upgraded` (a later publish or rollback would be lost with it); a tenant
- * without configuration is `not_provisioned`. Shared by `upgrades.rollback` and `rollbackRollout`.
+ * without configuration is `not_provisioned`; one with data in what the upgrade brought is
+ * `layer_has_data`, with its sentence (`LayerHasDataError`). Shared by `upgrades.rollback` and `rollbackRollout`.
  */
 export async function rollbackUpgrade(
   tenantId: string,
@@ -352,6 +353,6 @@ export async function rollbackUpgrade(
     );
   } catch (error) {
     if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();
-    throw error;
+    throw layerHasDataText(error);
   }
 }

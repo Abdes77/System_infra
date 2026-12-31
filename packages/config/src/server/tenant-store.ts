@@ -52,6 +52,7 @@ import type {
   VersionInfo,
 } from './contract.ts';
 import { lastFieldsIn } from './last-fields.ts';
+import { type DataLook, refuseHiddenData, withDataLook } from './layer-data.ts';
 import { layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
 import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
@@ -762,12 +763,26 @@ export function publish(
   return commitChange(db, change);
 }
 
-/** configuration.md §7.15; `check` runs last, under the lock (§7.3). */
+/**
+ * configuration.md §7.15; `check` runs last, under the lock (§7.3). Refused while a layer that would
+ * leave or be lowered has data (`layer-data.ts`).
+ */
 export function rollback(
   db: TenantDb,
   actor: Actor,
   input: RollbackInput,
   check?: PublishCheck,
+): Promise<VersionInfo> {
+  return withDataLook(db, (look) => rollbackOnce(db, actor, input, check, look));
+}
+
+/** One try of `rollback`; `look` is what is known of the data of the layers before it opens. */
+function rollbackOnce(
+  db: TenantDb,
+  actor: Actor,
+  input: RollbackInput,
+  check: PublishCheck | undefined,
+  look: DataLook | undefined,
 ): Promise<VersionInfo> {
   let current: Locked | undefined;
   let target: PublishedConfig | null = null;
@@ -792,6 +807,7 @@ export function rollback(
       target = await loadVersion(tx, toVersion);
       if (!target) throw invalid('toVersion', 'unknown_version');
       checkNote(input.note);
+      await refuseHiddenData(tx, db, current.published, target.pins, look);
       await runPublishCheck(tx, check, current.published, target);
     },
     async apply(tx) {

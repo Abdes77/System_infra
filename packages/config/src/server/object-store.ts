@@ -57,6 +57,7 @@ import type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+import { type DataLook, refuseHiddenData, withDataLook } from './layer-data.ts';
 import {
   checkNote,
   configObject,
@@ -625,6 +626,17 @@ export function rollback(
   input: RollbackInput,
   check?: PublishCheck,
 ): Promise<VersionInfo> {
+  return withDataLook(db, (look) => rollbackOnce(db, actor, input, check, look));
+}
+
+/** One try of `rollback`; `look` is what is known of the data of the layers before it opens. */
+function rollbackOnce(
+  db: TenantDb,
+  actor: Actor,
+  input: RollbackInput,
+  check: PublishCheck | undefined,
+  look: DataLook | undefined,
+): Promise<VersionInfo> {
   let current: RowsLocked | undefined;
   let target: PublishedConfig | null = null;
   const change: Change<VersionInfo> = {
@@ -648,6 +660,7 @@ export function rollback(
       target = await loadVersion(tx, toVersion);
       if (!target) throw invalid('toVersion', 'unknown_version');
       checkNote(input.note);
+      await refuseHiddenData(tx, db, current.published, target.pins, look);
       await runPublishCheck(tx, check, current.published, target);
     },
     async apply(tx) {

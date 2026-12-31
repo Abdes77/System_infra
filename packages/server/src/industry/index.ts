@@ -17,6 +17,7 @@ export {
   type StillAssigned,
 } from './holders.ts';
 export { type InstallInput, type InstallOptions, installLayers } from './install.ts';
+export { layerHasDataText } from './layer-data-text.ts';
 export {
   noDeadAssignments,
   type PublishedStack,

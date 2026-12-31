@@ -24,6 +24,15 @@ export type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+// What a rollback would take out of sight (§7.15), and its refusal.
+export {
+  LAYER_COUNT_MAX,
+  type LayerData,
+  type LayerDataIssue,
+  type LayerDataOptions,
+  LayerHasDataError,
+  leavingLayersWithData,
+} from './layer-data.ts';
 // The one door for the text of a layer; what is written in one is for the stores alone.
 export { type LayerSource, layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
 export type {

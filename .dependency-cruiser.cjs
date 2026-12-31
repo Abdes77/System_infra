@@ -156,7 +156,7 @@ const allowed = {
   'packages/posts-wire-linkedin': [T('posts'), T('linkedin-restli')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
-    T('records', { subs: ['expr', 'model', 'formula'] }),
+    T('records', { subs: ['expr', 'model', 'formula', 'presence'] }),
     T('formula', { subs: ['index', 'parse', 'check'] }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
@@ -469,6 +469,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^packages/config/src/', pathNot: '^packages/config/src/workflow-check\\.ts$' },
   to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
+});
+
+// Only the question of a rollback, whether a layer has data, reaches the records from `@erp/config`
+// (design part 48, D2): how many there are, never what they hold.
+forbidden.push({
+  name: 'config-presence-only-in-layer-data',
+  comment: 'packages/config/src reaches @erp/records/presence only from src/server/layer-data.ts',
+  severity: 'error',
+  from: {
+    path: '^packages/config/src/',
+    pathNot: '^packages/config/src/server/layer-data\\.ts$',
+  },
+  to: { path: `^${subpaths('packages/records', ['presence'])}` },
 });
 
 // Only the calculated columns of the report table load the formula parser and checker in

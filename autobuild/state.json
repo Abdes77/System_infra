@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP8S07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "6d7c1abd4cce43622e0d656368da8ef3810fc189",
     "issued": false,
-    "issued_at": "2026-12-31T19:31:58Z"
+    "issued_at": "2026-12-31T19:38:53Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP8S01": {
@@ -172,7 +174,7 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
   "runner_started_at": "2026-12-29T22:42:25Z",
   "taken_over_at": "2026-12-31T19:38:49Z"
 }

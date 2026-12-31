@@ -1,0 +1,20 @@
+{
+  "layerHasData": {
+    "module": {
+      "one": "You cannot go back to this version. It is from before {{name}} was added, and it has {{count}} entry. Choose a later version, or switch {{name}} off. Nothing is deleted then.",
+      "other": "You cannot go back to this version. It is from before {{name}} was added, and it has {{count}} entries. Choose a later version, or switch {{name}} off. Nothing is deleted then.",
+      "unknown": "You cannot go back to this version. It is from before {{name}} was added, and it has entries. Choose a later version, or switch {{name}} off. Nothing is deleted then."
+    },
+    "lowered": {
+      "one": "You cannot go back to this version. It has no place for {{count}} entry of {{name}}. Choose a later version.",
+      "other": "You cannot go back to this version. It has no place for {{count}} entries of {{name}}. Choose a later version.",
+      "unknown": "You cannot go back to this version. It has no place for some entries of {{name}}. Choose a later version."
+    },
+    "pack": {
+      "one": "Going back would hide {{count}} entry. Choose {{name}} again instead.",
+      "other": "Going back would hide {{count}} entries. Choose {{name}} again instead.",
+      "unknown": "Going back would hide entries. Choose {{name}} again instead."
+    },
+    "moreThan": "more than {{count}}"
+  }
+}

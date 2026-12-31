@@ -59,7 +59,8 @@ function put(place: Place, value: unknown): void {
 /** Whether what `when` says of a key holds: every module it names is there. */
 type Met = (key: string) => boolean;
 
-function metBy(layer: RawLayer, modules: ReadonlySet<unknown>): Met {
+/** What a layer says with its `when`, for the modules that are there. */
+export function metBy(layer: RawLayer, modules: ReadonlySet<unknown>): Met {
   const when = own(layer.manifest, 'when');
   return (key) => listOf(own(when, key)).every((module) => modules.has(module));
 }

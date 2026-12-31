@@ -13,7 +13,13 @@ import {
 } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, errorCode } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
+
+/** What the server says of modules and packs whose data a rollback would hide; '' without any. */
+const hiddenData = (error: unknown): string =>
+  issuesOf(error)
+    .flatMap((issue) => (issue.code === 'layer_has_data' ? (issue.message ?? []) : []))
+    .join(' ');
 
 export function RollbackUpgrade({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation('admin');
@@ -31,10 +37,8 @@ export function RollbackUpgrade({ tenantId }: { tenantId: string }) {
     },
     onError: (error) => {
       setOpen(false);
-      setNotice({
-        kind: 'failed',
-        text: errorCode(error) === 'CONFLICT' ? t('rollback.nothing') : t('rollback.failed'),
-      });
+      const other = errorCode(error) === 'CONFLICT' ? t('rollback.nothing') : t('rollback.failed');
+      setNotice({ kind: 'failed', text: hiddenData(error) || other });
     },
   });
 

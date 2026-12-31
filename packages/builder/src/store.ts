@@ -108,6 +108,9 @@ export type IssueText = (issue: RefusalIssue) => string | undefined;
 
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
 const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
+/** Whether the server says the refusal in words itself: a rollback that would hide data. */
+const isSentence = (issue: RefusalIssue): issue is RefusalIssue & { message: string } =>
+  issue.code === 'layer_has_data' && typeof issue.message === 'string' && issue.message !== '';
 const FIELD_REFUSALS = ['field_shown', 'field_returning', 'field_hidden'];
 
 /**
@@ -121,6 +124,7 @@ export function publishIssueText(
   nameOf: (id: string) => string | undefined = () => undefined,
 ): string | undefined {
   const code = String(issue.code);
+  if (isSentence(issue)) return issue.message;
   if (!PUBLISH_ISSUES.includes(code)) return undefined;
   const message = String(issue.message);
   if (!FIELD_REFUSALS.includes(message)) return t(`publishIssue.${code}`);
@@ -148,14 +152,16 @@ export function describeError(error: unknown, issueText?: IssueText): string {
   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
   const message = typeof e?.message === 'string' ? e.message : String(error);
   const found = Array.isArray(e?.data?.issues) ? (e.data.issues as RefusalIssue[]) : [];
+  const texts = new Set(found.flatMap((i) => issueText?.(i) ?? []));
   const issues = found
+    // A sentence of the server says it all: no path and no code beside it.
+    .filter((i) => !(isSentence(i) && texts.has(i.message)))
     .map((i) => {
       // The message of `feature_off` is the feature key the change needs.
       const key = i.code === 'feature_off' && typeof i.message === 'string' ? i.message : '';
       return `${String(i.path)}: ${String(i.code)}${key ? ` ${key}` : ''}`;
     })
     .join(', ');
-  const texts = new Set(found.flatMap((i) => issueText?.(i) ?? []));
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
   return (
     [texts.size > 0 ? [...texts].join(' ') : message, reason, issues].filter(Boolean).join(' (') +

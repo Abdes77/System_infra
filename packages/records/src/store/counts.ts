@@ -31,10 +31,18 @@ export async function countLiveByType(tx: TenantReadTx | TenantWriteTx): Promise
 }
 
 /**
+ * Inside a tenant transaction: the JSON columns over the row alias `r` that hold custom values of a
+ * type by field id: a typed type has `extra`, the split layout keeps long texts in `data_long`.
+ */
+export function valueStores(type: RecordTypeDef): string[] {
+  if (type.storage !== 'json') return ['r.extra'];
+  return tableOf(type) === 'tenant.records_v2' ? ['r.data', 'r.data_long'] : ['r.data'];
+}
+
+/**
  * Inside a tenant transaction: the ids of `fieldIds` for which some record of `type`, deleted ones
  * too (they can be restored), holds a value. For a field that is not live, so it reads the stored
- * custom values by their id; a typed type keeps them in `extra`, the split layout long texts in
- * `data_long`. Answers no value and no record id.
+ * custom values by their id (`valueStores`). Answers no value and no record id.
  */
 export async function fieldsWithValues(
   tx: SqlRunner & { readonly tenantId: string },
@@ -43,12 +51,7 @@ export async function fieldsWithValues(
 ): Promise<string[]> {
   if (fieldIds.length === 0) return [];
   const table = tableOf(type);
-  const stores =
-    type.storage !== 'json'
-      ? ['r.extra']
-      : table === 'tenant.records_v2'
-        ? ['r.data', 'r.data_long']
-        : ['r.data'];
+  const stores = valueStores(type);
   const rows = await tx.query(
     `select f.id from unnest($2::text[]) as f(id)
       where exists (select 1 from ${table} r

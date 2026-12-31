@@ -16195,6 +16195,16 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S09c: a repair that meets another publish, or a rollback before its roles, starts again by itself, five times at most, and then ends with an error that is no `CONFLICT`; its row can be taken up again. Its content as it was planned stands in `asked`.
 - TIP8S09c: a module that needs consent is refused `by_consent` for the repair too, as for every `by` (TIP8S09).
 - TIP8S09c: an API key saved while an install commits is judged by the version that is live then (TIP8-F09-2): `createApiKey` holds the state row of the configuration and compares the version. The other writers are not code of this track; the point is with the chain session.
+- TIP8S07: deleted records count as data, since they can be restored. The indexes on record types leave deleted rows out, so the questions under the lock see live rows only and the full read before it finds the deleted ones; the later look of TIP8S11 asks everything again.
+- TIP8S07: whether anything has to be asked is found under the lock of the state row; the change then ends with nothing written, the full reads run outside it, and the change starts again. So a rollback that hides nothing sends no query more, and the refusals that stand before this one (`expectedVersion`, unknown version, note) keep their place.
+- TIP8S07: the 4 s are one limit for all statements of a layer's read together, not for each statement: a transaction ends after 5 s anyway. Only SQLSTATE 57014 is read as "ran out"; every other error stays an error.
+- TIP8S07: under the lock the class of a unit is asked only through the record index, when the class field has a ready one; without it only the full read sees a class. The answer under the lock has no number (`count` null).
+- TIP8S07: also asked are the parts of a staying module that are there only with a module that leaves (`when`), and the fields a layer puts on the types of another layer. Both go out of sight like the rest; contract 7.15 does not name them.
+- TIP8S07: `LayerData` has one member more, `lowered`, by which the sentence is chosen. A lowered pack gets the sentence of a lowered module: "choose it again" would not help with a pack that is still there.
+- TIP8S07: the sentences have a form for one entry and one for an unknown number; above 1,000 the number is "more than 1,000". They exist in English only, as all texts of the server's catalogs; the layer's name comes in the person's language.
+- TIP8S07: "any value in a field" is taken as written, so a calculated field of a pack counts too, and a class counts although another pinned pack has the same one. Too careful rather than hiding something.
+- TIP8S07: rows of a table that stores a record type of the company's layers are counted by that type only, so a table shared by two types is no reason to refuse for the wrong one.
+- TIP8S07: a refused tenant of a rollout is listed with the code `layer_has_data`; its contract (`packages/api-contract-admin`, frozen here) has no member for a sentence, so the page shows the text of the code.
 
 ## TIMPS1S12 (25 December 2026)
 

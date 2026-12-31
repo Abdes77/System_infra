@@ -16,7 +16,7 @@ import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } f
 import { type Actor, authDb, platformApi } from '@erp/db';
 import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
-import { procedures, type TenantContext } from '@erp/server';
+import { layerHasDataText, procedures, type TenantContext } from '@erp/server';
 import { call } from '@orpc/server';
 import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -168,6 +168,12 @@ export const tenantConfigRollback = impl.tenantConfig.rollback.handler(
   async ({ input, context, errors }) => {
     const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_write');
     const { tenantId: _tenantId, ...rest } = input;
-    return (await call(builder.rollback, rest, { context: ctx })) as Out;
+    try {
+      return (await call(builder.rollback, rest, { context: ctx })) as Out;
+    } catch (error) {
+      // The tenant's handler has put the sentence of `layer_has_data` in already, and what it throws
+      // passes as it is; no refusal of a store leaves here without one.
+      throw layerHasDataText(error);
+    }
   },
 );

@@ -28,9 +28,9 @@ export function errorCode(error: unknown): string | undefined {
 }
 
 /** The `issues` of a `VALIDATION` answer: which field, and why. */
-export function issuesOf(error: unknown): { path: string; code: string }[] {
+export function issuesOf(error: unknown): { path: string; code: string; message?: string }[] {
   const data = (error as { data?: { issues?: unknown } } | null)?.data;
-  return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
+  return Array.isArray(data?.issues) ? (data.issues as ReturnType<typeof issuesOf>) : [];
 }
 
 /** What a call can say of itself, as its second argument: `{ context: { requestId } }`. */

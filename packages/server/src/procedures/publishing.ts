@@ -16,6 +16,7 @@ import {
 } from '@erp/config';
 import {
   holderAttributes,
+  LayerHasDataError,
   type PastStack,
   type PublishCheck,
   type PublishCheckInput,
@@ -30,6 +31,7 @@ import type { SchemaView } from '@erp/records/model';
 import { listTenantMembers } from '../auth/index.ts';
 import { rollbackFeatureIssues } from '../config-edit-rules.ts';
 import { rolesHeldSince } from '../delegation.ts';
+import { layerHasDataText } from '../industry/layer-data-text.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { reusedFieldIssues } from '../reused-fields.ts';
 import {
@@ -37,6 +39,7 @@ import {
   workflowPublishIssues,
   workflowsActiveOf,
 } from '../workflows/publish-check.ts';
+import { localeOf } from './approvals.ts';
 import { impl } from './base.ts';
 import { mapped } from './builder.ts';
 import {
@@ -377,7 +380,11 @@ export const publishing = {
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
         publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
-      );
+      ).catch(async (error: unknown) => {
+        // A layer with data (§7.15) is told in words, in the language of the person who asked.
+        const asked = error instanceof LayerHasDataError && t.actor.userId !== null;
+        throw layerHasDataText(error, asked ? [await localeOf(t)] : undefined);
+      });
     }),
   ),
 };

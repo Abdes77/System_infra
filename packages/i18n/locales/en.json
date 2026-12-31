@@ -4696,7 +4696,8 @@
       },
       "refused": {
         "not_upgraded": "The configuration was changed since this upgrade, or was already taken back",
-        "workflow_issues": "Going back would give the workflows issues"
+        "workflow_issues": "Going back would give the workflows issues",
+        "layer_has_data": "Going back would hide entries the company has in what the upgrade brought"
       }
     },
     "changeSets": {
