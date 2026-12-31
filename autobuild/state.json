@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "00d5a776d71b78867f3cf3f6f873dae256e2e5c5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-31T22:10:30Z"
   },
   "steps": {
@@ -176,7 +176,7 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:42:25Z",
-  "taken_over_at": "2026-12-31T19:38:49Z"
+  "taken_over_at": "2026-12-31T22:19:51Z"
 }
