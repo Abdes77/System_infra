@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
-  "runner": "016VpDmk55mo5t1eGGm4N9x1",
+  "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
   "current": {
     "id": "T12HS08b",
     "phase": "build",
     "attempt": 1,
     "base": "5b2fae51efff748a887ce5de48a843ac5cba907c",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T17:10:19Z"
   },
   "steps": {
@@ -266,9 +266,9 @@
     "T12HS18",
     "T12HS19"
   ],
-  "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T01:57:29Z",
-  "taken_over_at": "2026-12-29T12:17:59Z",
+  "taken_over_at": "2026-12-31T21:19:24Z",
   "push_failures": 0,
   "reason": "chain A stops (order 1206), released to the chains that build on"
 }
