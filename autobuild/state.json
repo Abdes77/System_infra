@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
-  "current": {
-    "id": "TUI26S03b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "accff0bc28a160ba2c078e29bb4f65822d3f6983",
-    "issued": false,
-    "issued_at": "2026-12-31T16:16:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -131,8 +122,15 @@
       "review": "applied"
     },
     "TUI26S03b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:12:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "packages/server-admin/src/fleet/locales/en.json"
+      ]
     }
   },
   "known": [
@@ -157,5 +155,6 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z"
+  "taken_over_at": "2026-12-31T13:20:12Z",
+  "reason": "merge of main, S05 before S04a"
 }

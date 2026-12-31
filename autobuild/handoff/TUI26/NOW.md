@@ -6,7 +6,8 @@ branch at 70b5259672 (draft pull request 311, which ours takes the place of). Ch
 - Closed, 10 of 18 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, each with its own review. Main 3156157e46 is merged.
 - The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S03b, S04a, S05, S06, S04c, S04b.
 - The whole run of group 2 (52997157858 on a73bc6e856, draft pull request 346) was RED by two test files of ours, both given to the builder of S03b: packages/server/test/procedures/email.test.ts (its list lacks `billing.resume`) and packages/server-admin/test/overrides/fixed-dates.test.ts (invoices without facts). A NEW whole run on the head that holds "TUI26S03b: review" covers groups 2 and S03b; its line is `TUI26S03: ...`, needed before the gate of S04a.
-- S03b (D18, group 3) is being built: four faults between the steps, found by reading them together; its brief names them. Then S04a.
+- S03b (D18, group 3): built (0eb965595d), reviewed; its last gate was red once, its reviewer works on the second attempt. After it: pause, merge main (only docs/DECISIONS.md is in conflict), S05 before S04a in the plan, push, whole run.
+- S04a: code and tests are written in a worktree (scratchpad/wt-s04a, patch `.tmp/s04a-part1.patch`), no database test has run yet.
 - T15D changes `packages/server-admin/src/lifecycle/delete.ts` (S5b, claude/final-build-t15d-f): merge main before S04b if it has landed.
 - For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 

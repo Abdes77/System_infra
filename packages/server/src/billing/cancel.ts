@@ -27,7 +27,8 @@
 //     comes too early for it is set anew; an end that staff set stays, and staff see when it comes too early.
 // What Stripe answers is saved over the token read before it was asked, as an event does it
 // (`keepSubscription`); when something was written meanwhile, Stripe is asked what it has now. The idempotency
-// key is that token: of two presses at once Stripe does one, and the other finds it done. A failure proves
+// key is that token: of two presses at once Stripe does one, and the other finds it done, at Stripe or, when it
+// comes to its token only after the first one saved, by our row. A failure proves
 // nothing: what Stripe has afterwards counts. When it is not done, the failure is thrown, so nobody reads that
 // it was; what was done before it is on record, and a second press does the rest. (Not in 5.)
 //
@@ -169,10 +170,17 @@ async function setEnd(
 ): Promise<boolean> {
   const { api, stripe, deps, tenantId } = work;
   const least = end === undefined ? null : secondsOf(end, seen);
-  const reached = (sub: Stripe.Subscription) =>
-    wanted === 'end' && least !== null
-      ? (endOfSub(sub) ?? 0) >= least
-      : hasEnd(sub) === (wanted === 'end');
+  /** `ends`: whether it has an end; `at`: that end, in seconds. */
+  const isIt = (ends: boolean, at: number | null) =>
+    wanted === 'end' && least !== null ? (at ?? 0) >= least : ends === (wanted === 'end');
+  const reached = (sub: Stripe.Subscription) => isIt(hasEnd(sub), endOfSub(sub));
+  /** By our row it is done by now, or over, though Stripe did not say so when it was read. */
+  const doneSince = async () => {
+    const row = await storedSubscription(id, deps.db);
+    if (!row || ENDED.has(row.status)) return true;
+    const at = row.cancelAt ?? (row.cancelAtPeriodEnd ? row.periodEnd : null);
+    return isIt(row.cancelAtPeriodEnd || !!row.cancelAt, at && at.getTime() / 1000);
+  };
   const { id } = seen;
   let now: Stripe.Subscription | null = seen;
   let made = false;
@@ -180,6 +188,12 @@ async function setEnd(
     if (!now || ENDED.has(now.status) || reached(now)) return made;
     const field = wanted === 'end' ? (end ?? 'with_period') : withoutEnd(now);
     const token = await tokenOf(api, id);
+    // Another press may have done all of it since `now` was read. The token is that of its save then, so the key
+    // would be a new one, and Stripe would do it again. (After the token: a save from here on leaves the old key.)
+    if (await doneSince()) {
+      now = await look(work, id);
+      continue;
+    }
     let replayed: boolean;
     try {
       const answer = await setSubscriptionEnd(

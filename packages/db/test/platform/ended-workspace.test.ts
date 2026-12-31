@@ -332,8 +332,11 @@ function paidUnclockedTurn(w: World, one: Sub | null): void {
   clockTurn(w, null);
 }
 
+/** The workspace before a save; `near`: only the word of the end of what runs is missing. */
+type Before = Verdict & { near: boolean };
+
 /** What the save of `s` notes and holds (D15): it was `was`, and the workspace as `before` says. */
-function savedTurn(w: World, s: Sub, was: Sub, before: Verdict, untold: boolean): void {
+function savedTurn(w: World, s: Sub, was: Sub, before: Before, untold: boolean): void {
   const clear = w.since === null;
   const others = w.subs.filter((one) => one !== s);
   const ran = CURRENT.includes(was.status);
@@ -376,7 +379,7 @@ function savedTurn(w: World, s: Sub, was: Sub, before: Verdict, untold: boolean)
 }
 
 /** `s` runs: its debt is paid then, or by another plan that of the workspace; or it was left behind before. */
-function ranTurn(w: World, s: Sub, was: Sub, before: Verdict): void {
+function ranTurn(w: World, s: Sub, was: Sub, before: Before): void {
   const left = LEFT_BEHIND.includes(was.status);
   const pays = s.status !== 'past_due';
   const heard = s.heard !== null || s.known || s.paid !== null;
@@ -384,7 +387,7 @@ function ranTurn(w: World, s: Sub, was: Sub, before: Verdict): void {
   if (!left && s.back === null && !(pays && heard) && !(s.status === 'active' && held)) return;
   const planned = judge(w).cancelled;
   let first = false;
-  if (planned && before.over && left) {
+  if (planned && (before.over || before.near) && left) {
     Object.assign(s, { back: 0, noted: true });
     first = s.heard !== null && s.holdFrom === null;
   } else if (!planned) s.back = null;
@@ -857,11 +860,11 @@ async function liveOn(
 
   // What Stripe says of a subscription, saved as the servers save it.
   const saves: [World, Sub][] = [];
-  const turns: [World, Sub, Sub, Verdict][] = [];
+  const turns: [World, Sub, Sub, Before][] = [];
   const turn = (w: World, among: string[], change: (s: Sub) => void) => {
     const s = pick(w.subs.filter((one) => among.includes(one.status)));
     const was = { ...s };
-    const before = judge(w);
+    const before = { ...judge(w), near: onlyBack(w) };
     change(s);
     turns.push([w, s, was, before]);
     if (s.status === 'canceled' && LEFT_BEHIND.includes(was.status)) s.unpaid = was.paid === null;
@@ -874,7 +877,7 @@ async function liveOn(
     });
     w.subs.push(s);
     saves.push([w, s]);
-    turns.push([w, s, s, judge(w)]);
+    turns.push([w, s, s, { ...judge(w), near: false }]);
   }
   for (const w of by('renew')) {
     turn(w, CURRENT, (s) => {

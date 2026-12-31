@@ -92,12 +92,13 @@ async function endsAfter(ws: Owing, id = ws.id, more = 5) {
   expect(at).toBeLessThanOrEqual(periodEnd(id) + 3600 + more);
   expect((await rowOf(ws.old)).cancel_at).toEqual(new Date((at as number) * 1000));
 }
-/** Cancelled, the last day has come, and the older one has some time left. */
-async function over(days = 0): Promise<Owing> {
+/** Cancelled, the last day has come, and the older one has some time left. `untold`: that end is kept in `rig.held`. */
+async function over(days = 0, untold = false): Promise<Owing> {
   const ws = await owing(days);
   pressed(await ws.cancel());
   await ws.passes((Date.parse(ws.day) - Date.now()) / DAY + 0.005);
-  await rig.mock.endPeriod(ws.id);
+  if (untold) await rig.hold(() => rig.mock.endPeriod(ws.id));
+  else await rig.mock.endPeriod(ws.id);
   expect(atStripe(rig, ws.old).cancel_at).toBeGreaterThan(Date.now() / 1000);
   lastPeriod(rig, ws.old);
   await isOwed(ws);
@@ -308,8 +309,9 @@ describe('the debt is paid between the last paid day and the end of the older on
     ['updated', 'ended', 'paid'],
   ];
   /** Paid at Stripe, its events kept: `invoice.paid`, that it runs again, and the end once it comes. */
-  async function paidUnheard(days: number) {
-    const ws = await over(days);
+  async function paidUnheard(days: number, untold = false) {
+    const ws = await over(days, untold);
+    const last = untold ? JSON.parse(rig.held.splice(0)[0] as string) : null;
     await rig.hold(() => rig.mock.payOpen(ws.old));
     const [paid, updated] = rig.held.splice(0).map((e) => JSON.parse(e));
     expect([paid.type, updated.type]).toEqual(['invoice.paid', 'customer.subscription.updated']);
@@ -333,7 +335,7 @@ describe('the debt is paid between the last paid day and the end of the older on
       const [ended] = rig.held.splice(0).map((e) => JSON.parse(e));
       events.ended = () => ended;
     };
-    return { ws, tell, ends, at };
+    return { ws, tell, ends, at, last };
   }
   /** Open until `until`, and then shut. */
   async function openUntil(ws: Owing, until: number) {
@@ -369,6 +371,27 @@ describe('the debt is paid between the last paid day and the end of the older on
       await openUntil(ws, Math.max(heard + 14 * DAY, days ? Date.now() - 60_000 : 0));
     });
   });
+
+  it.each<[string, boolean, Told[]]>([
+    ['runs again, paid', false, ['updated', 'paid']],
+    ['paid, runs again', false, ['paid', 'updated']],
+    ['runs again, paid, of one that staff made by hand', true, ['updated', 'paid']],
+    ['paid, runs again, of one that staff made by hand', true, ['paid', 'updated']],
+  ])(
+    'the end of the one it ran on is told last, after %s: the 14 days all the same',
+    async (_, byHand, order) => {
+      const { ws, tell, ends, at, last } = await paidUnheard(0, true);
+      if (byHand) atStripe(rig, ws.old).metadata = {};
+      for (const what of order) await tell(what);
+      expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'ok' });
+      expect((await rig.post(last)).status).toBe(200);
+      const wait = (atStripe(rig, ws.old).cancel_at as number) - Date.now() / 1000 + 60;
+      await ws.passes(wait / 86_400);
+      await ends();
+      await tell('ended');
+      await openUntil(ws, at - wait * 1000 + 14 * DAY);
+    },
+  );
 
   it('its end is taken back afterwards: it runs on, and the 14 days are gone', async () => {
     const { ws, tell } = await paidUnheard(0);
@@ -487,6 +510,25 @@ describe('the last day moves later', () => {
     await ws.sweep();
     expect((await reasons(ws)).at(-1)).toEqual(['ends_too_early', false]);
     expect(atStripe(rig, ws.old).cancel_at).toBe(later - 3 * 86_400 - 660);
+    await isOwed(ws);
+  });
+
+  it('staff remove our end at Stripe, and the sweep is the first to hear of it: it is not set again', async () => {
+    const ws = await owing();
+    pressed(await ws.cancel());
+    await ws.passes(2);
+    await renewed(ws);
+    await rig.hold(() => rig.stripe.subscriptions.update(ws.old, { cancel_at: '' }));
+    await ws.passes(TEN_MINUTES);
+    expect(await requests(ws.old, () => ws.sweep())).toEqual({ retrieve: 1, update: 0 });
+    expect(await ws.takenBack()).toEqual([ws.old]);
+    await settled(ws);
+    await ws.passes(1);
+    await settled(ws);
+    noEnd(ws);
+    // The next press sets it.
+    pressed(await ws.call('billing.cancel', { endsAt: (await ws.status()).endsAt }));
+    await endsAfter(ws);
     await isOwed(ws);
   });
 });

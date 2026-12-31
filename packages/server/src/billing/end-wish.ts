@@ -203,7 +203,9 @@ async function dealWith(
   if (next.todo !== 'ask' && next.todo !== 'back') {
     // An end that was on record is gone: taken back by a request whose answer was lost, or by staff.
     if (!hasEnd(sub) && next.setFor) await recordEndGone(db, actor, id, next.setFor);
-    await api.billing_end_wish_settled(id, hasEnd(sub));
+    // (`drop`: staff took it away while nothing was asked for, so it is not set again.)
+    const over = next.todo === 'drop' && !hasEnd(sub);
+    await api.billing_end_wish_settled(id, over ? null : hasEnd(sub));
     return;
   }
   if (!asking.may(1)) return;

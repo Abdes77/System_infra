@@ -54,7 +54,7 @@ alter table platform.billing_end_checks
   add column hold_from timestamptz,
   add column now_asked_at timestamptz;
 comment on column platform.billing_end_checks.back_at is
-  'Left behind in a workspace that was over, it ran again then, with a planned end.';
+  'Left behind in a workspace that was over, or past its last day, it ran again then, with a planned end.';
 comment on column platform.billing_end_checks.hold_from is
   'The 14 days its debt gave count from then. They go once something runs without a planned end.';
 comment on column platform.billing_end_checks.now_asked_at is
@@ -339,6 +339,7 @@ declare
   v_hold_day pg_catalog.timestamptz;
   v_looked pg_catalog.bool := false;
   v_was_over pg_catalog.bool;
+  v_near pg_catalog.bool;
   v_planned pg_catalog.bool;
   v_day pg_catalog.timestamptz;
 begin
@@ -477,6 +478,8 @@ begin
           from platform.tenant_billing b where b.tenant_id = v_reference for update;
         v_owes := coalesce(v_owes, false);
         select e.all_over, e.hold_day into v_was_over, v_hold_day from platform.subscription_end(v_reference) e;
+        -- (The last day of what ran has come, and only the event of its end is missing.)
+        v_near := platform.billing_only_back(v_reference);
         v_looked := true;
       end if;
     end if;
@@ -513,7 +516,7 @@ begin
   if v_looked then
     -- (After the write: whether anything goes on without a planned end now is what decides.)
     select e.running and e.planned, e.hold_day into v_planned, v_day from platform.subscription_end(v_reference) e;
-    if v_planned and v_was_over and v_was in ('unpaid', 'paused') then
+    if v_planned and (v_was_over or v_near) and v_was in ('unpaid', 'paused') then
       insert into platform.billing_end_checks as c (stripe_subscription_id, back_at)
       values (p_row ->> 'stripe_subscription_id', now())
       on conflict (stripe_subscription_id) do update set back_at = excluded.back_at, now_asked_at = null

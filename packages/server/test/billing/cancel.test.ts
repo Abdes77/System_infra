@@ -3,13 +3,21 @@
 // autobuild/SPEC.md D2, D11, D13, D15). Through the whole app and the events of Stripe; Stripe is the
 // stand-in, no live call. Days pass by moving back every time known of the workspace (`ended-support.ts`).
 import { Socket } from 'node:net';
-import { platformApi } from '@erp/db';
+import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
-import { stripeClient, subscriptionFields } from '../../src/billing/index.ts';
+import {
+  cancelWorkspace,
+  END_ASKED,
+  END_TAKEN_BACK,
+  endRecorder,
+  resumeWorkspace,
+  stripeClient,
+  subscriptionFields,
+} from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
@@ -690,6 +698,47 @@ describe('presses that meet', () => {
     expect(await ws.audits()).toHaveLength(2);
     expect(await offered(ws)).toBe(day);
   });
+
+  it.each([
+    ['cancels', END_ASKED, 0],
+    ['takes it back', END_TAKEN_BACK, 1],
+  ] as const)(
+    'one %s between the look of the other and its request: Stripe does it once, once on record',
+    async (_, action, rows) => {
+      const ws = await workspace();
+      const day = await offered(ws);
+      const takesBack = action === END_TAKEN_BACK;
+      if (takesBack) expect(heard(await ws.cancel(day))).toBe('done');
+      const updates = onStripe('update', (real) => real());
+      let looked = false;
+      onStripe('retrieve', async (real) => {
+        const sub = await real();
+        looked = true;
+        return sub;
+      });
+      // The late one has read Stripe; before it reads anything more, the other press does it all.
+      const real = platformApi();
+      let other: Answer | undefined;
+      const platform = {
+        ...real,
+        billing_event_state: async (...args: Parameters<typeof real.billing_event_state>) => {
+          if (looked && !other) {
+            other = { status: 0, data: null };
+            other = await (takesBack ? ws.resume() : ws.cancel(day));
+          }
+          return real.billing_event_state(...args);
+        },
+      };
+      const actor = { userId: null, staffId: null, requestId: newId() };
+      const record = await endRecorder(getTenantDb(ws.tenantId), actor, action);
+      if (takesBack) await resumeWorkspace(ws.tenantId, record, { platform });
+      else await cancelWorkspace(ws.tenantId, new Date(day), record, { platform });
+      expect(heard(other as Answer)).toBe('done');
+      expect(updates).toHaveBeenCalledTimes(1);
+      expect(await ws.audits()).toHaveLength(rows + 1);
+      expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(!takesBack);
+    },
+  );
 
   it('it is taken back right after Stripe cancelled it: nobody hears that it is cancelled', async () => {
     const ws = await workspace();

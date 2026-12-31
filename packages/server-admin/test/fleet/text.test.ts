@@ -100,6 +100,18 @@ describe('alertText', () => {
     expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
   });
 
+  it('says for each reason what is wrong with the end of an older subscription, and what to do', () => {
+    const { body } = alertText('billing_end_refused', RULES.billing_end_refused);
+    const about = (from: string, to: string) => body.slice(body.indexOf(from), body.indexOf(to));
+    const missing = about('refused (Stripe answered no)', 'back_refused or');
+    expect(missing).toContain('no_answer');
+    expect(missing).toContain('set it to cancel on a day after the last paid day');
+    // The opposite: an end that staff set there is never taken back by us, so the debt would go with it.
+    const back = about('back_refused or back_no_answer', 'ends_too_early');
+    expect(back).toContain('remove the planned cancellation, and set no other day');
+    expect(about('ends_too_early', 'Never cancel')).toContain('move it at Stripe to a day after');
+  });
+
   it('tells staff what to do when nobody can sign up', () => {
     const { body } = alertText('signup_plan_unavailable', { state: 'retired' });
     expect(body).toContain('open the plan standard and make it active and public');

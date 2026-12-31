@@ -2651,7 +2651,7 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
 
-**`billing_end_refused`: a cancelled customer's older subscription has no end at Stripe.** (Track TUI26, migration
+**`billing_end_refused`: the end of a customer's older subscription is not right at Stripe.** (Track TUI26, migration
 `5994`.) The customer cancelled, and his page says so rightly: his running subscription ends on the last paid day.
 Beside it stands an older one in `unpaid` that holds a debt. It should end an hour after that day, or with its own
 period, so that whoever pays the debt later is not charged for it again every period. Stripe refused that
