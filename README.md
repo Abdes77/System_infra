@@ -1399,7 +1399,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1303; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1303; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1303; 14 places
-- e: last heard from 2026-12-31T22:34Z, orders read 1302 of 1303; 26 places
+- e: last heard from 2026-12-31T22:34Z, orders read 1303 of 1303; 26 places
 - f: last heard from 2026-12-31T22:27Z, orders read 1299 of 1303; 27 places
 
 ## Held by the owner
