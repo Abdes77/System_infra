@@ -57,7 +57,7 @@ something runs this step's tests and the three `--only` commands; the gate then 
 
 **First: what the merges brought.** TS10S came with the fourth merge (`bb55015c0`), which `autobuild/reports/TS10B.merge4.md`
 deals with: its list of new readers and writers was given to the steps before this one. Go through that list once and say per
-line where it was done. Do the same with the lists of the fifth (`1853c52e2b`, `autobuild/reports/TS10B.merge5.md`), the sixth (`TS10B.merge6.md`) and the seventh (`TS10B.merge7.md`). Then every merge since (`git log --first-parent --merges --oneline 1853c52e2b..HEAD`): the difference is
+line where it was done. Do the same with the lists of the fifth (`1853c52e2b`, `autobuild/reports/TS10B.merge5.md`), the sixth (`TS10B.merge6.md`), the seventh (`TS10B.merge7.md`) and the eighth (`TS10B.merge8.md`). Then every merge since (`git log --first-parent --merges --oneline 1853c52e2b..HEAD`): the difference is
 `git diff <merge>^1 <merge>`; without one, say so. `ls packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310;
 `pnpm install`, `pnpm db:migrate`, `--target test` and
 `--target moved --no-generated` exit 0. Then look in the difference the merge brought for: a new caller that writes

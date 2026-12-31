@@ -1,3 +1,13 @@
+# TS10B: chain F carries it on (31 December 2026)
+
+**This section is the newest state; where the text below differs, it holds.** Session `session_016RdqYkwkw53gF2W8oRymQQ`, branch `claude/final-build-ts10b-f`,
+check-in `trig_01CyTyPbn53QEmLYF3GHHDVP`. `node autobuild/ab.mjs status` says which step is next.
+
+- **TS10BS24 is closed** (review `b2abc37649`: `cleaned_at` was never emptied, repaired). 28 of 44.
+- **`main` ac70546eec is merged** after it (`autobuild/reports/TS10B.merge8.md`); it holds the repaired `ab.mjs`.
+- **Full verify owed** for TS10BS24, that merge and the steps after it: one run on the last commit that holds them (board order 1214). The last green one is 330738ae52.
+- No pull request of this branch is open yet, so the commits of `ab.mjs` may carry `[skip ci]`. Take that mark out of `commit_trailer` before one is opened.
+
 # TS10B: stopped by board order 1206 (30 December 2026, 17:40 UTC), released to the chains that build on
 
 **This section is the newest state; where the text below differs, it holds.** Nobody works on the track now; no agent, run or check-in is left.
