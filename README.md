@@ -1403,7 +1403,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1306; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1306; 14 places
 - e: last heard from 2026-12-31T22:53Z, orders read 1305 of 1306; 26 places
-- f: last heard from 2026-12-31T22:58Z, orders read 1306 of 1306; 27 places
+- f: last heard from 2026-12-31T22:59Z, orders read 1306 of 1306; 27 places
 
 ## Held by the owner
 
