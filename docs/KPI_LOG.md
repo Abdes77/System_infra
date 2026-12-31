@@ -3464,3 +3464,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TUI04S18 | K6 | navigation p95 65.7 ms; shell 343.33 kB gzip | target met; visited p95 56.9 ms, hovered p95 65.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI04S18 | K1 | 0 leaks (4909 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83) | target met (0 leaks); pnpm accept:run --only kpi:k1, 218.8 s of 240 |
+| 2026-12-31 | TUI04S18 | K2 | 100% (26275 of 26275 matrix cases pass, 0 fail) | target met (100 %); pnpm accept:run --only kpi:k2, 58.8 s |
+| 2026-12-31 | TUI04S18 | KU4a | the track's browser tests 38.4 s; test:e2e 2088.9 s, 285 passed, 0 failed | target met (at most 60 s; under 2,400 s); tui04-checks journeys and accept:run --only test:e2e |
+| 2026-12-31 | TUI04S18 | KU4b | 0 serious or critical findings, English and ar-XB; test:a11y 374.5 s, 78 passed, 0 failed | target met (0 findings; the suite's limit is 566 s) |
+| 2026-12-31 | TUI04S18 | KU4c | rights table 100 % of its rows, procedures and screens: 537 tests passed (server 418, screens 119) | target met (100 %); rights-table.test.ts, workflow-rights.test.tsx |
+| 2026-12-31 | TUI04S18 | KU4d | the secret of an address: 0 occurrences outside its dialog | target met (0); apps/client/test/workflow-hooks.test.tsx (37 passed), e2e/workflows.spec.ts (passed) |
+| 2026-12-31 | TUI04S18 | KU4e | 0 added requests on a page of the app; one workflows.check per 400 ms pause while editing | target met (0; at most 1); workflow-rights.test.tsx (119 passed), workflow-editor/check.test.tsx (52 passed) |
