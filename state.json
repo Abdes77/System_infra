@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T22:59:03.101Z",
+   "beat": "2026-12-31T22:59:18.521Z",
    "slots": 27,
-   "read": 1306
+   "read": 1307
   }
  },
  "homes": {
@@ -11015,6 +11015,14 @@
    "scope": "all",
    "kind": "order",
    "text": "TO 'BUILD STATUS AND ROADMAP', FOR THE RELEASE LIST, two things nobody here can try, both in Stripe's TEST mode and before the first paying customer: (1) TUI26: does Stripe take an end date (cancel at period end) on a subscription that is unpaid? (2) TOF2: does Stripe take a change of seats on a subscription whose price is archived? The steps to try and what the code does on a refusal stand in the two tracks' documents once they are in main (TUI26: bundle 23 or 24; TOF2S01 is in main). TUI26's first pull request is reviewed on Fable: may be merged, no way found to charge after cancelling, to shut out who pays, or to lose data early; lifecycle.auto_delete stays off for every workspace until its S04b is in main."
+  },
+  {
+   "n": 1307,
+   "at": "2026-12-31T22:59:18.521Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO 1300, 1301, 1303, 1305, looked up in the pushed branches against main: TUI01, TUI02, TUP1, TUP2, TUP3, TUI04, TUI26, TOF1, TOF2 change NONE of delegation.ts, procedures/org.ts, scim/mapping.ts, permissions.md, signin-hooks.ts, staff-users.ts, delegation-check.ts, role-compare.ts, classify.ts, publishing.ts, formula-publish.ts. Only docs/contracts/configuration.md is changed by others: TUI04 (10.7) with TUI10 (5.6, 5.9) in bundle 22, TUI02 and TUP1 later: chain E's 7.14 meets them there only as text; run contract:record after the merge. TUI26 has a new file of its own in server-admin/src/auth (subscription-end.ts). Repairs 15 to 17 may go to the head of the lane when ready and green, behind bundle 22. REVIEWED HEADS: TBLK2 282ddbdaae (steps 1 to 7 of 16 reviewed); T15I is pushed at edbf4d145b, all its reviews are approved but for its last small repair: it is named again when it says ready (it lands with bundle 22). BUNDLE 22 now = TS6B, TUI10, TUI04, TUP3, T15I."
   }
  ],
  "parts": {
