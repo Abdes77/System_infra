@@ -1309,7 +1309,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 354, TBLK1, chain f. Deploy: nothing: bundle 18 = 350, 352, 349, 353 (the name TBLK1 is only for the tool)
 
 ## Who builds what
 
@@ -1376,7 +1375,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1282; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1282; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1282; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T19:10Z, orders read 1282 of 1282; 27 places
+- f: last heard from 2026-12-31T19:12Z, orders read 1282 of 1282; 27 places
 
 ## Held by the owner
 
