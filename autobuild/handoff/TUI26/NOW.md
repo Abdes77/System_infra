@@ -6,8 +6,8 @@ branch at 70b5259672 (draft pull request 311, which ours takes the place of). Ch
 - Closed, 11 of 18 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, S03b, each with its own review. Main ebb138158a is merged (T15D's S5b with it).
 - The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S05, S04a, S06, S04c, S04b.
 - The whole run of group 2 (52997157858 on a73bc6e856, draft pull request 346) was RED by two test files of ours, both given to the builder of S03b: packages/server/test/procedures/email.test.ts (its list lacks `billing.resume`) and packages/server-admin/test/overrides/fixed-dates.test.ts (invoices without facts). A NEW whole run on the head that holds "TUI26S03b: review" covers groups 2 and S03b; its line is `TUI26S03: ...`, needed before the gate of S04a.
-- S03b (D18) is closed (53ea9661fb), main is merged, S05 stands before S04a in the plan, the build is PAUSED for the whole run of this head. Green: the line `TUI26S03: GitHub run <id>, every job green at <head>` in autobuild/reports/TUI26-whole-runs.md, then resume, S05.
-- S04a: code and tests are written in a worktree (scratchpad/wt-s04a, patch `.tmp/s04a-part1.patch`), no database test has run yet.
+- S03b (D18) is closed (53ea9661fb), main is merged; the whole run 53032048346 on a790ed85f9 is GREEN and has its line. S05 goes through its gates now (patches in `.tmp`), S04a after it: built and reviewed once in a worktree, D19 (migration 5996) is being added, then a second look of the reviewer. No other whole run before the head with "TUI26S04a: review"; runs that the gates start before it are cancelled.
+- S04a: worktree scratchpad/wt-s04a, patches `.tmp/s04a-build.patch`, `.tmp/s04a-review1.patch`.
 - T15D's S5b is in main and merged: S04a (`.tmp/s04a-part1.patch`) and S04b meet it in delete.ts, operations.ts, the staff contract and their tests.
 - For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 
