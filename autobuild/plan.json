@@ -488,6 +488,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "node autobuild/steps/tup1-checks.mjs cases packages/server-admin/test/export-delete/personal-layer.test.ts 'export feed=1'",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/contract packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/personal/load.test.ts packages/server/test/personal/forget.test.ts",
           "timeout_s": 900
         },
@@ -997,7 +1001,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The review that section 12 of docs/REQUIREMENTS.md asks before a change of permissions ships, by an agent that has not seen the work, over the whole range of the track; a step of its own, before acceptance. Its repairs are reviewed by another agent. Its last gate asks for the proof of the whole run of TUP1S08; its own whole run is that of the merged head, with TUP1S10, which changes other files.",
+      "why": "The review that section 12 of docs/REQUIREMENTS.md asks before a change of permissions ships, by an agent that has not seen the work, over the whole range of the track; a step of its own, before acceptance. Its repairs are reviewed by another agent. Its last gate asks for the proof of the whole run of TUP1S08; its own whole run is that of the merged head, with TUP1S10, which changes other files. It runs on fable at high (chain F, COORDINATION.md section 13); the setting is changed in the gap before it, see TRACK_SESSION.md.",
       "depends_on": [
         "TUP1S08"
       ],

@@ -78,7 +78,7 @@ const OWNS = {
     /^packages\/db\/migrations\/tenant\/4710_personal_layouts\.sql$/, /^packages\/db\/src\/(personal|tenant-tables|schema\/tenant)\.ts$/,
     /^packages\/db\/test\/(personal-layouts-table\.test|personal-users-table\.test|tenant-tables\.test|tenant-rows)\.ts$/, /^packages\/db\/test\/client-role\.extras\.json$/,
     /^packages\/server\/src\/personal\/(layouts|keep|load|parts\/layout)\.ts$/, /^packages\/server\/test\/personal\/(layout-part\.test|sweep\.test|load\.test|support)\.ts$/,
-    /^packages\/server\/test\/isolation\/world\.ts$/, /^packages\/server-admin\/src\/restore\/versions\.ts$/,
+    /^packages\/server\/test\/isolation\/world\.ts$/, /^packages\/server-admin\/src\/(restore\/versions|lifecycle\/export)\.ts$/,
     /^packages\/server-admin\/test\/restore\/(swap-support|record-version\.test)\.ts$/, /^packages\/server-admin\/test\/export-delete\/(export-delete|personal-layer)\.test\.ts$/,
     // The clause of `keep` in the contract, recorded with `pnpm contract:record`.
     /^docs\/contracts\/configuration\.md$/, /^tools\/contract-frozen\.json$/,

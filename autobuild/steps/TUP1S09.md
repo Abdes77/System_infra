@@ -17,6 +17,7 @@ You have not seen the work. Read the code first, the reports of the steps last.
 
 - autobuild/SPEC.md whole, "Independent review" above all; docs/design/part-47.md sections 3 to 6 and 9 (the numbers of the attacks are those of its table); docs/REQUIREMENTS.md section 21
 - the whole range of the track: `git log --oneline 44b7b2e62c..HEAD` and `git diff 44b7b2e62c..HEAD -- packages apps tools` (commits of a merge of `main` are not the track's)
+- the company's export: `ABOUT_PERSONAL.feed` and `ROWS_KEPT_OUT` in packages/server-admin/src/lifecycle/export.ts (TUP1S05 closed a hole there: a member's `personal` rows of the change feed went into the download). Look for any other way out of the same facts
 - docs/THREAT_MODEL.md, "The personal layer: one member's own app"; packages/server/test/personal/attacks.test.ts (the form of an attack case); the row files in packages/server/test/personal/rows/
 - autobuild/FINDINGS.md (its form), autobuild/FABLE_OWED.md (its form), then `grep -h '^Interfaces kept:\|^Also changed:\|^Attack rows:' autobuild/reports/TUP1S0?.md autobuild/reports/TUP1S06a.md`
 

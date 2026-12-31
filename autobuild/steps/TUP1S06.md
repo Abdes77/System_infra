@@ -25,7 +25,7 @@ A user changes, undoes and resets their own arrangement by operations. No input 
 - packages/server/src/procedures/personal/{index,layout}.ts (new), one import and one entry in procedures/index.ts; packages/server/src/personal/layout-change.ts (new), layouts.ts
 - packages/server/src/assistant/rules/personal.ts (new), rules/index.ts, card.ts beside that folder (`IDS_SHOWN` alone), packages/server/src/assistant/locales/en.json, packages/i18n/locales/ (texts)
 - packages/server/test/personal/rows/TUP1.ts (new), rows/types.ts and matrix.test.ts (**exactly the addition below**), layout.test.ts (new), packages/server/test/isolation-inputs/personal.ts (new), packages/server/test/assistant/rules.test.ts (the list of class `write`), card.test.ts (`NULL_WORDS` for a reset of everything)
-- tools/checks/assistant-actions.mjs (`WRITE_ROWS`); docs/ARCHITECTURE.md (the row `personal.layout` of section 10), docs/HOWTO.md (the list of class `write`), docs/DECISIONS.md (`- TUP1S06:` lines)
+- tools/checks/assistant-actions.mjs (`WRITE_ROWS`); docs/ARCHITECTURE.md (the row `personal.layout` of section 10, and the words `(none yet)` in the row `personalCaller` of the maker table, no longer true), docs/HOWTO.md (the list of class `write`), docs/DECISIONS.md (`- TUP1S06:` lines)
 
 ## Do not change
 
