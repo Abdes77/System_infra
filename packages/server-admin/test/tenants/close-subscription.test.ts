@@ -264,6 +264,20 @@ describe('closing', () => {
     expect(await opened(id)).toBe('ended');
   });
 
+  it('with a subscription Stripe does not have: over, when Stripe knows the customer; else refused', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    const customer = at(sub).customer as string;
+    mock.state.subscriptions.delete(sub);
+    const known = mock.state.customers.get(customer);
+    mock.state.customers.delete(customer);
+    expect(reasonOf(await close(id))).toEqual({ reason: 'stripe_refused', fields: [sub] });
+    expect(await statusOf(id)).toBe('active');
+    mock.state.customers.set(customer, known);
+    expect((await close(id)).status).toBe(200);
+    expect((await rowOf(sub))?.status).toBe('canceled');
+  });
+
   it('with a debt: it stays owed, and the subscription ends all the same', async () => {
     const id = await workspace();
     const sub = await buy(id);

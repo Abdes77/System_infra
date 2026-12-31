@@ -149,13 +149,14 @@ describe('a subscription that ended with a debt', () => {
     const made = await endedUnpaid();
     const { tenantId, sub, invoice } = made;
     const payer = await payerOf(made);
-    // The end alone starts no clock: nobody said yet that something is owed.
-    expect(await stateOf(tenantId)).toBe('active');
-    expect(await payer.refusal()).toBeNull();
+    // The end starts the clock: its newest invoice is owed, whether or not the failure is told.
+    const since = await clockOf(tenantId);
+    expect(since).not.toBeNull();
+    expect(await stateOf(tenantId)).toBe('past_due');
 
-    const failed = about('invoice.payment_failed', invoice);
-    await done(failed);
-    expect(await clockOf(tenantId)).toEqual(new Date(failed.created * 1000));
+    // The failure comes late: the clock keeps its start.
+    await done(about('invoice.payment_failed', invoice));
+    expect(await clockOf(tenantId)).toEqual(since);
     expect(await stateOf(tenantId)).toBe('past_due');
     expect(await payer.refusal()).toBeNull();
 
@@ -292,15 +293,19 @@ describe('when a failure of an ended subscription starts the clock', () => {
   it('a Checkout that was never paid starts none when it is cancelled, and holds none for a paid debt', async () => {
     const made = await endedUnpaid();
     const { tenantId, invoice } = made;
+    const since = await clockOf(tenantId);
+    expect(since).not.toBeNull();
     const declined = await rig.mock.decline(await (await payerOf(made)).comeBack());
     // The workspace never ran on it: it gets no row, by its end neither.
     await rig.mock.cancel(declined.subscription.id);
     expect(await subscriptionsOf(tenantId)).toHaveLength(1);
     await done(about('invoice.payment_failed', declined.invoice.id));
-    expect(await clockOf(tenantId)).toBeNull();
     await done(about('invoice.payment_failed', invoice));
-    expect(await clockOf(tenantId)).not.toBeNull();
+    // The clock is that of the old debt alone.
+    expect(await clockOf(tenantId)).toEqual(since);
     await rig.mock.payInvoice(invoice);
+    expect(await clockOf(tenantId)).toBeNull();
+    await done(about('invoice.payment_failed', declined.invoice.id));
     expect(await clockOf(tenantId)).toBeNull();
   });
 

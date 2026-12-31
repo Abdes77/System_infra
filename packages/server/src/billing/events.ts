@@ -1110,7 +1110,13 @@ async function unpaidNewest(
   const id = sub && mayOwe(sub) ? idOf(sub.latest_invoice) : null;
   // Paid or voided by an event that was applied: the answer of Stripe can lag behind it.
   if (!sub || !id || id === state.paidInvoiceId) return null;
-  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(id, {}, EVENT_READ);
+  const { invoices } = deps.stripe ?? stripeClient();
+  const invoice = await invoices.retrieve(id, {}, EVENT_READ).catch((error: unknown) => {
+    // An invoice Stripe does not have is no debt, and asking again would not bring it.
+    if ((error as { code?: unknown } | null)?.code === 'resource_missing') return null;
+    throw error;
+  });
+  if (!invoice) return null;
   // Of an overdue one a draft is owed too, as `hasDebt` has it.
   const owed = isDebt(invoice) || (invoice.status === 'draft' && OVERDUE.has(sub.status));
   return owed ? { id, subscriptionId } : null;

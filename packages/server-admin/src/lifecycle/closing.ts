@@ -1,5 +1,5 @@
 // The payment of a workspace that staff close and open again (keeper repairs 18). What is asked of Stripe
-// is ./../../server/src/billing/closing.ts (`endForClosing`, `goOnAfterOpening`); this file puts on record
+// is packages/server/src/billing/closing.ts (`endForClosing`, `goOnAfterOpening`); this file puts on record
 // that it is asked for, and sees to it that no end of a closing stays on a workspace that is open.
 //
 //   closing   `tenants.close`: noted (`CLOSING_ASKED`), Stripe, then the workspace is closed. Refused, or a
@@ -21,6 +21,7 @@ import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport } from '@erp/jobs';
 import {
+  createStripeClient,
   type EndedForClosing,
   endForClosing,
   expireOpenCheckout,
@@ -47,7 +48,12 @@ export const END_LEFT_MS = 2 * 3_600_000;
 /** The hourly part starts no further workspace with less time left. */
 const STOP_MS = 5_000;
 
-const billing = () => ({ platform: platformApi('admin'), db: authDb('admin') });
+/** A fresh client each time, as a deletion makes one: it reads the environment of the moment. */
+const billing = () => ({
+  platform: platformApi('admin'),
+  db: authDb('admin'),
+  stripe: createStripeClient(),
+});
 
 /** Notes `action` for the tenant; `staffId` null: the hourly part. */
 async function note(
