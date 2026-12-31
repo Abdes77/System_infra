@@ -188,7 +188,9 @@ describe('the classification of the contract', () => {
       settings.module.list
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
+      knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
       sites.list sites.get sites.versions siteDomains.list
       signin.policyGet signin.account
@@ -215,6 +217,7 @@ describe('the classification of the contract', () => {
       'ai.converse',
       'billing.change',
       'billing.checkout',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
       'voice.speak',

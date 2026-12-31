@@ -368,6 +368,7 @@ describe('who asks the quota of the AI tokens', () => {
       'ai.ask',
       'ai.converse',
       'aiBuilder.propose',
+      'inbox.leads.assessNow',
     ]);
     expect(asking(contractToJson(publicContract(contract)))).toEqual([]);
   });

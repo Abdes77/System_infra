@@ -539,6 +539,9 @@ importers:
       '@erp/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -624,6 +627,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../../packages/module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
@@ -1031,6 +1037,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
@@ -1627,6 +1636,22 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/module-registry:
+    dependencies:
+      '@erp/records':
+        specifier: workspace:*
+        version: link:../records
+      '@erp/settings-registry':
+        specifier: workspace:*
+        version: link:../settings-registry
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/money:
     devDependencies:
