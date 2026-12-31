@@ -41,14 +41,31 @@ const seen = vi.hoisted(() => ({
   started: [] as { options: Record<string, unknown>; url: string }[],
   alive: 0,
   most: 0,
+  /** How the next threads fail to start, as Node tells it: thrown at once, or as an event. */
+  unstarted: [] as ('throws' | 'tells')[],
 }));
 vi.mock('node:worker_threads', async (original) => {
   const actual = await original<typeof import('node:worker_threads')>();
   class Worker extends actual.Worker {
     constructor(url: string | URL, options: import('node:worker_threads').WorkerOptions) {
+      const how = seen.unstarted.shift();
+      const failed = Object.assign(new Error('Worker initialization failure: EMFILE'), {
+        code: 'ERR_WORKER_INIT_FAILED',
+      });
+      if (how === 'throws') {
+        // The bytes are handed over before the thread is started, and are gone.
+        structuredClone(null, { transfer: options.transferList as ArrayBuffer[] });
+        throw failed;
+      }
       const code = seen.instead;
       seen.instead = undefined;
       super(code ?? url, code ? { ...options, eval: true } : options);
+      if (how === 'tells') {
+        const { emit } = this;
+        this.emit = (name: string | symbol, ...args: unknown[]) =>
+          name === 'exit' && emit.call(this, name, ...args);
+        queueMicrotask(() => emit.call(this, 'error', failed));
+      }
       seen.started.push({ options: { ...options }, url: String(url) });
       seen.alive += 1;
       seen.most = Math.max(seen.most, seen.alive);
@@ -62,6 +79,7 @@ vi.mock('node:worker_threads', async (original) => {
 afterEach(() => {
   expect(seen.alive).toBe(0);
   seen.instead = undefined;
+  seen.unstarted = [];
   seen.started = [];
   seen.most = 0;
 });
@@ -425,6 +443,25 @@ describe('time and number', () => {
       spy.mockRestore();
     }
     expect(await errorOf(small, [40])).toBe('made');
+  });
+
+  describe.each(['throws', 'tells'] as const)('a thread that cannot start (%s)', (how) => {
+    it('is tried once more, whichever of the two it is', async () => {
+      seen.unstarted = [how];
+      expect(await errorOf(small, [40])).toBe('made');
+      let count = 0;
+      const nth = seen.unstarted;
+      seen.unstarted = Object.assign(nth, { shift: () => (++count === 2 ? how : undefined) });
+      expect(await errorOf(small, [40])).toBe('made');
+      expect(count).toBe(4);
+    });
+
+    it('is picture_busy the second time, never picture_broken, and the next picture works', async () => {
+      seen.unstarted = [how, how];
+      expect(await errorOf(small, [40])).toBe('picture_busy');
+      expect(seen.unstarted).toEqual([]);
+      expect(await errorOf(small, [40])).toBe('made');
+    });
   });
 
   it('a thread gets bytes, numbers and its codecs, no environment and no flags', async () => {
