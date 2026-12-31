@@ -11,6 +11,7 @@
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 import type Stripe from 'stripe';
 import { stripeClient } from '../../billing/stripe.ts';
+import { assertTenantWritable } from '../../hosting/writable.ts';
 import { lockFunding } from './book.ts';
 import { type ChargeRow, chargeOf, saveCharge } from './charges.ts';
 import { cardOf, fundsCustomer } from './customer.ts';
@@ -350,7 +351,8 @@ const outcomeOf = (invoice: Stripe.Invoice | null): PayOutcome =>
 
 /**
  * Pays the stored invoice with the saved card of the tenant's own customer. The invoice is read
- * first: one that is paid already, in whatever way, is `paid`. It books nothing.
+ * first: one that is paid already, in whatever way, is `paid`. It books nothing. Throws the refusal of a
+ * workspace on the move before Stripe is asked to pay; the lease then ends the try.
  */
 export async function payInvoice(
   db: TenantDb,
@@ -368,6 +370,8 @@ export async function payInvoice(
   }
   const card = await cardOf(customer, db.tenantId, deps);
   if (!card) return { paid: false, reason: 'no_card' };
+  // No money is taken that could not be booked: while the workspace moves it is asked for after the move.
+  await assertTenantWritable(db, fundsActor());
   // Last, so that a charge voided while the card was looked up is not paid for nothing.
   const { state } = await db.read((tx) => chargeOf(tx, charge.id));
   if (state === 'void') return { paid: false, reason: 'not_open' };
