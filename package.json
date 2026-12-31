@@ -8,7 +8,7 @@
   },
   "scripts": {
     "verify": "node tools/verify.mjs",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "tsc --noEmit -p tools && turbo run typecheck",
     "lint": "biome check .",
     "check": "node tools/checks/run.mjs",
     "test": "vitest run",
