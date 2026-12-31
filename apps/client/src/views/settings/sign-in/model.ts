@@ -1,8 +1,9 @@
 // The form of the sign-in rules: the rules as the server answers them (`signin.policyGet`), as a
 // person types them, and back. What the form does not show is sent as it was read, and what nobody
 // touched is sent as it was read too, never rounded (order 330).
+
+import type { Issue } from '@erp/ui/problem';
 import type { api } from '../../../api';
-import type { Issue } from '../parts/problem';
 
 export type Read = Awaited<ReturnType<typeof api.signin.policyGet>>;
 export type Policy = Read['policy'];

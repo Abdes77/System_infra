@@ -2,12 +2,12 @@
 // read-only): as text, with "Loosen" for each part `signin.policyLoosen` can drop.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Label, Textarea } from '@erp/ui';
+import { issuesOf } from '@erp/ui/problem';
 import { useId, useState } from 'react';
 import { errorCode } from '../../../api';
 import { ownWork } from '../../../own-api';
 import type { PageMe } from '../../../page-chunk';
 import { Question } from '../../question';
-import { issuesOf } from '../parts/problem';
 import { canLoosen, type LoosenPart, type Read, ssoMayEnd, USUAL_LIMITS } from './model';
 import { Card, useWords } from './parts';
 import { keepRules, readRules } from './queries';

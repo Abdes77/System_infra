@@ -113,7 +113,15 @@ async function visit(path: string, me: unknown = meOf()) {
     'inbox.ai.settings.get': () => ({ settings: { enabled: false }, version: 0, issues: [] }),
   };
   visiting = true;
-  const { host } = await mount(<RouterProvider router={router} />, queryClient);
+  // A case whose time runs out in here goes no further: its trip would end the one in `leave`.
+  const mine = trips;
+  const drawn = mount(<RouterProvider router={router} />, queryClient);
+  underWay = drawn.then(
+    () => {},
+    () => {},
+  );
+  const { host } = await drawn;
+  if (trips !== mine) throw new Error('the case is over its time');
   await go(path);
   expect(router.state.resolvedLocation?.pathname).toBe(path);
   expect(host.querySelector('h1')).not.toBeNull();

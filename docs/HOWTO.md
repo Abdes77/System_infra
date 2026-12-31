@@ -24,6 +24,184 @@ to this ladder (a module's own data and operations as sources and actions of the
 that draws a settings form, the blocks for rows and totals, the check that counts hand-coded
 screens) is `docs/design/part-60.md`; each of its tracks adds its recipe here.
 
+## Hand-coded screens: the list and its check
+
+`tools/checks/blocks-first.mjs` (part of `pnpm check`) finds what is drawn by code. Each thing it
+finds needs one line in `tools/checks/blocks-first-allow.json`. How the check reads the tree and
+what it cannot see stands at the head of the file.
+
+**What counts as hand-coded**, by kind:
+
+- `route`: an address of `apps/client` or `apps/admin` that draws anything but `PageView` or
+  `StandardPage` (`NotFound` and `ModuleView` beside them are fine). A redirect does not count.
+- `block`: a block type without settings, or named after a module (`inboxLeads`, `invoicing.lines`), or
+  listed by hand under `alsoCounted` in the file.
+- `panel`: a `registerRecordPanel` whose `Component` is not `blockPanel(…)`.
+- `table`: a tenant table whose name ends in `_settings`, `_prefs`, `_defaults`, `_policy` or
+  `_options`. `module_settings` does not count.
+
+**A line** has `kind`, `name` (as the check prints it, a route as `client /settings/members`), `reason`
+(at least 20 characters) and one of `"track"` (who converts it) or `"stays": true`. Lines are sorted
+by `kind`, then `name`. `ceiling` is, per kind, the number of lines that name a track.
+
+**When the check is red**, do what fits its sentence:
+
+| The sentence says | Do |
+| --- | --- |
+| `… or give it a line in …` (a new finding; the start of the sentence says what it is) | Make it from blocks ("Blocks first", above; for a table: declare the values in the settings registry). If it cannot be, add a line with `"stays": true` and the reason; the review of your step judges the reason. Else, only until `autobuild/archive/TBLK12` exists: `"track": "TBLK12"` with `"added": "<your track id>"`, and raise that ceiling by one |
+| `is a new line to convert, which main does not have`, or `the ceiling of … is …, above the … of main` | The same three ways. A line naming another track is not allowed |
+| `has a line, but no such screen drawn by code exists` | Remove the line. If it named a track, lower that ceiling |
+| `the ceiling of … is …, but … lines of that kind name a track` | Set the ceiling to the number the sentence names |
+| `cannot be read (…); restore the file`, `"lines" must be a list`, `needs a kind … and a name` | Repair the JSON first. While the file cannot be read, every screen is reported as new: ignore those sentences |
+| `is expected of …, which is finished without it` | Remove the line, or give it the name the screen was built under |
+| `the address of a page cannot be read`, `a record panel cannot be read`, `makes a route outside the apps` | Write it the way the sentence shows |
+| `cannot be parsed` | Repair the syntax of that source file |
+| `registers … block types, but … of the catalogue …` | Import each block from `./blocks/<type>/` in `packages/blocks/src/standard.ts`, then run `pnpm ai:catalogue` |
+| `one line cannot stand for two screens` | Make one of them from blocks, or draw both as one |
+| `needs a reason`, `needs one of the two`, `has two lines`, `stands after`, `is no track`, `"alsoCounted" names` | Repair the line as the sentence says |
+
+- **Converting a screen:** in the same change remove its line and, if the line named a track, lower that
+  ceiling by one.
+- **A screen that was only `expected`** (planned before the check): when it is built under that name,
+  take `expected` away and correct the reason.
+- **A merge of main conflicts in the file:** keep the lines both sides added, in order. A line that one
+  side removed stays removed. Then run `node tools/checks/blocks-first.mjs` and set each ceiling to the
+  number it names.
+- **After every merge of main**, also one without a conflict, run the check once the merge is committed.
+  Two branches that each raised a ceiling by one merge without a conflict, and the number is then one too
+  low. Until the merge is committed, the check still compares with the main from before it.
+- **Warning `origin/main has moved on`:** merge main and set the ceiling.
+- **The figure:** `node tools/checks/blocks-first.mjs --count` prints per kind what is to convert and
+  what stays. `node tools/checks/blocks-first.mjs --count --blocks` adds on how many pages each general
+  block stands. Neither judges. `node autobuild/coord.mjs progress` prints the line "Hand-coded
+  screens: … to convert, … stay", read from main's file.
+
+## Name a module's view or operation
+
+A **view** is a named read. An **operation** is a named act over an API procedure. A page holds only
+the name, `<module>.<name>`. Views get their server side with track TBLK2, operations get their
+buttons with TBLK3. Until then nothing on a page uses a name.
+
+**Where it goes**
+
+- Tenant: one file per module, `packages/module-registry/src/modules/<module>.ts`, and its entry in
+  `MODULE_PARTS` (`modules/index.ts` there: `defineModuleList([members])`). Import from `../view.ts`,
+  `../operation.ts` and `../parts.ts`, not from the package's entry.
+- Staff: `packages/api-contract-admin/src/modules/<area>.ts` and `STAFF_MODULE_PARTS` in its
+  `index.ts`, importing from `@erp/module-registry`. The first staff part also needs: `effect` in
+  `AdminMeta` (`packages/api-contract-admin/src/meta.ts`), set for the procedure (`adminProcedure`
+  takes no effect yet), and allowed in the case "contractToJson describes every procedure with its
+  meta" of `packages/api-contract-admin/test/contract.test.ts`, which names every member of `meta`;
+  `"@erp/settings-registry": "workspace:*"` in
+  `packages/api-contract-admin/package.json`, then `pnpm install`; and `T('settings-registry')` in the
+  `packages/api-contract-admin` line of `.dependency-cruiser.cjs`.
+
+**Tenant example** (`modules/members.ts`)
+
+```ts
+import { f } from '@erp/settings-registry';
+import { defineOperation } from '../operation.ts';
+import { defineModuleParts } from '../parts.ts';
+
+export const members = defineModuleParts('members', {
+  views: [],
+  operations: [
+    defineOperation({
+      module: 'members',
+      name: 'remove',
+      procedure: 'members.remove',
+      labelKey: 'shell:members.remove',
+      args: { userId: { field: f.text({ minLength: 1 }), labelKey: 'shell:members.name' } },
+      row: { idArg: 'userId' },
+      confirm: {
+        titleKey: 'shell:members.removeAskTitle', // new texts too: see "Texts" below
+        textKey: 'shell:members.removeAskText',
+        tone: 'danger',
+      },
+      refresh: [],
+      doneKey: 'shell:members.removed', // a new text: add it to the catalog
+    }),
+  ],
+});
+```
+
+A view stands in `views` of the same call, made with `defineView` from `../view.ts`. It is always
+served by the procedure `views.<module>.<name>`. No such procedure exists before TBLK2, so until then
+the check refuses it (`there is no procedure "views.members.all"`).
+
+```ts
+defineView({
+  module: 'members',
+  name: 'all',
+  kind: 'rows', // or 'one': the figures or the state of one thing
+  labelKey: 'shell:members.title',
+  columns: {
+    name: { type: 'text', labelKey: 'shell:members.name', sort: true },
+    email: { type: 'email', labelKey: 'shell:members.email' },
+  },
+  title: 'name',
+  defaultSort: { column: 'name', dir: 'asc' },
+});
+```
+
+An operation then names the view in `refresh: ['members.all']`, or a record type as
+`records:<type key>`.
+
+**Staff example** (`modules/plans.ts`, after the three additions above)
+
+```ts
+import { defineModuleParts, defineOperation } from '@erp/module-registry';
+import { f } from '@erp/settings-registry';
+
+export const plans = defineModuleParts('plans', {
+  views: [],
+  operations: [
+    defineOperation({
+      module: 'plans',
+      name: 'setFeature',
+      procedure: 'plans.setFeature',
+      labelKey: 'admin:planFeature.action', // new texts: add them to the catalog
+      args: {
+        key: { field: f.text({ minLength: 1 }), labelKey: 'admin:planFeature.plan' },
+        feature: { field: f.text({ minLength: 1 }), labelKey: 'admin:planFeature.feature' },
+        on: { field: f.boolean(), labelKey: 'admin:planFeature.on' },
+      },
+      confirm: { titleKey: 'admin:planFeature.title', textKey: 'admin:planFeature.text' },
+      refresh: [],
+      doneKey: 'admin:planFeature.done',
+    }),
+  ],
+});
+```
+
+**Texts.** Every `…Key` and every text of `errors` needs an English text in
+`packages/i18n/locales/en.json`. Then run `pnpm i18n:test-language`. Write them without a `{{…}}`: nothing
+fills one yet, so a text of today like `shell:members.removeTitle` ("Remove {{name}}?") does not fit.
+
+**`confirm` or `quiet`.** Declare `confirm` for an operation that removes, gives access, sends
+something outside the company or moves money. Declare `quiet: true` only for one nobody could regret
+(mark as read, read again). Never both. An operation with neither is still asked about first on a
+page that is not a standard page of ours.
+
+**Then** run `pnpm modules:catalogue`, commit both `catalogue.json` files, and run
+`node tools/checks/module-catalogue.mjs`. Never write rights in a declaration: feature, scope, grant
+or staff permission, and effect are read from the `meta` of the procedure.
+
+**Refused**
+
+- When the code loads (`ModulePartError`): a bad name; a name twice in a module or a module twice in a
+  list; a view without columns or with more than 40; `title` or `defaultSort` naming no column (or one
+  without `sort`); a choice column without options; a `labelKey` that is no catalog key; a required
+  arg after an optional one; `row.idArg` or `batchArg` naming the wrong arg; `quiet` with `confirm`; a
+  `redirect` result without `redirectHosts`.
+- By the check `module-catalogue`: a stale `catalogue.json`; a procedure that does not exist; a view
+  whose procedure is not `read`, an operation whose procedure is; a staff procedure without `effect`;
+  a text without English; `refresh` or `confirm.preview` naming no view (a preview is of kind `one`);
+  a name that main has and your tree has not.
+
+**A name is permanent** once it is in main. To stop serving it, keep the declaration and add
+`retired: true`.
+
 ## Add a block
 
 Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, one line in
@@ -133,6 +311,10 @@ A key that is a switch of the platform and nothing a customer should read (today
 `lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in `feature-keys.ts`: `me.get` and
 `billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
 until then setting it is refused with `unknown_feature`.
+Two test helpers fill the shared test plan `standard` with every key that is not on their own list of
+exclusions: `TENANT_FEATURES` in `packages/server/src/testing.ts` and `ensureStandardPlan` in
+`packages/server/test/billing/support.ts`. Add the new key to both lists, unless a prefix there covers
+it; else `tools/seed/platform.test.ts` fails, but only in a full run, where the helpers ran first.
 
 ## Add an org unit kind
 
@@ -775,6 +957,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm test:second-factor` | signing in, on a stack with every method deployed (`e2e/second-factor`); three files run side by side: each test makes its own person (`newMember`), names who signs in at Google or Microsoft with `atProvider`, and changes the rules of no workspace that another file uses |
+| `pnpm modules:catalogue` | writes the two `catalogue.json` files of the views and operations ("Name a module's view or operation") |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
@@ -797,7 +980,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
 | `pnpm perf:seed`, `pnpm rehearse:upgrade`, `pnpm rehearse:restore` | volume data; rehearsals |
-| `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` | the owner run of the dated parts (track T11A): makes the missing parts of `tenant.audit_log_v2` and `tenant.outbox_v2` (24 months and 45 days ahead), moves overflow out of the default part and drops outbox days over 14 days old that hold nothing to deliver, on a direct `erp_migrator` connection per tenant database; prints one line per action or `nothing to do`; exits 1 when a database failed (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)") |
+| `pnpm db:parts [--target <t>] [--from YYYY-MM-DD]` | the owner run of the dated parts (track T11A): makes the missing parts of `tenant.audit_log_v2` and `tenant.outbox_v2` (24 months and 45 days ahead), moves overflow out of the default part and drops outbox days over 14 days old that hold nothing to deliver, on a direct `erp_migrator` connection per tenant database; prints one line per action or `nothing to do`; drops archived audit months only with the ops store's settings (`OPS_S3_BUCKET`, or `OPS_DIR` locally); exits 1 when a database failed or a month was not dropped (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)") |
 | `pnpm db:logs status [--tenant <uuid>] [--target <t>]`, `pnpm db:logs switch [--target <t>]` | reads the flag `logs` of each tenant database and what the switch copied, deleted and found different (`status`); runs the switch of the audit log to the dated tables on demand (`switch`) |
 | `pnpm rehearse:logs` | the upgrade rehearsal with the flag put back to `legacy` before the seed: the switch runs under load; exits 1 when a KL1 target is missed |
 | `pnpm kpi:logs [--gate]` | KL1 (the switch under load, from `pnpm rehearse:logs`) and KL2 (a save on `v2` against `legacy`, 200 saves each); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 when a target is missed |
@@ -1479,6 +1662,11 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `guard`: legally fixed documents (posted documents, journal entries, issued numbers of the
      finance parts). Like `restore`, but a run is refused `changed_since:<table>` when the live
      rows differ from the snapshot's.
+     Since migration 3815 the rows of such a table that `erp_admin` may not both insert and delete,
+     or on which a trigger refuses it some rows, are compared and never written: name it at
+     `compare` in `tenant_fn.rule_of_restore` (the whole function again, from its newest migration,
+     in a later one). Without that every restore fails, or the functions write for `erp_admin` what
+     the trigger refuses it; `packages/db/test/restore/rule.test.ts` tells either.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
@@ -3131,6 +3319,8 @@ await cancelBookings(user, { bookingId }, now);
 
 A refusal is an answer, `{ status: 'refused', code }`: `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` (with the `booking` when its record can be read) and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
+A lead that was merged with another can have several live bookings. The answers then hold the first in `booking` and the rest in `others`, and `cancelBookings` for a lead or a visitor cancels one only when `bookingId` names it; else the refusal `schedule_several_bookings` says which there are and nothing is cancelled.
+
 What a user's own record store refuses is thrown, not answered: `NotFoundError` for a booking they may not read, `ForbiddenError` for one they may not create or update, `ConflictError` when it changed at the same moment. For a user `liveBooking` always answers `booking: null`: they read bookings through their own store.
 
 | Rule | `inbox_lead` | `website_visitor` | `user` |
@@ -3854,7 +4044,7 @@ The page's address is a file of `apps/client/src/screens/` and its entry in Sett
 ("Add a screen to the shell" below). Its label key, feature and grant also stand in
 `apps/client/src/views/settings/data-in-access.ts`; the page and its `loadData` both ask `pageAllowed` of that file. Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
 the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
-state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+state spreads `useReturnFocus()` (`@erp/ui/page-parts`) on its content, else the focus is lost when it closes
 (`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
 sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
 user's name.
@@ -4758,3 +4948,34 @@ sends `camera=(self)`.
    `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
 7. **A frame in the client** of our own address or with `srcdoc` that shows foreign content needs `sandbox` without
    `allow-same-origin`, or it has our origin and may use the camera.
+
+## Bind the assessment map
+
+Makes the inbox write scores, facts and statuses into a tenant's lead records (track TINB4). The tenant needs
+`inbox.core` and, for the assessment, `inbox.ai.leads` (off unless granted); the caller needs the grant
+`customize`.
+
+1. Publish a CRM version of the tenant whose lead type has the qualification fields (the CRM template's
+   `lead` object has them: `address`, `service`, `urgency`, `budget`, `score`, `qualified`, `status`, `reasons`,
+   `missing`, `assessed_at`, `merged_into`).
+2. Call `inbox.settings.bind`, then `inbox.settings.bindLeads` with `{ map }`, the content of
+   `templates/crm/inbox/lead-map.json`. A tenant whose fields have other keys sends a map with its keys; the
+   map is only the input of this call. The answer is `{ leadBinding }`; `VALIDATION` names each key that does
+   not fit. Merges that waited for a binding are queued by the call.
+3. Set what counts with `inbox.leads.settings.set` (`{ expectedVersion, settings }`; read the version with
+   `inbox.leads.settings.get`): required facts, services, service area, budget floor, weights and the qualifying
+   score. A stale version is `CONFLICT`.
+4. The assessment then runs on each inbound message (at most once a minute per lead), and on request with
+   `inbox.leads.assessNow` (10 per lead and UTC day).
+
+**Who may merge two leads.** A role that is to use `inbox.leads.merge` and `inbox.leads.suggestions.accept` needs the
+read and update right on leads and on conversations and the read right on messages without a condition or link rule, and may not have the lead's status
+field, the field bound to `mergedInto` or the conversation's `lead` field hidden or read-only, nor the text of messages
+hidden; else the answer is `FORBIDDEN`. A right with a condition must hold on both leads and on each conversation of the
+one that is merged, where a conversation nobody owns counts as its lead's owner's. Each conversation of the lead that is
+kept must be one they may read; they need not be able to update it. Other lead fields may be locked: the merge leaves those as they are on the kept lead.
+
+**A stale binding.** When a later version of the lead type removes or changes a field the binding names, the
+binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
+that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
+call `inbox.settings.bind` first.

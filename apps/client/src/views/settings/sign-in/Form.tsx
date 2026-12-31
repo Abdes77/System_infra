@@ -3,12 +3,12 @@
 // nobody else's rules are overwritten; what was typed stays at every refusal.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, MainAction } from '@erp/ui';
+import { issuesOf } from '@erp/ui/problem';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { errorCode } from '../../../api';
 import { ownWork } from '../../../own-api';
 import type { PageMe } from '../../../page-chunk';
 import { Question } from '../../question';
-import { issuesOf } from '../parts/problem';
 import { LeaveGuard } from '../scheduling/leave';
 import { Limits, Methods, SecondStep, SsoNote } from './Fields';
 import {

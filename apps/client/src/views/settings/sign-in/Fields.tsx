@@ -2,8 +2,8 @@
 import type { SigninFirstFactor } from '@erp/api-contract';
 import { useTranslation } from '@erp/i18n';
 import { Input, Label, Switch } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
 import { type ReactNode, useId } from 'react';
-import { SELECT_CLASS } from '../parts/controls';
 import { type Form, type Problems, type Read, type Unit, unitsOf } from './model';
 import { Card, CONTROL, describedBy, fieldId, Problem, useWords } from './parts';
 
