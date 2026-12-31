@@ -105,6 +105,8 @@ export {
   jobFailureSchema,
   jobFailureStateSchema,
   jobsOverviewSchema,
+  type KeptData,
+  keptDataSchema,
   type MergeUnit,
   mergeUnitSchema,
   type OpenRefund,

@@ -17,7 +17,7 @@ import {
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
-import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { endOf } from '../auth/subscription-end.ts';
 import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
@@ -262,7 +262,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     graceDays: row.grace_days,
     shutDays: row.shut_days,
   });
-  const subscription = await subscriptionEnd(id);
+  const end = await endOf({ id, status: row.status });
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -291,7 +291,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       graceUntil: iso(runtime?.graceUntil),
       locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,
-      ...(subscription ? { subscription } : {}),
+      ...end,
     },
     features: runtime?.features ?? [],
     limits: runtime?.limits ?? {},

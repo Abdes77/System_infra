@@ -53,15 +53,51 @@ export const tenantSummarySchema = z.object({
 });
 
 /**
- * A workspace's subscription that is over (`ended`, since `at`), or that is cancelled and runs until `at`
- * with nothing charged after it. Absent in an answer: it goes on, there never was one, or the server is
- * an older one. The billing state says `active` for all of these.
+ * A workspace's subscription that is over or set to end, as the database says it (`workspace_end`,
+ * migration 5990). Absent in an answer: it goes on, there never was one, or a debt decides and nobody asked
+ * for an end. The billing state says `active` until access ends, then `shut`.
  */
 export const subscriptionEndSchema = z.object({
+  /** It is over. False while a debt decides, also when every subscription is over by then. */
   ended: z.boolean(),
+  /**
+   * `ended`: the last paid day, null when none is known (the workspace stays open). Else the planned last
+   * day; null when every subscription is over but a debt decides.
+   */
   at: z.string().nullable(),
+  /** Somebody asked for the end of the subscription that was over last. Absent: an older server. */
+  cancelled: z.boolean().optional(),
+  /** The day access ends or ended; absent while it has none (`held`, a debt, an unknown day, closed). */
+  openUntil: z.string().optional(),
+  /** The same without the dates staff gave. */
+  ownUntil: z.string().optional(),
+  /** True: it stays open until the customer was told of the end. Absent otherwise. */
+  held: z.boolean().optional(),
 });
 export type SubscriptionEnd = z.infer<typeof subscriptionEndSchema>;
+
+/**
+ * How long the data of a workspace is kept that is closed (a trial too) or whose subscription ended. Absent
+ * for every other one, and from an older server.
+ */
+export const keptDataSchema = z.object({
+  /** The days that count: 90, 30 for a trial that never paid, or more when somebody chose more. */
+  days: z.number().int(),
+  /**
+   * The day the data is kept until, of a closed one never before `days` after its last paid day; null while it
+   * is not known or access has no end yet.
+   */
+  until: z.string().nullable(),
+  /**
+   * The day of a deletion that waits for it; null without one, while it is paused or waits for something
+   * else (open refunds, prepaid advertising money), and while its email, which has to go out 7 days before,
+   * did not.
+   */
+  pending: z.string().nullable(),
+  /** The key `lifecycle.auto_delete` is on for the workspace itself; without it nothing is deleted by itself. */
+  autoDelete: z.boolean(),
+});
+export type KeptData = z.infer<typeof keptDataSchema>;
 
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
 export const tenantDetailSchema = tenantSummarySchema.extend({
@@ -88,6 +124,7 @@ export const tenantDetailSchema = tenantSummarySchema.extend({
     locked: z.boolean(),
     billingUserId: z.string().nullable(),
     subscription: subscriptionEndSchema.optional(),
+    keep: keptDataSchema.optional(),
   }),
   features: z.array(z.string()),
   limits: z.record(z.string(), z.number()),
@@ -367,6 +404,8 @@ const tenants = {
    * with it needs `billing.override` as well (`FORBIDDEN`), as `trials.extend` does.
    * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
    * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
+   * `shut: true` in the answer: open again, but its subscription ended and access with it, so nobody can
+   * use it until it buys again or gets a later day (`overrides.setStage`). Absent otherwise.
    */
   reopen: adminProcedure('tenants.write')
     .input(
@@ -377,7 +416,7 @@ const tenants = {
         until: z.string().optional(),
       }),
     )
-    .output(tenantSummarySchema),
+    .output(tenantSummarySchema.extend({ shut: z.literal(true).optional() })),
   /**
    * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
    * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
@@ -721,6 +760,7 @@ export const overridesSchema = z.object({
     /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
     trialEndsAt: z.string().nullable(),
     subscription: subscriptionEndSchema.optional(),
+    keep: keptDataSchema.optional(),
     /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
     policy: z.string().nullable(),
     /** The policy the tenant follows: its override, else its plan's, else `default`. */
@@ -1941,11 +1981,18 @@ export type OperationEntry = z.infer<typeof operationSchema>;
 
 /** A tenant's retention settings and its pending deletion. */
 export const retentionSchema = z.object({
-  /** Days a closed tenant is kept before it is deleted (at least 30). */
+  /**
+   * The days that count for this tenant once it is closed or shut because its subscription ended: 90, 30 for
+   * a trial that never paid, or more when somebody chose more.
+   */
   closedKeepDays: z.number().int(),
   /** Years the audit log is kept after the deletion (at least 7). */
   auditKeepYears: z.number().int(),
-  /** When a closed tenant is deleted (`closed_at` plus `closedKeepDays`); null unless closed. */
+  /**
+   * The day its data is kept until: `closedKeepDays` after it was closed, or after its last paid day or a later
+   * date of staff when those are later; of one that is only shut because its subscription ended, after access
+   * ended. Null while anybody can use it or a debt decides.
+   */
   deleteAt: z.string().nullable(),
   /** The open (`queued` or `running`) deletion of the tenant. */
   pending: operationSchema.nullable(),
@@ -2076,8 +2123,10 @@ const lifecycle = {
     .output(z.object({ items: z.array(archiveRunSchema), nextCursor: z.string().nullable() })),
   retention: adminProcedure('tenants.read').input(tenantId).output(retentionSchema),
   /**
-   * Lengthens a tenant's retention on its request: `closedKeepDays` at least 30, `auditKeepYears`
-   * at least 7 and a `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   * Lengthens a tenant's retention on its request: `closedKeepDays` never less than counts for the tenant
+   * without a choice (90, 30 for a trial that never paid; else `too_small`), `auditKeepYears` at least 7 and
+   * a `reason` of 1 to 500 characters, else `VALIDATION` and nothing is changed. What is left out stays.
+   * One staff audit row.
    */
   setRetention: adminProcedure('tenants.write')
     .input(
@@ -2631,7 +2680,8 @@ export type OpenRefund = z.infer<typeof openRefundSchema>;
 
 // The refunds a deletion waits for (track TWS9-F1; docs/ARCHITECTURE.md, "Tenant payments"). Both open
 // the tenant's database, so its own log gets a row; both only for a `closed` tenant, else `CONFLICT`
-// `not_closed`, and `CONFLICT` `deletion_running` while its deletion works (not while it waits).
+// `not_closed` (also for one that is only shut because its subscription ended), and `CONFLICT`
+// `deletion_running` while its deletion works (not while it waits).
 const payments = {
   refunds: {
     /** The oldest 100 and how many there are. */

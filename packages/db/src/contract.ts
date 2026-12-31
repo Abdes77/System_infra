@@ -189,9 +189,12 @@ export interface WorkspaceEnd {
   goneAt: Date | null;
   /** The days its data is kept after that. */
   keepDays: number;
-  /** The day its data is kept until: from `goneAt`, or while it is open from the day it would be gone. */
+  /** The day its data is kept until: `deleteAt`, or while it is open `keepDays` from the day it would be gone. */
   keepUntil: Date | null;
-  /** `goneAt` and `keepDays`; null while it is not gone. */
+  /**
+   * `goneAt` and `keepDays`; of a closed one from its last paid day, or the day it would be open until, when
+   * that is later, also when it is to come (D19). Null while it is not gone.
+   */
   deleteAt: Date | null;
   /**
    * It is over because an end was asked for, also while a debt decides and `endedAt` is null; false when

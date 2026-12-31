@@ -5558,7 +5558,7 @@
       }
     },
     "reopen": {
-      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
+      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. The day is “deleteAt” in lifecycle.retention: for a customer at least 90 days after the closing or the last paid day, whichever is later; for a trial that never paid, at least 30 days after the closing.",
       "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
       "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
       "open": "Open tenant again",

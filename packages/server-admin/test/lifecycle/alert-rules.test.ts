@@ -512,8 +512,8 @@ describe('the rules of the data lifecycle', () => {
       if (key) await setAutoDelete(tenantId);
       return tenantId;
     };
-    const untold = await closed(30);
-    const early = await closed(30);
+    const untold = await closed(90);
+    const early = await closed(90);
     await sql(
       `update platform.tenants set closed_at = closed_at + interval '1 millisecond' where id = $1`,
       [early],
@@ -521,11 +521,11 @@ describe('the rules of the data lifecycle', () => {
     const noKey = await closed(100, false);
     const told = await closed(100);
     await giveBillingUser(told);
-    // Kept 40 days on request: its day has not come.
-    const longer = await closed(35);
+    // Kept 100 days on request: its day has not come.
+    const longer = await closed(95);
     await sql(
       `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
-       values ($1, 40, 'asked', $2)`,
+       values ($1, 100, 'asked', $2)`,
       [longer, newId()],
     );
     const active = await closed(100);
@@ -618,7 +618,7 @@ describe('the rules of the data lifecycle', () => {
       tenants.push(tenantId);
       await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
         tenantId,
-        at(-30 * DAY),
+        at(-90 * DAY),
       ]);
       await setAutoDelete(tenantId);
       const id = await operation(tenantId, 'delete', state, code ? { errorCode: code } : {});
@@ -668,7 +668,7 @@ describe('the rules of the data lifecycle', () => {
     expect(await open('deletion_withheld')).toEqual([]);
   });
 
-  /** A closed tenant with the key and an address, closed `days` ago: 30 is the last day of the hourly part. */
+  /** A closed tenant with the key and an address, closed `days` ago: 90 is the last day of the hourly part. */
   const closedFor = async (days: number, ms = 0): Promise<string> => {
     const { tenantId } = await createTestTenant({ status: 'closed' });
     tenants.push(tenantId);
@@ -682,16 +682,16 @@ describe('the rules of the data lifecycle', () => {
   };
 
   it('deletion_stuck: a deletion that was not made for a day; emails; ends once it is made', async () => {
-    // Made 7 days before the 30th day after the closing: on the 23rd, so named from the 24th on.
-    const owed = await closedFor(24);
-    const tomorrow = await closedFor(24, 1);
-    const [noKey, noAddress] = [await closedFor(60), await closedFor(60)];
+    // Made 7 days before the 90th day after the closing: on the 83rd, so named from the 84th on.
+    const owed = await closedFor(84);
+    const tomorrow = await closedFor(84, 1);
+    const [noKey, noAddress] = [await closedFor(120), await closedFor(120)];
     await setAutoDelete(noKey, false);
     await sql('delete from platform.tenant_billing where tenant_id = $1::uuid', [noAddress]);
-    const open_ = await closedFor(60);
+    const open_ = await closedFor(120);
     await sql(`update platform.tenants set status = 'active' where id = $1`, [open_]);
     // The switch came on within the last day, and one before it.
-    const [fresh, long] = [await closedFor(60), await closedFor(60)];
+    const [fresh, long] = [await closedFor(120), await closedFor(120)];
     for (const [id, ms] of [
       [fresh, -DAY],
       [long, -DAY - 1],
@@ -709,7 +709,7 @@ describe('the rules of the data lifecycle', () => {
       );
     }
     // Its days were changed within the last day, and one before it.
-    const [shortened, before] = [await closedFor(60), await closedFor(60)];
+    const [shortened, before] = [await closedFor(120), await closedFor(120)];
     for (const [id, ms] of [
       [shortened, -DAY],
       [before, -DAY - 1],
@@ -723,7 +723,7 @@ describe('the rules of the data lifecycle', () => {
     }
     // A deletion that ended: `failed` has its pause of a day and then a day to be made; `extended` a day.
     const ended = async (code: string, state: string, ms: number) => {
-      const id = await closedFor(60);
+      const id = await closedFor(120);
       const op = await operation(id, 'delete', state, { errorCode: code, finishedAt: at(ms) });
       await sql(
         `update platform.tenant_operations set reason = 'automatic', created_at = $2 where id = $1`,
@@ -736,7 +736,7 @@ describe('the rules of the data lifecycle', () => {
     // Held for a posted document: `deletion_withheld` names that one.
     const held = await ended('posted_documents', 'cancelled', -10 * DAY);
     // One of staff waits: nothing is owed.
-    const asked = await closedFor(60);
+    const asked = await closedFor(120);
     await operation(asked, 'delete', 'queued', { requestedBy: newId() });
 
     const tenantIds = [
@@ -780,18 +780,18 @@ describe('the rules of the data lifecycle', () => {
       );
       return id;
     };
-    const late = await told(60, -8 * DAY);
-    const notYet = await told(60, -8 * DAY + 1);
+    const late = await told(120, -8 * DAY);
+    const notYet = await told(120, -8 * DAY + 1);
     // Told early enough, but its own day was less than a day ago.
-    const itsDay = await told(30, -20 * DAY);
-    const itsDayLate = await told(31, -20 * DAY);
-    const untold = await told(60, null);
+    const itsDay = await told(90, -20 * DAY);
+    const itsDayLate = await told(91, -20 * DAY);
+    const untold = await told(120, null);
     // Paused with the key on: the hourly part should have replaced it.
-    const paused = await told(60, -8 * DAY, `, progress = '{"paused":"switched_off"}'`);
-    const taken = await told(60, -8 * DAY, `, requested_by = '${newId()}'`);
-    const under = await told(60, -8 * DAY, `, state = 'running'`);
+    const paused = await told(120, -8 * DAY, `, progress = '{"paused":"switched_off"}'`);
+    const taken = await told(120, -8 * DAY, `, requested_by = '${newId()}'`);
+    const under = await told(120, -8 * DAY, `, state = 'running'`);
     // `deletion_refunds` speaks of one that waits for refunds.
-    const waits = await told(60, -8 * DAY, `, progress = '{"waitingFor":"refunds"}'`);
+    const waits = await told(120, -8 * DAY, `, progress = '{"waitingFor":"refunds"}'`);
     const tenantIds = [late, notYet, itsDay, itsDayLate, untold, paused, taken, under, waits];
     const conditions = await DELETION_STUCK_RULE.evaluate({ now: NOW, tenantIds });
     expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused].sort());

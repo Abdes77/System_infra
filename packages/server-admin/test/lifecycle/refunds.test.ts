@@ -181,7 +181,7 @@ async function deletionOf(t: PayingTenant, kind: Kind): Promise<World> {
     };
   }
   await sql(
-    `update platform.tenants set status = 'closed', closed_at = now() - interval '40 days'
+    `update platform.tenants set status = 'closed', closed_at = now() - interval '100 days'
       where id = $1::uuid`,
     [t.tenantId],
   );

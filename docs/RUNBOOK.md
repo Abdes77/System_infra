@@ -88,9 +88,13 @@ subscriptions; nothing has to be cancelled by hand. What it needs, how it goes o
 when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
 `pnpm rehearse:restore`.
 
-When to delete: 30 days after the customer closed the account (`docs/REQUIREMENTS.md` section 9,
-B4). Staff do this by hand: no tenant is deleted by itself now, see "Automatic deletion of closed
-tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
+When to delete: not before the tenant's own day. Read it each time: `lifecycle.retention { tenantId }`
+answers it as `deleteAt`. For a customer it is at least 90 days after the closing or after the last day he
+paid for, whichever is later; for a trial that never paid, at least 30 days after its closing. The deletion by
+hand does not check the day, so you do. No `deleteAt`: somebody can still use the tenant, or it owes; do not
+delete it. While its subscription still runs at Stripe the day moves on with each period, and the customer is
+charged: closing a tenant cancels nothing there. Staff delete by hand: no tenant is deleted by itself now, see
+"Automatic deletion of closed tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
 documents the law makes them keep. The invoices posted in the app's own invoices are kept in the
 storage for retained files ("Posted documents of a deleted tenant" below), and you are asked to
 confirm their number. Invoices the customer keeps as records of a type of its own are deleted.
@@ -123,7 +127,8 @@ hold it" below). One that nobody paid for has this long, with the standard setti
 | 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
 | 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
 
-So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+So 60 days after the end of the trial at the earliest. A customer's tenant is kept longer: at least 90 days after the
+closing or its last paid day, whichever is later (`deleteAt` of `lifecycle.retention`). Later still when
 staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
 `OPS_S3_BUCKET` nothing is planned, mailed or deleted.
 
@@ -4718,11 +4723,11 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 **It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
-**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
+**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose day has passed: `deleteAt` of `lifecycle.retention { tenantId }`, at least 90 days after the closing or the last paid day for a customer, 30 days after the closing for a trial that never paid ("Delete one tenant", "When to delete"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
-**What happens where it is on.** The tenant's day is 30 days after it was closed (`tenants.close` sets the date), or later when staff gave more time. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
+**What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself: cancel it at Stripe when the customer is to be charged no more. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
 
 **Switch it on for one tenant (only once the review above is done).**
 
@@ -4757,7 +4762,7 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 **A restore run left open.** While a restore of the tenant is open ("Restore one tenant to a past moment") nothing is deleted: the deletion ends `failed` with `restore_open`, and the alert `lifecycle_failed` names it. Find the run with `tenantRestore.list` and end it with `tenantRestore.cancel { runId }`, or let it finish. Do not leave it open: 24 hours after each such failure a new deletion is made, and the customer gets one more email. A finished restore does not move the day; if the customer needs time to look at the result, give more time (below).
 
 - See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days, but not one that is paused.
-- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (never less than the tenant has anyway: 90 days, or 30 for a trial that never paid, else `too_small`; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
 - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`, also when it is paused. The hold lasts until the tenant is closed again, also when the feature is switched off and on. A deletion that is `running` cannot be cancelled; switch the feature off, which stops an automatic one that has not crossed the line.
 - Delete at once: `tenants.delete` takes the waiting deletion over, paused or not. From then on it is a deletion by staff: no switch, no day and no email count any more.
 
@@ -4765,8 +4770,8 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the 30 days start again |
-| `extended` | staff gave more time | nothing; a new one is made, at the earliest 7 days before the new day |
+| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the days start again, and the day is never earlier than before |
+| `extended` | staff gave more time, or the tenant is kept longer than when it was made | nothing; a new one is made, at the earliest 7 days before the new day |
 | `switched_off` | the feature was switched off | nothing; switched on again, a new one is made with a new email |
 | `not_due` | the last look found the 7 days since the email not over | nothing; a new one is made. If it comes back, compare the clocks |
 | `posted_documents` | the tenant has a posted financial document | "Kept for its posted documents" above; the hold lasts until the tenant is closed again |

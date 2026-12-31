@@ -1,5 +1,5 @@
-// Migrations 5990 and 5993: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
-// does (track TUI26, decisions D2, D3, D6, D7, D13, D15 and D16 of autobuild/SPEC.md).
+// Migrations 5990, 5993 and 5996: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
+// does (track TUI26, decisions D2, D3, D6, D7, D13, D15, D16 and D19 of autobuild/SPEC.md).
 //
 // First a model of the rule in TypeScript, written from those decisions: it shares no code and no SQL with
 // the migration. It is compared with the database over a table of cases and over generated lives, whose
@@ -171,7 +171,8 @@ function expected(w: World): Answer {
   const speaksOfDay = !closed && !v.debt && (ended || v.cancelled) && v.day !== null;
   const goneAt = goneSince(w, v);
   const willBeGone = v.running.length > 0 || ended ? v.open : null;
-  const from = goneAt ?? (willBeGone === Infinity ? null : willBeGone);
+  const counts = goneAt === null ? null : latest(goneAt, closedLater(w, v));
+  const from = counts ?? (willBeGone === Infinity ? null : willBeGone);
   return {
     ...state,
     endsAt: v.cancelled ? v.day : null,
@@ -185,7 +186,7 @@ function expected(w: World): Answer {
     goneAt,
     keepDays,
     keepUntil: from === null ? null : from + keepDays * DAY,
-    deleteAt: goneAt === null ? null : goneAt + keepDays * DAY,
+    deleteAt: counts === null ? null : counts + keepDays * DAY,
     cancelled: v.over && (v.debt || v.day !== null) && leftLast(w, v.debt),
   };
 }
@@ -413,6 +414,33 @@ function goneSince(w: World, v: Verdict): Time {
     ...w.subs.filter((s) => LEFT_BEHIND.includes(s.status)).map((s) => s.periodEnd),
   ];
   return latest(v.open, w.floor, ...used.map((t) => (t === null ? null : Math.min(t, 0))));
+}
+
+/**
+ * What a closed workspace is kept from when that is later than its closing (D19): its last paid day and the
+ * dated day it would be open until. Null for one that is not closed, and where neither is known. One that
+ * nobody paid for and that ended after the closing (the deletion ends it, say) is judged as while it was left
+ * behind: its end is no day that was paid.
+ */
+function closedLater(w: World, v: Verdict): Time {
+  const { closedAt } = w;
+  if (closedAt === null) return null;
+  const ending = (s: Sub): Time => (s.ended === null ? s.cancelAt : s.ended);
+  const late = (s: Sub) =>
+    s.status === 'canceled' && s.unpaid && (latest(ending(s), closedAt) as number) > closedAt;
+  if (!w.subs.some(late)) return latest(v.day, v.open === Infinity ? null : v.open);
+  let paid: Time = null;
+  for (const s of w.subs) {
+    paid = latest(paid, paidDay(s));
+    if (s.status === 'canceled' && !late(s)) {
+      paid = latest(paid, ending(s), s.unpaid && ending(s) !== null ? null : s.periodEnd);
+    } else if (CURRENT.includes(s.status)) {
+      paid = latest(paid, s.periodEnd, s.atPeriodEnd ? null : s.cancelAt);
+    }
+  }
+  if (paid === null) return null;
+  const hold = w.hold === null || w.hold.until === Infinity ? null : w.hold.until;
+  return latest(paid, hold, w.grace, w.shut);
 }
 
 /** Both dates of staff become these; the day that held before is kept as the floor. */
@@ -646,6 +674,34 @@ function table(): World[] {
   // Closed by staff, with everything else.
   full(() => [row('canceled', -5 * DAY)], -5 * DAY, { closedAt: -2 * DAY });
   full(() => [row('active', -5 * DAY)], -5 * DAY, { closedAt: -2 * DAY });
+  // Closed before the last paid day; and one nobody paid for that ends after the closing, or ended before it.
+  for (const closedAt of [-DAY, -10 * DAY]) {
+    for (const shut of [null, -5 * DAY, 40 * DAY]) {
+      for (const h of holds(-3 * DAY)) {
+        for (const since of [null, -20 * DAY]) {
+          const more = { closedAt, shut, since };
+          const put = (...subs: Sub[]) =>
+            out.push(world(subs, { ...more, hold: h === null ? null : { ...h } }));
+          for (const periodEnd of [-3 * DAY, 200 * DAY]) {
+            put(sub('active', { periodEnd }));
+            put(sub('canceled', { ended: -20 * DAY, periodEnd }));
+            for (const paidUntil of [null, -4 * DAY, 20 * DAY]) {
+              const end = { periodEnd, paidUntil, unpaid: true };
+              put(sub('unpaid', { ...end, unpaid: false }));
+              for (const ended of [-15 * DAY, 0]) {
+                put(sub('canceled', { ...end, ended }));
+                put(sub('canceled', { ...end, ended }), sub('active', { periodEnd: 5 * DAY }));
+                put(
+                  sub('canceled', { ...end, ended }),
+                  sub('canceled', { ended: 0, periodEnd: 0 }),
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+  }
   // Without a subscription: staff's own, a trial without a card, one that never got its first payment.
   for (const trialEnds of [null, 5 * DAY, -5 * DAY, -45 * DAY]) {
     for (const status of [
@@ -738,11 +794,17 @@ describe('the rule and its model', () => {
           const now = expected(w);
           states[now.state] = (states[now.state] ?? 0) + 1;
           const before = told.get(w.id);
-          if (now.deleteAt === null) continue;
-          if (before !== undefined && now.deleteAt < before) {
-            out.push(`EARLIER THAN TOLD ${show(w)}: ${now.deleteAt / DAY} after ${before / DAY}`);
+          if (now.deleteAt === null || now.goneAt === null) continue;
+          // Of a closed one the days since it was gone: what is later by a paid day or a date of staff can be
+          // taken back at Stripe, or by staff.
+          const day = now.goneAt + now.keepDays * DAY;
+          if (now.deleteAt < day || (w.closedAt === null && now.deleteAt !== day)) {
+            out.push(`NOT ITS DAYS ${show(w)}: ${now.deleteAt / DAY}, ${day / DAY}`);
           }
-          told.set(w.id, now.deleteAt);
+          if (before !== undefined && day < before) {
+            out.push(`EARLIER THAN TOLD ${show(w)}: ${day / DAY} after ${before / DAY}`);
+          }
+          told.set(w.id, day);
         }
       }
       return out;
