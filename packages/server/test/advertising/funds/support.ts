@@ -84,8 +84,13 @@ export interface FundsTenant {
   currency: string;
 }
 
+/** The stand-in's maps that its invoicing and money-back parts add to the server's. */
+type AddedState = Record<'invoiceLines' | 'creditNotes', Map<string, unknown>>;
+type Mock = Awaited<ReturnType<typeof startStripeMock>>;
+const stateOf = (mock: Mock) => mock.state as Mock['state'] & AddedState;
+
 export interface FundsRig {
-  mock: Awaited<ReturnType<typeof startStripeMock>>;
+  mock: Mock;
   stripe: Stripe;
   /** A plan of this file alone; it has no fee. */
   planKey: string;
@@ -612,7 +617,7 @@ export async function copyPaid(
   times: number,
   syncedAt: Date,
 ): Promise<PaidCharge[]> {
-  const { invoices, invoiceLines, invoicePayments } = mock.state;
+  const { invoices, invoiceLines, invoicePayments } = stateOf(mock);
   const mine = [invoices, invoiceLines, invoicePayments].map(
     (map) => [map, [...map].find((entry) => JSON.stringify(entry).includes(invoiceId))] as const,
   );
@@ -748,7 +753,7 @@ export function moneyBackAt({ mock }: FundsRig, customer: string) {
     ([...all.values()] as (T & { customer: string })[]).filter((one) => one.customer === customer);
   return {
     refunds: mine<Stripe.Refund>(mock.state.refunds),
-    notes: mine<Stripe.CreditNote>(mock.state.creditNotes),
+    notes: mine<Stripe.CreditNote>(stateOf(mock).creditNotes),
   };
 }
 
