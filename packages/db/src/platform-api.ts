@@ -524,7 +524,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
  * such transactions at once would wait for ever. As with every statement of a transaction, one that
  * fails ends it. A function that moves a hostname counts the change before the commit, so its
  * caller calls `noteHostChange` once more after it. `handoff_staff_allowed` needs a transaction of
- * its own, whose lock limit and snapshots are not those of `tx`: it is refused here.
+ * its own, whose lock limit and snapshots are not those of `tx`: it is refused here. So is a call
+ * with a time limit, before anything is sent, because cancelling it would end `tx`:
+ * `databases_list`, `database_region`, `database_endpoint`, `database_touch`, `dispatch_endpoint`,
+ * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
  */
 export function platformApiIn(tx: SqlRunner): PlatformApi {
   return apiOver(

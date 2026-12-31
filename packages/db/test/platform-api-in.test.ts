@@ -76,6 +76,27 @@ describe('platformApiIn', () => {
     expect(after).toBe(await platformApi('admin').design_default());
   });
 
+  it('refuses every call with a time limit before it is sent, and its transaction goes on', async () => {
+    const id = `test.${newId()}`;
+    const after = await rolledBack(async (tx) => {
+      const api = platformApiIn(tx);
+      const calls: Record<string, () => Promise<unknown>> = {
+        databases_list: () => api.databases_list(),
+        database_region: () => api.database_region(id),
+        database_endpoint: () => api.database_endpoint(id),
+        database_touch: () => api.database_touch(id),
+        dispatch_endpoint: () => api.dispatch_endpoint(id),
+        assistant_mode: () => api.assistant_mode(),
+        personal_switch: () => api.personal_switch(),
+      };
+      for (const [name, call] of Object.entries(calls)) {
+        await expect(call(), name).rejects.toThrow(/time limit needs platformApi/);
+      }
+      return api.design_default();
+    });
+    expect(after).toBe(await platformApi('admin').design_default());
+  });
+
   it('eight transactions at once, of which four hold every connection, all end', {
     timeout: 20_000,
   }, async () => {
