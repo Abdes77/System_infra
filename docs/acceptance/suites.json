@@ -449,9 +449,9 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1.2,
-    "at": "2026-12-29T22:09:48.100Z",
-    "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+    "seconds": 3.2,
+    "at": "2026-12-31T14:33:17.826Z",
+    "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
     "id": "e2e-gate:reviewed",
@@ -567,9 +567,9 @@
     "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 8.7,
-    "at": "2026-12-09T03:33:52.352Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/billing-stage/matrix.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  03:33:44\n   Duration  7.98s (tests 79%, import 17%, transform 5%)"
+    "seconds": 25.2,
+    "at": "2026-12-31T14:33:43.032Z",
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 1, deleted 0 stale test tenants, 756 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  14:33:20\n   Duration  22.75s (tests 82%, import 10%, transform 8%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 970 asked for, writing 607.7 s, flushing 1.0 s; log of changes 17696 MB, writing 5.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "kpi:device",
@@ -640,9 +640,9 @@
     "command": "pnpm test packages/regions",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1.3,
-    "at": "2026-12-17T17:16:33.997Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/regions\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  7 passed (7)\n      Tests  76 passed (76)\n   Start at  17:16:33\n   Duration  697ms (tests 81%, import 13%, transform 4%, worker 2%)"
+    "seconds": 3,
+    "at": "2026-12-31T14:33:46.080Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/regions\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  7 passed (7)\n      Tests  76 passed (76)\n   Start at  14:33:45\n   Duration  798ms (tests 62%, transform 26%, import 11%, worker 1%)"
   },
   {
     "id": "views-resolve",
@@ -723,9 +723,9 @@
     "command": "pnpm test packages/server/test/portal/containment.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 8.8,
-    "at": "2026-12-24T07:41:25.310Z",
-    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  07:41:17\n   Duration  7.81s (import 41%, tests 36%, transform 22%)"
+    "seconds": 9.7,
+    "at": "2026-12-31T14:33:55.736Z",
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.3 s (closed 0, deleted 0 stale test tenants, 226 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  14:33:48\n   Duration  7.16s (import 35%, transform 32%, tests 32%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 970 asked for, writing 607.7 s, flushing 1.0 s; log of changes 17697 MB, writing 5.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "kpi:billing",
@@ -860,18 +860,18 @@
     "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 15.1,
-    "at": "2026-12-29T13:59:54.931Z",
-    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.0 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  13 passed (13)\n      Tests  171 passed (171)\n   Start at  13:59:42\n   Duration  12.65s (tests 88%, import 11%, transform 1%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 12:17 UTC checkpoints 3 timed, 693 asked for, writing 285.2 s, flushing 0.7 s; log of changes 16015 MB, writing 6.0 s, flushing 0.0 s; in this run the machine stood still for its disk 0.2 s"
+    "seconds": 11.8,
+    "at": "2026-12-31T14:29:02.812Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.4 s (closed 107, deleted 0 stale test tenants, 0 old rows)\n\n Test Files  13 passed (13)\n      Tests  197 passed (197)\n   Start at  14:28:53\n   Duration  9.29s (tests 92%, import 6%, transform 2%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 651 asked for, writing 605.7 s, flushing 0.7 s; log of changes 14611 MB, writing 4.9 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "hosting",
     "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 27.9,
-    "at": "2026-12-29T14:00:22.801Z",
-    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  7 passed (7)\n      Tests  124 passed (124)\n   Start at  13:59:57\n   Duration  25.47s (tests 79%, import 13%, transform 8%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 12:17 UTC checkpoints 3 timed, 697 asked for, writing 285.3 s, flushing 0.7 s; log of changes 16075 MB, writing 6.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 23.6,
+    "at": "2026-12-31T14:34:36.158Z",
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 1, deleted 0 stale test tenants, 192 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  7 passed (7)\n      Tests  124 passed (124)\n   Start at  14:34:14\n   Duration  21.44s (tests 81%, import 11%, transform 8%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 974 asked for, writing 607.8 s, flushing 1.0 s; log of changes 17753 MB, writing 5.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "standby",
@@ -905,9 +905,9 @@
     "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 58.4,
-    "at": "2026-12-29T14:01:21.216Z",
-    "tail": "migrate: ok, 0 file(s) applied\nglobal setup: ok in 1.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  25 passed (25)\n      Tests  366 passed (366)\n   Start at  14:00:25\n   Duration  55.91s (tests 64%, import 33%, transform 3%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 12:17 UTC checkpoints 3 timed, 746 asked for, writing 285.9 s, flushing 0.8 s; log of changes 16725 MB, writing 6.3 s, flushing 0.0 s; in this run the machine stood still for its disk 0.1 s"
+    "seconds": 47.5,
+    "at": "2026-12-31T14:29:50.348Z",
+    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.4 s (closed 0, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  26 passed (26)\n      Tests  410 passed (410)\n   Start at  14:29:05\n   Duration  44.81s (tests 78%, import 15%, transform 7%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 701 asked for, writing 606.3 s, flushing 0.7 s; log of changes 15302 MB, writing 5.0 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "regions-signup",
@@ -923,35 +923,35 @@
     "command": "pnpm test packages/blocks/test/chat",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 13.4,
-    "at": "2026-12-30T13:51:16.347Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  2 passed (2)\n      Tests  60 passed (60)\n   Start at  13:51:05\n   Duration  10.72s (tests 71%, transform 21%, import 5%, environment 2%)"
+    "seconds": 16.8,
+    "at": "2026-12-31T14:34:12.506Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  10 passed (10)\n      Tests  244 passed (244)\n   Start at  14:33:58\n   Duration  14.42s (tests 75%, import 13%, environment 6%, transform 6%)"
   },
   {
     "id": "api-keys:safety",
     "command": "pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 23.5,
-    "at": "2026-12-30T13:52:13.433Z",
-    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.8 s (closed 0, deleted 0 stale test tenants, 910 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  42 passed (42)\n   Start at  13:51:52\n   Duration  20.57s (tests 63%, import 19%, transform 18%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:15 UTC checkpoints 55 timed, 10361 asked for, writing 5594.3 s, flushing 11.3 s; log of changes 452263 MB, writing 157.3 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 14.8,
+    "at": "2026-12-31T14:34:50.951Z",
+    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 2, deleted 0 stale test tenants, 95 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  42 passed (42)\n   Start at  14:34:38\n   Duration  12.51s (tests 61%, import 21%, transform 18%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 974 asked for, writing 607.8 s, flushing 1.0 s; log of changes 17755 MB, writing 5.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "sso:library-facts",
     "command": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 5.1,
-    "at": "2026-12-30T13:52:18.493Z",
-    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 0, deleted 0 stale test tenants, 702 old rows)\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  13:52:16\n   Duration  2.34s (tests 59%, import 22%, transform 19%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:15 UTC checkpoints 55 timed, 10361 asked for, writing 5594.3 s, flushing 11.3 s; log of changes 452263 MB, writing 157.3 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 4.1,
+    "at": "2026-12-31T14:34:55.078Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 0, deleted 0 stale test tenants, 41 old rows)\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  14:34:53\n   Duration  1.88s (tests 69%, import 16%, transform 14%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 974 asked for, writing 607.8 s, flushing 1.0 s; log of changes 17755 MB, writing 5.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "webhooks",
     "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 46.7,
-    "at": "2026-12-30T13:53:05.212Z",
-    "tail": "migrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 0, deleted 0 stale test tenants, 249 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC2 found=0\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nwebhooks import statements=458 without=458\nKC4 rows=1 extraCalls=20 crashes=20\nwebhooks extraStatements=0\n\n Test Files  16 passed (16)\n      Tests  314 passed (314)\n   Start at  13:52:21\n   Duration  43.72s (tests 75%, import 18%, transform 6%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:15 UTC checkpoints 55 timed, 10361 asked for, writing 5594.3 s, flushing 11.3 s; log of changes 452289 MB, writing 157.4 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 30.2,
+    "at": "2026-12-31T14:35:25.283Z",
+    "tail": "migrate: ok, 0 file(s) applied\nglobal setup: ok in 1.2 s (closed 0, deleted 0 stale test tenants, 17 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC2 found=0\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nwebhooks extraStatements=0\nwebhooks import statements=458 without=458\nKC4 rows=1 extraCalls=20 crashes=20\n\n Test Files  16 passed (16)\n      Tests  314 passed (314)\n   Start at  14:34:57\n   Duration  27.86s (tests 72%, import 21%, transform 7%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 974 asked for, writing 607.8 s, flushing 1.0 s; log of changes 17779 MB, writing 5.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   }
 ]
