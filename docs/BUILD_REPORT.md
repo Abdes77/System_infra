@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 127 findings, 117 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -84,6 +84,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
+| test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -100,10 +105,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
-| test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
+| test:e2e | `pnpm test:e2e` | fail | 2400 | the entry of `docs/acceptance/suites.json` (2026-12-31T15:41:14Z, track TINB4, TINB4S10): stopped at its limit of 2,400 s, no result. Run once to its end in 2,544 s: 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255). GitHub on the same commit: 275 passed in three parts; the older rows of this id below stay |
+| test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z): 237 passed, none failed, flaky or skipped. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
+| test:pwa | `pnpm test:pwa` | fail | 60 | main's entry of `docs/acceptance/suites.json` (2026-12-30T12:38:38Z): stopped at its limit of 60 s, no result; not run by track TINB4; the older row of this id below stays |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
@@ -501,6 +508,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TINB4-1 | medium | A customer's message left unanswered without a notice when the last reply run died | closed by TINB4S09 (`packages/server/test/inbox/dead-run.test.ts`) |
+| F-TINB4-2 | medium | A workspace's own rule on leads stopped a merge half-way for good | closed by TINB4S09 (`packages/server/test/inbox/leads-merge-refused.test.ts`) |
+| F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
+| F-TINB4-13 | medium | A customer's message left unanswered without a notice when the last reply run could not write its failure | closed by TINB4S09 (`packages/server/test/inbox/given-up.test.ts`) |
+| F-TINB4-14 | medium | A merge of two leads wrote for a member what their role does not let them write | closed by TINB4S11r (`packages/server/test/procedures/inbox-merge-rights.test.ts`) |
+| F-TINB4-15 | medium | A website visitor who typed another person's address could have their lead marked as not a fit | closed by TINB4S11r (`packages/server/test/inbox/leads/job.test.ts`) |
 
 ## Skipped live checks
 
@@ -10031,6 +10044,209 @@ migration, variable or online step); the workspace app needs its own project (`d
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
 
+## Final build, track TOF2, first part
+
+**TOF2S01 (31 December 2026): a change of seats keeps the company's price** (Q42.207). A company that adds or
+removes users on its own plan keeps the price it pays, in the preview, in the charge and at Stripe, whatever
+the plan is sold at now and also when its price is archived or has no lookup key. Another plan costs that
+plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
+`stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
+
+S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
+`billing.plans` still shows the price of now for the company's own plan (S08).
+
+Deploy: nothing (no migration, variable or online step).
+
+Not verified: that Stripe itself takes a change of quantity on an archived price; only the stand-in was asked.
+
+## Final build, track TUI23
+
+Track TUI23 (31 December 2026) built the screens of the customer portal and of the company's side of it. How it
+works: `docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)"; switching on: `docs/RUNBOOK.md`, "The portal
+project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migration and no online step.
+
+**The portal's screens reach nobody until the owner has made the hosting project `portal` and it is deployed**
+(`docs/HUMAN_TODO.md`, "Portals", item 1). `ci.yml` has no step for it.
+
+**For whom:**
+
+- A company's customers: sign-in by a mailed code, their profile, the pages and records their portal role gives
+  them, changes and files, and the page behind a public link.
+- A company's admins: Settings, Portal (switch, people, address, public links).
+- The company's builder: a role for the portal, with its marks, notes and warnings.
+
+**Figures** (rows `TUI23S21` of `docs/KPI_LOG.md`; 31 December 2026):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KU23.1 portal's first load | at most 250 kB gzip | 194.9 kB | met |
+| KU23.2 with the page runtime | at most 330 kB | 320.59 kB | met |
+| KU23.3 client's first load | at most main + 0.2 kB, at most 350 kB | 341.66 kB, main 341.94 kB | met |
+| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61 twice, 247.4 s (builder) and 267.9 s (gate) | met; the aim of 230 s was not reached |
+| KU23.5 added to `test:e2e`, `test:a11y` | 0 tests, stack start within 2 s | 0; 10.3 s before, 9.7 s after (S03) | met |
+| KU23.6 accessibility | 0 serious or critical on at least 28 states | 0 on 44 states, en and ar-XB | met |
+| KU23.7 a link's token elsewhere | 0 | 0 where the link tests search | met |
+| KU23.8 requests of a quiet link page, 5 minutes | 0 | 0 (fake clock) | met |
+| KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
+| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
+
+**Not in it** (`autobuild/archive/TUI23/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
+*Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
+language, portal content in the CRM template; values calculated while a customer types and fields shown by a
+formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
+
+**Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
+name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
+searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
+final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+the independent review and the last merge of main), was red by six tests of
+`packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
+and `pnpm test:a11y` were not run whole on the final content either; main's last readings of them, 275 and 69 passed,
+come with bundle 20, and with them `node tools/accept/run.mjs --floor` passes. The whole run on GitHub is that of the
+bundle this track lands with. `autobuild/kpi.json` holds the readings of bundle 20 since that merge; this track's own
+are the rows TUI23S21 of `docs/KPI_LOG.md`.
+
+## Final build, track TBLK1
+
+Track TBLK1 built what the later tracks of part 60 stand on: the check that counts hand-coded screens, shared parts
+of a page in `@erp/ui`, the package in which modules name their data and acts, and the seam through which a block
+will reach them. How it works: `docs/ARCHITECTURE.md`, "Blocks first: the check and the names (track TBLK1)". How to
+use it: `docs/HOWTO.md`, "Hand-coded screens: the list and its check" and "Name a module's view or operation".
+
+| Step | Built | Result |
+| --- | --- | --- |
+| S01 | the check `blocks-first` and its list of every screen | done |
+| S02 | only down compared with main; `--count`, `--blocks`; the line in `progress` | done |
+| S03 | one `problemOf` in `@erp/ui/problem`; seven copies removed | done |
+| S04 | `@erp/ui/page-parts` | done |
+| S05 | `packages/module-registry` | done |
+| S06 | `pnpm modules:catalogue` and the check `module-catalogue` | done |
+| S07 | `BlockRuntime.modules`, `RuntimeApi.call`, the key `blocks.general` (off) | done |
+| S08 | everything together; a new hand-coded screen is refused in a trial | done |
+| S08b | the staff list's browser test finds its workspace however many there are | done |
+| S09 | acceptance | done |
+| S10 | documents | done |
+
+**KPIs** (TBLK1S09, on the code of `b74630ba3a` with main `3156157e46`):
+
+| Figure | Target | Reading |
+| --- | --- | --- |
+| KB1 hand-coded screens | every screen has a line; the figure is printed | 89 to convert, 20 stay |
+| Fixtures of `blocks-first`, `module-catalogue` | all found | 19 of 19, 7 of 7 |
+| KB4 shell and requests | at most 2 kB over main, at most 350 kB; no request more | 342.57 kB (+0.62 kB); no request more |
+| K1 isolation | 0 leaks | 0 |
+| K2 permissions | 100 % | 100 % |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 24.4 ms, 425.1 ms |
+| K4 upgrade under load | 0 failed; no job lost or run twice | 0 of 5111; 1534 job events, 0 lost, 0 twice |
+| K6 navigation p95, shell | 150 ms, 350 kB | 67.4 ms, 342.57 kB |
+| K7 | 100 | 100 |
+
+Browser suite 275 passed, `test:a11y` 69 passed.
+
+**Commands that prove it:** `node tools/checks/blocks-first.mjs --count --blocks`, `node tools/checks/module-catalogue.mjs`,
+`pnpm check:selftest`, `pnpm test packages/runtime/test/modules/cost.test.tsx`, `pnpm kpi:k6 --gate`, `pnpm verify`.
+
+**Frozen clause changed:** `packages/blocks/test/contract/hooks.test.tsx`, cases for the optional member `modules`
+of `BlockRuntime`; none changed (`docs/DECISIONS.md`, CONTRACT 2026-12-30).
+
+**What changes for people using the app:** nothing.
+
+**Not verified:** no real screen reader or phone; nothing was deployed. No real module has declared a view or
+operation yet: the recipe's examples were tried in a scratch copy only, and the view's cannot pass before TBLK2.
+In K4 the slowest 5 % of the requests took 2,191 ms or more, against 876 ms in the reading before; K4 has no target
+for that and the reason was not looked for.
+
+Deploy: nothing
+
+## Final build, track TINB4
+
+Built: in the unified inbox, qualification fields on the CRM lead type and the lead map bound by
+`inbox.settings.bindLeads`; the lead qualification settings; matching with merge suggestions and conversation
+keys; merging of two leads by the job `inbox.leads.merge`; the assessment rules and the fact extraction over a
+person's history on the AI SDK; the job `inbox.leads.assess`; nine procedures; tenant migrations `3630` to `3639`
+and `3734`; the feature `inbox.ai.leads`, off unless granted. Also, found on the way: what an email's sender
+proves and facts nobody confirmed, the right to send on every way a message leaves, strangers in an email thread,
+a limit on website visitors' bookings, the storage limit for files from outside, meetings whose message never
+left, and staff notices for runs that died. Described in `docs/ARCHITECTURE.md`, "Lead matching and qualification
+in the inbox"; `docs/HOWTO.md` and `docs/RUNBOOK.md` have the steps. No screen was built (below).
+
+Reused from main instead of ported (`docs/DECISIONS.md`, the lines that start `- TINB4` and say "reuse existing"):
+
+- TINB4S01: the lead record type of TINB; `inbox_ai_turns` of TINB3.
+- TINB4S02: the US state list of `@erp/country-packs`; the binding by keys; the TINB3 settings pattern and zod parts.
+- TINB4S03: `resolveLead` and its key normalization.
+- TINB4S04: `inboxRecords` with command ids, `inbox_lead_state`, `leadLockKeys`, `@erp/jobs`, the inbox sweep.
+- TINB4S05: the prompt's text helpers; `zipCodeOf` of `@erp/scheduling`.
+- TINB4S06: `inboxModelTurn` and `runModelSteps`; `leadTimeline` and the conversation prompt; the `turnTools` hook;
+  the AI SDK mock model and TINB3's test helpers; the quote check and money parser of `@erp/knowledge`.
+- TINB4S07a, S07b: the record history; the inbox sweep; `routeOf` and the active runtime; the job worker, outbox
+  and `inbox.message.stored`.
+- TINB4S08: `mayWrite`; `countDailyKey` and the quota `ai.tokens_month`; the keyset scan of the unread leads.
+- TINB4S08c: the proof of an email's sender. TINB4S08f: `libphonenumber-js`. TINB4S08g: `storageLeft`,
+  `quotaLimit`, `tenantAllowance`. TINB4S08j: `hidesText`. TINB4S09: the isolation suites and permission matrix.
+- The merges with main: `notifyAll`.
+
+Readings of TINB4S10 and of the gate of TINB4S10a, 31 December 2026 (`autobuild/archive/TINB4/reports/TINB4S10a.md`, `docs/KPI_LOG.md`); where two are given, the second is the gate's:
+
+That holds for K3, K5 and K6. Of K4's three readings the third is the gate's; the two of KINB13 are its set of 30 and
+its set of 300 people, and the six of KINB1 are TINB4S10's.
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | GitHub run 52972691710 on 03f784fbbd: every job green, 174,976 tests passed, 0 failed, 92 skipped (eight test jobs, 742 to 1,393 s). Last complete local run: exit 0 in 4,867 s (069ba9b5d9) | exit 0 | pass; missed on time locally (the suite's 1,000 s) |
+| test:e2e | not complete in time locally: stopped twice at 2,400 s; run once to its end 2,544 s, 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255; passes alone). GitHub, same run: 275 passed in three parts. `git diff` of `e2e` empty | no new test | **missed locally**; pass on GitHub (board order 1186) |
+| K1 | 0 leaks, 4,980 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85; 372 s. On the final tree 953353c0bb: 0 leaks, 4,981 cases, 309 s | 0 leaks | met; missed on time (240 s), complete run passed |
+| K2 | 100 %, 26,541 of 26,541; 113 s. On the final tree: the same, 84 s | 100 % | met; missed on time (100 s), complete run passed |
+| K3 | list p95 51 and 41.1 ms, total 755.8 and 680.3 ms; main on the same machine, one run: 47.2 and 630.6 ms | 300 ms, 1000 ms | met |
+| K4 | 0 failed of 6,139, 6,617 and 5,109; no job lost or run twice; answers slow in all three (p50 18.1, 24.9 and 6.3 s), not compared with main | 0 failed of at least 5000 | met; it has no target for the time of an answer |
+| K5 | signup 9.35 and 8.73 s, provisioning 1.57 and 1.84 s; the suite was stopped once at its 60 s and then passed in 55.8 s | 60 s, 5 s | met |
+| K6 | navigation p95 86.7 and 115.2 ms, shell 341.97 and 341.96 kB | 150 ms, 350 kB | met |
+| K7 | 70 of 70 | 100 % | met |
+| KINB10 | n = 35, 97.1 % | at least 95 % agreement | met |
+| KINB11 | 100 assessments: 0 and 0 | 0 member values overwritten, 0 duplicate leads | met |
+| KINB14 | 200 people, 160 of 160 groups one lead, 300 leads merged, 0 weak and 0 closed pairs merged | channel-proven pairs one lead, no weak or closed merge | met |
+| KINB13 | 30 of 30 and 300 of 300 | every person one lead | met |
+| KINB1 | 5,824, 5,990, 4,970, 5,118, 5,386 and 4,499 ms; none lost, doubled or in a wrong tenant. Main at the same hour: 5,095 and 4,772 ms | p95 5 s | **missed** in 4 of 6 runs |
+| kpi:ai | KX1 31 of 31, KX2 28 of 28, KX7 12 of 12 | the suite's own | met |
+| check:selftest, frozen, e2e gate | exit 0 each; 54 frozen files | exit 0 | pass |
+
+Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock
+model; the quality of the facts a real model records, its latency and its cost per assessment are unmeasured.
+
+Reviews: each step was reviewed by another agent, on Opus; some of them had read the builder's report first
+(`autobuild/archive/TINB4/FABLE_OWED.md` says which). The review on Fable that the rules require before the merge was
+done on 31 December 2026 on the whole track, blind: no way across a tenant, two findings of medium weight, F-TINB4-14
+(the rights of a member who merges two leads) and F-TINB4-15 (the mark of not being a fit), both repaired. A fresh agent
+on Opus read the repairs three times and found two more ways into F-TINB4-14, repaired as well; its last word is PASS.
+No review is owed. Open findings of the track stand in `autobuild/FINDINGS.md`.
+
+### Screens still open
+
+The three screens of this track (the assessment panel with 'Assess now', possible duplicates with the merge
+dialog, and the lead qualification settings) are built in a second run of TINB4, on the shared shell (TUI01) and
+the inbox (TUI17), which are in main now, after builder rule 17 ("Blocks first"; the settings in the settings
+registry). No row goes into `autobuild/UI_DEFERRED.md` (builder rule 16). The rows are those of "Screens for
+later" of `autobuild/archive/TINB4/SPEC.md` and every `UI_DEFERRED:` line of the step reports (the merge reports and TINB4S09
+name none).
+
+| Step | What the screen must do | API procedures |
+| --- | --- | --- |
+| TINB4S08 | Lead settings: bind the assessment map, required facts, services, service area, scoring, the qualifying score | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set` |
+| TINB4S08 | In the lead view: the assessment (score, qualified, reasons, missing facts), "Assess now" | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB4S08 | Possible duplicates: the two leads side by side with the shared key and reason; merge (choose which to keep) or dismiss | `inbox.leads.suggestions.list`, `.accept`, `.dismiss`, `inbox.leads.merge` |
+| TINB4S06c (report) | Lead qualification settings: who can approve the work. Switch it on (required, or a weight), the accepted roles, what happens when the customer cannot approve (accept, contact later, disqualify) | none yet: no procedure saves tenant.inbox_settings.leads |
+| TINB4S08 (report) | Lead settings: bind the assessment map, required facts, services, service area, scoring, the qualifying score | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `inbox.leads.settings.set` |
+| TINB4S08 (report) | In the lead view: the assessment (score, qualified, reasons, missing facts, when), "Assess now" (then "queued" until `state` was `pending` and is `idle` again) | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB4S08 (report) | Possible duplicates: the two leads side by side with the kind of the shared key and the reason; merge (choose which to keep) or dismiss. For `unverified_channel_key` the screen says that a website visitor only typed the key, so the two may be strangers, and that confirming lets the AI use both sides' messages. For a row with `betweenStrangers` it says that both are known people and that a website visitor, or what one of them wrote, is the only link, and it asks for a confirmation of its own (`strangersConfirmed`) | `inbox.leads.suggestions.list`, `inbox.leads.suggestions.accept`, `inbox.leads.suggestions.dismiss`, `inbox.leads.merge` |
+| TINB4S08b (report) | the merge dialog sends back the `peopleKey` it showed (`inbox.leads.suggestions.list`) with `strangersConfirmed` to `inbox.leads.suggestions.accept` or `inbox.leads.merge`; on `inbox_leads_changed` it loads the two leads again and asks again; on `inbox_leads_strangers` for a pair without a suggestion it takes the key from the refusal. | `inbox.leads.suggestions.list`, `inbox.leads.suggestions.accept`, `inbox.leads.merge` |
+| TINB4S08b (report) | the closing notice of the website chats (`inbox.unanswered`, `subject.cause` `more`) links to the inbox list, filtered to unanswered website chats, once that screen exists (`link` of the kind in `notifications/kinds.ts`; `inbox.conversations.list`). | `inbox.conversations.list` |
+| TINB4S08j (report) | the assessment panel needs a word for `unconfirmed: null` ("not told"), which is not "everything is confirmed". | `inbox.leads.assessment.get` |
+
+Since TINB4S08 `inbox.leads.settings.set` saves the settings the TINB4S06c row says nothing saves. For the screens
+of the lead list: `lastInboundAt` of `inbox.leads.list` can also be null because the caller is not told it
+(TINB4S09). The inbox list of the closing notice's row is in main since TUI17 (`/inbox`); what is open is the
+notice's link and the filter.
+
 ## Final build, track TUI10
 
 Part 59, documents and reports: the screens over tracks T10A and T10B. No migration, online step, new feature key or new procedure.
@@ -10054,7 +10270,7 @@ The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suit
 **Not met, or open** (as of this section; `autobuild/reports/TUI10S19.md` and its review):
 
 - A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
-- On a phone the e-mail preview puts a label against its value ("Quantity7"); the headings of "My files" are not in capitals like other tables; the two pictures `document-two-pages` show the top of the document only.
+- The two pictures `document-two-pages` show the top of the document only; their entry in `shots.ts` is repaired, they are not taken again yet.
 - A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
 - The page editor still has no way to add an empty page. Sending an e-mail template, scheduled reports and the advice about stored totals on report blocks (TS9C) are not built; the time of stored figures is shown ("Figures as of").
 - Publishing a starter's template and a second person's blank field are proven in server and matrix tests, not in the browser.

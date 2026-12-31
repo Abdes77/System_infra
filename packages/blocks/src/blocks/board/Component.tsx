@@ -66,6 +66,9 @@ import {
 } from './model.ts';
 import type { BoardSettings } from './settings.ts';
 
+/** Title fields whose stored value is an id: a card is never called by it. */
+const HOLDS_ID = new Set<string>(['reference', 'user', 'orgUnit', 'legalEntity']);
+
 /** The payload of `cardClick`: the card's id and version and its plain values by field id. */
 function payloadOf(row: RecordRow): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = { id: row.id, version: row.version };
@@ -178,7 +181,8 @@ function Board({
   );
   const cardName = useCallback(
     (row: RecordRow) => {
-      const v = titleField ? shownValue(computed, row, titleField.id) : undefined;
+      const named = titleField && !HOLDS_ID.has(titleField.type);
+      const v = named ? shownValue(computed, row, titleField.id) : undefined;
       return typeof v === 'string' && v !== '' ? v : t('board.untitled');
     },
     [titleField, computed, t],

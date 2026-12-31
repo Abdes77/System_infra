@@ -107,7 +107,7 @@ function failureKey(file: FileRow, exists: (key: string) => boolean): string {
 }
 
 const TOUCH = 'max-sm:h-11';
-const HEAD = 'h-10 px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground';
+const HEAD = 'h-10 px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase';
 const CELL =
   'px-3 py-2 text-sm max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-1 max-sm:whitespace-normal';
 

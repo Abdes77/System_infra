@@ -8,10 +8,10 @@
 // and that feature the history of a record (`history.ts`); with `print.*` the printing, made files
 // and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
 // computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
-// meetings (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by
-// `views.ts` to the view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in
-// memory; a `device` boot (docs/design/part-13.md 2.11) fills the client before the first render,
-// follows it, and is
+// meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
+// (`files.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the view's ordinary
+// query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
@@ -139,6 +139,7 @@ import {
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { later } from './live/later.ts';
 import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -282,14 +283,27 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
     bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
   };
-  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  /**
+   * The files a record holds (`files.*`); with the feature `files.attachments` the runtime offers
+   * `recordFiles`, and the inbox the files of a message. A client without it offers neither.
+   */
   files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
   /**
    * Sharing a screen (`screens.share`); with the features `assistant.screens` and
    * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
    */
   screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
+  /**
+   * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
+   * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
+   * rejects every other path with `NOT_FOUND`. A bare oRPC client answers any property, so
+   * `api.call` proves nothing: ask `Object.hasOwn(api, 'call')`.
+   */
+  call?(procedure: string, input: unknown): Promise<unknown>;
 };
+
+/** The code behind `recordFiles`, loaded when the first field with a file is drawn. */
+const recordFilesLayer = later(() => import('./files.ts'));
 
 /** The feature key of the change feed. */
 const FEED_FEATURE = 'changes.feed';
@@ -1662,9 +1676,9 @@ function MeGate({
   const emails = useMemo(
     () =>
       hasEmails && api.print
-        ? createEmailTemplatesRuntime(api.print, { useTenantId: useTenantIdImpl })
+        ? createEmailTemplatesRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
         : undefined,
-    [hasEmails, api],
+    [hasEmails, api, cache],
   );
   // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
   // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
@@ -1683,12 +1697,12 @@ function MeGate({
         ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
-            ask,
+            mine: cache.mine,
             outputs,
             emails,
           })
         : undefined,
-    [hasPrint, outputs, emails, api, ask],
+    [hasPrint, outputs, emails, api, cache],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
@@ -1768,6 +1782,15 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
+  const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
+    if (!features?.includes('files.attachments') || !api.files) return;
+    const { hook, call } = recordFilesLayer(
+      (module) => module.createRecordFiles(api, tenantId, userId),
+      cache.mine,
+    );
+    return { useFiles: hook('useFiles'), open: call('open') };
+  }, [api, cache, tenantId, userId, features]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1783,6 +1806,7 @@ function MeGate({
             ...(printer ? { print: printer } : {}),
             ...(outputs ? { outputs } : {}),
             ...(emails ? { emails } : {}),
+            ...(recordFiles && { recordFiles }),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
@@ -1842,6 +1866,7 @@ function MeGate({
       printer,
       outputs,
       emails,
+      recordFiles,
       formulasAccess,
       reporter,
       hasMoney,

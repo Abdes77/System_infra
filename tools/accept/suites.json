@@ -729,6 +729,14 @@
       "command": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
       "step": "TS7BS15",
       "timeout": 42
+    },
+    {
+      "id": "test:portal",
+      "command": "pnpm test:portal",
+      "step": "TUI23S18",
+      "timeout": 351,
+      "minPassed": 61,
+      "extras": true
     }
   ]
 }

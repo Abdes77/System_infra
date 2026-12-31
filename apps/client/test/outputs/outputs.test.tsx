@@ -187,6 +187,8 @@ async function mount({
 
 beforeAll(async () => {
   await import('../../src/outputs/AttachDialog');
+  // Loaded at the first press; its transform does not run on a faked clock.
+  await import('../../../../packages/runtime/src/data/print/access.ts');
 });
 
 beforeEach(async () => {

@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { ComputedNotes, ComputedValue } from '../../fields/ComputedValue.tsx';
 import { useReadWhenReady, useRowComputed } from '../../fields/computed.ts';
+import { Files } from '../../fields/Files.tsx';
 import { modesOf } from '../../fields/modes.ts';
 import { useFormulaPlans, usePageScope, useRecord } from '../../hooks.ts';
 import { resolveRecordId, resolveSections, storedValue } from '../form/model.ts';
@@ -62,6 +63,11 @@ export default function DetailBlock(props: BlockProps<DetailSettings>) {
   );
 }
 
+/** The ids of a field that holds files; null for every other field, and for one without a file. */
+function fileIds(field: { type: string }, value: unknown): string[] | null {
+  return field.type === 'attachment' && Array.isArray(value) && value.length > 0 ? value : null;
+}
+
 function DetailView({
   id,
   settings,
@@ -112,26 +118,34 @@ function DetailView({
             <h3 className="text-base font-bold">{pickText(section.title, lang)}</h3>
           ) : null}
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-6 gap-y-5">
-            {section.fields.map((f) => (
-              <div
-                key={f.ref}
-                data-field={f.ref}
-                className={`flex min-w-0 flex-col gap-1 ${f.field.type === 'longText' ? 'col-span-full' : ''}`}
-              >
-                <dt className="text-[13px] text-muted-foreground">
-                  {f.system ? t(`list.system.${f.ref}`) : pickText(f.name ?? {}, lang) || f.ref}
-                </dt>
-                <dd className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold [overflow-wrap:anywhere] [&>[data-type=choice]]:max-w-full [&>[data-type=choice]]:shrink [&>[data-type=choice]]:whitespace-normal">
-                  <ComputedValue
-                    field={f.field}
-                    value={storedValue(row, f)}
-                    entry={computed.entry(row.id, f.ref)}
-                    loading={modes[f.ref] === 'read' && computed.loading}
-                    choiceAs="badge"
-                  />
-                </dd>
-              </div>
-            ))}
+            {section.fields.map((f) => {
+              const files = fileIds(f.field, storedValue(row, f));
+              const isWide = f.field.type === 'longText' || files !== null;
+              return (
+                <div
+                  key={f.ref}
+                  data-field={f.ref}
+                  className={`flex min-w-0 flex-col gap-1 ${isWide ? 'col-span-full' : ''}`}
+                >
+                  <dt className="text-[13px] text-muted-foreground">
+                    {f.system ? t(`list.system.${f.ref}`) : pickText(f.name ?? {}, lang) || f.ref}
+                  </dt>
+                  <dd className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold [overflow-wrap:anywhere] [&>[data-type=choice]]:max-w-full [&>[data-type=choice]]:shrink [&>[data-type=choice]]:whitespace-normal">
+                    {files ? (
+                      <Files typeId={type.id} recordId={row.id} fieldId={f.ref} ids={files} />
+                    ) : (
+                      <ComputedValue
+                        field={f.field}
+                        value={storedValue(row, f)}
+                        entry={computed.entry(row.id, f.ref)}
+                        loading={modes[f.ref] === 'read' && computed.loading}
+                        choiceAs="badge"
+                      />
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </Card>
       ))}

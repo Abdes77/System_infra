@@ -30,9 +30,10 @@ const FRAME_PX = 560;
 /** The e-mail's card is 600 px wide with 8 px on each side. */
 const EMAIL_PX = 616;
 // A table does not take the `max-width` of the e-mail inside its cell, so in less room than the
-// card has it would be cut off at the side: on the screen it is as wide as the room.
+// card has it would be cut off at the side: on the screen it is as wide as the room. A label (the cell
+// of 35 %) then fills its cell, so it gets a gap to its value.
 const NARROW_STYLE =
-  '<style>@media screen { table[width="600"] { width: 100% !important; max-width: 600px; } }</style>';
+  '<style>@media screen { table[width="600"] { width: 100% !important; max-width: 600px; } td[width="35%"] { padding-inline-end: 8px !important; } }</style>';
 
 const PANEL =
   'rounded-xl border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 overflow-hidden';
