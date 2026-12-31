@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016RdqYkwkw53gF2W8oRymQQ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS28",
+    "phase": "build",
+    "attempt": 1,
+    "base": "ea97131c447beda4a878ea3e1d8f9b30a86bd013",
+    "issued": true,
+    "issued_at": "2026-12-31T14:49:29Z"
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -209,7 +216,7 @@
     },
     "TS10BS28": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS29": {
       "status": "todo",
@@ -380,5 +387,6 @@
   ],
   "watchdog": "trig_01CyTyPbn53QEmLYF3GHHDVP",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-31T13:18:38Z"
+  "taken_over_at": "2026-12-31T13:18:38Z",
+  "reason": "two briefs after the review of TS10BS25"
 }
