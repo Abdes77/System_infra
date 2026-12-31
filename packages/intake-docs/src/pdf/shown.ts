@@ -29,6 +29,9 @@ export const DRAWN_SIZE = 3;
  * fills less than this part of the square around it. */
 const LEAST_LETTER = 1;
 const LEAST_PART = 0.005;
+/** Of the ink that its outline has, a thin letter keeps so much in a drawing at least, however it lies
+ * on the pixels. */
+const LEAST_DRAWN = 1 / 3;
 /** After so many pixels the time is looked at. */
 const AT_ONCE = 200_000;
 
@@ -296,16 +299,8 @@ export interface Shown {
   ground: (glyph: Glyph) => Generator<[number, number, number]>;
 }
 
-/** Which of `glyphs` a person sees. Each has ink. Throws `Unsettled` when that stays open for one of
- * them, or when they paint where none of them stands: then nothing here holds for the page. `isFine`:
- * in a finer drawing. */
-export async function shownOn(
-  page: PDFPageProxy,
-  drawn: Texts,
-  glyphs: readonly Glyph[],
-  isLate: () => boolean,
-  isFine = false,
-): Promise<Shown> {
+/** The part of the page around letters, and the part of a drawing of it around each. */
+function viewAround(page: PDFPageProxy, glyphs: readonly Glyph[], isFine: boolean) {
   const around = glyphs.reduce<Glyph['ink']>(
     (all, { ink }) => joined(all ?? null, ink ?? null),
     null,
@@ -318,15 +313,6 @@ export async function shownOn(
     ...{ x1: around.x1 + most, y1: around.y1 + most },
   });
   const { scale } = view;
-  const drawer = new Drawer(page, drawn, view, isLate);
-  let work = 0;
-  const inTime = ({ x0, y0, x1, y1 }: Part) => {
-    work += (x1 - x0) * (y1 - y0) + 100;
-    if (work < AT_ONCE) return;
-    work = 0;
-    if (isLate()) throw new Unsettled('late');
-  };
-
   const within = (value: number, side: number) => Math.max(0, Math.min(side, value));
   const partOf = ({ ink, loose }: Glyph): Part => {
     const { x0, y0, x1, y1 } = ink as NonNullable<Glyph['ink']>;
@@ -339,6 +325,106 @@ export async function shownOn(
       y1: within(Math.ceil(y1 * scale + by) - view.y, view.height),
     };
   };
+  /** Without the room for rounding: letters side by side share no pixel. */
+  const ownOf = ({ ink, reach }: Glyph): Part => {
+    const { x0, y0, x1, y1 } = ink as NonNullable<Glyph['ink']>;
+    return {
+      x0: within(Math.round((x0 - reach) * scale) - view.x, view.width),
+      y0: within(Math.round((y0 - reach) * scale) - view.y, view.height),
+      x1: within(Math.round((x1 + reach) * scale) - view.x, view.width),
+      y1: within(Math.round((y1 + reach) * scale) - view.y, view.height),
+    };
+  };
+  return { view, partOf, ownOf };
+}
+
+/** Of which of these letters a drawing says that they are seen, which what is known of the page says
+ * already of each: at its place the page is another without them, by a good part of the ink it has, and
+ * it differs from what is beside it. Ink where two letters can paint counts for none. */
+export async function areShown(
+  page: PDFPageProxy,
+  drawn: Texts,
+  glyphs: readonly Glyph[],
+  isLate: () => boolean,
+): Promise<Set<Glyph>> {
+  const { view, partOf, ownOf } = viewAround(page, glyphs, false);
+  const drawer = new Drawer(page, drawn, view, isLate);
+  const { data: whole } = await drawer.without([]);
+  const { data: without } = await drawer.without(glyphs);
+  const inTime = (i: number) => {
+    if (i % 256 === 0 && isLate()) throw new Unsettled('late');
+  };
+  // How many letters can paint a pixel, two at most: where it is two, its ink says nothing of one.
+  const painters = new Uint8Array(view.width * view.height);
+  for (const [i, glyph] of drawn.glyphs.entries()) {
+    inTime(i);
+    const { ink, layer, mask, mode } = glyph;
+    if (!ink || !layer || mask || mode % 4 === 3) continue;
+    for (const [from, to] of rowsOf(ownOf(glyph), view.width)) {
+      for (let p = from; p < to; p++) painters[p] = painters[p] === 0 ? 1 : 2;
+    }
+  }
+  const isShown = (glyph: Glyph): boolean => {
+    const color = glyph.paints[0]?.color;
+    if (!color) return false;
+    const paint = Uint8ClampedArray.from(color);
+    const part = partOf(glyph);
+    /** The part of a pixel that the letter paints. */
+    const inkAt = (p: number) => {
+      const full = between(paint, 0, without, p);
+      return full > DIFFERENT ? Math.min(1, between(whole, p, without, p) / full) : 0;
+    };
+    let [ink, most, edges, seen] = [0, 0, 0, 0];
+    for (const [from, to] of rowsOf(part, view.width)) {
+      for (let p = from; p < to; p++) {
+        if (painters[p] === 2) continue;
+        ink += inkAt(p);
+        most = Math.max(most, inkAt(p));
+      }
+    }
+    if (ink < LEAST_DRAWN * glyph.area * view.scale ** 2) return false;
+    for (const [from, to] of rowsOf(part, view.width)) {
+      for (let p = from; p < to; p++) {
+        const own = inkAt(p);
+        if (own < most / 2 || painters[p] === 2) continue;
+        for (const by of [EDGE, -EDGE, EDGE * view.width, -EDGE * view.width]) {
+          if (p + by < 0 || 4 * (p + by) >= whole.length || 4 * inkAt(p + by) > own) continue;
+          edges++;
+          if (between(whole, p, whole, p + by) > DIFFERENT) seen++;
+        }
+      }
+    }
+    return edges > 0 && 2 * seen >= edges;
+  };
+  return new Set(
+    glyphs.filter((glyph, i) => {
+      inTime(i);
+      return isShown(glyph);
+    }),
+  );
+}
+
+/** Which of `glyphs` a person sees. Each has ink. Throws `Unsettled` when that stays open for one of
+ * them, or when they paint where none of them stands: then nothing here holds for the page. `isFine`:
+ * in a finer drawing. */
+export async function shownOn(
+  page: PDFPageProxy,
+  drawn: Texts,
+  glyphs: readonly Glyph[],
+  isLate: () => boolean,
+  isFine = false,
+): Promise<Shown> {
+  const { view, partOf } = viewAround(page, glyphs, isFine);
+  const { scale } = view;
+  const drawer = new Drawer(page, drawn, view, isLate);
+  let work = 0;
+  const inTime = ({ x0, y0, x1, y1 }: Part) => {
+    work += (x1 - x0) * (y1 - y0) + 100;
+    if (work < AT_ONCE) return;
+    work = 0;
+    if (isLate()) throw new Unsettled('late');
+  };
+
   const units = unitsOf(glyphs, partOf);
   const painting = (some: readonly Unit[]) =>
     some.flatMap((unit) => unit.glyphs.filter(({ cuts }) => cuts === null));

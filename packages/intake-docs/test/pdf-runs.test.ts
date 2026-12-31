@@ -713,25 +713,37 @@ describe('the made-up PDFs', () => {
     return pages;
   };
 
-  it('are text pages that hold every expected value, with nothing hidden', async () => {
+  // A case for each: read in one they took more than its 5 s.
+  describe('are text pages that hold every expected value, with nothing hidden', () => {
     let values = 0;
-    for (const document of pdfs.filter(({ group }) => group === 'clean' || group === 'text')) {
-      const pages = await readAll(document);
-      const other = pages.filter(({ kind, hidden }) => kind !== 'text' || hidden > 0);
-      expect(other, document.id).toEqual([]);
-      for (const { table, places } of document.tables) {
-        table.rows.forEach((row, r) => {
-          row.forEach((value, c) => {
-            const place = places[r]?.[c];
-            if (value === null || !place) return;
-            const page = pages[place.page - 1] as PageRead;
-            expect(plain(textIn(page, place)), `${document.id} ${r} ${c}`).toContain(plain(value));
-            values++;
+    let read = 0;
+    const texts = pdfs.filter(({ group }) => group === 'clean' || group === 'text');
+    it.each(texts.map((document) => [document.id, document] as const))(
+      '%s',
+      async (id, document) => {
+        const pages = await readAll(document);
+        const other = pages.filter(({ kind, hidden }) => kind !== 'text' || hidden > 0);
+        expect(other, id).toEqual([]);
+        for (const { table, places } of document.tables) {
+          table.rows.forEach((row, r) => {
+            row.forEach((value, c) => {
+              const place = places[r]?.[c];
+              if (value === null || !place) return;
+              const page = pages[place.page - 1] as PageRead;
+              expect(plain(textIn(page, place)), `${id} ${r} ${c}`).toContain(plain(value));
+              values++;
+            });
           });
-        });
-      }
-    }
-    expect(values).toBeGreaterThan(1_500);
+        }
+        read++;
+      },
+    );
+
+    it('and none is left out', () => {
+      expect(texts.length).toBeGreaterThan(0);
+      expect(read).toBe(texts.length);
+      expect(values).toBeGreaterThan(1_500);
+    });
   });
 
   // A case for each: read in one they took near its 5 s when other test files ran beside this one.

@@ -15,7 +15,7 @@ import {
   THIN,
 } from './glyphs.ts';
 import { joined } from './ink.ts';
-import { DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn, unitsOf } from './shown.ts';
+import { areShown, DIFFERENT, DRAWN_SIZE, isSpeck, type Shown, shownOn, unitsOf } from './shown.ts';
 import { objectsOf, type PicturePixels as Pixels } from './smaller.ts';
 
 /** Why a person does not see a text; the first that holds is given. */
@@ -210,18 +210,34 @@ function finder<T extends { box: Box }>(all: readonly T[], page: Box) {
   };
 }
 
-/** Tells of a glyph whether it is seen for certain: it is painted as it is in a colour of its own, and
- * nearly all of its box lies on what looks different, under nothing, and beside other letters. Of any
- * other only a drawing says whether it is seen, also of one on a picture: how that looks, its decoded
- * pixels do not say. */
-function plainlySeen({ glyphs, shapes, pictures }: Drawn, page: Box): (glyph: Glyph) => boolean {
-  if (shapes.length + pictures.length > MAX_SHAPES) return () => false;
+/** Whether it is known where a glyph paints, or that it does not. */
+const isPlaced = ({ ink, layer, mask, mode, missing, faint }: Glyph): boolean =>
+  !layer || mask || mode % 4 === 3 || (ink !== undefined && !faint && !(missing && ink));
+
+/** Whether all of a glyph has one colour, and lets nothing through. */
+const isOneColor = ({ paints: [first, ...others] }: Glyph): boolean =>
+  first?.color != null &&
+  [first, ...others].every(({ alpha, color }) => alpha === 1 && `${color}` === `${first.color}`);
+
+/** Tells of a glyph whether what is known of the page says that it is seen, which a drawing then has to
+ * confirm (`areShown`): of all that is painted on the page it is known
+ * where, it is painted as it is in one colour, and nearly all of its box lies on what looks different,
+ * under nothing, and beside other letters. Of any other only a drawing says whether it is seen, also of
+ * one on a picture: how that looks, its decoded pixels do not say. */
+function plainlySeen(
+  { glyphs, shapes, pictures, astray }: Drawn,
+  page: Box,
+): (glyph: Glyph) => boolean {
+  if (astray || shapes.length + pictures.length > MAX_SHAPES || !glyphs.every(isPlaced))
+    return () => false;
   const shapesAt = finder(shapes, page);
   // Letters that say they are blanks can have ink too.
   const lettersAt = finder(
     glyphs.flatMap((glyph) => {
-      const { ink, layer, mask, mode } = glyph;
-      return ink && layer && !mask && mode % 4 !== 3 ? [{ box: ink, glyph }] : [];
+      const { ink, layer, mask, mode, reach } = glyph;
+      if (!ink || !layer || mask || mode % 4 === 3) return [];
+      const { x0, y0, x1, y1 } = ink;
+      return [{ box: { x0: x0 - reach, y0: y0 - reach, x1: x1 + reach, y1: y1 + reach }, glyph }];
     }),
     page,
   );
@@ -235,21 +251,30 @@ function plainlySeen({ glyphs, shapes, pictures }: Drawn, page: Box): (glyph: Gl
   );
   if (!shapesAt || !lettersAt || !picturesAt) return () => false;
   return (glyph) => {
-    const { ink, thick, rough, unsure, mode, paints, order, clip } = glyph;
+    const { ink, thick, area, rough, unsure, mode, paints, order, clip } = glyph;
     if (!ink || rough || unsure || mode === 7 || thick < THIN || nearWhite(glyph)) return false;
+    // Ink that is spread too thin is there and is not seen, and that of a line is not known.
+    if (!isOneColor(glyph) || area === 0) return false;
     const whole = sizeOf(ink);
     const most = LOST_PART * whole;
+    // Of the ink no more than half: a box can be far larger than what paints in it. Another letter in the
+    // same colour takes none away.
+    const isLost = () => lost > most || lost - joint > area / 2;
+    let joint = 0;
     const isAlike = (color: Color) => paints.some((paint) => alike(paint.color, color));
     let lost = whole - sizeOf(meet(ink, clip));
     for (const [{ color, order: at }, size] of shapesAt(ink)) {
       if (at > order || isAlike(color)) lost += size;
-      if (lost > most) return false;
+      if (isLost()) return false;
     }
     for (const [other, size] of lettersAt(ink)) {
-      if (other.glyph !== glyph) lost += size;
-      if (lost > most) return false;
+      if (other.glyph === glyph) continue;
+      lost += size;
+      if (isOneColor(other.glyph) && `${other.glyph.paints[0]?.color}` === `${paints[0]?.color}`)
+        joint += size;
+      if (isLost()) return false;
     }
-    return lost <= most && picturesAt(ink).next().done === true;
+    return !isLost() && picturesAt(ink).next().done === true;
   };
 }
 
@@ -440,10 +465,12 @@ export async function hiddenGlyphs(
   const looked: Glyph[] = [];
   for (const [i, glyph] of texts.entries()) {
     if (i % AT_ONCE === 0 && isLate()) return doubtful(DOUBTS.late);
-    if (isCrowded(glyph, Number.POSITIVE_INFINITY)) unsure.add(glyph);
+    if (glyph.heavy || isCrowded(glyph, Number.POSITIVE_INFINITY)) unsure.add(glyph);
     if (coveredBy(glyph, solid, pixels)) hidden.set(glyph, 'covered');
-    else if (!isPlain(glyph)) looked.push(glyph);
+    else looked.push(glyph);
   }
+  // Of all or none: one that is not needs a drawing that tells of the others too.
+  const arePlain = looked.every(isPlain);
   if (looked.length > 0) {
     const sizes = new Map<unknown, number>();
     for (const picture of pictures) {
@@ -459,7 +486,7 @@ export async function hiddenGlyphs(
     pixels.clear();
     sizes.clear();
     page.cleanup();
-    let shown: Awaited<ReturnType<typeof seenOn>>;
+    let shown: Awaited<ReturnType<typeof seenOn>> | null;
     try {
       const boxes = looked.flatMap(({ ink }) => (ink ? [{ box: ink }] : []));
       const lettersAt = finder(boxes, { x0: 0, y0: 0, x1: width, y1: height });
@@ -468,7 +495,17 @@ export async function hiddenGlyphs(
         const box = boxThrough(matrix, [0, 0, 1, 1]);
         return box === null ? !lettersAt : isOn(meet(box, clip));
       };
-      const draw = (own: PDFPageProxy) => seenOn(own, drawn, looked, isLate);
+      const draw = async (own: PDFPageProxy) => {
+        let confirmed = arePlain ? await areShown(own, drawn, looked, isLate) : null;
+        if (confirmed?.size === looked.length) return null;
+        const found = await seenOn(own, drawn, looked, isLate);
+        // Of a dash there is too little for that judgement: one that lies free needs no more than any
+        // other on a page where all do.
+        const denied = looked.filter((glyph) => !found.seen.has(glyph) && isPlain(glyph));
+        if (denied.length > 0) confirmed ??= await areShown(own, drawn, denied, isLate);
+        for (const glyph of denied) if (confirmed?.has(glyph)) found.seen.add(glyph);
+        return found;
+      };
       const isFilled =
         drawn.tiled &&
         (looked.some(({ paints }) => paints.some(({ color }) => color === null)) ||
@@ -485,15 +522,15 @@ export async function hiddenGlyphs(
       return doubtful(error instanceof Unsettled ? error.message : DOUBTS.undrawn);
     }
     const scale = wholeScale(width, height);
-    for (const glyph of looked) {
-      if (shown.seen.has(glyph)) continue;
+    for (const glyph of shown ? looked : []) {
+      if (shown?.seen.has(glyph)) continue;
       if (isLate()) return doubtful(DOUBTS.late);
       // Of a page that is too large to be drawn whole it is not certain what a person sees.
       if (scale < 1 && glyph.size * scale < DRAWN_SIZE) {
         unsure.add(glyph);
         continue;
       }
-      const isWhite = nearWhite(glyph) && onWhite(shown.ground, glyph);
+      const isWhite = nearWhite(glyph) && shown && onWhite(shown.ground, glyph);
       hidden.set(glyph, glyph.mode === 7 ? 'mode' : isWhite ? 'white' : 'unseen');
     }
   }
