@@ -17077,7 +17077,7 @@ written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
 ## The workflow screens (track TUI04)
 
 The screens over the engine (T08E), the format (T08B, T08C) and the editor's logic (T08D). No table, migration,
-online step, job, procedure or feature key was added. Every `workflows.*` key is off.
+online step, job, procedure or feature key was added. Every `workflows.*` key starts off and is in no plan.
 
 ### The editor: the builder's section "Workflows"
 
@@ -17094,12 +17094,12 @@ online step, job, procedure or feature key was added. Every `workflows.*` key is
 | `steps/` | one form per step type, listed in `steps/index.ts` (`docs/HOWTO.md`, "Add a workflow step type") |
 | `inputs/`, `RecipientsPicker.tsx`, `ConnectionPicker.tsx` | formula (TUI05's `FormulaEditor`, drawn only by `inputs/FormulaInput.tsx`), text with placeholders, text per language, the names offered, recipients, connections |
 | `use-workflow-check.ts`, `browser-check.ts`, `DrawerCheck.tsx`, `issues.ts`, `issue-text.ts`, `FeatureOff.tsx` | the check while editing and where a problem stands |
-| `DraftProblems.tsx`, `PublishRefusal.tsx`, `HiddenNotice.tsx`, `RefusedNote.tsx` | problems of the draft, a refused publish, what publishing will refuse |
+| `DraftProblems.tsx`, `PublishRefusal.tsx`, `HiddenNotice.tsx`, `RefusedNote.tsx` | problems of the draft, a refused publish, a notice of what publishing may refuse |
 | `button.ts`, `RunWorkflowFields.tsx` | the block action "Run a workflow" (a setting of the action editor, `forms/ActionEditor.tsx`) |
 
-**The check, two ways.** `useWorkflowCheck` asks 400 ms after the last change and shows no answer to an older
-body. A member's builder asks `workflows.check`. Staff have no such procedure: `browser-check.ts`, loaded only
-then with the formula parser, answers the same from the draft (`packages/server/test/workflows/browser-check.test.ts`
+**The check, two ways.** `useWorkflowCheck` asks 400 ms after the last change and drops an answer that
+comes for an older body; until the new answer is there, the last one shown stays. A member's builder asks
+`workflows.check`. Staff have no such procedure: `browser-check.ts`, loaded only then with the formula parser, answers the same from the draft (`packages/server/test/workflows/browser-check.test.ts`
 holds the two together). It makes `run_as_required`, `trigger_needs_type` and `missing_ref` again, a second copy
 of that part of `packages/server/src/procedures/workflows.ts`.
 
@@ -17112,8 +17112,8 @@ with what was typed. An untouched save changes nothing.
 ### Whose person a run hands on
 
 A workflow runs with the rights of the person or of a role, and only who holds what it reads and writes may publish
-it. Who saved a record is a value of that record (`updatedBy`), so on a record trigger each place that hands the
-person on is a read of that field, which the publisher must have on every record: `trigger_user` in a formula, a
+it (a member; what staff publish is not judged so). Who saved a record is a value of that record (`updatedBy`), so
+on a record trigger each place that hands the person on is a read of that field, which the publisher must have on every record: `trigger_user` in a formula, a
 placeholder or the trigger's condition (run as the person or as a role); in a run as the person also
 `CURRENT_USER()`, every notify step, every `createRecord` and each `updateRecord` on another record than the
 trigger's. The refusal is `run_as_exceeds`. The run history names the starter of a record-triggered run only to a

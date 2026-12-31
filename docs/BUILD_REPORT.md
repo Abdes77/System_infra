@@ -10033,21 +10033,24 @@ Not verified: nothing was deployed; the workspace app ran only locally; no hosti
 ## Final build, track TUI04
 
 Track TUI04 built the screens of workflows and approvals over the engine and the logic of T08B to T08E. It adds no
-table, migration, online step, job, procedure or feature key. **No `workflows.*` key is switched on, in no plan and
-no seed**, so nobody sees anything yet. How it works: `docs/ARCHITECTURE.md`, "The workflow screens (track TUI04)".
+table, migration, online step, job, procedure or feature key. **This track switches no `workflows.*` key on, and none
+is in a plan**, so no customer sees anything yet; the staff's part needs no key. One seed names one: `workflows.core`
+for the local test workspace `fjord` (`tools/seed/index.mjs`, from track TUI16). How it works:
+`docs/ARCHITECTURE.md`, "The workflow screens (track TUI04)".
 
 What a user notices once the keys are on:
 
 - In the builder, a section "Workflows": list, new from five starting points, duplicate, remove, on and off; a
   trigger form per kind; "Runs with the rights of"; a tree of steps with a form per step, the AI step included;
-  problems at their place while typing; a refused publish explained, and said before publishing.
+  problems at their place while typing; a refused publish explained, and a notice before publishing where it
+  may be refused.
 - A block's button can "Run a workflow".
 - "Approvals" in the menu with the number of open ones; a page to approve or reject.
 - Settings, Workflows: runs of the last 7 days, failures, limits, "cancel all", incoming addresses with a secret
   shown once; the runs with filters, one run with its steps, cancel and try again.
 - A workflow no longer tells its publisher who saved a record that the publisher may not read.
-- Staff: a tenant's plan view lists the four workflow limits with their defaults; a template upgrade or its
-  rollback says when a role's condition needs a look.
+- Staff, already without a key: a tenant's plan view lists the four workflow limits with their defaults; a
+  template upgrade or its rollback says when a role's condition needs a look.
 
 The pictures are `autobuild/reports/TUI04-screens/<name>-desktop.jpg` and `<name>-phone.jpg` (52).
 
@@ -10064,9 +10067,10 @@ The pictures are `autobuild/reports/TUI04-screens/<name>-desktop.jpg` and `<name
 | Rights table (KU4c) | 537 tests passed (procedures 418, screens 119) |
 | Secret of an address (KU4d) | 0 occurrences outside its dialog |
 | Cost on normal pages (KU4e) | 0 added requests; one `workflows.check` per 400 ms pause |
-| Catalog growth | `en.json` 129.71 kB to 139.59 kB (`gzip -9`), against the `origin/main` of this clone |
+| Catalog growth | `en.json` 129.71 kB to 139.59 kB (`gzip -9`), against main `ebb138158a`, the main merged into the track |
 
-`test:pwa` was not part of this track's readings.
+`test:pwa` was not run for this acceptance: its record in `docs/acceptance/suites.json` is another track's run of 30 December,
+stopped at its limit of 60 s.
 
 **Readings of the brief and deviations** (each also a line in `docs/DECISIONS.md` or in the step's report):
 
@@ -10119,8 +10123,8 @@ Open, found on the way and not repaired:
 - A step's saved name must be lowercase, while some connectors name outputs such as `userUri`: later steps cannot
   read those. A call's `json` inputs cannot fill the general connector's `query` and `headers` objects.
 - In the page editors, several other action kinds cannot be chosen by switching an existing action in the list.
-- A tenant-held workflow whose body or role changes in a template version is not judged for what a computed field
-  newly reads.
+- The data source editor tells staff "A template has no connections of its own" also in a customer's configuration
+  (main's text, not this track's).
 - `rollouts.targets` names an API key or a webhook by kind and id only, and one made in the moment of the upgrade
   is not in the notice.
 
