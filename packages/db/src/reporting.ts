@@ -231,6 +231,9 @@ async function measureLag(askMain: Ask, askCopy: Ask): Promise<ReportingState> {
   const replayedAt = asDate(copy.replayed_at);
   if (!replayedAt) return unusable('lag');
   const lagSeconds = Math.max(0, (Date.now() - replayedAt.getTime()) / 1000);
+  if (lagSeconds > maxLagSeconds()) {
+    return { usable: false, lagSeconds, asOf: replayedAt, reason: 'lag' };
+  }
   return { usable: true, lagSeconds, asOf: replayedAt };
 }
 
@@ -241,13 +244,8 @@ async function checkCopy(
   env: Env | undefined,
 ): Promise<ReportingState> {
   if (!(await identityOf(databaseId, url, env))) return unusable('error');
-  const state = testProbe
-    ? { ...(await testProbe(databaseId)) }
-    : await askBoth(databaseId, url, env, CHECK_LIMIT_MS, measureLag);
-  const { lagSeconds, asOf } = state;
-  return lagSeconds !== null && lagSeconds > maxLagSeconds()
-    ? { usable: false, lagSeconds, asOf, reason: 'lag' }
-    : state;
+  if (testProbe) return { ...(await testProbe(databaseId)) };
+  return askBoth(databaseId, url, env, CHECK_LIMIT_MS, measureLag);
 }
 
 /** `check` within the time limit: a rejection or a late answer is `reason: 'error'`. */
