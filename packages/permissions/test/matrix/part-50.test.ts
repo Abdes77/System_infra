@@ -1,4 +1,4 @@
-// The permission matrix of checklists (track TPREP1, steps TPREP1S03 and S04; KPI K2): the six procedures
+// The permission matrix of checklists (track TPREP1, steps TPREP1S03, S04 and S07b; KPI K2): the six procedures
 // `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
 // feature on and off, in each stage of a workspace that does not pay the platform. What each must
 // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
@@ -10,7 +10,8 @@
 //
 // `checklists.on`, `.get` and `.start` go by the right on the record, so they have a workspace of
 // their own with a role for each right on its cars; every start has an id of its own, and the table
-// shows afterwards whether there is a checklist with it.
+// shows afterwards whether there is a checklist with it. So do `.photoLinks` and `.setPhotoAside`:
+// each case of the second has a photo to itself, and the table shows whether it is set aside.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -26,6 +27,7 @@ import {
   checklistOffice,
   docOf,
   newTemplate,
+  photoOf,
   point,
   setChecklists,
   stored,
@@ -37,6 +39,7 @@ import { setStage } from '../../../server/test/tenant-payments/support.ts';
 import { GRANT_KEYS } from '../../src/index.ts';
 import {
   casesOf,
+  changesRecord,
   expectedAnswer,
   expectedOnRecord,
   GRANTS,
@@ -174,15 +177,16 @@ describe('the checklists of a record', () => {
     expect((await as.call('checklists.start', begun)).status).toBe(200);
   }, 60_000);
 
-  it('has at least 108 cases', () => {
+  it('has at least 180 cases', () => {
     const all = SETTINGS.flatMap(recordCasesOf);
-    expect(all.length).toBeGreaterThanOrEqual(108);
+    expect(all.length).toBeGreaterThanOrEqual(180);
     expect(new Set(all.map(expectedOnRecord)).size).toBe(5);
   });
 
   describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
     const cases = recordCasesOf(setting);
     const answers = new Map<string, string>();
+    /** The cases that left something: a checklist that was started, a photo set aside. */
     const made = new Set<string>();
 
     beforeAll(async () => {
@@ -191,10 +195,17 @@ describe('the checklists of a record', () => {
       const app = testApp();
       for (const c of cases) {
         const id = newId();
+        const photo =
+          c.procedure === 'setPhotoAside' || c.procedure === 'photoLinks'
+            ? await photoOf(cars.tenantId, checklistId, 'damage')
+            : null;
+        const photoId = photo?.id;
         const input = {
           on: { subject },
           get: { id: checklistId },
+          photoLinks: { id: checklistId, photoIds: [photoId] },
           start: { commandId: newId(), id, template, subject },
+          setPhotoAside: { commandId: newId(), id: checklistId, photoId, reason: 'Blurred' },
         }[c.procedure];
         const session = c.session === 'member' ? cars.sessions[c.right] : supportOf[c.right];
         const res = await app.as(session, cars.host).call(`checklists.${c.procedure}`, input);
@@ -202,8 +213,11 @@ describe('the checklists of a record', () => {
         answers.set(nameOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
         const rows = await stored(
           cars.tenantId,
-          'select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
-          [id],
+          `select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid
+           union all
+           select 1 from tenant.checklist_photos
+            where tenant_id = $1::uuid and id = $3::uuid and set_aside_at is not null`,
+          [id, photoId ?? null],
         );
         if (rows.length > 0) made.add(nameOf(c));
       }
@@ -211,7 +225,7 @@ describe('the checklists of a record', () => {
 
     it.each(cases)('$procedure with the right $right in a $session session', (c) => {
       expect(answers.get(nameOf(c))).toBe(expectedOnRecord(c));
-      expect(made.has(nameOf(c))).toBe(c.procedure === 'start' && expectedOnRecord(c) === 'ok');
+      expect(made.has(nameOf(c))).toBe(changesRecord(c.procedure) && expectedOnRecord(c) === 'ok');
     });
   });
 });

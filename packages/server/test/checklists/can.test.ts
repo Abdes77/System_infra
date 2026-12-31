@@ -31,6 +31,7 @@ import {
   inChange,
   newCar,
   newDeal,
+  photoOf,
   publishedTemplate,
   putInState,
   type RecordOffice,
@@ -302,6 +303,13 @@ describe('`can`', () => {
     expect(fill('draft', false)).toBe(true);
     expect(fill('complete', false)).toBe(false);
     expect(fill('complete', true)).toBe(false);
+    // A photo may be set aside until the lock, by who may change the checklist.
+    const setAside = (change: boolean, locked: boolean) =>
+      canOf({ rights: { change, fill: true }, checklist: { state: 'complete', locked } })
+        .setPhotoAside;
+    expect([setAside(true, false), setAside(true, true), setAside(false, false)]).toEqual([
+      ...[true, false, false],
+    ]);
     const none = canOf({
       ...{ rights: { change: false, fill: false }, checklist: { state: 'draft', locked: false } },
     });
@@ -329,6 +337,7 @@ describe('`can`', () => {
     const { owner } = callers;
     const subject = await (on === 'car' ? newCar(owner) : newDeal(owner));
     const id = await begin(subject);
+    const photo = await photoOf(office.tenantId, id, 'damage');
     await putInState(office.tenantId, id, state);
     const as = app.as(office.sessions[who], office.host);
     const right = RIGHTS[who][on];
@@ -336,8 +345,13 @@ describe('`can`', () => {
     const got = await as.call('checklists.get', { id });
     const listed = await as.call('checklists.on', { subject });
     const begun = await as.call('checklists.start', startOf({ templateId: template }, subject));
+    const setAside = await as.call('checklists.setPhotoAside', {
+      ...{ commandId: newId(), id, photoId: photo.id, reason: 'Blurred' },
+    });
     if (right === 'none') {
-      expect([got.status, listed.status, begun.status]).toEqual([404, 404, 404]);
+      expect([got, listed, begun, setAside].map(({ status }) => status)).toEqual([
+        ...[404, 404, 404, 404],
+      ]);
       return;
     }
     expect([got.status, listed.status]).toEqual([200, 200]);
@@ -351,11 +365,17 @@ describe('`can`', () => {
     expect(list.can.start).toBe(can.start);
 
     expect(begun.status).toBe(can.start ? 200 : 403);
+    // Who may change it is told `locked`; who may only read it is refused whatever its state.
+    const refused = right === 'read' ? 403 : 422;
+    expect(setAside.status).toBe(can.setPhotoAside ? 200 : refused);
     // `.save` comes with TPREP1S05; until then the right it asks for stands here.
     const mayFill = (await outcomeOf(hold(who, id, 'fill'))) === 'ok';
     expect(can.fill).toBe(mayFill && state === 'draft');
-    expect(yes(can)).toEqual(
-      right === 'read' ? [] : state === 'draft' ? ['fill', 'start'] : ['start'],
-    );
+    const allowed = {
+      draft: ['fill', 'setPhotoAside', 'start'],
+      complete: ['setPhotoAside', 'start'],
+      locked: ['start'],
+    }[state];
+    expect(yes(can)).toEqual(right === 'read' ? [] : allowed);
   });
 });

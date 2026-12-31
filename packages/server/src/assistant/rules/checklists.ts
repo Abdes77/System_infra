@@ -57,6 +57,18 @@ defineRules('checklists', {
       'subject.id': 'record',
     },
   },
+  photoLinks: {
+    class: 'never',
+    why: 'It gives addresses to the bytes of photos, which work by themselves.',
+  },
+  setPhotoAside: {
+    class: 'always',
+    about:
+      'Sets a photo of a checklist aside with a reason: it stays, is marked and counts no more.',
+    words: ['checklist', 'inspection', 'picture', 'wrong', 'remove'],
+    repeat: 'command',
+    ids: { id: 'checklist', photoId: 'checklistPhoto' },
+  },
   'templates.list': {
     class: 'read',
     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',

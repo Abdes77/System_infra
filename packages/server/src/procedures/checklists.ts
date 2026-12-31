@@ -14,9 +14,12 @@ import {
   listTemplates,
   openChecklist,
   openRecord,
+  type PhotoContext,
+  photoLinks,
   publishTemplate,
   readTemplate,
   saveTemplate,
+  setPhotoAside,
   startOnRecord,
   type TemplateAdmin,
   type TemplateHead,
@@ -45,9 +48,9 @@ const adminOf = (context: RequestContext): TemplateAdmin => {
 };
 
 /** The caller with their record store and the names of members, as the comments have them. */
-const readerOf = (context: RequestContext): ChecklistReader => {
-  const { db, store, access, actor, people } = callerOf(context);
-  return { db, store, access, actor, people };
+const readerOf = (context: RequestContext): ChecklistReader & PhotoContext => {
+  const { db, store, access, actor, people, features } = callerOf(context);
+  return { db, store, access, actor, people, features };
 };
 
 /** Runs a change and answers the template it left. */
@@ -77,6 +80,14 @@ export const checklists = {
 
   start: impl.checklists.start.handler(({ input, context, errors }) =>
     mapped(errors, () => startOnRecord(readerOf(context), input)),
+  ),
+
+  photoLinks: impl.checklists.photoLinks.handler(({ input, context, errors }) =>
+    mapped(errors, async () => ({ photos: await photoLinks(readerOf(context), input) })),
+  ),
+
+  setPhotoAside: impl.checklists.setPhotoAside.handler(({ input, context, errors }) =>
+    mapped(errors, () => setPhotoAside(readerOf(context), input)),
   ),
 
   templates: {

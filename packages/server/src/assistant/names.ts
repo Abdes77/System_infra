@@ -254,6 +254,16 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     return shown;
   }
 
+  interface ChecklistNow {
+    title: string;
+    subjects: { typeId: string; id: string }[];
+    sections: {
+      items: { label: Record<string, string>; photos: { id: string; addedAt: string }[] }[];
+    }[];
+  }
+  const checklistNow = async (id: unknown): Promise<ChecklistNow> =>
+    (await call<{ checklist: ChecklistNow }>('checklists.get', { id: String(id) })).checklist;
+
   const kinds: Record<IdKind, (id: string, beside: Members) => Promise<Named | null>> = {
     type: async (id) => nameOf(text(type(id).name)),
     field: async (id, beside) => fieldOf(beside.typeId, id),
@@ -329,6 +339,26 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       if (!found) return null;
       // Two origins may give their checklists one name: the key says which one it is.
       return nameOf(text(found.name), found.id === id ? undefined : [row('key', id)]);
+    },
+    // By its title and the records it hangs on: many checklists have one title.
+    checklist: async (id) => {
+      const { title, subjects } = await checklistNow(id);
+      const rows: CardRow[] = [];
+      for (const { typeId, id: recordId } of subjects) {
+        rows.push(...rowOf('record', await recordName(typeId, recordId).catch(noName)));
+      }
+      return nameOf(title, rows);
+    },
+    // By its point; the number tells the photos of one point apart, in the order a screen has.
+    checklistPhoto: async (id, beside) => {
+      const { sections } = await checklistNow(beside.id);
+      for (const { label, photos } of sections.flatMap(({ items }) => items)) {
+        const photo = byId(photos, id);
+        if (photo === undefined) continue;
+        const number = photos.length > 1 ? ` (${photos.indexOf(photo) + 1}/${photos.length})` : '';
+        return nameOf(`${text(label)}${number}`, [row('addedAt', photo.addedAt, 'dateTime')]);
+      }
+      return null;
     },
     fact: async (id) => {
       const all = { includeArchived: true };

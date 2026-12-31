@@ -26,6 +26,7 @@ import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import { photoOf } from '../checklists/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
 import { createWorld, refresh, type World } from '../isolation/world.ts';
@@ -958,6 +959,22 @@ describe('what a card never leaves out', () => {
     const asked = await cardOf(limited, 'finance.vat.check', check);
     expect(shownAt(asked, 'entity')).toBe(entity);
     expect(shownAt(asked, 'vatNumber')).toBe('DE123456788');
+  });
+
+  it('a photo of a checklist by its point, its place there and its day, and the checklist by its record', async () => {
+    const { ids, sentinel } = w.a;
+    const [path, input] = ['checklists.setPhotoAside', inputs.get('checklists.setPhotoAside')];
+    const only = await cardOf(owner, path, input);
+    expect(shownAt(only, 'checklist')).toContain(sentinel);
+    expect(shownAt(only, 'record')).toMatch(/\S/);
+    expect(shownAt(only, 'addedAt')).toMatch(/^\d{4}-\d\d-\d\dT/);
+    const point = String(shownAt(only, 'checklistPhoto'));
+    expect(point).not.toContain('/');
+    // With a second photo of the point the card says which of them it is.
+    const second = await photoOf(ids.tenantId, ids.checklistId, 'damage');
+    expect(shownAt(await cardOf(owner, path, input), 'checklistPhoto')).toBe(`${point} (1/2)`);
+    const other = { ...(input as Obj), photoId: second.id };
+    expect(shownAt(await cardOf(owner, path, other), 'checklistPhoto')).toBe(`${point} (2/2)`);
   });
 
   // Without one the reply goes to the conversation the lead wrote in last when it is sent.

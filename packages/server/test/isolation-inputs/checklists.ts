@@ -7,6 +7,8 @@
 // `on`, `get` and `start` (TPREP1S04) come before them: `save` offers the template for a class the
 // world's record does not have. They swap in B's record, its own record type, its checklist and its
 // template; the world starts a checklist on the record of each tenant (`checklistId`).
+// `photoLinks` and `setPhotoAside` (TPREP1S07b) swap in B's checklist and B's photo; a photo of B asked
+// for beside A's own checklist is answered with a reason, which names no id.
 // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
 import { newId } from '@erp/db/id';
 import { checklistDocOf } from '../isolation/world.ts';
@@ -52,6 +54,17 @@ export const procedures: ProcedureInputs = {
       recordId: 'recordId',
       sharedTypeId: 'typeId',
     },
+  },
+  'checklists.photoLinks': {
+    input: (t) => ({ id: t.checklistId, photoIds: [t.checklistPhotoId] }),
+    swap: { checklistId: 'checklistId', checklistPhotoId: 'checklistPhotoId' },
+  },
+  'checklists.setPhotoAside': {
+    input: (t) => ({
+      ...{ commandId: newId(), id: t.checklistId, photoId: t.checklistPhotoId },
+      reason: `${t.subdomain} blurred`,
+    }),
+    swap: { checklistId: 'checklistId', checklistPhotoId: 'checklistPhotoId' },
   },
   'checklists.templates.save': {
     ...change((t) => ({

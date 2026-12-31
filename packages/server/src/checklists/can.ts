@@ -39,7 +39,8 @@ const RULES: Readonly<Record<ChecklistAction, (of: AskedOf) => boolean>> = {
   choose: nobody,
   complete: nobody,
   reopen: nobody,
-  setPhotoAside: nobody,
+  // Also of a complete one, whose refused or wrong photo is found later.
+  setPhotoAside: ({ rights, checklist }) => rights.change && !checklist.locked,
   removeDraft: nobody,
   erase: nobody,
   report: nobody,

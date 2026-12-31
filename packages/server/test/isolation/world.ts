@@ -38,7 +38,7 @@
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
-// a published version and a draft (TPREP1S03).
+// a published version and a draft (TPREP1S03), and a checklist with one photo (TPREP1S04, S07b).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1425,6 +1425,7 @@ async function buildTenant(
     subject: { typeId: shared.sharedTypeId, id: recordId },
   });
   if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
+  const checklistPhoto = await seedChecklistPhoto(seeded.tenantId, checklistId, sentinel);
 
   const versions = await listVersions(db);
   // The workflow's rows: its definition, a run of the owner's click on the record with one queued
@@ -1904,6 +1905,7 @@ async function buildTenant(
     checklistTemplateId: checklist.templateId,
     checklistTemplateVersion: 1,
     checklistId,
+    checklistPhotoId: checklistPhoto.id,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -2022,6 +2024,8 @@ async function buildTenant(
       ids.checklistTemplateId,
       checklist.versionId,
       ids.checklistId,
+      ids.checklistPhotoId,
+      checklistPhoto.fileId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -2267,6 +2271,32 @@ export const checklistDocOf = (sentinel: string, point: string) => ({
     },
   ],
 });
+
+/**
+ * A photo of the one point of a checklist (TPREP1S07b): its row, and the row of its file as the
+ * checklist keeps it, clean and named after the tenant. No bytes are stored: signing asks for none.
+ */
+async function seedChecklistPhoto(
+  tenantId: string,
+  checklistId: string,
+  sentinel: string,
+): Promise<{ id: string; fileId: string }> {
+  const [id, fileId] = [newId(), newId()];
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.file_objects
+       (tenant_id, id, kind, name, content_type, size, status, attached_at, scanned_at)
+     values ($1::uuid, $2::uuid, 'attachment', $3, 'image/png', 10, 'clean', now(), now())`,
+    [tenantId, fileId, `${sentinel} damage.png`],
+  );
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.checklist_photos (tenant_id, id, checklist_id, item_key, file_id, position)
+     values ($1::uuid, $2::uuid, $3::uuid, 'damage', $4::uuid, 0)`,
+    [tenantId, id, checklistId, fileId],
+  );
+  return { id, fileId };
+}
 
 /**
  * A checklist template of the tenant (TPREP1S03), written as the settings write it: one published

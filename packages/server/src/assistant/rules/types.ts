@@ -92,6 +92,9 @@ export type IdKind =
   | 'share'
   /** A template of checklists, by its id or by the key of its origin. */
   | 'checklistTemplate'
+  | 'checklist'
+  /** A photo of the checklist in `id` beside it. */
+  | 'checklistPhoto'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */

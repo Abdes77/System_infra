@@ -212,6 +212,17 @@ export async function setChecklists(
   });
 }
 
+/** Switches another feature of one tenant on or off, beside those of `setChecklists`. */
+export const setFeature = (tenantId: string, key: string, on: boolean): Promise<void> =>
+  withConn('migrator', 'platform', async (c) => {
+    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [key]);
+    await c.query(
+      `update platform.tenant_overrides set features = features || $2::jsonb
+        where tenant_id = $1::uuid`,
+      [tenantId, JSON.stringify({ [key]: on })],
+    );
+  });
+
 export interface ChecklistOffice<Who extends string> {
   tenantId: string;
   host: string;
@@ -435,6 +446,51 @@ export const giveTo = (tenantId: string, checklistId: string, userId: string | n
     'update tenant.checklists set filler_id = $3::uuid where tenant_id = $1::uuid and id = $2::uuid',
     [checklistId, userId],
   );
+
+/** A photo as the test writes it. */
+export interface PhotoSpec {
+  /** The state of its file, default `clean`; null: there is no file any more. */
+  scan?: 'scanning' | 'clean' | 'infected' | 'failed' | null;
+  link?: string;
+  setAside?: string;
+  /** A file the checklist let go. */
+  released?: boolean;
+}
+let photoPosition = 0;
+/**
+ * A photo of a checklist with its file as the checklist keeps it, as the test's own rows, whatever
+ * state the checklist is in and however many it has.
+ */
+export async function photoOf(
+  tenantId: string,
+  checklistId: string,
+  itemKey: string,
+  spec: PhotoSpec = {},
+): Promise<{ id: string; fileId: string }> {
+  const [id, fileId] = [newId(), newId()];
+  const { scan = 'clean', link = null, setAside = null, released = false } = spec;
+  if (scan !== null) {
+    await stored(
+      tenantId,
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status, attached_at, detached_at)
+       values ($1::uuid, $2::uuid, 'attachment', 'front.jpg', 'image/jpeg', 10, $3, now(),
+               case when $4::boolean then now() end)`,
+      [fileId, scan, released],
+    );
+  }
+  photoPosition += 1;
+  await stored(
+    tenantId,
+    `insert into tenant.checklist_photos
+       (tenant_id, id, checklist_id, item_key, file_id, position, link_id, set_aside_at,
+        set_aside_reason)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::int, $7::uuid,
+             case when $8::text is not null then now() end, $8::text)`,
+    [id, checklistId, itemKey, fileId, photoPosition, link, setAside],
+  );
+  return { id, fileId };
+}
 
 /** How many checklists the workspace has. */
 export const checklistCount = async (tenantId: string): Promise<number> => {

@@ -36,6 +36,23 @@ export {
   templateOf,
 } from './origins.ts';
 export {
+  addChecklistPhotos,
+  addPhotos,
+  CHECKLIST_PHOTO_SET_ASIDE,
+  CHECKLIST_PHOTOS_ADDED,
+  LINK_FILE_HOLDER,
+  type NoPhotoReason,
+  PHOTO_LINKS_MAX,
+  type PhotoContext,
+  type PhotoInput,
+  type PhotoLink,
+  type PhotoSetAside,
+  type PhotosFrom,
+  photoLinks,
+  photosPossible,
+  setPhotoAside,
+} from './photos.ts';
+export {
   type ChecklistHead,
   type ChecklistReader,
   type ChecklistView,

@@ -8,14 +8,14 @@
 // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
 // `version`: the client reads the template again. No answer holds a person's id.
 //
-// `checklists.on`, `.get` and `.start` go by the rights on the records a checklist hangs on: whoever
-// may read one of them reads the checklist, whoever may change one changes it. A record or checklist
-// one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read.
-// `can` says what the caller may do; a client works out no right of its own.
+// `checklists.on`, `.get`, `.start`, `.photoLinks` and `.setPhotoAside` go by the rights on the
+// records a checklist hangs on: whoever may read one of them reads the checklist, whoever may change
+// one changes it. A record or checklist one may not read is `NOT_FOUND`, as one that is not there;
+// `FORBIDDEN` comes only to who may read. `can` says what the caller may do; a client works out no right of its own.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
-import { fileStatusSchema } from '../schemas/files.ts';
+import { fileLinkSchema, fileStatusSchema } from '../schemas/files.ts';
 
 const member = { feature: 'checklists.core', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
@@ -25,6 +25,9 @@ export const CHECKLIST_OFFER_MAX = 100;
 /** Characters of a class key and of an origin key. */
 export const CHECKLIST_CLASS_KEY_MAX = 100;
 export const CHECKLIST_ORIGIN_KEY_MAX = 200;
+
+/** The most photos one call of `checklists.photoLinks` asks for. */
+export const CHECKLIST_PHOTO_LINKS_MAX = 60;
 
 /** A template without its document. */
 export const checklistTemplateSchema = z.object({
@@ -180,6 +183,46 @@ export const checklists = {
       }),
     )
     .output(z.object({ id: z.string(), repeated: z.boolean() })),
+
+  /**
+   * An address of 60 seconds for each of these photos of one checklist, in the order asked. A photo
+   * that is not shown has the reason instead: `unknown` no photo of this checklist, `scanning` its
+   * file is still being checked, `refused` the check refused it or its bytes are gone,
+   * `no_photos_here` the workspace has no `files.attachments` or no file store.
+   */
+  photoLinks: procedure({ ...member, effect: 'read' })
+    .input(
+      z.object({
+        id: z.string(),
+        photoIds: z.array(z.string()).max(CHECKLIST_PHOTO_LINKS_MAX),
+      }),
+    )
+    .output(
+      z.object({
+        photos: z.array(
+          z.union([
+            fileLinkSchema,
+            z.object({ reason: z.enum(['unknown', 'scanning', 'refused', 'no_photos_here']) }),
+          ]),
+        ),
+      }),
+    ),
+
+  /**
+   * Sets a photo aside with a reason, 1 to 2,000 characters: it stays, is marked and counts no more.
+   * For who may change the checklist, until it is locked (`locked`). One that is set aside already
+   * keeps its first reason, which the answer holds.
+   */
+  setPhotoAside: procedure({ ...member, effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        photoId: z.string(),
+        reason: z.string(),
+      }),
+    )
+    .output(z.object({ photoId: z.string(), setAside: z.string() })),
 
   templates: {
     /**
