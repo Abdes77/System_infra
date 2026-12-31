@@ -1,0 +1,1 @@
+apps/workspace: the bundle holds a file of a staff package: packages/server-admin/src/tenants.ts

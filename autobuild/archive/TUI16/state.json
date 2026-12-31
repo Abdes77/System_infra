@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T03:32:33Z",
+  "runner": "016VpDmkeaQk1P8XREQY5huu",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI16S01": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TUI16S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:11:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:12:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:47:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S05": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-25T04:26:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:56:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI16S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:14:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI16S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:22:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T00:45:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI16S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T04:04:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:48:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/SPEC.md",
+        "autobuild/plan.json"
+      ]
+    },
+    "TUI16S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:20:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S13": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tui16-checks.mjs seconds TUI16S13 60 e2e/ai-chat.spec.ts e2e/ai-actions.spec.ts e2e/a11y/ai-chat.spec.ts"
+      ],
+      "done_at": "2026-12-30T09:21:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/SPEC.md",
+        "autobuild/archive/TUI08/state.json",
+        "autobuild/plan.json"
+      ]
+    },
+    "TUI16S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T12:28:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:18:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI16S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:36:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI16S01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T05:07:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TUI16S08a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T14:40:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI16S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:10:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI16S01a",
+    "TUI16S02",
+    "TUI16S03",
+    "TUI16S04",
+    "TUI16S05",
+    "TUI16S06",
+    "TUI16S07",
+    "TUI16S08",
+    "TUI16S08a",
+    "TUI16S08b",
+    "TUI16S09",
+    "TUI16S10",
+    "TUI16S11",
+    "TUI16S12",
+    "TUI16S13",
+    "TUI16S14",
+    "TUI16S15",
+    "TUI16S16"
+  ],
+  "watchdog": "trig_015ZnS8eT24gbJUpDppZM9t8",
+  "runner_started_at": "2026-12-24T03:32:36Z",
+  "taken_over_at": "2026-12-30T09:17:11Z",
+  "finished_at": "2026-12-30T15:36:14Z"
+}

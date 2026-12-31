@@ -1,12 +1,16 @@
 // `/tenants/<id>`: the tenant with tabs: overview, members, configuration (the builder on this
 // tenant's draft), plan and features, billing (the non-payment clock), audit and usage (shown to
-// staff holding `audit.read` and `usage.read`).
+// staff holding `audit.read` and `usage.read`), and the tabs of `careTenantTabs`. The open tab
+// stands in the address (`?tab=<key>`), so it can be linked and survives a reload; a key that the
+// reader may not open shows the overview.
 import { useTranslation } from '@erp/i18n';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
+import { Button, cn, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { errorCode, meQuery, tenantQuery } from '../../api';
+import { careTenantTabs } from '../care/tenant-tabs';
+import { TOUCH } from '../touch';
 import { AuditTab } from './audit';
 import { BillingTab } from './billing';
 import { ConfigurationTab } from './configuration';
@@ -17,15 +21,13 @@ import { PlanTab } from './plan';
 import { UsageTab } from './usage';
 
 const TABS = ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'usage'] as const;
-type Tab = (typeof TABS)[number];
 
-/** `?tab=` of `/tenants/<id>`; anything else is dropped. */
-export function validateTenantSearch(raw: Record<string, unknown>): { tab?: Tab } {
-  const tab = TABS.find((key) => key === raw.tab);
-  return tab ? { tab } : {};
-}
+/** The links that stand alone in a list of facts (the hostnames) are 44 px high on a phone too. */
+const PHONE_LINKS =
+  'max-md:[&_dd_li_a]:inline-flex max-md:[&_dd_li_a]:min-h-11 max-md:[&_dd_li_a]:items-center';
 
-export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | undefined }) {
+/** `tab` is the `?tab=` of the address, as `validateTenantSearch` hands it on. */
+export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string | undefined }) {
   const { t } = useTranslation('admin');
   const me = useQuery(meQuery());
   const tenant = useQuery({ ...tenantQuery(tenantId), refetchOnMount: false, retryOnMount: false });
@@ -56,27 +58,34 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
       (key !== 'audit' || permissions.includes('audit.read')) &&
       (key !== 'usage' || permissions.includes('usage.read')),
   );
+  const care = careTenantTabs.filter((entry) => permissions.includes(entry.permission));
+  const keys: string[] = [...allowed, ...care.map((entry) => entry.key)];
   // An address that names no tab, an unknown one or one the role may not see opens the overview.
-  const open: Tab = shown.tab && allowed.includes(shown.tab) ? shown.tab : 'overview';
+  const open = shown.tab && keys.includes(shown.tab) ? shown.tab : 'overview';
+  // Another tab: what the address said for the one before goes. No new history entry.
   const choose = (next: string) => {
-    setShown({ address: tab, tab: next as Tab });
+    setShown({ address: tab, tab: next });
     void navigate({
       to: '/tenants/$tenantId',
       params: { tenantId },
-      search: () => ({ tab: next as Tab }),
+      search: next === 'overview' ? {} : { tab: next },
       replace: true,
+      resetScroll: false,
     });
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex min-w-0 flex-col gap-4', TOUCH, PHONE_LINKS)}>
       <div className="flex flex-wrap items-center gap-3">
         <Button asChild variant="link" className="px-0 max-md:min-h-11">
           <Link to="/tenants">{t('tenant.back')}</Link>
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{data.name}</h1>
+        {/* Takes the focus when the button that opened a dialog is gone after it. */}
+        <h1 data-slot="page-title" tabIndex={-1} className="text-xl font-semibold outline-none">
+          {data.name}
+        </h1>
         <StatusBadge status={data.status} />
       </div>
       {tenant.isError ? (
@@ -85,11 +94,16 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
         </p>
       ) : null}
       <Tabs value={open} onValueChange={choose}>
-        {/* Seven tabs do not fit a phone in one line: they wrap, each high enough to touch. */}
-        <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto max-md:[&_button]:min-h-11">
+        {/* The tabs do not fit a phone in one line: they wrap, each high enough to touch (`TOUCH`). */}
+        <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
           {allowed.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tenant.tabs.${key}`)}
+            </TabsTrigger>
+          ))}
+          {care.map((entry) => (
+            <TabsTrigger key={entry.key} value={entry.key}>
+              {t(entry.labelKey)}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -127,6 +141,19 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
         <TabsContent value="usage">
           <UsageTab tenantId={data.id} />
         </TabsContent>
+        {care.map(({ key, Tab }) => (
+          <TabsContent key={key} value={key}>
+            <Suspense
+              fallback={
+                <span role="status" className="text-sm text-muted-foreground">
+                  {t('common:loading')}
+                </span>
+              }
+            >
+              <Tab tenantId={data.id} tenant={data} />
+            </Suspense>
+          </TabsContent>
+        ))}
       </Tabs>
     </div>
   );

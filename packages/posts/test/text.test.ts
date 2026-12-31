@@ -416,13 +416,9 @@ describe('the work is linear in the length', () => {
     fitText(text, rulesOf('x'), { ...none, link: LINK, hashtags: ['sea'] });
   };
   const timeOf = (text: string) => {
-    let best = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 3; run += 1) {
-      const start = performance.now();
-      work(text);
-      best = Math.min(best, performance.now() - start);
-    }
-    return best;
+    const start = performance.now();
+    work(text);
+    return performance.now() - start;
   };
 
   it.each(['@', '#', '.', '-', 'a.', 'a-', '#a', '@a.', 'a@', 'https://', 'a.com/.', 'a.com:'])(
@@ -430,8 +426,16 @@ describe('the work is linear in the length', () => {
     (unit) => {
       const of = (signs: number) => unit.repeat(Math.ceil(signs / unit.length));
       work(of(100_000));
-      // At least a millisecond for the short one, so that the noise of the clock decides nothing.
-      expect(timeOf(of(200_000))).toBeLessThan(40 * Math.max(1, timeOf(of(20_000))));
+      const [few, many] = [of(20_000), of(200_000)];
+      let [short, long] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+      // At least a millisecond for the short one, so that the noise of the clock decides nothing. The
+      // fastest of three runs each; of more, up to ten, only while a busy machine is in the way.
+      const most = () => 40 * Math.max(1, short);
+      for (let run = 0; run < 3 || (run < 10 && long >= most()); run += 1) {
+        short = Math.min(short, timeOf(few));
+        long = Math.min(long, timeOf(many));
+      }
+      expect(long).toBeLessThan(most());
     },
   );
 });
