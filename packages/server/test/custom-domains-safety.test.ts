@@ -9,7 +9,7 @@ import { PlatformApiError, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFakeInboxSince } from '../src/adapters/email.ts';
+import { readFakeInbox, readFakeInboxSince } from '../src/adapters/email.ts';
 import {
   checkDomain,
   HOSTING_CNAME_MISSING,
@@ -528,6 +528,27 @@ describe('the outbox handlers', () => {
     await processOutbox({ handlers: outboxHandlers, tenantId: ws.tenantId });
     expect((await inbox(admin)).slice(before.get(admin))).toHaveLength(mail.length);
     expect(await emailsSent()).toBe(sentBefore + mail.length);
+  });
+
+  it('an event that is sent again, because its end was not stored, mails nobody twice', async () => {
+    const hostname = `again.${newId()}.example.com`;
+    const event = {
+      id: newId(),
+      tenantId: ws.tenantId,
+      topic: 'domains.failing',
+      payload: { hostname },
+      attempts: 0,
+    };
+    const about = async () =>
+      (await readFakeInbox(ws.members.admin.email)).filter((m) => m.text.includes(hostname)).length;
+    const sentBefore = await emailsSent();
+    await domainFailing(event);
+    await domainFailing(event);
+    expect(await about()).toBe(1);
+    expect(await emailsSent()).toBe(sentBefore + 1);
+    // Another event about the same name is another mail.
+    await domainFailing({ ...event, id: newId() });
+    expect(await about()).toBe(2);
   });
 
   it('refuse an event without a hostname, so the outbox keeps it', async () => {

@@ -1,9 +1,10 @@
 // The outbox handler of `staff_access.started` (docs/design/part-01.md 2.10): when staff sign in
 // as one of a tenant's users, each admin of the tenant gets an email naming the staff member, the
 // user and the time. The event carries the id of the `tenant.staff_access` row; the row is read
-// through `getTenantDb`. A failed send makes the outbox retry the whole event, so an admin who
-// already got the email may get a second copy (decided). Every message sent is counted as
-// `emails_sent` of the event's tenant.
+// through `getTenantDb`. A failed send, and a tenant's database that does not take the event's end (it
+// moves), make the outbox send the whole event again; the key of each email, event and admin, keeps an
+// admin who already got it from getting a second copy. Every message sent is counted as `emails_sent`
+// of the event's tenant, once.
 import { getTenantDb, type OutboxDelivery } from '@erp/db';
 import { sendEmail } from './adapters/email.ts';
 import { listTenantMembers } from './auth/index.ts';
@@ -53,8 +54,14 @@ export async function staffAccessStarted(event: OutboxDelivery): Promise<void> {
       });
       // Platform mail (design part 9, 2.23): the platform tells the admins what its own staff
       // did; it never goes from the tenant's sender. Sent for the event's tenant: counted as its
-      // `emails_sent` (design part 11, 2.19).
-      await sendEmail({ ...message, platform: true, tenantId: event.tenantId });
+      // `emails_sent` (design part 11, 2.19). The key: an event that is sent again, because another
+      // mail failed or the tenant's database did not take its end, mails nobody twice.
+      await sendEmail({
+        ...message,
+        platform: true,
+        tenantId: event.tenantId,
+        idempotencyKey: `staff_access.started:${event.id}:${admin.userId}`,
+      });
     } catch (error) {
       failures.push(error);
     }

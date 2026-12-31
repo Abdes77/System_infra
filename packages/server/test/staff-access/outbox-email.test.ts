@@ -201,6 +201,27 @@ describe('staff access email', () => {
     expect(inbox[inbox.length - 1]?.text).toContain('Kim Retry');
   });
 
+  it('an event that is sent again, because its end was not stored, mails nobody twice', async () => {
+    const before = (await readFakeInbox(ws.members.admin.email)).length;
+    const handoffId = await signInAsUser(ws.members.sales.userId, 'Mo Again');
+    await drain();
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(
+        `update tenant.outbox set processed_at = null, available_at = now()
+          where topic = 'staff_access.started'
+            and payload->>'id' in (select id::text from tenant.staff_access
+                                    where handoff_id = $1::uuid)`,
+        [handoffId],
+      );
+      await c.query('commit');
+    });
+    expect((await drain()).failed).toBe(0);
+    expect(await outboxOf(handoffId)).toMatchObject({ processed: true });
+    expect(await readFakeInbox(ws.members.admin.email)).toHaveLength(before + 1);
+  });
+
   it('without a manageMembers holder the person responsible for payment is told, nobody else', async () => {
     const admin = ws.members.admin;
     const payer = ws.members.limited;
