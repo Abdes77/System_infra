@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-29T22:06:08Z",
-  "runner": "01Mqro95wTv83u2RCH5zTywY",
+  "runner": "016RdqYj3GWF94hDmHRrCwKB",
   "lean": true,
   "current": {
     "id": "TPREP1S07",
@@ -145,7 +145,8 @@
     "TPREP1S16",
     "TPREP1S16b"
   ],
-  "watchdog": "trig_01C2rX9gfjY9kabjuxYyrVnr",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "reason": "Usage of the week at 94 percent: rest until 5 January 21:03 UTC; next is the review of S07"
+  "reason": "Usage of the week at 94 percent: rest until 5 January 21:03 UTC; next is the review of S07",
+  "taken_over_at": "2026-12-31T13:21:51Z"
 }
