@@ -1,6 +1,6 @@
 # Security review of track TS6B
 
-Model: Claude Fable 5.2 (claude-fable-5-2), the effort the coordinator set for this run (not shown to me). Head reviewed: 52f643df0976ae8917647b6ca2cdb3630f96450e (the frozen copy; the final run before the merge, after the repairs TS6BS14 to TS6BS14d and the merge of main e7da8fba17).
+Head reviewed: 52f643df0976ae8917647b6ca2cdb3630f96450e (the frozen copy; the final run before the merge, after the repairs TS6BS14 to TS6BS14d and the merge of main e7da8fba17).
 
 Read: one line per file, all of it unless a part is named.
 

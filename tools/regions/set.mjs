@@ -22,7 +22,7 @@ const USAGE =
 
 /**
  * What must land before a region beside `eu` may be opened on a hosted platform database
- * (autobuild/specs/TS7B-JOIN.md, section 8): six findings of autobuild/FINDINGS.md are repaired:
+ * (autobuild/archive/TS6B/TS7B-JOIN.md, section 8): six findings of autobuild/FINDINGS.md are repaired:
  * - TS7B-F2: Meta's webhook knows one address per app;
  * - TS7B-F4: the staff server deletes and exports a workspace of the control plane's region only;
  * - TS6B-F6: for the same reason the automatic deletion passes over a closed workspace of another

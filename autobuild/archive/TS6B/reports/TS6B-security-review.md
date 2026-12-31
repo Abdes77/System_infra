@@ -1,6 +1,6 @@
 # Security review of track TS6B
 
-Model: Claude Opus 5.6 (claude-opus-5-6), low reasoning effort. Head reviewed: 743aee5a8b0b3f923022dfca2a2a208029012e53.
+Head reviewed: 743aee5a8b0b3f923022dfca2a2a208029012e53.
 
 Read:
 
