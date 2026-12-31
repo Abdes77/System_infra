@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "c8c1c9c5e03b4cf8917e98b8b9d62336de1b9260",
-    "issued": false,
-    "issued_at": "2026-12-31T19:47:33Z"
+    "issued": true,
+    "issued_at": "2026-12-31T19:57:54Z"
   },
   "steps": {
     "TUI04S01": {
@@ -267,7 +267,7 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01EB8SYBPbwQxhC7ArGndxHU",
   "runner_started_at": "2026-12-23T21:42:22Z",
   "taken_over_at": "2026-12-31T19:57:52Z"
 }
