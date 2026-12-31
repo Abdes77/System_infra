@@ -758,35 +758,35 @@
   },
   "KAS8": {
     "value": {
-      "p95Ms": 149.72,
+      "p95Ms": 102.63,
       "wholeReads": 0,
-      "cleanUpMs": 825.36,
+      "cleanUpMs": 584.46,
       "auditRows": 6
     },
     "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
     "pass": false,
-    "detail": "statements of one send p95 149.72 ms, median 122.03 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p26); a user with 50000 turns p95 217.48 ms (count of leases p95 25.03 ms, leftTurns p95 69.32 ms); clean-up of 5000 turns 825.36 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 124 s"
+    "detail": "statements of one send p95 102.63 ms, median 82.71 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p09); a user with 50000 turns p95 173.38 ms (count of leases p95 24.07 ms, leftTurns p95 54.71 ms); clean-up of 5000 turns 584.46 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 86 s"
   },
   "KAS6": {
-    "value": 140.86,
+    "value": 154.08,
     "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
     "pass": true,
-    "detail": "our share p95 140.86 ms, median 112.66 ms over 300 sends with 3 reads (stand-in median 1.85 ms, left out) in 48 s"
+    "detail": "our share p95 154.08 ms, median 122.65 ms over 300 sends with 3 reads (stand-in median 1.7 ms, left out) in 49 s"
   },
   "KAS10": {
     "value": {
       "tenant": {
-        "requestS": 29.74,
-        "saveS": 0.28
+        "requestS": 29.71,
+        "saveS": 0
       },
       "all": {
-        "requestS": 4.56,
-        "saveS": 4.97
+        "requestS": 4.94,
+        "saveS": 4.93
       }
     },
     "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
     "pass": true,
-    "detail": "one tenant: last model request 29.74 s (for a permit 0 s), save 0.28 s; all: last model request 4.56 s (for a permit 4.56 s), save 4.97 s; 6 runs in 190 s"
+    "detail": "one tenant: last model request 29.71 s (for a permit 0 s), save 0 s; all: last model request 4.94 s (for a permit 4.49 s), save 4.93 s; 6 runs in 187 s"
   },
   "KAS3": {
     "value": 0,
