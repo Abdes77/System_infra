@@ -4,14 +4,7 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYjmPKA3KdjrVDFRJyR",
   "lean": false,
-  "current": {
-    "id": "TS6BS15a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "d8ca748b3be68b247e96a381d4f66dbab043b3e5",
-    "issued": true,
-    "issued_at": "2026-12-31T17:29:38Z"
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -227,9 +220,13 @@
       "review": "applied"
     },
     "TS6BS15a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-31T19:25:13Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TS6BS16a": {
       "status": "todo",
@@ -266,13 +263,5 @@
   ],
   "watchdog": "trig_01TTAQrjWEbRjotyw3o7k2kv",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-31T16:53:19Z",
-  "last_failure": {
-    "id": "TS6BS15a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6BS15a.md) says:\nBlocked on 31 December 2026, before the gate, by no reading: the track moved from chain A's branch claude/final-build-ts6b-f-a to chain F's claude/final-build-ts6b-f, and the check `fullrun` takes GitHub's run only of the plan's branch. The green run 52764723614 is of the old one. Chain F's chain session decided the same day: no check is changed (order 1197); main is merged first, then the strict list is measured once more and one run of GitHub is made on this track's own draft pull request. The step is issued anew under the same id with that brief. Everything below is the record of the earlier readings (30 December 2026, before main ac70546eec) and is no reading of the merged tree.\n\n---\n\nEarlier verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)\n\nThat run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts \"attack-storage\" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.\n\nDONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. The step's check ",
-    "log": null,
-    "at": "2026-12-31T13:22:00Z"
-  }
+  "taken_over_at": "2026-12-31T16:53:19Z"
 }

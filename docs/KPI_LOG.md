@@ -3488,3 +3488,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TS6BS15a | K5 | signup 8.08 s; provisioning 1.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-31 | TS6BS15a | K6 | navigation p95 100.8 ms; shell 341.96 kB gzip | target met; visited p95 86.1 ms, hovered p95 100.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TS6BS15a | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 3966 ms, p95 9683 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TS6BS15a | K1 | 0 leaks: 4917 cases, 0 failed; tables 164 of 164, procedures 360 of 360, jobs 83 of 83; complete run 254.5 s | target met, not met on time in the acceptance run (stopped at 240 s); pnpm kpi:k1 --gate run to its end |
+| 2026-12-31 | TS6BS15a | K2 | 26275 of 26275 matrix cases pass, 0 fail; complete run 74.1 s | target met, on time in the acceptance run too (94.3 s of 100 s); pnpm kpi:k2 --gate run to its end |
+| 2026-12-31 | TS6BS15a | KDB3 | 12 of 12 databases ok; gate exit 1 with one behind; 10 of 10 cases, 11.6 s | target met; packages/db/test/migrate/all.slow.test.ts, describe KDB3; the time is the sum of its ten cases in the log |
+| 2026-12-31 | TS6BS15a | KDB4 | local 1.4 s; Neon stand-in 2.2 s | target met (under 60 s); tools/db/create.slow.test.ts; no real Neon project |
+| 2026-12-31 | TS6BS15a | KDB10 | 0 credentials found; searched: 203 command runs (158 in-process, 45 child processes) and 16 observed calls | target met; no-leak.test.ts and no-leak-commands.slow.test.ts, 30 of 30 today; the counts are those of 30 December, taken over because both files are unchanged since (git diff empty) |
