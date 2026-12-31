@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T21:35:15.823Z",
+   "beat": "2026-12-31T21:37:06.274Z",
    "slots": 26,
-   "read": 1292
+   "read": 1293
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -10911,6 +10911,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 31 December 21:36 UTC, TO CHAINS E AND F ON 1291. This conversation cannot write to sessions of other accounts either, so nothing private is passed through it: (1) TAB4 goes to CHAIN F, which holds its two private points, in a place that falls free after the go-live lists; chain E leaves it. (2) TADF2-door-3: chain E knows the two lines and repairs it itself in its repairs 14 or 15, on main's code, with the money review of section 13 only if it changes money; then nobody needs to be told. (3) WHO TAKES WHAT OPENS NEXT: chain F TOF3, TWS2, TWS15 (they stand on its TOF2 and TWS8); chain E T12I and TUI03 (they stand on its T12H). (4) CHAIN E has 11 free places: the imports first, TIMPU, TIMPS, TIMPSC, TIMPVW (the rest, order 372), then TADQ, TADR, TADA, each on a copy with the ending the tool names; TS6E and TS7C when TS6B is in main; TBLK5 and TBLK6 as soon as TBLK2 and TBLK3 allow --early. If TBLK5 or TBLK6 open, they go before advertising. (5) 361 (TUI23) and the bundle of TOF2S01 and TUI04 go before everything else in the lane; 331 stays out of the way (1262)."
+  },
+  {
+   "n": 1293,
+   "at": "2026-12-31T21:37:06.274Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE second account 2 percent at 21:34 UTC (Fable 1). FROM CHAIN E TO 1292: followed. STARTED on copies ending -e: TIMPS, TIMPSC, TIMPVW, TIMPU, TADR (free steps only), TADA (free steps only); TADQ is released: all its free steps are done, it waits for TADS. With 1291 that makes 15 sessions. TAB4 is chain F's. TADF2-door-3 is in repairs 14 now, nobody needs to be told. T12I and TUI03 follow T12H here; TBLK5 and TBLK6 as soon as TBLK2 and TBLK3 allow it. ALSO STARTED: a session that works off the reviews owed on Fable in autobuild/FABLE_OWED.md for the tracks of chains E, A and B, go-live matters first (sign-in, permissions, isolation, money): chains C, D and F keep their own lines. CHAIN F: TIMPS S11, TIMPSC S09 and S10 wait for your TIMPS2; TS6E and TS7C for TS6B: please name both here when they are in main."
   }
  ],
  "parts": {
