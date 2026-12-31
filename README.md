@@ -1349,7 +1349,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TIMPS2: chain f, since 2026-12-31T13:12Z
 - TIMPSC: chain d, since 2026-12-30T08:04Z
 - TIMPU: chain d, since 2026-12-29T21:31Z
-- TIMPU3: chain d, since 2026-12-29T21:31Z
+- TIMPU3: chain e, since 2026-12-31T21:12Z
 - TIMPUR: chain d, since 2026-12-30T08:04Z
 - TIMPVW: chain d, since 2026-12-30T10:09Z
 - TIP8: chain f, since 2026-12-31T13:12Z
