@@ -12,6 +12,7 @@ A company's own customers sign in to a portal with an e-mailed code, or open one
 
 - `autobuild/SPEC.md` section 5 (what must hold) and facts 1 to 4, 9, 11, 12, 14 to 16 of section 2. Nothing else of the spec.
 - The report `autobuild/reports/TUI23S19.md`, its lines `Attacks:`, `Server rules changed:`, `Not covered:`
+- `autobuild/reports/TUI23S19.review.md`: what the first reader of S19 repaired and left as it is. `docs/THREAT_MODEL.md`, "The portal in the browser (track TUI23)": the risks that were accepted; say so if one of them should not be
 
 These files and what they call; not the whole diff. "(diff)" means only the changed lines: `git diff $(git merge-base HEAD origin/main) -- <file>`.
 
