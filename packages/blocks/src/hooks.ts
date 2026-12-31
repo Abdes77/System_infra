@@ -17,8 +17,9 @@ import type {
   ViewRecordsQuery,
   ViewTotalsQuery,
 } from './contract.ts';
-import type { InboxAccess } from './inbox.ts';
+import type { InboxAccess, InboxFile } from './inbox.ts';
 import type { MeetingsAccess } from './meetings.ts';
+import type { ModulesAccess } from './modules.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
 
@@ -722,6 +723,34 @@ export interface ReportsRuntime {
   }): Promise<{ outputId: string }>;
 }
 
+/** A file of an `attachment` field (`files.info`). */
+export interface RecordFile extends InboxFile {
+  /** Only on a `failed` one: it is kept, but nobody could check it for malware. */
+  uncheckable?: boolean | undefined;
+}
+export interface FilesState {
+  status: LoadStatus;
+  /** In no order, and without those that are not there anymore: match them with the field's ids. */
+  files: readonly RecordFile[];
+  error: BlockDataError | null;
+  /** Asks again; does nothing while a read is under way. */
+  refetch(): void;
+}
+/** The files of a record's `attachment` fields. */
+export interface RecordFilesAccess {
+  /**
+   * A hook: the files of one field, whose value is `ids`. Asked again only when the ids change, at
+   * `refetch`, or when a field with an unchecked or a missing file is opened again. Suspends while
+   * its code is loaded; a failed load throws a `BlockChunkError`.
+   */
+  useFiles(typeId: string, recordId: string, fieldId: string, ids: readonly string[]): FilesState;
+  /**
+   * Opens one file in a new tab; call it in the press. Rejects with a `BlockDataError` when the file
+   * is refused (the tab is closed again) or the browser opens no tab.
+   */
+  open(typeId: string, recordId: string, fieldId: string, fileId: string): Promise<void>;
+}
+
 /** The rows of a data source, as `dataSources.rows` answers them (docs/design/part-09.md 4.6). */
 export interface DataSourceRowsState {
   status: LoadStatus;
@@ -842,6 +871,8 @@ export interface BlockRuntime {
   outputs?: OutputsRuntime;
   /** Previews of e-mail templates; absent without the feature `print.emails` or its client. */
   emails?: EmailTemplatesRuntime;
+  /** The files of a record; absent without the feature `files.attachments` or its client. */
+  recordFiles?: RecordFilesAccess;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
   reports?: ReportsRuntime;
   /**
@@ -864,6 +895,12 @@ export interface BlockRuntime {
    * block may then name what a builder must repair. It is a hint for what to draw, not a right.
    */
   building?: true;
+  /**
+   * The data, operations and settings that modules name (`useModuleRows`, `useModuleRow`,
+   * `useOperation`, `useModuleSettings`); absent when the runtime's client has no `call`. It is
+   * there, or not, for as long as the runtime lives: what a person may not use is `null` in it.
+   */
+  modules?: ModulesAccess;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -983,6 +1020,10 @@ export function useOutputs(): OutputsRuntime | null {
 /** Previews of e-mail templates; `null` when the runtime offers none. */
 export function useEmailTemplates(): EmailTemplatesRuntime | null {
   return useBlockRuntime('useEmailTemplates').emails ?? null;
+}
+/** The files of a record; `null` when the runtime offers none. */
+export function useRecordFiles(): RecordFilesAccess | null {
+  return useBlockRuntime('useRecordFiles').recordFiles ?? null;
 }
 /**
  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The

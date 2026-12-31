@@ -24,6 +24,11 @@ const TABLES = [
   'inbox_lead_state',
   // TINB3's table of AI turns (migration 3621): also keyed by tenant, without a foreign key.
   'inbox_ai_turns',
+  // TINB4's assessments and merge suggestions (migration 3630): the same.
+  'inbox_lead_assessments',
+  'inbox_merge_suggestions',
+  // TINB4's record of whom a member confirmed as one person (migration 3632): the same.
+  'inbox_identity_confirmations',
 ];
 /** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
 const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
@@ -366,6 +371,7 @@ describe('the unique indexes of the inbox tables', () => {
         inbox_messages_state_idx: 'btree (tenant_id, state, updated_at)',
         inbox_messages_conversation_idx: 'btree (tenant_id, conversation_id, created_at)',
         inbox_identity_keys_value_idx: 'btree (tenant_id, kind, value)',
+        inbox_identity_keys_lead_idx: 'btree (tenant_id, lead_id) WHERE (lead_id IS NOT NULL)',
         inbox_lead_state_recent_idx: 'btree (tenant_id, last_message_at DESC)',
       });
       // Every primary key starts with tenant_id; no table has a foreign key.

@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// legal entities, scheduling, usage, module settings, voice, personal changes)
+// legal entities, scheduling, usage, module settings, voice, personal changes, customer portal)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -68,6 +68,7 @@ const SETTING = {
   tenantVersion: null,
 };
 const COMPANY = 'ACME';
+const CUSTOMER = 'cora@customer.test';
 const SECONDS = 65;
 /** What each data call answers; `<call> <module>` where a module's answer is one of its own. */
 const ANSWERS: Record<string, unknown> = {
@@ -216,6 +217,28 @@ const ANSWERS: Record<string, unknown> = {
     binding: { bound: true, issues: [] },
     calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
   },
+  'portalSettings.get': {
+    settings: { enabled: true, title: { en: 'Acme service' }, sessionHours: 12, rememberDays: 30 },
+    version: 1,
+    portalUrl: 'https://acme.portal.test/',
+  },
+  'portalUsers.list': {
+    users: [
+      {
+        id: 'p1',
+        email: CUSTOMER,
+        name: 'Cora',
+        status: 'active',
+        record: null,
+        roleIds: [],
+        invitedAt: '2026-12-20T10:00:00.000Z',
+        activatedAt: '2026-12-20T11:00:00.000Z',
+        lastSignInAt: null,
+        version: 1,
+      },
+    ],
+    nextCursor: null,
+  },
   'voice.recordingList': {
     recordings: [
       {
@@ -314,6 +337,7 @@ const FEATURES = [
   'money.entities',
   'schedule.core',
   'assistant.voice',
+  'portal',
 ];
 const meOf = (over: Record<string, unknown> = {}) =>
   withShell({
@@ -356,6 +380,8 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   meetings: Texts;
   print: { files: Texts };
   assistant: { voice: { page: Texts } };
+  common: { loading: string };
+  portalSettings: { values: { loadFailed: string }; people: { errors: { general: string } } };
 };
 const moduleTexts = (en.shell as unknown as { moduleSettings: Texts }).moduleSettings;
 
@@ -583,6 +609,23 @@ const PAGES: PageSpec[] = [
       },
     ],
   },
+  {
+    name: 'customer portal',
+    path: '/settings/portal',
+    module: '../src/views/settings/portal.tsx',
+    calls: ['portalSettings.get', 'portalUsers.list'],
+    page: (host) => host.querySelector('[data-slot="portal-page"]'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[data-slot="portal-values"] [name="title"]')?.value ===
+        'Acme service' && host.querySelector(`[data-person="${CUSTOMER}"]`) !== null,
+    loading: en.common.loading,
+    failed: en.portalSettings.values.loadFailed,
+    failedPart: { 'portalUsers.list': en.portalSettings.people.errors.general },
+    refused: [
+      { name: 'portal off', me: withoutFeature('portal') },
+      { name: 'no manageMembers', me: withoutGrant('manageMembers') },
+    ],
+  },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
 const chunkOf = (spec: PageSpec) => spec.chunk ?? spec.name;
@@ -765,6 +808,7 @@ beforeAll(async () => {
   // The files of these screens are chunks before the pages' modules.
   await import('../src/screens/settings.connections.tsx');
   await import('../src/screens/settings.personal.tsx');
+  await import('../src/screens/settings.portal.tsx');
   await import('../src/screens/settings.scheduling.tsx');
   await import('../src/screens/outputs.tsx');
   await import('../src/screens/settings.usage.tsx');

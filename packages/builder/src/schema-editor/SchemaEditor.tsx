@@ -226,6 +226,7 @@ export function SchemaEditor() {
                                   <FieldForm
                                     mode="edit"
                                     typeId={type.id}
+                                    fieldId={f.id}
                                     initial={draftOf(f.key, f.body)}
                                     taken={new Set()}
                                     targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}

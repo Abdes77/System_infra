@@ -215,8 +215,12 @@ describe('BlockRuntime.print', () => {
       return null;
     }
     await mount(api, <Probe />);
-    await flush();
-    expect(templates).toHaveBeenCalledWith({ typeId: 'invoice' });
+    // The code that asks is loaded at the first need (TUI23S10b), so the call may come some turns later.
+    await vi.waitFor(async () => {
+      await flush();
+      expect(templates).toHaveBeenCalledWith({ typeId: 'invoice' });
+      expect(state?.status).toBe('success');
+    });
     expect(state).toEqual({
       status: 'success',
       templates: [{ pageId: 'invoice', title: 'Invoice' }],
