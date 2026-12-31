@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016RdqYkToRUbjLJ6QoxYN1f",
   "lean": true,
-  "current": {
-    "id": "TUI10S19",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b0d616c641692fc60344b18e8e60a6974e911a66",
-    "issued": false,
-    "issued_at": "2026-12-31T21:32:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -170,8 +161,12 @@
       ]
     },
     "TUI10S19": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T21:42:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI10S20": {
       "status": "todo",
@@ -256,13 +251,5 @@
   ],
   "watchdog": "trig_01WqfwzVmWyC9vmkwwWDCCTA",
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "taken_over_at": "2026-12-31T13:19:44Z",
-  "last_failure": {
-    "id": "TUI10S19",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tui10-checks.mjs lines TUI10S19 'Requirements:' 'Pictures:' 'Shell:' 'Deploy:' 'For the chain session:'\" exited with code 1 (twice in a row). Last output:\ntui10-checks lines: autobuild/reports/TUI10S19.md lacks a line that starts with \"Requirements:\" and says something",
-    "log": "autobuild/logs/TUI10S19.build.1.log",
-    "at": "2026-12-31T21:32:19Z"
-  }
+  "taken_over_at": "2026-12-31T13:19:44Z"
 }
