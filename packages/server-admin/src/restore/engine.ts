@@ -418,18 +418,6 @@ async function tenantOf(tenantId: string): Promise<TenantRow | null> {
   };
 }
 
-/**
- * The tenant of a request, or its refusal. One another region than the control plane's serves is
- * refused, as its export and its deletion are (finding TS7B-F4): its files are in that region's
- * object store, so a preview would count every one of them as missing.
- */
-async function requestedTenant(tenantId: string): Promise<TenantRow> {
-  const tenant = await tenantOf(tenantId);
-  if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
-  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
-  return tenant;
-}
-
 const isRealRequest = (input: DryRunRequest | RealRunRequest): input is RealRunRequest =>
   typeof input === 'object' && input !== null && 'previewRunId' in input;
 
@@ -607,6 +595,18 @@ export async function requestRun(
     throw error;
   }
   return { runId };
+}
+
+/**
+ * The tenant of a request, or its refusal. One another region than the control plane's serves is
+ * refused, as its export and its deletion are (finding TS7B-F4): its files are in that region's
+ * object store, so a preview would count every one of them as missing.
+ */
+async function requestedTenant(tenantId: string): Promise<TenantRow> {
+  const tenant = await tenantOf(tenantId);
+  if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
+  return tenant;
 }
 
 // ---- the phase table ----

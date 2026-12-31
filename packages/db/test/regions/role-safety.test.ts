@@ -7,7 +7,7 @@
 // is served elsewhere, and nothing else is. `postgres` is recorded, so "0 connections" means that
 // no client was made. Databases, roles and registry rows of this file only.
 import { randomBytes } from 'node:crypto';
-import { createServer, type Server } from 'node:net';
+import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localUrl } from '../../../../tools/db/regions-target.mjs';
 import { UnsafeDbRoleError } from '../../src/contract.ts';
@@ -196,6 +196,31 @@ describe('a regional deployment', () => {
     }
   });
 
+  it('an unsafe sealed credential is found although the platform cannot be reached', async () => {
+    await seal('na1', owner(regions.naDatabase));
+    // The platform behind a door: it is there for the list and the credential, then it is shut.
+    const real = new URL(String(regions.stub('na').CLIENT_PLATFORM_DATABASE_URL));
+    const open = new Set<Socket>();
+    const door = createServer((from) => {
+      const to = connect(Number(real.port || 5432), real.hostname);
+      for (const socket of [from, to]) open.add(socket.on('error', () => {}));
+      from.pipe(to).pipe(from);
+    });
+    await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+    const behind = new URL(real);
+    behind.hostname = '127.0.0.1';
+    behind.port = String((door.address() as { port: number }).port);
+    deploy('na', { CLIENT_PLATFORM_DATABASE_URL: behind.toString() });
+    expect(await outcome()).toBe('owns-tenant-table');
+    door.close();
+    for (const socket of open) socket.destroy();
+    expect(await outcome()).toBe('owns-tenant-table');
+    // With a safe one the platform's own error is said.
+    await seal('na1', localUrl('client', regions.naDatabase));
+    resetRegistryCaches();
+    expect(await outcome()).toMatch(/^other: /);
+  });
+
   it('a credential that does not open costs its database alone: an unsafe role beside it is refused', async () => {
     deploy('na');
     await regions.sql(
@@ -337,6 +362,73 @@ describe("the control plane's deployment", () => {
     const away = `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`;
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_EU2: away });
     expect(await outcome()).toMatch(/^other: /);
+  });
+
+  it.each([
+    ['client', 'the one before'],
+    ['client', 'the one after'],
+    ['admin', 'the one before'],
+    ['admin', 'the one after'],
+  ] as const)(
+    '%s: an unsafe role is found although %s it cannot be reached',
+    async (kind, order) => {
+      const away = `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`;
+      const both = [away, owner(regions.euDatabase)];
+      const [main, eu2] = order === 'the one before' ? both : both.toReversed();
+      const name = `${kind.toUpperCase()}_TENANT_DATABASE_URL`;
+      for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+        vi.stubEnv(key, value);
+      vi.stubEnv(name, main);
+      vi.stubEnv(`${name}_EU2`, eu2);
+      expect(await outcome(kind)).toBe('owns-tenant-table');
+      // Without the unsafe one the error of the one that is away is said.
+      vi.stubEnv(name, away);
+      vi.stubEnv(`${name}_EU2`, localUrl(kind, regions.euDatabase));
+      expect(await outcome(kind)).toMatch(/^other: .*ECONNREFUSED/);
+    },
+  );
+
+  it.each([
+    ['client', 'takes the connection and says nothing', false],
+    ['client', 'lets the client in and answers no statement', true],
+    ['admin', 'takes the connection and says nothing', false],
+    ['admin', 'lets the client in and answers no statement', true],
+  ] as const)('%s: an unsafe role is told although a database %s', async (kind, _, signsIn) => {
+    const hangs = `postgres://erp_client:x@127.0.0.1:${await port(true, signsIn)}/x`;
+    const name = `${kind.toUpperCase()}_TENANT_DATABASE_URL`;
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+      vi.stubEnv(key, value);
+    vi.stubEnv(name, hangs);
+    vi.stubEnv(`${name}_EU2`, owner(regions.euDatabase));
+    const start = performance.now();
+    expect(await outcome(kind)).toBe('owns-tenant-table');
+    // Before the readiness route gives up at 5 s.
+    expect(performance.now() - start).toBeLessThan(4_500);
+    // Signed in, the connection is given back at once; one that still opens, by the driver after 30 s.
+    if (!signsIn) return;
+    const server = servers.at(-1) as Server;
+    await vi.waitFor(async () =>
+      expect(await new Promise((done) => server.getConnections((_, n) => done(n)))).toBe(0),
+    );
+  });
+
+  it('a database that refuses is said at once although another one hangs', async () => {
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`,
+      CLIENT_TENANT_DATABASE_URL_EU2: `postgres://erp_client:x@127.0.0.1:${await port(true)}/x`,
+    });
+    expect(await outcome()).toMatch(/^other: .*ECONNREFUSED/);
+  });
+
+  it('when several cannot be reached, the first of them is said', async () => {
+    const urls = await Promise.all(
+      [1, 2].map(async (n) => `postgres://erp_client:x@127.0.0.1:${await port(false)}/x${n}`),
+    );
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: urls[0],
+      CLIENT_TENANT_DATABASE_URL_EU2: urls[1],
+    });
+    expect(await outcome()).toContain(new URL(String(urls[0])).port);
   });
 
   it('with an unreadable list checks every id but one known to be of another region', async () => {

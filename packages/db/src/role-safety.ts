@@ -27,17 +27,88 @@ const ORDER: UnsafeDbRoleReason[] = [
 // share it, so a burst of health requests opens one set of connections, not one per request.
 const running = new Map<string, Promise<void>>();
 
-async function reasonsAt(
-  kind: 'client' | 'admin',
-  urls: Iterable<string>,
-): Promise<Set<UnsafeDbRoleReason>> {
+type Look = (signal: AbortSignal) => Promise<UnsafeDbRoleReason | null>;
+
+/**
+ * How long the other databases may still take once one had an unsafe role or could not be reached. The
+ * readiness route gives up at 5 s: one that hangs must not hide the unsafe role of another.
+ */
+const REST_MS = 2000;
+/** And how long a dropped one may take to say that it was not checked. */
+const LAST_WORD_MS = 500;
+
+/**
+ * Looks at every database, side by side. An unsafe role is told although another database cannot be
+ * reached or hangs, in whatever order; only when none is unsafe is an error told, the first in the
+ * order of `looks`, then of `later`. What still runs then is dropped with its connection.
+ *
+ * `later`: the databases that are known only once the list was read. The first ones do not wait for
+ * it, so a platform that does not answer costs its wait once, not once more for the list.
+ */
+async function lookAll(
+  looks: readonly Look[],
+  later: Promise<readonly Look[]> = Promise.resolve([]),
+): Promise<void> {
   const found = new Set<UnsafeDbRoleReason>();
-  for (const url of urls) {
-    const reason = await unsafeReason(url, kind);
-    if (reason) found.add(reason);
-  }
-  return found;
+  const errors: { error: unknown }[] = [];
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let hurry = () => {};
+  const inAHurry = new Promise<void>((resolve) => {
+    hurry = () => {
+      timer ??= setTimeout(resolve, REST_MS);
+    };
+  });
+  const run = async (look: Look, i: number): Promise<void> => {
+    // Nothing is opened any more once the answer stands.
+    if (stop.signal.aborted) return;
+    try {
+      const reason = await look(stop.signal);
+      if (!reason) return;
+      found.add(reason);
+    } catch (error) {
+      errors[i] = { error };
+    }
+    hurry();
+  };
+  const runLater = async (): Promise<void> => {
+    let rest: readonly Look[];
+    try {
+      rest = await later;
+    } catch (error) {
+      errors[looks.length] = { error };
+      hurry();
+      return;
+    }
+    await Promise.all(rest.map((look, i) => run(look, looks.length + i)));
+  };
+  const all = Promise.all([...looks.map(run), runLater()]);
+  await Promise.race([all, inAHurry]);
+  clearTimeout(timer);
+  const failed = errors.find((e) => e !== undefined);
+  stop.abort();
+  let last: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    all,
+    new Promise<void>((resolve) => {
+      last = setTimeout(resolve, LAST_WORD_MS);
+    }),
+  ]);
+  clearTimeout(last);
+  refuse(found);
+  if (failed) throw failed.error;
 }
+
+const lookAt =
+  (kind: 'client' | 'admin') =>
+  (url: string): Look =>
+  (signal) =>
+    unsafeReason(url, kind, undefined, signal);
+
+/** Each URL once, in order. */
+const distinct = (named: readonly (readonly [string, string])[]): string[] => [
+  ...new Set(named.map(([, url]) => url)),
+];
 
 /** The same reason whichever database is checked first: the most serious one wins. */
 function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
@@ -96,40 +167,45 @@ async function checkAll(
   { platformUrl, tenantUrls }: DbEnv,
   env: Env,
 ): Promise<void> {
-  // First: while the platform does not answer, nobody waits for the list on top of it.
-  const atPlatform = await reasonsAt(kind, [platformUrl]);
-  const ids = await roleCheckIds(kind, env);
-  const own = Object.entries(tenantUrls)
-    .filter(([id]) => kind === 'admin' || ids.includes(id) || appRegionProblem(env) !== null)
-    .map(([, url]) => url)
-    .filter((url) => url !== platformUrl);
-  refuse(new Set([...atPlatform, ...(await reasonsAt(kind, new Set(own)))]));
-  const found = new Set<UnsafeDbRoleReason>();
-  const checkListed = async (id: string): Promise<void> => {
-    let url = '';
-    try {
-      url = await databaseUrl(id, kind, env);
-      const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS);
-      if (!reason) return;
-      found.add(reason);
-      console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
-    } catch (error) {
-      console.error(
-        `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
-      );
-    }
+  const own = Object.entries(tenantUrls).filter(([, url]) => url !== platformUrl);
+  const listed =
+    (id: string): Look =>
+    async (signal) => {
+      let url = '';
+      try {
+        url = await databaseUrl(id, kind, env);
+        const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS, signal);
+        if (reason) console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
+        return reason;
+      } catch (error) {
+        console.error(
+          `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
+        );
+        return null;
+      }
+    };
+  const lookUp = async (): Promise<Look[]> => {
+    const ids = await roleCheckIds(kind, env);
+    // Which of the named ones are the client's to look at is known only now.
+    const named = own.filter(([id]) => ids.includes(id) || appRegionProblem(env) !== null);
+    const others = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
+    return [
+      ...(kind === 'client' ? distinct(named).map(lookAt(kind)) : []),
+      ...(await withoutIdle(others, kind, env)).map(listed),
+    ];
   };
-  const listed = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
-  await Promise.all((await withoutIdle(listed, kind, env)).map(checkListed));
-  refuse(found);
+  await lookAll(
+    [platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(lookAt(kind)),
+    lookUp(),
+  );
 }
 
 /**
  * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
  * `platform` or `staff`. Checks the platform connection, every tenant connection of the environment
- * and the registry's databases, for the client those its region serves (`checkAll`). The environment is read at call time. Nothing is remembered once a
- * check has finished.
+ * and the registry's databases, for the client those its region serves (`checkAll`). The
+ * environment is read at call time. Nothing is remembered once a check has finished.
  */
 export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
   // A copy: the check reads it again after its first wait.
@@ -164,7 +240,7 @@ export async function assertSafeDbRoleAt(
 ): Promise<void> {
   if (urls.length === 0) throw new Error('no database URL to check the login role at');
   try {
-    refuse(await reasonsAt(kind, new Set(urls)));
+    await lookAll([...new Set(urls)].map(lookAt(kind)));
   } catch (error) {
     if (error instanceof UnsafeDbRoleError) throw error;
     const state = isPostgresError(error) ? ` (SQLSTATE ${error.code})` : '';

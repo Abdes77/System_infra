@@ -158,8 +158,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Browser code imports from server packages only the isomorphic subpaths named above.
 - Every staff-only package (`blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`)
   has `src/marker.ts` exporting a unique string `STAFF_ONLY::<package>::7f3a` that its entry
-  file re-exports. `pnpm check:markers` builds the client and fails if any marker is in
-  `apps/client/dist`.
+  file re-exports. `pnpm check:markers` builds the client and the staff workspace app and fails if
+  a `STAFF_ONLY::` marker is in `apps/client/dist` or `apps/workspace/dist` (section "Staff care
+  pages and the staff workspace app (track TUI19)"). A marker nobody reads is dropped from a
+  bundle, so the import rules (`.dependency-cruiser.cjs`) are the firm border and the marker the
+  second line.
 - No `eval`, `new Function`, or `import()` whose argument is not a string literal.
 - No physical direction in styles (`ml-`, `mr-`, `pl-`, `pr-`, `left-`, `right-`, `text-left`,
   `text-right`, `rounded-l`, `border-l` and their `r` twins, and CSS `left`/`right` properties):
@@ -3012,8 +3015,8 @@ Browser side, `packages/runtime/src/device/` (the files `format.ts`, `crypto.ts`
 - `warmApp` (`packages/runtime/src/nav/warm.ts`) prefetches the home page and at most eight
   top-level navigation targets once per start, when idle, not on data saver or 2G, only with
   `device.copy`.
-- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited in `main.tsx` with the
-  catalogs): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
+- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited with the catalogs in
+  `apps/client/src/app.tsx` (`mountClientApp`), which `main.tsx` awaits): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
   the configuration and the branding, so the router's loaders ask nothing; (4) first render, with
   the boot handed to `AppRuntime` by `TenantShell`, which hydrates the rows; (5) the background
   read of `['config']` and `['branding']`, then `warmApp`. Without a profile the app starts as
@@ -3963,7 +3966,7 @@ preview). The admin preview shows no tenant records, and no staff procedure exce
 `tenants.export` returns record data.
 
 The boundary is proved by: `check:imports` (`apps/client` reaches no staff package),
-`check:markers` (no staff marker in `apps/client/dist`), `server-admin/test/coverage.test.ts`
+`check:markers` (no staff marker in `apps/client/dist` or `apps/workspace/dist`), `server-admin/test/coverage.test.ts`
 (every procedure has a handler; `support` is refused each procedure outside its permissions),
 `server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
 whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
@@ -7957,9 +7960,9 @@ no screen.
 ## Staff workspace host (track T19W)
 
 `createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
-in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
-`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
-is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+in `packages/server/src/middleware/workspace.ts`). Only the workspace app sets it
+(`apps/workspace/server/index.ts`, track TUI19), from `WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`,
+which have their lines in `.env.example`; the client and admin deployments never set the option.
 Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
 equal names, or a platform address as `host`.
 
@@ -7985,8 +7988,85 @@ The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes th
 be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
 and `packages/server/test/isolation/workspace.test.ts`.
 
-Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
-bundle boundary.
+The client app entry, the workspace blocks, `apps/workspace` and the bundle border are built (track TUI19,
+next section).
+
+## Staff care pages and the staff workspace app (track TUI19)
+
+Screens over staff procedures that existed already; no procedure, permission, feature key, migration or
+frozen contract was added.
+
+The sentences of the sections on T11D and T11E (and of "Fleet, alerts and isolation procedures") that call
+the screens of their procedures deferred are from before this track: the screens are the ones below.
+
+**Pages of the staff console** (`apps/admin`). The pages under `/alerts`, `/upgrades/waves`,
+`/upgrades/change-sets` and `/catalogue`, the figures above the customer list and the two tabs of a customer
+are chunks of their own; the customer list and the customer's page around them are in the first load. The
+server refuses whatever the role may not do.
+
+| Address | Screen | Sees | Does |
+| --- | --- | --- | --- |
+| `/alerts?state=&severity=&id=` | alerts, the isolation check, closing a payment alert with a note | `fleet.read` | `alerts.manage` |
+| `/tenants` | health and figures above and in the customer list | `tenants.read`, `fleet.read` | |
+| `/tenants/$tenantId?tab=health&days=30\|90` | health of a customer | `fleet.read`, `jobs.read` | |
+| `/tenants/$tenantId?tab=restore&run=` | restore one customer to a past moment | `tenants.read` | `tenants.restore`; the switch: `plans.write` |
+| `/upgrades/waves` | upgrades in waves: list, create | `upgrades.run` | `upgrades.run` |
+| `/upgrades/waves/$rolloutId` | report, control, progress, taking back | `upgrades.run` | `upgrades.run` |
+| `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | change sets | `templates.read` | `templates.write`; the link to new waves: `upgrades.run` |
+| `/catalogue?part=` | the catalogue of businesses | `advertising.read` | `advertising.manage` |
+
+- **Where they are wired.** Routes: `views/care/routes.tsx` (`careRoutes`, one line in `router.tsx`); menu:
+  `views/care/nav.ts` (`careNav`, filtered by permission in `shell.tsx`; new entries of pages for looking
+  after customers go there, "Personal changes" of TUP5 stands there too); tabs of a customer:
+  `views/care/tenant-tabs.tsx`; tabs of "Upgrades": `views/care/upgrade-tabs.tsx`. The open tab of a customer
+  is `?tab=`, so a long restore survives a reload.
+- **Container and view.** A page is a container (`page.tsx` or `tab.tsx`: queries, changes, address) and a
+  view (`*-view.tsx`) that gets data, callbacks and link targets by props and imports neither the staff API
+  nor the router, the query library or oRPC. A link in a view is an `<a href>` with `onNavigate(href)`.
+  `node autobuild/archive/TUI19/steps/tui19-checks.mjs views <folder>` checks it. This is what TUI22 turns into blocks.
+- **Before a change is sent** each asks whether the same person is still signed in (`useSameStaff` of
+  `views/same-staff.ts`).
+- **Parts of `@erp/blocks-staff`** (props only, no fetching; not registered block types, because a block
+  type reads data through hooks and the console has none yet): `@erp/blocks-staff/progress`
+  (`PhaseProgress`: what the server reported, no percentage, no estimate), `/parts` (`HealthBadge`,
+  `FigureStrip`), `/chart` (`MetricChart`). The main entry exports none of them, so each comes with the
+  page that uses it; only `HealthBadge` is in the console's first load, because the customer list draws it. `MetricChart` draws like the private `Chart` of `views/tenants/usage.tsx`.
+- **Reading again.** Alerts every 60 s; an open upgrade in waves every 5 s; an open restore run every 3 s.
+- **Restore switched off.** `tenantRestore.get`, `list` and `cancel` then answer `feature_off`; the tab says
+  so and, for a reader with `audit.read`, shows the last entry of each run from the customer's audit log.
+- **What the restore tab asks before a start.** `views/care/restore/report-read.ts` reads the run's report
+  (the contract hands it on as it is) and holds the two rules by which the server asks, each named with its
+  place there: `accessToReview` (`packages/server-admin/src/restore/review.ts`) and `deletedChoice`
+  (`deleted.ts`). Deleted records and comments: they stay (`keepDeleted: 'all'`) or come back
+  (`confirmDeleted: true`); nothing is chosen beforehand and nothing is sent without an answer. Files taken off
+  a record come back whatever is chosen and have a tick of their own (`confirmDeleted: true`). The tick for
+  access (`confirmAccessChanges`) is there only when the server asks for it. Single records by their ids are
+  the command's (`--keep-deleted <ids>`). `refusal.ts` has the words of a refused preview or start; a code
+  without words is shown with its code. `apps/admin/test/tenant-restore-start.test.tsx` reads the refusal codes,
+  the parts of the report and both rules from the server's files: a change there turns it red.
+
+**The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
+per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`
+registers no service worker and adds one sentence to the sign-in page. `apps/client/src/main.tsx` and
+`apps/workspace/src/main.tsx` call it. `@erp/blocks-staff/workspace` exports `registerWorkspaceBlocks`
+(block `staffws.note`, feature `staff`; the console registers it too, so staff can edit those pages there).
+`apps/workspace` holds `src/{main.tsx,index.ts,marker.ts}`, the client's build taken from
+`apps/client/vite.config.ts` (no manifest, no service worker) and `server/{index,hosted}.ts`: the client's
+API with the option `workspace`. Without both names a hosted function answers 503 on every path and the
+local server does not start. Locally: `pnpm dev:workspace` (`work.localhost:5175`, API 3005).
+
+**What each bundle may contain.** `pnpm check:markers` builds both apps: no `STAFF_ONLY::` marker in either,
+no `STAFF_WORKSPACE::` marker in `apps/client/dist`, both `STAFF_WORKSPACE::` markers (of the blocks and of
+the app) in `apps/workspace/dist`, and nothing but its three files in `apps/workspace/src`.
+`check:deploy-build` fails when the workspace's server function holds a file of one of the four staff
+packages. The import rules hold the border: `packages/blocks-staff/src/workspace` imports nothing else of
+`blocks-staff`, and `apps/workspace` reaches `@erp/server` and `@erp/db` from `server/` only.
+
+**What the browser suites read** (`e2e/a11y/staff-care.spec.ts`, `e2e/a11y/workspace.spec.ts`). Of the 14
+named states only `workspace-note` and `workspace-sign-in` are read in all four combinations of size and
+language; `alerts`, `change-sets`, `change-set`, `waves`, `waves-new`, `wave`, `tenants`, `health`,
+`restore`, `restore-start`, `restore-run` and `catalogue` in two (desktop in English, phone in `ar-XB`).
+`alerts-close` and `wave-take-back` are read by the full run only. `CARE_FULL=1` reads all.
 
 ## The fleet tick, health and alerts (track T11D)
 
@@ -10547,8 +10627,8 @@ Without the keys a local environment (`APP_ENV` `development` or `test`) uses th
 
 With the feature `ai.history` (off unless granted; needs `ai.chat`) the chat keeps each user's
 questions and answers, and an answer can show records, small tables and charts beside its text.
-Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. No screen of
-this track is built (`autobuild/UI_DEFERRED.md`). The threats are in `docs/THREAT_MODEL.md`; the
+Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. The screens of
+this track are built by track TUI16. The threats are in `docs/THREAT_MODEL.md`; the
 rule for showing stored text is `docs/contracts/permissions.md` §5.5.
 
 **Tables** (migration `1320_ai_conversations.sql`, both protected by `tenant_fn.protect`; staff may
@@ -10646,8 +10726,7 @@ was switched off. A run that deletes something writes audit `ai.conversations_ex
 `parseAnswerText` (`packages/blocks/src/blocks/chat/markup.ts`), the text block's parser
 (`blocks/text/markdown.ts`) in an answer mode: headings, lists, paragraphs, bold and emphasis; no
 node can hold an address, so HTML, links and images stay visible text. The screens (conversation
-list, delete, closed and withheld states, the three components, their browser tests) are deferred
-(`autobuild/UI_DEFERRED.md`).
+list, delete, closed and withheld states, the three components, their browser tests) are built by track TUI16.
 
 ## Tests of everything: the arithmetic (track TAB7)
 
@@ -12347,7 +12426,7 @@ of `ai.converse` can propose a create of a record, an update of a record or the 
 workflow. A proposal writes nothing. The server keeps the command it checked and performs exactly
 that command, as the person, when the person confirms (decision 023; `docs/design/part-13.md`
 §2.27, §2.28, §4.5). No delete, and one record or one run per proposal. The threats are in
-`docs/THREAT_MODEL.md`; the card is deferred (`autobuild/UI_DEFERRED.md`).
+`docs/THREAT_MODEL.md`; the card is built by track TUI16.
 
 **Table** `tenant.ai_proposals` (migration `1330_ai_proposals.sql`, protected by
 `tenant_fn.protect`; staff may only read; restore kind `keep`). A row holds the conversation and
@@ -12394,8 +12473,9 @@ A declined or `step_limit` answer keeps no proposal.
 that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
 values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
 time the answer is given out: from the caller's own row (no row, no part), with the state of now,
-and only values of fields the person may write now. A create's `recordId` appears once it is
-confirmed, and a confirmed record's values and id only while the person's store returns it. A
+and only values of fields the person may write now. While it can be confirmed it carries all its
+values or none, and a workflow whose record is left out has no name (TUI16S14): the card then has no
+Confirm, so nobody confirms what was not shown. A create's `recordId` appears once it is confirmed, and a confirmed record's values and id only while the person's store returns it. A
 workflow is named only while it is an enabled button workflow of the person's roles. A begun
 proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
 The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.
@@ -13759,7 +13839,7 @@ The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assi
 
 ### Browser headers and the page
 
-`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
+`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and `camera=(self)` (the camera for the code reader, track TIP10) and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
 
 The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, found by file in `screens/`; entry in Settings with `assistant.voice`, for every member): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
 
@@ -15877,6 +15957,7 @@ assistant's screens take version 1 of the four blocks with a view beside version
 `procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
 (`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
 
+
 ## The pure rules of the market (track TSHO18)
 
 `packages/market` (`@erp/market`) holds the rules of the market that need no database, server or screen. It adds no
@@ -15929,6 +16010,125 @@ business and no member may carry a secret.
 | honest texts with a false hit | at most 2 % of 300 | `pnpm test packages/market/test/text.test.ts` |
 | hostile values: throws, slowest parse | 0, 5 ms | `pnpm test packages/market/test/hostile.test.ts` |
 | `matches` over 100,000 pairs; `textIssues` on 4,000 characters | 200 ms; 5 ms | `pnpm test packages/market/test/speed.test.ts` |
+
+## The code reader (track TIP10)
+
+`@erp/ui/code-reader` reads bar and QR codes: typed or sent by a hand scanner, from the camera, or from a picture. It
+exports `CodeReader`, `SUPPORTED_FORMATS` (`qr`, `data_matrix`, `code_128`, `code_39`, `ean_13`, `ean_8`, `pdf417`) and
+the types of `types.ts`. No screen uses it yet. It holds no tenant data, calls no procedure and has no feature key: the
+screen that uses it looks the text up. All of it is in `packages/ui/src/components/code-reader/`.
+
+### The parts and who calls whom
+
+- `CodeReader.tsx`: the field (`CodeField.tsx`), *Scan with the camera*, *Choose a picture* (`PictureButton.tsx`), the
+  status sentence (`said.tsx`), the short sound (`sound.ts`) and the dialog.
+- `ScanDialog.tsx`: the dialog. It gives the video to `camera.ts`, each frame's codes to `counting.ts` (which wraps
+  `confirm.ts`) and `refused.ts`, and reads a chosen picture with `picture-reading.ts`.
+- `camera.ts`: opens the camera, takes one frame at a time (every 150 ms, only the part of the picture the page shows)
+  and hands it to the reader of `open-detector.ts`. It has no React.
+- `picture-reading.ts` and `picture.ts`: one picture at a time, through the same `open-detector.ts`.
+- `text.ts`: `acceptCode`, what a code may be (not empty, at most 2,000 UTF-16 units, no NUL, no lone surrogate).
+
+### The two ways of reading
+
+`open-detector.ts` tries them in this order:
+
+1. `native-detector.ts`: the browser's `BarcodeDetector`, only when it is there and supports every format asked for.
+2. `package/package-detector.ts`: `@zxing/library` 0.23.0 in a worker of its own (`package/worker.ts`, `work.ts`,
+   `decode.ts`, `turns.ts`). The page sends it a copy of the frame.
+
+A way that rejects, or does not answer in time (25 s to open, 4 s for a camera frame, 12 s for a picture), is closed and
+the next one is opened. A picture is then read again by the next way; a camera frame that was only slow is given up and
+the next way reads from the following frame. The package's side has its own shorter limits (20, 3 and 10 s) and the
+worker begins no further try after 400 ms for a camera frame and 3 s for a picture. When no way is left the reader says
+`readerFailed`. These times are chosen, not measured.
+
+A picture is checked before it is decoded: at most 20 MB, 64 million pixels and 16,384 per side, its size read from the
+first bytes of a PNG, GIF, BMP, WebP or JPEG (every other file is `wrongFile`); it is scaled down to 1,280 pixels on its
+longer side; reading the file and decoding it have 20 s each.
+
+### When a code counts
+
+- **Camera.** A QR code, Data Matrix or PDF417 counts at its first reading. A bar code of lines counts when the previous
+  frame that held a usable code had it too, at most 1.5 s before, or at its third reading within 1.5 s when another code
+  was read in between.
+  Frames without a usable code do not count in between. With several codes in view each has its own memory, and one
+  frame gives one code. A code that counted counts again only when it was not read for 1.5 s and 8 frames that looked for
+  its format were without it. After a picture that stood still (a muted track), readings from before confirm nothing.
+  A code that `acceptCode` refuses is passed over with its sentence (`tooLong`, `unusable`).
+- **The package** also takes a second look at every bar code of lines, the picture turned by 4 degrees, before it gives
+  it. In the package's way one attempt gives at most one code of each two-dimensional format and one bar code of lines,
+  so of two QR codes, or two bar codes of lines, the second may not count while the first is in view.
+- **Picture.** No confirmation: of the codes the reader gives, the first that `acceptCode` takes counts at once.
+- **Typed.** Enter or *Use this code*; white space at both ends is trimmed.
+
+Without `continuous` the first code that counts turns the camera off, closes the dialog and then reaches `onCode`. With
+it the dialog stays open and each counted code (also a typed one) starts the 60 s anew.
+
+### What ends the camera
+
+Each of these stops every track at once: a code that counts (without `continuous`); *Close*, Escape or a press beside
+the dialog; the reader being removed from the page; a press of *Choose a picture*; the page being hidden
+(`visibilitychange`, `pagehide`, or hidden already when the camera is asked for or arrives); 60 s by either clock (the
+one on the wall or `performance.now`); the track ending (unplugged, permission withdrawn) or the permission turning to
+`denied`; a track muted for 2 s; the video refusing to play; ten frames in a row that cannot be made; no way of
+reading left; an error of `getUserMedia` (not allowed, no camera, busy, other). A stream or frame that arrives after
+that is stopped or closed and changes nothing. *Change camera* lets the old stream go and opens the next one. Other
+`formats` from the caller open only the reader anew: the camera and its 60 s go on.
+
+### What the caller gets
+
+`onCode(text, format)`: `format` is one of the seven or `typed` (the field cannot tell a hand scanner from a person).
+The text of a camera or picture code is unchanged apart from the GS1 marks (see `docs/HOWTO.md`); it is foreign text,
+with U+001D where a GS1 code has a separator. Never put it into an address, HTML or a log; look it up through a
+procedure. An exception thrown in `onCode` goes to `reportError` and the camera goes on where it was on.
+
+### Where the package is, and why the start carries no JavaScript or CSS
+
+- A subpath export of its own (`@erp/ui/code-reader`), not in the index of `@erp/ui`: a screen loads it with `import()`.
+- The package is imported by the worker only (`new Worker(new URL('./worker.ts', ...))`), so a screen that loaded
+  the component runs the package only when the second way is opened. But the client's service worker fetches every file
+  of a build in the background (`apps/client/src/pwa/sw.ts`): as soon as a screen uses the reader, the worker's file
+  (about 83 kB gzip) is among them, for everybody, after the start and not in it.
+- `tools/bundle/report.mjs` (`readerInShell`) fails `pnpm bundle:report` when the component or the package is in the
+  client's start.
+- The folder uses no class name of its own, because the apps scan all of `packages/ui/src` for classes; the test
+  `apps/client/test/code-reader-bytes.test.ts` builds the stylesheet with and without it.
+- The texts are `common.codeReader` (27 of them) and add 507 bytes gzip to `en.json`, which the browser loads as a file
+  (KIP10, `autobuild/kpi.json`).
+
+### The header, and who else may use the camera
+
+`apps/client` sends `camera=(self)` in `Permissions-Policy`; `apps/admin` and `apps/portal` keep `camera=()`. The local
+servers send the same header (`tools/build/app-headers.mjs`). `tools/checks/deploy-config.mjs` and the F-07 test pin it.
+A frame of another origin gets no camera. A frame of our own address or with `srcdoc` that shows foreign content needs
+`sandbox` without `allow-same-origin`, or it has our origin and the camera (`docs/THREAT_MODEL.md`, "The camera of the
+client app", CAM-4).
+
+### What is not there, and what can be wrong
+
+- Safari and Firefox do not follow the header; there the browser's own question and the reader's own letting go protect.
+- No format of the brief is left out. No other format is read. The rules below about paper, holes and letters are those
+  of the package's way.
+- A Code 39 has no check sign: with a sign partly covered it can give another one. A Code 39 with a hole of half a sign
+  is refused.
+- A very small, very grainy picture can give a false EAN-8. The rule that guards this costs a part of the small, slightly
+  blurred EAN-8 and Code 39. An EAN with less than 5 modules of paper beside it is not read.
+- A PDF417 whose text is nothing but letters A (`A`, `AAAA`) is refused (it is what the package makes of one it saw
+  nothing of).
+- Letters of a QR code that does not name its set are guessed. A single half-width katakana is read as a Latin sign
+  (`ｱ 5` comes out as `± 5`); two Latin signs side by side, or two windows-1252 signs with one letter between them
+  (`“I’m`), can come out as katakana or kanji; GBK and cp1256 are mostly not read but can come out wrong; in real
+  Shift-JIS a lone kanji of one kind (also `A低`) is refused. Letters named or changed in the middle of a Data Matrix or
+  PDF417 are not understood.
+- In large photos, codes with bars under about 2.5 pixels after scaling to 1,280 are often not read.
+- A reader that needs more than 1.5 s a frame never confirms a bar code of lines.
+- With `continuous`, three or more codes in view that need different angles can count again although they stayed in view
+  (the package's way keeps two angles, `MOST_KEPT` in `package/turns.ts`).
+- A code of the camera that closes the dialog in the middle of a hand scan loses that scan as a whole.
+- What the browser's own reader gives for GS1 codes and old letter sets is not known.
+- `@zxing/library` is in maintenance mode and the deep import paths are not promised: the version is pinned.
+- Not tried: a real phone or light, a call, a real hand scanner, Safari, Firefox, a hosted answer of the header.
 
 ## pnpm verify under its limit, second pass (track TVSP2)
 
@@ -16700,6 +16900,91 @@ that was paid makes its replacement cheaper; the end of collection is one functi
 tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
 `advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
 budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.
+
+## The AI chat on screen (track TUI16)
+
+The screens of sections 28 and 29 are one block, `chat`, and the page `/chat`. Threats: rows CS-1 to CS-13 of
+`docs/THREAT_MODEL.md`.
+
+**Files** (`packages/blocks/src/blocks/chat/`).
+
+| File | What it holds |
+| --- | --- |
+| `Component.tsx` | the block: heading, list, messages, input, the one live region |
+| `useConversation.ts`, `shown.ts` | the conversation shown; how answers and readings are merged by message number |
+| `ConversationList.tsx`, `useConversations.ts` | kept conversations: open, new, delete, "Load more" |
+| `Messages.tsx`, `AnswerText.tsx`, `markup.ts` | questions and answers; an answer's text as elements without an address |
+| `AnswerParts.tsx` | the one switch over the kinds of a part, with a boundary for each |
+| `parts/RecordChip.tsx`, `parts/PartTable.tsx`, `parts/PartChart.tsx`, `parts/chart-figures.ts`, `parts/PartFrame.tsx` | a record, a table, a chart and what the parts share |
+| `parts/PlainValue.tsx`, `parts/value-words.ts`, `parts/visible-text.tsx` | a value in words; characters nobody sees; long texts |
+| `parts/ProposalCard.tsx`, `proposal.ts` | the card: what Confirm would do, and whether it says all of it |
+| `decisions.ts`, `useDecisions.ts`, `parts/ProposalButtons.tsx` | a press, how the card stands after it, where the focus goes |
+| `conversation.ts`, `useSaid.ts`, `focus.ts` | error code to catalog key; what is announced; whether the focus was lost |
+
+**A conversation** is `open`, `full` (from 40 messages on, before the server refuses), `closed` (the person's access
+changed) or `gone` (deleted or expired). `closed` and `gone` show no message and no input, only "New conversation".
+The server's word always wins: nothing is kept on the device, and after a reload the chat starts a new conversation
+(the old ones are in the list). "Try again" sends the same `messageId`, so a question is never asked twice; it is not
+offered after a refusal that would be the same again. Without `ai.history`, and in a support session, the runtime gives
+no `converse` and the block asks with `ask` from the start; in a preview the first call answers `HISTORY_UNAVAILABLE`,
+and the block goes on with `ask`. Either way the conversation is held on screen only, and the block says so.
+
+**Parts.** `AnswerParts` draws `text`, `record`, `table`, `chart` and `proposal`; any other kind, and a part that
+throws, says "This part cannot be shown." A made screen of part 46 (TAS5, TAS7) is one more case there, drawn with
+`AnswerScreen` of the runtime; it is not built. A table reads its rows in one list query by id, with the person's
+rights; what does not come back, and every column the person does not have, is counted and never named. It shows 10
+rows before "Show all". A chart asks the server for totals and shows the same figures in a visible table (8 rows
+before "Show all"); it computes no total.
+
+**Values and records.** `useValueWords` (`parts/value-words.ts`) says a value of any field type, never an id; where
+it has no words it is "Not available". Its answer `exact` is false when the words do not say which value it is (a
+number of files, an unreadable record, "next Friday" as a date). An `orgUnit` value has no words yet, so a proposal that
+sets a unit has no Confirm. `useRecordTypes` gives the types and fields the person
+sees, also where no page is open. `useRecordOpener` opens a record at the page that shows its type: in the drawer
+beside the conversation, or in the modal window when the chat is itself in the drawer; the chip's address is the full
+page, for a ctrl-click. Where no page shows the type, the record is not a link. Values in the chat are never links.
+
+**The card.** Confirm is offered only when the workspace has `ai.actions`, the proposal is open, the record and the names
+are read, and the card says
+in words everything Confirm would write or start: every value `exact`, the record named, the workflow named. A
+proposed text longer than 300 characters (and a long workflow name) needs "Show all" first. Characters that are not
+seen or turn the direction are named by their code. A field that somebody else changed while the card was open is
+marked, and "Ask again" sends the question as a new one. The browser computes no right and sends the proposal's id
+only (`useDecisions.ts`); the server decides.
+
+**After a press** the answer is shown at once and the conversation is read again (`decisions.ts`, `standingOf`):
+
+| Answer of the server | The card |
+| --- | --- |
+| success | confirmed or dismissed; stays so whatever a later reading brings as "proposed" |
+| `CONFLICT`, `FORBIDDEN`, `VALIDATION`, `PROPOSAL_LIMIT` | failed, with the reason and "Ask again" |
+| `PROPOSAL_EXPIRED` | expired |
+| `QUOTA_EXCEEDED`, `TENANT_READ_ONLY`, `TENANT_LOCKED`, `UNAUTHENTICATED` | as before, the refusal beside it |
+| `NOT_FOUND`, `PROPOSAL_NOT_OPEN`, `PROPOSAL_WITHHELD`, `CONVERSATION_CLOSED`, a refusal at the proposal itself | a sentence in the place of the state, until it was read again |
+| `TENANT_MOVING`, or no answer | "It is not known whether this was done."; "Check again" (which only reads) when the reading fails too |
+| `HISTORY_UNAVAILABLE` | the cards go; one sentence without names stands in the place of each |
+
+A `begun` proposal can be confirmed again and not dismissed. When the hour of an open proposal has passed, the
+conversation is read once. While a press is on its way, its conversation cannot be deleted.
+
+**Announced once.** What happens in the conversation is said by one `role="status"` (`useSaid`): that a question is on its way, the answer (its text,
+then "with a table" and so on), the title of an opened conversation, and the result of a decision. No part is a live
+region, and the message list is `aria-live="off"`. Beside it, a question, a list or a deletion that failed and a
+conversation that ended are `role="alert"`, and the delete question has a status line of its own.
+
+**Where it is.** `/chat` is a route of `apps/client/src/router.tsx` with `apps/client/src/views/chat.tsx`, which holds
+the block under a heading; it is not a page of `screens/`, because those are given no block registry. Its entry "AI
+chat" is in the user menu (`registerShellEntries`, place `user`, `packages/server/src/procedures/ai.ts`), only with
+`ai.chat`. The "Ask" panel of TUI01 (`apps/client/src/views/ask-panel.tsx`) draws the same block; panel and page each
+hold their own open conversation. A screen may not hold a chat block (`docs/BLOCKS.md`, "What a screen may hold").
+
+**What is loaded.** None of the chat's code is in the first load. The block is loaded when a chat is drawn, the chart
+drawing (Recharts) with the first chart of a conversation. Its texts are in the catalog, which is one file per language
+that everybody loads.
+
+**Scripted answers.** `AI_STAND_IN_FILE` names a JSON file of fixtures that the stand-in of the model reads at each
+turn (`packages/server/src/adapters/model.ts`), only where `APP_ENV` is `development` or `test` and no live model is
+set. The browser suite uses it (`docs/HOWTO.md`, "Script an AI answer in a browser test").
 
 ## Posts on channels: the wire for LinkedIn (track TPO11)
 
