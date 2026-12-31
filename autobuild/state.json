@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYk6u5GDdJeyY1qW4n5",
   "lean": true,
-  "current": {
-    "id": "TAS1S10b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "39717558bb2e45fc867cf38c867a7e3b101dc628",
-    "issued": false,
-    "issued_at": "2026-12-31T15:27:31Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -211,9 +202,13 @@
       "review": "applied"
     },
     "TAS1S10b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-31T15:55:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S11b": {
       "status": "todo",
@@ -279,13 +274,5 @@
   ],
   "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-31T15:27:19Z",
-  "last_failure": {
-    "id": "TAS1S10b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TAS1S10b.md) says:\n# TAS1S10b: speed, many tenants, switched off (KAS3, KAS6, KAS8, KAS10)\n\nVerify: open, GitHub's run (order 1031)\n\n**One target is still missed: the statements of one `send`, p95 81.64 ms, target 50 (31.64 ms too much).** The clean-up now meets its target (520 ms, target 1,000). KAS3, KAS6, KAS7 and KAS10 meet theirs. The rest of the `send` cannot be won in this step. One option of the driver in `packages/db` brought it to between 36 and 48 ms in four trial runs; it is not made here (below).\n\nNo full `pnpm verify` was run. On the final code `node tools/verify.mjs --only typecheck` (60.0 s), `--only lint` (31.5 s) and `--only check` (146.4 s) each ended with exit 0.\n\n## The readings\n\nEach is `KAS_STEP=TAS1S10b pnpm kpi:assistant --only <id> --gate` on the final code, one after the other with nothing else running. Each has its row in `docs/KPI_LOG.md`; the last row of a KPI counts.\n\n| KPI | Reading | Target | Exit | Time |\n| --- | --- | --- | --- | --- |\n| KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves, 182 times killed | 0 and 0 | 0 | 188 s |\n| KAS3 | 0 of 238 cases wrong, 52 of 52 rightful saves | 0 wrong of at least 90 | 0 | 173 s |\n| KAS8 | below | below | **1, missed** | 103 ",
-    "log": null,
-    "at": "2026-12-30T14:20:29Z"
-  }
+  "taken_over_at": "2026-12-31T15:27:19Z"
 }
