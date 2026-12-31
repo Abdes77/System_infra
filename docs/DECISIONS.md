@@ -17984,7 +17984,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TAB3S01: GS33 also says that staff cannot use a version that breaks a limit and that the AI applies nothing without a test, because "no act of a version passes a limit" (design 5.7) and the code `staff_only` stood in no other story.
 - TAB3S01 (review): the line above on GS14 no longer holds. The `rev` staff send back is the one of the draft they saw, not of the list, so a draft that was replaced is refused with `changed_since` also when the amounts are the same, and no story says what a list saved in between does to a start: the brief names only the replaced draft.
 - TAB3S01 (review): GS38 also says that the AI and the watch cannot apply a winner that waits after the mode became *the AI applies*; such a test was given to staff, so only `decide` applies it.
-- TAB3 merge of main dcf8366bc (24 December 2026): what was decided stands in the section "Final build, track TAB3: merge of main dcf8366bc" at the end of this file; every resolved place is in autobuild/reports/TAB3-merge-main.md.
+- TAB3 merge of main dcf8366bc (24 December 2026): what was decided stands in the section "Final build, track TAB3: merge of main dcf8366bc" at the end of this file; every resolved place is in autobuild/archive/TAB3/reports/TAB3-merge-main.md.
 
 ## Final build, track TAB3: merge of TAB1
 
@@ -18109,7 +18109,7 @@ The corrections of the payment events after their required review (R14c), decide
 
 ## Final build, track TAB3: merge of TAB2's closing and of main 6e466b920 (29 December 2026)
 
-- Merge of e4b56738c (TAB2's closing), then of main 6e466b920. The resolutions, file by file: autobuild/reports/TAB3-merge-TAB2.md and autobuild/reports/TAB3-merge-main.md.
+- Merge of e4b56738c (TAB2's closing), then of main 6e466b920. The resolutions, file by file: autobuild/archive/TAB3/reports/TAB3-merge-TAB2.md and autobuild/archive/TAB3/reports/TAB3-merge-main.md.
 - Two merge lines of this track (platform-api.test.ts 06bbfb49 and tenancy.md 8e0b2ced, both of 24 December) are change records now: main names one parent of each in a merge line of its own.
 - CONTRACT 2026-12-29 | file: `docs/contracts/tenancy.md` | sha256: b43a77e1c1360370b03ab0bba81c7bc1c3d706fae61dd2cafccf76cad2282125 | clause: §3, this track's rows of the table of platform functions (8e0b2ced47c55e8e74eb54bf8d538c53660b19b859d5d1b8cb03dc7bfe202e90) beside main's text (f486a38d3bc45d87e1bbde8305c9cf0b19f6062cb43597fae556de9b9d9c7ca2) | reason: both sides joined unchanged at the merge of main 6e466b920; written first as a merge line of those two hashes, made a change record at the merge of main 13d894911 (29 December 2026) because a merge line of main also names f486a38d as a parent and a hash can be a merge parent once (docs/HOWTO.md, "How to change a frozen contract", 3); the text of this version is unchanged | review: autobuild/reports/TAB3CONTRACT.review.md
 - CONTRACT 2026-12-29 | file: `packages/db/test/contract/platform-api.test.ts` | sha256: a0b154ea7174f5ac50cae0070024eb0ebd97b76396debf09baa2ec6b2bb28129 | merge of: 06bbfb49dd56e2a75287d04fda878c1b2c07c79774567185b7cc852b932d0a5b, 560e50aff1fbb64d2ca52eeeb137a31556807a1174ee7a7120d7cc5f1f7a1c9f
@@ -18122,7 +18122,7 @@ The corrections of the payment events after their required review (R14c), decide
 
 ## Final build, track TAB3: merge of main 79c123d8e (30 December 2026)
 
-- The resolutions, file by file: autobuild/reports/TAB3-merge-main.md. The merge line of tenancy.md of the merge before (b43a77e1) is a change record now: main names one parent of it in a merge line of its own.
+- The resolutions, file by file: autobuild/archive/TAB3/reports/TAB3-merge-main.md. The merge line of tenancy.md of the merge before (b43a77e1) is a change record now: main names one parent of it in a merge line of its own.
 - CONTRACT 2026-12-30 | file: `docs/contracts/tenancy.md` | sha256: ee336cf5d19f2bc9c402f4c54b6d564c537704f450f3555f3a510e4bb6efa01e | merge of: 24da8a91bafaccd8c0fb5784c2d822fc80bb12466d65b5e2b80e320268a988da, 142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0
 
 ## Final build, track TIMPVG
