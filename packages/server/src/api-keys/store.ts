@@ -4,13 +4,7 @@
 // error; `createApiKey` returns the key, the one time it exists outside the caller's hands.
 import { API_KEYS_LIST_MAX } from '@erp/api-contract';
 import { effectiveConfig, toSchemaView } from '@erp/config';
-import {
-  holderAttributes,
-  type LoadedConfig,
-  loadConfigInput,
-  roleIdsIn,
-  rolesOf,
-} from '@erp/config/server';
+import { type LoadedConfig, loadConfigInput, rolesOf } from '@erp/config/server';
 import {
   type Actor,
   commitChange,
@@ -21,14 +15,10 @@ import {
   ValidationError,
 } from '@erp/db';
 import { type CoverIssue, coverIssues, type RoleDef } from '@erp/permissions';
-import { createAttributeCache } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { effectivePolicy, type SchemaView } from '@erp/records/model';
-import {
-  conditionIssues,
-  type PublishHolder,
-  publishedHolder,
-} from '../workflows/publish-check.ts';
+import { holderIn } from '../workflows/caller-holder.ts';
+import { conditionIssues, type PublishHolder } from '../workflows/publish-check.ts';
 import { mintApiKey } from './format.ts';
 
 /** A key without anything of its secret but the last four characters. */
@@ -178,20 +168,6 @@ async function judgedFor(tenantId: string, roleId: string): Promise<Judged> {
 }
 
 /**
- * The rights the user holds now, in `stack`: the roles and the org attributes are read in the
- * transaction, never through the caches of the request path, which are up to 30 s old.
- */
-async function holderNow(
-  tx: TenantWriteTx,
-  stack: LoadedConfig,
-  userId: string,
-): Promise<PublishHolder> {
-  const inside: TenantDb = { tenantId: tx.tenantId, read: (fn) => fn(tx) };
-  const attributes = await holderAttributes(stack, inside, userId, createAttributeCache());
-  return publishedHolder(stack, await roleIdsIn(tx)(userId), userId, attributes);
-}
-
-/**
  * What of `role` the holder does not hold, as `workflowPublishIssues` judges a service role: the
  * cover with the policy as built (an effective one makes every computed field read-only, so even
  * a full administrator would not cover a writing role), the conditions with the policy as the
@@ -262,7 +238,7 @@ async function createOnce(
       if (Number(state?.published_version) !== stack.version) {
         throw new ApiKeyConflictError('config');
       }
-      holder = await holderNow(tx, stack, userId);
+      holder = await holderIn(tx, stack, userId);
       if (holder.grants.manageMembers !== true) throw new ForbiddenError();
     },
     async validate(tx) {
