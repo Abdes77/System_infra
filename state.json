@@ -75,7 +75,7 @@
    "T12E": "b",
    "T12F": "b",
    "T12G": "b",
-   "T12H": "b",
+   "T12H": "f",
    "T12I": "b",
    "T13B": "b",
    "T13C": "b",
@@ -102,7 +102,12 @@
    "TADI": "e",
    "TUI26": "d",
    "TUP3": "c",
-   "TUP1": "c"
+   "TUP1": "c",
+   "TOF1": "f",
+   "TOF2": "f",
+   "TOF3": "f",
+   "TWS8": "f",
+   "TWS12": "f"
   },
   "parts": {
    "14": "c",
@@ -10672,7 +10677,14 @@
    "at": "2026-12-21T15:59:49.000Z"
   }
  },
- "handed": {},
+ "handed": {
+  "T12H": {
+   "from": "b",
+   "branch": "claude/final-build-t12h",
+   "at": "2026-12-31T16:42:48.864Z",
+   "copy": true
+  }
+ },
  "accounts": {
   "first": {
    "chains": [
