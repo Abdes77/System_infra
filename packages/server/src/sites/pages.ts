@@ -132,14 +132,15 @@ export async function readDoc(site: SiteRef, versionId: string): Promise<SiteDoc
 
 /**
  * A condition on `tenant.site_approvals a` and `tenant.site_versions v`: a yes to exactly the content
- * of this version, for whatever purpose, that was not taken back since.
+ * of this version, for whatever purpose, that was not taken back since. It answers as `YES_HOLDS`
+ * (holds.ts), which is for one given yes.
  *
  * Nothing limits how often one version is agreed to, and comparing every yes with every later row
  * takes 3 s for 6,000 of them. So the last withdrawal is looked up by the version alone, and
  * whoever uses this does so below an aggregate (`max(a.at)`): PostgreSQL then looks it up once,
  * where it would do so for every yes below an `exists`.
  */
-export const YES_HOLDS = `a.tenant_id = v.tenant_id and a.site_id = v.site_id and a.version_id = v.id
+export const YES_HOLDS_IN_MAX = `a.tenant_id = v.tenant_id and a.site_id = v.site_id and a.version_id = v.id
   and a.sha256 = v.sha256 and a.decision = 'yes'
   and a.at > coalesce((
     select max(w.at) from tenant.site_approvals w
@@ -155,7 +156,7 @@ export async function mayBeShown(site: SiteRef, versionId: string): Promise<bool
       `select 1 from tenant.site_versions v
         where v.tenant_id = $1::uuid and v.site_id = $2::uuid and v.id = $3::uuid
           and not ${WAITS_FOR_STAFF}
-          and (select max(a.at) from tenant.site_approvals a where ${YES_HOLDS}) is not null`,
+          and (select max(a.at) from tenant.site_approvals a where ${YES_HOLDS_IN_MAX}) is not null`,
       [tx.tenantId, site.siteId, versionId],
     ),
   );

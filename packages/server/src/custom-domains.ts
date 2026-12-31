@@ -219,8 +219,8 @@ export const WORKSPACE_DOMAINS: DomainSurface = {
   object: 'domain',
   actions: { request: 'domain.request', activate: 'domain.activate' },
   // No custom name at or under the platform's domains (item 1.11), nor at or under the portals'
-  // (T20E) or the websites' (TWS1). `domain_request` compares with one of the tenant's subdomain rows only, which is not
-  // enough once a tenant has a row under each domain.
+  // (T20E) or the websites' (TWS1). `domain_request` compares with one of the tenant's subdomain
+  // rows only, which is not enough once a tenant has a row under each domain.
   reserved: () => [appDomain(), tenantDomain(), portalDomain(), sitesDomain()],
   // The client app takes a host whose first label is `app` for the shared address
   // (apps/client/src/host.ts) and would show the tenant picker there, so such a name is refused.

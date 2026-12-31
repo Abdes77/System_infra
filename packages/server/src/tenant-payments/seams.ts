@@ -32,9 +32,8 @@ export type IsActiveSiteAddress = (
 ) => Promise<boolean>;
 
 /**
- * A site of this tenant that visitors see now, and that takes more than looks. Not
- * `isActiveSiteAddress` of ../sites/host.ts: that one says yes for a site that is off. It asks the
- * gate of the process, which on a website's own request has just answered for this name.
+ * A site of this tenant that visitors see now, and that takes more than looks. It asks the gate of
+ * the process, which on a website's own request has just answered for this name.
  */
 const siteOnline: IsActiveSiteAddress = async (tenantId, hostname, within) => {
   const got = await processSiteGate().live(hostname, within);

@@ -29,6 +29,7 @@ import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { canonicalSite, checkSite, isCleanText, type SiteDoc, type SiteProblem } from '@erp/site';
 import { claimSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
+import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
 
 /**
@@ -94,15 +95,6 @@ export const WAITS_FOR_STAFF = `exists (
        select from tenant.site_approvals c
         where c.tenant_id = v.tenant_id and c.version_id = v.id
           and c.decision = 'staff_cleared' and c.at > f.at))`;
-
-/**
- * A condition on `tenant.site_approvals a` beside its version `v`: a yes that still holds, for the
- * content the version has and not withdrawn since.
- */
-const YES_HOLDS = `a.decision = 'yes' and a.sha256 = v.sha256 and not exists (
-  select from tenant.site_approvals w
-   where w.tenant_id = a.tenant_id and w.version_id = a.version_id
-     and w.decision = 'withdrawn' and w.at >= a.at)`;
 
 // ---------- the look at suspicious websites ----------
 

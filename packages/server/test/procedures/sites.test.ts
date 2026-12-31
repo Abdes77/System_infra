@@ -91,6 +91,21 @@ vi.mock('@erp/db', async (importOriginal) => {
   };
 });
 
+/** How many adds of a picture still find that another call took it away meanwhile. */
+const pictures = vi.hoisted(() => ({ takenAway: 0 }));
+vi.mock('../../src/sites/images.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/sites/images.ts')>();
+  return {
+    ...original,
+    addSiteImage: async (...args: Parameters<typeof original.addSiteImage>) => {
+      const added = await original.addSiteImage(...args);
+      if (pictures.takenAway === 0) return added;
+      pictures.takenAway -= 1;
+      throw new original.SitePictureError('gone');
+    },
+  };
+});
+
 interface Site {
   id: string;
   name: string;
@@ -138,6 +153,7 @@ afterAll(removeSupportStaff);
 
 beforeEach(() => {
   names.answers = null;
+  pictures.takenAway = 0;
   useLocalStore();
   vi.stubEnv('SITES_DOMAIN', DOMAIN);
   passEveryLook();
@@ -1184,6 +1200,26 @@ describe('siteImages.add', () => {
     const { audit, events } = await left(siteId);
     // The creation and one picture.
     expect([audit.length, events.length]).toEqual([2, 2]);
+  });
+
+  it('taken away by another call: once it is added again, twice is CONFLICT site_image_gone', async () => {
+    const dir = useLocalStore();
+    const { id: siteId } = await make();
+    const fileId = await upload(png(90, 60));
+    const before = [filesOf(dir), await left(siteId)];
+
+    pictures.takenAway = 2;
+    const refused = await call('siteImages.add', { siteId, fileId });
+    expect([refused.status, refusal(refused)]).toEqual([409, conflict('site_image_gone')]);
+    expect(await imagesOf(siteId)).toEqual([]);
+    expect([filesOf(dir), await left(siteId)]).toEqual(before);
+
+    pictures.takenAway = 1;
+    const { imageId } = await ok<{ imageId: string }>('siteImages.add', { siteId, fileId });
+    expect(pictures.takenAway).toBe(0);
+    const [image, ...more] = await imagesOf(siteId);
+    expect([image?.id, more]).toEqual([imageId, []]);
+    expect(filesOf(dir)).toHaveLength(1 + (image?.sizes.length ?? 0));
   });
 
   it('any other file is not there: unscanned, refused, held, removed, of a colleague, of another kind', async () => {

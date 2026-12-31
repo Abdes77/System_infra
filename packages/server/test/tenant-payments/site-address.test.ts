@@ -4,6 +4,7 @@
 // so each answer is a new one. The switch of every website belongs to all tenants, and other files
 // run at the same time: `platformApi` is wrapped and its answer replaced; so is whether another
 // region serves the tenant (sites/region.test.ts asks with two real regions).
+import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -117,6 +118,48 @@ describe('a way back to a website', () => {
     const machine = ['localhost', 'shop.localhost', '127.0.0.1', '[::1]', t.host, ''];
     for (const hostname of [pending, never, removed, name(), ...machine]) {
       expect(await asked(hostname), hostname).toBe(false);
+    }
+  });
+
+  it('however the name is written, and by the name of each site of the company', async () => {
+    const second = await makeSite(t);
+    const only = await nameSite(t.tenantId, second.siteId, name(), 'custom');
+    for (const hostname of [free, own, `${own.toUpperCase()}.:443`, only]) {
+      expect(await asked(hostname), hostname).toBe(true);
+      expect(await asked(hostname, other.tenantId), hostname).toBe(false);
+    }
+  });
+
+  it("a site of another company, and the company's own names for its portal and its workspace", async () => {
+    const { siteId: theirs } = await makeSite(other);
+    const bakery = await nameSite(other.tenantId, theirs, name());
+    expect(await asked(bakery, other.tenantId)).toBe(true);
+    const api = platformApi();
+    const [portal, workspace] = [name(), name()];
+    await api.portal_domain_request(t.tenantId, portal);
+    await api.portal_domain_activate(t.tenantId, portal);
+    await api.domain_request(t.tenantId, workspace);
+    await api.domain_activate(t.tenantId, workspace);
+    try {
+      // Both lead to this company, and neither is a website.
+      expect((await api.portal_domain_resolve(portal))?.tenantId).toBe(t.tenantId);
+      expect((await api.resolve_host(workspace))?.tenantId).toBe(t.tenantId);
+      for (const hostname of [bakery, portal, workspace, t.host]) {
+        expect(await asked(hostname), hostname).toBe(false);
+      }
+    } finally {
+      await api.portal_domain_deactivate(t.tenantId, portal);
+      await platformSql('delete from platform.tenant_domains where hostname = $1', [workspace]);
+    }
+  });
+
+  it('a name no site has is none just because it lies under SITES_DOMAIN', async () => {
+    vi.stubEnv('SITES_DOMAIN', `pay${run}.example.test`);
+    try {
+      expect(await asked(name())).toBe(false);
+      expect(await asked(free)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

@@ -1,9 +1,8 @@
 // Which website a hostname means (TWS1S03, packages/server/src/sites/host.ts; autobuild/SPEC.md
 // Q45.106, Q45.107, Q45.114): an active name of either kind is found with its site, its main and its
 // free address; pending, unknown and removed names, and names of workspaces and portals, are not; a
-// found name is kept 30 s, nothing else ever; `isOwnSite` and `isActiveSiteAddress`; every answer of
-// `sitesDomainProblem`. Time and reader are injected, never a module mock. Tenants and names of this
-// file only.
+// found name is kept 30 s, nothing else ever; `isOwnSite`; every answer of `sitesDomainProblem`.
+// Time and reader are injected, never a module mock. Tenants and names of this file only.
 import { platformApi, type SiteHostRow } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
@@ -11,7 +10,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { portalHostFor } from '../../src/portal/domain.ts';
 import {
   dropSiteHost,
-  isActiveSiteAddress,
   isOwnSite,
   resolveSiteHost,
   SITE_HOST_TTL_MS,
@@ -278,7 +276,7 @@ describe('what is kept', () => {
   });
 });
 
-describe('isOwnSite and isActiveSiteAddress', () => {
+describe('isOwnSite', () => {
   it('isOwnSite: at or under SITES_DOMAIN, else an active name of any tenant', async () => {
     vi.stubEnv('SITES_DOMAIN', `${SITES.toUpperCase()}:3103`);
     for (const host of [
@@ -316,31 +314,6 @@ describe('isOwnSite and isActiveSiteAddress', () => {
     expect(await isOwnSite(names.free)).toBe(true);
     expect(await isOwnSite(free('nobody-has-this'))).toBe(false);
     expect(await isOwnSite('')).toBe(false);
-  });
-
-  it('isActiveSiteAddress: only an active name of this active tenant', async () => {
-    for (const host of [names.free, names.own, `${names.own.toUpperCase()}.:443`, names.only]) {
-      expect(await isActiveSiteAddress(a.tenantId, host), host).toBe(true);
-      expect(await isActiveSiteAddress(b.tenantId, host), host).toBe(false);
-    }
-    expect(await isActiveSiteAddress(b.tenantId, names.b)).toBe(true);
-    for (const host of [
-      names.pending,
-      names.b,
-      names.portal,
-      names.workspace,
-      a.host,
-      own('nobody'),
-      '',
-    ]) {
-      expect(await isActiveSiteAddress(a.tenantId, host), host).toBe(false);
-    }
-    expect(await isActiveSiteAddress(closed.tenantId, names.closed)).toBe(false);
-  });
-
-  it('isActiveSiteAddress does not take a free name for a site just because of SITES_DOMAIN', async () => {
-    vi.stubEnv('SITES_DOMAIN', SITES);
-    expect(await isActiveSiteAddress(a.tenantId, free('nobody-has-this'))).toBe(false);
   });
 });
 

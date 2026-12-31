@@ -12,7 +12,7 @@ export function siteOrigin(host: string): string {
 }
 
 /** An address of ours, for forms and scripts. */
-export const ownAddress = (path: string): string => `/_s/${path}`;
+const ownAddress = (path: string): string => `/_s/${path}`;
 
 /** `hash` is of the style sheet: a new release may make another one of the same version. */
 export const styleAddress = (versionId: string, hash: string): string =>

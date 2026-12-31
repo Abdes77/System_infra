@@ -180,8 +180,9 @@ export const siteImages = {
    * Adds a picture to the site from a file the caller uploaded (`files.uploadStart`), scanned and on
    * no record; any other file is `NOT_FOUND`. `VALIDATION` path `fileId` with the code of the
    * picture (`picture_kind`, `picture_bytes`, ...; `picture_busy` is worth another try); `CONFLICT`
-   * `files_not_configured` as the uploads. The same picture again answers its first id, writes
-   * nothing and needs no room of its own.
+   * `files_not_configured` as the uploads, or `site_image_gone`: another call took the same picture
+   * away while this one added it, twice in a row; worth another try. The same picture again answers
+   * its first id, writes nothing and needs no room of its own.
    */
   add: procedure({ ...edit, quota: 'storage.bytes', effect: 'change' })
     .input(siteInput.extend({ fileId: siteRowId }))

@@ -118,7 +118,7 @@ const fileRoutes = (
 ];
 
 /** The ticket for a sending of the page's script (Q45.1802); the door reads what is asked. */
-export const ticketRoute = (deps?: DoorDeps): SiteRoute => ({
+const ticketRoute = (deps?: DoorDeps): SiteRoute => ({
   method: 'GET',
   path: '/_s/ticket',
   needs: 'live',

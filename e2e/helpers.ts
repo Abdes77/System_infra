@@ -30,6 +30,15 @@ export function legacyHost(name: string): string {
 }
 
 /**
+ * The host of a website whose free address is `address` (`sites.create` answers it without a port):
+ * `<name>.sites.localhost:3103`, the port being that of `SITES_DOMAIN` of `.env.e2e`.
+ */
+export function siteHost(address: string): string {
+  const port = (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[1] ?? '80';
+  return `${address}:${port}`;
+}
+
+/**
  * A request made from Node. `acme.ws.localhost` does not resolve in Node (the browser resolves
  * `*.localhost` itself), so the request goes to 127.0.0.1 on the port of `host` with the header
  * `Host: <host>`. `host` is `<name>.ws.localhost:3000` (client) or a bare `localhost:3001` style host.
@@ -41,10 +50,10 @@ export async function api(host: string, path: string, init: RequestInit = {}): P
   const headers = new Headers(init.headers);
   headers.set('host', host);
   if (!headers.has('origin') && method !== 'GET') headers.set('origin', `http://${host}`);
-  if (init.body !== undefined && init.body !== null && typeof init.body !== 'string') {
-    throw new Error('api: the body must be a string');
+  const body = init.body ?? undefined;
+  if (body !== undefined && typeof body !== 'string' && !(body instanceof Uint8Array)) {
+    throw new Error('api: the body must be a string or bytes');
   }
-  const body = (init.body as string | undefined) ?? undefined;
   if (body !== undefined) headers.set('content-length', String(Buffer.byteLength(body)));
   return new Promise<Response>((resolve, reject) => {
     const req = request(

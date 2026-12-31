@@ -31,6 +31,7 @@ import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
 import { databaseElsewhere } from '../regions/guard.ts';
 import { presetNameOf } from '../settings-module/preset.ts';
 import { NETWORK_CACHE, notFound, plainAnswer } from './headers.ts';
+import { YES_HOLDS } from './holds.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
 import { SITES_MODULE, type UnpaidWebsite, unpaidWebsite } from './settings.ts';
 
@@ -143,14 +144,8 @@ async function readSite(tx: TenantReadTx, siteId: string): Promise<SiteRow | nul
              from tenant.site_approvals a
              join tenant.site_versions v
                on v.tenant_id = a.tenant_id and v.site_id = a.site_id and v.id = a.version_id
-              and v.sha256 = a.sha256
             where a.tenant_id = s.tenant_id and a.site_id = s.id and a.id = s.live_approval_id
-              and a.decision = 'yes'
-              and not exists (
-                select from tenant.site_approvals w
-                 where w.tenant_id = a.tenant_id and w.version_id = a.version_id
-                   and w.decision = 'withdrawn' and w.at >= a.at
-              )
+              and ${YES_HOLDS}
          ) live on true
         where s.tenant_id = $1::uuid and s.id = $2::uuid`,
     [tx.tenantId, siteId],
@@ -387,8 +382,11 @@ export interface SiteRoute {
   ): Promise<Response>;
 }
 
-/** The answer to what is sent to a site that takes nothing any more. */
-const presentationOnly = (): Response =>
+/**
+ * The answer to what is sent to a site that takes nothing any more: in the mode `pages` only, never
+ * in the mode `presentation`. The code is what the website's script knows it by, so it keeps its name.
+ */
+const onlyLookedAt = (): Response =>
   Response.json(
     { code: 'site_presentation_only' },
     { status: 403, headers: { 'Cache-Control': 'no-store' } },
@@ -411,7 +409,7 @@ export function aroundSite(
       if (route.feature !== null && !site.features.has(route.feature)) return notFound();
       const request = c.req.raw;
       if (siteMode(site) === 'pages' && request.method === 'POST' && route.goesOn !== true) {
-        return presentationOnly();
+        return onlyLookedAt();
       }
       const hit = limiter?.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
       if (hit?.allowed === false) {

@@ -6,6 +6,7 @@ import { type Actor, getTenantDb, type SqlRunner, type TenantDb } from '@erp/db'
 import { NotFoundError } from '@erp/records';
 import type { SiteDoc } from '@erp/site';
 import { isPortalToken, newPortalToken, portalTokenHash } from '../portal/session.ts';
+import { siteOrigin } from './addresses.ts';
 import type { SiteRef } from './host.ts';
 import { changeSite, SiteStoreError, WAITS_FOR_STAFF } from './store.ts';
 
@@ -99,12 +100,6 @@ export async function openPreview(
 
 /**
  * The address of a private link: on the site's free address, which answers without an own domain.
- * `https`; on a local stack (`localhost`) `http` with the port of `SITES_DOMAIN`, as `portalUrlFor`.
  */
-export function previewUrl(site: { freeHost: string }, token: string): string {
-  const { freeHost } = site;
-  const path = `${PREVIEW_PATH}${token}`;
-  if (!freeHost.endsWith('.localhost')) return `https://${freeHost}${path}`;
-  const port = (process.env.SITES_DOMAIN ?? '').trim().match(/:\d+$/)?.[0] ?? '';
-  return `http://${freeHost}${port}${path}`;
-}
+export const previewUrl = ({ freeHost }: { freeHost: string }, token: string): string =>
+  `${siteOrigin(freeHost)}${PREVIEW_PATH}${token}`;

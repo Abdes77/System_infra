@@ -12,6 +12,7 @@ import {
 import { registerRecordReaction } from '../assistant/reactions.ts';
 import { releaseSiteSubdomain } from './domains.ts';
 import { forgetOutcomeRecord, hasOutcomeOf } from './outcomes.ts';
+import { SITES_FEATURE } from './serve.ts';
 
 /** Empties a deleted record out of the outcomes that name it. */
 export const SITES_FORGET_JOB = 'sites.forget';
@@ -178,7 +179,7 @@ export function registerSitesJobs(): void {
   const clean = defineJob({
     name: SITES_CLEAN_JOB,
     queue: 'bulk',
-    feature: 'sites.core',
+    feature: SITES_FEATURE,
     // Only deletes: retention by date goes on in every stage (as `lifecycle.sweep`).
     account: 'records',
     handler: (ctx) => cleanSites(ctx),

@@ -29,11 +29,11 @@ import {
   verifyDomainOn,
   WORKSPACE_DOMAINS,
 } from '../../src/custom-domains.ts';
+import { SITE_DOMAINS_PER_SITE } from '../../src/sites/domains.ts';
 import {
   claimSiteSubdomain,
   releaseSiteSubdomain,
   resolveSiteHost,
-  SITE_DOMAINS_PER_SITE,
   SiteDomainMissingError,
   siteDomainRules,
   siteDomainsAvailable,

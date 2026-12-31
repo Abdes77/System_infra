@@ -9,10 +9,10 @@ import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { PARTS, renderPage, type SiteDoc, type SiteSection } from '@erp/site';
-import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findPage, pagePath, siteOrigin } from '../../src/sites/addresses.ts';
 import { createSiteApp } from '../../src/sites/app.ts';
-import { registerSiteLoader, type SiteSectionRef } from '../../src/sites/loaders.ts';
+import { registerSiteLoader } from '../../src/sites/loaders.ts';
 import { SITE_LOADER_WAIT_MS, type SitePart } from '../../src/sites/pages.ts';
 import { setVersionPicker } from '../../src/sites/pick.ts';
 import type { LiveSite } from '../../src/sites/serve.ts';
@@ -267,7 +267,7 @@ describe('a part switched off', () => {
 });
 
 describe('what the loaders give', () => {
-  const calls: { site: LiveSite; section: SiteSectionRef; language: string }[] = [];
+  const calls: { site: LiveSite; section: SiteSection; language: string }[] = [];
   beforeAll(() => {
     registerSiteLoader('test.gives', {
       live: false,
@@ -423,14 +423,12 @@ describe('the version of a page', () => {
 });
 
 describe('the pieces around it', () => {
-  it('types: a loader gets the section as @erp/site has it, and the cases stay in src', () => {
-    expectTypeOf<SiteSectionRef>().toEqualTypeOf<SiteSection>();
+  it('types: the cases stay in src', () => {
     // Vitest does not typecheck: `pnpm typecheck` reads the cases in src.
     const cases = readFileSync(
       new URL('../../src/sites/app.type-cases.ts', import.meta.url),
       'utf8',
     );
     expect(cases.match(/^ +\/\/ @ts-expect-error/gm)).toHaveLength(10);
-    expect(cases).toContain('Same<SiteSectionRef, SiteSection> = true;');
   });
 });

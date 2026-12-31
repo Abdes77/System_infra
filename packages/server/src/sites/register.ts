@@ -1,6 +1,6 @@
 // The one place that sets the readers and adds the list lines of the websites' seams. Every process
-// that needs them calls `registerSites()` when it starts: `createApp` (apps/client),
-// `registerServerJobs` (the job runner: apps/worker and the cron route) and, once it exists,
+// that needs them calls `registerSites()` when it starts: `createApp` (apps/client and
+// apps/workspace), `registerServerJobs` (the job runner: apps/worker and the cron route) and
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
 import { refusalApplies } from '../domain.ts';

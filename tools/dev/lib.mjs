@@ -95,13 +95,17 @@ const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.js
  * for each (packages/server/src/sites/health.ts) and a stack waits for a good one; of the database
  * addresses only the client's, under their plain names as on the hosted project. Without a plain
  * one and the migrator's a process takes the database of the target `dev` (`commandEnv` of @erp/db).
+ * The address of a second tenant database goes too, and `tell` is told its name: the tenants there
+ * have no website on a local stack.
  */
-export function siteEnv(env) {
+export function siteEnv(env, tell = console.warn) {
   const { refused } = JSON.parse(readFileSync(siteSecrets, 'utf8'));
-  const none = [
-    ...Object.values(refused).flat(),
-    ...Object.keys(env).filter((name) => /_DATABASE_URL(_|$)/.test(name)),
-  ];
+  const addresses = Object.keys(env).filter((name) => /_DATABASE_URL(_|$)/.test(name));
+  const none = [...Object.values(refused).flat(), ...addresses];
+  for (const name of addresses) {
+    if (!/^(CLIENT_)?TENANT_DATABASE_URL_/.test(name) || !(env[name] ?? '').trim()) continue;
+    tell(`dev:stack: the site app gets no ${name}: the tenants of that database have no website`);
+  }
   return {
     ...Object.fromEntries(none.map((name) => [name, ''])),
     PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL,

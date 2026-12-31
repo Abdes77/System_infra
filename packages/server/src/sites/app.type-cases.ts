@@ -3,9 +3,7 @@
 // `src`, so these cases live here, as those of `adapters/email.type-cases.ts`. Each function is
 // exported and never called; each `@ts-expect-error` line must stay an error, or `pnpm typecheck`
 // fails with "Unused '@ts-expect-error' directive". `test/sites/app.test.ts` checks the file is here.
-import type { SiteSection } from '@erp/site';
 import { createSiteApp, type SiteApp } from './app.ts';
-import type { SiteSectionRef } from './loaders.ts';
 import type { SiteRoute } from './serve.ts';
 
 const answer = async (): Promise<Response> => new Response('made up');
@@ -53,9 +51,3 @@ export function caseAccepted(): SiteApp {
     routes: [{ method: 'GET', path: '/_s/made-up', needs: 'live', feature: null, handle: answer }],
   });
 }
-
-type Same<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-
-/** A loader gets the section as `@erp/site` has it. */
-export const sectionIsTheSame: Same<SiteSectionRef, SiteSection> = true;

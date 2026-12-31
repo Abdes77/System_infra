@@ -10,7 +10,7 @@
 // ids cost next to nothing.
 import { getTenantDb } from '@erp/db';
 import type { SiteRef } from './host.ts';
-import { byteMemory, YES_HOLDS } from './pages.ts';
+import { byteMemory, YES_HOLDS_IN_MAX } from './pages.ts';
 import type { LiveSite } from './serve.ts';
 import { WAITS_FOR_STAFF } from './store.ts';
 
@@ -57,7 +57,7 @@ const SHOWN = `
          select bool_or(a.id = s.live_approval_id) is true as live,
                 bool_or(a.id = s.previous_approval_id) is true as previous,
                 max(a.at) as at
-           from tenant.site_approvals a where ${YES_HOLDS}) yes
+           from tenant.site_approvals a where ${YES_HOLDS_IN_MAX}) yes
        where s.tenant_id = $1::uuid and s.id = $2::uuid and v.site_id = s.id
          and yes.at is not null and (yes.live or not ${WAITS_FOR_STAFF})
        order by yes.live desc, yes.previous desc, yes.at desc, v.id desc

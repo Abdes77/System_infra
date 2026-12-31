@@ -152,9 +152,3 @@ export async function isOwnSite(hostname: string): Promise<boolean> {
   if (atOrUnder(domainOf(hostname), sitesDomain())) return true;
   return (await resolveSiteHost(hostname)) !== null;
 }
-
-/** Whether `hostname` is an active website name of this tenant, and the tenant is active. */
-export async function isActiveSiteAddress(tenantId: string, hostname: string): Promise<boolean> {
-  const found = await resolveSiteHost(hostname);
-  return found !== null && found.site.tenantId === tenantId && found.tenantStatus === 'active';
-}

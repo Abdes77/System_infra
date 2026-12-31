@@ -69,8 +69,10 @@ export async function siteAnswer<T>(
       }
       throw raise.CONFLICT?.({ data: { reason: error.code } });
     }
-    if (error instanceof SitePictureError && error.code === 'store_missing') {
-      throw raise.CONFLICT?.({ data: { reason: 'files_not_configured' } });
+    if (error instanceof SitePictureError) {
+      const missing = error.code === 'store_missing';
+      const reason = missing ? 'files_not_configured' : 'site_image_gone';
+      throw raise.CONFLICT?.({ data: { reason } });
     }
     // Our setting is missing, nothing the caller did. The answer is the general error of the server,
     // which names nothing; the log names what to set.

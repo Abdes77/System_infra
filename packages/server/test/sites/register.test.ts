@@ -25,6 +25,8 @@ interface SeamProcess {
   app: string;
   /** What it runs before it prints its keys; paths from the repository's root. */
   loads: string;
+  /** What it is given besides, without which it does not run as it does hosted. */
+  env?: Record<string, string>;
 }
 
 /** The processes that need the seams. */
@@ -34,11 +36,16 @@ const PROCESSES: readonly SeamProcess[] = [
     app: 'client',
     loads: `await import('./apps/client/server/hosted.ts');`,
   },
-  // The staff workspace runs the client API at an address of its own (TUI19).
+  // The staff workspace runs the client API at an address of its own (TUI19). Without its two names
+  // it makes no app: only that of apps/client, whose file it loads, would be tested here.
   {
     name: 'apps/workspace',
     app: 'workspace',
     loads: `await import('./apps/workspace/server/hosted.ts');`,
+    env: {
+      WORKSPACE_HOST: 'work.example.test',
+      WORKSPACE_TENANT_HOST: 'staff.ws.example.test',
+    },
   },
   {
     name: 'the job runner',
@@ -59,7 +66,7 @@ const SPAWN_TIMEOUT = 60_000;
 
 /** What a process prints, its keys and its log, from a child process of its own. */
 function runOf(
-  { name, loads }: SeamProcess,
+  { name, loads, env: own = {} }: SeamProcess,
   env: Record<string, string> = {},
 ): { keys: string[]; log: string } {
   const code = `${loads}
@@ -72,7 +79,7 @@ function runOf(
       cwd: root,
       encoding: 'utf8',
       timeout: SPAWN_TIMEOUT,
-      env: { ...process.env, SITES_RISK_CHECK: '', ...env },
+      env: { ...process.env, SITES_RISK_CHECK: '', ...own, ...env },
     },
   );
   const line = run.stdout.split('\n').find((l) => l.startsWith('keys '));
@@ -97,7 +104,14 @@ describe('the seams of the websites in every process', () => {
   it(
     'are the same, and a process that lacks one is found',
     () => {
-      const keys = Object.fromEntries(PROCESSES.map((p) => [p.name, keysOf(p)]));
+      const keys = Object.fromEntries(
+        PROCESSES.map((p) => {
+          const run = runOf(p);
+          // A process that says so made no app, and its keys are those of what else it loads.
+          expect(run.log, p.name).not.toContain('refuses to serve');
+          return [p.name, run.keys];
+        }),
+      );
       expect(differences(keys)).toEqual([]);
       for (const process of PROCESSES) {
         expect(keys[process.name], process.name).toEqual(

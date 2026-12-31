@@ -48,7 +48,6 @@ import {
   flagVersion,
   giveFeedback,
   goBack,
-  isActiveSiteAddress,
   type LiveSite,
   listSites,
   listVersions,
@@ -77,6 +76,7 @@ import {
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
+import { isActiveSiteAddress } from '../../src/tenant-payments/seams.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
 import {
