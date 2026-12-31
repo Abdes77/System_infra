@@ -2772,7 +2772,7 @@ prints a URL, password or key.
 5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
    refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
    pending tenant migration.
-   Since track TS6B opening also logs in with the stored `client` and `admin` credentials and refuses an unsafe or wrong login. For a hosted database, store no `dispatch` credential before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS` (`docs/RUNBOOK.md`, "Create a dedicated database": Store no `dispatch` credential for a hosted database before that); until then `DISPATCH_TENANT_DATABASE_URL_<ID>` names the queue.
+   Since track TS6B opening also logs in with every other stored credential (`client`, `admin`, `backup`, and `dispatch`, which needs `DATABASE_DISPATCH_SECRET_KEYS` in the shell) and refuses an unsafe or wrong login, or one that reaches another database than the migrator's. For a hosted database, store no `dispatch` credential before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS` (`docs/RUNBOOK.md`, "Create a dedicated database": Store no `dispatch` credential for a hosted database before that); until then `DISPATCH_TENANT_DATABASE_URL_<ID>` names the queue.
 6. `pnpm db:databases list` shows every row with the roles that have a credential.
    `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
    new database (the start-up role check covers only environment URLs). It connects as the role
