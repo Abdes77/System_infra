@@ -336,7 +336,7 @@
     {
       "kind": "route",
       "name": "client /inbox",
-      "reason": "The member's own notifications, the long form of the bell in the shell: same rows, same marking as read, and the bell stays code.",
+      "reason": "The member's own notifications, at the address their emails and push messages carry: the rows are built for the member at reading and are no records, and the page finds the one that was meant and marks it read.",
       "stays": true
     },
     {

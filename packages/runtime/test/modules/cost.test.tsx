@@ -187,7 +187,8 @@ describe('a page of today', () => {
         api: after.api,
         children: (
           <WithModules modules={modules}>
-            <PageView />
+            {/* As `AppRuntime` draws it without content: the page's own title, also for a record. */}
+            <PageView ownTitle />
           </WithModules>
         ),
       });
