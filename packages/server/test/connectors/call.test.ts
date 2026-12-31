@@ -1,9 +1,9 @@
 // callConnector (docs/design/part-08.md 2.17 and 4.2) against a seeded tenant, the real gate
 // (`createTestEgress`) and a local HTTPS server: the refusals before any call, the secret
 // injected only by the gate, the transient failures, the one call record with no body, query
-// or secret, the idempotency key and the platform's own hosts. That no transaction is open while the
-// gate runs: call-locks.test.ts. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
-// the bytes of a `raw` operation, both cleaned and neither in the call record. Since TIMPVGS10c:
+// or secret, the idempotency key and the platform's own hosts. That no transaction is open while
+// the gate runs: call-locks.test.ts. Since TINB2S03: the detail an operation reads of an error
+// answer (`readError`) and the bytes of a `raw` operation, both cleaned and neither in the call record. Since TIMPVGS10c:
 // every kind of secret is cleaned in every place, and no placeholder is ever cleaned itself.
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';

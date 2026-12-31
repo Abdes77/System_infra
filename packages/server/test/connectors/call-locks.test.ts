@@ -18,9 +18,9 @@ vi.hoisted(() => vi.resetModules());
 const copies = feedCopies('erp_calllocks_');
 afterAll(async () => {
   setEgressForTests(null);
+  vi.unstubAllEnvs();
   await server?.close();
   await closeConnections();
-  vi.unstubAllEnvs();
   vi.resetModules();
 });
 
@@ -87,8 +87,8 @@ beforeAll(async () => {
       key: `c_${tag()}`,
       name: 'Test connection',
       connector: 'http',
-      settings: { baseUrl: `https://${API}/v1`, auth: 'none' },
-      secrets: {},
+      settings: { baseUrl: `https://${API}/v1`, auth: 'bearer' },
+      secrets: { token: `t-${tag()}` },
     },
     { features: FEATURES },
   );
