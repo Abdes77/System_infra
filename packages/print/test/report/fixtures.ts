@@ -130,7 +130,7 @@ export const SERVER_CATALOG = JSON.parse(
   readFileSync(resolve(here, '../../../server/src/print/locales/en.json'), 'utf8'),
 ) as Catalog;
 
-/** The paper text of `key` (`reports:total`) in the server's catalog; `undefined` when missing. */
+/** The paper text of `key` (`reports:grandTotal`) in the server's catalog; `undefined` when missing. */
 export function serverText(key: string): string | undefined {
   const at = key.indexOf(':');
   let node: string | Catalog | undefined = SERVER_CATALOG;

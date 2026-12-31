@@ -92,7 +92,7 @@ function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
   ]);
   if (model.foot !== undefined) {
     rows.push([
-      ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : null)),
+      ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:grandTotal') : null)),
       ...writers.flatMap((w) => w(model.foot ?? null)),
       ...model.calculated.map((c, i) => calculatedCell(c, model.footCalc[i] ?? null)),
     ]);
