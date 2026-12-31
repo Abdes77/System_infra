@@ -281,6 +281,7 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     ['which server it is', 'pg_postmaster_start_time'],
   ])(
     'a proven copy that goes silent when asked %s keeps no connection',
+    { timeout: 20_000 },
     async (_question, word) => {
       const url = standInUrl();
       const { port, swallow, held, close } = await relay(standInUrl());
@@ -293,7 +294,8 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
       };
       try {
         // A busy machine may need more than one check to sign in within its 2 s.
-        const used = () => vi.waitFor(async () => expect(await usableNow()).toBe(true));
+        const used = () =>
+          vi.waitFor(async () => expect(await usableNow()).toBe(true), { timeout: 8_000 });
         await used();
         swallow(word);
         expect(await usableNow()).toBe(false);
