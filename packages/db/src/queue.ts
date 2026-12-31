@@ -69,7 +69,8 @@
 //                                   (`without` is no part of the key).
 //                                   Resolves to the job id, or null when a job of that key waits
 //                                   or runs. Data other than QueueJobData throws QueueDataError.
-//   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit. A
+//   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit and
+//                                   resolves to them, oldest first (to the millisecond). A
 //                                   job of `dead` carries `failed`: the failed job's id, queue,
 //                                   runs and stored `{ code, message }` (null after an expiry).
 //                                   With `tenantIds` it claims only jobs whose data names one of
@@ -1484,7 +1485,10 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
               ) as unknown as typeof db,
             }),
       });
-      return jobs.map((j) => toQueueJob(name, j));
+      // The claim picks the oldest jobs, but its `update ... returning` gives them in the order of its plan.
+      return jobs
+        .map((j) => toQueueJob(name, j))
+        .sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime());
     },
 
     async complete(name, id) {

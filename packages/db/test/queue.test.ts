@@ -246,6 +246,31 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     await queue.complete('webhooks', second as string);
   });
 
+  // In a small table the claim walks an index by time and gives its rows back in that order by luck;
+  // in a bigger one it gives them back as they are stored, and a new row may take a freed place in front.
+  it('a fetch of several jobs hands them out oldest first, however their rows are stored', async () => {
+    for (let i = 0; i < 300; i++) await queue.send('bulk', data());
+    const done = await queue.fetch('bulk', { batchSize: 300 });
+    for (const j of done) await queue.complete('bulk', j.id);
+    expect(done).toHaveLength(300);
+
+    const sent: string[] = [];
+    for (let i = 0; i < 6; i++) sent.push((await queue.send('bulk', data())) as string);
+    // Written again one by one, the first one first: the row stored last is that of the oldest job.
+    await withConn('dispatch', 'tenant', async (c) => {
+      for (const [i, id] of sent.entries()) {
+        await c.query(
+          `update ${scratch.schema}.job set created_on = now() - make_interval(mins => $2::int)
+            where id = $1::uuid`,
+          [id, i + 1],
+        );
+      }
+    });
+    const jobs = await queue.fetch('bulk', { batchSize: 10 });
+    for (const j of jobs) await queue.complete('bulk', j.id);
+    expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([5, 4, 3, 2, 1, 0]);
+  });
+
   // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.
   it('a tenant with many waiting jobs takes no more than its per-tenant share of one fetch batch', async () => {
     for (const name of ['automation', 'interactive', 'webhooks'] as const) {
