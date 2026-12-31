@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T21:34:55.043Z",
+   "beat": "2026-12-31T21:34:57.888Z",
    "slots": 26,
    "read": 1292
   },
@@ -238,10 +238,10 @@
    "branch": "claude/final-build-tadr-d"
   },
   "TADQ": {
-   "chain": "d",
-   "at": "2026-12-29T21:31:27.296Z",
-   "session": "session_01Mqro987is2h5Jmp7RnschL",
-   "branch": "claude/final-build-tadq-d"
+   "chain": "e",
+   "at": "2026-12-31T21:34:57.888Z",
+   "branch": "claude/final-build-tadq-d-e",
+   "from": "d"
   },
   "TADS": {
    "chain": "c",
