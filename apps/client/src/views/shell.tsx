@@ -31,6 +31,7 @@ import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { EndingBanner } from './billing/ending-banner';
 import { ReadOnlyBanner } from './billing/read-only-banner';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
@@ -351,6 +352,7 @@ export function TenantShell() {
         {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
+        {pathname !== '/billing' ? <EndingBanner endsAt={me.data.subscriptionEndsAt} /> : null}
         <Outlet />
       </RuntimeShell>
       {me.data.shell?.ask && asking !== 'never' ? (

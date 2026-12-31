@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI26S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "eb58cf17291636e9b18c18d73071c3264ae58e1e",
+    "issued": false,
+    "issued_at": "2026-12-31T20:53:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -57,7 +66,10 @@
     },
     "TUI26S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test apps/client packages/i18n"
+      ]
     },
     "TUI26S06": {
       "status": "todo",
@@ -155,6 +167,5 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z",
-  "reason": "merge of main, S05 before S04a"
+  "taken_over_at": "2026-12-31T13:20:12Z"
 }
