@@ -605,7 +605,13 @@ describe('whose it is, and who is told', () => {
 
   it('caller 2: what the matrix takes for an attacker’s own answer is never one with the owner’s things', async () => {
     let judged = 0;
+    const same: string[] = [];
     for (const [path, row] of Object.entries(layoutMatrix)) {
+      // Its right answer to a colleague is the owner's: the state tells, not the answer.
+      if (row.sameAnswer !== undefined && row.differs !== undefined) {
+        same.push(path);
+        continue;
+      }
       for (const right of Object.values(row.differs ?? {})) {
         const ids = await row.seed(w);
         const answer = await w.call(me, path, row.input(ids));
@@ -615,6 +621,7 @@ describe('whose it is, and who is told', () => {
       }
     }
     expect(judged).toBe(2);
+    expect(same).toEqual(['personal.admin.reset']);
   });
 
   it('guard 1: two members in one warm process each get their own, and no access changes', async () => {

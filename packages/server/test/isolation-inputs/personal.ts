@@ -4,9 +4,14 @@
 // is taken is shown by personal/layout.test.ts. `undo` answers an empty layout for a page nobody
 // arranged. `reset` names no id: it removes everything the caller arranged, and the suite holds
 // B's own arrangement of the menu (the world's row of `personal_layouts`) to what it was.
+// `admin.reset` answers a member of B, who is no member of A, as it answers its own: `{ ok: true }`.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
+  'personal.admin.reset': {
+    input: (t) => ({ userId: t.memberId }),
+    swap: { memberId: 'memberId' },
+  },
   'personal.layout.change': {
     input: (t) => ({
       target: t.pageId,

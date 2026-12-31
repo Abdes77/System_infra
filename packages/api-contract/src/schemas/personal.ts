@@ -27,6 +27,9 @@ const namedSchema = z
 /** What is arranged: `navigation`, or the id of a page. */
 export const personalTargetSchema = namedSchema;
 
+/** The member an admin names; an id as `members.list` gives it. */
+export const personalMemberIdSchema = z.uuid();
+
 /** One operation: `PersonalOp` of `@erp/config`, which a type test holds it to. */
 const named = { container: namedSchema, id: namedSchema };
 export const personalOpSchema = z.discriminatedUnion('op', [

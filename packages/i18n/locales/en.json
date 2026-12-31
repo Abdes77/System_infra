@@ -8515,6 +8515,9 @@
         "list": "Find people"
       },
       "personal": {
+        "admin": {
+          "reset": "Put a member's arrangement of the app back to the company's"
+        },
         "layout": {
           "change": "Change your own arrangement of the app",
           "undo": "Undo the last change of your own arrangement",

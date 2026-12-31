@@ -1,5 +1,6 @@
 // The rows of `personal` (packages/api-contract/src/contract/personal): what the user makes of the
-// app for themselves. Each changes only the user's own view and can be taken back.
+// app for themselves. Each `layout.*` changes only the user's own view and can be taken back;
+// `admin.reset` takes away what a colleague arranged, for good, so it is asked every time.
 import type { TenantContext } from '../../middleware/context.ts';
 import { defineRules } from './registry.ts';
 import type { CardOf, CardRow, CardTools } from './types.ts';
@@ -92,6 +93,15 @@ const targetCard: CardOf = async (_ctx, input, tools) => ({
 });
 
 defineRules('personal', {
+  // A second call takes away what the member arranged after the first one.
+  'admin.reset': {
+    class: 'always',
+    about:
+      "Puts one member's own arrangement of the app back to the workspace's. Use it only when the user asks.",
+    words: ['restore', 'default', 'colleague', 'member', 'arrange', 'layout'],
+    repeat: 'once',
+    ids: { userId: 'member' },
+  },
   'layout.change': {
     class: 'write',
     about: "Hides, shows or moves entries of the menu or of a page, in the user's own view only.",

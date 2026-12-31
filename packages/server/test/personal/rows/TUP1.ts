@@ -1,6 +1,7 @@
-// The rows of track TUP1: the order and hiding of the signed-in user. Both workspaces of the world
-// are on one template, so the owner's page ids are the attacker's own page ids too: what an attacker
-// gets for one is their own arrangement, and what must not be in it is what the owner did there.
+// The rows of track TUP1: the order and hiding of the signed-in user, and an admin's reset of it.
+// Both workspaces of the world are on one template, so the owner's page ids are the attacker's own
+// page ids too: what an attacker gets for one is their own arrangement, and what must not be in it
+// is what the owner did there.
 import type { PersonalLayout } from '@erp/config';
 import { newId } from '@erp/db/id';
 import {
@@ -45,6 +46,10 @@ const theirOwn: Differs = {
   },
 };
 
+/** All that a reset by an admin ever answers. */
+const isOk = ({ status, data }: WireAnswer) =>
+  status === 200 && JSON.stringify(data) === '{"ok":true}';
+
 const layout = { part: 'layout', kind: 'change', state } as const;
 
 const change: PersonalRow = {
@@ -84,7 +89,29 @@ const reset: PersonalRow = {
   sameAnswer: 'a reset answers the empty layout to everybody, whether or not there was one',
 };
 
+/** The colleague is an admin too; the owner sends their own id, which is a member's like another. */
+const adminReset: PersonalRow = {
+  ...layout,
+  async seed(world) {
+    await seedPage(world, 0);
+    return { userId: world.owner.userId };
+  },
+  input: ({ userId }) => ({ userId }),
+  wrongId: () => ({ userId: newId() }),
+  control: isOk,
+  sameAnswer:
+    'the answer tells neither whether something was arranged nor whether the id is a member’s',
+  differs: {
+    colleague: {
+      why: 'they hold the grant manageMembers, with which a member may be reset',
+      changesOwner: true,
+      holds: isOk,
+    },
+  },
+};
+
 export const rows: PersonalRows = {
+  'personal.admin.reset': adminReset,
   'personal.layout.change': change,
   'personal.layout.undo': undo,
   'personal.layout.reset': reset,

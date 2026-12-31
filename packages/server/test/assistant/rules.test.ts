@@ -436,6 +436,8 @@ describe('the rows whose second call does more than the first', () => {
       'notifications.test',
       // a unit without a code is created again
       'org.unitSave',
+      // also takes away what the member arranged after the first call
+      'personal.admin.reset',
       // a second one brings back what the first took away
       'personal.layout.undo',
       'portalUsers.invite',

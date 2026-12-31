@@ -601,6 +601,14 @@ describe("the card of an arrangement of one's own", () => {
     const nowhere = await cardOf(owner, 'personal.layout.reset', { target: newId() });
     expect(nowhere).toEqual(HIDDEN);
   });
+
+  it('says whose arrangement an admin puts back, and has no card for an id that is no member', async () => {
+    const reset = (userId: string) => cardOf(owner, 'personal.admin.reset', { userId });
+    const card = await reset(w.a.ids.memberId);
+    expect(rowsOf(card)).toHaveLength(1);
+    expect(shownAt(card, 'member')).toBe(`Anna Berg (${w.a.memberEmail})`);
+    for (const id of [w.b.ids.memberId, newId()]) expect(await reset(id)).toEqual(HIDDEN);
+  });
 });
 
 describe('the card of a screen to share', () => {
