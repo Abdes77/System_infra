@@ -1327,6 +1327,45 @@ export const siteSwitch = platformSchema.table(
 );
 
 /**
+ * What the list of staff shows of every website (track TWS12, migration 4566), a copy of the
+ * tenant's rows: erp_client writes it only through `platform_api.site_state_put` and
+ * `platform_api.site_look_note`. Whether a website is shown is never read from it.
+ */
+export const siteStates = platformSchema.table(
+  'site_states',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    status: text('status', { enum: ['new', 'live', 'paused', 'stopped'] }).notNull(),
+    stoppedCode: text('stopped_code'),
+    flagged: boolean('flagged').notNull(),
+    liveAt: at('live_at'),
+    changedAt: at('changed_at').notNull().defaultNow(),
+    /** By the clock of the tenant's database. */
+    readAt: at('read_at').notNull(),
+    lookedOn: date('looked_on'),
+    lookAfter: uuid('look_after'),
+    lookFailed: integer('look_failed').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.siteId] }),
+    check('site_states_status_check', sql`${t.status} in ('new', 'live', 'paused', 'stopped')`),
+    check(
+      'site_states_stopped_code_set',
+      sql`(${t.status} = 'stopped') = (${t.stoppedCode} is not null)`,
+    ),
+    check('site_states_stopped_code_check', sql`${t.stoppedCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check('site_states_look_failed_check', sql`${t.lookFailed} >= 0`),
+    index('site_states_changed_idx').on(t.changedAt.desc(), t.siteId),
+    index('site_states_tenant_idx').on(t.tenantId, t.changedAt.desc(), t.siteId),
+    index('site_states_flagged_idx').on(t.changedAt.desc(), t.siteId).where(sql`${t.flagged}`),
+  ],
+);
+
+/**
  * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
  * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
  */

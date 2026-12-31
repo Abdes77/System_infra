@@ -38,6 +38,10 @@ export const STAFF_PERMISSIONS = [
   'advertising.manage',
   'advertising.money',
   'payments.refunds',
+  'sites.read',
+  'sites.manage',
+  'sites.switch',
+  'sites.mainDomain',
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -50,7 +54,9 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
  * real visitors (`experiments.read`) without moving them or switching them off
  * (`experiments.manage`), and sees advertising, its managers, funds and fees, and lead finding
  * (`advertising.read`) without changing how they run (`advertising.manage`) or their money
- * (`advertising.money`). A name added here for `support` reaches existing databases through a
+ * (`advertising.money`), and sees the tenants' websites and the reports about them (`sites.read`)
+ * without stopping or clearing one (`sites.manage`), switching all of them off (`sites.switch`) or
+ * giving the main domain (`sites.mainDomain`). A name added here for `support` reaches existing databases through a
  * migration, since the seed never changes a row.
  */
 export const STAFF_ROLES = {
@@ -69,6 +75,7 @@ export const STAFF_ROLES = {
     'recordTypeMoves.read',
     'experiments.read',
     'advertising.read',
+    'sites.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
 export type StaffRoleKey = keyof typeof STAFF_ROLES;

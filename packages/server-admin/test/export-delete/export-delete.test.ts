@@ -1166,6 +1166,51 @@ describe('tenant export and deletion', () => {
     expect(await namesOfB()).toEqual(before);
   });
 
+  it('deletes what staff see of the websites of the tenant (TWS12S01), exports none of it, and keeps B’s', async () => {
+    const subdomain = unique('xs');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('s')}@example.test`],
+    });
+    // The same site id in both tenants: the tenant is part of the key.
+    const siteId = newId();
+    const code = `k${unique('stopped').replaceAll('-', '_')}`;
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_states
+             (tenant_id, site_id, status, stopped_code, flagged, read_at)
+           values ($1::uuid, $2::uuid, 'stopped', $3, true, now())`,
+          [owner, siteId, code],
+        ),
+      );
+    }
+    const copiesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.site_states x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await copiesOfB();
+    expect(before).toHaveLength(1);
+
+    // The archive goes to the customer, and the rows say what staff look at.
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_states');
+      expect(bytes.includes(code) || bytes.includes('site_states'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_states where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await copiesOfB()).toEqual(before);
+  });
+
   it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),

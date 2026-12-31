@@ -60,6 +60,7 @@ import type {
   SignupInput,
   SiteDomain,
   SiteHostRow,
+  SiteStateRow,
   SqlRunner,
   StoredCheckout,
   SubscriptionSaved,
@@ -602,6 +603,20 @@ const siteHostOf = (r: Row): SiteHostRow => ({
   kind: r.kind as SiteHostRow['kind'],
   mainHostname: r.main_hostname as string,
   freeHostname: r.free_hostname as string | null,
+});
+
+/** A row of `site_states_of`; the day comes as text. */
+const siteStateOf = (r: Row): SiteStateRow => ({
+  siteId: r.site_id as string,
+  status: r.status as SiteStateRow['status'],
+  stoppedCode: r.stopped_code as string | null,
+  flagged: r.flagged as boolean,
+  liveAt: r.live_at as Date | null,
+  changedAt: r.changed_at as Date,
+  readAt: r.read_at as Date,
+  lookedOn: r.looked_on as string | null,
+  lookAfter: r.look_after as string | null,
+  lookFailed: r.look_failed as number,
 });
 
 /** A row of `resolve_host` or `portal_domain_resolve`. */
@@ -2164,6 +2179,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         on: r?.is_on === true,
         changedAt: (r?.changed_at as Date | undefined) ?? new Date(0),
       };
+    },
+    async site_state_put(tenantId, siteId, reading) {
+      const { status, stoppedCode, flagged, liveAt, readAt } = reading;
+      const r = await first(
+        `select platform_api.site_state_put(
+           $1::uuid, $2::uuid, $3::text, $4::text, $5::boolean, $6::timestamptz, $7::text::timestamptz
+         ) as written`,
+        [tenantId, siteId, status, stoppedCode, flagged, liveAt && iso(liveAt), readAt],
+      );
+      return (r as Row).written as boolean;
+    },
+    async site_states_of(tenantId) {
+      const result = await rows(
+        `select s.site_id, s.status, s.stopped_code, s.flagged, s.live_at, s.changed_at, s.read_at,
+                s.looked_on::text as looked_on, s.look_after, s.look_failed
+           from platform_api.site_states_of($1::uuid) s`,
+        [tenantId],
+      );
+      return result.map(siteStateOf);
+    },
+    async site_look_note(tenantId, siteId, day, after, failed) {
+      const r = await first(
+        `select platform_api.site_look_note(
+           $1::uuid, $2::uuid, $3::text::date, $4::uuid, $5::int) as noted`,
+        [tenantId, siteId, day, after, failed],
+      );
+      return (r as Row).noted as boolean;
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

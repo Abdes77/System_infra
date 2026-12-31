@@ -3501,6 +3501,22 @@
       "payments.refunds": {
         "label": "End refunds of closed workspaces",
         "description": "See the open refunds of a closed workspace and cancel one, so that its deletion can go on."
+      },
+      "sites.read": {
+        "label": "View websites",
+        "description": "See the websites of tenants, their state and the reports about them."
+      },
+      "sites.manage": {
+        "label": "Manage websites",
+        "description": "Stop a website, end a stop, clear a version that waits, and work off reports."
+      },
+      "sites.switch": {
+        "label": "Switch all websites off or on",
+        "description": "Take the websites of all tenants off the web at once, and put them back."
+      },
+      "sites.mainDomain": {
+        "label": "Give the main domain",
+        "description": "Give the platform's main domain to one website, and take it back."
       }
     },
     "refunds": {

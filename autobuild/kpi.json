@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4908 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83"
+    "detail": "5115 cases, 0 failed; tenant tables covered 171 of 171; tenant procedures covered 378 of 378; tenant jobs covered 87 of 87"
   },
   "K2": {
     "value": 100,

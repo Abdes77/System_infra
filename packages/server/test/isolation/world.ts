@@ -1284,6 +1284,13 @@ async function buildTenant(
        values ($1, $2::uuid, $3::uuid, 'custom', 'active', now())`,
       [siteHost, seeded.tenantId, siteId],
     );
+    // What staff see of that website in their list (TWS12S01).
+    await c.query(
+      `insert into platform.site_states
+         (tenant_id, site_id, status, flagged, live_at, read_at, looked_on, look_failed)
+       values ($1::uuid, $2::uuid, 'live', false, now(), now(), current_date, 0)`,
+      [seeded.tenantId, siteId],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -2936,6 +2943,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.portal_domains x where x.tenant_id = $1::uuid',
     ],
     'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
+    'platform.site_states': ['x::text', 'platform.site_states x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',

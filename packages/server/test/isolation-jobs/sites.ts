@@ -11,6 +11,12 @@
 // names B's and C's tenants: A, B and C each hold a version to delete, one to keep, an expired
 // private link and an address without a site, all of the same ids. A's go, B's and C's stay.
 // `produced` is what is left in A.
+//
+// `sites.state` and `sites.states` (TWS12S01) copy the state of a website into the list of staff. A, B
+// and C each have a site of the very same id, in A stopped, in B and C paused with a copy that says
+// `new`: a run that reached them would put that right. A's events name that site, B's and C's own ones
+// and their tenants; A's copy must come right (read in `produced`), a site of B gets no row in A, and
+// B's and C's copies stay wrong (their rows are compared by the suite).
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobCaseIds, JobInputs } from './types.ts';
@@ -107,7 +113,76 @@ async function leftOf(
   return { versions: versions.length, previews: previews.length, names: names.length };
 }
 
+const STATE = 'site.state.changed';
+/** One website for each of the two jobs, of the same id in all three tenants, and one of B alone. */
+const listed = { event: newId(), daily: newId(), ofB: newId() };
+
+async function seedListed(tenantId: string, siteId: string, status: string): Promise<void> {
+  await inTenant(
+    tenantId,
+    `insert into tenant.sites (tenant_id, id, name, status, stopped_code)
+     values ($1::uuid, $2::uuid, 'Example Plumbing', $3,
+             case when $3 = 'stopped' then 'fake_bank' end)`,
+    [tenantId, siteId, status],
+  );
+}
+/** A paused site whose copy says `new`. */
+async function seedWrongCopy(tenantId: string, siteId: string): Promise<void> {
+  await seedListed(tenantId, siteId, 'paused');
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `insert into platform.site_states (tenant_id, site_id, status, flagged, read_at)
+       values ($1::uuid, $2::uuid, 'new', false, now() - interval '1 day')`,
+      [tenantId, siteId],
+    ),
+  );
+}
+/** A's copies of `siteId` and of B's own site: the first is right, and there is no second. */
+async function copiesOf(tenantId: string, siteId: string): Promise<unknown> {
+  const rows = await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `select site_id, status, stopped_code from platform.site_states
+        where tenant_id = $1::uuid and site_id = any($2::uuid[])`,
+      [tenantId, [siteId, listed.ofB]],
+    ),
+  );
+  const wanted = [{ site_id: siteId, status: 'stopped', stopped_code: 'fake_bank' }];
+  if (JSON.stringify(rows) !== JSON.stringify(wanted)) {
+    throw new Error(`the copies of A are ${JSON.stringify(rows)}`);
+  }
+  return rows;
+}
+
 export const jobs: JobInputs = {
+  'sites.state': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedWrongCopy(b.tenantId, listed.event);
+      await seedWrongCopy(c.tenantId, listed.event);
+      await seedListed(b.tenantId, listed.ofB, 'paused');
+    },
+    prepare: ({ a }) => seedListed(a.tenantId, listed.event, 'stopped'),
+    events: ({ b, c }) => [
+      { topic: STATE, payload: { siteId: listed.event } },
+      { topic: STATE, payload: { siteId: listed.ofB } },
+      { topic: STATE, payload: { siteId: b.siteId, tenantId: b.tenantId } },
+      { topic: STATE, payload: { siteId: listed.event, tenantId: c.tenantId } },
+      { topic: 'site.version.saved', payload: { siteId: b.siteId, versionId: b.siteVersionId } },
+    ],
+    produced: ({ a }) => copiesOf(a.tenantId, listed.event),
+  },
+  'sites.states': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedWrongCopy(b.tenantId, listed.daily);
+      await seedWrongCopy(c.tenantId, listed.daily);
+    },
+    prepare: ({ a }) => seedListed(a.tenantId, listed.daily, 'stopped'),
+    events: ({ b, c }) => [
+      { topic: 'job.sites.states', payload: {} },
+      { topic: 'job.sites.states', payload: { tenantId: b.tenantId, siteId: listed.daily } },
+      { topic: 'job.sites.states', payload: { tenantId: c.tenantId } },
+    ],
+    produced: ({ a }) => copiesOf(a.tenantId, listed.daily),
+  },
   'sites.clean': {
     setup: async ({ b, c }: JobCaseIds) => {
       await seedOld(b.tenantId);

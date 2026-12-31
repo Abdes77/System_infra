@@ -974,6 +974,26 @@ export interface PlatformApi {
   /** The one switch of every website; `on` is false when the table has no row. */
   site_switch(): Promise<{ on: boolean; changedAt: Date }>;
   /**
+   * Writes what was read of a site of the tenant into the list of staff (`platform.site_states`).
+   * True when written; false, and nothing changed, when a later reading stands there already.
+   * `TENANT_NOT_FOUND` (a closed tenant is known).
+   */
+  site_state_put(tenantId: string, siteId: string, reading: SiteStateReading): Promise<boolean>;
+  /** The tenant's rows of the list of staff, by the id of the site. */
+  site_states_of(tenantId: string): Promise<SiteStateRow[]>;
+  /**
+   * Keeps how far the nightly look of `day` (`YYYY-MM-DD`) has come on a site: the last version
+   * looked at (null: the site is done) and how many looks of that day failed so far. False, and
+   * nothing changed, when the site has no row or the row is of a later day.
+   */
+  site_look_note(
+    tenantId: string,
+    siteId: string,
+    day: string,
+    after: string | null,
+    failed: number,
+  ): Promise<boolean>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.
@@ -1985,6 +2005,42 @@ export interface SiteHostRow {
   mainHostname: string;
   /** The site's active `subdomain` name, or null. */
   freeHostname: string | null;
+}
+
+/** What staff are shown of a website in their list. */
+export interface SiteStateCopy {
+  status: 'new' | 'live' | 'paused' | 'stopped';
+  /** Why staff stopped it; set exactly when `status` is `stopped`. */
+  stoppedCode: string | null;
+  /** A version of the site waits for staff. */
+  flagged: boolean;
+  /** The time of the yes that is live. */
+  liveAt: Date | null;
+}
+
+/** One reading of a site in its tenant's database (`platform_api.site_state_put`). */
+export interface SiteStateReading extends SiteStateCopy {
+  /**
+   * `statement_timestamp()` of the tenant's database, asked by a statement of its own before the
+   * rows were read, as text with microseconds: a `Date` would cut them off, and two readings of one
+   * millisecond could no longer be told apart.
+   */
+  readAt: string;
+}
+
+/** A row of `platform.site_states` (migration 4566): a copy for the list, never asked by a page. */
+export interface SiteStateRow extends SiteStateCopy {
+  siteId: string;
+  /** When the copy last became another one. */
+  changedAt: Date;
+  /** The reading it comes from, cut to milliseconds. */
+  readAt: Date;
+  /** The day (`YYYY-MM-DD`) of the last nightly look; null: none yet. */
+  lookedOn: string | null;
+  /** The last version that look saw; null: it is done with the site. */
+  lookAfter: string | null;
+  /** How many looks of that day failed. */
+  lookFailed: number;
 }
 
 export type PlatformErrorCode =
