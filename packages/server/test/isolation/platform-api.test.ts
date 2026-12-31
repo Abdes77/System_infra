@@ -102,9 +102,10 @@ async function callAsClient(name: string, args: PlatformArg[], values: unknown[]
 async function rolledBack<T>(
   role: 'client' | 'migrator',
   fn: (c: SqlRunner) => Promise<T>,
+  isolation: 'read committed' | 'repeatable read' = 'read committed',
 ): Promise<T> {
   return withConn(role, 'platform', async (c) => {
-    await c.query('begin');
+    await c.query(`begin isolation level ${isolation}`);
     try {
       await c.query(`set local lock_timeout = '10s'`);
       return await fn(c);
@@ -112,6 +113,22 @@ async function rolledBack<T>(
       await c.query('rollback');
     }
   });
+}
+
+/**
+ * As `rolledBack` as the migrator, for a case that compares two pictures of whole tables: the
+ * transaction sees nothing that another file commits between them, and holds up nobody. When a row it
+ * writes was changed by another file since it began, PostgreSQL ends it with 40001: nothing was told
+ * yet, and the case is done again from its beginning, on new pictures.
+ */
+async function rolledBackOnOnePicture(fn: (c: SqlRunner) => Promise<void>): Promise<void> {
+  for (let more = 20; ; more -= 1) {
+    try {
+      return await rolledBack('migrator', fn, 'repeatable read');
+    } catch (error) {
+      if (more === 0 || (error as { code?: string }).code !== '40001') throw error;
+    }
+  }
 }
 
 /** Rows this transaction inserted, updated and deleted so far, per table (any role may read it). */
@@ -305,7 +322,7 @@ describe('the platform functions, as erp_client', () => {
       expect(again.map((r) => r.tenant_id)).not.toContain(w.a.ids.tenantId);
     });
 
-    await rolledBack('migrator', async (c) => {
+    await rolledBackOnOnePicture(async (c) => {
       const plant = async (pastDue: string | null, trialEnds: string | null) => {
         const id = newId();
         await c.query(
