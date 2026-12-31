@@ -35,14 +35,15 @@
 // as `members.remove` refuses it.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
-import { coverageOf, type Delegation } from '../delegation.ts';
+import { type Coverage, type Delegation, withCoverage } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
-  heldRoles,
   listDirectoryGroups,
   type MapEntry,
   readDirectoryMap,
+  readMap,
   recomputeMembers,
+  rolesHeld,
   saveDirectoryMap,
 } from '../scim/mapping.ts';
 import {
@@ -167,35 +168,18 @@ function checkRoleTargets(
   for (const roleIds of byGroup.values()) checkRoles(t, delegation, roleIds, errors);
 }
 
-/**
- * Whether the configuration still defines the role for members; a map may name one that is gone, or
- * whose id is a portal role by now, which gives nothing (`recomputeMembers`).
- */
-const givesRole = (t: TenantContext, delegation: Delegation, id: string): boolean =>
-  knownRoles(t, [id]).issues.length === 0 && !delegation.portalRoles.has(id);
-
-/**
- * The delegation rule as published, with `assertCovers`, which throws `exceeds_own_rights` for each
- * role given or taken that the member `t` is of does not cover.
- */
-async function coverage(t: TenantContext) {
-  const { delegation, uncovered } = await coverageOf(t.db, t.user.id);
-  const assertCovers = ({
-    given = [],
-    taken = [],
-  }: {
-    given?: readonly string[];
-    taken?: readonly string[];
-  }) => {
-    // Asked one by one: a role moved from one group to another is given and taken.
-    const issues = [
-      ...uncovered({ before: [], after: given }),
-      ...uncovered({ before: taken, after: [] }),
-    ];
-    const byPath = new Map(issues.map((issue) => [issue.path, issue]));
-    if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
-  };
-  return { delegation, assertCovers };
+/** Throws `exceeds_own_rights` for each role given or taken that is not covered. */
+function assertCovers(
+  { uncovered }: Coverage,
+  { given = [], taken = [] }: { given?: readonly string[]; taken?: readonly string[] },
+): void {
+  // Asked one by one: a role moved from one group to another is given and taken.
+  const issues = [
+    ...uncovered({ before: [], after: given }),
+    ...uncovered({ before: taken, after: [] }),
+  ];
+  const byPath = new Map(issues.map((issue) => [issue.path, issue]));
+  if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
 }
 
 export const signinCompany = {
@@ -261,12 +245,14 @@ export const signinCompany = {
       // A support session ends after an hour; an identity provider its staff member names does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
-      const { delegation, assertCovers } = await coverage(t);
-      const saved = await saveSsoConnection(t.db, t.actor, input, (ids) => {
-        const given = checkRoles(t, delegation, ids, errors);
-        assertCovers({ given });
-        return given;
-      });
+      const saved = await withCoverage(t.db, t.user.id, (before, inside) =>
+        saveSsoConnection(t.db, t.actor, input, async (ids, tx) => {
+          const coverage = tx ? await inside(tx) : before;
+          const given = checkRoles(t, coverage.delegation, ids, errors);
+          assertCovers(coverage, { given });
+          return given;
+        }),
+      );
       const [hosts, verified] = await Promise.all([
         activeHosts(t.tenant.id),
         verifiedDomains(t.db),
@@ -301,15 +287,20 @@ export const signinCompany = {
       // A support session ends after an hour; the token its staff member would see does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
-      const map = await readDirectoryMap(t.db);
-      const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
-      // What the token's holder can give (the map) and take (whatever anybody holds).
-      const { delegation, assertCovers } = await coverage(t);
-      assertCovers({
-        given: [...new Set(given)].filter((id) => givesRole(t, delegation, id)),
-        taken: await heldRoles(t.db),
-      });
-      return createScimToken(t.db, t.actor, input.name);
+      return withCoverage(t.db, t.user.id, (_before, inside) =>
+        createScimToken(t.db, t.actor, input.name, async (tx) => {
+          const coverage = await inside(tx);
+          // What the token's holder can give (the map) and take (whatever anybody holds).
+          const map = await readMap(tx);
+          const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
+          assertCovers(coverage, {
+            // A map may name a role that is gone, or whose id is a portal role by now, which gives
+            // nothing (`recomputeMembers`). Asked of the version held, not of the request's own.
+            given: [...new Set(given)].filter((id) => coverage.delegation.memberRoles.has(id)),
+            taken: await rolesHeld(tx),
+          });
+        }),
+      );
     }),
   ),
 
@@ -332,13 +323,14 @@ export const signinCompany = {
   directoryMapSet: impl.signin.directoryMapSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = freshContext(context);
-      const { delegation, assertCovers } = await coverage(t);
-      const entries = await saveDirectoryMap(
-        t.db,
-        t.actor,
-        input.entries,
-        (wanted) => checkRoleTargets(t, delegation, wanted, errors),
-        assertCovers,
+      const entries = await withCoverage(t.db, t.user.id, ({ delegation }, inside) =>
+        saveDirectoryMap(
+          t.db,
+          t.actor,
+          input.entries,
+          (wanted) => checkRoleTargets(t, delegation, wanted, errors),
+          async (change, tx) => assertCovers(await inside(tx), change),
+        ),
       );
       await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
       return { entries };
