@@ -56,6 +56,7 @@ import {
   wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
+import { routeLimiter } from '../middleware/route-limiter.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
@@ -64,6 +65,11 @@ import { portalHostStage } from './host.ts';
 import { portalRouter } from './procedures.ts';
 import { portalRateStage } from './rate.ts';
 import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
+import {
+  PORTAL_SIGNOUT_PATH,
+  PORTAL_SIGNOUTS_PER_MINUTE,
+  portalLeaveStage,
+} from './routes/signin.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
@@ -191,8 +197,20 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 
+  // The sign-out's own limit per address, before anything is read.
+  shared.use(
+    PORTAL_SIGNOUT_PATH,
+    routeLimiter({
+      route: PORTAL_SIGNOUT_PATH,
+      windowSeconds: 60,
+      max: PORTAL_SIGNOUTS_PER_MINUTE,
+      keyByHost: true,
+      ...(deps.now ? { now: deps.now } : {}),
+    }),
+  );
+
   // 2. build check.
-  shared.use('*', buildCheck());
+  shared.use('*', buildCheck([`POST ${PORTAL_SIGNOUT_PATH}`]));
 
   for (const m of portalRoutes) if (m.stage === 'open') m.mount(app, routeDeps);
 
@@ -206,6 +224,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
       return next();
     });
   }
+  // A sign-out ends its session here, before the gate, the bucket and `shut` could refuse it.
+  app.post(PORTAL_SIGNOUT_PATH, portalLeaveStage());
   app.use('*', portalStateStage({ runtime, settings }));
 
   // Usage: one `usage_add` call when a request the gate let through ends.

@@ -896,13 +896,20 @@ const globMatchers = new Map<string, (file: string) => boolean>();
 /**
  * `matchesGlob(file, glob)` of node:path, with a pattern written by `literalGlob` compared as the
  * plain path it stands for (the same answer, without compiling hundreds of literal patterns for
- * every file; for the tests that check which project runs a file).
+ * every file; for the tests that check which project runs a file). `matchesGlob` compiles its
+ * pattern on every call, so a file that does not begin as the pattern does is answered before it:
+ * `packages/db/**` never matches a file outside `packages/db/`.
  */
 export function globMatches(file: string, glob: string): boolean {
   let match = globMatchers.get(glob);
   if (!match) {
     const plain = glob.replace(/\[(.)\]/g, '$1');
-    match = literalGlob(plain) === glob ? (f) => f === plain : (f) => matchesGlob(f, glob);
+    // The plain folder names before the first segment with any other character ('' when none).
+    const start = glob.includes('..') ? '' : (/^(?:[\w-]+\/)*/.exec(glob)?.[0] ?? '');
+    match =
+      literalGlob(plain) === glob
+        ? (f) => f === plain
+        : (f) => f.startsWith(start) && matchesGlob(f, glob);
     globMatchers.set(glob, match);
   }
   return match(file);

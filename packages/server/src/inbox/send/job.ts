@@ -51,7 +51,11 @@
 // last message) or the identity opted out: the row ends `skipped` with the code `takeover` or
 // `opted_out` and nothing leaves. A member's hold and this check serialize on the thread row, so
 // an AI message is either cleared before the hold committed or withheld. Members' and `system`
-// messages are never withheld.
+// messages are never withheld, but for the text of a turn the model could not answer
+// (TINB4S06d, `isUnansweredText`), which is withheld as an AI message is.
+//
+// TINB4S08i: when a message of the AI that tells of a meeting ends `skipped` or `failed`, the members are
+// told what became of the meeting (`tellUnsentMeetings` of `../ai/reply/unsent.ts`), in a change of its own.
 //
 // The channel's secrets are opened in this job only, just before the parts are sent, and never
 // leave it: no code, event, audit row or log holds a secret, an address or a message's text.
@@ -80,6 +84,8 @@ import {
   type ValuesPatch,
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
+import { isUnansweredText } from '../ai/reply/cannot-answer.ts';
+import { tellUnsentMeetings } from '../ai/reply/unsent.ts';
 import type { InboxBindings } from '../binding.ts';
 import { connectorTransport } from '../channels/connector-transport.ts';
 import {
@@ -97,7 +103,7 @@ import { CLOCK_SQL, leadPaused } from '../handoff/locks.ts';
 import { leadPeople } from '../lead-scope.ts';
 import { UNPROVEN_KEY_CHANNELS } from '../leads-resolve.ts';
 import { INBOX_SEND_JOB } from '../outbound.ts';
-import { inboxRecords } from '../records.ts';
+import { type InboxRecords, inboxRecords } from '../records.ts';
 import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
@@ -249,11 +255,15 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   // 4. The plan.
   const plan = await prepareSend(ctx.db, records, messageId, adapterOf);
   if (plan.kind === 'done') return;
-  if (plan.kind === 'fail') return markSendFailed(ctx, messageId, row, plan.code, []);
+  const failed = async (code: string, sent: readonly SentPart[] = []): Promise<void> => {
+    await markSendFailed(ctx, messageId, row, code, sent);
+    await tellUnsent(ctx, records, messageId);
+  };
+  if (plan.kind === 'fail') return failed(plan.code);
 
   // 5. The gates.
   const gate = await checkGates(ctx.db, messageId, plan);
-  if (gate.kind === 'fail') return markSendFailed(ctx, messageId, row, gate.code, []);
+  if (gate.kind === 'fail') return failed(gate.code);
   if (gate.kind === 'hold') {
     // This run's continuation is the message's job: the sweep leaves the row alone until then.
     await releaseClaim(ctx.db, ctx.actor, messageId, null, gate.afterSeconds);
@@ -262,14 +272,19 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
 
   // 6. The parts.
   const channel = await channelContextOf(ctx.db, ctx.actor, plan.channel);
-  if (channel === null) return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
+  if (channel === null) return failed('secrets_unavailable');
   const stored = await storedParts(ctx.db, messageId);
-  // The send-time withhold: an AI message before its first part.
-  if (plan.author === 'ai' && plan.authorUser === null && stored.size === 0) {
+  // The send-time withhold: an AI message, or the text in its place, before its first part.
+  if (
+    plan.authorUser === null &&
+    stored.size === 0 &&
+    (plan.author === 'ai' ||
+      (plan.author === 'system' && (await isUnansweredText(ctx.db, messageId))))
+  ) {
     await sendHooks.beforeWithhold?.(messageId);
     const withheld = await withhold(ctx.db, ctx.actor, messageId, plan.conversationId);
     await sendHooks.afterWithhold?.(messageId);
-    if (withheld) return;
+    if (withheld) return tellUnsent(ctx, records, messageId);
   }
   const sent: SentPart[] = [];
   let failure: SendFailureInfo | null = null;
@@ -338,14 +353,27 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
       await releaseClaim(ctx.db, ctx.actor, messageId, failure.code);
       throw new SendRetryError(failure);
     }
-    return markSendFailed(ctx, messageId, row, failure.code, sent);
+    return failed(failure.code, sent);
   }
 
   // 7. The records.
   const at = new Date().toISOString();
   await touchRecords(ctx, records, plan, at);
   // 8. The finish.
-  await markSent(ctx, messageId, plan, sent, at);
+  if (!(await markSent(ctx, messageId, plan, sent, at))) await tellUnsent(ctx, records, messageId);
+}
+
+/**
+ * Staff are told of the meeting a message that will not arrive told the customer of (`tellUnsentMeetings`).
+ * The message has its end already, and a run that is repeated stops at its row: what fails here is the
+ * sweep's.
+ */
+async function tellUnsent(ctx: JobContext, records: InboxRecords, messageId: string) {
+  try {
+    await tellUnsentMeetings(ctx, async () => records, { messageId });
+  } catch {
+    // See above.
+  }
 }
 
 /** The tenant's feature keys that are on now (`callConnector` refuses a connector that is off). */
@@ -456,10 +484,19 @@ async function readRow(db: TenantDb, messageId: string): Promise<OutboundRow | n
 }
 
 /**
- * True while an earlier outbound message of the conversation is still on its way (`queued` or
- * `sending`). One queued more than `STUCK_PREDECESSOR_MINUTES` ago no longer counts: the sweeper
- * sees to it, and the messages after it are not kept back for ever.
+ * An SQL condition: an earlier outbound message of the conversation of the row `me` is still on its way
+ * (`queued` or `sending`), so the job of `me` looks again and again and leaves the row as it is. One
+ * queued more than `STUCK_PREDECESSOR_MINUTES` ago no longer counts: the sweeper sees to it, and the
+ * messages after it are not kept back for ever.
  */
+export const pendingPredecessorSql = (me: string): string => `exists (
+  select 1 from tenant.inbox_messages m
+   where m.tenant_id = ${me}.tenant_id and m.conversation_id = ${me}.conversation_id
+     and m.direction = 'out' and m.state in ('queued', 'sending') and m.message_id <> ${me}.message_id
+     and (m.created_at, m.message_id) < (${me}.created_at, ${me}.message_id)
+     and m.created_at > now() - make_interval(mins => ${STUCK_PREDECESSOR_MINUTES}))`;
+
+/** Whether the message waits for an earlier one of its conversation (`pendingPredecessorSql`). */
 async function hasPendingPredecessor(
   db: TenantDb,
   messageId: string,
@@ -467,15 +504,10 @@ async function hasPendingPredecessor(
 ): Promise<boolean> {
   const [earlier] = await db.read((tx) =>
     tx.query(
-      `select 1 from tenant.inbox_messages m
-         join tenant.inbox_messages me
-           on me.tenant_id = m.tenant_id and me.message_id = $3::uuid
-        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid and m.direction = 'out'
-          and m.state in ('queued', 'sending') and m.message_id <> me.message_id
-          and (m.created_at, m.message_id) < (me.created_at, me.message_id)
-          and m.created_at > now() - make_interval(mins => $4)
-        limit 1`,
-      [tx.tenantId, conversationId, messageId, STUCK_PREDECESSOR_MINUTES],
+      `select 1 from tenant.inbox_messages me
+        where me.tenant_id = $1::uuid and me.message_id = $2::uuid and me.conversation_id = $3::uuid
+          and ${pendingPredecessorSql('me')}`,
+      [tx.tenantId, messageId, conversationId],
     ),
   );
   return earlier !== undefined;
@@ -899,8 +931,9 @@ function cut(text: string, max: number): string {
 /**
  * Step 8, sent: in the run's one `ctx.commit`, the parts, the row `sent` with the first part's
  * provider id, the thread's and the lead's times, and what the parts kept while the run sent
- * (`applyHeldStatuses`). A row that is no longer this run's `sending` is left as it is. `from` is
- * `queued` when no run holds the message (`unsent.ts`: every part went out in a run that died).
+ * (`applyHeldStatuses`). A row that is no longer `from` is left as it is: this run's `sending`, or
+ * `queued` when no run holds the message (`unsent.ts`: every part went out in a run that died). False
+ * when the provider said meanwhile that it did not deliver it.
  */
 export async function markSent(
   ctx: Pick<JobContext, 'actor' | 'commit'>,
@@ -909,11 +942,11 @@ export async function markSent(
   sent: readonly SentPart[],
   at: string,
   from: 'sending' | 'queued' = 'sending',
-): Promise<void> {
+): Promise<boolean> {
   const first = sent[0];
   if (!first) throw new Error('inbox.send: a sent message has at least one part');
   try {
-    await ctx.commit({
+    return await ctx.commit({
       actor: ctx.actor,
       action: 'inbox.message.sent',
       object: { kind: 'inbox_message', id: messageId },
@@ -931,7 +964,7 @@ export async function markSent(
         );
         if (updated.length === 0) throw new NotClaimed();
         await touchThread(tx, plan, at);
-        await applyHeldStatuses(tx, messageId, new Date(at));
+        return (await applyHeldStatuses(tx, messageId, new Date(at))) === 0;
       },
       audit: () => ({ conversationId: plan.conversationId, parts: sent.length }),
       events: () => [
@@ -943,6 +976,7 @@ export async function markSent(
     });
   } catch (error) {
     if (!(error instanceof NotClaimed)) throw error;
+    return true;
   }
 }
 

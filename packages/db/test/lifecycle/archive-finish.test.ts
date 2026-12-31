@@ -47,7 +47,7 @@ const run = () =>
   );
 const isGone = () => db.psql(`select to_regclass('${part}') is null`) === 't';
 const about = () => ({ databaseId: 'main', part });
-const finish = () => finishArchiveRuns({ env: db.env });
+const finish = () => finishArchiveRuns({ env: db.env, look: async () => null });
 
 /**
  * Runs `during` while another session reads the part, which refuses the drop its lock; with

@@ -82,7 +82,8 @@ const WHAT_TO_DO =
   ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +
   ' `transient` without a trigger needs nothing. A table erp_admin may write, but where a trigger' +
   ' refuses it some rows and lets erp_migrator pass: of kind `keep` or `transient`, put its name in' +
-  ' point 1 of the function (`refuse`); of kind `restore` or `counter`, it stays `replace`, because' +
+  ' point 1 of the function (`refuse`); of kind `guard`, name it at `compare`, as one erp_admin' +
+  ' may not write; of kind `restore` or `counter`, it stays `replace`, because' +
   ' a restore needs it; the notes and rows of a move of a record type get `leave` and a line in' +
   ' NARROWED of this file.';
 
@@ -126,7 +127,9 @@ const askedOf = (t: {
   if (t.left) return 'left alone';
   if (t.kind === 'restore') return 'replaced';
   if (t.kind === 'counter') return 'merged';
-  if (t.kind === 'guard') return t.writes ? 'replaced' : 'left alone';
+  // A `guard` table is only ever put back as it is (a run with other rows is refused), so leaving
+  // it alone loses nothing; where a trigger narrows what erp_admin may write, it must be left alone.
+  if (t.kind === 'guard') return t.writes && !t.trigger ? 'replaced' : 'left alone';
   if (!t.writes) return 'refused';
   if ((t.kind === 'keep' || t.kind === 'transient') && t.trigger) return 'refused';
   return null;
@@ -452,6 +455,11 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => 
     }
     // A restore needs its table back, whatever trigger it has.
     expect(askedOf({ ...open, kind: 'restore', trigger: true })).toBe('replaced');
+    // A `guard` table is never rewound to other rows, so it loses nothing by being left alone: with
+    // a trigger it must be, whatever erp_admin holds on it.
+    expect(askedOf({ ...open, kind: 'guard', trigger: true })).toBe('left alone');
+    expect(askedOf({ ...open, kind: 'guard', trigger: false })).toBe('replaced');
+    expect(askedOf({ ...open, kind: 'guard', writes: false, trigger: false })).toBe('left alone');
     const left = leftAlone('split');
     expect(left).toHaveLength(5);
     for (const { table } of NARROWED) {
