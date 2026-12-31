@@ -377,8 +377,61 @@ of `docs/WORKFLOWS.md`. Add its feature key as in "Add a feature key".
 In `src/steps/index.ts` the type goes, after its import, into both lists there (the definitions
 and `stepSchemas`) at the same position; loading the module throws when the two differ.
 
-The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
-not built yet). The runner in the engine is `defineStepRunner(type, run)` in
+The form in the editor (track TUI04) is one file `packages/builder/src/workflow-editor/steps/<Type>.tsx` with a
+`default` export, and one line in `packages/builder/src/workflow-editor/steps/index.ts`. It gets `step` (a copy),
+`onChange(next)` and `body` (`StepFormProps`, `steps/types.ts`); the drawer (`StepDrawer.tsx`) draws the name,
+checks the copy and saves. A form saves nothing itself, writes only what the person chose and keeps members it
+does not know; problems of the check come from `useIssues('steps.<id>.<member>')`; a formula is `StepFormula`
+inside `FormBodyProvider`. An example, cut from `steps/Wait.tsx` (`// …` marks what is left out):
+
+```tsx
+export default function Wait({ step, onChange, body }: StepFormProps<WaitStep>) {
+  const { t, i18n } = useTranslation('workflowEditor');
+  const id = useId();
+  const hoursIssues = useIssues(`steps.${step.id}.hours`);
+  // …
+  return (
+    <FormBodyProvider value={body}>
+      // …
+          <Label htmlFor={`${id}-amount`}>{t('steps.wait.amount')}</Label>
+          <Input
+            id={`${id}-amount`}
+            inputMode="numeric"
+            value={amount}
+            aria-invalid={errors.length > 0 || undefined}
+            aria-describedby={errors.length > 0 ? `${id}-problem` : undefined}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              onChange(withHours(step, e.target.value, unit));
+            }}
+          />
+          // …
+          <ErrorList id={`${id}-problem`} errors={errors} />
+        // …
+        <StepFormula
+          label={t('steps.wait.date')}
+          hint={t('steps.wait.dateHint')}
+          value={step.until?.formula ?? ''}
+          path={`steps.${step.id}.until`}
+          stepId={step.id}
+          required
+          onChange={(formula) => onChange({ ...step, until: { ...step.until, formula } })}
+        />
+      // …
+    </FormBodyProvider>
+  );
+}
+```
+
+Beside the form: the line of its card in `words` of `workflow-editor/step-words.ts`; its icon in `ICONS` of
+`workflow-editor/StepCard.tsx`; its texts in the catalog namespace `workflowEditor` (`steps.<type>.name` and the
+form's own, then `pnpm i18n:test-language`); where a fresh step needs a preset text or an answer first,
+`workflow-editor/AddStep.tsx`; where the run history should show a part of its output, `reducedOutput` in
+`packages/server/src/procedures/workflows.ts`. Its test is a table of stored steps, each shown and saved untouched
+with nothing changed (as "saving an untouched %s step changes nothing" in
+`packages/builder/test/workflow-editor/steps-records.test.tsx`), and what each control writes.
+
+The runner in the engine is `defineStepRunner(type, run)` in
 `packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there. A runner file calls `defineStepRunner` once and
 gets a `StepContext`; it writes records through `ctx.principal.store` with `commandId: ctx.stepRun.commandId`
 (a repeated job then replays the same write), calls the outside only through `callConnector` or
@@ -403,7 +456,7 @@ The `ai` step (track T13F) shows each part of a step type: the `Step` member `ai
 
 An outside system starts a workflow whose trigger is `webhook` with a signed call:
 `POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made with `workflowHooks.create`
-(in Settings, Workflows once that screen is built, `autobuild/UI_DEFERRED.md`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
+(in Settings, Workflows, "Addresses" of a workflow that starts by an incoming call); its secret is shown once (`workflowHooks.rotate` makes a new one). The
 tenant needs the keys `workflows.core` and `workflows.incoming`.
 
 Sign the raw body: the header `x-erp-signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256 of
