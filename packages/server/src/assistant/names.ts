@@ -6,6 +6,7 @@
 import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
+import type { ChecklistDoc, ChecklistItem } from '@erp/preparation';
 import { NotFoundError } from '@erp/records';
 import { isSystemField } from '@erp/records/model';
 import { parseSlotId } from '@erp/scheduling';
@@ -258,11 +259,19 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     title: string;
     subjects: { typeId: string; id: string }[];
     sections: {
-      items: { label: Record<string, string>; photos: { id: string; addedAt: string }[] }[];
+      items: {
+        key: string;
+        label: Record<string, string>;
+        photos: { id: string; addedAt: string }[];
+      }[];
     }[];
+    doc: ChecklistDoc;
   }
   const checklistNow = async (id: unknown): Promise<ChecklistNow> =>
     (await call<{ checklist: ChecklistNow }>('checklists.get', { id: String(id) })).checklist;
+  /** The points of the checklist that the input itself is about. */
+  const pointsNow = async (): Promise<ChecklistItem[]> =>
+    (await checklistNow((input as Members)?.id)).doc.sections.flatMap(({ items }) => items);
 
   const kinds: Record<IdKind, (id: string, beside: Members) => Promise<Named | null>> = {
     type: async (id) => nameOf(text(type(id).name)),
@@ -359,6 +368,16 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
         return nameOf(`${text(label)}${number}`, [row('addedAt', photo.addedAt, 'dateTime')]);
       }
       return null;
+    },
+    // Two points may have one label: the key says which one it is.
+    checklistPoint: async (key) => {
+      const found = byId(await pointsNow(), key, 'key');
+      return found ? nameOf(text(found.label), [row('key', key)]) : null;
+    },
+    checklistOption: async (key, { itemKey }) => {
+      const point = byId(await pointsNow(), String(itemKey), 'key');
+      const found = byId(point?.options ?? [], key, 'key');
+      return found ? nameOf(text(found.label)) : null;
     },
     fact: async (id) => {
       const all = { includeArchived: true };

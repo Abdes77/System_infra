@@ -95,6 +95,10 @@ export type IdKind =
   | 'checklist'
   /** A photo of the checklist in `id` beside it. */
   | 'checklistPhoto'
+  /** A point, by its key, of the checklist that the input names in `id`. */
+  | 'checklistPoint'
+  /** An option, by its key, of the point in `itemKey` beside it. */
+  | 'checklistOption'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */

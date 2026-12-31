@@ -3,7 +3,7 @@
 // every change of a template, the grant `customize` (else FORBIDDEN) before a handler runs. The
 // handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
 // is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
-// template as it is now. Who may read, change and start a checklist is judged in
+// template as it is now. Who may read, change, fill in and start a checklist is judged in
 // `../checklists/access.ts` with the caller's own record store.
 import type { Json } from '@erp/config';
 import type { ChecklistDoc } from '@erp/preparation';
@@ -18,6 +18,7 @@ import {
   photoLinks,
   publishTemplate,
   readTemplate,
+  saveChecklist,
   saveTemplate,
   setPhotoAside,
   startOnRecord,
@@ -72,7 +73,8 @@ export const checklists = {
 
   get: impl.checklists.get.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { checklist, ...rest } = await openChecklist(readerOf(context), input.id);
+      const { id, historyOf } = input;
+      const { checklist, ...rest } = await openChecklist(readerOf(context), id, historyOf);
       const doc = checklist.doc as unknown as Record<string, Json>;
       return { checklist: { ...checklist, doc }, ...rest };
     }),
@@ -80,6 +82,22 @@ export const checklists = {
 
   start: impl.checklists.start.handler(({ input, context, errors }) =>
     mapped(errors, () => startOnRecord(readerOf(context), input)),
+  ),
+
+  save: impl.checklists.save.handler(({ input, context, errors }) =>
+    mapped(errors, () => {
+      // First of all: a context without a member is refused before the input is looked at.
+      const reader = readerOf(context);
+      const answers = input.answers.map(({ answeredAt, ...answer }) => ({
+        ...answer,
+        answeredAt: new Date(answeredAt),
+      }));
+      const photos = input.photos.map(({ takenAt, ...photo }) => ({
+        ...photo,
+        takenAt: takenAt === null ? null : new Date(takenAt),
+      }));
+      return saveChecklist(reader, { ...input, answers, photos });
+    }),
   ),
 
   photoLinks: impl.checklists.photoLinks.handler(({ input, context, errors }) =>

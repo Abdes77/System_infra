@@ -39,6 +39,7 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
   'records.create.id': 'the id the new record will have; no record has it yet',
   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
   'checklists.start.id': 'the id the new checklist will have; no checklist has it yet',
+  'checklists.save.photos[].id': 'the id the new photo will have; no photo has it yet',
   'screens.share.screen.root.id':
     'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
   'builder.draftApply.ops':

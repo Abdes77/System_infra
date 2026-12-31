@@ -384,6 +384,7 @@
         "on": "List the checklists of a record",
         "get": "Show a checklist of a record",
         "start": "Start a checklist on a record",
+        "save": "Save answers of a checklist",
         "setPhotoAside": "Set a photo of a checklist aside",
         "templates": {
           "list": "List the checklists that can be started",
@@ -671,6 +672,20 @@
       "checklist": "Checklist",
       "checklistPhoto": "Photo",
       "addedAt": "Added",
+      "answers": "Answers",
+      "itemKey": "Point",
+      "state": "State",
+      "checklistStates": {
+        "ok": "ok",
+        "remark": "with a remark",
+        "fail": "failed",
+        "not_applicable": "does not apply"
+      },
+      "answeredAt": "Answered",
+      "photos": "Photos",
+      "file": "File",
+      "takenAt": "Taken",
+      "complete": "Complete the checklist",
       "subject": "Record",
       "newOne": "a new one",
       "typeIds": "Offered for",

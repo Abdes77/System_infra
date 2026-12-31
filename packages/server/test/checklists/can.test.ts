@@ -348,9 +348,18 @@ describe('`can`', () => {
     const setAside = await as.call('checklists.setPhotoAside', {
       ...{ commandId: newId(), id, photoId: photo.id, reason: 'Blurred' },
     });
+    const saved = await as.call('checklists.save', {
+      ...{ commandId: newId(), id, photos: [] },
+      answers: [
+        {
+          ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note: null },
+          answeredAt: '2026-05-06T07:08:09.123Z',
+        },
+      ],
+    });
     if (right === 'none') {
-      expect([got, listed, begun, setAside].map(({ status }) => status)).toEqual([
-        ...[404, 404, 404, 404],
+      expect([got, listed, begun, setAside, saved].map(({ status }) => status)).toEqual([
+        ...[404, 404, 404, 404, 404],
       ]);
       return;
     }
@@ -365,12 +374,10 @@ describe('`can`', () => {
     expect(list.can.start).toBe(can.start);
 
     expect(begun.status).toBe(can.start ? 200 : 403);
-    // Who may change it is told `locked`; who may only read it is refused whatever its state.
+    // Who may change it is told `locked` or `complete`; who may only read it is refused whatever its state.
     const refused = right === 'read' ? 403 : 422;
     expect(setAside.status).toBe(can.setPhotoAside ? 200 : refused);
-    // `.save` comes with TPREP1S05; until then the right it asks for stands here.
-    const mayFill = (await outcomeOf(hold(who, id, 'fill'))) === 'ok';
-    expect(can.fill).toBe(mayFill && state === 'draft');
+    expect(saved.status).toBe(can.fill ? 200 : refused);
     const allowed = {
       draft: ['fill', 'setPhotoAside', 'start'],
       complete: ['setPhotoAside', 'start'],

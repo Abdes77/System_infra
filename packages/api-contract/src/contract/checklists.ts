@@ -8,10 +8,11 @@
 // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
 // `version`: the client reads the template again. No answer holds a person's id.
 //
-// `checklists.on`, `.get`, `.start`, `.photoLinks` and `.setPhotoAside` go by the rights on the
-// records a checklist hangs on: whoever may read one of them reads the checklist, whoever may change
-// one changes it. A record or checklist one may not read is `NOT_FOUND`, as one that is not there;
-// `FORBIDDEN` comes only to who may read. `can` says what the caller may do; a client works out no right of its own.
+// `checklists.on`, `.get`, `.start`, `.save`, `.photoLinks` and `.setPhotoAside` go by the rights on
+// the records a checklist hangs on: whoever may read one of them reads the checklist, whoever may
+// change one changes it; to fill it in (`.save`) read is enough for whom it was given to. A record or
+// checklist one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who
+// may read. `can` says what the caller may do; a client works out no right of its own.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
@@ -96,20 +97,28 @@ export const checklistHeadSchema = z.object({
   when: z.string(),
 });
 
+const answerState = z.enum(['ok', 'remark', 'fail', 'not_applicable']).nullable();
+const answerSchema = z.object({
+  state: answerState,
+  /** The key of an option, a decimal number, a text or a day. */
+  value: z.string().nullable(),
+  note: z.string().nullable(),
+  /** A name; null for an answer through a link and for a former member. */
+  by: z.string().nullable(),
+  at: z.string(),
+});
+
 const itemSchema = z.object({
   key: z.string(),
   kind: z.enum(['check', 'choice', 'number', 'text', 'date', 'photo']),
   label: localizedTextSchema,
   required: z.boolean(),
-  answer: z
-    .object({
-      state: z.enum(['ok', 'remark', 'fail', 'not_applicable']).nullable(),
-      /** The key of an option, a decimal number, a text or a day. */
-      value: z.string().nullable(),
-      note: z.string().nullable(),
-      /** A name; null for an answer through a link and for a former member. */
-      by: z.string().nullable(),
-      at: z.string(),
+  answer: answerSchema
+    .extend({
+      /** The `base` of a save by who saw this answer. */
+      version: z.number().int(),
+      /** The other answer while two people disagree. */
+      rival: answerSchema.nullable(),
     })
     .nullable(),
   photos: z.array(
@@ -159,9 +168,23 @@ export const checklists = {
       }),
     ),
 
+  /**
+   * One checklist; with `historyOf`, the key of a point, also the earlier answers of that point, the
+   * newest 100 (`unknown_item` for a key that is none).
+   */
   get: procedure({ ...member, effect: 'read' })
-    .input(z.object({ id: z.string() }))
-    .output(z.object({ checklist: checklistSchema, can: checklistCanSchema, blocked })),
+    .input(z.object({ id: z.string(), historyOf: z.string().optional() }))
+    .output(
+      z.object({
+        checklist: checklistSchema,
+        can: checklistCanSchema,
+        blocked,
+        /** Null when it was not asked for. */
+        history: z
+          .array(answerSchema.extend({ why: z.enum(['replaced', 'not_chosen', 'third']) }))
+          .nullable(),
+      }),
+    ),
 
   /**
    * Starts a checklist on a record the caller may change. The client makes `id`: the same id again
@@ -183,6 +206,73 @@ export const checklists = {
       }),
     )
     .output(z.object({ id: z.string(), repeated: z.boolean() })),
+
+  /**
+   * Saves answers and photos, at most 100 of each and 256 kB together (`too_large`). `base` is the
+   * version of the answer the caller saw, null or 0 for none. The outcome of each answer: `stored`;
+   * `same` as the stored one; `rival` beside the answer of somebody else, until one is chosen;
+   * `kept_in_history`. `version` is that of the stored answer now: after `rival` and
+   * `kept_in_history` it is an answer the caller has not seen, so read the checklist before that
+   * point is saved again. One answer or photo that does not fit refuses the whole call, as do
+   * `locked` and `complete`.
+   *
+   * `complete` is refused with `reason` and `missing`; what was saved in the call stays saved. The
+   * same `commandId` again writes nothing and answers the state as it is now, `repeated`: an answer
+   * that is `kept_in_history` there is neither the stored one nor the rival, and is sent again as a
+   * new command.
+   */
+  save: procedure({ ...member, effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        answers: z.array(
+          z.object({
+            itemKey: z.string(),
+            base: z.number().int().min(0).nullable(),
+            state: answerState,
+            value: z.string().nullable(),
+            note: z.string().nullable(),
+            /** By the clock of the device; a time that is still to come counts as now. */
+            answeredAt: z.string(),
+          }),
+        ),
+        photos: z.array(
+          z.object({
+            /** Made by the client: the same id again is the same photo. */
+            id: z.string(),
+            itemKey: z.string(),
+            fileId: z.string(),
+            takenAt: z.string().nullable(),
+          }),
+        ),
+        complete: z.boolean().optional(),
+      }),
+    )
+    .output(
+      z.object({
+        /** Of the checklist. */
+        version: z.number().int(),
+        complete: z.boolean(),
+        items: z.array(
+          z.object({
+            itemKey: z.string(),
+            /** 0: the point has no answer. */
+            version: z.number().int(),
+            outcome: z.enum(['stored', 'same', 'rival', 'kept_in_history']),
+          }),
+        ),
+        /** What stands between the checklist and "complete", in the order of its document. */
+        missing: z.array(
+          z.object({
+            itemKey: z.string(),
+            missing: z.enum(['answer', 'note', 'photo', 'two_answers']),
+          }),
+        ),
+        reason: z.enum(['missing', 'two_answers']).nullable(),
+        repeated: z.boolean(),
+      }),
+    ),
 
   /**
    * An address of 60 seconds for each of these photos of one checklist, in the order asked. A photo

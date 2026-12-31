@@ -26,6 +26,7 @@ import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import { upload } from '../checklists/save-support.ts';
 import { photoOf } from '../checklists/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
@@ -975,6 +976,30 @@ describe('what a card never leaves out', () => {
     expect(shownAt(await cardOf(owner, path, input), 'checklistPhoto')).toBe(`${point} (1/2)`);
     const other = { ...(input as Obj), photoId: second.id };
     expect(shownAt(await cardOf(owner, path, other), 'checklistPhoto')).toBe(`${point} (2/2)`);
+  });
+
+  it('the answers of a checklist by their points, in words, and none for a point it has not', async () => {
+    const path = 'checklists.save';
+    const input = inputs.get(path) as Obj & { answers: Obj[] };
+    const [answer] = input.answers;
+    const card = await cardOf(owner, path, { ...input, complete: true });
+    expect(shownAt(card, 'checklist')).toContain(w.a.sentinel);
+    expect(shownAt(card, 'itemKey')).toMatch(/\S/);
+    expect(shownAt(card, 'key')).toBe('damage');
+    expect(shownAt(card, 'note')).toBe(answer?.note);
+    expect(shownAt(card, 'answeredAt')).toBe(answer?.answeredAt);
+    expect(shownAt(card, 'complete')).toBe(true);
+    for (const wrong of [{ itemKey: 'no_such' }, { state: 'no_such' }]) {
+      const answers = [{ ...answer, ...wrong }];
+      expect(await cardOf(owner, path, { ...input, answers })).toEqual(HIDDEN);
+    }
+    const id = w.b.ids.checklistId;
+    expect(await cardOf(owner, path, { ...input, id })).toEqual(HIDDEN);
+    // A photo by its point and its file; the id it will have names nothing yet.
+    const fileId = await upload(w.a.ids.tenantId, w.a.ids.ownerId);
+    const photos = [{ id: newId(), itemKey: 'damage', fileId, takenAt: null }];
+    const withPhoto = await cardOf(owner, path, { ...input, answers: [], photos });
+    expect(JSON.stringify(withPhoto)).toContain('IMG 1.jpg');
   });
 
   // Without one the reply goes to the conversation the lead wrote in last when it is sent.

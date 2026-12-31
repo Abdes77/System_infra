@@ -8,7 +8,8 @@
 // world's record does not have. They swap in B's record, its own record type, its checklist and its
 // template; the world starts a checklist on the record of each tenant (`checklistId`).
 // `photoLinks` and `setPhotoAside` (TPREP1S07b) swap in B's checklist and B's photo; a photo of B asked
-// for beside A's own checklist is answered with a reason, which names no id.
+// for beside A's own checklist is answered with a reason, which names no id. `save` (TPREP1S05) swaps
+// in B's checklist and answers the one point the world's template has.
 // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
 import { newId } from '@erp/db/id';
 import { checklistDocOf } from '../isolation/world.ts';
@@ -39,7 +40,7 @@ export const procedures: ProcedureInputs = {
     swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
   },
   'checklists.get': {
-    input: (t) => ({ id: t.checklistId }),
+    input: (t) => ({ id: t.checklistId, historyOf: 'damage' }),
     swap: { checklistId: 'checklistId' },
   },
   'checklists.start': {
@@ -54,6 +55,18 @@ export const procedures: ProcedureInputs = {
       recordId: 'recordId',
       sharedTypeId: 'typeId',
     },
+  },
+  'checklists.save': {
+    input: (t) => ({
+      ...{ commandId: newId(), id: t.checklistId, photos: [] },
+      answers: [
+        {
+          ...{ itemKey: 'damage', base: null, state: 'ok', value: null },
+          ...{ note: `${t.subdomain} looked at twice`, answeredAt: '2026-05-06T07:08:09.123Z' },
+        },
+      ],
+    }),
+    swap: { checklistId: 'checklistId' },
   },
   'checklists.photoLinks': {
     input: (t) => ({ id: t.checklistId, photoIds: [t.checklistPhotoId] }),

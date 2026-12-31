@@ -38,7 +38,8 @@
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
-// a published version and a draft (TPREP1S03), and a checklist with one photo (TPREP1S04, S07b).
+// a published version and a draft (TPREP1S03), and a checklist with one photo and an answer that was
+// changed once (TPREP1S04, S05, S07b).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1425,6 +1426,19 @@ async function buildTenant(
     subject: { typeId: shared.sharedTypeId, id: recordId },
   });
   if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
+  // Two answers to its point (TPREP1S05), so that it has a present one and an earlier one.
+  for (const note of [`${sentinel} looked at once`, `${sentinel} looked at again`]) {
+    const saved = await as.call('checklists.save', {
+      ...{ commandId: newId(), id: checklistId, photos: [] },
+      answers: [
+        {
+          ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note },
+          answeredAt: '2026-05-06T07:08:09.123Z',
+        },
+      ],
+    });
+    if (saved.status !== 200) throw new Error(`world: checklists.save answered ${saved.status}`);
+  }
   const checklistPhoto = await seedChecklistPhoto(seeded.tenantId, checklistId, sentinel);
 
   const versions = await listVersions(db);

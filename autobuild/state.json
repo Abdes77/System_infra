@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "016RdqYj3GWF94hDmHRrCwKB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPREP1S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f4cfab2149da6f590f62698b739826f36c9cffc3",
+    "issued": false,
+    "issued_at": "2026-12-31T17:55:49Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -57,7 +66,7 @@
     },
     "TPREP1S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPREP1S06": {
       "status": "todo",
@@ -146,6 +155,5 @@
   ],
   "watchdog": "trig_011UpK8qmBZHKhEHoW9q6vU3",
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "taken_over_at": "2026-12-31T13:21:51Z",
-  "reason": "draft of S05 goes into its brief"
+  "taken_over_at": "2026-12-31T13:21:51Z"
 }

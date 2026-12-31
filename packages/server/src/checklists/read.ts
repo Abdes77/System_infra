@@ -5,6 +5,7 @@
 // The sections, points and labels are those of the version the checklist was started from. People
 // are answered by name, and only while they are members (`people` of the caller); what came through
 // a link has no name.
+import { ValidationError } from '@erp/db';
 import type {
   AnswerState,
   AnswerValue,
@@ -24,6 +25,7 @@ import {
   subjectsOf,
 } from './access.ts';
 import { blockedFor, type ChecklistBlocked, type ChecklistCan, canOf, canStart } from './can.ts';
+import { historyRows, type WhyPast } from './history.ts';
 
 export interface ChecklistReader extends ChecklistCaller {
   /** The names of those of `ids` who are members of the workspace now. */
@@ -38,6 +40,17 @@ export interface AnswerView {
   by: string | null;
   at: string;
 }
+/** The stored answer of a point. */
+export interface StoredAnswerView extends AnswerView {
+  /** For `base` of the next save. */
+  version: number;
+  /** The other answer while two people disagree. */
+  rival: AnswerView | null;
+}
+/** An answer that was replaced, was not chosen of two, or was a third beside two. */
+export interface EarlierAnswerView extends AnswerView {
+  why: WhyPast;
+}
 export type PhotoView = {
   id: string;
   fileId: string;
@@ -50,7 +63,7 @@ export type PhotoView = {
 };
 export interface ChecklistItemView
   extends Pick<ChecklistItem, 'key' | 'kind' | 'label' | 'required'> {
-  answer: AnswerView | null;
+  answer: StoredAnswerView | null;
   photos: PhotoView[];
 }
 export interface ChecklistView {
@@ -92,18 +105,18 @@ const isId = (id: string | null): id is string => id !== null;
 
 // ---------- one checklist ----------
 
-type AnswerRow = {
-  itemKey: string;
+type GivenRow = {
   state: AnswerState | null;
   value: AnswerValue | null;
   note: string | null;
   by: string | null;
   at: string;
 };
+type AnswerRow = GivenRow & { itemKey: string; version: number; rival: GivenRow | null };
 type PhotoRow = PhotoView & { itemKey: string };
 
 const ANSWERS = `select item_key as "itemKey", state, value, note, answered_by::text as by,
-    ${utc('answered_at')} as at
+    ${utc('answered_at')} as at, version, rival
   from tenant.checklist_answers
  where tenant_id = $1::uuid and checklist_id = $2::uuid`;
 // A photo whose file is gone cannot be shown: it counts as one that failed.
@@ -115,6 +128,15 @@ const PHOTOS = `select p.id::text as id, p.item_key as "itemKey", p.file_id::tex
   left join tenant.file_objects f on f.tenant_id = p.tenant_id and f.id = p.file_id
  where p.tenant_id = $1::uuid and p.checklist_id = $2::uuid
  order by p.position, p.id`;
+
+/** An answer with the name of its giver in the place of their id, and nothing else of its row. */
+const shownAnswer = (
+  { state, value, note, by, at }: GivenRow,
+  names: ReadonlyMap<string, string>,
+): AnswerView => ({
+  ...{ state, value, note, at },
+  by: by === null ? null : (names.get(by) ?? null),
+});
 
 /** The checklist with the rights the person has on it; null as `checklistOf`. */
 async function viewWithRights(
@@ -156,11 +178,12 @@ async function viewWithRights(
   // It was removed since its rights were asked.
   if (read === null) return null;
   const { head, answers, photos } = read;
-  const names = await c.people([...new Set(answers.map((answer) => answer.by).filter(isId))]);
+  const givers = answers.flatMap(({ by, rival }) => [by, rival?.by ?? null]);
+  const names = await c.people([...new Set(givers.filter(isId))]);
   const answerOf = new Map(
-    answers.map(({ itemKey, state, value, note, by, at }): [string, AnswerView] => [
+    answers.map(({ itemKey, version, rival, ...answer }): [string, StoredAnswerView] => [
       itemKey,
-      { state, value, note, by: by === null ? null : (names.get(by) ?? null), at },
+      { ...shownAnswer(answer, names), version, rival: rival && shownAnswer(rival, names) },
     ]),
   );
   const photosOf = (item: string): PhotoView[] =>
@@ -196,16 +219,48 @@ export async function checklistOf(c: ChecklistReader, id: string): Promise<Check
   return (await viewWithRights(c, id))?.view ?? null;
 }
 
-/** `checklists.get`: the checklist and what the person may do with it. */
+/** The earlier answers of one point of a checklist the person may read, the newest first. */
+async function earlierAnswers(
+  c: ChecklistReader,
+  { id, doc }: Pick<ChecklistView, 'id' | 'doc'>,
+  itemKey: string,
+): Promise<EarlierAnswerView[]> {
+  if (!doc.sections.some(({ items }) => items.some((item) => item.key === itemKey))) {
+    throw new ValidationError([{ path: 'historyOf', code: 'unknown_item' }]);
+  }
+  const rows = await c.db.read((tx) => historyRows(tx, id, itemKey));
+  const names = await c.people([...new Set(rows.map(({ by }) => by).filter(isId))]);
+  return rows.map(({ why, ...answer }) => ({ ...shownAnswer(answer, names), why }));
+}
+
+export interface OpenedChecklist {
+  checklist: ChecklistView;
+  can: ChecklistCan;
+  blocked: ChecklistBlocked;
+  /** The earlier answers of the point asked for; null when none was. */
+  history: EarlierAnswerView[] | null;
+}
+
+/**
+ * `checklists.get`: the checklist and what the person may do with it; with `historyOf` also the
+ * earlier answers of that point.
+ */
 export async function openChecklist(
   c: ChecklistReader,
   id: string,
-): Promise<{ checklist: ChecklistView; can: ChecklistCan; blocked: ChecklistBlocked }> {
+  historyOf?: string,
+): Promise<OpenedChecklist> {
   const found = await viewWithRights(c, id);
   if (found === null) throw new NotFoundError();
   const { view, rights } = found;
   const checklist = { state: view.complete ? 'complete' : 'draft', locked: view.locked } as const;
-  return { checklist: view, can: canOf({ rights, checklist }), blocked: blockedFor(c.actor) };
+  const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
+  return {
+    checklist: view,
+    can: canOf({ rights, checklist }),
+    blocked: blockedFor(c.actor),
+    history,
+  };
 }
 
 // ---------- the checklists of a record ----------

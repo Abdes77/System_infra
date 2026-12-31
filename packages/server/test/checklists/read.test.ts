@@ -203,15 +203,16 @@ describe('what is answered', () => {
     expect(view?.sections).toHaveLength(1);
     expect(section).toMatchObject({ key: 'all', label: { en: 'All' } });
     const taken = { takenAt: null, addedAt: at };
+    const plain = { version: 2, rival: null };
     expect(section?.items).toEqual([
       {
         ...{ key: 'damage', kind: 'check', label: { en: 'No damage' }, required: true },
-        answer: { state: 'ok', value: null, note: null, by: nameOf('seller'), at },
+        answer: { state: 'ok', value: null, note: null, by: nameOf('seller'), at, ...plain },
         photos: [],
       },
       {
         ...{ key: 'fuel', kind: 'choice', label: { en: 'fuel' }, required: true },
-        answer: { state: null, value: 'full', note: null, by: null, at },
+        answer: { state: null, value: 'full', note: null, by: null, at, ...plain },
         photos: [],
       },
       {
@@ -224,7 +225,7 @@ describe('what is answered', () => {
       },
       {
         ...{ key: 'keys', kind: 'check', label: { en: 'Both keys' }, required: true },
-        answer: { state: 'remark', value: null, note: 'One only', by: null, at },
+        answer: { state: 'remark', value: null, note: 'One only', by: null, at, ...plain },
         photos: [],
       },
     ]);

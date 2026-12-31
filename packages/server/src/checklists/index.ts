@@ -62,6 +62,17 @@ export {
   openRecord,
 } from './read.ts';
 export {
+  type AnswerInput,
+  CHECKLIST_COMPLETED,
+  CHECKLIST_SAVED,
+  type SaveAnswer,
+  type SavedItem,
+  type SaveInput,
+  type SaveOutcome,
+  saveChecklist,
+} from './save.ts';
+export { saveChecklistAnswers } from './save-link.ts';
+export {
   CHECKLIST_STARTED,
   type ChecklistWriter,
   type StartInput,

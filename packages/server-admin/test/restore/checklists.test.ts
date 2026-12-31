@@ -2,7 +2,8 @@
 // section 4, "Restore and deletion of a company"). The database refuses every change of a published
 // version and of a locked checklist, so the two that replace or delete whole tables must get past:
 // `tenant_fn.restore_swap` with the version raise behind it, in one change of the admin role as the
-// swap makes it, and `tenant_fn.purge_tenant`. The rows are staged as the engine stages them.
+// swap makes it, and `tenant_fn.purge_tenant`. The rows are staged as the engine stages them. After
+// such a restore a device that still has the versions from before writes over nothing (TPREP1S05).
 
 import type { JsonObject } from '@erp/db';
 import {
@@ -16,6 +17,8 @@ import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
+import { checklistRow } from '../../../server/src/checklists/access.ts';
+import { saveIn } from '../../../server/src/checklists/save.ts';
 import { liveVersions, raiseVersions, versionedTables } from '../../src/restore/versions.ts';
 import { onTenant, type Query } from './swap-support.ts';
 
@@ -131,6 +134,37 @@ async function rowsOf(tables: readonly string[]): Promise<Record<string, JsonObj
   });
 }
 
+/** Puts the rows of `point` back as a restore does, and answers what it counted and raised. */
+async function swapBack(point: Record<string, JsonObject[]>) {
+  const runId = newId();
+  for (const table of REPLACED) {
+    const rows = point[table] ?? [];
+    const columns = Object.keys(rows[0] ?? {});
+    await restoreStagePut(t.tenantId, runId, table, 0, columns, JSON.stringify(rows));
+  }
+  // As `swapChange` does it: the versions in force, the rows, then the raise, all as staff.
+  return commitChange(getTenantDb(t.tenantId, 'admin'), {
+    actor: { userId: null, staffId: newId(), requestId: runId },
+    action: 'test.restore',
+    object: { kind: 'test', id: runId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const q: Query = (text, params) => tx.query(text, params ?? []);
+      const versioned = await versionedTables(q, REPLACED, tx.storage.records);
+      expect(versioned).toEqual(RAISED);
+      const live = await liveVersions(q, tx.tenantId, versioned, APPLIED);
+      const [swapped] = await q(RESTORE_SWAP_SQL, [tx.tenantId, runId, REPLACED, '{}']);
+      return {
+        counts: swapped?.result as Record<string, { deleted: number; inserted: number }>,
+        versions: await raiseVersions(q, tx.tenantId, live),
+      };
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.restore', payload: {} }],
+  });
+}
+
 /** What the app gets for a statement on the tenant's rows: the refusal, or `ok`; never kept. */
 async function asApp(text: string, params: unknown[]): Promise<string> {
   const failed = new Error('undo');
@@ -196,33 +230,7 @@ describe('a published version and a locked checklist', () => {
     });
     const kept = await rowsOf([KEPT]);
 
-    const runId = newId();
-    for (const table of REPLACED) {
-      const rows = point[table] ?? [];
-      const columns = Object.keys(rows[0] ?? {});
-      await restoreStagePut(t.tenantId, runId, table, 0, columns, JSON.stringify(rows));
-    }
-    // As `swapChange` does it: the versions in force, the rows, then the raise, all as staff.
-    const { counts, versions } = await commitChange(getTenantDb(t.tenantId, 'admin'), {
-      actor: { userId: null, staffId: newId(), requestId: runId },
-      action: 'test.restore',
-      object: { kind: 'test', id: runId },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        const q: Query = (text, params) => tx.query(text, params ?? []);
-        const versioned = await versionedTables(q, REPLACED, tx.storage.records);
-        expect(versioned).toEqual(RAISED);
-        const live = await liveVersions(q, tx.tenantId, versioned, APPLIED);
-        const [swapped] = await q(RESTORE_SWAP_SQL, [tx.tenantId, runId, REPLACED, '{}']);
-        return {
-          counts: swapped?.result as Record<string, { deleted: number; inserted: number }>,
-          versions: await raiseVersions(q, tx.tenantId, live),
-        };
-      },
-      audit: () => ({}),
-      events: () => [{ topic: 'test.restore', payload: {} }],
-    });
+    const { counts, versions } = await swapBack(point);
 
     expect(counts.checklists).toEqual({ deleted: 3, inserted: 2 });
     expect(counts.checklist_answers).toEqual({ deleted: 7, inserted: 4 });
@@ -252,6 +260,86 @@ describe('a published version and a locked checklist', () => {
       ]),
     ).toBe('CHECKLIST_VERSION_PUBLISHED');
     expect(await asApp(answers, [open, 'x'])).toBe('ok');
+  });
+
+  it('a device from before it writes over no answer, whatever it saw', async () => {
+    const [owner, other, third] = [newId(), newId(), newId()];
+    const [template, version, id] = [newId(), newId(), newId()];
+    const check = (key: string) => ({
+      ...{ key, kind: 'check', label: { en: key }, help: null, required: true },
+    });
+    const items = ['since', 'changed', 'unseen'].map(check);
+    await onTenant(t.tenantId, async (q) => {
+      await put(q, 'checklist_templates', {
+        ...{ id: template, name: { en: 'Return check' }, live_version_id: version },
+      });
+      await put(q, 'checklist_template_versions', {
+        ...{ id: version, template_id: template, number: 1, sha256: 'b2'.repeat(32) },
+        doc: { format: 1, sections: [{ key: 'all', label: { en: 'All' }, items }] },
+        published_at: AT,
+      });
+      await put(q, 'checklists', { id, template_version_id: version, title: 'Return check' });
+    });
+    /** One answer saved as `checklists.save` saves it; the point's version and the outcome. */
+    const save = async (userId: string, itemKey: string, base: number | null, note: string) => {
+      const actor = { userId, staffId: null, requestId: newId() };
+      const answer = { itemKey, base, state: 'ok' as const, value: null, note };
+      const { items: saved } = await commitChange(getTenantDb(t.tenantId), {
+        actor,
+        action: 'test.save',
+        object: { kind: 'test', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          const row = await checklistRow(tx, id, true);
+          if (row === null) throw new Error('no such checklist');
+          return saveIn(
+            { tx, features: [] },
+            {
+              ...{ checklist: row, from: { userId } },
+              save: { answers: [{ ...answer, answeredAt: new Date(AT) }], photos: [] },
+            },
+          );
+        },
+        audit: () => ({}),
+        events: () => [{ topic: 'test.save', payload: {} }],
+      });
+      return { version: Number(saved[0]?.version), outcome: saved[0]?.outcome };
+    };
+    const now = async () => {
+      const { checklist_answers: rows } = await rowsOf(['checklist_answers']);
+      const own = (rows ?? []).filter((row) => row.checklist_id === id);
+      return Object.fromEntries(
+        own.map(({ item_key: key, note, rival }) => [
+          String(key),
+          [note, (rival as JsonObject | null)?.note ?? null],
+        ]),
+      );
+    };
+
+    const seen = await save(owner, 'changed', null, 'before');
+    await save(owner, 'unseen', null, 'never seen');
+    const point = await rowsOf(REPLACED);
+    const gone = await save(other, 'since', null, 'after the point');
+    const changed = await save(other, 'changed', seen.version, 'changed after it');
+    expect([gone.outcome, changed.outcome]).toEqual(['stored', 'stored']);
+    await swapBack(point);
+    expect(await now()).toEqual({ changed: ['before', null], unseen: ['never seen', null] });
+
+    // The answer is gone, somebody else gives one, and the device saves again with what it saw.
+    expect((await save(owner, 'since', null, 'given again')).outcome).toBe('stored');
+    expect((await save(other, 'since', gone.version, 'from the device')).outcome).toBe('rival');
+    // The answer is as it was, but no number from before the restore is its own.
+    expect((await save(other, 'changed', seen.version, 'once more')).outcome).toBe('rival');
+    const late = await save(third, 'changed', changed.version, 'by a third');
+    expect(late.outcome).toBe('kept_in_history');
+    // A device that never saw an answer.
+    expect((await save(other, 'unseen', null, 'the first, it thinks')).outcome).toBe('rival');
+    expect(await now()).toEqual({
+      since: ['given again', 'from the device'],
+      changed: ['before', 'once more'],
+      unseen: ['never seen', 'the first, it thinks'],
+    });
   });
 
   it('go with the company, and nothing of it is left', async () => {
