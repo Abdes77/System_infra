@@ -1239,8 +1239,11 @@ describe('an event whose work failed or is still running', () => {
     const deps = failingOnce('retrieve');
     await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
     expect(await seatsOf(tenantId)).toBe(2);
-    await rig.mock.setQuantity(sub, 5);
+    // Stripe's own event of that change is held back: a second later than ours, it would make ours the
+    // older one, which is dropped (Stripe counts whole seconds).
+    await rig.hold(() => rig.mock.setQuantity(sub, 5));
     expect(await onBillingEvent(change, deps)).toBe(true);
+    expect(await seatsOf(tenantId)).toBe(5);
     expect(await onBillingEvent(change, deps)).toBe(false);
     // A failed payment, through the route: 500, and no clock from the event's own word.
     const unpaid = fixture('invoice.payment_failed');
