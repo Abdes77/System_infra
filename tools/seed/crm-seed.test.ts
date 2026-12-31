@@ -158,10 +158,18 @@ describe('the workspace flows', () => {
     expect(read('index.mjs')).toContain("await seedCrmTenant('flows', []);");
   });
 
-  it('gets no key of the workflows from a seed', () => {
+  it('gets no key of the workflows from a seed: the one a seed names is of `fjord`', () => {
     const seeds = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs'));
     expect(seeds).toContain('index.mjs');
-    for (const file of seeds) expect(read(file), file).not.toMatch(/['"`]workflows\.\w/);
+    // The workspace of the AI chat (TUI16S02) has `workflows.core` for its button workflow.
+    const ofFjord = "export const FJORD_FEATURES = ['ai.history', 'ai.actions', 'workflows.core'];";
+    expect(read('index.mjs').split(ofFjord)).toHaveLength(2);
+    for (const file of seeds) {
+      expect(read(file).replace(ofFjord, ''), file).not.toMatch(/['"`]workflows\.\w/);
+    }
+    const calls = read('index.mjs').split('await switchOnFjordFeatures(');
+    expect(calls).toHaveLength(2);
+    expect([...calls[0].matchAll(/seedCrmTenant\('(\w+)'/g)].at(-1)?.[1]).toBe('fjord');
   });
 
   it('gets its keys from the start of the browser suite, after the seed', () => {

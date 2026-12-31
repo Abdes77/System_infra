@@ -242,7 +242,7 @@ const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
     'chat builder',
     'legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
   ],
-  manageMembers: ['', 'members usage organisation groups voice shared'],
+  manageMembers: ['chat', 'members usage organisation groups voice shared'],
   'config.edit.pages': ['chat builder', 'voice shared'],
   'config.edit.data': ['chat builder', 'voice shared'],
   'config.edit.workflows': ['chat builder', 'connections imports workflows voice shared'],
