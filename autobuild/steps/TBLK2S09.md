@@ -20,6 +20,11 @@ Every way the design names of getting more out of a view than its twin gives is 
 
 - A test that writes many rows into a shared table changes the plans of other tests, also after it deleted them: give it a database of its own, as the plan test of `packages/server/test/module-views/sql.test.ts` does.
 
+### Added after TBLK2S05
+
+- `packages/server/test/module-views/inbox.ts` makes a workspace with a bound inbox and people with a rule, a branch and hidden fields.
+- `inbox.leads`: whoever has `lastMessageAt` hidden has `lastInboundAt` hidden too, since it is often the same time (`hiddenWith` of `join`). Expect both in `hidden`. Look for the same in the other views: a value of a hidden column under another column's name.
+
 ## Do not change
 
 - a twin or any other procedure of today; tools/kpi/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

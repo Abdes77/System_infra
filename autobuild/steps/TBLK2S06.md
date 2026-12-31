@@ -40,6 +40,10 @@ The staff app has the same makers over the platform's tables, with the staff per
 - `plans.all` can order by a value that is no column: a row of `load` may hold more than a `ViewRow`, for `order` alone. `order` gives finite numbers only: `NaN` or infinity breaks the page that ends on such a row.
 - An own order uses the option `ownOrder` of `readQuery`; two ways of ordering in one view are an error at start.
 
+### Added after TBLK2S05
+
+- `rowAnswers` takes `can` alone and gives `hiddenOf(names)`. `preparedRowsHandler` serves a maker that has to read something to know what is hidden.
+
 ## Do not change
 
 - any call of `adminProcedure`, any permission, role or answer of a staff procedure of today; packages/api-contract; apps/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

@@ -13,6 +13,10 @@ Somebody who builds a module can show its data in a block after reading one page
 
 - docs/HOWTO.md (new section `## Show a module's data in a block`), docs/ARCHITECTURE.md (new section `## A module's data as a source of blocks (track TBLK2)`), docs/BUILD_REPORT.md (new section `## Final build, track TBLK2`), docs/SETTINGS.md or docs/BLOCKS.md only where a sentence is wrong now, docs/DECISIONS.md (lines appended)
 
+### Added after TBLK2S05
+
+- The HOWTO says: set `hiddenWith` of `join` when a joined value tells what a field of the record holds; `join` is `{ columns, read, hiddenWith? }`; the assistant's row of a `recordView` takes `grounds: toldGrounds`.
+
 ## Do not change
 
 - code, tests, tools; a sentence of another track, but where it is no longer true; docs/contracts/**; docs/design/part-60.md
