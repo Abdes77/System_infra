@@ -217,6 +217,17 @@ describe('the sections beside the workflows', () => {
     return calls.sort();
   }
 
+  // What is drawn in every section (`PublishRefusal`) asks nothing before something is refused, with
+  // or without the workflows: a comparison of the two alone would not see it.
+  it('ask for no functions, no check and no configuration while nothing is refused (TUI04S17)', async () => {
+    const formulas = ['core', 'builder', 'records.formulas'];
+    for (const features of [formulas, [...formulas, 'workflows.core']]) {
+      const calls = await callsWith(features);
+      expect(calls).toContain('me.get');
+      expect(calls.filter((name) => /^(formulas\.|config\.resolved$)/.test(name))).toEqual([]);
+    }
+  });
+
   it('ask for nothing more where the workspace has the workflows (TUI04S17)', async () => {
     const without = await callsWith(['core', 'builder']);
     const withThem = await callsWith([

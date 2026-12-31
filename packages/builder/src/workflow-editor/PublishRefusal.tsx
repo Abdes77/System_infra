@@ -4,7 +4,7 @@
 // "something you may not see" (docs/DECISIONS.md, TUI04S17).
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useBuilder } from '../context.tsx';
 import { useShown } from '../formulas/shown.ts';
 import { lookupsOf } from '../page-editor/lookups.ts';
@@ -36,17 +36,29 @@ function typesNamed(rights: readonly WorkflowMissingRight[], lookups: RightLooku
     .sort();
 }
 
-/** `lookups` with only the record types and fields whose names this person may be told. */
-function useNameable(rights: readonly WorkflowMissingRight[], lookups: RightLookups): RightLookups {
-  const { types } = useShown('', false, typesNamed(rights, lookups));
+/**
+ * Hands `children` the `lookups` with only the record types and fields whose names this person may
+ * be told. It asks the server which, so it is drawn only for a refusal that names a record type:
+ * `PublishRefusal` stands in every section, where nothing may be asked.
+ */
+function Nameable({
+  types: named,
+  lookups,
+  children,
+}: {
+  types: readonly string[];
+  lookups: RightLookups;
+  children: (lookups: RightLookups) => ReactNode;
+}) {
+  const { types } = useShown('', false, named);
   const seen = new Map(types?.map((type) => [type.id, new Set(type.fields.map((f) => f.id))]));
-  return {
+  return children({
     ...lookups,
     recordTypes: lookups.recordTypes.flatMap((type) => {
       const fields = seen.get(type.id);
       return fields ? [{ ...type, fields: type.fields.filter((f) => fields.has(f.id)) }] : [];
     }),
-  };
+  });
 }
 
 export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) {
@@ -55,10 +67,6 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
   const heading = useRef<HTMLHeadingElement>(null);
   const { workflows, tooManyActive } = partRefusal(refused, store.objects);
   const drawn = workflows.length > 0 || tooManyActive;
-  const lookups = useNameable(
-    workflows.flatMap((refusal) => refusal.missing),
-    lookupsOf(store.objects),
-  );
 
   useEffect(() => {
     if (!drawn || announced.has(refused)) return;
@@ -68,11 +76,36 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
 
   if (!drawn) return null;
   const lang = i18n.language;
+  const lookups = lookupsOf(store.objects);
+  const named = typesNamed(
+    workflows.flatMap((refusal) => refusal.missing),
+    lookups,
+  );
   const byId = new Map<string, WorkflowRefusal[]>();
   for (const refusal of workflows) {
     byId.set(refusal.workflowId, [...(byId.get(refusal.workflowId) ?? []), refusal]);
   }
   const cards = workflowObjectsOf(store.objects).filter((w) => byId.has(w.id));
+
+  const drawCards = (nameable: RightLookups) =>
+    cards.map((workflow) => {
+      const name = text(workflow.body.name, lang) || t('list.unnamed');
+      const own: RightLookups = { ...nameable, steps: stepLabels(t, workflow.body, lang) };
+      return (
+        <section
+          key={workflow.id}
+          data-slot="refused-workflow"
+          aria-label={name}
+          className="min-w-0 rounded-xl border bg-card p-4"
+        >
+          <h3 className="m-0 text-base font-bold">{name}</h3>
+          {(byId.get(workflow.id) as WorkflowRefusal[]).map((refusal) => (
+            <Problem key={refusal.code} refusal={refusal} lookups={own} />
+          ))}
+          <OpenWorkflowButton id={workflow.id} name={name} />
+        </section>
+      );
+    });
 
   return (
     <Alert variant="destructive" data-slot="publish-refusal">
@@ -85,24 +118,13 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
             {t('refusal.tooMany')}
           </p>
         ) : null}
-        {cards.map((workflow) => {
-          const name = text(workflow.body.name, lang) || t('list.unnamed');
-          const own: RightLookups = { ...lookups, steps: stepLabels(t, workflow.body, lang) };
-          return (
-            <section
-              key={workflow.id}
-              data-slot="refused-workflow"
-              aria-label={name}
-              className="min-w-0 rounded-xl border bg-card p-4"
-            >
-              <h3 className="m-0 text-base font-bold">{name}</h3>
-              {(byId.get(workflow.id) as WorkflowRefusal[]).map((refusal) => (
-                <Problem key={refusal.code} refusal={refusal} lookups={own} />
-              ))}
-              <OpenWorkflowButton id={workflow.id} name={name} />
-            </section>
-          );
-        })}
+        {named.length > 0 ? (
+          <Nameable types={named} lookups={lookups}>
+            {drawCards}
+          </Nameable>
+        ) : (
+          drawCards(lookups)
+        )}
       </AlertDescription>
     </Alert>
   );
