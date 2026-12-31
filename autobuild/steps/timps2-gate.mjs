@@ -4,7 +4,9 @@
 //
 //   run <id>          one whole `pnpm verify` to its end, after `prepare`; started detached, as an agent's last
 //                     command. Runs never overlap: the lock is held by every process of a run, so one that lost
-//                     its starter still holds it. A tree that already has a passed run is not run again
+//                     its starter still holds it. A tree that already has a passed run is not run again.
+//                     Order 1263: only the steps of WHOLE run everything; any other step runs typecheck, lint, check
+//                     and all tests of the packages changed since the last whole green run and of those that use them
 //   verify <id>       waits while a run lives, then judges: a passed whole run of exactly the files of now. Writes the
 //                     line `Verify: …` into the report. First check of every gate, so that nothing runs beside a run
 //   prepare           closed test tenants deleted (local databases only), `vacuum analyze`, tenants before and after
@@ -129,6 +131,68 @@ function runsNow() {
 const resultOf = (tree) => json(`${DIR}/${tree}.json`);
 const passed = (tree, r = resultOf(tree)) => r !== null && r.exit === 0 && r.after === tree;
 
+/** Order 1263: every third step, the acceptance and the closing (one step here) run the whole verify. */
+const WHOLE = ['TIMPS2S02b', 'TIMPS2S05', 'TIMPS2S07'];
+/** A run of packages does not stand for a whole one. */
+const enough = (id, r) => !(WHOLE.includes(id) && r?.packages);
+
+/**
+ * The folders of the packages that changed since the newest whole green run, and of all that use them, directly or
+ * not. Null means the whole verify: a step of WHOLE, no such run, or a change outside of `packages` and `apps`.
+ */
+function packagesFor(id, tree) {
+  if (WHOLE.includes(id)) return null;
+  const green = readdirSync(at(DIR)).filter((f) => /^[0-9a-f]{40}\.json$/.test(f)).map((f) => json(`${DIR}/${f}`))
+    .filter((r) => r && !r.packages && passed(r.tree, r) && run('git', ['cat-file', '-e', r.tree]).status === 0)
+    .sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  if (!green) return null;
+  const changed = lines(git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', green.tree, tree]));
+  const known = new Map();
+  for (const side of ['packages', 'apps']) for (const name of readdirSync(at(side))) {
+    const j = json(`${side}/${name}/package.json`);
+    if (j) known.set(j.name, { dir: `${side}/${name}`, uses: Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.peerDependencies, ...j.optionalDependencies }) });
+  }
+  const taken = new Set();
+  for (const f of changed) {
+    const owner = [...known].find(([, p]) => f.startsWith(`${p.dir}/`));
+    if (!owner || f === `${owner[1].dir}/package.json`) return null;
+    taken.add(owner[0]);
+  }
+  if (taken.size === 0) return null;
+  for (let size = 0; size !== taken.size; ) {
+    size = taken.size;
+    for (const [name, p] of known) if (p.uses.some((u) => taken.has(u))) taken.add(name);
+  }
+  return [...taken].map((name) => known.get(name).dir).sort();
+}
+
+/** typecheck, lint and check in one lane, beside it the tests of these folders, as `pnpm verify` runs all of them. */
+async function verifyPackages(id, dirs, fd) {
+  mkdirSync(at('.tmp/verify'), { recursive: true });
+  rmSync(at('.tmp/verify/vitest.json'), { force: true });
+  const step = (args) =>
+    new Promise((done) => {
+      const child = spawn(args[0], args.slice(1), { cwd: root, stdio: ['ignore', fd, fd] });
+      if (child.pid) register(id, child.pid);
+      child.on('error', () => done('not started'));
+      child.on('close', (code, signal) => {
+        signOff(child.pid);
+        done(code ?? signal);
+      });
+    });
+  const lane = async () => {
+    for (const args of [['pnpm', 'typecheck'], ['pnpm', 'lint'], ['pnpm', 'check']]) {
+      const code = await step(args);
+      if (code !== 0) return `${args.join(' ')} ended with ${code}`;
+    }
+    return 0;
+  };
+  // A filter of vitest is a part of the path: the closing slash keeps `server/` apart from `server-admin/`.
+  const tests = step(['pnpm', 'test', '--reporter=default', '--reporter=json', '--outputFile.json=.tmp/verify/vitest.json', ...dirs.map((d) => `${d}/`)]);
+  const [statics, tested] = await Promise.all([lane(), tests]);
+  return statics !== 0 ? statics : tested;
+}
+
 function refuseBesideRun() {
   const { live } = runsNow();
   if (live.length > 0) throw new Error(`a whole verify is at work (${live[0].id}, process ${live[0].pid}): nothing runs beside it`);
@@ -154,21 +218,24 @@ async function prepare() {
 async function whole(id) {
   register(id);
   const tree = treeNow();
-  if (passed(tree)) {
-    console.log(`this tree passed a whole run already (${resultOf(tree).id}): not run again`);
+  if (passed(tree) && enough(id, resultOf(tree))) {
+    console.log(`this tree passed a ${resultOf(tree).packages ? 'run of its packages' : 'whole run'} already (${resultOf(tree).id}): not run again`);
     return;
   }
   const docs = docsNow();
+  const packages = packagesFor(id, tree);
+  console.log(packages ? `packages: ${packages.join(', ')}` : 'the whole verify');
   const log = `${DIR}/${tree}.log`;
   const copy = `${DIR}/${tree}.vitest.json`;
   rmSync(at(`${DIR}/${tree}.json`), { force: true });
   rmSync(at(copy), { force: true });
-  const result = { id, tree, docs, log, copy, at: new Date().toISOString(), exit: null };
+  const result = { id, tree, docs, log, copy, at: new Date().toISOString(), exit: null, ...(packages ? { packages } : {}) };
   try {
     result.tenants = await prepare();
     const started = Date.now();
     const fd = openSync(at(log), 'w');
-    result.exit = await new Promise((done) => {
+    if (packages) result.exit = await verifyPackages(id, packages, fd);
+    else result.exit = await new Promise((done) => {
       const child = spawn('pnpm', ['verify'], { cwd: root, stdio: ['ignore', fd, fd] });
       if (child.pid) register(id, child.pid);
       child.on('error', () => done('not started'));
@@ -185,7 +252,7 @@ async function whole(id) {
   result.after = treeNow();
   writeFileSync(at(`${DIR}/${tree}.json`), JSON.stringify(result, null, 2));
   console.log(`exit ${result.exit} in ${result.seconds ?? 0} s`);
-  if (result.exit !== 0) bad.push(`the whole verify ended with ${result.exit}: see ${log}`);
+  if (result.exit !== 0) bad.push(`${packages ? 'the run of the packages' : 'the whole verify'} ended with ${result.exit}: see ${log}`);
 }
 
 /** No test of the baseline is lost, renamed, newly skipped or failed. */
@@ -194,7 +261,20 @@ function compared(result) {
     bad.push(`${result.copy} is missing: the run left no report of its tests`);
     return;
   }
-  const r = run('node', ['tools/test/count.mjs', '--compare', BASELINE, result.copy]);
+  let base = BASELINE;
+  if (result.packages) {
+    // The part of the baseline that this run had to hold.
+    const all = json(BASELINE);
+    const files = Object.fromEntries(Object.entries(all?.files ?? {}).filter(([f]) => result.packages.some((d) => f.startsWith(`${d}/`))));
+    const sum = (key) => Object.values(files).reduce((n, f) => n + f[key], 0);
+    if (Object.keys(files).length === 0) {
+      bad.push(`${BASELINE} has no test of ${result.packages.join(', ')}`);
+      return;
+    }
+    base = `${DIR}/baseline-part.json`;
+    writeFileSync(at(base), JSON.stringify({ ...all, files, tests: sum('tests'), skipped: sum('skipped') }));
+  }
+  const r = run('node', ['tools/test/count.mjs', '--compare', base, result.copy]);
   if (r.status !== 0) bad.push(`not a whole run (tools/test/count.mjs --compare): ${last(r, 3000)}`);
 }
 
@@ -217,7 +297,8 @@ async function judge(id) {
       `no whole run of these files: \`timps2-gate.mjs run ${id}\` was not the last command${newest ? `; the newest run (${newest.id}, ${newest.at}) was of other files, so something changed after or during it` : ''}`,
     );
     if (died.length > 0) bad.push(`a run of ${died[0].id} began at ${died[0].at} and died without a result (see ${DIR}/start-${died[0].id}.log)`);
-  } else if (result.exit !== 0) bad.push(`the whole run of these files ended with ${result.exit}: see ${result.log}`);
+  } else if (!enough(id, result)) bad.push(`${id} needs the whole verify, and these files passed only a run of their packages`);
+  else if (result.exit !== 0) bad.push(`the ${result.packages ? 'run' : 'whole run'} of these files ended with ${result.exit}: see ${result.log}`);
   else if (result.after !== tree) bad.push('files changed while the whole run was at work: it proves neither the old nor the new ones');
   else compared(result);
   for (const d of died) rmSync(at(`${DIR}/${d.f}`), { force: true });
@@ -227,7 +308,7 @@ async function judge(id) {
     const t = run('pnpm', ['test', ...DOC_TESTS], { stdio: 'inherit' });
     if (t.status !== 0) bad.push('a test that reads the documents fails');
   }
-  const line = `Verify: exit 0 in ${result.seconds} s (${result.tenants}; run of ${result.id}, tree ${tree.slice(0, 12)})`;
+  const line = `Verify: ${result.packages ? `packages ${result.packages.join(', ')} (order 1263): ` : ''}exit 0 in ${result.seconds} s (${result.tenants}; run of ${result.id}, tree ${tree.slice(0, 12)})`;
   console.log(line);
   console.log(`report of its tests: ${result.copy}`);
   const text = read(reportOf(id));

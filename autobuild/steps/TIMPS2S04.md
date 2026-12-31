@@ -61,6 +61,11 @@ a second load that kept a record; a stop at every commit; the command log emptie
 Prove: the active undo is `failed`/`restored`; every record is back with a raised version, the ledger with its undo ids of the point, while the command log still knows the first undo's writes; a new undo gives **new** ids, removes again what the first one had removed, restores the updated ones, and keeps what a person changed before the point; the load the restore ended as `restored` can be undone: its `handed` rows are settled first, what it wrote before the point goes; another tenant is untouched.
 A run made by `startIntakeRun` starts it (the procedure comes in S05). Follow the neighbour's roles: `setDbRole('admin')` and `resetJobs()` around the restore, back to `client` for the undo.
 
+## From the steps before
+
+- Ids go to `isPointedAt` and `liveAmong` as the database writes them, in lower case: an id written otherwise answers "nothing points at it", and a record in use would be undone.
+- From S03: until this step the undo of a load with a row that changed a record ends `failed`, `internal`. `undo.ts` has over 600 lines: this step's part goes into `undo-update.ts`. `carriedOut`, asked at the start of a page, is held by no test yet; an update sent again after the command log was emptied would write twice, so a test here holds it. `counts.undo` of a cancelled undo is the sum of its pages: with `update` rows one record can stand in two pages, so look at that number.
+
 ## Done when
 
 - `node autobuild/steps/timps2-gate.mjs beside packages/server/test/intake/undo-updated.test.ts packages/server/test/intake/undo-created.test.ts packages/server/test/intake/settle.test.ts packages/server-admin/test/restore/intake-undo.test.ts packages/server-admin/test/restore/intake.test.ts` exits 0
@@ -72,6 +77,8 @@ A run made by `startIntakeRun` starts it (the procedure comes in S05). Follow th
 
 ## Your checks and your full run
 
+- Order 1263: the command `run` below decides by itself what runs. For S04, S05b and S06 that is typecheck, lint, check and all tests of the packages changed since the last whole green run and of those that use them; for S05 and S07 the whole verify. Start it the same way in every step.
+- Order 1256: when a permission check refuses a command, do not make the same change with another tool. Stop, and report what was refused. Edit source files with the edit tool from the start.
 - `pg_ctlcluster 16 main start` first. `node autobuild/steps/timps2-gate.mjs beside <test files>` runs `pnpm test` of them **beside** one lane of typecheck, lint and check, as `pnpm verify` does. That is the only thing that runs side by side: never two
   vitest processes, and never anything beside `red`, `green`, `kpi:*` or a whole verify (4 CPUs, 15 GB, one test database). Leave out no test or check to save time.
 - When all of "Done when" holds, start the whole verify detached as your **last command**:

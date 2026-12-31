@@ -58,6 +58,8 @@ The hashes: `git log --oneline --grep '^TIMPS2S0'`. The reports move to autobuil
 
 ## Your checks and your full run
 
+- Order 1263: the command `run` below decides by itself what runs. For S04, S05b and S06 that is typecheck, lint, check and all tests of the packages changed since the last whole green run and of those that use them; for S05 and S07 the whole verify. Start it the same way in every step.
+- Order 1256: when a permission check refuses a command, do not make the same change with another tool. Stop, and report what was refused. Edit source files with the edit tool from the start.
 - `pg_ctlcluster 16 main start` first. `node autobuild/steps/timps2-gate.mjs beside <test files>` runs `pnpm test` of them **beside** one lane of typecheck, lint and check, as `pnpm verify` does. That is the only thing that runs side by side: never two
   vitest processes, and never anything beside `red`, `green`, `kpi:*` or a whole verify (4 CPUs, 15 GB, one test database). Leave out no test or check to save time. Before each of K1 and K2: `timps2-gate.mjs prepare`. If K1 misses its time alone with every case passing, write "missed on time, complete run passed" with the reading: the limit is not touched and no case is dropped.
 - When all of "Done when" holds, start the whole verify detached as your **last command**:
