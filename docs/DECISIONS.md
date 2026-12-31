@@ -19153,6 +19153,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI02S09: `@erp/builder/condition/words` also gives `roleVariables`, because `ConditionNames.variables` needs the names of the variables and the access page (TUI02S11) may not load the editor for them.
 - TUI02S09: buttons this track added to the builder are 36 px high like the controls beside them, for a phone; main's small buttons of the builder stay.
 - TUI02S09: a refused publish holds no waiting change back; only its words stay until the next save asked for after it.
+- TUI02, merge of main ac70546eec (31 December 2026, inside TUI02S09 after its build gate, order 1216): both sides kept in `autobuild/FINDINGS.md`, this file, `e2e/README.md` (the row of nordic is the track's, with `access.tags`; fjord is main's) and the exports of `packages/blocks/package.json`. Main's first load measures 341.94 kB (three builds in a clean worktree, 341.93 to 341.95 kB) while its `autobuild/kpi.json` says 342.12 kB; the reading stands in `MEASURED` of `autobuild/steps/tui02-checks.mjs`.
 
 
 ## TADY merge of main (4117a9995, 29 December 2026)
