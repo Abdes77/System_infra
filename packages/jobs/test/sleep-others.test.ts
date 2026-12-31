@@ -397,6 +397,8 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.handle.stop()));
   Object.assign(seen, { refuse: null, beforeSecond: null, beginMs: 200 });
   seen.begin.clear();
+  // One still on its way would land in the next case.
+  await touch.touchesEnded();
   touch.resetTouches();
   await at.inY(
     `delete from jobs.due; delete from jobs.schedules; delete from jobs.failures;
@@ -464,6 +466,8 @@ describe('the drain pass', () => {
   it('sleep-drain-due: it opens at the due time, after a touch and when switched off, and runs what is there', async () => {
     const scheduled = { scheduleNames: ['sleeptest.waits'] };
     await write('later', { runAt: new Date(Date.now() + 40 * MINUTE) });
+    // One that lands after the first pass is news to the second: awake again, the schedule too.
+    await touch.touchesEnded();
     await drain(scheduled);
     // The schedule that may wait ran once after the opening; ten minutes later it does not.
     expect(ran('scheduled')).toBe(1);
@@ -739,6 +743,11 @@ describe('the staff worker beside the client worker', () => {
     expect(looksUntilWake('staff', looks)).toBeLessThanOrEqual(1);
     expect([opened('worker'), closed('worker')]).toEqual([1, 0]);
 
+    // The job is told of before its end is written, and that sends a touch of its own.
+    await until(
+      'the end of the job is written',
+      async () => (await at.inY(`select 1 from pgboss.job where state = 'active'`)).length === 0,
+    );
     await touch.touchesEnded();
     await looked();
     await pass(10 * MINUTE);
