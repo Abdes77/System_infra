@@ -11,7 +11,7 @@ import '@puckeditor/core/no-external.css';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { TypeScopeProvider } from '../forms/context.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
+import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
 import { previewsDocument, templateTypeOf } from '../print/registry.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
@@ -45,7 +45,7 @@ export function PuckEditor() {
 
 function Canvas({ pageId }: { pageId: string }) {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features } = useBuilder();
+  const { store, registry, features, viewsNote } = useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const body = page?.body;
@@ -57,7 +57,28 @@ function Canvas({ pageId }: { pageId: string }) {
   bodyRef.current = body;
 
   const signature = body ? slotSignature(body, registry) : '';
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
+    ),
+  );
+  // The canvas finds the draft's views, so a block with one says nothing of a missing view.
+  const views = useMemo(
+    () =>
+      lookups.views?.map(({ body: { roles: _, ...body }, id, key, name, typeId }) => ({
+        ...body,
+        id,
+        key,
+        name,
+        typeId,
+      })),
+    [lookups],
+  );
   // Made again only when a record type or a field changes, not with every edit of the page.
   const typesSignature = useMemo(
     () =>
@@ -141,7 +162,12 @@ function Canvas({ pageId }: { pageId: string }) {
           </p>
         ) : null}
         <VisualEnvProvider value={{ lookups, registry }}>
-          <DesignRuntime features={features} pageId={pageId} recordTypes={recordTypes}>
+          <DesignRuntime
+            features={features}
+            pageId={pageId}
+            recordTypes={recordTypes}
+            {...(views ? { views } : {})}
+          >
             <TypeScopeProvider value={templateTypeOf(body.root)}>
               <Puck
                 key={`${generation}:${signature}`}
@@ -165,8 +191,6 @@ function Canvas({ pageId }: { pageId: string }) {
     </div>
   );
 }
-
-export default PuckEditor;
 
 // Kept for tests that convert without the editor.
 export { fromPuck, toPuck };

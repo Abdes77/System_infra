@@ -8,8 +8,8 @@ export const SELECT = `h-9 w-full min-w-0 rounded-md border border-input bg-card
 
 /** The same for the controls of `FieldInput`, which take no class of their own. */
 export const FIELD_INPUT =
-  '[&_input]:h-9 [&_input]:bg-card [&_select]:h-9 [&_select]:bg-card max-sm:[&_input]:h-11 max-sm:[&_input]:text-base max-sm:[&_select]:h-11 max-sm:[&_select]:text-base';
+  '[&_:is(input,select)]:h-9 [&_:is(input,select)]:bg-card max-sm:[&_:is(input,select)]:h-11 max-sm:[&_:is(input,select)]:text-base';
 
 export const Label = (props: ComponentProps<typeof UiLabel>) => (
-  <UiLabel className="leading-5" {...props} />
+  <UiLabel style={{ lineHeight: '1.25rem' }} {...props} />
 );

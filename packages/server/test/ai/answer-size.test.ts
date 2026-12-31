@@ -6,7 +6,7 @@
 import { newId } from '@erp/db/id';
 import type { RecordRow, TypePolicy } from '@erp/records';
 import { APICallError } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
   askModel,
@@ -17,6 +17,12 @@ import {
 } from '../../src/adapters/model.ts';
 import { DISPLAY_SYSTEM_PROMPT, runAsk, SYSTEM_PROMPT } from '../../src/ai/loop.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 /** `MAX_RESULT_BYTES`, written out: a change of the limit is a change of this file too. */
 const LIMIT = 32_000;

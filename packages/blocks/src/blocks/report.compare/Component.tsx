@@ -74,7 +74,11 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
       computedAt={read.is === 'ready' ? model.computedAt : undefined}
     >
       {state.is === 'ready' ? (
-        <div data-slot="report-figure" className="rounded-xl border bg-card px-4.5 py-4">
+        <div
+          data-slot="report-figure"
+          className="rounded-xl border bg-card py-4"
+          style={{ paddingInline: '1.125rem' }}
+        >
           <p className="text-[13px] text-muted-foreground wrap-anywhere">{model.label}</p>
           {linesOf(settings, ctx, needs, answers).map(({ key, value, sentence, change }) => (
             <div key={key} className="mt-1">

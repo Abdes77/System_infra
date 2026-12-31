@@ -1,6 +1,6 @@
 // The frame of a report block: its heading, one of the states loading, empty, error and ready, and
-// "As of" under figures that were computed ahead. It keeps no figure of its own: while the last read
-// failed it says so, and the block's children are not drawn.
+// "Figures as of" under figures that were computed ahead. It keeps no figure of its own: while the
+// last read failed it says so, and the block's children are not drawn.
 import { Button, Skeleton } from '@erp/ui';
 import { type ReactNode, useRef, useState } from 'react';
 import { type BlockDataError, useBlockRuntime } from '../hooks.ts';

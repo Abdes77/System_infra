@@ -16,9 +16,12 @@
 // Step TUI10S06b: last, `closePages` (`page-rest.ts`) takes the actions that lead to a page that is
 // not left, the buttons that were only such a way, and the pages of which nothing to see is left.
 // Step TUI10S06d: the slot of a removed element goes with it (the blocks of a tab), and `closePages`
-// takes a print button whose one template the user does not get.
+// takes a print button whose one template the user does not get. Step TUI05S23: `resolveProposed`
+// works out in the browser what a person sees of a proposed draft, over the server's own preview
+// answer.
 import {
   buildAccessPolicy,
+  CONFIG_GRANT_KEYS,
   EXPORT_ACTION,
   GRANT_KEYS,
   type Grants,
@@ -43,7 +46,10 @@ import {
 } from '@erp/records/model';
 import type {
   BlockNode,
+  ConfigDoc,
   ConfigInput,
+  ConfigLayer,
+  ConfigObject,
   DataSourceBody,
   EffectiveConfig,
   FieldBody,
@@ -58,13 +64,15 @@ import type {
   ResolvedRole,
   ResolvedView,
 } from './contract.ts';
-import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
+import { TENANT_KEY_PREFIX } from './contract.ts';
+import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
 import { withinMember } from './member-policy.ts';
 import { closePages, type TrimmedPage } from './page-rest.ts';
-import { isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
+import { isMemberRole, isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
 import { portalPolicy } from './portal-policy.ts';
+import { PREVIEW_DRAFT_KINDS } from './preview.ts';
 import { pathSettingsOf, settingTiesOf } from './setting-ties.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
@@ -256,7 +264,7 @@ const isExpr = (v: Record<string, unknown>): boolean =>
   typeof v.v === 'number' && isPlainObject(v.root);
 
 /** What no page may name (§5.9): the ids of `H`, and their keys, by which formulas name fields. */
-interface Hidden {
+export interface Hidden {
   ids: ReadonlySet<string>;
   keys: ReadonlySet<string>;
 }
@@ -265,7 +273,7 @@ interface Hidden {
  * Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives), overlapping
  * ones too (a lookahead), so no id hides behind a longer run of hex digits.
  */
-const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
+export const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
 
 /** A quoted text of a formula (`"..."`, `""` for a quote): it names no field. */
 const FORMULA_TEXT = /"(?:[^"]|"")*"/g;
@@ -617,7 +625,7 @@ const nodeShowsTo = ({ roles }: BlockNode, held: ReadonlySet<string>): boolean =
  * was left out, one of such a slot too. Null when the root itself is removed.
  * No recursion, so the depth is of no concern; the stored tree is not changed.
  */
-function trimBlocks(
+export function trimBlocks(
   root: BlockNode,
   held: ReadonlySet<string>,
   hidden: Hidden,
@@ -682,7 +690,7 @@ function trimBlocks(
  * §5.9: the `title`, `params` and `vars` of a page cleaned of hidden ids (`prune`); null when one
  * of them names a hidden field where nothing can be removed instead, so the page is dropped.
  */
-function pageHead(
+export function pageHead(
   body: Of<'page'>['body'],
   hidden: Hidden,
 ): Pick<ResolvedPage, 'title' | 'params' | 'vars'> | null {
@@ -845,7 +853,7 @@ export function previewsDraftSources(grants: Grants): boolean {
  */
 function resolveDataSources(
   sources: readonly Of<'data_source'>[],
-  holders: readonly (readonly RoleDef[])[],
+  holders: readonly (readonly Pick<RoleDef, 'id'>[])[],
   features: readonly string[],
 ): ResolvedDataSource[] {
   const held = holders.map((roles) => roles.map((r) => r.id));
@@ -1105,6 +1113,326 @@ export function resolvePreview(
   options?: { audience?: RoleAudience },
 ): ResolvedPreview {
   return resolve(input, roles, user, options?.audience ?? 'members', live);
+}
+
+/** What `resolveProposed` takes. */
+export interface ProposedInput {
+  /**
+   * What `config.resolved` answered for the person's own preview of the draft: their rights, by the
+   * server, cut to their own access policy (`withinMember`), which the browser cannot work out: a
+   * role that opens nothing for them is still held. Never the answer of a preview as roles, whose
+   * grants do not tell which stack was drawn. One without any `config.*` grant (every preview as
+   * portal roles, §5.13) is told from their own, which has one (§8.2): then nothing is drawn.
+   */
+  drawn: ResolvedConfig;
+  layers: readonly ConfigLayer[];
+  /** The draft the proposal was made on. */
+  doc: ConfigDoc;
+  /** That draft with the proposal applied, as `applyOps` gives it. */
+  proposed: ConfigDoc;
+  features: readonly string[];
+  /** Only the id. */
+  user: PolicyUser;
+  /** Opened although nothing links to it: becomes `homePageId` of the answer when it is kept. */
+  openPageId?: string;
+}
+
+/**
+ * The ids and the formula names in those parts of `pages` that §5.9 cleans. In an answer of the
+ * server these are ids and keys it does not hide. The ids of pages and nodes and the names of
+ * slots are not read: they are never cleaned, so they prove nothing.
+ */
+function namedIn(
+  pages: readonly Pick<ResolvedPage, 'title' | 'params' | 'vars' | 'root'>[],
+): Hidden {
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  const read = (text: string, member?: string): void => {
+    for (const [, id] of text.toLowerCase().matchAll(ID_IN_TEXT)) ids.add(id as string);
+    for (const formula of formulasIn(text, member)) {
+      for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
+        keys.add(word);
+      }
+    }
+  };
+  const values: [string | undefined, unknown][] = [];
+  const nodes: BlockNode[] = [];
+  for (const { title, params, vars, root } of pages) {
+    values.push([undefined, title], [undefined, params], [undefined, vars]);
+    nodes.push(root);
+  }
+  for (let node = nodes.pop(); node !== undefined; node = nodes.pop()) {
+    for (const part of NODE_PARTS) values.push([undefined, node[part]]);
+    for (const list of [node.children ?? [], ...Object.values(node.slots ?? {})]) {
+      for (const child of list) nodes.push(child);
+    }
+  }
+  while (values.length > 0) {
+    const [member, v] = values.pop() as [string | undefined, unknown];
+    if (typeof v === 'string') read(v, member);
+    else if (Array.isArray(v)) for (const x of v) values.push([undefined, x]);
+    else if (isPlainObject(v)) {
+      for (const [key, x] of Object.entries(v)) {
+        read(key);
+        values.push([key, x]);
+      }
+    }
+  }
+  return { ids, keys };
+}
+
+/** Every entry of the layers and of `doc`: live ones, tombstones and patches. */
+const entriesOf = (layers: readonly ConfigLayer[], doc: ConfigDoc): ConfigObject[] =>
+  [...layers.map((l) => l.doc), doc].flatMap((d) => parseConfigDoc(d).objects);
+
+/**
+ * Of the fields among `entries` that are not in `shown`: their keys by type, and under null the
+ * keys of those whose published type no entry tells: a tombstone or a patch of a field that no
+ * layer has any more, and a field changed since it was first stored (`rev` above 1, §6.6), which
+ * the draft may have moved to another type (an issue of the draft, but one it may have, §4.5).
+ */
+function fieldKeysOf(
+  entries: readonly ConfigObject[],
+  shown: ReadonlyMap<string, unknown>,
+): Map<string | null, Set<string>> {
+  const fields = entries.filter((e) => e.kind === 'field' && !shown.has(e.id));
+  const typed = new Map<string, Set<string>>();
+  for (const e of fields) {
+    const typeId = 'body' in e ? (e as Of<'field'>).body.typeId : undefined;
+    if (typeId !== undefined) typed.set(e.id, (typed.get(e.id) ?? new Set()).add(typeId));
+  }
+  const out = new Map<string | null, Set<string>>();
+  for (const e of fields) {
+    const types: (string | null)[] = [...(typed.get(e.id) ?? [])];
+    if (types.length === 0 || e.rev > 1) types.push(null);
+    for (const typeId of types) {
+      out.set(typeId, (out.get(typeId) ?? new Set()).add(e.key));
+    }
+  }
+  return out;
+}
+
+/**
+ * §8.3: the data sources of `drawn`, never one more. Whoever may write and publish them
+ * (`previewsDraftSources`) was given those of the draft, so of these they get what the proposal
+ * leaves, as it has them, judged with the published roles they hold; anyone else has the published
+ * ones, which no proposal changes.
+ */
+function proposedSources(
+  drawn: ResolvedConfig,
+  objects: readonly LiveObject[],
+  features: readonly string[],
+): ResolvedDataSource[] {
+  const given = drawn.dataSources ?? [];
+  if (!previewsDraftSources(drawn.grants)) return given;
+  const ids = new Set(given.map((s) => s.id));
+  // A role published as a portal role is held by no member, whatever the draft makes of it (§5.5).
+  const published = new Set(drawn.roles.filter(isMemberRole).map((r) => r.id));
+  const held = drawn.heldRoleIds.filter((id) => published.has(id)).map((id) => ({ id }));
+  const left = ofKind(objects, 'data_source').filter((s) => ids.has(s.id));
+  return resolveDataSources(left, [held], features);
+}
+
+/**
+ * What one person sees of a proposed draft that is stored nowhere (§8.3 worked out in the browser):
+ * `resolvePreview(proposed).drawn` as near as the browser can know it. The rights are those of
+ * `drawn`, the server's own answer for the draft: its record types with their access, its roles,
+ * and grants; the proposal's own roles, rules and data sources can only take something away. A
+ * role it adds or brings back, which the person may hold or not, counts where it hides a field.
+ * Pages, menu and views come from the proposal; for someone who may not publish only pages and
+ * menu, as in their preview of the draft (§8.3, `pages`): no field and no view of the proposal.
+ *
+ * The browser is never told which fields the published policy hides. So a field counts as hidden
+ * unless it is proven not to be, by one of:
+ * - `drawn` lists it;
+ * - it is new: its id is in no layer and in no entry of the draft, tombstones included, its `rev`
+ *   says the published document never had it (§6.6), and its key is that of no such field of its
+ *   type, unless `drawn` lists a field with that key;
+ * - the server's own pages name it (`namedIn`).
+ * A field of the tenant's own that is published, hidden and removed in the draft leaves no entry
+ * there. So an id, or a word of a formula with the prefix of a tenant's keys, that nothing the
+ * browser holds explains and the server's own pages do not name, is named by no page either.
+ * Where that leaves out a field that only the draft has, the answer shows less than the server's
+ * preview would. What it cannot see: that a new field of the proposal or a shown one has the key
+ * of such a removed one, or the published key of a hidden field that the draft made again with
+ * another key; or that the draft gave its id to an object of another kind. The new field
+ * is then drawn, marked and empty, with the views that name it, and a formula with that key, or
+ * that id, stays on the pages: always what the draft or the proposal says itself, never a value.
+ */
+export function resolveProposed(input: ProposedInput): ResolvedConfig {
+  const { drawn, layers, user } = input;
+  // §8.2: whoever has a preview of their own has a `config.*` grant. An answer without one was made
+  // for something else, such as a preview as portal roles, whose rules are not those below.
+  if (!CONFIG_GRANT_KEYS.some((key) => drawn.grants[key])) {
+    const { grants } = drawn;
+    return { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants };
+  }
+  const features = new Set(input.features);
+  /** Which of the two previews of §8.3 the server drew: the whole draft, or only its pages. */
+  const full = drawn.grants['config.publish'];
+  const before = effectiveConfig({ layers, doc: input.doc });
+  const after = effectiveConfig({ layers, doc: input.proposed });
+  const { objects } = after;
+
+  // §5.5: a role the proposal removes is held no more, so what is limited to it goes. In a preview
+  // of `pages` the roles are the published ones, whatever the draft or the proposal removes.
+  // There only an id the proposal gives to a page, a menu item or a theme is no role (`previewDoc`).
+  // One it makes a portal role is held by no member either (§5.13).
+  const roleIds = new Set(
+    ofKind(objects, 'role').flatMap((r) => (isMemberRole(r.body) ? [r.id] : [])),
+  );
+  const taken = new Set(
+    objects.flatMap((o) => (PREVIEW_DRAFT_KINDS.includes(o.kind) ? [o.id] : [])),
+  );
+  const heldRoleIds = drawn.heldRoleIds.filter((id) => (full ? roleIds.has(id) : !taken.has(id)));
+  const held = new Set(heldRoleIds);
+
+  // The types and fields the proposal's own rules show to the drawn roles, as `resolve` has them.
+  let schemaView: SchemaView | undefined;
+  const schemaOf = (): SchemaView => {
+    schemaView ??= toSchemaView(after);
+    return schemaView;
+  };
+  const heldRoles = user.id === null ? [] : rolesOf(after, heldRoleIds, schemaOf);
+  const fieldsFor = (roles: readonly RoleDef[]): Map<string, ResolvedField[]> =>
+    new Map(
+      resolveRecordTypes(after, roles, buildAccessPolicy(roles, { id: user.id }), schemaOf).map(
+        (t) => [t.id, t.fields],
+      ),
+    );
+  const afterTypes = fieldsFor(heldRoles);
+
+  const entries = entriesOf(layers, input.doc);
+  const known = new Set(entries.map((e) => e.id));
+  for (const o of objects) if (o.rev > 1) known.add(o.id);
+
+  // A role the proposal makes a member's role (a removal undone, a portal role turned back, a new
+  // one) may be assigned to the person: the server would then hold it, and the browser cannot
+  // know. A field is hidden when every held role that reads its type hides it (permissions.md
+  // §2.3), so where no held role reads a type, such a role hides fields that the others show. A
+  // field counts only when it also shows with each such role. One at a time is enough: what
+  // several hide together, each hides alone. A member's role of the draft that the server's answer
+  // does not hold is not assigned, so it is not asked.
+  if (full && user.id !== null) {
+    const wereMembers = new Set(
+      ofKind(before.objects, 'role').flatMap((r) => (isMemberRole(r.body) ? [r.id] : [])),
+    );
+    const back = [...roleIds].filter((id) => !wereMembers.has(id));
+    for (const role of rolesOf(after, back, schemaOf)) {
+      const withIt = fieldsFor([...heldRoles, role]);
+      for (const [typeId, fields] of afterTypes) {
+        const there = new Set((withIt.get(typeId) ?? []).map((f) => f.id));
+        afterTypes.set(
+          typeId,
+          fields.filter((f) => there.has(f.id)),
+        );
+      }
+    }
+  }
+  const drawnFields = new Map(drawn.recordTypes.flatMap((t) => t.fields.map((f) => [f.id, f])));
+  const knownKeys = fieldKeysOf(entries, drawnFields);
+
+  // §5.8, §8.3
+  const recordTypes = drawn.recordTypes.map((type): ResolvedRecordType => {
+    const drawnKeys = new Set(type.fields.map((f) => f.key));
+    const keyTaken = (key: string): boolean =>
+      !drawnKeys.has(key) &&
+      (knownKeys.get(type.id)?.has(key) === true || knownKeys.get(null)?.has(key) === true);
+    const added = (full ? (afterTypes.get(type.id) ?? []) : []).filter((f) => {
+      const there = drawnFields.get(f.id);
+      return (
+        (there === undefined ? !known.has(f.id) : there.unpublished === true) && !keyTaken(f.key)
+      );
+    });
+    const fields = [
+      ...type.fields.filter((f) => f.unpublished !== true),
+      ...added.map(unpublishedField),
+    ];
+    fields.sort((a, b) => a.order - b.order || byCodeUnit(a.id, b.id));
+    return { ...type, fields };
+  });
+
+  // §5.9, §8.3: what no page may name. A type the person cannot read is drawn as such, its block
+  // kept, only with fields proven to be no published ones.
+  const named = namedIn(drawn.pages);
+  // The key proves a field only where the server cleaned the pages of the keys of the draft too: in
+  // a preview of `pages` a field may have another key in the draft than the published one it hides.
+  const isNamed = (f: { id: string; key: string }): boolean =>
+    named.ids.has(f.id) || (full && named.keys.has(f.key));
+  const shown = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
+  const draftFields = new Map(ofKind(before.objects, 'field').map((f) => [f.id, f]));
+  // The keys the browser can explain. A field named by its id alone explains none, and in a preview
+  // of `pages` a shown field has its published key, whatever the draft calls it.
+  const shownKeys = new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.key)));
+  const drawnTypeIds = new Set(drawn.recordTypes.map((t) => t.id));
+  for (const [typeId, fields] of afterTypes) {
+    if (drawnTypeIds.has(typeId)) continue;
+    for (const f of fields) {
+      const was = draftFields.get(f.id);
+      const proven =
+        was === undefined
+          ? !known.has(typeId) && !known.has(f.id)
+          : was.body.typeId === typeId && was.key === f.key && isNamed(f);
+      if (!proven) continue;
+      shown.add(f.id);
+      if (full && was === undefined) shownKeys.add(f.key);
+    }
+  }
+  const live = new Map(objects.map((o) => [o.id, o]));
+  const entryIds = new Set(entries.map((e) => e.id));
+  // An id on a page that is nothing here, or that the proposal gives to an object although the
+  // published document had it (`rev`) and the draft has not: it may be that of a hidden field.
+  const unexplained = (id: string): boolean => {
+    const o = live.get(id);
+    return o === undefined || (o.rev > 1 && !entryIds.has(id));
+  };
+  const hiddenFields = [
+    ...ofKind(objects, 'field').filter((f) => !shown.has(f.id)),
+    // Removed by the draft or the proposal, or live with another key than here.
+    ...entries.filter((e) => e.kind === 'field' && !shown.has(e.id) && !isNamed(e)),
+  ];
+  const ids = new Set(hiddenFields.map((f) => f.id));
+  const keys = new Set(hiddenFields.map((f) => f.key));
+  const asked = namedIn(ofKind(objects, 'page').map((p) => p.body));
+  for (const id of asked.ids) {
+    if (unexplained(id) && !shown.has(id) && !named.ids.has(id)) ids.add(id);
+  }
+  for (const key of asked.keys) {
+    if (key.startsWith(TENANT_KEY_PREFIX) && !shownKeys.has(key) && !named.keys.has(key)) {
+      keys.add(key);
+    }
+  }
+  // `trimBlocks` and `pageHead` clean only where there is an id to clean: a text the keys clean anyway.
+  if (ids.size === 0) for (const key of keys) ids.add(`{= ${key} }`);
+  const { pages: trimmed, reached } = pagesFor(objects, features, held, 'members', { ids, keys });
+  // §5.6, at its end, as `resolve` does it: no way to a page that is not left, no page left empty.
+  const pages = closePages(trimmed, reached);
+
+  const pageIds = new Set(pages.map((p) => p.id));
+  const homePageId = [input.openPageId, drawn.homePageId].find(
+    (id): id is string => id !== undefined && pageIds.has(id),
+  );
+  // A preview of `pages` has the published views, never one of the draft (§8.3).
+  let views = (drawn.views ?? []).filter(
+    (v) => !taken.has(v.id) && held.size === drawn.heldRoleIds.length,
+  );
+  if (full) {
+    views = features.has(VIEWS_FEATURE)
+      ? resolveViews(ofKind(objects, 'view'), recordTypes, held, 'members')
+      : [];
+  }
+  const dataSources = proposedSources(drawn, objects, input.features);
+  return {
+    recordTypes,
+    navigation: resolveNavigation(ofKind(objects, 'nav_item'), pageIds, held, 'members'),
+    pages,
+    roles: drawn.roles,
+    heldRoleIds,
+    grants: drawn.grants,
+    ...(homePageId === undefined ? {} : { homePageId }),
+    ...(views.length === 0 ? {} : { views }),
+    ...(dataSources.length === 0 ? {} : { dataSources }),
+  };
 }
 
 function resolve(

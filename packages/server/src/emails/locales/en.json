@@ -224,6 +224,22 @@
       "deadline": "It ends on {{date}} (UTC). After that the workspace becomes read-only.",
       "action": "To keep working without a break, choose a plan and add a payment method on the billing page."
     },
+    "trial_card": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "The paid subscription of {{workspace}} starts soon",
+      "heading": "Your trial ends soon",
+      "intro": "The trial of {{workspace}} is coming to an end.",
+      "deadline": "It ends on {{date}} (UTC). The paid subscription starts then, and the card is charged.",
+      "action": "You do not need to do anything. Whoever manages billing can change how you pay on the billing page of the workspace."
+    },
+    "trial_cancelled": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "The trial of {{workspace}} is cancelled, and nothing is charged",
+      "heading": "Your trial ends soon",
+      "intro": "The free trial of {{workspace}} is cancelled.",
+      "deadline": "It ends on {{date}} (UTC), and nothing is charged.",
+      "action": "You do not need to do anything."
+    },
     "restricted": {
       "subject": "{{workspace}} is now read-only",
       "preview": "{{workspace}} can be read but not changed",
@@ -285,7 +301,7 @@
       "subject": "A refund of a payment to {{workspace}} did not go through",
       "preview": "The money did not reach the payer",
       "heading": "A refund did not go through",
-      "intro": "Money of a payment to {{workspace}} was to be given back, but it did not reach the payer: Stripe refused the refund, or the payer's bank returned it.",
+      "intro": "Money of a payment to {{workspace}} was to be given back, but it did not reach the payer: Stripe refused the refund, the payer's bank returned it, or our support team cancelled it after the workspace was closed.",
       "action": "Please look in Stripe for the reason, and give the money back again or in another way if it is still owed."
     },
     "refund_unclear": {
@@ -301,5 +317,21 @@
   },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"
+  },
+  "sharedScreen": {
+    "defaultTitle": "Shared screen",
+    "subject": "{{sender}} shared \"{{title}}\" with you",
+    "heading": "A screen was shared with you",
+    "from": "{{sender}} shared a screen of the workspace {{workspace}} with you.",
+    "titled": "{{sender}} gave it this title:",
+    "wrote": "{{sender}} wrote:",
+    "button": "Open the screen",
+    "linkHint": "Or open this address: {{link}}",
+    "access": "It shows what you may see in the workspace.",
+    "external": "Only people who can sign in to {{workspace}} can open it.",
+    "copy": "The PDF shows what {{sender}} may export, as it was when the PDF was made.",
+    "missingOne": "{{count}} part of the screen is not in it.",
+    "missingOther": "{{count}} parts of the screen are not in it.",
+    "reason": "You get this mail because {{sender}} sent it to this address."
   }
 }

@@ -13,7 +13,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { AUDIT_TABLES, commitChange, OUTBOX_TABLES, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { implement } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -54,6 +54,15 @@ import {
 import { APP_HOST, closeTenant } from '../request-path/support.ts';
 import { workspaceHostname } from '../workspace/support.ts';
 import { tenantSql, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The real one; a case makes one read of it fail.
 vi.mock('../../src/api-keys/store.ts', async (importOriginal) => {

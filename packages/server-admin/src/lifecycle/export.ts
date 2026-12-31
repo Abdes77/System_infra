@@ -13,9 +13,10 @@
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
-//             which are derived from the records), the record table the tenant's layout does
-//             not use and every table and column nobody named (`export-columns.ts`: secrets and
-//             the hashes of tokens are out, the ids of staff are the word `staff`); keyset pages
+//             which are derived from the records), `UNEXPORTED_PERSONAL_TABLES` (who has a
+//             personal layer), the record table the tenant's layout does not use and every
+//             table and column nobody named (`export-columns.ts`: secrets and the hashes of
+//             tokens are out, the ids of staff are the word `staff`); keyset pages
 //             of EXPORT_PAGE_ROWS rows on the primary key, each page its own read transaction,
 //             into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
@@ -43,6 +44,10 @@
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+// Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
+// to the customer, whose admin does not get these rows in the log either. Left out are the audit
+// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
+// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -51,7 +56,15 @@
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
-import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import {
+  authDb,
+  getTenantDb,
+  hiddenFromTenant,
+  type TenantDb,
+  type TenantReadTx,
+  TRANSIENT_TABLES,
+  UNEXPORTED_PERSONAL_TABLES,
+} from '@erp/db';
 import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
@@ -66,9 +79,11 @@ import {
   type LifecyclePartReport,
   type LifecycleRunner,
   type Operation,
+  OTHER_REGION,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
+  servedElsewhere,
 } from './operations.ts';
 import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
 import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
@@ -193,6 +208,26 @@ export const PLATFORM_TABLES = [
 export const PLATFORM_COLUMNS_LEFT_OUT = [
   { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
   { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_session_id',
+    reason: 'the payment page that is open now, which whoever holds the id can ask Stripe about',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_terms',
+    reason: 'a hash of what that payment page sells',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_version',
+    reason: 'counts the changes of that payment page',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'clock_event_at',
+    reason: 'when the clock of non-payment was last written, to order the writes',
+  },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
@@ -223,12 +258,21 @@ const ABOUT_RECORDING = {
   audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
   event: `topic like 'voice.recording%'`,
 };
+/**
+ * The rows about what a member made of the app for themselves, in the tables that hold other rows
+ * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
+ * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ */
+const ABOUT_PERSONAL = {
+  audit: hiddenFromTenant('t'),
+  event: `t.topic like 'personal.%'`,
+};
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
-  ['audit_log', ABOUT_RECORDING.audit],
-  ['audit_log_v2', ABOUT_RECORDING.audit],
-  ['outbox', ABOUT_RECORDING.event],
-  ['outbox_v2', ABOUT_RECORDING.event],
+  ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -238,6 +282,7 @@ const tablesLeftOut = (tx: TenantReadTx): string[] => [
   ...DERIVED_TABLES,
   ...TRANSIENT_TABLES,
   RECORDINGS_TABLE,
+  ...UNEXPORTED_PERSONAL_TABLES,
   unusedRecordTable(tx.storage),
 ];
 
@@ -466,10 +511,10 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
 }
 
 /** The tenant row the export checks at every slice; null when it is gone. */
-async function tenantOf(tenantId: string): Promise<{ subdomain: string } | null> {
+async function tenantOf(tenantId: string): Promise<{ subdomain: string; region: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string }>(
-    'select subdomain from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{ subdomain: string; region: string }>(
+    'select subdomain, region from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
@@ -564,6 +609,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     if (!store) return { failed: 'no_store' };
     const tenant = await tenantOf(tenantId);
     if (!tenant) return { failed: 'tenant_gone' };
+    if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
     // A deletion waits for an export already running, but one may have started first: the
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };

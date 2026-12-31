@@ -11,9 +11,9 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
 import {
   BILLING_ADVANCE_JOB,
@@ -33,6 +33,7 @@ import {
   dayOf,
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   noticesOf,
   platformSql,
@@ -41,6 +42,17 @@ import {
   sweepClock,
   usePolicy,
 } from './advance-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-billing-advance-'));
 delete process.env.RESEND_API_KEY;
@@ -88,19 +100,29 @@ beforeAll(async () => {
   [p, t] = await Promise.all([billingUserTenant('bsp'), adminTenant('bst')]);
   own = [p.tenantId, t.tenantId];
   await usePolicy(own);
-  clock = await sweepClock();
 }, 60_000);
 
+// Seeded first: the other files that sweep wait only for this one's sweeps.
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdSweep();
+  clock = await sweepClock();
+}, 120_000);
+
 afterAll(async () => {
-  await closeJobsHarness();
-  if (own) {
-    await withConn('dispatch', 'tenant', async (c) => {
-      await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
-      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
-    });
-    await setBilling(p.tenantId, {});
+  try {
+    await closeJobsHarness();
+    if (own) {
+      await withConn('dispatch', 'tenant', async (c) => {
+        await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
+        await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
+      });
+      await setBilling(p.tenantId, {});
+    }
+    resetJobs();
+  } finally {
+    await release?.();
   }
-  resetJobs();
 }, 30_000);
 
 describe('billing-advance and billing.notice', () => {
@@ -164,9 +186,10 @@ describe('billing-advance and billing.notice', () => {
       emailText('billingMail.payment_failed.intro', 'en', { workspace: p.name }),
     );
     // T has no one responsible for payment: its admin is mailed, its viewer is not.
-    expect(await subjects(t.emails[0] as string, startedAt)).toEqual([
-      subjectOf('trial_ending', t.name),
-    ]);
+    const trialMails = await inbox(t.emails[0] as string, startedAt);
+    expect(trialMails.map((m) => m.subject)).toEqual([subjectOf('trial_ending', t.name)]);
+    // Without a card it is asked for one.
+    expect(trialMails[0]?.text).toContain(emailText('billingMail.trial_ending.action', 'en', {}));
     expect(await inbox(t.emails[1] as string, startedAt)).toEqual([]);
     expect((await noticesOf(p.tenantId)).find((n) => n.key === pKey)?.sent).toBe(true);
     expect((await noticesOf(t.tenantId)).find((n) => n.key === tKey)?.sent).toBe(true);
@@ -300,6 +323,47 @@ describe('billing-advance and billing.notice', () => {
     );
     expect(mail[0]?.text.toLowerCase()).not.toContain('trial');
     expect(mail[0]?.text).not.toContain(p.host);
+  });
+});
+
+describe('the reminder of a trial with a card', () => {
+  const end = new Date(Date.now() + 6.5 * 86_400_000);
+  const addsPayment = /add a payment|choose a plan|read-only/i;
+
+  /** A workspace on a trial with a card, cancelled or not, and the mail its payer gets of it. */
+  async function mailOf(cancelled: boolean): Promise<StoredEmail> {
+    const c = await billingUserTenant('bsc');
+    await usePolicy([c.tenantId]);
+    await platformSql(
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_subscription_id, status, seats, period_start, period_end,
+          trial_start, trial_end, cancel_at_period_end)
+       values (gen_random_uuid(), 'standard', $1::uuid, $2, 'trialing', 1, now(), $3, now(), $3, $4)`,
+      [c.tenantId, `sub_${c.tenantId}`, end, cancelled],
+    );
+    own = [...own, c.tenantId];
+    const { result, startedAt } = await sweep();
+    expect(keysOf(result.claimed, c.tenantId)).toEqual([`trial:${dayOf(end)}:b7`]);
+    const mails = await inbox(c.emails[0] as string, startedAt);
+    expect(mails.map((m) => m.subject)).toEqual([subjectOf('trial_ending', c.name)]);
+    return mails[0] as StoredEmail;
+  }
+
+  it('that goes on: the card is charged at its end, and no payment method is asked for', async () => {
+    const { text, html } = await mailOf(false);
+    expect(text).toContain(`${dayOf(end)} (UTC). The paid subscription starts then`);
+    expect(text).toContain('the card is charged');
+    for (const said of [text, html]) expect(said).not.toMatch(addsPayment);
+  });
+
+  it('that was cancelled: when it ends, and that nothing is charged', async () => {
+    const { text, html } = await mailOf(true);
+    expect(text).toContain('is cancelled.');
+    expect(text).toContain(`It ends on ${dayOf(end)} (UTC), and nothing is charged.`);
+    for (const said of [text, html]) {
+      expect(said).not.toMatch(addsPayment);
+      expect(said).not.toContain('card');
+    }
   });
 });
 

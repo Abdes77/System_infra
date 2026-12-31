@@ -1,6 +1,6 @@
 // F-03 (docs/security/findings.json): sending and trying sign-in codes is limited per client
 // address and per email address, with counts in auth.verification that every instance of the
-// client sign-in shares. Each run uses client addresses of its own (198.18.<random>.<n>), so
+// client sign-in shares. Each run uses client addresses of its own (`clientAddresses`), so
 // counts left in the database by an earlier run do not interfere.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { keyUuid } from '../../src/auth/adapter.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth } from '../../src/auth/index.ts';
 import { countRequest, rateLimitStorage } from '../../src/auth/rate-limit.ts';
 import { sql, unique } from '../auth/support.ts';
+import { clientAddresses } from '../support/client-address.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -29,17 +30,8 @@ afterAll(() => {
   vi.stubEnv('FAKE_INBOX_DIR', savedInbox);
 });
 
-/** A client address of this run (198.18.<random>.<random>), never used twice by it. */
-const used = new Set<string>();
-const octet = (): number => Math.floor(Math.random() * 254) + 1;
-function freshAddress(): string {
-  for (;;) {
-    const address = `198.18.${octet()}.${octet()}`;
-    if (used.has(address)) continue;
-    used.add(address);
-    return address;
-  }
-}
+/** A client address of this run, never used twice by it nor by another file. */
+const freshAddress = clientAddresses('F-03');
 
 /** A POST to a sign-in route; `address` is the client address the host forwards, if any. */
 function post(path: string, body: unknown, address?: string): Request {

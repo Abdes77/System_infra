@@ -4,10 +4,11 @@
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
@@ -16,6 +17,14 @@ import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   testing.useTestLogFlag(null);
@@ -36,6 +45,9 @@ const opensTransactions =
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'appRegion',
+  'appRegionProblem',
   // TS10AS06 (part 33, 2.2): the generated-migrations phase of `pnpm db:migrate`. It connects
   // only with the migrator's URLs (which no app holds) and writes DDL, ledger and move states;
   // no tenant data and no handle leaves it.
@@ -98,12 +110,17 @@ const ENTRY_FUNCTIONS = [
   'fieldColumn',
   'generatedTableName',
   'getTenantDb',
+  // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
+  // members made for themselves; it reaches no database.
+  'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.
   'isDbUnavailable',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'isRegionalDeployment',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
   // Keeper repairs 3 (KR3-23): a pure look-up of an error in the set of those that ended a write
@@ -116,10 +133,16 @@ const ENTRY_FUNCTIONS = [
   'listDatabases',
   // TS6AS03: pure (see credentialAad).
   'loadSecretKeys',
+  // TS7BS13 (part 31, 2.19): the ids of the databases this region serves, from the registry's list
+  // and the environment; it opens no tenant connection and no transaction.
+  'localDatabaseIds',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
+  // opens nothing.
+  'markPersonal',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
@@ -128,12 +151,16 @@ const ENTRY_FUNCTIONS = [
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
+  // TUP5S01 (part 47, 4): these two and `personalUser` are pure builders; they reach no database.
+  'ownColumns',
+  'ownRows',
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  'personalUser',
   'pingDb',
   'planHash',
   'platformApi',
@@ -155,6 +182,8 @@ const ENTRY_FUNCTIONS = [
   'readChanges',
   'readFeedHeads',
   'recordEventDone',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'regionCursor',
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
@@ -183,6 +212,10 @@ const ENTRY_FUNCTIONS = [
   'restoreStagePut',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
+  // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
+  'servedDatabaseRegions',
+  'servesDatabase',
+  'servingRegion',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
@@ -198,7 +231,12 @@ const ENTRY_FUNCTIONS = [
   'snapshotTenantDb',
   // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
   'staffChangeWaitMs',
+  // TUI08 (migration 5984): a pure reading of a jsonb map that an old server stored as text; it
+  // reaches no database.
+  'storedMap',
   'sweepCommands',
+  // TS7BS04 (part 31, 2.19): one page of tenant ids through a `platform_api` function; no tenant data.
+  'sweepLocalTenants',
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
   'sweepOldLogs',
@@ -206,6 +244,8 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
+  'tenantIsOpen',
   // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
   // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
   // back; it hands out no row and no handle.
@@ -222,6 +262,9 @@ const ENTRY_FUNCTIONS = [
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
   'uuid7Floor',
+  // TS7BS12 (part 31, 2.18): the scope in which provisioning may reach another region's database;
+  // it runs the function it is given and opens nothing.
+  'withCrossRegion',
   // TS6CS06: runs a function in a scope that only stops the touch of one database id.
   'withoutTouch',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
@@ -435,9 +478,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
+        // two platform tables; not exported from the entry.
+        'repair-5984.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
-        'role-safety.ts',
+        // The one read of a connection's own role; in role-safety.ts until TS7B's merge of main.
+        'role-check.ts',
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',

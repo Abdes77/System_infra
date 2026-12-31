@@ -37,6 +37,7 @@ import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
+import { portalLinks } from './portal-links.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
@@ -48,6 +49,7 @@ import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
@@ -68,7 +70,7 @@ export const procedures = {
   ai,
   aiBuilder,
   apiKeys,
-  screens,
+  screens: { ...screens, ...sharedScreens },
   approvals,
   assistant,
   audit,
@@ -107,6 +109,7 @@ export const procedures = {
   payments,
   people,
   portalDomains,
+  portalLinks,
   portalSettings,
   portalUsers,
   print,

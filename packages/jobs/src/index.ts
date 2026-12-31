@@ -7,6 +7,7 @@ export {
   accountDecision,
   accountOpen,
   DEFAULT_JOB_ACCOUNT,
+  goesOn,
   JOB_ACCOUNTS,
   type JobAccount,
   jobFeatures,

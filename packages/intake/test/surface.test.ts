@@ -3,7 +3,12 @@
 // nothing a caller could see. The package is imported inside the tests only, so that the second
 // test sees the first import of this file.
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const FUNCTIONS = [
   'applyPlan',

@@ -1,11 +1,16 @@
 // T02AS08: the product's jobs. `registerServerJobs()` sets the scrubber and turns every entry of
 // `outboxHandlers` into a job `on.<key>`; the every-minute sweep no longer delivers events.
 import { FEATURE_KEYS } from '@erp/config';
-import { registeredJobs, scrubMessage, subscribersOf } from '@erp/jobs';
+import { configureJobs, registeredJobs, scrubMessage, subscribersOf } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { jobs, outboxHandlers } from '../../src/cron.ts';
 import { registerServerJobs } from '../../src/index.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 afterEach(() => {
   resetJobs();

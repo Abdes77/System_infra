@@ -79,22 +79,16 @@ const CASES: [string, [number, number], number[], () => Promise<Buffer>][] = [
 ];
 
 describe('the largest pictures add at most 512 MB and take under 10 s', () => {
-  // Two at a time, to save time: each is measured in its own process.
-  const pairs = CASES.flatMap((_, i) => (i % 2 === 0 ? [CASES.slice(i, i + 2)] : []));
-  describe.each(pairs.map((pair) => ({ pair })))('pair %$', ({ pair }) => {
-    it.concurrent.each(pair)(
-      '%s',
-      { timeout: TIME },
-      async (name, [width, height], widths, file) => {
-        const bytes = await file();
-        expect(bytes.length).toBeLessThanOrEqual(10_485_760);
-        const got: ChildResult = await run(name.replaceAll(/\W+/g, '-'), bytes, widths);
-        expect(got).toMatchObject({ width, height, widths: [...widths].reverse() });
-        expect(got.added).toBeGreaterThan(100); // It did measure.
-        expect(got.added).toBeLessThanOrEqual(512);
-        expect(got.ms).toBeLessThan(10_000);
-      },
-    );
+  // One at a time: the time measured is the picture's own, not that of two side by side. Two at a
+  // time took the last case over its 10 s on a machine busy with other work.
+  it.each(CASES)('%s', { timeout: TIME }, async (name, [width, height], widths, file) => {
+    const bytes = await file();
+    expect(bytes.length).toBeLessThanOrEqual(10_485_760);
+    const got: ChildResult = await run(name.replaceAll(/\W+/g, '-'), bytes, widths);
+    expect(got).toMatchObject({ width, height, widths: [...widths].reverse() });
+    expect(got.added).toBeGreaterThan(100); // It did measure.
+    expect(got.added).toBeLessThanOrEqual(512);
+    expect(got.ms).toBeLessThan(10_000);
   });
 });
 

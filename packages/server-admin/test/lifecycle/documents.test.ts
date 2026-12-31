@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { JsonObject, SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { TYPED_TABLES, type TypedTableDef } from '@erp/records/model';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -52,6 +52,19 @@ import {
 } from './delete-support.ts';
 import { untar } from './export-support.ts';
 import { fakeS3 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the object store does for this file: 'none' is there, or it does not answer from a read on. */
 const files = vi.hoisted(() => ({ none: false, failFrom: Number.POSITIVE_INFINITY, reads: 0 }));

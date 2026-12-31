@@ -12,7 +12,7 @@ import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -50,6 +50,14 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The hook the mocked importer's store calls after each of its writes, and the writes made. */
 const hooks = vi.hoisted(() => ({

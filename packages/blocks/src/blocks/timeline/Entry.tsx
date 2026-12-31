@@ -1,0 +1,279 @@
+// One entry of the timeline: a comment with its replies, an event, or a change of the record. The
+// texts people wrote are drawn as text nodes, never as HTML.
+import { text as pickText, useTranslation } from '@erp/i18n';
+import type { FieldValue as StoredValue } from '@erp/records/model';
+import type { ReactNode } from 'react';
+import { filesKey, filesText, formatDateTime, type WidgetField } from '../../fields/format.ts';
+import { FieldValue } from '../../fields/index.ts';
+import { parseBody } from './body.ts';
+import type { CommentEntry, Entry, FieldChange, Thread } from './entries.ts';
+
+/** The names of the shown people by id, as `usePeopleNames` gave them. */
+export type Names = Readonly<Record<string, string>>;
+
+/**
+ * The name of a person: the lookup's, else the one the entry came with. A member without a name
+ * shows the id, as in `FieldValue`; who is no member any more is a former member.
+ */
+function useNameOf(names: Names): (id: string | null, given?: string) => string {
+  const { t } = useTranslation('records');
+  return (id, given) => {
+    if (id && Object.hasOwn(names, id)) return names[id] || given || id;
+    return given || t('user.unknown');
+  };
+}
+
+function When({ at, edited }: { at: string; edited?: boolean }) {
+  const { t, i18n } = useTranslation('records');
+  return (
+    <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+      <time dateTime={at}>{formatDateTime(at, i18n.language)}</time>
+      {edited ? <span data-slot="timeline-edited">{t('timeline.edited')}</span> : null}
+    </p>
+  );
+}
+
+function Body({ comment, names }: { comment: CommentEntry; names: Names }) {
+  const nameOf = useNameOf(names);
+  const given = (id: string) => comment.mentions.find((m) => m.id === id)?.name;
+  return (
+    // As wide as its text: a body in the other direction stays under its author.
+    <div data-slot="timeline-body" dir="auto" className="max-w-full self-start whitespace-pre-wrap">
+      {parseBody(comment.body).map((part, i) => {
+        if (part.t === 'text') return <span key={i}>{part.text}</span>;
+        if (part.t === 'mention') {
+          return (
+            <strong key={i} data-slot="timeline-mention">
+              {'@'}
+              <bdi>{nameOf(part.id, given(part.id))}</bdi>
+            </strong>
+          );
+        }
+        return (
+          <a
+            key={i}
+            href={part.href}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="underline"
+          >
+            {part.href}
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+function Comment({
+  comment,
+  names,
+  alone,
+}: {
+  comment: CommentEntry;
+  names: Names;
+  /** A reply whose comment does not show above it. */
+  alone?: boolean;
+}) {
+  const { t } = useTranslation('records');
+  const nameOf = useNameOf(names);
+  if (comment.deleted) {
+    return (
+      <>
+        <p className="text-muted-foreground">{t('timeline.deleted')}</p>
+        <When at={comment.at} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <bdi className="font-semibold">{nameOf(comment.author.id, comment.author.name)}</bdi>
+        {alone ? (
+          <span data-slot="timeline-in-reply" className="text-xs text-muted-foreground">
+            {t('timeline.inReply')}
+          </span>
+        ) : null}
+      </p>
+      <Body comment={comment} names={names} />
+      <When at={comment.at} edited={comment.editedAt !== null} />
+    </>
+  );
+}
+
+/** A value whose field type `FieldValue` does not draw, as the text it holds. */
+function plainText(value: StoredValue): string {
+  if (Array.isArray(value)) return value.join(', ');
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+/** One old or new value. A type nobody here knows yet shows as plain text. */
+function Value({ field, value }: { field: WidgetField; value: StoredValue | null }) {
+  const { t, i18n } = useTranslation('records');
+  const empty = value === null || value === undefined || (Array.isArray(value) && !value.length);
+  if (empty) return <FieldValue field={field} value={null} />;
+  switch (field.type) {
+    case 'text':
+    case 'longText':
+    case 'email':
+    case 'phone':
+    case 'url':
+    case 'number':
+    case 'money':
+    case 'date':
+    case 'dateTime':
+    case 'boolean':
+    case 'choice':
+    case 'multiChoice':
+    case 'reference':
+    case 'user':
+    case 'orgUnit':
+    case 'legalEntity':
+      return <FieldValue field={field} value={value} />;
+    case 'multiReference':
+      return (
+        <span
+          data-slot="field-value"
+          data-type={field.type}
+          className="inline-flex flex-wrap gap-x-2"
+        >
+          {(Array.isArray(value) ? value : []).map((id) => (
+            <FieldValue key={id} field={{ ...field, type: 'reference' }} value={id} />
+          ))}
+        </span>
+      );
+    case 'attachment': {
+      const count = Array.isArray(value) ? value.length : 1;
+      return (
+        <span data-slot="field-value" data-type={field.type}>
+          {filesText(t(filesKey(count)), count, i18n.language)}
+        </span>
+      );
+    }
+    default:
+      return (
+        <span data-slot="field-value" data-type={(field as WidgetField).type}>
+          {plainText(value)}
+        </span>
+      );
+  }
+}
+
+function useFieldName(): (change: FieldChange) => string {
+  const { i18n } = useTranslation('records');
+  return ({ field }) => pickText(field.name, i18n.language) || field.key;
+}
+
+/** The old and the new value of one field; its name before them when the entry has several. */
+function ChangedValue({ change, named }: { change: FieldChange; named: boolean }) {
+  const { t } = useTranslation('records');
+  const nameOf = useFieldName();
+  return (
+    <li data-field={change.field.id} className="flex flex-wrap items-baseline gap-x-2">
+      {named ? <span className="font-medium">{nameOf(change)}</span> : null}
+      <span className="sr-only">{t('timeline.before')}</span>
+      <span data-slot="timeline-old" className="min-w-0 text-muted-foreground">
+        <Value field={change.field} value={change.old} />
+      </span>
+      <span aria-hidden="true" className="inline-block rtl:-scale-x-100">
+        {'\u2192'}
+      </span>
+      <span className="sr-only">{t('timeline.after')}</span>
+      <span data-slot="timeline-new" className="min-w-0">
+        <Value field={change.field} value={change.now} />
+      </span>
+    </li>
+  );
+}
+
+/** "A, B and C" in the user's language. */
+function listOf(names: string[], lang: string): string {
+  try {
+    return new Intl.ListFormat(lang, { type: 'conjunction' }).format(names);
+  } catch {
+    return names.join(', ');
+  }
+}
+
+function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; names: Names }) {
+  const { t, i18n } = useTranslation('records');
+  const nameOf = useNameOf(names);
+  const fieldName = useFieldName();
+  const { actor, action, fields } = entry;
+  const name = actor.staff
+    ? t('timeline.actor.staff')
+    : actor.system
+      ? t('timeline.actor.system')
+      : nameOf(actor.userId);
+  // The first values of a new record are its details: they are not listed again.
+  const changed = action === 'update' ? fields : [];
+  const values = changed.filter((c) => c.field.type !== 'longText');
+  return (
+    <>
+      <p>
+        {changed.length > 0
+          ? t('timeline.changed', { name, fields: listOf(changed.map(fieldName), i18n.language) })
+          : t(`timeline.record.${action}`, { name })}
+      </p>
+      {values.length > 0 ? (
+        <ul className="flex flex-col gap-0.5">
+          {values.map((c) => (
+            <ChangedValue key={c.field.id} change={c} named={changed.length > 1} />
+          ))}
+        </ul>
+      ) : null}
+      <When at={entry.at} />
+    </>
+  );
+}
+
+function content(entry: Entry, names: Names, alone: boolean): ReactNode {
+  switch (entry.kind) {
+    case 'comment':
+      return <Comment comment={entry.comment} names={names} alone={alone} />;
+    case 'event':
+      return (
+        <>
+          <p>{entry.event.text}</p>
+          <When at={entry.at} />
+        </>
+      );
+    case 'change':
+      return <Change entry={entry} names={names} />;
+  }
+}
+
+/** A list item: the dot, the entry, and the replies under a comment. */
+export function EntryItem({
+  thread,
+  names,
+  reply = false,
+}: {
+  thread: Thread;
+  names: Names;
+  /** The item is a reply under its comment. */
+  reply?: boolean;
+}) {
+  const { entry, replies } = thread;
+  const alone = !reply && entry.kind === 'comment' && entry.comment.parentId !== null;
+  return (
+    <li
+      data-slot="timeline-entry"
+      data-kind={entry.kind}
+      data-entry-id={entry.id}
+      className="relative flex gap-2.5"
+    >
+      <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-chart-1" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm [overflow-wrap:anywhere]">
+        {content(entry, names, alone)}
+        {replies.length > 0 ? (
+          <ul data-slot="timeline-replies" className="mt-2 flex flex-col gap-3">
+            {replies.map((r) => (
+              <EntryItem key={r.id} thread={{ entry: r, replies: [] }} names={names} reply />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </li>
+  );
+}

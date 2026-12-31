@@ -1,21 +1,26 @@
 // The display of one stored value, whatever the field type.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
-import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
+import { Badge } from '@erp/ui';
+import { hasPeople, hasUnits, useLabels, usePeopleNames } from '../hooks.ts';
 import {
   filesKey,
   filesText,
   formatDate,
   formatDateTime,
+  formatMoney,
   formatNumber,
   type WidgetField,
 } from './format.ts';
 import { isMoney, MoneyValue } from './MoneyValue.tsx';
+import { UnitValue } from './UnitPicker.tsx';
 
 export interface FieldValueProps {
   field: WidgetField;
   /** The stored value; `null` or `undefined` when the field has none. */
   value: StoredValue | null | undefined;
+  /** How a `choice` shows: as text, or as a badge (detail and list). */
+  choiceAs?: 'text' | 'badge';
   /** Money: also show the value in the base currency (default true); cells of a list pass false. */
   converted?: boolean;
 }
@@ -33,10 +38,11 @@ function UserValue({ id }: { id: string }) {
   return names[id] ? <>{names[id]}</> : <span dir="ltr">{id}</span>;
 }
 
-export function FieldValue({ field, value, converted = true }: FieldValueProps) {
+export function FieldValue({ field, value, choiceAs = 'text', converted = true }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const people = hasPeople();
+  const units = hasUnits();
   const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
   if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
     return (
@@ -96,7 +102,13 @@ export function FieldValue({ field, value, converted = true }: FieldValueProps) 
     case 'boolean':
       return <span {...attrs}>{value === true ? t('field.yes') : t('field.no')}</span>;
     case 'choice':
-      return <span {...attrs}>{optionLabel(String(value))}</span>;
+      return choiceAs === 'badge' ? (
+        <Badge {...attrs} variant="secondary">
+          {optionLabel(String(value))}
+        </Badge>
+      ) : (
+        <span {...attrs}>{optionLabel(String(value))}</span>
+      );
     case 'multiChoice':
       return (
         <span {...attrs} className="inline-flex flex-wrap gap-1">
@@ -136,13 +148,18 @@ export function FieldValue({ field, value, converted = true }: FieldValueProps) 
         </span>
       );
     case 'orgUnit':
+      return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
     case 'legalEntity':
-      // The name of the unit (part 12) or company (part 14) on screen comes later: its id, like a
-      // user without people.
+      // The company's name (part 14) on screen comes later: its id, like a user without people.
       return (
         <span {...attrs} dir="ltr">
           {String(value)}
         </span>
       );
+    default:
+      // A field type this code does not know shows its value as text, as in print. The list
+      // of ids `multiReference` has no display here yet.
+      if (Array.isArray(value)) return null;
+      return <span {...attrs}>{isMoney(value) ? formatMoney(value, lang) : String(value)}</span>;
   }
 }

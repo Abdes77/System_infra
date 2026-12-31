@@ -4,6 +4,7 @@
 // The tenants are read first and the claim comes last, so a failed tick leaves the schedule due.
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -50,6 +51,13 @@ vi.mock('@erp/db', async (orig) => {
 
 import { defineJob, defineSchedule, runSchedules, syncSchedules } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const suffix = newId().replaceAll('-', '').slice(-12);
 const name = `schedout.${suffix}.daily`;

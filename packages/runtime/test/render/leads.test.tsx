@@ -162,7 +162,7 @@ const cfg = (root: BlockNode, may = true): ResolvedConfig => {
 const buttons = () =>
   [...(app?.host.querySelectorAll('button') ?? [])]
     .map((b) => b.textContent ?? '')
-    .filter((w) => /New record|Edit|Filter/.test(w));
+    .filter((w) => /New record|New job|Edit|Filter/.test(w));
 /** The rows, cards, entries and what else of the block a click would open. */
 const opens = () => ({
   rows: app?.host.querySelectorAll('tbody tr[tabindex="0"]').length,
@@ -180,7 +180,7 @@ async function drawPage(type: string, on: On | undefined, may = true) {
 describe('a page with the standard blocks', () => {
   it('draws the controls of a list that its node binds', async () => {
     await drawPage('list', { rowClick: drawer, create: drawer });
-    expect(buttons()).toEqual(['Filter', 'New record']);
+    expect(buttons()).toEqual(['Filter', 'New job']);
     expect(opens().rows).toBe(1);
     await app?.unmount();
     await drawPage('list', { rowClick: drawer });
@@ -188,7 +188,7 @@ describe('a page with the standard blocks', () => {
     expect(opens().rows).toBe(1);
     await app?.unmount();
     await drawPage('list', { create: drawer });
-    expect(buttons()).toEqual(['Filter', 'New record']);
+    expect(buttons()).toEqual(['Filter', 'New job']);
     expect(opens().rows).toBe(0);
     await app?.unmount();
     await drawPage('list', undefined);

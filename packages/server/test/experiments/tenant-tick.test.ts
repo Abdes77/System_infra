@@ -142,7 +142,9 @@ describe('the job', () => {
 
 describe('resend-index', () => {
   it('sends 1,100 index rows in one run, which then ends', async () => {
-    const first = await plantTest(t, endedAt(daysAgo(2)));
+    // Ended over 30 days ago, so the step `figures` does not ask for 1,100 verdicts as well, and moved
+    // in the last 31, so their rows are sent.
+    const first = await plantTest(t, endedAt(daysAgo(30.5)));
     await copyTest(t, first, 1_099);
     expect(await tenantTick(context().ctx)).toBeUndefined();
     const rows = Object.values(await indexOf(t.tenantId));

@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { authDb, type Row, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import { forecast } from '@erp/experiment-rules';
 import { checkTest, type Goal, type TestInput } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
@@ -40,6 +40,15 @@ import { keepDeletedSignups, SIGNUP_DAYS } from '../../src/revenue/deleted-signu
 import { holdOldRows } from '../revenue/old-rows.ts';
 import { deleteTests } from './platform-home.ts';
 import { goal, testInput, version } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seam = vi.hoisted(() => ({ failing: false }));
 vi.mock('@erp/db', async (importOriginal) => {
@@ -116,10 +125,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  for (const close of undo) close();
-  removeTestKindForTests(KIND.key);
-  await emptyYears();
-  await release?.();
+  try {
+    for (const close of undo) close();
+    removeTestKindForTests(KIND.key);
+    await emptyYears();
+  } finally {
+    await release?.();
+  }
   await sql('delete from platform.experiment_totals where test_id = any($1::uuid[])', [made]);
   await deleteTests(made);
 });

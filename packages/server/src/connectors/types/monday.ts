@@ -29,10 +29,9 @@
 // says whether a pasted token still works.
 //
 // Known limits:
-// - The code is read only inside a good answer. With HTTP 429 `read` is not called and the runner sees
-//   the status alone: a spent day is `rate_limited` there, and `quota_spent` after an hour of waiting
-//   (wait.ts); a query dearer than the budget is waited for too. `readError` names our code, which
-//   nothing looks at yet (TIMPVH).
+// - With HTTP 429 `read` is not called: there `readError` names our code, and the runner takes it in
+//   place of the status (`codeOfDetail` in intake/sources/run.ts). Where the body names none it sees
+//   the status alone: `rate_limited`, and `quota_spent` after an hour of waiting (wait.ts).
 // - `COMPLEXITY_BUDGET_EXHAUSTED` is `too_large` only while the header of the refusal itself shows the
 //   budget nearly full. The vendor's page says the rest drops to 0 once a limit is exceeded; then the
 //   answer is `rate_limited`, and a query dearer than a full budget is waited for. The guard is the
@@ -40,11 +39,6 @@
 // - An error in the value of one column refuses the page, so one such cell can stop a board.
 // - The test of a connection judges by the status, so a refusal inside a 200 passes it.
 // - No header shows what is left of the day, so "stop at half" cannot be built here.
-// Two more must be gone before the feature is granted to anyone:
-// - A token the vendor sends back in JSON escapes (`\u0065`) comes out in clear: the gate cleans the
-//   text of an answer, not what it parses to (limit A5 of harden.test.ts; TIMPVG repairs call.ts).
-// - A workflow step may call the `import_*` operations and keep what they read, as with every source,
-//   until an operation can say who may call it (`ConnectorOperation.sources`, TIMPVH).
 
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';
@@ -658,6 +652,8 @@ export function mondayOperations(at: {
     labelKey: L(`operations.${key}.label`),
     input,
     output: [],
+    // The imports are the import's alone; `current_user` tests the connection.
+    ...(key.startsWith('import_') && { sources: ['import'] as const }),
     build(_conn, values) {
       only(
         values,

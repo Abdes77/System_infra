@@ -19,7 +19,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { enqueueJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { configureJobs, enqueueJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { stepTypes } from '@erp/workflow';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -54,6 +54,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 type Body = Record<string, unknown>;
 const notify = (id: string, next?: string) => ({

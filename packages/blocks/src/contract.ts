@@ -8,6 +8,7 @@ import {
   type FeatureKey,
   isFeatureKey,
   type ResolvedRecordType,
+  type ResolvedView,
 } from '@erp/config';
 import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
@@ -171,14 +172,16 @@ export interface BlockDefinition<S> {
   /**
    * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
    * caller has them, are the record types the user sees (a block that types a range by its
-   * field needs them); a block that needs them declares nothing without them. `env` is given by
-   * the prefetch of a page only: the time zone the block's hooks will read in, which the bounds
-   * of a date-time range need.
+   * field needs them); a block that needs them declares nothing without them. `views`, when the
+   * caller has them, are the views the user is given: a block that names a view (`viewId`) reads
+   * what that view says, and declares nothing without it. `env` is given by the prefetch of a page
+   * only: the time zone the block's hooks will read in, which the bounds of a date-time range need.
    */
   data?(
     settings: S,
     scope: Scope,
     recordTypes?: readonly ResolvedRecordType[],
+    views?: readonly ResolvedView[],
     env?: { timeZone: string },
   ): DataNeed[];
   /**

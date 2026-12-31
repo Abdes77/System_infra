@@ -1,7 +1,20 @@
 // The databases the rehearsal reaches (T02BS20, review of T02BS10): its commands, servers and
 // workers get the rehearsal database's URLs and no other, whatever URLs the shell holds.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { DATABASE, rehearsalDbEnv, rehearsalEnv } from '../upgrade.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const elsewhere = 'postgres://someone:secret@db.example.com:5432/erp';
 

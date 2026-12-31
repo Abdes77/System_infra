@@ -19,6 +19,7 @@ import {
   type ReportDef,
 } from './common.ts';
 import { type TableSettings, tableSettingsDef } from './settings/table.ts';
+import { asOfRows } from './shared.ts';
 import {
   calcHeadings,
   keyOf,
@@ -100,6 +101,7 @@ function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
     const text = ctx.t('reports:firstRows', { count: model.rows.length });
     rows.push([text, ...columns.slice(1).map(() => null)]);
   }
+  rows.push(...asOfRows(ctx, model.computedAt, columns.length));
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.table'),
     columns,

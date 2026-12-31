@@ -390,7 +390,10 @@ describe('QUEUE_READERS', () => {
         code: 'VALIDATION',
         message: 'no',
         reason: 'r',
-        issues: [{ path: 'a', code: 'required' }],
+        issues: [
+          { path: 'a', code: 'required' },
+          { path: '', code: 'rule_failed', ruleId: 'r1' },
+        ],
         current: null,
         waitReason: 'w',
       },
@@ -428,6 +431,10 @@ describe('QUEUE_READERS', () => {
       { ...item(1), problem: { code: 'X' } },
       { ...item(1), problem: { code: 'X', message: 'm', fields: [1] } },
       { ...item(1), problem: { code: 'X', message: 'm', issues: [{}] } },
+      {
+        ...item(1),
+        problem: { code: 'X', message: 'm', issues: [{ path: '', code: 'c', ruleId: 7 }] },
+      },
       { ...item(1), problem: { code: 'X', message: 'm', current: { id: 'r' } } },
     ]) {
       expect(read(wrong), JSON.stringify(wrong)).toBeNull();

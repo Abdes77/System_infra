@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./app": "./src/app.tsx"
   },
   "scripts": {
     "dev": "vite",
@@ -32,6 +33,7 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "hono": "catalog:",
+    "lucide-react": "catalog:",
     "qrcode-generator": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

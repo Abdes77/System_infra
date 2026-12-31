@@ -101,6 +101,56 @@ export function PagePicker({ value, onChange, optional, id, label, errors = [] }
   );
 }
 
+export type ViewPickerProps = Omit<PickerProps, 'disabled'>;
+
+/**
+ * A saved view of the record type chosen above, by name. A value that is not among them stays:
+ * as "not found" when the view is gone, as "not available" where saved views are not on.
+ */
+export function ViewPicker({ value, onChange, optional, id, label, errors = [] }: ViewPickerProps) {
+  const { t, i18n } = useTranslation('builder');
+  const { t: tr } = useTranslation('records');
+  const { views, viewsNote } = useLookups();
+  const typeId = useTypeScope();
+  const errorId = useId();
+  const offered = (views ?? []).filter((v) => v.typeId === typeId);
+  const set = value !== undefined && value !== '';
+  return (
+    <>
+      <select
+        id={id}
+        aria-label={label}
+        aria-invalid={errors.length > 0 || undefined}
+        aria-describedby={errors.length > 0 ? errorId : undefined}
+        className={selectClass}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+      >
+        {!set || optional ? <option value="">{t('forms.choose')}</option> : null}
+        {views === undefined && set ? (
+          <option value={value}>{tr('view.unavailable')}</option>
+        ) : (
+          <Unknown value={value} known={offered.some((v) => v.id === value)} />
+        )}
+        {offered.map((v) => (
+          <option key={v.id} value={v.id}>
+            {text(v.name, i18n.language) || v.id}
+          </option>
+        ))}
+      </select>
+      {views !== undefined && typeId !== undefined && offered.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('forms.view.none')}</p>
+      ) : null}
+      {viewsNote ? (
+        <p data-slot="views-note" className="text-sm text-muted-foreground">
+          {viewsNote}
+        </p>
+      ) : null}
+      <ErrorList id={errorId} errors={errors} />
+    </>
+  );
+}
+
 export interface FieldPickerProps extends PickerProps {
   /** The record type whose fields are offered; the nearest `typeId` above when absent. */
   typeId?: string | undefined;
@@ -108,10 +158,10 @@ export interface FieldPickerProps extends PickerProps {
   types?: readonly FieldTypeKey[] | undefined;
   /** Offer the system fields (`createdAt`, …) besides the custom fields. */
   system?: boolean;
-  /** Offer no field that is calculated when shown: the store is asked by the chosen one. */
-  stored?: boolean;
   /** Fields not to offer (those a list already holds), unless it is this picker's own value. */
   exclude?: readonly string[];
+  /** Leave out fields the server cannot sort, filter or total by, unless it is the value. */
+  queryable?: boolean;
 }
 
 export function FieldPicker({
@@ -124,8 +174,8 @@ export function FieldPicker({
   typeId,
   types,
   system = false,
-  stored = false,
   exclude = [],
+  queryable = false,
 }: FieldPickerProps) {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
@@ -134,9 +184,7 @@ export function FieldPicker({
   const errorId = useId();
   const type = recordTypes.find((r) => r.id === (typeId ?? scope));
   const allowed = (kind: FieldTypeKey) => !types || types.includes(kind);
-  const fields: PickerField[] = (type?.fields ?? []).filter(
-    (f) => allowed(f.type) && !(stored && f.whenShown),
-  );
+  const fields: PickerField[] = (type?.fields ?? []).filter((f) => allowed(f.type));
   const systems = system
     ? (Object.keys(SYSTEM_FIELDS) as (keyof typeof SYSTEM_FIELDS)[]).filter((n) =>
         allowed(SYSTEM_FIELDS[n].type),
@@ -144,6 +192,8 @@ export function FieldPicker({
     : [];
   const known = fields.some((f) => f.id === value) || systems.some((s) => s === value);
   const taken = (ref: string) => ref !== value && exclude.includes(ref);
+  const offered = (f: PickerField) =>
+    f.id === value || (!f.hidden && !taken(f.id) && (!queryable || f.mode !== 'read'));
   return (
     <>
       <select
@@ -159,13 +209,11 @@ export function FieldPicker({
           <option value="">{t('forms.choose')}</option>
         ) : null}
         <Unknown value={value} known={known} />
-        {fields
-          .filter((f) => !taken(f.id))
-          .map((f) => (
-            <option key={f.id} value={f.id}>
-              {text(f.name, i18n.language) || f.id}
-            </option>
-          ))}
+        {fields.filter(offered).map((f) => (
+          <option key={f.id} value={f.id}>
+            {text(f.name, i18n.language) || f.id}
+          </option>
+        ))}
         {systems
           .filter((s) => !taken(s))
           .map((s) => (
@@ -201,7 +249,12 @@ export function FieldListPicker({
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
   const type = recordTypes.find((r) => r.id === (pick.typeId ?? scope));
-  const offered = (type?.fields ?? []).filter((f) => !pick.types || pick.types.includes(f.type));
+  const offered = (type?.fields ?? []).filter(
+    (f) =>
+      !f.hidden &&
+      (!pick.types || pick.types.includes(f.type)) &&
+      (!pick.queryable || f.mode !== 'read'),
+  );
   return (
     <ListEditor
       label={label}

@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'apps/workspace',
   'packages/ads',
   'packages/ads-signals',
   'packages/ads-text',
@@ -32,17 +33,23 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/industry-packs',
   'packages/intake-docs',
   'packages/intake-files',
+  'packages/inbox-widget-chat',
   'packages/inbox-widget-client',
   'packages/intake',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
+  'packages/linkedin-restli',
+  'packages/market',
   'packages/money',
   'packages/permissions',
   'packages/posts-wire-google',
   'packages/posts',
+  'packages/posts-wire-meta',
+  'packages/posts-wire-linkedin',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -88,6 +95,8 @@ const allowed = {
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // What the visitor sees of it (TUI18S15): the client and nothing else.
+  'packages/inbox-widget-chat': [T('inbox-widget-client')],
   // Pure Google wire (TADGS02): imports no workspace package.
   'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
@@ -104,8 +113,12 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
-  // Server-only reading of documents (TIMPU1): imports no workspace package.
-  'packages/intake-docs': [],
+  // The industry-pack format (part 48): pure, `zod` only.
+  'packages/industry-packs': [],
+  // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
+  'packages/intake-docs': [T('intake')],
+  // Pure documents and rules of the marketplace (TSHO18S01): money (currency codes) and zod.
+  'packages/market': [T('money')],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -135,6 +148,12 @@ const allowed = {
   'packages/posts-wire-google': [T('posts')],
   // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
   'packages/posts': [],
+  // Requests to Meta for a post and what its answers say (TPO10): pure, only the contract of posts.
+  'packages/posts-wire-meta': [T('posts')],
+  // Rest.li's encoding, handed on by a neutral package: the one file of advertising's wire (TPO11).
+  'packages/linkedin-restli': [T('ads-wire-linkedin', { subs: ['restli'] })],
+  // Requests to LinkedIn for a post and what its answers say (TPO11): pure.
+  'packages/posts-wire-linkedin': [T('posts'), T('linkedin-restli')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -166,7 +185,8 @@ const allowed = {
     T('formula', browserFormula),
     T('ui'),
     T('i18n'),
-    T('records', { subs: exprModel }),
+    // `/formula` is the browser-safe half; `blocks-formula-server` below keeps the rest out.
+    T('records', { subs: [...exprModel, 'formula'] }),
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
@@ -238,6 +258,9 @@ const allowed = {
     T('site'),
     T('intake'),
     T('units'),
+    // Types only (`import type`): the package loads pdf.js and a canvas.
+    T('intake-docs'),
+    T('automations'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -255,8 +278,10 @@ const allowed = {
     T('regions'),
     T('experiments'),
     T('knowledge'),
+    T('automations'),
   ],
-  'packages/blocks-staff': [T('blocks')],
+  // Shared parts of the staff pages (TUI19); of config its types only.
+  'packages/blocks-staff': [T('blocks'), T('ui'), T('i18n'), T('config')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
@@ -270,6 +295,18 @@ const allowed = {
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
+  // The staff workspace (TUI19): the client app and the workspace entry of the staff blocks, put
+  // together. Which files of the client, and that only its server entry reaches the server and the
+  // database package, say the rules `workspace-...` below.
+  'apps/workspace': [
+    T('blocks'),
+    T('blocks-staff', { subs: ['workspace'] }),
+    T('ui'),
+    T('i18n'),
+    T('server'),
+    T('db'),
+    ['apps/client', any],
+  ],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
   'apps/portal': [], // filled below
@@ -280,9 +317,13 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
-// No app imports the worker entry, nor a server-only package (browser code).
+// No app imports the worker entry, nor a server-only package (browser code), nor the staff
+// workspace app: it only puts the client app and the staff workspace's blocks together (TUI19).
+// The console may import every folder that is not here, the client none of `staff` either: a new
+// folder is open to both until it is named.
 const serverOnly = [
   'apps/worker',
+  'apps/workspace',
   'packages/egress',
   'packages/einvoice',
   'packages/script-sandbox',
@@ -291,6 +332,8 @@ const serverOnly = [
   'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
+  // Loaded by strangers' pages from an address of its own, never by an app (TUI18S15).
+  'packages/inbox-widget-chat',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -321,7 +364,10 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
-  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  // @erp/industry-packs imports nothing of the workspace (Q48.101).
+  if (f === 'packages/industry-packs') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
+  // types of @erp/intake (Q40.430).
   if (f === 'packages/intake-docs') continue;
   // @erp/units imports nothing at all either (TIP9S01).
   if (f === 'packages/units') continue;
@@ -329,10 +375,18 @@ for (const f of folders) {
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/inbox-widget-chat imports the chat's client and nothing else (TUI18S15).
+  if (f === 'packages/inbox-widget-chat') continue;
   // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
   if (f === 'packages/posts-wire-google') continue;
+  // @erp/market imports @erp/money and nothing else of the workspace (TSHO18S01).
+  if (f === 'packages/market') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
+  // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
+  if (f === 'packages/posts-wire-meta') continue;
+  // The two packages of LinkedIn's posting import what `allowed` names and nothing else (TPO11).
+  if (f === 'packages/linkedin-restli' || f === 'packages/posts-wire-linkedin') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -472,6 +526,19 @@ forbidden.push({
   },
 });
 
+// Blocks evaluate plans, they never make them (design part 7, 2.12 and 4.4): of the formula adapter
+// of records only the browser-safe entry, not the half with the parser and `@erp/db`, which the
+// subpath rule `subpath:blocks->records` would let through.
+forbidden.push({
+  name: 'blocks-formula-server',
+  comment: 'blocks and blocks-staff reach @erp/records/formula, never its server half',
+  severity: 'error',
+  from: { path: '^packages/blocks(-staff)?/src/' },
+  to: {
+    path: '^(@erp/records/formula/server(/|$)|packages/records/src/formula/(server|load|plans|issues)\\.ts$)',
+  },
+});
+
 // The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
 // package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
 // of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
@@ -528,6 +595,34 @@ forbidden.push({
   to: { dependencyTypes: ['core'] },
 });
 
+// The marketplace package runs in the browser too (TSHO18S01): no Node built-in.
+forbidden.push({
+  name: 'market-core',
+  comment: 'packages/market/src is browser code: no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/market/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for Facebook and Instagram is as pure as the posts package (TPO10): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-meta-core',
+  comment: 'packages/posts-wire-meta/src is pure (TPO10): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-meta/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for LinkedIn is as pure as the posts package (TPO11): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-linkedin-core',
+  comment:
+    'packages/posts-wire-linkedin/src and packages/linkedin-restli/src are pure (TPO11): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/(posts-wire-linkedin|linkedin-restli)/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
 // The portal function never loads the member path (design part 20, 4.2): nothing of
 // `packages/server/src/portal/` imports `auth/` (the sign-in library), `billing/` (it re-exports
 // the Stripe plugin) or `procedures/`; what it shares with the member API lives in `middleware/`.
@@ -549,6 +644,60 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The staff workspace takes the client app by its entry `@erp/client/app` alone. Two files take what
+// no entry of the client exports, by its path: the Vite configuration the client's, for its catalogs
+// and constants, and the server entry the two routes of the client's.
+const clientFolder = `^${inFolder('apps/client')}`;
+for (const [part, from, allowedFile] of [
+  [
+    'app',
+    { path: '^apps/workspace/', pathNot: '^apps/workspace/(server/|vite\\.config\\.ts$)' },
+    `^${subpaths('apps/client', ['app'])}`,
+  ],
+  ['build', { path: '^apps/workspace/vite\\.config\\.ts$' }, '^apps/client/vite\\.config\\.ts$'],
+  ['server', { path: '^apps/workspace/server/' }, '^apps/client/server/index\\.ts$'],
+]) {
+  forbidden.push({
+    name: `workspace-client-${part}`,
+    comment:
+      'apps/workspace reaches apps/client by @erp/client/app; its vite.config.ts by the client one, its server/ by server/index.ts',
+    severity: 'error',
+    from,
+    to: { path: clientFolder, pathNot: allowedFile },
+  });
+}
+forbidden.push({
+  name: 'workspace-server-only-in-entry',
+  comment: 'apps/workspace imports @erp/server and @erp/db only from its server/ folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/', pathNot: '^apps/workspace/server/' },
+  to: { path: `^(${['packages/server', 'packages/db'].map(inFolder).join('|')})` },
+});
+
+// The three files of `apps/workspace/src` (`check:markers` holds them) import no code that stands
+// beside them: the app would grow code of its own there, unseen.
+forbidden.push({
+  name: 'workspace-src-own-folder',
+  comment: 'apps/workspace/src imports nothing of apps/workspace outside its own folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/src/' },
+  to: { path: `^${inFolder('apps/workspace')}`, pathNot: '^apps/workspace/src/' },
+});
+
+// The staff workspace's blocks import nothing else of `packages/blocks-staff`: the rest is the
+// console's, and would reach the workspace app through `@erp/blocks-staff/workspace` unseen.
+forbidden.push({
+  name: 'workspace-blocks-own-folder',
+  comment:
+    'packages/blocks-staff/src/workspace imports nothing of blocks-staff outside its own folder',
+  severity: 'error',
+  from: { path: '^packages/blocks-staff/src/workspace/' },
+  to: {
+    path: `^${inFolder('packages/blocks-staff')}`,
+    pathNot: '^packages/blocks-staff/src/workspace/',
+  },
 });
 
 // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws

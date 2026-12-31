@@ -8,7 +8,6 @@ import {
   labeller,
   localizedText,
   PRINT_FORMULA_MAX,
-  uuid,
 } from '../../blocks/settings/common.ts';
 import {
   groupSchema,
@@ -16,9 +15,9 @@ import {
   measureNeedsField,
   measureShape,
   REPORT_FEATURE,
-  rangeSchema,
-  reportFilter,
+  rangedOf,
   SORT_BY_KEY,
+  titleOf,
 } from './common.ts';
 
 const label = labeller('report.table');
@@ -61,11 +60,7 @@ export type TableCalculated = z.output<typeof tableCalculated>;
 
 export const tableSettings = z
   .object({
-    typeId: uuid().meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
-    filter: reportFilter()
-      .optional()
-      .meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
-    range: rangeSchema(label).optional().meta(label('range', 'Date range')),
+    ...rangedOf(label),
     groupBy: groupSchema(label, 'groupBy').meta(label('groupBy', 'Group by')),
     thenBy: groupSchema(label, 'thenBy').optional().meta(label('thenBy', 'Then group by')),
     measures: z
@@ -93,7 +88,7 @@ export const tableSettings = z
       .max(REPORT_TABLE_ROWS_MAX)
       .default(REPORT_TABLE_ROWS_DEFAULT)
       .meta(label('limit', 'Most rows')),
-    title: localizedText().optional().meta(label('title', 'Title')),
+    title: titleOf(label),
   })
   .refine(
     (s) => {

@@ -5,7 +5,7 @@
 // real ones, except in a call that says otherwise.
 import type { JsonObject } from '@erp/config';
 import { getTenantDb, TransactionTimeoutError } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../../src/adapters/egress.ts';
 import { callConnector } from '../../../src/connectors/call.ts';
@@ -42,6 +42,15 @@ import {
 import { seedTenant } from '../../../src/testing.ts';
 import { sample, sampleFake, sampleWith } from './fakes/sample.ts';
 import { type KitClock, kitClock, prepareKit, type StartedSource, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../../src/connectors/call.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../src/connectors/call.ts')>();

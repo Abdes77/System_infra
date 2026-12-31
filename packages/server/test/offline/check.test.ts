@@ -8,7 +8,7 @@
 // is read-only. An admin's revocation writes a change-feed subject row for the device's user.
 import { BILLING_STAGES, type BillingStageName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
@@ -38,6 +38,14 @@ import {
   seedDevice,
   tenantRows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

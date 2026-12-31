@@ -26,10 +26,10 @@ import type { ConfigObject, Json, JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { EgressError, type EgressResponse, egressFromEnv } from '@erp/egress';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection, removeConnection, storeTokens } from '../../src/connectors/index.ts';
 import {
@@ -50,6 +50,13 @@ import {
   type SourceObject,
 } from '../../src/intake/sources/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const token = process.env.INTAKE_AIRTABLE_TOKEN;
 if (!token) {

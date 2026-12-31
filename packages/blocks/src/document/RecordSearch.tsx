@@ -103,7 +103,11 @@ export function RecordSearch({ typeId, recordTypes, value, onChange, label }: Re
   };
 
   return (
-    <div data-slot="record-search" className="relative flex w-full max-w-95 flex-col gap-1.5">
+    <div
+      data-slot="record-search"
+      className="relative flex w-full flex-col gap-1.5"
+      style={{ maxWidth: '23.75rem' }}
+    >
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>

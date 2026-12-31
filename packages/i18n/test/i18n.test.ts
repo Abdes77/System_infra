@@ -49,11 +49,15 @@ describe('catalogs', () => {
       'offline',
       'assistantFiles',
       'money',
+      'views',
       'assistant',
       'inbox',
       'meetings',
       'datasources',
       'imports',
+      'staffws',
+      'sharing',
+      'channels',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {

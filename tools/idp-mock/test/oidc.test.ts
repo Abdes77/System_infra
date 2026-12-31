@@ -5,9 +5,17 @@
 import { createHash, randomBytes, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as client from 'openid-client';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createTestEgress } from '../../../packages/egress/src/testing.ts';
 import { startIdpMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startIdpMock>>;
 type Claims = Record<string, unknown>;

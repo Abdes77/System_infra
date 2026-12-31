@@ -1430,6 +1430,47 @@ describe.each(['legacy', 'split'] as const)(
       }
     }, 60_000);
 
+    /** The other company's name and the amount of its claim. */
+    const THEIRS = /company two|90017/i;
+    /**
+     * An answer as text, its ids and times left out: their digits are chance, and a role id that
+     * ended in `90017` was taken for the amount once. Only a whole UUID or a whole time goes, with
+     * no letter or digit at either side, so an amount beside one, or in any other place, stays.
+     */
+    const withoutChance = (answer: unknown): string =>
+      JSON.stringify(answer ?? null).replace(
+        /(?<![0-9a-z])(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)(?![0-9a-z])/gi,
+        '-',
+      );
+
+    it('the search of the next case finds the amount wherever it stands, and no id or time', () => {
+      const id = '01a2c1cf-b726-7736-aee0-814190017abc';
+      const leaks: unknown[] = [
+        90_017,
+        '90017',
+        [1, [90_017]],
+        { values: { [AMOUNT]: 90_017 } },
+        { 90017: null },
+        { text: 'the claim is 90017.' },
+        { minor: '9001700' },
+        { cursor: `${id}:90017` },
+        { cursor: `${id}|90017|${id}` },
+        { key: `90017-${id}` },
+        { glued: `${id}90017` },
+        { short: 'aee0-814190017abc' },
+        { at: `2026-12-29T16:13:09.000Z 90017` },
+        { [id]: 'Company Two' },
+      ];
+      for (const leak of leaks) {
+        expect(withoutChance(leak), JSON.stringify(leak)).toMatch(THEIRS);
+        expect(withoutChance({ id, rows: [{ id, leak }] }), JSON.stringify(leak)).toMatch(THEIRS);
+      }
+      for (const chance of [id, id.toUpperCase(), '2026-12-29T16:13:09.900178Z', { [id]: [id] }]) {
+        expect(JSON.stringify(chance)).toMatch(THEIRS);
+        expect(withoutChance(chance)).not.toMatch(THEIRS);
+      }
+    });
+
     it('T20B attack: a stored computed field over a record of another company is in no answer', async () => {
       const calls: [string, unknown][] = [
         ['records.get', { typeId: ORDER, id: order }],
@@ -1442,13 +1483,15 @@ describe.each(['legacy', 'split'] as const)(
         expect(status, procedure).toBe(200);
         const text = JSON.stringify(data);
         for (const id of HIDDEN) expect(text, procedure).not.toContain(id);
-        expect(text, procedure).not.toMatch(/company two|90017/i);
+        expect(withoutChance(data), procedure).not.toMatch(THEIRS);
         // The total over the order's own lines, each read through the order, is theirs to see.
         if (procedure !== 'records.computed') expect(text, procedure).toContain(TOTAL);
         // The control: a role that reads every account and claim is shown all of it.
         const open = JSON.stringify((await as('open', procedure, input)).data);
         if (procedure !== 'records.computed') {
           for (const id of [...HIDDEN, TOTAL]) expect(open, procedure).toContain(id);
+          if (procedure !== 'config')
+            expect(withoutChance(JSON.parse(open)), procedure).toMatch(THEIRS);
         }
       }
       const values = (await as('customer', 'records.get', { typeId: ORDER, id: order })).data;

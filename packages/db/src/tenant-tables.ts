@@ -115,6 +115,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T15K: the tax setup and the tax registrations go back with the entities they describe.
   tax_entity_settings: { restore: 'restore' },
   tax_registrations: { restore: 'restore' },
+  // TUP5: which users have a layer of their own; it goes back with the personal rows it speaks of.
+  // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
+  // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
+  personal_users: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -185,6 +189,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   portal_users: { restore: 'keep' },
   portal_codes: { restore: 'keep' },
   portal_sessions: { restore: 'keep' },
+  // T20D: a public link is a credential; a restore must not bring back a revoked one.
+  portal_links: { restore: 'keep' },
   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
   // usage that the limits count (runs started, calls made and mails sent stay done).
   workflow_hooks: { restore: 'keep' },
@@ -197,6 +203,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TADY: advertising money received, spent and paid back outside the database; never rewound.
+  ads_funds: { restore: 'keep' },
+  ads_charges: { restore: 'keep' },
+  ads_funding: { restore: 'keep' },
+  ads_refunds: { restore: 'keep' },
   // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
   // its refunds and the hashes of its pay addresses.
   payments: { restore: 'keep' },
@@ -233,6 +244,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
   // saving" off again.
   assistant_settings: { restore: 'keep' },
+  // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
+  shared_screens: { restore: 'keep' },
+  shared_screen_opens: { restore: 'keep' },
+  // TSI1: what each version of an automation did, evidence that the totals of the platform are
+  // computed from: a rewind would make a version look better or worse than it was.
+  automation_units: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
@@ -281,6 +298,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
 export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
   .filter(([, info]) => info.restore === 'transient')
   .map(([name]) => name);
+
+/**
+ * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
+ * layer of their own and of which parts, and whoever gets the file must not learn that of a
+ * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
+ * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
+ * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
+ */
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

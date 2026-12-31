@@ -12,9 +12,14 @@ import type {
   TimelineState,
 } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import { type InfiniteData, infiniteQueryOptions, type QueryKey } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import type { OwnCache } from './cache.ts';
-import { RuntimeDataError, toDataError } from './errors.ts';
+import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { timelineKey, timelinePrefix, timelineRecordKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -50,6 +55,27 @@ export function timelineLimit(limit: number | undefined): number {
   return Math.min(TIMELINE_PAGE_MAX, Math.max(TIMELINE_PAGE_MIN, Math.round(limit)));
 }
 
+/** Answers that say the user may not read the record now, or that it is gone (as `history.ts`). */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+const isRefusal = (error: unknown) => UNREADABLE.has(errorCodeOf(error) ?? '');
+
+/**
+ * Reads a page of a query that keeps its loaded pages. A refusal stands until a read succeeds: a
+ * read that fails otherwise afterwards (the server is away for a moment) does not say that the
+ * user may read the record again, so it fails with the refusal, and the pages stay hidden.
+ */
+export async function readAfterRefusal<T>(
+  { client, queryKey }: { client: QueryClient; queryKey: QueryKey },
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    const before = client.getQueryState(queryKey)?.error;
+    throw isRefusal(before) && !isRefusal(error) ? before : error;
+  }
+}
+
 export const timelineOptions = (
   comments: CommentsApi,
   tenantId: string,
@@ -60,19 +86,25 @@ export const timelineOptions = (
   infiniteQueryOptions({
     queryKey: timelineKey(tenantId, typeId, recordId, limit),
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }): Promise<TimelinePage> => {
-      const page = await comments.list({
-        typeId,
-        recordId: recordId ?? '',
-        limit,
-        ...(pageParam ? { cursor: pageParam } : {}),
-      });
+    queryFn: async ({ pageParam, client, queryKey }): Promise<TimelinePage> => {
+      const page = await readAfterRefusal({ client, queryKey }, () =>
+        comments.list({
+          typeId,
+          recordId: recordId ?? '',
+          limit,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        }),
+      );
       return { entries: page.entries, nextCursor: page.nextCursor };
     },
     getNextPageParam: (last: TimelinePage) => last.nextCursor ?? undefined,
   });
 
-/** The state a block sees from the infinite query's result. */
+/**
+ * The state a block sees from the infinite query's result. The query keeps its pages when a later
+ * read is refused: once the record is not the user's to read, its comments are not shown either.
+ * After any other failure they stay.
+ */
 export function timelineState(
   q: {
     status: 'pending' | 'success' | 'error';
@@ -86,10 +118,12 @@ export function timelineState(
   entries: TimelineEntry[],
   reading: boolean,
 ): TimelineState {
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  const { isFetchingNextPage, fetchNextPage, refetch } = q;
+  const unreadable = reading && isRefusal(q.error);
+  const hasNextPage = q.hasNextPage && !unreadable;
   return {
     status: reading ? q.status : 'success',
-    entries,
+    entries: unreadable ? [] : entries,
     error: reading && q.error ? toDataError(q.error) : null,
     hasMore: reading && hasNextPage,
     loadMore: () => {

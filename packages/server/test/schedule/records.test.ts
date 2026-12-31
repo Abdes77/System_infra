@@ -3,9 +3,10 @@
 // type as the system, and throws for any other type id on every method, `getMany`, `labels`,
 // `history` and a query object included, before the record store is reached.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bindInbox } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
@@ -26,6 +27,13 @@ import {
   type ScheduleTenant,
   scheduleTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: ScheduleTenant;
 

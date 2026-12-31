@@ -36,6 +36,11 @@ const FAULTS: readonly (readonly [string, unknown])[] = [
   ['limits.3.value', { fixed: true, staff: true }],
   ['limits.4.value', { fixed: ['email', 1] }],
   ['quietEnds', ['a', 'b', 'c']],
+  ['failureCodes', 'answer_not_readable'],
+  ['failureCodes', ['a', 'a']],
+  ['failureCodes', ['']],
+  ['failureCodes', ['answer-1']],
+  ['failureCodes', ['a'.repeat(41)]],
   ['figures', []],
   ['figures.0.names', 'winner'],
   ['figures.0.after', 73],
@@ -76,6 +81,11 @@ describe('defineAutomation', () => {
     expect(Object.isFrozen(def.limits[0])).toBe(false);
     expect(Object.isFrozen(defined.limits[0]?.value)).toBe(true);
     expect(def).toEqual(definitions.reply);
+  });
+
+  it('takes the codes of a failure that the automation names', () => {
+    const failureCodes = ['answer_not_readable', 'answer_empty'];
+    expect(defineAutomation({ ...reply(), failureCodes }).failureCodes).toEqual(failureCodes);
   });
 
   it('keeps the function upgrade', () => {

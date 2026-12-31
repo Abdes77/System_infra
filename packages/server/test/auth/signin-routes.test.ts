@@ -7,13 +7,20 @@
 // (`createAuth({ builtMethods })`), never by changing `BUILT_METHODS` and never by mocking a
 // module. The library itself is replaced by a spy here: these cases decide only whether it is
 // reached (the frozen contract test and the sign-in suites call the real one).
-import { createTestTenant, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AUTH_ALLOWED, type AuthRoute } from '../../src/auth/allow-list.ts';
 import { type AuthDeps, authRouter, type ClientAuth, createAuth } from '../../src/auth/index.ts';
 import { BUILT_METHODS, SWITCHABLE_METHODS } from '../../src/auth/signin-methods.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The routes of today: open on every host, whatever is switched on. */
 const TODAY = [

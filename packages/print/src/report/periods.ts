@@ -1,8 +1,9 @@
 // The initial periods of a report page (design part 10, 2.23): the dates of a period on a day, and
-// the variables a page starts with. Entry `@erp/print/report/periods`, loaded with every page (the
-// first load), so it reaches neither the formula parser nor zod: types only, from anywhere
-// (packages/print/test/report/periods-entry.test.ts). ./range.ts exports the periods on and
-// shares the plain UTC dates and the `Intl` clock below.
+// the variables a page starts with. Entry `@erp/print/report/periods`, loaded with the first
+// page that has a `report.params` (`packages/runtime/src/render/periods.ts`), so it reaches neither
+// the formula parser nor zod: types only, from anywhere (packages/print/test/report/
+// periods-entry.test.ts). ./range.ts exports the periods on and shares the plain UTC dates and the
+// `Intl` clock below.
 import type { BlockNode } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import { throughNodes } from '../nodes.ts';

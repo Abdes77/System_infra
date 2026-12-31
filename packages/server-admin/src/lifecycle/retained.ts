@@ -39,10 +39,25 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
+  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  changed: string;
+  /** Books: the years count as those of a posted document (`countedFrom` of `documents.ts`). */
+  books?: true;
 }
 
-/** The plain tables a deletion keeps besides the audit log and the posted documents; none today. */
-export const RETAINED_ON_DELETION: readonly RetainedTable[] = [];
+const ADS_BOOKS = { at: 'created_at', id: 'id', changed: 'updated_at', books: true } as const;
+/**
+ * The plain tables a deletion keeps besides the audit log and the posted documents: our own books of the
+ * advertising money customers paid in advance (track TADY), which no invoice at Stripe replaces: what of each
+ * payment was media, fee and tax, what it was spent on, what went back and what was lost. The ledger names the
+ * charge and the refund of a row, and only those tables name the invoice and the credit note at Stripe. Settling
+ * comes before the line, so they are written as they end.
+ */
+export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
+  { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
+  { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
+  { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
+];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
 export interface RetainedPosition {
@@ -57,6 +72,8 @@ export interface RetainedRowSource {
   relation: string;
   at: string;
   id: string;
+  /** As in `RetainedTable`. */
+  books?: true;
 }
 
 /** The audit log of a tenant, both tables, a twin once (`AUDIT_LOG_SOURCE` of `@erp/db`). */
@@ -72,10 +89,14 @@ const KIND = /^[a-z]{1,40}$/;
 
 /** The row source of a table of `RETAINED_ON_DELETION`; a TypeError for a malformed entry. */
 export function tableRowSource(entry: RetainedTable): RetainedRowSource {
-  if (!KIND.test(entry.kind) || ![entry.table, entry.at, entry.id].every((n) => IDENT.test(n))) {
+  if (
+    !KIND.test(entry.kind) ||
+    ![entry.table, entry.at, entry.id, entry.changed].every((n) => IDENT.test(n))
+  ) {
     throw new TypeError(`retained: the entry of ${String(entry.table)} is malformed`);
   }
-  return { kind: entry.kind, relation: `tenant."${entry.table}"`, at: entry.at, id: entry.id };
+  const { kind, at, id, books } = entry;
+  return { kind, relation: `tenant."${entry.table}"`, at, id, ...(books ? { books } : {}) };
 }
 
 /** The time window of a read: every bound optional, `from` inclusive, `to` exclusive. */

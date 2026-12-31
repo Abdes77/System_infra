@@ -112,6 +112,23 @@ describe('fields', () => {
     expect(stackIssues({ layers: [layer], doc: source.state().doc })).toEqual([]);
   });
 
+  it('writes a short key from left to right in every language, and keeps the columns apart (QU05.38)', async () => {
+    const { host } = await open();
+    await chooseType(host, 'company');
+    const cells = [...host.querySelectorAll('[data-slot="field-row"] > td')].slice(0, 3);
+    expect(cells).toHaveLength(3);
+    const heads = [...host.querySelectorAll('[data-slot="field-table"] th')].slice(0, 3);
+    for (const cell of [...heads, ...cells]) expect(cell.classList.contains('pe-3')).toBe(true);
+    // On a phone its two buttons stand under each other, not out of sight.
+    const buttons = host.querySelector('[data-field-edit]')?.parentElement;
+    expect(buttons?.classList.contains('flex-wrap')).toBe(true);
+    await click(buttonText(host, 'Add a field'));
+    // Otherwise the prefix reads "_x" in Arabic, and stands behind the key.
+    const key = selectIn(form(host), 'Short key');
+    expect(key.parentElement?.textContent).toBe('x_');
+    expect(key.parentElement?.dir).toBe('ltr');
+  });
+
   it('offers all fourteen types', async () => {
     const { host } = await open();
     await chooseType(host, 'company');

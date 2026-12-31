@@ -11,7 +11,8 @@ import {
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { SettingsForm } from '../../src';
+import { emptySettings, SettingsForm } from '../../src';
+import { widgetOf } from '../../src/forms/schema.ts';
 import {
   button,
   byLabel,
@@ -86,6 +87,16 @@ const SAMPLES: Record<string, Settings> = {
     view: 'month',
     weekStart: 'locale',
     allowMove: true,
+  },
+  timeline: {
+    typeId: TYPE,
+    recordId: { var: 'page.item' },
+    title: { en: 'Activity' },
+    comments: true,
+    changes: true,
+    events: true,
+    compose: true,
+    pageSize: 25,
   },
   inboxLeads: { label: { en: 'Inbox' } },
   inboxConversation: { leadId: { var: 'page.lead' } },
@@ -202,6 +213,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
   },
+  timeline: async (h) => {
+    await setValue(byLabel(h, 'Entries shown'), '5');
+    return (s) => s.pageSize;
+  },
   inboxLeads: async (h) => {
     await setValue(byLabel(h, 'Text in en'), 'Leads');
     return (s) => s.label;
@@ -263,6 +278,7 @@ const EXPECTED: Record<string, unknown> = {
   'print.button': PAGE_2,
   'print.document': 'A5',
   'email.document': OTHER_TYPE,
+  timeline: 5,
   inboxLeads: { en: 'Leads' },
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
@@ -347,6 +363,47 @@ describe('the settings form of every standard block', () => {
       expect(def.settings.safeParse((last as Seen).value).success).toBe(true);
     });
   }
+
+  for (const def of registry.list()) {
+    it(`${def.type}: sends nothing by itself, and an edit keeps what the form does not show`, async () => {
+      const stored: Settings = { ...SAMPLES[def.type], later: { a: [] } };
+      const seen = await show(def, stored);
+      expect(seen).toEqual([]);
+      await (EDITS[def.type] as (h: HTMLElement) => Promise<unknown>)(view.host);
+      const value = seen.at(-1)?.value as Settings;
+      const changed = Object.keys({ ...stored, ...value }).filter(
+        (key) => JSON.stringify(stored[key]) !== JSON.stringify(value[key]),
+      );
+      expect(changed).toHaveLength(1);
+    });
+  }
+
+  it('list: an edit writes no default over a setting that is not there', async () => {
+    const stored: Settings = {
+      typeId: TYPE,
+      viewId: PAGE,
+      // A field the lookups do not know: the condition is shown as JSON.
+      filter: { v: 1, root: { op: 'empty', arg: { field: PAGE_2 } } },
+    };
+    const seen = await show(registry.get('list') as AnyBlockDefinition, stored);
+    expect(seen).toEqual([]);
+    await setValue(byLabel(view.host, 'Rows per page'), '50');
+    expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
+  it('QU05.47: the saved view of a block is picked, never typed', () => {
+    const withView = registry.list().flatMap((def) => {
+      const json = settingsJsonSchema(def) as { properties: Record<string, Settings> };
+      const view = json.properties.viewId;
+      return view ? [[def.type, widgetOf(view)]] : [];
+    });
+    expect(withView).toEqual([
+      ['board', 'view'],
+      ['chart', 'view'],
+      ['figure', 'view'],
+      ['list', 'view'],
+    ]);
+  });
 
   it('covers every block of registerStandardBlocks', () => {
     expect(registry.list().map((d) => d.type)).toEqual(Object.keys(SAMPLES).sort());
@@ -502,8 +559,13 @@ describe('widgets', () => {
     expect(columns()).toEqual([QTY, TITLE]);
     await click(button(view.host, 'Remove item 2'));
     expect(columns()).toEqual([QTY]);
-    // At the least of one the last column stays.
-    expect((button(view.host, 'Remove item 1') as HTMLButtonElement).disabled).toBe(true);
+    expect((seen.at(-1) as Seen).valid).toBe(true);
+    // The last column may go (a list can take its columns from a saved view), but without a view
+    // the form says what is missing and the settings are not valid.
+    await click(button(view.host, 'Remove item 1'));
+    expect(columns()).toEqual([]);
+    expect((seen.at(-1) as Seen).valid).toBe(false);
+    expect(view.host.textContent).toContain('a list needs a column or a saved view');
   });
 
   it('an operand shows each branch of the union with its own label, and edits one at a time', async () => {
@@ -692,5 +754,44 @@ describe('widgets', () => {
     await setValue(byLabel(view.host, 'Name'), 'first');
     expect(seen.at(-1)?.value.items).toEqual([{ name: 'first' }]);
     await act(async () => {});
+  });
+});
+
+describe('a Markdown text in one language (`x-widget: markdown` on a string)', () => {
+  const settings = z.object({
+    markdown: z.string().max(5000).meta({ title: 'Text', 'x-widget': 'markdown' }),
+    tone: z.enum(['info', 'warning']).meta({ title: 'Tone' }),
+  });
+  const def = defineBlock<z.infer<typeof settings>>({
+    type: 'test.markdown',
+    version: 1,
+    feature: 'core',
+    settings,
+    migrate: (value) => settings.parse(value),
+    component: async () => ({ default: () => null }),
+  });
+
+  it('is a field of several lines; a new block starts complete and nothing changes untouched', async () => {
+    const start = emptySettings(settingsJsonSchema(def));
+    expect(start).toEqual({ markdown: '', tone: 'info' });
+    expect(def.settings.parse(start)).toEqual(start);
+    const changes: unknown[] = [];
+    const stored = { markdown: 'one\n\n- two', tone: 'warning' };
+    const ui = mount();
+    await ui.render(
+      <SettingsForm def={def} value={stored} lookups={lookups} onChange={(v) => changes.push(v)} />,
+    );
+    const field = ui.host.querySelector('textarea') as HTMLTextAreaElement;
+    expect(field.value).toBe(stored.markdown);
+    expect(field.maxLength).toBe(5000);
+    const tone = ui.host.querySelector('select') as HTMLSelectElement;
+    expect([...tone.options].map((o) => o.value)).toEqual(['info', 'warning']);
+    expect([...tone.options].map((o) => o.text)).toEqual(['Information', 'Warning']);
+    expect(changes).toEqual([]);
+    await setValue(field, 'one\nthree');
+    expect(changes.at(-1)).toEqual({ markdown: 'one\nthree', tone: 'warning' });
+    await setValue(field, '');
+    expect(changes.at(-1)).toEqual({ markdown: '', tone: 'warning' });
+    ui.unmount();
   });
 });

@@ -177,17 +177,29 @@ async function looked(n = 3): Promise<void> {
   await until(`${n} looks`, () => seen.looks >= from + n);
 }
 
-/** Nothing is due in `y` and no job waits to be run or runs there. */
-const quiet = () =>
-  until('y is quiet', async () => {
-    const [row] = await at.inY<{ busy: boolean }>(
-      `select exists (select from jobs.due where run_at <= now())
-           or exists (select from pgboss.job
-                       where state = 'active' or (state = 'created' and start_after <= now()))
-           as busy`,
-    );
-    return row?.busy === false;
+/** Something is due in `y`, or a job waits to be run or runs there. */
+async function busy(): Promise<boolean> {
+  const [row] = await at.inY<{ busy: boolean }>(
+    `select exists (select from jobs.due where run_at <= now())
+         or exists (select from pgboss.job
+                     where state = 'active' or (state = 'created' and start_after <= now()))
+         as busy`,
+  );
+  return row?.busy !== false;
+}
+const quiet = () => until('y is quiet', async () => !(await busy()));
+
+/**
+ * `y` stayed quiet for 300 ms: what a job writes is settled by another job that is sent about
+ * 100 ms later, and between the two `y` is quiet for a moment.
+ */
+async function settled(): Promise<void> {
+  let since = performance.now();
+  await until('what the jobs wrote is settled', async () => {
+    if (await busy()) since = performance.now();
+    return performance.now() - since >= 300;
   });
+}
 
 /** Once an open `y` is quiet, lets `ms` pass for the worker, for the touches of this process and for the work in `y`. */
 async function pass(ms: number): Promise<void> {
@@ -547,6 +559,19 @@ describe('a real queue behind a server that counts', () => {
 });
 
 describe("the product's schedules", () => {
+  // A schedule's job sends jobs of its own to `bulk` (`formula.recalc`), after the loops of `bulk`
+  // looked for the last time. The case would wait for their next look, 2 s in the product; how often
+  // a loop looks is not what it tells.
+  let bulk: number;
+  beforeAll(async () => {
+    const { QUEUE_SETTINGS } = await import('@erp/db/queue');
+    bulk = QUEUE_SETTINGS.bulk.pollingSeconds;
+    QUEUE_SETTINGS.bulk.pollingSeconds = 0.5;
+  });
+  afterAll(async () => {
+    (await import('@erp/db/queue')).QUEUE_SETTINGS.bulk.pollingSeconds = bulk;
+  });
+
   it('sleep-product-schedules: every schedule that may wait runs once after the opening, then nothing reaches the database', async () => {
     (await import('../src/registry.ts')).clearRegistry();
     server.registerServerJobs();
@@ -569,8 +594,9 @@ describe("the product's schedules", () => {
       const names = await done();
       return waits.every((name) => names.includes(name));
     });
-    // Five minutes at a time, so that a schedule every 5 or 10 minutes would come round. What the
-    // jobs wrote is settled a little later, which starts the ten minutes again.
+    // What the jobs wrote is settled first: each settling starts the ten minutes again.
+    await settled();
+    // Five minutes at a time, so that a schedule every 5 or 10 minutes would come round.
     for (let step = 0; step < 4 && slept() === 0; step++) {
       await pass(5 * MINUTE);
       await sleep(120);

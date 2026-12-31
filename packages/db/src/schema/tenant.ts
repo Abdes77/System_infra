@@ -30,6 +30,14 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => 'bytea',
 });
 
+/** `char(n)`, spelled as PostgreSQL prints it: Drizzle's own `char` says `char(n)`. */
+const character = customType<{
+  data: string;
+  driverData: string;
+  config: { length: number };
+  configRequired: true;
+}>({ dataType: (config) => `character(${config.length})` });
+
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
 export const auditLog = tenantSchema.table(
@@ -2360,6 +2368,37 @@ export const portalSessions = tenantSchema.table(
   ],
 );
 
+/**
+ * A public link to one record, viewed with a portal role (track T20D, migration 2001; only the
+ * token's hash is stored). No foreign key: a link outlives its record, role, page and creator and
+ * is judged on each request.
+ */
+export const portalLinks = tenantSchema.table(
+  'portal_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    recordTypeId: uuid('record_type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+    pageId: uuid('page_id').notNull(),
+    paramName: text('param_name').notNull(),
+    note: text('note'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('portal_links_note_check', sql`length(${t.note}) <= 200`),
+    uniqueIndex('portal_links_token_key').on(t.tenantId, t.tokenHash),
+    index('portal_links_record_idx').on(t.tenantId, t.recordTypeId, t.recordId),
+    index('portal_links_creator_idx').on(t.tenantId, t.createdBy, t.createdAt),
+  ],
+);
+
 // Comments and timeline entries (part 7, migrations 0720 and 0721).
 export const comments = tenantSchema.table(
   'comments',
@@ -2552,6 +2591,190 @@ export const scriptInvocations = tenantSchema.table(
     index('script_invocations_ref_idx')
       .on(t.tenantId, t.triggerRef)
       .where(sql`${t.triggerRef} is not null`),
+  ],
+);
+
+// Advertising money (TADY, migrations 4105 and 4107, autobuild/SPEC.md Q41.501). Amounts are whole minor
+// units; `currency` is upper case.
+
+/**
+ * The ledger of a tenant's advertising money: signed amounts, one row per `sourceKey`. Insert
+ * only: neither app role may update or delete a row.
+ */
+export const adsFunds = tenantSchema.table(
+  'ads_funds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    sourceKey: text('source_key').notNull(),
+    kind: text('kind').notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+    currency: character('currency', { length: 3 }).notNull(),
+    accountId: text('account_id'),
+    day: date('day'),
+    chargeId: uuid('charge_id'),
+    note: text('note'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_funds_source_key_key').on(t.tenantId, t.sourceKey),
+    check('ads_funds_source_key_len', sql`char_length(${t.sourceKey}) between 1 and 500`),
+    check(
+      'ads_funds_kind_check',
+      sql`${t.kind} in ('received', 'refunded', 'disputed', 'spent', 'corrected', 'absorbed', 'adjusted', 'shared')`,
+    ),
+    check('ads_funds_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_funds_account_id_len', sql`char_length(${t.accountId}) between 1 and 200`),
+    check('ads_funds_note_len', sql`char_length(${t.note}) <= 500`),
+  ],
+);
+
+/** One charge of advertising money: the first, a renewal of a month or a raise. */
+export const adsCharges = tenantSchema.table(
+  'ads_charges',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    purpose: text('purpose').notNull(),
+    period: text('period').notNull(),
+    throughMonth: character('through_month', { length: 7 }).notNull(),
+    budgetMinor: bigint('budget_minor', { mode: 'number' }).notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    feeBp: integer('fee_bp').notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }),
+    currency: character('currency', { length: 3 }).notNull(),
+    stripeInvoiceId: text('stripe_invoice_id'),
+    paymentUrl: text('payment_url'),
+    state: text('state').notNull().default('draft'),
+    tries: smallint('tries').notNull().default(0),
+    /** The plan of tries only; `leaseUntil` alone says that an attempt runs. */
+    nextAt: at('next_at'),
+    leaseUntil: at('lease_until'),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    /** When its money was there, by the clock of the code; null: none came. */
+    paidAt: at('paid_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ads_charges_period_key').on(t.tenantId, t.purpose, t.period),
+    check('ads_charges_purpose_check', sql`${t.purpose} in ('first', 'renewal', 'raise')`),
+    check('ads_charges_period_check', sql`${t.period} ~ '^\\d{4}-\\d{2}(#[1-9]\\d*)?$'`),
+    check('ads_charges_through_month_check', sql`${t.throughMonth} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`),
+    check(
+      'ads_charges_amounts_check',
+      sql`${t.budgetMinor} >= 0 and ${t.mediaMinor} >= 0 and ${t.feeMinor} >= 0 and ${t.taxMinor} >= 0`,
+    ),
+    check('ads_charges_fee_bp_check', sql`${t.feeBp} between 0 and 10000`),
+    check('ads_charges_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_charges_stripe_invoice_id_len', sql`char_length(${t.stripeInvoiceId}) <= 255`),
+    check('ads_charges_payment_url_len', sql`char_length(${t.paymentUrl}) <= 5000`),
+    check(
+      'ads_charges_state_check',
+      sql`${t.state} in ('draft', 'open', 'paid', 'failed', 'void')`,
+    ),
+    check('ads_charges_tries_check', sql`${t.tries} >= 0`),
+    check(
+      'ads_charges_error_code_check',
+      sql`${t.errorCode} in ('card_declined', 'action_needed', 'no_card', 'tax_location', 'stripe')`,
+    ),
+    index('ads_charges_due_idx').on(t.tenantId, t.state, t.nextAt),
+    uniqueIndex('ads_charges_renewal_idx')
+      .on(t.tenantId, t.throughMonth)
+      .where(sql`${t.purpose} = 'renewal' and ${t.state} <> 'void'`),
+    uniqueIndex('ads_charges_first_idx')
+      .on(t.tenantId)
+      .where(sql`${t.purpose} = 'first' and ${t.state} in ('draft', 'open', 'failed')`),
+  ],
+);
+
+/** The funding state, one row per tenant: the budget, what was agreed and the end of collection. */
+export const adsFunding = tenantSchema.table(
+  'ads_funding',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    budgetMinor: bigint('budget_minor', { mode: 'number' }),
+    wantedMinor: bigint('wanted_minor', { mode: 'number' }),
+    currency: character('currency', { length: 3 }),
+    nextBudgetMinor: bigint('next_budget_minor', { mode: 'number' }),
+    /** The month (`YYYY-MM`) from which `nextBudgetMinor` is in force; both null or both set. */
+    nextFrom: character('next_from', { length: 7 }),
+    renew: boolean('renew').notNull().default(false),
+    refundAfter: at('refund_after'),
+    stoppedAt: at('stopped_at'),
+    feeBpOverride: integer('fee_bp_override'),
+    agreedAt: at('agreed_at'),
+    agreedBy: uuid('agreed_by'),
+    agreedFeeBp: integer('agreed_fee_bp'),
+    agreedBudgetMinor: bigint('agreed_budget_minor', { mode: 'number' }),
+    /** The alarms of invoices that stand, each `<code>:<invoice id>`: staff were told of them. */
+    alarms: text('alarms').array().notNull().default(sql`'{}'::text[]`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'ads_funding_amounts_check',
+      sql`${t.budgetMinor} >= 0 and ${t.wantedMinor} >= 0 and ${t.nextBudgetMinor} >= 0 and ${t.agreedBudgetMinor} >= 0`,
+    ),
+    check('ads_funding_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_funding_next_from_check', sql`${t.nextFrom} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`),
+    check('ads_funding_next_check', sql`(${t.nextBudgetMinor} is null) = (${t.nextFrom} is null)`),
+    check('ads_funding_fee_bp_override_check', sql`${t.feeBpOverride} between 0 and 10000`),
+    check('ads_funding_agreed_fee_bp_check', sql`${t.agreedFeeBp} between 0 and 10000`),
+  ],
+);
+
+/** One refund of ours for one charge, written before Stripe is called. */
+export const adsRefunds = tenantSchema.table(
+  'ads_refunds',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    chargeId: uuid('charge_id').notNull(),
+    mediaMinor: bigint('media_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull(),
+    taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
+    currency: character('currency', { length: 3 }).notNull(),
+    cause: text('cause').notNull(),
+    via: text('via').notNull(),
+    /** The part that goes to the card, and the part that goes to the customer's credit balance. */
+    refundMinor: bigint('refund_minor', { mode: 'number' }).notNull(),
+    creditMinor: bigint('credit_minor', { mode: 'number' }).notNull(),
+    state: text('state').notNull().default('sending'),
+    stripeCreditNoteId: text('stripe_credit_note_id'),
+    stripeRefundId: text('stripe_refund_id'),
+    errorCode: text('error_code'),
+    nextAt: at('next_at'),
+    syncedAt: at('synced_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'ads_refunds_amounts_check',
+      sql`${t.mediaMinor} >= 0 and ${t.feeMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.refundMinor} >= 0 and ${t.creditMinor} >= 0`,
+    ),
+    check('ads_refunds_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_refunds_cause_check', sql`${t.cause} in ('stopped', 'asked', 'staff', 'deleted')`),
+    check('ads_refunds_via_check', sql`${t.via} in ('credit_note', 'refund')`),
+    check('ads_refunds_state_check', sql`${t.state} in ('sending', 'waiting', 'done', 'failed')`),
+    check(
+      'ads_refunds_stripe_credit_note_id_len',
+      sql`char_length(${t.stripeCreditNoteId}) <= 255`,
+    ),
+    check('ads_refunds_stripe_refund_id_len', sql`char_length(${t.stripeRefundId}) <= 255`),
+    check('ads_refunds_error_code_len', sql`char_length(${t.errorCode}) <= 100`),
+    index('ads_refunds_due_idx').on(t.tenantId, t.state, t.nextAt),
   ],
 );
 
@@ -4143,4 +4366,151 @@ export const assistantSettings = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId] })],
+);
+
+/**
+ * Shared screens (track TAS5, migration 4640): one row per screen a member shared, as a link or
+ * as a PDF copy by e-mail. `screen` holds references, filters and the sender's own texts, never
+ * record data; `note` and `recipients` are emptied after sending.
+ */
+export const sharedScreens = tenantSchema.table(
+  'shared_screens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title'),
+    note: text('note'),
+    screen: jsonb('screen').notNull(),
+    permissionsVersion: integer('permissions_version'),
+    lang: text('lang').notNull(),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    state: text('state').notNull(),
+    code: text('code'),
+    recipients: jsonb('recipients').notNull().default(sql`'[]'`),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    sentAt: at('sent_at'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('shared_screens_kind_check', sql`${t.kind} in ('link', 'copy')`),
+    check('shared_screens_title_len', sql`char_length(${t.title}) <= 120`),
+    check('shared_screens_note_len', sql`char_length(${t.note}) <= 500`),
+    check('shared_screens_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
+    check(
+      'shared_screens_permissions_version_copy',
+      sql`${t.kind} <> 'copy' or ${t.permissionsVersion} is not null`,
+    ),
+    check('shared_screens_lang_len', sql`char_length(${t.lang}) <= 35`),
+    check('shared_screens_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check(
+      'shared_screens_state_check',
+      sql`${t.state} in ('ready', 'queued', 'done', 'rights_changed', 'failed')`,
+    ),
+    check('shared_screens_code_len', sql`char_length(${t.code}) <= 60`),
+    check('shared_screens_recipients_array', sql`jsonb_typeof(${t.recipients}) = 'array'`),
+    check('shared_screens_recipients_size', sql`octet_length(${t.recipients}::text) <= 8192`),
+    uniqueIndex('shared_screens_command_idx').on(t.tenantId, t.commandId),
+    index('shared_screens_owner_idx').on(t.tenantId, t.ownerId, t.createdAt.desc(), t.id),
+    index('shared_screens_expiry_idx').on(t.tenantId, t.expiresAt),
+    index('shared_screens_queued_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.state} = 'queued'`),
+    index('shared_screens_recipients_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.recipients} <> '[]'::jsonb`),
+  ],
+);
+
+/** The first time a person opened a shared screen on a UTC day (migration 4640). */
+export const sharedScreenOpens = tenantSchema.table(
+  'shared_screen_opens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    shareId: uuid('share_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    openedOn: date('opened_on').notNull(),
+    openedAt: at('opened_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.shareId, t.userId, t.openedOn] })],
+);
+
+/**
+ * What each version of an automation did, per case unit (migration 4402): ids, codes, counts and
+ * figures, no text. `trialId` is the zero id outside a trial; every write sets `updatedAt`.
+ */
+export const automationUnits = tenantSchema.table(
+  'automation_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    key: text('key').notNull(),
+    unit: text('unit').notNull(),
+    number: integer('number').notNull(),
+    trialId: uuid('trial_id').notNull().default('00000000-0000-0000-0000-000000000000'),
+    arm: text('arm'),
+    stage: smallint('stage').notNull().default(0),
+    share: smallint('share'),
+    beganAt: at('began_at').notNull().defaultNow(),
+    runs: integer('runs').notNull().default(0),
+    failures: integer('failures').notNull().default(0),
+    touches: integer('touches').notNull().default(0),
+    mosts: integer('mosts').notNull().default(0),
+    quiet: text('quiet').array().notNull().default([]),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    // Per figure key: `{ value: number | null, at, raw? }`.
+    figures: jsonb('figures').notNull().default({}),
+    lastRun: uuid('last_run'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.key, t.unit, t.number, t.trialId] }),
+    check('automation_units_key_check', sql`char_length(${t.key}) between 1 and 60`),
+    check('automation_units_unit_check', sql`char_length(${t.unit}) between 1 and 120`),
+    check('automation_units_number_check', sql`${t.number} >= 1`),
+    check('automation_units_arm_check', sql`${t.arm} in ('new', 'old')`),
+    check(
+      'automation_units_arm_trial_check',
+      sql`${t.arm} is null or ${t.trialId} <> '00000000-0000-0000-0000-000000000000'`,
+    ),
+    check('automation_units_stage_check', sql`${t.stage} between 0 and 4`),
+    check('automation_units_share_check', sql`${t.share} between 0 and 100`),
+    check(
+      'automation_units_counts_check',
+      sql`${t.runs} >= 0 and ${t.failures} >= 0 and ${t.touches} >= 0 and ${t.mosts} >= 0 and ${t.tokens} >= 0`,
+    ),
+    check('automation_units_quiet_check', sql`cardinality(${t.quiet}) <= 2`),
+    check('automation_units_figures_check', sql`jsonb_typeof(${t.figures}) = 'object'`),
+    check('automation_units_figures_size', sql`octet_length(${t.figures}::text) <= 4096`),
+    uniqueIndex('automation_units_arm_key')
+      .on(t.tenantId, t.key, t.trialId, t.unit, t.arm)
+      .where(sql`${t.arm} is not null`),
+    index('automation_units_began_idx').on(t.tenantId, t.key, t.beganAt),
+    index('automation_units_updated_idx').on(t.tenantId, t.key, t.updatedAt),
+    index('automation_units_old_idx').on(t.tenantId, t.beganAt),
+  ],
+);
+
+/**
+ * Which users have a layer of their own over their role's app (track TUP5, part 47, migration
+ * 4700). A member without a row has no layer.
+ */
+export const personalUsers = tenantSchema.table(
+  'personal_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    hasLayout: boolean('has_layout').notNull().default(false),
+    hasFields: boolean('has_fields').notNull().default(false),
+    hasPages: boolean('has_pages').notNull().default(false),
+    goneSince: at('gone_since'),
+    sweptAt: at('swept_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
+  ],
 );

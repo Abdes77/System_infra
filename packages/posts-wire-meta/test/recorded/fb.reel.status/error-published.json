@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Put together from the table of values: no sample of the page shows this state.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status": {
+        "video_status": "ready",
+        "uploading_phase": {
+          "status": "complete"
+        },
+        "processing_phase": {
+          "status": "complete"
+        },
+        "publishing_phase": {
+          "status": "complete",
+          "publish_status": "published"
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "already_public",
+    "retryAfterMs": null
+  }
+}

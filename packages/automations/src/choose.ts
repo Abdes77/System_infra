@@ -1,6 +1,6 @@
 // When a unit may be drawn, and which version a run uses (design part 44, sections 5.4, 5.6 and 5.8;
 // Q44.105). The last line before a customer: all times are those of `state.now`.
-import { checkContent } from './content.ts';
+import { checkContent, isJudged } from './content.ts';
 import type {
   AutomationDef,
   AutomationState,
@@ -114,7 +114,10 @@ function read(
   version: VersionRow | null,
 ): Content | null {
   if (version === null || version.format !== def.format || isOut(state, version)) return null;
-  const checked = checkContent(def, version.content);
+  // Read once: what is asked about is what is given out, also when a getter answers.
+  const { content } = version;
+  if (isJudged(def, content)) return content;
+  const checked = checkContent(def, content);
   return checked.ok ? checked.content : null;
 }
 

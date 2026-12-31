@@ -13,6 +13,9 @@ import {
 import { drawable } from './allow.ts';
 import { DocumentFrame } from './DocumentFrame.tsx';
 
+/** The least width of a tab. A style, so that no class for it stands in the first load. */
+const TAB = { minWidth: '5rem' };
+
 export interface EmailPreviewProps {
   /** The page of the e-mail template. */
   pageId: string;
@@ -109,7 +112,7 @@ function Loaded({ pageId, recordId, withoutRecord, emails, onRetry }: LoadedProp
     <div role="status" className="flex flex-col gap-3.5 rounded-xl border bg-card p-4.5">
       <span className="sr-only">{t('email.loading')}</span>
       <Skeleton className="h-5 w-2/3" />
-      <Skeleton className="h-64 w-full" />
+      <Skeleton className="w-full" style={{ height: '16rem' }} />
     </div>
   );
 }
@@ -138,10 +141,10 @@ function Mail({ email }: { email: EmailPreviewDoc }) {
           aria-label={t('email.parts')}
           className="max-sm:group-data-[orientation=horizontal]/tabs:h-12.5"
         >
-          <TabsTrigger value="html" className="min-w-20 max-sm:h-11">
+          <TabsTrigger value="html" style={TAB} className="max-sm:h-11">
             {t('email.html')}
           </TabsTrigger>
-          <TabsTrigger value="text" className="min-w-20 max-sm:h-11">
+          <TabsTrigger value="text" style={TAB} className="max-sm:h-11">
             {t('email.text')}
           </TabsTrigger>
         </TabsList>
@@ -177,7 +180,7 @@ function Html({ html }: { html: string }) {
     <div className="overflow-hidden rounded-xl border bg-card">
       <div ref={measure} />
       {/* The e-mail is made for a light page, in the dark design too. */}
-      <div className="mx-auto w-fit scheme-light" style={{ background: 'Canvas' }}>
+      <div className="mx-auto w-fit" style={{ background: 'Canvas', colorScheme: 'light' }}>
         <DocumentFrame
           html={html}
           title={t('email.frame')}

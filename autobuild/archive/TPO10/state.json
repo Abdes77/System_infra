@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T05:55:56Z",
+  "runner": "01Mqro96gZFDdbFDJTUhNpPS",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TPO10S01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:10:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:28:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:36:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:03:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:01:31Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:12:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:06:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:47:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:32:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:41:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T14:00:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:34:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:03:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TPO10S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:29:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S15": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TPO10S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:14:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:16:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S08c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T10:30:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T20:24:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPO10S15a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-30T03:25:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TPO10S01a",
+    "TPO10S01b",
+    "TPO10S02",
+    "TPO10S03",
+    "TPO10S04",
+    "TPO10S05",
+    "TPO10S07",
+    "TPO10S07b",
+    "TPO10S08",
+    "TPO10S08b",
+    "TPO10S08c",
+    "TPO10S09",
+    "TPO10S10",
+    "TPO10S11",
+    "TPO10S12",
+    "TPO10S13",
+    "TPO10S14",
+    "TPO10S14b",
+    "TPO10S15a"
+  ],
+  "watchdog": "trig_01N86kZLioQaTzWW5wyQQQ1u",
+  "runner_started_at": "2026-12-24T05:55:58Z",
+  "taken_over_at": "2026-12-29T21:26:56Z",
+  "last_failure": {
+    "id": "TPO10S15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TPO10S15.md) says:\n# TPO10S15: Documents and acceptance\n\nVerify: exit 0\n\nOne full `pnpm verify` on the finished work, as `TPO10-COMMON.md` section 4 shows: `Test Files  3159 passed | 37 skipped (3196)`,\n`Tests  144382 passed | 84 skipped (144466)`, `verify: ok in 5297.0 s`, `TPO10-EXIT 0`. Only this report changed afterwards.\n\nThe step is BLOCKED for one reason: the gate command `node autobuild/steps/tpo10-checks.mjs docs` cannot pass on this\nbranch. Everything else under \"Done when\" holds.\n\n## Finding for the keeper\n\n`modes.docs` of `autobuild/steps/tpo10-checks.mjs` (protected) takes as its base `git log -1 --grep=^TPO10S14`, which is\n`1281bd095` (\"TPO10S14b: review\"), and fails for every file under `docs/` with a deleted line in\n`git diff <base> -- docs`. After that commit the session merged `main` (`1d76744c3`, \"Merge main c235e15c7 (with TPO9)\ninto track TPO10\"). That merge brought `main`'s own edits of the documents, so the check reports \"lines deleted\" for 43\nfiles (`docs/API.md`, `docs/ARCHITECTURE.md` 97, `docs/RUNBOOK.md` 77, `docs/design/**`, ...). None of them is this\nstep's: `git diff --numstat 1d76744c3 -- docs` (from the merge on; the session committed the documents as\n`f655ab4b7` whil",
+    "log": null,
+    "at": "2026-12-25T22:03:04Z"
+  },
+  "finished_at": "2026-12-30T03:25:29Z"
+}

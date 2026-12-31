@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { jobByName, type RunOutcome } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,8 +25,23 @@ import { adminTenant, type BillingTenant } from '../billing/advance-support.ts';
 import { grantFeatures, inChange } from '../inbox/support.ts';
 import { rowsOf } from '../notifications/support.ts';
 import { asMigrator } from '../schedule/support.ts';
+import { setStatus } from './closing.ts';
 import { type AppRig, runOnce, startPaymentsRig, storedPayment } from './payments-rig.ts';
 import { giveAccount, type PayingTenant, setPayments, withoutIds } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2027-01-08';
 let rig: AppRig;
@@ -292,6 +307,20 @@ describe('a tenant with the notification centre', () => {
       expect(read?.body).toContain(says);
     },
   );
+});
+
+it('a closed workspace that has the notification centre is told by mail: nobody can open its centre', async () => {
+  const t = await adminTenant('ptx', 2);
+  await grantFeatures(t.tenantId, ['notifications.inbox', 'notifications.email']);
+  const paymentId = await plant(t.tenantId);
+  const ref = await queue(t.tenantId, { paymentId, code: 'dispute_open', day: DAY });
+  await setStatus(t.tenantId, 'closed');
+  expect(await run(t.tenantId, ref)).toBe('done');
+  expect(await run(t.tenantId, ref)).toBe('skipped');
+  const sent = await mails();
+  expect(sent.map((m) => m.to).sort()).toEqual(adminsOf(t));
+  for (const { text } of sent) expect(text).toContain(paymentId);
+  expect(await noticesOf(t.tenantId, paymentId)).toEqual([]);
 });
 
 it('takes nothing for a payload that is none, or for a payment of another tenant', async () => {

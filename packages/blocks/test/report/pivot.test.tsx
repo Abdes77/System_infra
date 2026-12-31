@@ -213,6 +213,12 @@ describe('as many rows as a total has groups', () => {
 
 describe('headings and what stays in view', () => {
   const all = base({ rowTotals: true, columnTotals: true, title: { en: 'Deals crossed' } });
+  /** The two lines a cell that stays draws itself: beside it, and under it. */
+  const linesOf = (cell: Element | null | undefined) =>
+    /^inset (-?1px) (0|0px|-1px) 0(?:px)? var\(--border\)$/.exec(
+      (cell as HTMLElement | null)?.style.boxShadow ?? '',
+    );
+  const edgeOf = (cell: Element | null | undefined) => linesOf(cell)?.[1];
 
   it.each(['en', 'ar-XB'])('in %s', async (lang) => {
     await i18n.changeLanguage(lang);
@@ -228,7 +234,7 @@ describe('headings and what stays in view', () => {
       expect(cell?.className).toMatch(/\bsticky\b/);
       expect(cell?.className).toMatch(/\bstart-0\b/);
       // The line beside it turns with the direction of the page.
-      expect(cell?.className).toContain('rtl:shadow-');
+      expect(edgeOf(cell)).toBe(lang === 'ar-XB' ? '1px' : '-1px');
     }
     expect(first[0]?.className).toMatch(/\btop-0\b/);
     expect(q('tbody td')?.className).not.toMatch(/\bsticky\b/);
@@ -245,7 +251,9 @@ describe('headings and what stays in view', () => {
     await show(all, { totals: totals(SMALL) });
     /** Whether a cell draws the line under it itself; the lines of the rows are off then. */
     const lines = (row: Element) =>
-      [...row.children].map((cell) => /_-1px_0_var\(--border\)/.test(cell.className));
+      [...row.children].map(
+        (cell) => /_-1px_0_var\(--border\)/.test(cell.className) || linesOf(cell)?.[2] === '-1px',
+      );
     const rows = [...view.host.querySelectorAll('tbody tr')];
     const foot = q('tfoot tr') as Element;
     for (const row of [...rows, foot]) expect(row.className).toMatch(/\bborder-0\b/);
@@ -259,7 +267,7 @@ describe('headings and what stays in view', () => {
     await show(base(), { totals: totals(SMALL) });
     const last = q('tbody tr:last-child') as Element;
     expect(lines(last)).toEqual([false, false, false, false]);
-    expect(last.firstElementChild?.className).toContain('rtl:shadow-');
+    expect(edgeOf(last.firstElementChild)).toBe('-1px');
   });
 
   it('names the table by what it crosses without a title', async () => {
@@ -330,6 +338,7 @@ describe('what is asked', () => {
       pivotSettings.parse(settings),
       SCOPE,
       paper({ totals: totals(SMALL) }).recordTypes,
+      undefined,
       {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },

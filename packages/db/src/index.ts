@@ -98,6 +98,7 @@ export {
   type AuditPage,
   type AuditPageFilter,
   type AuditPartRowsOptions,
+  type AuditReader,
   type AuditTable,
   auditDateOf,
   auditListQuery,
@@ -108,6 +109,7 @@ export {
   type DatedPartsWarning,
   datedPartsReport,
   decodeAuditCursor,
+  hiddenFromTenant,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -133,6 +135,16 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  markPersonal,
+  type OwnParams,
+  ownColumns,
+  ownRows,
+  type PersonalPart,
+  type PersonalTable,
+  type PersonalUser,
+  personalUser,
+} from './personal.ts';
+export {
   type AuthDb,
   authDb,
   hostChanges,
@@ -147,8 +159,28 @@ export {
   purgeOrder,
   purgeTenantBatch,
   TenantNotClosedError,
+  tenantIsOpen,
   tenantRowsLeft,
 } from './purge.ts';
+// TS7BS12: the one exception to the region guard; only provisioning enters it.
+export { withCrossRegion } from './region-scope.ts';
+export {
+  type LocalDatabaseIdsOptions,
+  localDatabaseIds,
+  type SweepLocalTenantsOptions,
+  servesDatabase,
+  sweepLocalTenants,
+} from './region-sweep.ts';
+export {
+  appRegion,
+  appRegionProblem,
+  CONTROL_PLANE_REGION,
+  isRegionalDeployment,
+  REGIONS,
+  regionCursor,
+  servedDatabaseRegions,
+  servingRegion,
+} from './regions.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {
@@ -180,6 +212,7 @@ export {
   snapshotPlatformDb,
   snapshotTenantDb,
 } from './snapshot.ts';
+export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
@@ -192,6 +225,7 @@ export {
   type TenantTableInfo,
   TRANSIENT_TABLES,
   tenantTableIssues,
+  UNEXPORTED_PERSONAL_TABLES,
 } from './tenant-tables.ts';
 export {
   setTenantWorkLimit,

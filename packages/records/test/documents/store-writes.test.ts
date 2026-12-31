@@ -8,8 +8,8 @@ import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, ForbiddenError, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   documentWrite,
@@ -37,6 +37,13 @@ import { isSystemField } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema } from '../../src/testing.ts';
 import { fieldOf, invoiceSchema, typeByKey } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const spy = vi.hoisted(() => ({
   /** The statements of the stages of the store's writes (`record.*`). */

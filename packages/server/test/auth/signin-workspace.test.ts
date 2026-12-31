@@ -9,14 +9,23 @@
 // - a session issued anywhere else is no session of the workspace host (design part 19, 2.36), on
 //   the authenticator's routes as on `get-session` and the invitation: refused with 401 even when
 //   it is the alias tenant's own (`guardSecondFactor` with the alias host).
+
 import { base32 } from '@better-auth/utils/base32';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
 import { guardPasskey, type SessionLookupContext } from '../../src/auth/signin-hooks.ts';
 import { seedWorkspaceTenant, workspaceHostname } from '../workspace/support.ts';
 import { appHost, Jar, sessionRows, totpCodes, userIdOf } from './second-factor-support.ts';
 import { post, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

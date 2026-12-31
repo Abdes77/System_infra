@@ -4,13 +4,12 @@
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { text as pickText, useTranslation } from '@erp/i18n';
-import { dayIn, withInitialPeriods } from '@erp/print/report/periods';
+import { useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
 import { ownCache } from '../data/cache.ts';
 import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
@@ -18,11 +17,13 @@ import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
+import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
 
 /**
  * The variables of a page as they start: `initial`, else null; then the initial period of each
  * period of its `report.params`, for the day it is in `timeZone` at `now` (ISO). The page and its
- * prefetch both start here, so a report asks its first figures under one key.
+ * prefetch both start here, so a report asks its first figures under one key. A page that
+ * `awaitsPeriods` needs `loadPeriods()` first, and throws without it.
  */
 export function initialVars(
   page: Pick<ResolvedPage, 'vars' | 'root'>,
@@ -30,7 +31,8 @@ export function initialVars(
 ): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = {};
   for (const v of page.vars) out[v.name] = v.initial ?? null;
-  return withInitialPeriods(page.root, out, dayIn(now, timeZone));
+  const periods = periodsFor(page.root);
+  return periods?.withInitialPeriods(page.root, out, periods.dayIn(now, timeZone)) ?? out;
 }
 
 /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
@@ -64,13 +66,28 @@ export interface OpenPageProviderProps {
   children: ReactNode;
 }
 
-/** Key it by page id: a page opened anew starts with fresh variables. */
-export function OpenPageProvider({
-  page,
-  params,
-  drawer = false,
-  children,
-}: OpenPageProviderProps) {
+/**
+ * Key it by page id: a page opened anew starts with fresh variables. A report page opened before the
+ * code of its periods is there shows nothing of itself, and asks nothing, until it is; when that
+ * cannot be loaded the page fails as one whose code is missing.
+ */
+export function OpenPageProvider(props: OpenPageProviderProps) {
+  // Asked once: a page that gets such a bar while it is open keeps the variables it has.
+  const [waits, setWaits] = useState(() => awaitsPeriods(props.page.root));
+  useEffect(() => {
+    if (!waits) return;
+    loadPeriods().then(
+      () => setWaits(false),
+      (error: unknown) =>
+        setWaits(() => {
+          throw error;
+        }),
+    );
+  }, [waits]);
+  return waits ? <div data-slot="page-loading" aria-busy="true" /> : <StartedPage {...props} />;
+}
+
+function StartedPage({ page, params, drawer = false, children }: OpenPageProviderProps) {
   const rt = useRuntime('an open page');
   const { userId, tenantId } = useMe();
   const queryClient = useQueryClient();
@@ -158,24 +175,19 @@ export function OpenPageProvider({
       // asked in their name (`ownCache`).
       const own = ownCache(queryClient);
       const { mine } = own;
-      const title = pickText(page.title, lang) || page.key;
-      const at = { ...scope, now: new Date().toISOString() };
-      // Loaded when a page is printed: the renderer is no part of the first load.
+      const env = {
+        page,
+        registry: rt.registry,
+        api: askedThrough(api, askFor(own)),
+        features,
+        scope: { ...scope, now: new Date().toISOString() },
+        recordTypes: config.recordTypes,
+        lang,
+        t: (key: string) => t(key),
+      };
+      // Loaded with the first print: no page needs it to be drawn.
       import('../print/printPage.ts')
-        .then(async ({ downloadBlob, makePagePdf, pdfFilename }) => {
-          const blob = await makePagePdf({
-            page,
-            title,
-            registry: rt.registry,
-            api: askedThrough(api, askFor(own)),
-            features,
-            scope: at,
-            recordTypes: config.recordTypes,
-            lang,
-            t: (key) => t(key),
-          });
-          if (mine()) downloadBlob(blob, pdfFilename(title));
-        })
+        .then(({ savePagePdf }) => savePagePdf(env, mine))
         .catch((error: unknown) => {
           if (mine()) console.warn('the PDF could not be made', error);
         });

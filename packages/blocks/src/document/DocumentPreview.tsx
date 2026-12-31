@@ -214,9 +214,10 @@ function Sheet({
           <div
             dir={doc.dir}
             data-slot="document-sheet"
-            className="relative shadow-md scheme-light"
+            className="relative shadow-md"
             style={{
               background: 'Canvas',
+              colorScheme: 'light',
               width,
               height,
               transformOrigin: '0 0',

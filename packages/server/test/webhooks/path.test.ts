@@ -5,9 +5,9 @@
 // published configuration and the jobs; the race cases by table row are in tables.test.ts.
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import type { Json } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { egressFromEnv } from '@erp/egress';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
 import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
@@ -35,6 +35,13 @@ import {
   makeDue,
   queueDelivery,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The role of the endpoints here: reads every deal, not its amount and probability. */
 const ROLE = roleWith('none');

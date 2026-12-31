@@ -11,12 +11,24 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { parseRebuildArgs } from '../../jobs/rebuild.ts';
 import { afterEnv, afterStage, parseAfterSwitch } from '../after-switch.mjs';
 import { checkTargets, healthStage, prepareHosting, readTargets } from '../hosting.mjs';
 import { DEFAULT_STATE_FILE, runSwitch, stagesFor } from '../switch.mjs';
 import { FAKE_COMMIT, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-local@127.0.0.1:${port}/${db}?connect_timeout=2`;
@@ -191,8 +203,9 @@ function assertNoValue(text: string, what: string) {
 describe('targets.json', () => {
   it('lists client and admin on the driver vercel, as design 2.8', () => {
     const targets = readTargets();
-    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin']);
-    for (const t of targets) {
+    // `client-na` (part 31, 2.20) has its own cases in regions.test.ts.
+    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin', 'client-na']);
+    for (const t of targets.slice(0, 2)) {
       expect(t.driver).toBe('vercel');
       expect(t.variables).toEqual([
         'PLATFORM_DATABASE_URL',

@@ -45,6 +45,7 @@ const STANDARD = [
   'report.table',
   'tabs',
   'text',
+  'timeline',
 ];
 
 describe('block catalogue', () => {

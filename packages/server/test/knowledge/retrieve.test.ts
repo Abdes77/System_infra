@@ -7,8 +7,9 @@
 // over 500 active facts and prints it always; the 30 ms target is checked only with
 // `KNOWLEDGE_KPI=1` (as `INBOX_KPI` of inbox/kpi.test.ts: no timing target in `pnpm verify`).
 import { performance } from 'node:perf_hooks';
+import { closeConnections } from '@erp/db/testing';
 import { CORE_CATEGORIES, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   coreFacts,
   DEFAULT_RETRIEVE_LIMIT,
@@ -18,6 +19,13 @@ import {
 } from '../../src/knowledge/retrieve.ts';
 import { FACTS, QUESTIONS, type SetFact } from './retrieval-set.ts';
 import { type KnowledgeTenant, knowledgeTenant, seedFacts } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KPI = process.env.KNOWLEDGE_KPI === '1';
 /** The p95 target of one `retrieveKnowledge` call over 500 facts, checked with `KNOWLEDGE_KPI=1`. */

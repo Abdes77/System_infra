@@ -1,5 +1,6 @@
 // The keys of tenant payments: which mode a process is in, and that the billing keys never count.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONNECT_SECRET } from '../../../../tools/stripe-mock/connect.mjs';
 import {
   connectConfig,
@@ -11,6 +12,14 @@ import {
   paymentProvider,
   setPaymentProviderForTests,
 } from '../../src/tenant-payments/provider/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BILLING = { STRIPE_SECRET_KEY: 'sk_live_billing', STRIPE_WEBHOOK_SECRET: 'whsec_billing' };
 const NAMES = [

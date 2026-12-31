@@ -7,11 +7,11 @@ import { FEATURES, type Json, type JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { buildAccessPolicy } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import { effectivePolicy } from '@erp/records/model';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
   callConnector,
@@ -42,6 +42,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FEATURE_KEYS_ON = ['connectors.core', 'connectors.oauth', 'intake.jobber'];
 
@@ -204,6 +212,8 @@ describe('registered', () => {
         'labelKey',
         'output',
         'read',
+        // The imports are open to the import alone (TIMPVH).
+        ...(operation.key.startsWith('import_') ? ['sources'] : []),
       ]);
       expect(operation.output).toEqual([]);
     }

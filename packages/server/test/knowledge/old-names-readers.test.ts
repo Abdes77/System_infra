@@ -3,11 +3,19 @@
 // `knowledge.core`, the setting `ai.sends` and the audience of a fact decide what the two functions
 // give; the search gives members every fact; another tenant's facts never come back.
 import { getTenantDb } from '@erp/db';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { coreFacts, retrieveKnowledge } from '../../src/knowledge/retrieve.ts';
 import { AI_SENDS_VALUES, type AiSends } from '../../src/knowledge/settings.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { inChange, type KnowledgeTenant, knowledgeTenant, seedFacts, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const app = testApp();
 const QUESTION = 'What are your hours?';

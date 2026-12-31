@@ -134,7 +134,8 @@ export default function AttachDialog({
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
           id={`${id}-${name}`}
-          className="w-full max-w-95 bg-card max-sm:data-[size=default]:h-11"
+          style={{ maxWidth: '23.75rem' }}
+          className="w-full bg-card max-sm:data-[size=default]:h-11"
         >
           <SelectValue />
         </SelectTrigger>

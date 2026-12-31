@@ -3,7 +3,7 @@
 // tenants in databases of their own.
 import { type Actor, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
 import { forecast } from '@erp/experiment-rules';
 import type { TestInput } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
@@ -20,6 +20,16 @@ import { goal, testInput, version } from '../../../server-admin/test/experiments
 import { measuredKinds, useMeasuredKinds } from './measured-kinds.ts';
 import { asTenantOwner, daysAgo, deleteIndexRows, endedAt, plantTest } from './planted-tests.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KIND = standIns().tenant.key;
 const STAFF: Actor = { userId: null, staffId: newId(), requestId: 'tenant-baseline' };

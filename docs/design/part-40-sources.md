@@ -258,10 +258,12 @@ not have and may add a suffix (`import_page_v1`). Each has `output: []`, checks 
 length), sets `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`, and never takes a URL: a "next
 page" address from a vendor is reduced to its cursor. `test` is a cheap read of the account.
 
-**Known gap until TIMPVH.** A person with the workflow grant could call `import_page` from a
-workflow step and store a page in the run. The `http` connector gives the same person the same
-ability today and all keys start off, so nothing waits for it. TIMPVH closes it with
-`ConnectorOperation.sources`.
+**The gap before TIMPVH, closed.** A person with the workflow grant could call `import_page` from a
+workflow step and store a page in the run. TIMPVH closed it with `ConnectorOperation.sources`.
+For a connector that signs a person in (`oauth`) the `http` connector gives no such ability: with
+`http` the builder brings the credential, here the token is that person's and a step would read their
+private data. So every operation of `google_sheets`, `google_contacts` and `microsoft_contacts` names its
+callers: the imports `['import']`, the test of the connection `['test']`.
 
 ## 5. Isolation, sign-in and permissions
 

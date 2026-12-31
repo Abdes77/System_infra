@@ -1,4 +1,4 @@
-// What `report.table` draws and prints, without the formula parser (./screen.ts exports it): the
+// What `report.table` draws and prints, without the formula parser (./screen-entry.ts exports it): the
 // totals needs, the model (columns, sorted rows, foot, calculated values) and the printed table.
 // The calculated columns come in planned (`planCalculated`, ./calc.ts); ./table.ts plans them for
 // paper and the sheet.
@@ -29,14 +29,9 @@ import {
   storeMeasure,
 } from './common.ts';
 import { blockFilter } from './range.ts';
-import type { ReportGroup } from './settings/common.ts';
 import { SORT_BY_KEY } from './settings/common.ts';
 import type { TableSettings } from './settings/table.ts';
-
-const groupOf = (g: ReportGroup) => ({
-  field: g.field,
-  ...(g.period ? { period: g.period } : {}),
-});
+import { ctxEnv, frame, groupOf, oldestTime } from './shared.ts';
 
 /**
  * The totals needs of the settings: the grouped one, and the ungrouped one of the foot when
@@ -68,11 +63,6 @@ export function tableNeeds(
     foot: settings.totalRow ? { ...base, measures } : null,
   };
 }
-
-const ctxEnv = (ctx: PrintCtx): PrintNeedsEnv => ({
-  recordTypes: ctx.recordTypes,
-  timeZone: ctx.timeZone,
-});
 
 export interface KeyColumn {
   field: ReportField | undefined;
@@ -254,7 +244,7 @@ export function tableModel(
     rowCalc: rows.map(groupCalc),
     foot,
     footCalc: foot ? calc(foot) : planned.map(() => null),
-    computedAt: result?.computedAt,
+    computedAt: oldestTime(result, footResult),
   };
 }
 
@@ -305,20 +295,11 @@ export function printTable(
       ],
     ];
   }
-  const children: DocNode[] = [];
-  if (model.title !== '') children.push({ kind: 'text', text: model.title, style: 'heading' });
-  children.push(table);
+  const content: DocNode[] = [table];
   // The total row counts every group: a reader must see that some have no row.
   if (rows.length < model.groupCount) {
     const text = ctx.t('reports:firstRows', { count: rows.length });
-    children.push({ kind: 'text', text, style: 'muted' });
+    content.push({ kind: 'text', text, style: 'muted' });
   }
-  if (model.computedAt !== undefined) {
-    children.push({
-      kind: 'text',
-      text: ctx.t('reports:asOf', { time: ctx.format({ type: 'dateTime' }, model.computedAt) }),
-      style: 'muted',
-    });
-  }
-  return { kind: 'stack', children };
+  return frame(ctx, model.title, content, model.computedAt);
 }

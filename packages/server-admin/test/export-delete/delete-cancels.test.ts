@@ -14,7 +14,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { createLocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
@@ -24,6 +24,13 @@ import { createOperation, getOperation } from '../../src/lifecycle/operations.ts
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files.
 afterAll(() => {

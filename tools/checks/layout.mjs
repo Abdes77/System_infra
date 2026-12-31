@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const expected = {
-  apps: ['client', 'admin', 'portal', 'worker'],
+  apps: ['client', 'admin', 'portal', 'worker', 'workspace'],
   packages: [
     'ads-signals',
     'finder',
@@ -40,6 +40,7 @@ const expected = {
     'intake-files',
     'tax',
     'country-packs',
+    'industry-packs',
     'einvoice',
     'script-sdk',
     'script-sandbox',
@@ -48,18 +49,23 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'linkedin-restli',
     'ads-text',
     'intake',
     'ads',
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
+    'inbox-widget-chat',
     'inbox-widget-client',
     'posts',
+    'posts-wire-meta',
+    'posts-wire-linkedin',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
     'posts-wire-google',
+    'market',
   ],
 };
 

@@ -6,7 +6,7 @@ import type { ConfigObject } from '@erp/config';
 import { pagesAsStored } from '@erp/config/server';
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type { PrintNeed } from '@erp/print/walk';
 import type { RecordRow } from '@erp/records';
@@ -25,6 +25,13 @@ import {
   printBlock,
   printWorkspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/money/entity-names.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/money/entity-names.ts')>();

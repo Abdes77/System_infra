@@ -4,9 +4,10 @@
 // comes out. The source that uses it is tested on its own.
 import { readFileSync } from 'node:fs';
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
 import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
 import {
@@ -38,6 +39,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const fake: SourceFake = { ...mondayFake, objects: [], notices: [] };
 

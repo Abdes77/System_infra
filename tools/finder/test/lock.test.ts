@@ -1,10 +1,20 @@
 // The lock of the import and the clean-up (TLFCS12): one at a time, nobody waits, and it cannot
 // outlive or be separated from its connection. On a database of its own.
+
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { FinderBusyError, FinderLockLostError, lockWatch, withFinderLock } from '../lock.mjs';
 import { DATABASE_TIMEOUT_MS, type OwnDatabase, ownDatabase } from './database.ts';
 import { cutLock, lockIsFree, type Sql } from './import-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let database: OwnDatabase | undefined;
 let admin: Sql;

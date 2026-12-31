@@ -3,7 +3,8 @@
 // change by change, the number of queries, forged readers and the feature that is off.
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UnknownKnowledgeReaderError } from '../../src/knowledge/errors.ts';
 import * as door from '../../src/knowledge/index.ts';
 import { archiveItem, createItem, pinItem, updateItem } from '../../src/knowledge/items.ts';
@@ -34,6 +35,13 @@ import {
   type SeedFact,
   seedFacts,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SENDS: readonly AiSends[] = ['off', 'public', 'all'];
 const HEX = /^[0-9a-f]{64}$/;

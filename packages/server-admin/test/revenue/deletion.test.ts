@@ -50,7 +50,8 @@ vi.mock('@erp/server', async (importOriginal) => ({
 useFakeInbox();
 
 const DAY = 86_400_000;
-const T0 = Date.now() + 400 * DAY;
+/** At noon: a notice sent in the last minutes of a day names the next one, and `DUE` is then too early. */
+const T0 = (Math.floor(Date.now() / DAY) + 400.5) * DAY;
 /** When the automatic deletions of this file are due. */
 const DUE = T0 + 7 * DAY;
 const PAID = new Date('2026-12-01T10:00:00.000Z');
@@ -444,6 +445,12 @@ describe('the baseline of a revenue goal', () => {
   };
   const ask = () => baselineOf(KIND.key, 'pro', { now: NOW, goal: GOAL });
   const emptyYear = async () => {
+    // What another file left of that time may have its events, which hold on to their signup.
+    await sql(
+      `delete from platform.funnel_events where signup_id in
+         (select id from platform.signups where created_at < '1993-01-01')`,
+      [],
+    );
     for (const [table, column] of [
       ['signups', 'created_at'],
       ['revenue_entries', 'paid_at'],
@@ -459,9 +466,12 @@ describe('the baseline of a revenue goal', () => {
   }, 120_000);
   beforeEach(emptyYear);
   afterAll(async () => {
-    removeTestKindForTests(KIND.key);
-    await emptyYear();
-    await release?.();
+    try {
+      removeTestKindForTests(KIND.key);
+      await emptyYear();
+    } finally {
+      await release?.();
+    }
   });
 
   /** A closed company whose person signed up `day` days after the first. */

@@ -136,7 +136,9 @@ describe('calendar data()', () => {
   });
 
   it('declares nothing to the prefetch of a page: the screen reads other days than the print', () => {
-    expect(calendarBlock.data?.(settings, scope, types, { timeZone: 'UTC' })).toEqual([]);
+    expect(calendarBlock.data?.(settings, scope, types, undefined, { timeZone: 'UTC' })).toEqual(
+      [],
+    );
   });
 
   it('declares a list per source over the month of today, typed by the start field (UTC)', () => {

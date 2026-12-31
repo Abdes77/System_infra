@@ -5,7 +5,7 @@
 
 import { AI_STEP_LIMITS } from '@erp/workflow';
 import { APICallError } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   askText,
   ModelUnavailableError,
@@ -19,6 +19,12 @@ import {
   aiStepUser,
   askAiStep,
 } from '../../src/workflows/ai-step.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const realAsk = aiStepHooks.ask;
 

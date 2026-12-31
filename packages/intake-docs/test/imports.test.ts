@@ -12,9 +12,13 @@ import { describe, expect, it } from 'vitest';
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as {
   dependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
 };
 
 const DEPENDENCIES = Object.keys(manifest.dependencies);
+/** The one way a file may name a workspace package (Q40.430): such a line is gone when Node runs the
+ * file, so the reading process loads nothing of it. */
+const TABLE_TYPES = /^(?:import|export) type \{[\w\s,]*\} from '@erp\/intake';$/gm;
 const NODE_MODULES = ['node:url', 'node:path', 'node:fs', 'node:buffer', 'node:process'];
 /** The clock of the reading process: `node:vm` counts the time of a script beside the thread that
  * runs it. It can also run text as code, so no other file may import it. */
@@ -85,7 +89,7 @@ function importViolations(files: Record<string, string>): string[] {
     }
     const opens = CANVAS_FILES.exec(file === ENTRY ? source.replace(SHUT, '') : source);
     if (opens) errors.push(`${file} names ${opens[0]}, which opens files`);
-    for (const spec of specifiers(source)) {
+    for (const spec of specifiers(source.replace(TABLE_TYPES, ''))) {
       const bare = spec.replace(/^node:/, '').split('/')[0] as string;
       if (STARTERS.includes(bare)) {
         errors.push(`${file} imports ${spec}: the package starts no process and no thread`);
@@ -155,12 +159,34 @@ describe('imports of packages/intake-docs/src', () => {
 
   it('refuses a workspace package, another package and another Node module', () => {
     expect(refused("import { x } from '@erp/db';")).toHaveLength(1);
-    expect(refused("export * from '@erp/intake';")).toHaveLength(1);
+    expect(refused("export * from '@erp/records';")).toHaveLength(1);
     expect(refused("import Big from 'big.js';")).toHaveLength(1);
     expect(refused("import x from 'fflate-extra';")).toHaveLength(1);
     expect(refused("import { get } from 'node:os';")).toHaveLength(1);
     expect(refused("import { readFileSync } from 'fs';")).toHaveLength(1);
     expect(refused("const at = import.meta.resolve('@erp/db');")).toHaveLength(1);
+  });
+
+  it('takes types alone from @erp/intake, and nothing at run time', () => {
+    const workspace = Object.keys(manifest.devDependencies).filter((name) => /^@erp\//.test(name));
+    expect(workspace).toEqual(['@erp/intake']);
+    expect(refused("import type { Cell } from '@erp/intake';")).toEqual([]);
+    expect(refused("export type { Cell, SourceTable } from '@erp/intake';")).toEqual([]);
+    for (const line of [
+      "import { x } from '@erp/intake';",
+      "import { type X } from '@erp/intake';",
+      "import type from '@erp/intake';",
+      "import '@erp/intake';",
+      "export { x } from '@erp/intake';",
+      "export * from '@erp/intake';",
+      "const x = await import('@erp/intake');",
+      "const x = require('@erp/intake');",
+      "const at = import.meta.resolve('@erp/intake');",
+      "import type { X } from '@erp/intake/src/table.ts';",
+    ]) {
+      expect(refused(line), line).toHaveLength(1);
+      expect(refused(`import type { Cell } from '@erp/intake';\n${line}`), line).toHaveLength(1);
+    }
   });
 
   it('refuses a path leaving src, an absolute path and a path not ending in .ts', () => {

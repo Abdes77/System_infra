@@ -67,10 +67,14 @@ function sources(type: string): [string, string][] {
     .map((f) => [`${type}/${f}`, readFileSync(join(dir, f), 'utf8')]);
 }
 
-/** Modules a block may import: the hooks come from inside the package, never an API client. */
+/**
+ * Modules a block may import: the hooks come from inside the package, never an API client. Of
+ * `@erp/db` only `/id` (`newId`, Web Crypto alone), as the import rules say.
+ */
 const ALLOWED_IMPORTS = new Set([
   '@dnd-kit/core',
   '@erp/config',
+  '@erp/db/id',
   '@erp/i18n',
   '@erp/print/blocks/settings',
   // The report blocks draw the models that write the PDF: pure code, loaded with the component
@@ -85,6 +89,15 @@ const ALLOWED_IMPORTS = new Set([
   'react-querybuilder',
   'recharts',
   'zod',
+]);
+
+/**
+ * What one file may import besides: the form evaluates the plans it is given (track TUI05), with the
+ * entries that hold neither the parser nor a client (`blocks-formula-server` of
+ * `.dependency-cruiser.cjs`). No other block file may.
+ */
+const ALLOWED_IN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['form/formula.ts', new Set(['@erp/formula', '@erp/formula/eval', '@erp/records/formula'])],
 ]);
 
 describe('the standard block set', () => {
@@ -136,7 +149,9 @@ describe('the standard block set', () => {
         for (const [file, text] of sources(def.type)) {
           for (const [, spec] of text.matchAll(/from '([^']+)'/g)) {
             if (spec?.startsWith('.')) continue;
-            expect(ALLOWED_IMPORTS.has(spec as string), `${file} imports ${spec}`).toBe(true);
+            const allowed =
+              ALLOWED_IMPORTS.has(spec as string) || ALLOWED_IN.get(file)?.has(spec as string);
+            expect(allowed, `${file} imports ${spec}`).toBe(true);
           }
           expect(text, `${file} calls fetch`).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket/);
           expect(text, `${file} stores data`).not.toMatch(/localStorage|sessionStorage|indexedDB/);

@@ -2,6 +2,8 @@
 // print block with "Through references" those of the record type the references reach.
 import { type AnyBlockDefinition, createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { registerTemplateParts } from '@erp/blocks/template-parts';
+import { toSchemaView } from '@erp/config';
+import { computedModes } from '@erp/records/model';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type FormLookups, SettingsForm } from '../../src';
@@ -130,7 +132,7 @@ describe('a field that is calculated when shown', () => {
     body: more,
   });
   /** A draft with a date that is calculated when shown and an amount that is stored. */
-  const draft = lookupsOf([
+  const objects = [
     {
       id: DEAL,
       kind: 'record_type',
@@ -141,7 +143,8 @@ describe('a field that is calculated when shown', () => {
     object(AMOUNT, 'amount', { ...body('number'), name: { en: 'Amount' } }),
     object(KEPT, 'twice', { ...body('number', 'amount * 2'), name: { en: 'Twice' } }),
     object(NOW, 'now', { ...body('date', 'TODAY()'), name: { en: 'Now' } }),
-  ] as never);
+  ] as never;
+  const draft = lookupsOf(objects, { modes: computedModes(toSchemaView({ objects })) });
   const typeId = DEAL;
   const range = { fieldId: 'createdAt', fromVar: 'from', toVar: 'to' };
   const measure = { fn: 'sum', field: AMOUNT };

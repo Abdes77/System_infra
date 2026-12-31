@@ -5,7 +5,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlatformApi } from '@erp/db';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import { repoRoot } from '../lib.mjs';
 import {
@@ -28,6 +29,13 @@ import {
   type Played,
   type StoredRow,
 } from '../revenue-run.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const isThere = (): boolean =>
   psql(`select count(*) from pg_database where datname = '${DATABASE}'`) === '1';
@@ -199,8 +207,9 @@ describe('a delivery that is cut off', () => {
         made.push('finish');
         return true;
       },
-      billing_set_past_due: async () => {
+      billing_clock_save: async () => {
         made.push('past due');
+        return true;
       },
     };
     return { made, api: api as unknown as PlatformApi };
@@ -216,7 +225,9 @@ describe('a delivery that is cut off', () => {
     cut.arm();
     await cut.platform.billing_event_begin('evt', 'run');
     expect(cut.made()).toBe(false);
-    await expect(cut.platform.billing_set_past_due('t', null)).rejects.toThrow(/cut off/);
+    await expect(cut.platform.billing_clock_save('t', null, null, new Date())).rejects.toThrow(
+      /cut off/,
+    );
     expect(cut.made()).toBe(true);
     cut.arm();
     await cut.platform.billing_event_finish('evt', 'run');

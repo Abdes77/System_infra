@@ -4,23 +4,37 @@
 // same tenant:
 //   signup_mark_paid (not for a `trial`: it has no payment), provision_tenant (tenant, hostname,
 //   billing user, and for a `trial` its end; the signup becomes `provisioned` and keeps the tenant
-//   id), the organization with its owner, the owner's `admin` role, the default legal entity (design
-//   part 14, D5), the first configuration version pinned to the newest CRM template, and the funnel
-//   event `payment_completed` (not for a card-less trial: `signup.verify` recorded its
-//   `trial_started`).
+//   id), its address on the hosting project of its region (`attachWorkspaceHost`; the control
+//   plane's region has the wildcard), the organization with its owner, the owner's `admin` role,
+//   the default legal entity (design part 14, D5), the first configuration version pinned to the
+//   newest CRM template, and the funnel event `payment_completed` (not for a card-less trial:
+//   `signup.verify` recorded its `trial_started`).
 // The first configuration version is the mark that the workspace is made: a later run changes no
 // member and no role, so a founder the workspace removed or demoted stays so (`provisionState`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
-// `resumeProvision`, which `signup.status` calls while the owner waits, and by Stripe's retry of
-// the webhook, which may come much later and also writes the subscription row and the seat
-// limit (an event counts as processed only when its work is done, `billing/events.ts`).
+// `resumeProvision`, which `signup.status` calls while the owner waits, and by Stripe's next delivery
+// of the webhook (TUI08S12c), which can take an hour and also writes the subscription row and the
+// seat limit (an event counts as processed only when its work is done, `billing/events.ts`).
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
+// Until track TS7E the control plane makes the workspaces of every region (docs/design/part-31.md
+// 2.18): this file alone reaches the database of another one, inside `withCrossRegion`, and a
+// regional deployment makes none.
 import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
 import { commitVersion, getPublished, publishedVersionIn } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, type Signup, type TenantDb } from '@erp/db';
+import {
+  type Actor,
+  appRegion,
+  currentDbRole,
+  getTenantDb,
+  isRegionalDeployment,
+  platformApi,
+  type Signup,
+  type TenantDb,
+  withCrossRegion,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
@@ -33,9 +47,15 @@ import {
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
 import { isPlatformHost, tenantDomain } from './domain.ts';
+import { servedHere } from './regions/guard.ts';
+import { attachWorkspaceHost } from './regions/workspace-host.ts';
 
-/** `platform_host`: the name is one of the platform's own hosts of test hosting (QDEP.2). */
+/**
+ * `platform_host`: the name is one of the platform's own hosts of test hosting (QDEP.2);
+ * `not_control_plane`: a client process of a regional deployment, which makes no workspace.
+ */
 export type ProvisionRefusal =
+  | 'not_control_plane'
   | 'signup_not_found'
   | 'no_owner'
   | 'no_template'
@@ -111,12 +131,16 @@ const waitingSince = new Map<string, number>();
  * tried again after another wait.
  */
 export async function resumeProvision(
-  signup: Pick<Signup, 'id' | 'status'> & Partial<Pick<Signup, 'tenantId'>>,
+  signup: Pick<Signup, 'id' | 'status'> &
+    Partial<Pick<Signup, 'tenantId'>> & {
+      /** The region of its tenant; default the one of this deployment. */
+      region?: string;
+    },
   options: ProvisionOptions = {},
   now: number = Date.now(),
 ): Promise<boolean> {
   if (signup.status === 'started') return false;
-  if (signup.tenantId && (await provisionState(signup.tenantId)) !== 'unfinished') {
+  if (signup.tenantId && (await provisionState(signup.tenantId, signup.region)) !== 'unfinished') {
     waitingSince.delete(signup.id);
     return false;
   }
@@ -143,6 +167,9 @@ export function provisionDone(signupId: string): void {
 }
 
 async function provisionRun(signupId: string, options: ProvisionOptions): Promise<Provisioned> {
+  if (isRegionalDeployment() && currentDbRole() === 'client') {
+    throw new ProvisionError('not_control_plane');
+  }
   const started = performance.now();
   const platform = platformApi();
   const signup: Signup | null = await platform.signup_get(signupId);
@@ -163,6 +190,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   if (!trial) await platform.signup_mark_paid(signupId);
   // For a provisioned signup this returns the tenant it already has.
   const tenantId = await platform.provision_tenant(signupId, newId(), ownerId, host);
+  const region = await regionAt(host, tenantId);
 
   const result = () => ({
     tenantId,
@@ -171,10 +199,15 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   });
   const db = getTenantDb(tenantId);
   const actor: Actor = { userId: ownerId, staffId: null, requestId: `provision:${signupId}` };
-  const state = await provisionState(tenantId);
+  const state = await provisionState(tenantId, region);
   if (state === 'closed') return result();
   if (state === 'unfinished') {
-    await makeWorkspace({ signup, ownerId, tenantId, host, template, db, actor, options });
+    // Before the workspace: without its address nobody is told it is ready, and a later run asks
+    // again.
+    await attachWorkspaceHost(host, region);
+    await inRegion(region, () =>
+      makeWorkspace({ signup, ownerId, tenantId, host, template, db, actor, options }),
+    );
   }
 
   // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
@@ -185,17 +218,44 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   return result();
 }
 
+/** Runs `fn` on the database of `region`: in the provisioning scope when it is not served here. */
+const inRegion = <T>(region: string, fn: () => Promise<T>): Promise<T> =>
+  servedHere(region) ? fn() : withCrossRegion('provision', fn);
+
 /**
- * How far provisioning of a tenant is. `done`: its first configuration version exists, which every
- * run writes last, so the founder was made a member and the admin before it; from then on both are
- * the workspace's to change and no run touches them. `closed`: a tenant without a configuration
- * that is no longer active is being deleted, not made.
+ * How far provisioning of a tenant of `region` (default the one of this deployment) is. `done`:
+ * its first configuration version exists, which every run writes last, so the founder was made a
+ * member and the admin before it; from then on both are the workspace's to change and no run
+ * touches them. `closed`: a tenant without a configuration that is no longer active is being
+ * deleted, not made.
  */
 export type ProvisionState = 'done' | 'unfinished' | 'closed';
-export async function provisionState(tenantId: string): Promise<ProvisionState> {
-  if ((await getTenantDb(tenantId).read(publishedVersionIn)) !== null) return 'done';
+export async function provisionState(
+  tenantId: string,
+  region: string = appRegion(),
+): Promise<ProvisionState> {
+  const published = await inRegion(region, () => getTenantDb(tenantId).read(publishedVersionIn));
+  if (published !== null) return 'done';
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.status === 'active' ? 'unfinished' : 'closed';
+}
+
+/**
+ * The region of the tenant its hostname names. One that names this tenant no more says nothing of
+ * its region: this deployment's then, so a database of another one is refused.
+ */
+async function regionAt(host: string, tenantId: string): Promise<string> {
+  const placed = await platformApi().resolve_host(host);
+  return placed?.tenantId === tenantId ? placed.region : appRegion();
+}
+
+/** `provisionState` of a signup's workspace, wherever it lives; null while it has none. */
+export async function signupProvisionState(
+  signup: Pick<Signup, 'subdomain' | 'tenantId'>,
+): Promise<ProvisionState | null> {
+  if (!signup.tenantId) return null;
+  const host = `${signup.subdomain}.${tenantDomain()}`.toLowerCase();
+  return provisionState(signup.tenantId, await regionAt(host, signup.tenantId));
 }
 
 /** Another run finished the workspace meanwhile: its roles are no longer provisioning's to write. */

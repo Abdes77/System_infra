@@ -13,6 +13,7 @@ import {
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { computedKey } from '../../src/data/keys.ts';
 import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
 import {
   FakeApiError,
@@ -363,6 +364,14 @@ describe('useAsk and proposed changes', () => {
     expect([listsOf('task'), listsOf('deal')]).toEqual([2, 1]);
     expect(fake.totals).toHaveBeenCalledTimes(2);
     expect(fake.totals).toHaveBeenLastCalledWith(expect.objectContaining({ fresh: true }));
+  });
+
+  it('reads the calculated values again: a formula may read what the action changed', async () => {
+    await mountActions();
+    const key = computedKey('t1', 'deal', ['a']);
+    mounted?.client.setQueryData(key, { rows: [] });
+    await runner?.confirm?.(PROPOSAL);
+    expect(mounted?.client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('reads nothing again after a confirm that names no type', async () => {

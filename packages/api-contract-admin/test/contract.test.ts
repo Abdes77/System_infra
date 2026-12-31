@@ -4,8 +4,12 @@ import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  ALERT_NOTE_MAX,
+  ALERT_NOTE_MIN,
   adminContract,
+  alertSchema,
   contractToJson,
+  overridesSchema,
   permissionProblems,
   procedurePaths,
   ROLE_VOCABULARY,
@@ -18,13 +22,15 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
+        'advertisingFunds',
         'advertisingManagers',
         'alerts',
         'assistantSwitch',
         'audit',
+        'automations',
         'billingPolicies',
         'changeSets',
         'connectorTypes',
@@ -39,10 +45,13 @@ describe('staff contract', () => {
         'lifecycle',
         'limits',
         'overrides',
+        'payments',
+        'personalSwitch',
         'plans',
         'recordStorage',
         'recordTypeMoves',
         'totalsRollups',
+        'reporting',
         'rollouts',
         'signin',
         'staff',
@@ -221,16 +230,32 @@ describe('staff roles', () => {
   });
 
   it('advertising.read is held by owner and support, advertising.money by owner only', () => {
-    expect(STAFF_PERMISSIONS.slice(-3)).toEqual([
+    expect(STAFF_PERMISSIONS.slice(-4)).toEqual([
       'advertising.read',
       'advertising.manage',
       'advertising.money',
+      'payments.refunds',
     ]);
     expect(STAFF_ROLES.owner).toEqual(
       expect.arrayContaining(['advertising.read', 'advertising.money']),
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the payments group', () => {
+  it('needs payments.refunds for both, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('payments.'),
+    );
+    const meta = { feature: 'admin.core', permission: 'payments.refunds' };
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual([
+      ['payments.refunds.cancel', meta],
+      ['payments.refunds.open', meta],
+    ]);
+    expect(STAFF_ROLES.owner).toContain('payments.refunds');
+    expect(STAFF_ROLES.support).not.toContain('payments.refunds');
   });
 });
 
@@ -252,6 +277,52 @@ describe('the totalsRollups group', () => {
   });
 });
 
+describe('the declarations, the preset and the versions (TUI08S02)', () => {
+  const planInput = {
+    key: 'pro',
+    name: 'Pro',
+    description: {},
+    public: true,
+    sort: 1,
+    seatMin: 1,
+    seatMax: null,
+    billingPolicy: null,
+    status: 'active',
+  };
+  const offerInput = { scope: 'plan', planKey: 'pro', days: 14, cardRequired: false };
+
+  it('staff.settingPresets.modules needs tenants.read and takes no input', () => {
+    const found = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'staff.settingPresets.modules',
+    );
+    expect(found?.meta).toEqual({ feature: 'admin.core', permission: 'tenants.read' });
+    expect(found?.input ?? null).toBeNull();
+  });
+
+  it('expectedVersion is optional text on plans.save and trials.offers.save', () => {
+    for (const [procedure, input] of [
+      [adminContract.plans.save, planInput],
+      [adminContract.trials.offers.save, offerInput],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.parse({ ...input, expectedVersion: 'new' })).toMatchObject({
+        expectedVersion: 'new',
+      });
+      expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
+      expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('the answer of overrides may leave settingPreset out, or give a name or null', () => {
+    const field = overridesSchema.shape.settingPreset;
+    for (const value of [undefined, null, 'winter']) {
+      expect(field.safeParse(value).success, String(value)).toBe(true);
+    }
+    expect(field.safeParse(1).success).toBe(false);
+  });
+});
+
 describe('the recordStorage group', () => {
   it('has tenant, with tenants.read and a tenant id input', () => {
     expect(Object.keys(adminContract.recordStorage)).toEqual(['tenant']);
@@ -262,6 +333,19 @@ describe('the recordStorage group', () => {
     expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
       'tenantId',
     ]);
+  });
+});
+
+describe('the reporting group', () => {
+  it('has status, with jobs.read (owner and support) and no input', () => {
+    expect(Object.keys(adminContract.reporting)).toEqual(['status']);
+    const json = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'reporting.status',
+    );
+    expect(json?.meta).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(json?.input ?? null).toBeNull();
+    expect(STAFF_ROLES.owner).toContain('jobs.read');
+    expect(STAFF_ROLES.support).toContain('jobs.read');
   });
 });
 
@@ -364,12 +448,12 @@ describe('the fleet groups (T11DS04)', () => {
 
   it('has fleet, alerts and isolation with the permissions of design 4.4', () => {
     expect(Object.keys(adminContract.fleet).sort()).toEqual(['health', 'overview']);
-    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list']);
+    expect(Object.keys(adminContract.alerts).sort()).toEqual(['acknowledge', 'list', 'resolve']);
     expect(Object.keys(adminContract.isolation).sort()).toEqual(['checks', 'run']);
     for (const path of ['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.checks']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'fleet.read' });
     }
-    for (const path of ['alerts.acknowledge', 'isolation.run']) {
+    for (const path of ['alerts.acknowledge', 'alerts.resolve', 'isolation.run']) {
       expect(meta(path), path).toEqual({ feature: 'admin.core', permission: 'alerts.manage' });
     }
   });
@@ -378,6 +462,19 @@ describe('the fleet groups (T11DS04)', () => {
     expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(['fleet.read', 'alerts.manage']));
+  });
+
+  it('alerts.resolve takes an id and a note; an alert may say whether a person can close it', () => {
+    const resolve = inputOf(adminContract.alerts.resolve);
+    expect(resolve.safeParse({ id: 'a', note: 'refunded' }).success).toBe(true);
+    expect(resolve.safeParse({ id: 'a' }).success).toBe(false);
+    expect(resolve.safeParse({ note: 'refunded' }).success).toBe(false);
+    // Optional: an alert of a server of the release before stays valid.
+    const { resolvable } = alertSchema.shape;
+    for (const value of [true, false, undefined]) {
+      expect(resolvable.safeParse(value).success).toBe(true);
+    }
+    expect([ALERT_NOTE_MIN, ALERT_NOTE_MAX]).toEqual([3, 500]);
   });
 
   it('fleet.health takes 30 or 90 days; the lists take a limit of 1 to 100 and a cursor', () => {
@@ -627,5 +724,72 @@ describe('the rollout and change set groups (T11ES04)', () => {
     expect(targets.safeParse({ rolloutId: 'r', state: 'rolled_back', wave: 0 }).success).toBe(true);
     expect(targets.safeParse({ rolloutId: 'r', state: 'done' }).success).toBe(false);
     expect(targets.safeParse({ rolloutId: 'r', wave: -1 }).success).toBe(false);
+  });
+});
+
+describe('the automations group (TSI1S10)', () => {
+  const KEY = 'knowledge.extract';
+
+  it('six reads need automations.read, three writes automations.manage, and only the owner holds them', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('automations.'))
+        .map((p) => [p.path, p.meta]),
+    );
+    const needs = (permission: string) => ({ feature: 'admin.core', permission });
+    expect(permissionOf).toEqual({
+      'automations.list': needs('automations.read'),
+      'automations.tenantSwitches': needs('automations.read'),
+      'automations.get': needs('automations.read'),
+      'automations.versions': needs('automations.read'),
+      'automations.differences': needs('automations.read'),
+      'automations.events': needs('automations.read'),
+      'automations.write': needs('automations.manage'),
+      'automations.putBack': needs('automations.manage'),
+      'automations.switch': needs('automations.manage'),
+    });
+    for (const name of ['automations.read', 'automations.manage']) {
+      expect(STAFF_PERMISSIONS as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.owner as readonly string[]).toContain(name);
+      expect(STAFF_ROLES.support as readonly string[]).not.toContain(name);
+    }
+  });
+
+  it('the lists take a limit of 1 to 100; numbers and `rev` stay within what the database holds', () => {
+    for (const list of [adminContract.automations.versions, adminContract.automations.events]) {
+      const input = inputOf(list);
+      expect(input.safeParse({ key: KEY, cursor: 'c', limit: 1 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 100 }).success).toBe(true);
+      expect(input.safeParse({ key: KEY, limit: 0 }).success).toBe(false);
+      expect(input.safeParse({ key: KEY, limit: 101 }).success).toBe(false);
+    }
+    expect(inputOf(adminContract.automations.events).safeParse({}).success).toBe(true);
+    const get = inputOf(adminContract.automations.get);
+    expect(get.safeParse({ key: KEY, number: 2 ** 31 - 1 }).success).toBe(true);
+    for (const number of [0, -1, 1.5, 2 ** 31]) {
+      expect(get.safeParse({ key: KEY, number }).success, String(number)).toBe(false);
+    }
+    const back = inputOf(adminContract.automations.putBack);
+    const input = { key: KEY, number: 1, rev: 0, reason: 'because' };
+    expect(back.safeParse(input).success).toBe(true);
+    expect(back.safeParse({ ...input, confirm: true }).success).toBe(true);
+    expect(back.safeParse({ ...input, rev: -1 }).success).toBe(false);
+    expect(back.safeParse({ ...input, rev: 2 ** 31 }).success).toBe(false);
+    const { reason: _, ...silent } = input;
+    expect(back.safeParse(silent).success).toBe(false);
+  });
+
+  it('write takes an object, and switch one of three scopes with the `rev` of its row', () => {
+    const write = inputOf(adminContract.automations.write);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: { any: 1 } }).success).toBe(true);
+    expect(write.safeParse({ key: KEY, basedOn: 1, content: 'text' }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, basedOn: 1 }).success).toBe(false);
+    expect(write.safeParse({ key: KEY, content: {} }).success).toBe(false);
+    const change = inputOf(adminContract.automations.switch);
+    for (const scope of ['all', 'automation', 'tenant']) {
+      expect(change.safeParse({ scope, base: true, rev: 0 }).success, scope).toBe(true);
+    }
+    expect(change.safeParse({ scope: 'plan', base: true, rev: 0 }).success).toBe(false);
+    expect(change.safeParse({ scope: 'all', base: true }).success).toBe(false);
   });
 });

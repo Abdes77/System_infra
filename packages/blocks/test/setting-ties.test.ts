@@ -85,6 +85,12 @@ describe('the lists the standard blocks cannot be without', () => {
     const found = registry
       .list()
       .flatMap(({ type }) => needing(schemaOf(type)).map((needed) => ({ type, needed })));
+    // What a schema cannot say: a list needs a column only without a saved view (`listSettings`).
+    expect(fits('list', { typeId: TYPE, columns: columns(A) })).toBe(true);
+    expect(fits('list', { typeId: TYPE, columns: [] })).toBe(false);
+    expect(fits('list', { typeId: TYPE })).toBe(false);
+    expect(fits('list', { typeId: TYPE, columns: [], viewId: SHOWN })).toBe(true);
+    found.push({ type: 'list', needed: 'columns' });
     const byType = (a: { type: string }, b: { type: string }) => (a.type < b.type ? -1 : 1);
     expect(found.sort(byType)).toEqual([...FIELDED].sort(byType));
   });
@@ -114,12 +120,15 @@ describe('the lists the standard blocks cannot be without', () => {
     expect(fits('tabs', twice)).toBe(false);
   });
 
-  it.each(ROWS)('$type needs an element in $needed', ({ type, needed }) => {
-    const at = schemaOf(type);
-    expect(at.properties?.[needed]).toMatchObject({ type: 'array' });
-    expect(at.properties?.[needed]?.minItems).toBeGreaterThan(0);
-    expect(at.required).toContain(needed);
-  });
+  it.each(ROWS.filter(({ type }) => type !== 'list'))(
+    '$type needs an element in $needed',
+    ({ type, needed }) => {
+      const at = schemaOf(type);
+      expect(at.properties?.[needed]).toMatchObject({ type: 'array' });
+      expect(at.properties?.[needed]?.minItems).toBeGreaterThan(0);
+      expect(at.required).toContain(needed);
+    },
+  );
 });
 
 const en = (text: string) => ({ en: text });

@@ -10,12 +10,17 @@
 // client id or secret would be `invalid_client`). Nobody signs in and SAML is not checked here:
 // both are done once by hand (docs/HUMAN_TODO.md 9). No database is used.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SsoConnection } from '../../src/sso/connections.ts';
 import { discoveryWorks } from '../../src/sso/fetch.ts';
 import { oidcCallbackUrl, oidcProtocol } from '../../src/sso/oidc.ts';
 import { SsoRefused } from '../../src/sso/refusal.ts';
 import { sealClientSecret } from '../../src/sso/secrets.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const setting = (name: string): string => (process.env[name] ?? '').trim();
 const domain = setting('LIVE_APP_DOMAIN') || 'vanyre.ai';

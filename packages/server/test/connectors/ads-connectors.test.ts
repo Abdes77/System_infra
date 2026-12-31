@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS } from '@erp/config';
 import { type Actor, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { STANDARD_PLAN } from '../../../../tools/seed/platform.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -34,7 +34,17 @@ import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { ADS_KEYS, type AdsKey, adsConnector, adsFeatures, startAdsVendor } from './ads-fake.ts';
 import type { FakeVendor } from './oauth-fake.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
+
 const FEATURES_OF_PART_41 = [
+  // Prepaid advertising money (track TADY).
+  'advertising.funds',
   'advertising.core',
   'advertising.google',
   'advertising.meta',
@@ -207,7 +217,7 @@ it("Microsoft's text says that Microsoft asks for a second sign-in factor", () =
   );
 });
 
-it('has the eight feature keys, and the standard plan holds none of them', () => {
+it('has the nine feature keys, and the standard plan holds none of them', () => {
   expect(FEATURE_KEYS.filter((key) => key.startsWith('advertising.'))).toEqual(FEATURES_OF_PART_41);
   for (const key of FEATURES_OF_PART_41) expect(STANDARD_PLAN.features).not.toContain(key);
 });

@@ -6,14 +6,14 @@
 // directory and of single sign-on: a refused removal changes nothing, and what an unfinished removal
 // left behind is not given back.
 import type { ConfigObject } from '@erp/config';
-import { grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import {
   getMembership,
   getUserRoleIds,
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import {
   addOrganizationMember,
@@ -40,6 +40,13 @@ import {
   unit,
   unitEntry,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { admin: ADMIN, sales: SALES, viewer: VIEWER } = ROLE_IDS;
 const LESSER = '0190f300-0000-7000-8000-00000000e501';

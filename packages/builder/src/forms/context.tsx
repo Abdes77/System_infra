@@ -1,6 +1,6 @@
 // What the pickers choose from, and where the errors of the form go. The caller (the builder
 // page) fills the lookups from the configuration; the form never reads a server itself.
-import type { ResolvedDataSource } from '@erp/config';
+import type { ResolvedDataSource, ViewBody } from '@erp/config';
 import type { LocalizedText } from '@erp/i18n';
 import type { FieldTypeKey } from '@erp/records/model';
 import { createContext, type ReactNode, useContext } from 'react';
@@ -14,8 +14,12 @@ export interface PickerField {
   options?: ReadonlyArray<{ id: string; label?: LocalizedText }> | undefined;
   /** `reference`: the record type the value points to. */
   targetTypeId?: string | undefined;
-  /** Calculated when shown: the store cannot group, filter, sort or total by it. */
-  whenShown?: boolean;
+  /** How a computed field is calculated; a `read` one cannot be sorted, filtered or totalled. */
+  mode?: 'save' | 'read' | 'job' | undefined;
+  /** Whether the field has an index of its own. */
+  indexed?: boolean | undefined;
+  /** Not offered: hidden from the person, or not known to be shown. A stored one keeps its name. */
+  hidden?: boolean | undefined;
 }
 /** A record type with its fields (a `ResolvedRecordType` fits). */
 export interface PickerRecordType {
@@ -28,6 +32,14 @@ export interface PickerPage {
   id: string;
   title: LocalizedText;
 }
+/** A saved view of the draft, as the view picker needs it. */
+export interface PickerView {
+  id: string;
+  key: string;
+  name: LocalizedText;
+  typeId: string;
+  body: ViewBody;
+}
 /** A data source of the configuration (a `ResolvedDataSource` fits). */
 export type PickerDataSource = Pick<ResolvedDataSource, 'id' | 'name' | 'params' | 'columns'>;
 export interface FormLookups {
@@ -37,6 +49,10 @@ export interface FormLookups {
   dataSources?: readonly PickerDataSource[];
   /** The languages a language map may get a text in; `['en']` when absent. */
   languages?: readonly string[];
+  /** The saved views of the draft; absent: saved views are not on. */
+  views?: readonly PickerView[] | undefined;
+  /** A line shown under the view picker. */
+  viewsNote?: string | undefined;
 }
 
 const EMPTY: FormLookups = { recordTypes: [], pages: [] };

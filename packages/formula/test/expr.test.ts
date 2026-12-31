@@ -2,12 +2,19 @@
 // `toExpr` and `whereToExpr` (docs/FORMULAS.md, "toExpr"; records.md section 4) on hand-written
 // plans only: no function is registered here, so `CURRENT_USER`, `TODAY`, `NOW` and the logic
 // and text functions are recognised by the translation itself.
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { exprSize, toExpr, whereToExpr } from '../src/expr.ts';
 import { lookupFunction } from '../src/functions/registry.ts';
 import { countNodes } from '../src/tree.ts';
 import type { FType, Node, NodeAt, Plan } from '../src/types.ts';
 import { FUNCTION_NAMES } from './corpus-format.ts';
+
+// This file shares its worker, where other files loaded the functions: it starts and ends with
+// fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const TITLE = 'f-title';
 const NOTES = 'f-notes';

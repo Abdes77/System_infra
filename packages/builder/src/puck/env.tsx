@@ -8,7 +8,7 @@ import {
   type BlockRuntime,
   BlockRuntimeContext,
 } from '@erp/blocks';
-import type { LiveObject, ResolvedRecordType } from '@erp/config';
+import type { LiveObject, ResolvedRecordType, ResolvedView } from '@erp/config';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { FormLookups } from '../forms/index.ts';
 import { typesOf } from '../schema-editor/model.ts';
@@ -66,16 +66,21 @@ const NO_ROW = { status: 'success', row: null, error: null, refetch: none } as c
 const NO_GROUPS = { status: 'success', groups: [], truncated: false, error: null } as const;
 const NO_LABELS = { status: 'success', labels: {} } as const;
 
-/** A block runtime for the canvas: no data, no actions, the tenant's features. */
+/**
+ * A block runtime for the canvas: no data, no actions, the tenant's features. With the draft's
+ * `views` a block that names one finds it, and says of itself only what it says without a view.
+ */
 export function designRuntime(
   features: readonly string[],
   pageId: string,
+  views?: readonly ResolvedView[],
   recordTypes: readonly ResolvedRecordType[] = [],
 ): BlockRuntime {
   const now = new Date().toISOString();
   const scope = { user: { id: null }, now, page: {}, vars: {} };
   return {
     features,
+    ...(views ? { views } : {}),
     useRecords: () => NO_ROWS as unknown as ReturnType<BlockRuntime['useRecords']>,
     useRecord: () => NO_ROW,
     useTotals: () => NO_GROUPS as unknown as ReturnType<BlockRuntime['useTotals']>,
@@ -88,17 +93,19 @@ export function designRuntime(
 export function DesignRuntime({
   features,
   pageId,
+  views,
   recordTypes,
   children,
 }: {
   features: readonly string[];
   pageId: string;
+  views?: readonly ResolvedView[];
   recordTypes?: readonly ResolvedRecordType[];
   children: ReactNode;
 }) {
   const runtime = useMemo(
-    () => designRuntime(features, pageId, recordTypes),
-    [features, pageId, recordTypes],
+    () => designRuntime(features, pageId, views, recordTypes),
+    [features, pageId, views, recordTypes],
   );
   return <BlockRuntimeContext.Provider value={runtime}>{children}</BlockRuntimeContext.Provider>;
 }

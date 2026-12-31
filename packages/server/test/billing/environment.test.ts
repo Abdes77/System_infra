@@ -1,7 +1,8 @@
 // Where the Stripe client and the webhook secret come from (review of step S064): the local
 // stand-in and its public webhook secret only in a local environment (APP_ENV development or
 // test); a hosted environment without keys refuses every call and every webhook.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../../src/auth/index.ts';
 import {
   createStripeClient,
@@ -11,6 +12,13 @@ import {
   verifiedEvent,
 } from '../../src/billing/index.ts';
 import { signature } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -50,6 +50,11 @@ const FIRST_TRY_MS = 60_000;
 
 /** The platform may no longer act on the tenant's account (Q45.905, `deauthorized`). */
 export const ACCOUNT_CLOSED = 'account_closed';
+/**
+ * The code of a refund that staff ended for a closed workspace, because the provider did not have it.
+ * A sender may have been under way: its job looks for it once more (`sendRefund`), and sends nothing.
+ */
+export const CANCELLED_BY_STAFF = 'cancelled_by_staff';
 
 export const refused = (path: string, code: string, message?: string) =>
   new ValidationError([{ path, code, ...(message === undefined ? {} : { message }) }]);

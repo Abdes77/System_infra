@@ -31,6 +31,7 @@ export function data(
   settings: CompareSettings,
   scope: Scope,
   recordTypes?: readonly ResolvedRecordType[],
+  _views?: unknown,
   env?: { timeZone: string },
 ): DataNeed[] {
   if (!recordTypes || !env) return [];

@@ -60,6 +60,8 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   'report.table': 'content',
   tabs: 'layout',
   text: 'layout',
+  // Its entries, or that there are none.
+  timeline: 'content',
 };
 /** Per block with events: the event it is nothing without, or null when it shows something else. */
 const ONE_WAY: Record<string, string | null> = {

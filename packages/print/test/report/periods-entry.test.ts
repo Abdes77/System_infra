@@ -1,4 +1,4 @@
-// The entry `@erp/print/report/periods`, which the page runtime loads with the first page: running
+// The entry `@erp/print/report/periods`, which the page runtime loads with the first report page: running
 // it reaches two files and no package, so neither the formula parser nor zod; `./range.ts` exports
 // its two functions on; it knows the periods and the variable names the settings know; `dayIn`.
 import { readFileSync } from 'node:fs';

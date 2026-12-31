@@ -16,6 +16,8 @@ import {
   useEmailTemplates,
   useOutputs,
   usePrint,
+  useRecordOpener,
+  useRecordTypes,
   useReports,
   useTimeline,
 } from '@erp/blocks';
@@ -408,9 +410,36 @@ describe('AnswerScreen', () => {
     },
   );
 
+  it('draws a list of version 1 as one of version 2, migrated once and here', async () => {
+    const list = standard().get('list') as AnyBlockDefinition;
+    const migrate = vi.fn(list.migrate);
+    const registry = standardWith({ ...list, migrate });
+    const { root } = sample('list');
+    expect(root.v).toBe(list.version);
+    const drawn: string[] = [];
+    const asked: string[][] = [];
+    for (const v of [list.version, 1]) {
+      expect(migrate).not.toHaveBeenCalled();
+      stand = standIn();
+      const host = await draw(screenOf({ ...root, v }), { registry });
+      expect(placeholders(host)).toEqual([]);
+      drawn.push(all(host, '[data-slot="list-block"]')[0]?.textContent ?? '');
+      // The calls of one moment are answered in any order.
+      asked.push(stand.calls.toSorted());
+      await app?.unmount();
+    }
+    app = undefined;
+    expect(migrate.mock.calls).toEqual([[root.settings, 1]]);
+    expect(drawn[0]).toContain('Fix the brake');
+    expect(drawn[1]).toBe(drawn[0]);
+    expect(asked[1]).toEqual(asked[0]);
+  });
+
   it('offers no way to change a record to a person who may do all of it on a page', async () => {
     const offers = (host: Element) => ({
-      buttons: words(host, 'button').filter((w) => /New record|Import|Edit|PDF/.test(w ?? '')),
+      buttons: words(host, 'button').filter((w) =>
+        /New job|New record|Import|Edit|PDF/.test(w ?? ''),
+      ),
       movable: all(host, '[data-draggable]').length,
     });
     const onPage: Record<string, ReturnType<typeof offers>> = {};
@@ -424,7 +453,7 @@ describe('AnswerScreen', () => {
     }
     app = undefined;
     expect(onPage).toMatchObject({
-      list: { buttons: ['Import', 'New record'] },
+      list: { buttons: ['Import', 'New job'] },
       board: { movable: 1 },
     });
     expect(onPage.calendar?.movable).toBeGreaterThan(0);
@@ -675,6 +704,22 @@ describe('AnswerScreen', () => {
     expect(all(host, NO_ACTIVE)).toEqual([]);
     expect(all(host, 'em, code')).toEqual([]);
     expect(words(host, 'h1')).toEqual([text]);
+  });
+
+  it('gives a block no opener of records and no record types, which a page gives it', async () => {
+    const seen: { opener: boolean; types: number }[] = [];
+    const registry = standardWith(
+      own('figure', () => {
+        seen.push({ opener: useRecordOpener() !== null, types: useRecordTypes().length });
+        return <p>probe</p>;
+      }),
+    );
+    await draw(screenOf(node('figure', {})), { registry });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((s) => s.opener || s.types > 0)).toEqual([]);
+    await app?.unmount();
+    await drawPage(node('figure', {}), registry);
+    expect(seen.at(-1)).toEqual({ opener: true, types: fixture.recordTypes.length });
   });
 
   it('shows hostile labels as the words they are', async () => {

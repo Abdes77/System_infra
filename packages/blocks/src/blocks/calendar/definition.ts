@@ -95,7 +95,7 @@ export const calendarBlock = defineBlock<CalendarSettings>({
   // The month in UTC is what a print reads. The screen reads the days it shows in the browser's zone
   // and the reader's first day of the week, so a prefetch (`env`) of the print's month would be a
   // read nothing uses.
-  data: (settings, scope, recordTypes, env) =>
+  data: (settings, scope, recordTypes, _views, env) =>
     env ? [] : calendarNeeds(settings, scope, recordTypes),
   events: ['open', 'create'],
   print: ({ settings }, ctx) => calendarPrint(settings, ctx, browserTimeZone()),

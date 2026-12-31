@@ -5,7 +5,13 @@
 
 import type { TenantRef } from '@erp/db';
 import { noteHostChange } from '@erp/db';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 interface Lookup {
   host: string;

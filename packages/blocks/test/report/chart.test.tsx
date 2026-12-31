@@ -313,7 +313,7 @@ describe('what is asked', () => {
     expect(JSON.stringify(asked)).toContain('2026-04-01');
     const recordTypes = paper(answer([])).recordTypes;
     const env = { timeZone: reportTimeZone() };
-    expect(data(chartSettings.parse(settings), SCOPE, recordTypes, env)).toEqual([
+    expect(data(chartSettings.parse(settings), SCOPE, recordTypes, undefined, env)).toEqual([
       { source: 'records', kind: 'totals', ...asked },
     ]);
     expect(data(chartSettings.parse(settings), SCOPE)).toEqual([]);
@@ -321,13 +321,13 @@ describe('what is asked', () => {
 });
 
 describe('the states', () => {
-  it('loading, then ready with "As of"', async () => {
+  it('loading, then ready with "Figures as of"', async () => {
     const rt = await show(base(), { totals: () => PENDING });
     expect(state()).toBe('loading');
     expect(q('[role="status"]')?.textContent).toBe(say.loading);
     await rt.answer({ totals: () => ready(STAGES, { computedAt: '2026-03-05T10:00:00.000Z' }) });
     expect(state()).toBe('ready');
-    expect(q('[data-slot="report-as-of"]')?.textContent).toMatch(/^As of .*2026/);
+    expect(q('[data-slot="report-as-of"]')?.textContent).toMatch(/^Figures as of .*2026/);
   });
 
   it('empty', async () => {

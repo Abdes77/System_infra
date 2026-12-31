@@ -641,7 +641,7 @@ describe('the states', () => {
     expect(document.activeElement).toBe(q('[data-slot="report-frame"]'));
   });
 
-  it('"As of" only for totals that were computed ahead', async () => {
+  it('"Figures as of" only for totals that were computed ahead', async () => {
     const rt = await show(titled, { totals: answers(STAGES, [13]) });
     expect(q('[data-slot="report-as-of"]')).toBeNull();
     const computedAt = '2026-03-05T10:30:00.000Z';
@@ -744,7 +744,7 @@ describe('keyboard, reader, phone and writing direction', () => {
     expect(region.getAttribute('aria-label')).toBe(q('caption')?.textContent);
     expect(region.contains(q('table'))).toBe(true);
     // It scrolls by itself in both directions, and its focus is seen.
-    expect(region.className).toMatch(/\bmax-h-\[70dvh\]/);
+    expect(region.style.maxHeight).toBe('70dvh');
     expect(region.className).toMatch(/\boverflow-auto\b/);
     expect(region.className).toMatch(/focus-visible:ring-/);
     region.focus();

@@ -4,7 +4,7 @@
 import type { RevenueEntry, RevenueRowInput } from '@erp/db';
 import type { Rate } from '@erp/money';
 import type Stripe from 'stripe';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   expectedOf,
   type History,
@@ -16,6 +16,11 @@ import { countedMinor, entriesOfUnit, stripeDigits } from '../../src/billing/rev
 import { referenceRateOn } from '../../src/money/rates.ts';
 import { type FakePlatform, fakePlatform } from '../money/fakes.ts';
 import { WINDOW_STORIES } from './revenue-stories/windows.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 function platformOf(rates: Readonly<Record<string, Readonly<Record<string, string>>>>) {
   const fake = fakePlatform();

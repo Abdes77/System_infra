@@ -2,8 +2,8 @@
 // 1 to 20 columns. `limit` is the screen's page size; a PDF holds at most 1,000 rows and a
 // spreadsheet 10,000.
 import { z } from 'zod';
-import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
-import { fieldRef, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
+import { firstVersion, labeller } from '../../blocks/settings/common.ts';
+import { fieldRef, REPORT_FEATURE, rangedOf, titleOf } from './common.ts';
 
 const label = labeller('report.list');
 
@@ -18,11 +18,7 @@ export const listSort = z.object({
 });
 
 export const listSettings = z.object({
-  typeId: uuid().meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
-  filter: reportFilter()
-    .optional()
-    .meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
-  range: rangeSchema(label).optional().meta(label('range', 'Date range')),
+  ...rangedOf(label),
   sort: z.array(listSort).max(REPORT_LIST_SORT_MAX).optional().meta(label('sort', 'Sort')),
   columns: z
     .array(fieldRef())
@@ -36,7 +32,7 @@ export const listSettings = z.object({
     .max(REPORT_LIST_ROWS_MAX)
     .default(REPORT_LIST_ROWS_DEFAULT)
     .meta(label('limit', 'Rows per page')),
-  title: localizedText().optional().meta(label('title', 'Title')),
+  title: titleOf(label),
 });
 export type ListSettings = z.output<typeof listSettings>;
 

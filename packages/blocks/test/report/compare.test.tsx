@@ -172,7 +172,7 @@ describe('the figure and its change', () => {
     expect(sentences()).toEqual(['Earlier value: 150']);
   });
 
-  it('keeps the label and says "As of" for stored totals', async () => {
+  it('keeps the label and says "Figures as of" for stored totals', async () => {
     await show(base(), {
       totals: values(2, 1, { computedAt: '2026-03-05T10:30:00.000Z' }),
     });
@@ -208,6 +208,7 @@ describe('the earlier period', () => {
       compareSettings.parse(base()),
       SCOPE,
       paper({ totals: values(1, 1) }).recordTypes,
+      undefined,
       {
         timeZone: 'UTC',
       },

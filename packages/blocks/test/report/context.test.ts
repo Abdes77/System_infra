@@ -27,9 +27,10 @@ const flat = (c: Catalog, at = ''): [string, string][] =>
 const page = { i18n, scope: SCOPE, recordTypes: [], timeZone: reportTimeZone() };
 
 describe('the words', () => {
-  it('of the paper catalog stand in the screen catalog, but for sheets and notices of a file', () => {
+  it('of the paper catalog stand in the screen catalog, but for what only a file says', () => {
     const paper = flat(read('packages/server/src/print/locales/en.json').reports).filter(
-      ([key]) => !/^(sheet\.|notice\.|calculatedInvalid$)/.test(key),
+      // Its sheets, notices and time of the data, and the copy of a shared screen (`report/screen.ts`).
+      ([key]) => !/^(sheet\.|notice\.|screen\.|dataAsOf$|calculatedInvalid$)/.test(key),
     );
     const screen = new Map(flat(read('packages/i18n/locales/en.json').reports));
     expect(paper.length).toBeGreaterThan(20);
@@ -138,6 +139,6 @@ describe('lazyData of a definition', () => {
     });
     expect(needs?.data(s, SCOPE)).toEqual([]);
     expect(needs?.data(s, SCOPE, [])).toEqual([]);
-    expect(needs?.data(s, SCOPE, [], { timeZone: 'UTC' })).toEqual([]);
+    expect(needs?.data(s, SCOPE, [], undefined, { timeZone: 'UTC' })).toEqual([]);
   });
 });

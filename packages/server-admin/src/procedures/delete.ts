@@ -1,7 +1,7 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
-// typed subdomain is its own (`VALIDATION`), it has no open restore run (`CONFLICT`
-// `restore_open`), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
+// typed subdomain is its own (`VALIDATION`), the control plane's region serves it (`CONFLICT`
+// `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
 // `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
 // and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
 // (`../lifecycle/documents.ts`); the staff audit row holds the number. Then the deletion is an operation of kind `delete` of the lifecycle tick
@@ -13,7 +13,9 @@
 // the tick goes on with it. A Stripe subscription that could not be cancelled ends it `failed`
 // before anything was removed, answered as before: `CONFLICT` `stripe_cancel_failed` naming the
 // subscription; any other end without a deletion answers `CONFLICT` with the operation's code
-// and id. The request's staff audit row names the operation; the deletion itself writes
+// and id. One that waits for the tenant's prepaid advertising money (`../lifecycle/open-funds.ts`) answers
+// `CONFLICT` with the reason, `advertising_not_settled` or `advertising_refund_open`, and the operation's id:
+// it goes on by itself, and nothing was cancelled or removed yet. The request's staff audit row names the operation; the deletion itself writes
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb } from '@erp/db';
 import { scrubError } from '@erp/server/adapters';
@@ -23,7 +25,9 @@ import {
   closingToDelete,
   createOperation,
   LifecycleError,
+  OTHER_REGION,
   POSTED_DOCUMENTS,
+  servedElsewhere,
 } from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { impl } from './base.ts';
@@ -89,10 +93,11 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
   const tenantId = input.tenantId.toLowerCase();
-  const [tenant] = await authDb('admin').query<{ status: string; subdomain: string }>(
-    'select status, subdomain from platform.tenants where id = $1::uuid',
-    [tenantId],
-  );
+  const [tenant] = await authDb('admin').query<{
+    status: string;
+    subdomain: string;
+    region: string;
+  }>('select status, subdomain, region from platform.tenants where id = $1::uuid', [tenantId]);
   if (!tenant) throw errors.NOT_FOUND();
   if (tenant.status !== 'closed') {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
@@ -102,6 +107,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       data: { issues: [{ path: 'confirmSubdomain', code: 'subdomain_mismatch' }] },
     });
   }
+  if (servedElsewhere(tenant.region)) throw errors.CONFLICT({ data: { reason: OTHER_REGION } });
   // An open restore run (part 38) is ended (`done`, `failed`, `cancelled`) before its tenant goes.
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
@@ -152,5 +158,16 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     target: `tenant:${tenantId}`,
     detail: { operationId, deleted: state === 'done', postedDocuments: posted },
   });
+  if (state === 'queued') {
+    // The deletion was asked for and stands (the audit row above); staff see what it waits for.
+    const [waiting] = await authDb('admin').query<{ reason: string | null }>(
+      `select progress->>'advertising' as reason from platform.tenant_operations
+        where id = $1::uuid and progress->>'waitingFor' = 'advertising'`,
+      [operationId],
+    );
+    if (waiting?.reason) {
+      throw errors.CONFLICT({ data: { reason: waiting.reason, fields: [operationId] } });
+    }
+  }
   return { deleted: state === 'done', operationId };
 });

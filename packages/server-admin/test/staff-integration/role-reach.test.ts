@@ -5,10 +5,18 @@
 // The row is edited directly, as another process or `psql` would; only `Date.now` is moved, as in
 // `../staff-roles/gate.test.ts`. Only a role of a unique key and its user are written, and removed.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { clearStaffRoleCache, STAFF_ROLE_CACHE_MS } from '../../src/staff-roles.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const sql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));

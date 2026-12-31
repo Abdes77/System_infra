@@ -4,7 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as email from '../../src/adapters/email.ts';
@@ -13,6 +13,17 @@ import { registerServerJobs } from '../../src/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace } from '../procedures/support.ts';
 import { post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/adapters/email.ts', async (original) => {
   const real = await original<typeof import('../../src/adapters/email.ts')>();

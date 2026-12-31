@@ -1,7 +1,8 @@
 // The variables a page starts with: the declared `initial` values, then the initial periods of its
 // `report.params` for the day it is in the browser's zone. The page and its prefetch start from the
 // same variables, and the prefetch gives a block's `data` the record types and the zone, so a report
-// asks its first figures once: also over a date-time field, whose bounds are instants.
+// asks its first figures once: also over a date-time field, whose bounds are instants. How a page
+// waits for the code of the periods is in periods-wait.test.tsx.
 import {
   type BlockDefinition,
   type BlockProps,
@@ -14,7 +15,7 @@ import type { ResolvedRecordType } from '@erp/config';
 import { blockFilter } from '@erp/print/report';
 import type { Scope } from '@erp/records/expr';
 import type { QueryClient } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   browserTimeZone,
@@ -23,6 +24,7 @@ import {
   loadPage,
   openablePages,
 } from '../../src/index.ts';
+import { loadPeriods } from '../../src/render/periods.ts';
 import { fakeApi, meOf } from '../data/helpers.tsx';
 import {
   config,
@@ -80,7 +82,7 @@ const salesBlock: BlockDefinition<SalesSettings> = {
   feature: 'core',
   settings,
   migrate: (s) => settings.parse(s),
-  data: (s, scope, recordTypes, env): DataNeed[] => {
+  data: (s, scope, recordTypes, _views, env): DataNeed[] => {
     given(recordTypes, env);
     if (!recordTypes || !env) return [];
     return [{ source: 'records', kind: 'totals', ...query(s, scope, recordTypes, env.timeZone) }];
@@ -132,6 +134,7 @@ const JANUARY = { from: '2026-01-01', to: '2026-01-31' };
 const FEBRUARY = { from: '2026-02-01', to: '2026-02-28' };
 
 describe('initialVars', () => {
+  beforeAll(loadPeriods);
   const at = { now: '2026-01-31T20:00:00.000Z', timeZone: 'UTC' };
 
   it('is the declared initial values, else null, for a page without report.params', () => {

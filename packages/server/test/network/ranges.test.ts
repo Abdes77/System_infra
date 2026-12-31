@@ -1,7 +1,12 @@
 // Ranges and addresses of the network allow-list (`src/network.ts`, `trustedClientIp`).
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trustedClientIp } from '../../src/middleware/client-ip.ts';
 import { clientAddress, inRanges, parseAddress, parseCidr } from '../../src/network.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('ranges', () => {
   it.each([

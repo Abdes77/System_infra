@@ -6,6 +6,8 @@
 // record type does not have is refused by the record store, and would warm a key no block reads.
 // The needs of a block see the user's record types and the browser's time zone, as the block does;
 // those in a module of their own (`BlockDefinition.lazyData`) are loaded first.
+// A block that names a view gets the user's views and declares the view's queries, or nothing when
+// the user is not given that view.
 // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
 import {
@@ -27,6 +29,7 @@ import type { RuntimeShared } from '../render/context.tsx';
 import { pageIdOf, parseHref, readParams } from '../render/location.ts';
 import { initialVars } from '../render/OpenPageProvider.tsx';
 import { openablePage } from '../render/PageView.tsx';
+import { awaitsPeriods, loadPeriods } from '../render/periods.ts';
 
 /** An answer this fresh is not asked for again by a prefetch. */
 export const PREFETCH_STALE_MS = 10_000;
@@ -134,6 +137,15 @@ function startPage(
     const page = openablePage(rt, pageIdOf(where.pathname));
     const me = given ?? client.getQueryData<PrefetchMe>(ME_KEY);
     if (!page || !me) return work;
+    const { mine } = ownCache(client);
+    // A report page starts from its periods: what it asks first hangs on them.
+    if (awaitsPeriods(page.root)) {
+      const started = loadPeriods().then(async () => {
+        if (mine()) await Promise.all(startPage(rt, client, href, me, wide));
+      });
+      // The page loads the same module and says what is wrong.
+      return [started.catch(() => {})];
+    }
     const now = new Date().toISOString();
     const env = { timeZone: browserTimeZone() ?? 'UTC' };
     const scope = {
@@ -143,7 +155,6 @@ function startPage(
       vars: initialVars(page, { now, ...env }),
     };
     const view = { features: me.features, recordTypes: rt.config.recordTypes };
-    const { mine } = ownCache(client);
     const start = (need: DataNeed) => prefetchNeed(rt, client, me.tenant.id, need, me.features);
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
@@ -174,14 +185,15 @@ function startPage(
               PREFETCH_STALE_MS,
             ),
           );
-        for (const need of def.data?.(settings, scope, rt.config.recordTypes, env) ?? []) {
+        const types = rt.config.recordTypes;
+        for (const need of def.data?.(settings, scope, types, rt.config.views, env) ?? []) {
           const read = start(need);
           if (read) work.push(read);
         }
         const { lazyData } = def;
         if (lazyData) {
           const load = async () =>
-            (await lazyData()).data(settings, scope, rt.config.recordTypes, env);
+            (await lazyData()).data(settings, scope, types, rt.config.views, env);
           work.push(prefetchLazily(load, mine, start));
         }
       } catch {

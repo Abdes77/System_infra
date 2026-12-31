@@ -8,11 +8,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setSupportRedeemHookForTests } from '../../src/routes/handoff.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { cookieOf, unique } from '../contract/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const sql = <R extends Record<string, unknown>>(text: string, params: unknown[] = []) =>

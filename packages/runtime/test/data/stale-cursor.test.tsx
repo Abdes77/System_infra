@@ -1,7 +1,7 @@
 // "Load more" with a cursor the server does not take any more, as after a release that changed what
 // a cursor holds (keeper's repairs 7, order 634): the list starts over once, with its rows on
 // screen, and never in a loop.
-import { type TimelineState, useRecords, useTimeline } from '@erp/blocks';
+import { type TimelineState, useRecordHistory, useRecords, useTimeline } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +18,7 @@ import {
   mountRuntime,
   row,
   tick,
+  version,
 } from './helpers.tsx';
 
 const SIZE = 2;
@@ -41,13 +42,17 @@ const answerRows = (cursor: string | undefined) => {
   const { from, next } = pageOf(cursor);
   return { rows: ids.slice(from, from + SIZE).map((id) => row(id)), nextCursor: next };
 };
+/** Comments of a timeline and versions of a record in one: `a` is version 1, `b` version 2. */
 const answerEntries = (cursor: string | undefined) => {
   const { from, next } = pageOf(cursor);
-  const entries = ids.slice(from, from + SIZE).map((id) => comment(id, '2026-01-01T00:00:00.000Z'));
+  const entries = ids.slice(from, from + SIZE).map((id) => ({
+    ...version(id.charCodeAt(0) - 96),
+    ...comment(id, '2026-01-01T00:00:00.000Z'),
+  }));
   return { entries, nextCursor: next };
 };
 
-/** A page for either reader. */
+/** A page for any reader. */
 const both = (cursor: string | undefined) => ({
   ...answerRows(cursor),
   ...answerEntries(cursor),
@@ -79,6 +84,14 @@ function Timeline() {
   return draw(s, s.entries);
 }
 
+function History() {
+  const s = useRecordHistory('task', 'a');
+  if (!s) throw new Error('the runtime offers no history');
+  const status = s.isLoading ? 'pending' : s.error ? 'error' : 'success';
+  const found = s.entries.map((e) => ({ id: String.fromCharCode(96 + e.version) }));
+  return draw({ ...s, status }, found);
+}
+
 let asked: (string | undefined)[];
 let me: ReturnType<typeof meOf>;
 let get: () => unknown;
@@ -98,7 +111,12 @@ async function mount(node: ReactNode): Promise<void> {
   const api = {
     ...fake.api,
     me: { get: async () => me },
-    records: { ...fake.api.records, list: ask(answerRows), get: async () => get() },
+    records: {
+      ...fake.api.records,
+      list: ask(answerRows),
+      get: async () => get(),
+      history: ask(answerEntries),
+    },
     comments: { list: ask(answerEntries) },
   } as unknown as RuntimeApi;
   mounted = await mountRuntime(api, node);
@@ -118,7 +136,7 @@ beforeEach(() => {
   asked = [];
   drawn = [];
   get = () => row('a');
-  me = { ...meOf(), features: ['core', 'records.comments'] } as never;
+  me = { ...meOf(), features: ['core', 'records.comments', 'records.history'] } as never;
 });
 afterEach(async () => {
   await mounted?.unmount();
@@ -129,6 +147,7 @@ afterEach(async () => {
 describe.each([
   ['a list', <List key="l" />],
   ['a timeline', <Timeline key="t" />],
+  ['the history of a record', <History key="h" />],
 ])('%s whose cursor is not taken any more', (_name, node) => {
   it('is read from its first page and goes on, with no row twice and no failure in between', async () => {
     await mount(node);

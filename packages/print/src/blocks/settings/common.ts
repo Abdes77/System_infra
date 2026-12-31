@@ -36,24 +36,11 @@ export const localizedText = (max: number = TEXT_MAX) =>
 /** The most characters of one formula of a print or report block. */
 export const PRINT_FORMULA_MAX = 4000;
 
-export const alignSchema = z.enum(['start', 'center', 'end']);
-
 /** The version 1 `migrate` of a settings schema: the settings parsed. */
 export const parseWith =
   <S>(schema: z.ZodType<S>) =>
   (settings: unknown): S =>
     schema.parse(settings);
-
-/** A reference to a field of the printed record, or of a record reached through references. */
-export const fieldPath = (label: ReturnType<typeof labeller>, prefix = '') =>
-  ({
-    fieldId: uuid().meta(label(`${prefix}fieldId`, 'Field', { 'x-widget': 'field' })),
-    via: z
-      .array(uuid())
-      .max(2)
-      .optional()
-      .meta(label(`${prefix}via`, 'Through references (at most 2)', { 'x-widget': 'field' })),
-  }) as const;
 
 /** The settings half of a print block: what a screen definition may import, per design 9. */
 export interface PrintSettingsDef<S> {

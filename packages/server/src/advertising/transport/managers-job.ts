@@ -29,6 +29,7 @@ function kindOf(error: unknown): string {
 export function adsManagersJob(opts: ManagerOptions = {}): CronJob {
   return {
     name: ADS_MANAGERS_JOB,
+    perDeployment: true,
     async run(_tenantId: string, budget: Budget) {
       const ctx = managerContext(opts);
       const { memory } = ctx;

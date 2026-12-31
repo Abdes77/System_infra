@@ -23,7 +23,7 @@ import { performance } from 'node:perf_hooks';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, jobByName } from '@erp/jobs';
+import { configureJobs, type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,6 +44,13 @@ import {
   testMessage,
 } from '../support.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+const modelHooksBefore = { ...inboxModelHooks };
+afterAll(() => {
+  configureJobs({});
+  Object.assign(inboxModelHooks, modelHooksBefore);
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 const CONVERSATIONS = FULL ? 200 : 20;

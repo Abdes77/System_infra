@@ -3,7 +3,8 @@
 // whose key was taken away. Runs as in totals-sync.test.ts.
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { storedRollups } from '../../../records/src/store/rollup/index.ts';
 import {
   announce,
@@ -33,6 +34,14 @@ import {
   tenantWith,
   totalsJobs,
 } from './totals-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR_MS = 3_600_000;
 const f = (key: string) => idOf(TYPE, key);

@@ -1,6 +1,7 @@
 // A printed table (`DocNode` of the kind `table`) on the page: the cells the PDF prints, with a
 // caption, row and column headings and a foot. It scrolls inside a frame that a keyboard reaches and
 // the caption names; the head stays in view.
+import { useTranslation } from '@erp/i18n';
 import type { DocNode } from '@erp/print';
 import {
   Table,
@@ -42,12 +43,13 @@ export const alignOf = ({ align }: Pick<TableNode, 'align'>, i: number): string 
  * A cell of the column that stays, with its own line beside and under it: the borders of the table
  * do not stay with it, and the next cell's ground would paint over a line outside the cell. The
  * other cells of such a table draw the line under them the same way (`UNDER`), so that it is one
- * line; the last row has none, the frame closes it.
+ * line; the last row has none, the frame closes it. The lines are a style: a shadow knows left and
+ * right only, and each of the four as a class would stand in the stylesheet of the first load.
  */
-const STUCK =
-  'sticky start-0 shadow-[inset_-1px_-1px_0_var(--border)] rtl:shadow-[inset_1px_-1px_0_var(--border)]';
-const STUCK_LAST =
-  'sticky start-0 shadow-[inset_-1px_0_0_var(--border)] rtl:shadow-[inset_1px_0_0_var(--border)]';
+const STUCK = 'sticky start-0';
+const stuckLines = (dir: 'ltr' | 'rtl', last: boolean) => ({
+  boxShadow: `inset ${dir === 'rtl' ? '1px' : '-1px'} ${last ? '0' : '-1px'} 0 var(--border)`,
+});
 
 /** The ground of a row under the pointer (`hover:bg-muted/50` on the card), solid as `FOOT_GROUND`. */
 const HOVERED =
@@ -77,6 +79,8 @@ export function ReportTable({
   rows,
   seen = true,
 }: ReportTableProps) {
+  const { i18n } = useTranslation();
+  const dir = i18n.dir();
   const headers = node.headerColumns ?? 0;
   const at = (i: number) => alignOf(node, i);
   /** The cells of a row; a heading names the row, and an empty one in the foot names nothing. */
@@ -84,11 +88,11 @@ export function ReportTable({
     row.map((text, i) => {
       const first = stickFirst && i === 0;
       const stuck = first
-        ? `${last ? STUCK_LAST : STUCK} z-[1] bg-card ${ground ? '' : HOVERED}`
+        ? `${STUCK} z-[1] bg-card ${ground ? '' : HOVERED}`
         : stickFirst && !last
           ? UNDER
           : '';
-      const style = first ? ground : undefined;
+      const style = first ? { ...stuckLines(dir, last), ...ground } : undefined;
       return i < headers && text !== '' ? (
         <TableHead
           key={i}
@@ -116,8 +120,9 @@ export function ReportTable({
       // A scrolling region has to be reachable by keyboard.
       tabIndex={seen ? 0 : undefined}
       className={`rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible ${
-        seen ? 'max-h-[70dvh] overflow-auto' : ''
+        seen ? 'overflow-auto' : ''
       }`}
+      style={seen ? { maxHeight: '70dvh' } : undefined}
     >
       <Table>
         <TableCaption className="sr-only">{caption}</TableCaption>
@@ -128,6 +133,7 @@ export function ReportTable({
               <TableHead
                 key={i}
                 scope="col"
+                style={stickFirst && i === 0 ? stuckLines(dir, false) : undefined}
                 className={`sticky top-0 ${TABLE_HEAD_CLASS} ${at(i)} ${
                   stickFirst && i === 0 ? `${STUCK} z-20` : `${UNDER} z-10`
                 }`}
@@ -136,7 +142,8 @@ export function ReportTable({
                 {problems[i] ? (
                   <p
                     data-slot="report-problem"
-                    className="ms-auto w-56 pb-2 text-xs font-normal tracking-normal whitespace-normal text-destructive normal-case max-sm:hidden"
+                    className="ms-auto w-56 pb-2 text-xs font-normal whitespace-normal text-destructive max-sm:hidden"
+                    style={{ letterSpacing: 'normal', textTransform: 'none' }}
                   >
                     {problems[i]}
                   </p>

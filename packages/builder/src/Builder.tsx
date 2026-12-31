@@ -5,8 +5,10 @@
 import type { BlockRegistry } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
+import type { AssistTexts } from './assist/AssistPanel.tsx';
+import { useAssist } from './assist/entry.tsx';
 import { BuilderProvider } from './context.tsx';
 import { IssueText } from './datasource-editor/IssueText.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
@@ -33,6 +35,10 @@ export interface BuilderProps {
   previewApiFor?: PreviewApiFor;
   /** The tabs; by default `defaultSections`. */
   sections?: readonly BuilderSection[];
+  /** One line shown with the saved views; the caller words it. */
+  viewsNote?: string;
+  /** Texts of the AI help an app words for itself. */
+  assistTexts?: Partial<AssistTexts>;
 }
 
 export function Builder({
@@ -42,9 +48,13 @@ export function Builder({
   previewApi: givenPreviewApi,
   previewApiFor,
   sections = defaultSections,
+  viewsNote,
+  assistTexts,
 }: BuilderProps) {
   const { t, i18n } = useTranslation('builder');
-  const own = useMemo(() => source ?? tenantSource(api), [source, api]);
+  const [features, setFeatures] = useState<readonly string[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const own = useMemo(() => source ?? tenantSource(api, { features }), [source, api, features]);
   const store = useDraftStore(own, (issue, objects) =>
     publishIssueText(
       (key, values) => t(key, { ...values }),
@@ -52,7 +62,6 @@ export function Builder({
       (id) => objectName(objects, id, i18n.language),
     ),
   );
-  const [features, setFeatures] = useState<readonly string[]>([]);
   // The given blocks and the inner blocks of a template, for the editors and the preview.
   const blocks = useMemo(() => builderRegistry(registry, features), [registry, features]);
   const [pageId, setPageId] = useState<string | null>(null);
@@ -68,7 +77,11 @@ export function Builder({
     let current = true;
     api.me
       .get()
-      .then((me) => current && setFeatures(me.features))
+      .then((me) => {
+        if (!current) return;
+        setFeatures(me.features);
+        setUserId(me.user?.id ?? null);
+      })
       .catch(() => undefined);
     return () => {
       current = false;
@@ -98,6 +111,29 @@ export function Builder({
   const blocked = store.invalid.size > 0;
   const canPublish =
     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
+  const assist = useAssist({
+    api,
+    source: own,
+    state,
+    features,
+    userId,
+    saving: store.saving,
+    error: store.error,
+    reload: store.reload,
+    openPageId: section?.key === 'pages' ? pageId : null,
+    texts: assistTexts,
+    onApplied(firstPageId) {
+      if (firstPageId === null || !shown.some((s) => s.key === 'pages')) return;
+      setPreviewing(false);
+      setSectionKey('pages');
+      setPageId(firstPageId);
+    },
+  });
+
+  // While a proposal is open nothing else of the builder is usable: an edit on its way would
+  // replace what the proposal changes on that page, and nobody publishes past what they read.
+  const proposed = assist.proposal !== null;
+  const inPreview = previewing && !proposed;
 
   if (store.status === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
@@ -124,6 +160,7 @@ export function Builder({
         newBlockType,
         setNewBlockType,
         keyPrefix: own.keyPrefix,
+        viewsNote,
       }}
     >
       <FormulaToolsProvider>
@@ -137,17 +174,19 @@ export function Builder({
                   ? t('stateOpen')
                   : t('stateClean')}
             </span>
+            {assist.button}
             {previewApi ? (
               <Button
                 type="button"
-                variant={previewing ? 'secondary' : 'outline'}
-                aria-pressed={previewing}
+                variant={inPreview ? 'secondary' : 'outline'}
+                aria-pressed={inPreview}
+                disabled={proposed}
                 onClick={async () => {
                   if (!previewing) await store.flush();
                   setPreviewing(!previewing);
                 }}
               >
-                {previewing ? t('backToEditor') : t('preview')}
+                {inPreview ? t('backToEditor') : t('preview')}
               </Button>
             ) : null}
             {publishes ? (
@@ -155,19 +194,24 @@ export function Builder({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!state.open || store.saving}
+                  disabled={proposed || !state.open || store.saving}
                   onClick={async () => {
                     if (await store.discard()) setPreviewing(false);
                   }}
                 >
                   {t('discard')}
                 </Button>
-                <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+                <Button
+                  type="button"
+                  disabled={proposed || !canPublish}
+                  onClick={() => void store.publish()}
+                >
                   {t('publish')}
                 </Button>
               </>
             ) : null}
           </header>
+          {assist.status}
 
           {section && shown.length > 1 ? (
             <nav aria-label={t('sections.label')} className="flex flex-wrap gap-1">
@@ -178,6 +222,7 @@ export function Builder({
                   size="sm"
                   variant={s.key === section.key ? 'secondary' : 'ghost'}
                   aria-current={s.key === section.key ? 'page' : undefined}
+                  disabled={proposed}
                   onClick={() => setSectionKey(s.key)}
                 >
                   {t(`sections.${s.key}`, { defaultValue: s.key })}
@@ -186,7 +231,7 @@ export function Builder({
             </nav>
           ) : null}
 
-          {store.error ? (
+          {store.error && !assist.saysError ? (
             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
               {store.error}
             </p>
@@ -209,7 +254,9 @@ export function Builder({
             </div>
           ) : null}
 
-          {previewing && previewApi ? (
+          {proposed ? (
+            assist.proposal
+          ) : previewing && previewApi ? (
             <Preview
               api={previewApi}
               apiFor={previewApiFor}
@@ -221,9 +268,22 @@ export function Builder({
               roles={draftRoles}
               colors={themeColors}
             />
-          ) : section ? (
-            <section.Component />
           ) : null}
+          {section && !(previewing && previewApi) ? (
+            // Out of sight and reach behind a proposal, but not gone: what is half typed in one of
+            // its forms is there again after "Discard". It keeps its width: the visual editor
+            // measures itself.
+            <div
+              data-slot="builder-section"
+              inert={proposed}
+              className={proposed ? 'invisible relative h-0 overflow-hidden' : 'contents'}
+            >
+              <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
+                <section.Component key={assist.written} />
+              </Suspense>
+            </div>
+          ) : null}
+          {assist.drawer}
         </div>
       </FormulaToolsProvider>
     </BuilderProvider>

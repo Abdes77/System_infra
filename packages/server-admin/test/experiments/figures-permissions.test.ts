@@ -6,7 +6,13 @@
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
 import { authDb, getTenantDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  grantTenantFeature,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { putTenantTotals } from '@erp/server/experiments';
 import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +30,17 @@ import { staffApp } from '../../src/testing.ts';
 import { recordFaults } from './faulty-record.ts';
 import { deleteFigures } from './figures-platform-home.ts';
 import { auditOf, LOOK, NOTHING, OPENED, staffMember, tenantCookies } from './staff-tools.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db', async (importOriginal) =>
   (await import('./faulty-record.ts')).faultyRecord(

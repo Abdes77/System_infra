@@ -2,7 +2,7 @@
 // items, each setting one or two page variables. Printed, it shows the values.
 import { z } from 'zod';
 import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
-import { fieldRef, REPORT_FEATURE, REPORT_PERIODS, varName } from './common.ts';
+import { fieldRef, periodVars, REPORT_FEATURE, REPORT_PERIODS, varName } from './common.ts';
 
 const label = labeller('report.params');
 
@@ -18,8 +18,7 @@ const recordType = () =>
 export const paramsItem = z.discriminatedUnion('kind', [
   z.object({
     kind: kind('period'),
-    fromVar: varName().meta(label('items.fromVar', 'From variable', { 'x-widget': 'variable' })),
-    toVar: varName().meta(label('items.toVar', 'To variable', { 'x-widget': 'variable' })),
+    ...periodVars(label, 'items.'),
     label: itemLabel(),
     initial: z.enum(REPORT_PERIODS).meta(label('items.initial', 'Initial period')),
   }),

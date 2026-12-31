@@ -140,7 +140,7 @@ describe('the classification of the contract', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
-      branding.get signup.status tenants.mine me.get billing.status staffAccess.list
+      branding.get signup.regions signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet assistant.settingsGet offline.settingsGet people.list notifications.list
@@ -155,10 +155,12 @@ describe('the classification of the contract', () => {
       records.importStatus limits.status shell.module billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll offline.check settings.module.get
+      settings.module.list
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
-      changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+      changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
+      signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table access.explain audit.list ai.conversationList
@@ -172,7 +174,8 @@ describe('the classification of the contract', () => {
       finance.vat.history
       finance.periods.list
       voice.recordingList
-      payments.account.get`.split(/\s+/);
+      payments.account.get
+      screens.sharedGet screens.sharedList`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
@@ -225,6 +228,29 @@ describe('the stage matrix on a tenant host', () => {
     expect(onTenantHost.length).toBeGreaterThan(25);
     expect([...checked].sort()).toEqual(want.sort());
   });
+});
+
+describe("the workspace's address in inbox.settings.get", () => {
+  for (const stage of BILLING_STAGES) {
+    it(`${stage}: a member without customize gets nothing; an administrator gets it unless shut`, async () => {
+      await setStage(ws.tenantId, stage);
+      const shut = stage === 'shut';
+      for (const role of ['sales', 'viewer', 'limited'] as const) {
+        const res = await testApp()
+          .as(ws.members[role].session, ws.host)
+          .call('inbox.settings.get');
+        expect(res.status, role).toBe(shut ? 402 : 403);
+        expect(codeOf(res.data), role).toBe(shut ? 'TENANT_LOCKED' : 'FORBIDDEN');
+        expect(JSON.stringify(res.data), role).not.toContain('origin');
+        expect(JSON.stringify(res.data), role).not.toContain(ws.host);
+      }
+      const admin = await testApp()
+        .as(ws.members.admin.session, ws.host)
+        .call('inbox.settings.get');
+      expect(admin.status).toBe(shut ? 402 : 200);
+      if (!shut) expect(admin.data).toMatchObject({ origin: `https://${ws.host}` });
+    });
+  }
 });
 
 describe('the read-only stage', () => {
@@ -299,6 +325,7 @@ describe('app-scope procedures', () => {
   it("signup.*, tenants.mine, tenants.handoff and the account and devices procedures follow no tenant's stage", async () => {
     expect(appScope.map((p) => p.name).sort()).toEqual(
       [
+        'signup.regions',
         'signup.start',
         'signup.status',
         'signup.verify',

@@ -23,7 +23,7 @@ import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { getTenantDb, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { commandIdOf } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
@@ -80,6 +80,18 @@ import {
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { contextOf } from './actions-support.ts';
 import { grant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every model turn goes through this spy.
 const spied = vi.hoisted(() => ({ turns: [] as { tools: string[]; results: unknown[] }[] }));
@@ -806,23 +818,38 @@ describe('ai.converse with ai.actions', () => {
 });
 
 describe('a stored proposal is shown as it is now', () => {
-  it('without the value of a field that is hidden, read-only or gone since', async () => {
+  it('an open one without any value, a decided one without that of a field that is hidden, read-only or gone since', async () => {
+    const me = ws.members.admin;
     const values = deal('Mixed', { [SECRET]: 'open sesame', [PROBABILITY]: 5 });
-    const { message, conversationId } = await propose(ws.members.admin, [createCall(values)]);
+    const { message, conversationId } = await propose(me, [createCall(values)]);
     const part = only(message.parts);
     expect(part.values).toEqual(values);
-    const gone = newId();
-    await setProposal(part.proposalId, `"values" = "values" || '{"${gone}": "old"}'::jsonb`);
-    expect(only(await shownNow(ws.members.admin, conversationId)).values).toEqual(values);
-    // The same user under the rules of the other role.
+    const { values: _values, ...noValues } = part;
+    // The same user under the rules of the other role, who may not write two of the fields.
     const reference = [[{ kind: 'proposal' as const, proposalId: part.proposalId }]];
     const other = { ...ctx, user: admin.user };
-    const [[shown] = []] = await showParts(other, reference);
-    expect(shown).toEqual({ ...part, values: deal('Mixed') });
+    const shownToOther = async () => (await showParts(other, reference))[0]?.[0];
+    // Confirm would set all of them: the card is told none, so that it offers no Confirm.
+    expect(await shownToOther()).toEqual(noValues);
+    await setProposal(part.proposalId, 'decided_at = now()');
+    expect(await shownToOther()).toEqual({ ...noValues, begun: true });
+    await setProposal(part.proposalId, 'decided_at = null');
+    // The same for a field that is gone, also for the person who proposed it.
+    await setProposal(part.proposalId, `"values" = "values" || '{"${newId()}": "old"}'::jsonb`);
+    expect(only(await shownNow(me, conversationId))).toEqual(noValues);
+    // Nobody can confirm it any more: what the person may write is shown.
+    await setProposal(part.proposalId, `state = 'dismissed', decided_at = now()`);
+    expect(only(await shownNow(me, conversationId))).toEqual({ ...part, state: 'dismissed' });
+    expect(await shownToOther()).toEqual({
+      ...noValues,
+      state: 'dismissed',
+      values: deal('Mixed'),
+    });
+    await setProposal(part.proposalId, `state = 'proposed', decided_at = null`);
     // A record type that is not in the person's configuration.
     const config = { ...ctx.config, recordTypes: [] };
     const [[bare] = []] = await showParts({ ...other, config }, reference);
-    const { values: _values, typeId: _typeId, ...rest } = part;
+    const { typeId: _typeId, ...rest } = noValues;
     expect(bare).toEqual(rest);
   });
 
@@ -2346,11 +2373,21 @@ describe('the start of a workflow', () => {
     const p = await proposed(c, startOf(W.open));
     const reference = [[{ kind: 'proposal' as const, proposalId: p.id }]];
     await setProposal(p.id, `workflow_record_id = '${dealId}'`);
-    const [[shown] = []] = await showParts(c, reference);
-    expect(shown).toMatchObject({ workflowId: W.open, workflowName: 'Remind' });
-    expect(shown).not.toHaveProperty('typeId');
-    expect(shown).not.toHaveProperty('recordId');
-    await setProposal(p.id, 'workflow_record_id = null');
+    const partNow = async () => (await showParts(c, reference))[0]?.[0];
+    // While it can be confirmed, not even the name: the card would say less than Confirm does.
+    const open = await partNow();
+    expect(open).toMatchObject({ workflowId: W.open, state: 'proposed' });
+    await setProposal(p.id, `state = 'dismissed', decided_at = now()`);
+    const dismissed = await partNow();
+    expect(dismissed).toMatchObject({ workflowId: W.open, workflowName: 'Remind' });
+    expect(open).not.toHaveProperty('workflowName');
+    for (const shown of [open, dismissed]) {
+      expect(shown).not.toHaveProperty('typeId');
+      expect(shown).not.toHaveProperty('recordId');
+    }
+    // Without a record nothing is left out.
+    await setProposal(p.id, `state = 'proposed', decided_at = null, workflow_record_id = null`);
+    expect(await partNow()).toMatchObject({ workflowName: 'Remind' });
     const done = await confirmProposal(c, p.id);
     expect(done).toEqual({ runId: expect.any(String) });
   });

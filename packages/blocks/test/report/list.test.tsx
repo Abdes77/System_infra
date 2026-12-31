@@ -402,7 +402,7 @@ describe('what is asked', () => {
         },
       },
     });
-    expect(data(listSettings.parse(settings), SCOPE, TYPES, env)).toEqual([
+    expect(data(listSettings.parse(settings), SCOPE, TYPES, undefined, env)).toEqual([
       { source: 'records', kind: 'list', ...asked },
     ]);
     expect(data(listSettings.parse(settings), SCOPE)).toEqual([]);

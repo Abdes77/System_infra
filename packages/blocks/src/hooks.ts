@@ -5,7 +5,7 @@ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type {
   Action,
   EventPayload,
@@ -34,10 +34,11 @@ export interface BlockDataError {
   reason?: string;
   /**
    * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
-   * `print_stale`). On `QUERY_LIMIT`: one issue, its code (`FILTER_NOT_INDEXED`,
-   * `FILTER_INDEX_FILLING`, `QUERY_TOO_SLOW`) at the id of the field it names, `''` without one.
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold. On `QUERY_LIMIT`:
+   * one issue, its code (`FILTER_NOT_INDEXED`, `FILTER_INDEX_FILLING`, `QUERY_TOO_SLOW`) at the id
+   * of the field it names, `''` without one.
    */
-  issues?: { path: string; code: string }[];
+  issues?: { path: string; code: string; ruleId?: string }[];
 }
 
 export interface RecordsState {
@@ -197,8 +198,11 @@ export interface ComputedState {
 export interface ActionRunner {
   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
   run(action: Action, payload?: EventPayload): Promise<void>;
-  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  /**
+   * Shown at once, undone when the server refuses; rejects with a `BlockDataError`. A `null` is a
+   * field the person cleared: it stays empty, also when it has a default value.
+   */
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
   updateRecord(
     typeId: string,
@@ -468,6 +472,34 @@ export interface PeopleLookup {
   useNamesState?(ids: readonly string[]): PeopleNamesState;
 }
 
+/** One org unit of the workspace, as the unit fields show it. */
+export interface UnitOption {
+  id: string;
+  /** The name by language. */
+  name: Record<string, string>;
+  /** The names from the top of the tree down to this unit's own, in the reader's language. */
+  path: string[];
+  /** How many units stand above it: 0 at the top. */
+  depth: number;
+  archived: boolean;
+}
+/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
+export interface UnitsState {
+  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
+  status: LoadStatus;
+  units: UnitOption[];
+  /** Asks again (after an error). */
+  refetch(): void;
+}
+/**
+ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
+ * cannot call `org.unitsList`.
+ */
+export interface UnitsLookup {
+  /** One request serves every component that calls it. */
+  useUnits(): UnitsState;
+}
+
 /** A member as a timeline names them. */
 export interface TimelinePerson {
   id: string;
@@ -532,6 +564,39 @@ export interface TimelineAccess {
   post(input: TimelinePost): Promise<TimelineEntry>;
   edit(id: string, body: string): Promise<TimelineEntry>;
   remove(id: string): Promise<void>;
+}
+
+/**
+ * One version of a record, as `records.history` gives it: who changed which field, and when.
+ * `changes` holds only fields the reader may see now, by field id, each as `[old, new]`; null is
+ * an empty value.
+ */
+export interface HistoryEntry {
+  /** The record's version after the change; it names the entry within its record. */
+  version: number;
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: Record<string, [FieldValue | null, FieldValue | null]>;
+  /** What made the change when it was not made on this record itself. */
+  cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
+}
+/** The loaded pages of a record's history, newest first. */
+export interface HistoryState {
+  entries: HistoryEntry[];
+  /** True until the first page is there or refused; a further page or a refetch leaves it false. */
+  isLoading: boolean;
+  /**
+   * Why the last read failed. The entries read before it stay, except when the user may not read
+   * the record any more or it is gone (`NOT_FOUND`, `FORBIDDEN`): then there are none.
+   */
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page; does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
 }
 /** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
 export interface PrintPaper {
@@ -702,6 +767,14 @@ export interface PageScope {
   setVariable(name: string, value: ScopeValue): void;
 }
 
+/** Opens records at the page of the user's app that shows their type. */
+export interface RecordOpener {
+  /** The address of the record's page; null when no page the user can open shows the type. */
+  hrefOf(typeId: string, id: string): string | null;
+  /** Opens it over what is open, which stays; does nothing when `hrefOf` is null. */
+  open(typeId: string, id: string): void;
+}
+
 /**
  * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
  * block-facing hooks of this module call them and add nothing.
@@ -714,6 +787,8 @@ export interface BlockRuntime {
    * none. A query with a `viewId` reads only a view listed here.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees, on an open page or not. */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the user's configuration (`ResolvedConfig.dataSources`) and their rows;
    * absent without the feature `datasources.core` or its client.
@@ -734,6 +809,8 @@ export interface BlockRuntime {
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
+  /** Opens a record at the page that shows it, on an open page or not. */
+  useRecordOpener?(): RecordOpener;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
@@ -747,8 +824,15 @@ export interface BlockRuntime {
   hasMoneyRates?: boolean;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
+  orgUnits?: UnitsLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
   timeline?: TimelineAccess;
+  /**
+   * Who changed which field of a record and when; absent without the feature `records.history` or
+   * its client. A null id reads nothing.
+   */
+  useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
   /**
@@ -819,6 +903,19 @@ export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
 export function useView(viewId: string): ResolvedView | null {
   const views = useBlockRuntime('useView').views;
   return views?.find((v) => v.id === viewId) ?? null;
+}
+const NO_RECORD_TYPES: readonly ResolvedRecordType[] = Object.freeze([]);
+/**
+ * The record types and fields the user sees, for a block that may stand outside an open page
+ * (`usePageScope` throws there); none when the runtime has none.
+ */
+export function useRecordTypes(): readonly ResolvedRecordType[] {
+  return useBlockRuntime('useRecordTypes').recordTypes ?? NO_RECORD_TYPES;
+}
+/** Opens a record at the page that shows its type; `null` when the runtime opens none. */
+export function useRecordOpener(): RecordOpener | null {
+  const runtime = useBlockRuntime('useRecordOpener');
+  return runtime.useRecordOpener ? runtime.useRecordOpener() : null;
 }
 /** A data source of the user's configuration by its id; null when the runtime has none. */
 export function useDataSource(dataSourceId: string): ResolvedDataSource | null {
@@ -965,6 +1062,30 @@ export function usePeopleNamesState(ids: readonly string[]): PeopleNamesState {
 export function hasPeople(): boolean {
   return useBlockRuntime('hasPeople').people !== undefined;
 }
+const NO_UNITS: UnitsState = Object.freeze({
+  status: 'success',
+  units: [],
+  refetch: () => {},
+}) as UnitsState;
+
+/**
+ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
+ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
+ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
+ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
+ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
+ */
+export function useUnits(): UnitsState {
+  const lookup = useBlockRuntime('useUnits').orgUnits;
+  const [first] = useState(lookup);
+  const called = first && (lookup ?? first);
+  const state = called ? called.useUnits() : NO_UNITS;
+  return lookup ? state : NO_UNITS;
+}
+/** Whether the runtime can look units up (the `orgUnit` field needs it). */
+export function hasUnits(): boolean {
+  return useBlockRuntime('hasUnits').orgUnits !== undefined;
+}
 /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
 export type TimelineHook = TimelineState & {
   post(input: TimelinePost): Promise<TimelineEntry>;
@@ -1019,6 +1140,18 @@ export function useTimeline(
     remove: timeline.remove,
     available: true,
   };
+}
+/**
+ * Who changed which field of a record and when, newest first, page by page; a null `id` reads
+ * nothing. `null` when the runtime offers no history (the tenant does not have `records.history`).
+ * The tenant may gain or lose that key while a block is on screen, and the hooks behind the member
+ * come and go with it: a block whose own feature is another key calls this in a component of its
+ * own, with `useBlockRuntime().useRecordHistory !== undefined` in its `key`.
+ */
+export function useRecordHistory(typeId: string, id: string | null): HistoryState | null {
+  const runtime = useBlockRuntime('useRecordHistory');
+  // The member never changes within one runtime, so its hooks run on every render or on none.
+  return runtime.useRecordHistory ? runtime.useRecordHistory(typeId, id) : null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

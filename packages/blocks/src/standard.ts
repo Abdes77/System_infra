@@ -25,6 +25,7 @@ import { reportPivotBlock } from './blocks/report.pivot/definition.ts';
 import { reportTableBlock } from './blocks/report.table/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
+import { timelineBlock } from './blocks/timeline/definition.ts';
 import type { BlockRegistry } from './registry.ts';
 
 /** Registers the standard block types. */
@@ -41,6 +42,7 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(chatBlock);
   registry.register(calendarBlock);
   registry.register(datasourceTableBlock);
+  registry.register(timelineBlock);
   registry.register(inboxLeadsBlock);
   registry.register(inboxConversationBlock);
   registry.register(meetingsBlock);

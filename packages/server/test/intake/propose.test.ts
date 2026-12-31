@@ -8,7 +8,7 @@
 import type { ConfigObject } from '@erp/config';
 import type { Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
   type IntakePlan,
@@ -18,7 +18,7 @@ import {
   proposePlan,
 } from '@erp/intake';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
   askModel,
@@ -59,6 +59,15 @@ import {
   stageTables,
   type Tables,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The packages themselves; the tests count the calls of the rules and of the model's side. */
 vi.mock('@erp/intake', async (importOriginal) => {

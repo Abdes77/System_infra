@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { DocNode } from '../../src/model.ts';
-import * as screen from '../../src/report/screen.ts';
+import * as screen from '../../src/report/screen-entry.ts';
 import { fakeCtx } from '../blocks/fake-ctx.ts';
 import { D, DEAL, paperCatalog, REPORT_TYPES, SCOPE } from './fixtures.ts';
 import { importGraph } from './import-graph.ts';
@@ -14,7 +14,7 @@ import { importGraph } from './import-graph.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 
 describe('@erp/print/report/screen', () => {
-  const { files, packages } = importGraph('report/screen.ts');
+  const { files, packages } = importGraph('report/screen-entry.ts');
 
   it('reaches neither the formula parser or checker nor a writer or the zip library', () => {
     expect(files).toContain('report/calc-eval.ts');
@@ -37,7 +37,7 @@ describe('@erp/print/report/screen', () => {
     const pkg = JSON.parse(readFileSync(resolve(here, '../../package.json'), 'utf8')) as {
       exports: Record<string, string>;
     };
-    expect(pkg.exports['./report/screen']).toBe('./src/report/screen.ts');
+    expect(pkg.exports['./report/screen']).toBe('./src/report/screen-entry.ts');
   });
 
   it('exports the needs, the model and the printed node of each report type', () => {

@@ -706,5 +706,59 @@
     "step": "TAS8S11r",
     "severity": "low",
     "fix": "A role can give a named action of a record type a rule of its own (`actions.export`, who may export a record as CSV or PDF; permissions.md 1.3), with `when` and `via` like read, update and delete. The reaction `access` of F-40 looked at those three only, so an unasked `records.update` of a field that such a rule names moved the record into or out of what a role may export. Closed by TAS8S11r (review): the fields of the rule of every named action that allows count as those of read, update and delete do."
+  },
+  {
+    "id": "F-TAS5-14",
+    "step": "TAS5S14r",
+    "severity": "low",
+    "fix": "The title a sender types for a shared screen is the subject of a mail in the workspace's name, unless it holds a web address (`holdsWebAddress`). The rule missed three forms a mail program may make a link of: a host that ends in a dot (`evil.test./login`), four numbers with a path or a port (`1.2.3.4/login`), and a backslash in the place of a slash (`evil.test\\a`, `\\\\evil.test\\share`). Only a member of the workspace who may share can send such a mail, to five addresses at most, and the body holds the title as a quote of theirs. Closed by TAS5S14r: all three count as an address, and the subject falls back to the text of the catalog."
+  },
+  {
+    "id": "F-TAS5-15",
+    "step": "TAS5S14r",
+    "severity": "low",
+    "fix": "`screens.share` answers a repeat of a command with its first share. It did so too when that share had been taken back or had expired in between (a press with an unknown result, the link taken back in another tab, the press again), so the form said that the link was ready and gave a dead address. Nothing was opened to anybody. Closed by TAS5S14r: a repeat of a share that is over is refused as `commandId` `key_reused`, and the form takes a new command."
+  },
+  {
+    "id": "F-TAS5-16",
+    "step": "TAS5S14r",
+    "severity": "low",
+    "fix": "The card a person confirms before the assistant shares a screen listed the addresses as the model wrote them, so one address in two spellings stood there as two people although the store keeps it once. The card showed more than happens, never less. Closed by TAS5S14r: the card shows each address once, by the same rule as the store, and its case compares the two."
+  },
+  {
+    "id": "F-TSHO18-1",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "`checkBid` answered `reached: true` for every bid in an auction without a reserve, so a caller that passes it on would tell the seller or a bidder of a reserve that was never set. The amount of a reserve was in no answer. Closed by TSHO18S06: `reached` is true only at or above a reserve that there is; without one the answer is the same as under one, and that there is none is said by the word `none` of `shownState` alone, as the spec has it."
+  },
+  {
+    "id": "F-TSHO18-2",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "A list with a prototype of its own, or an object whose prototype copied one name of `Object.prototype`, passed the parsers and `checkAuctionPlan` as plain data, and what its prototype held was dropped without a word although nothing may be. The value was in no result, and JSON cannot make such an input. Closed by TSHO18S06: `plain.ts` takes only the prototypes of the language, of any realm, with nothing added; anything else is `wrong_type`."
+  },
+  {
+    "id": "F-TSHO18-3",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "The finder took out the characters that Unicode calls ignorable. U+FFF9 to U+FFFB and U+13430 to U+1343F have no width either and are not among them, so one of them within a telephone number or before the sign of an e-mail address left it unmarked, and it was stored too. Closed by TSHO18S06: both are taken out in the searched form and in the stored text, by one definition."
+  },
+  {
+    "id": "F-TSHO18-4",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "The rule promises numbers with dots and brackets between the digits, and only the full stop and three kinds of brackets were known: `070·123·45·67` left the business unmarked. A number of nine digits that begins with no 0 was lost too when a date stood beside it, because the two together have more than 15 digits. Closed by TSHO18S06: dots at any height and brackets of every kind part a number, and what stands beside a date is looked at alone."
+  },
+  {
+    "id": "F-TSHO18-5",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "A name with a known ending counted only before a short list of signs, so `<example.com>`, `example.com#x` and an address before an Arabic comma or an emoji were missed, and so was an e-mail address written with `( at )` or `{at}`. Closed by TSHO18S06: any sign ends a name but a letter, a digit, a dash or a low line, and `at` and `dot` are read in brackets of every kind, with or without spaces in them."
+  },
+  {
+    "id": "F-TSHO18-6",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "Names and identifiers are compared without case, but by lower case alone: a name with a sharp s in capitals (`GROSSMANN`), or one with a dotless i, was another text, so a seller who hides the name could give it away in capitals. Closed by TSHO18S06: every letter goes through its capital, so both forms are one."
   }
 ]

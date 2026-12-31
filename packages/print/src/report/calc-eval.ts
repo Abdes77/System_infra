@@ -1,6 +1,6 @@
 // The evaluation half of the calculated columns of `report.table` (design part 10, 2.24): the
 // planned columns, their values on one row and how a value is written. No parser and no checker
-// here (`./calc.ts` plans), so a page draws a table through `./screen.ts` without them.
+// here (`./calc.ts` plans), so a page draws a table through `./screen-entry.ts` without them.
 import {
   evaluatePlan,
   fromJsNumber,
