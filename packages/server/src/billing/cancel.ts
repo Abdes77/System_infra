@@ -19,7 +19,8 @@
 //     beside it: the debt stays owed, and who pays it later is not charged anew every month. After 4, so
 //     that it never ends beside one that goes on; taking back clears it first, for the same reason.
 //     By then the workspace is cancelled and that is on record, so whatever Stripe says here the customer reads
-//     that it is done: he could do nothing about it. The end is noted as wished before Stripe is asked, and
+//     that it is done: he could do nothing about it. The end is noted as wished before Stripe is asked, once
+//     before 3 already: when the answer in 4 is lost or the server dies there, the sweep finds it. And
 //     when Stripe refuses it or gives no answer, staff see it and the sweep asks again (./end-wish.ts).
 // What Stripe answers is saved over the token read before it was asked, as an event does it
 // (`keepSubscription`); when something was written meanwhile, Stripe is asked what it has now. The idempotency
@@ -310,16 +311,14 @@ async function endOwing(
   }
 }
 
-/**
- * The cancellation to `day` was to be taken back and stands: what was cleared of step 5 before that failed is
- * wished again, so that the sweep sets it when the customer does not press again. Nothing when it stands no more.
- */
-async function wishAgain(work: Work, owing: Stripe.Subscription[], day: Date): Promise<void> {
-  for (const { id } of owing) {
-    await work.api
-      .billing_end_wish(work.tenantId, id, day)
-      .catch((error) => console.error('billing: an end is not wished again', scrubError(error)));
-  }
+/** Notes for the sweep that each of these is to end after `day`; it drops what the workspace goes on beside. */
+async function wish(
+  api: PlatformApi,
+  tenantId: string,
+  owing: Stripe.Subscription[],
+  day: Date,
+): Promise<void> {
+  for (const { id } of owing) await api.billing_end_wish(tenantId, id, day);
 }
 
 /** Takes back the end that the sweep set on one that may hold a debt while the customer took his back. */
@@ -361,6 +360,13 @@ async function changeEnds(
     });
     return end;
   };
+  if (day)
+    await wish(
+      api,
+      tenantId,
+      subs.owing.filter((sub) => !hasEnd(sub)),
+      day,
+    );
   try {
     for (const sub of subs.behind) if (await endLeftBehind(work, sub)) ended.push(sub.id);
     const first = day ? [] : subs.owing;
@@ -376,7 +382,13 @@ async function changeEnds(
         console.error('billing: a change of the end is not on record', scrubError(other)),
       );
     }
-    if (!day && before) await wishAgain(work, subs.owing, before);
+    // The cancellation stands, maybe: what was cleared of step 5 is wished again, so that the sweep sets it when
+    // the customer does not press again.
+    if (!day && before) {
+      await wish(api, tenantId, subs.owing, before).catch((other) =>
+        console.error('billing: an end is not wished again', scrubError(other)),
+      );
+    }
     throw error;
   }
   const end = await write();

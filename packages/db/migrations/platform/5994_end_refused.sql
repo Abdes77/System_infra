@@ -4,7 +4,7 @@
 -- Who cancels while an older `unpaid` subscription holds a debt has two ends asked for: that of the
 -- subscription that runs, and after its last day that of the older one, so that whoever pays the debt later is
 -- not charged anew every month (packages/server/src/billing/cancel.ts, step 5). The second one is a wish:
--- noted here before Stripe is asked, and gone once it is settled. While Stripe refuses it or gives no answer it
+-- noted here before Stripe is asked for either, and gone once it is settled. While Stripe refuses it or gives no answer it
 -- stays, the sweep asks again once a day (packages/server/src/billing/end-wish.ts), and staff see one alert.
 --
 -- A wish stands while all of this is so, by our own rows:
@@ -13,7 +13,8 @@
 --   plan was bought, and the end of the older one would make its debt disappear beside one that is paid).
 -- One that stands no more is deleted and its alert closed, but for one: while a request may still be at Stripe
 -- (`under_way`: its answer was lost, or its process died) and the workspace goes on, the wish stays without
--- an alert until Stripe was looked at, and an end that came of it after all was taken back.
+-- an alert until Stripe was looked at, and an end that came of it after all was taken back. So one noted before
+-- the subscription that runs was cancelled outlives a press whose answer was lost: it stands once our row knows.
 --
 -- The debt itself, its clock and access are not touched here: they are what 5990 and 5993 say.
 --
@@ -110,8 +111,10 @@ revoke all on function platform.billing_end_wish_state(pg_catalog.text) from pub
 revoke all on function platform.billing_end_refused_close(pg_catalog.text) from public;
 revoke all on function platform.billing_end_wishes_close(pg_catalog.uuid) from public;
 
--- Stripe is about to be asked to end that subscription of the workspace after `p_last_day`: noted. False, and
--- nothing written, when it is not the workspace's or the wish would not stand. The sweep leaves it alone for a day.
+-- That subscription of the workspace is to end after `p_last_day`: noted. True when the wish stands, so that
+-- Stripe may be asked for it now; the sweep leaves it alone for a day. False while the workspace goes on: it is
+-- noted all the same, and looked at after 10 minutes (the top of this file). False, and nothing written, when it
+-- is not the workspace's, or is not `unpaid` with a debt.
 create function platform_api.billing_end_wish(
   p_tenant_id pg_catalog.uuid,
   p_stripe_subscription_id pg_catalog.text,
@@ -121,14 +124,20 @@ language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
+declare
+  v_stands pg_catalog.bool;
 begin
-  insert into platform.billing_end_wishes as w (stripe_subscription_id, last_day)
-  select p_stripe_subscription_id, p_last_day
+  select x.stands into v_stands
     from platform.billing_end_wish_state(p_stripe_subscription_id) x
-   where x.tenant_id = p_tenant_id and x.stands and p_last_day is not null
+   where x.tenant_id = p_tenant_id and (x.stands or x.goes_on) and p_last_day is not null;
+  if not found then
+    return false;
+  end if;
+  insert into platform.billing_end_wishes as w (stripe_subscription_id, last_day)
+  values (p_stripe_subscription_id, p_last_day)
   on conflict on constraint billing_end_wishes_pkey do update
     set last_day = excluded.last_day, tried_at = now(), under_way = true;
-  return found;
+  return v_stands;
 end;
 $fn$;
 

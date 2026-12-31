@@ -366,6 +366,52 @@ describe('Stripe gives no answer', () => {
   });
 });
 
+describe('the end of the one that runs', () => {
+  /** The press fails, since Stripe gave no answer for the one that runs; `did`: it did it all the same. */
+  async function failed(did: boolean): Promise<Owing> {
+    const ws = await owing();
+    quiet();
+    let asked = false;
+    const spies = [
+      onStripe('update', async (real, id) => {
+        expect(id).toBe(ws.id);
+        asked = true;
+        if (did) await real();
+        throw noAnswer();
+      }),
+      onStripe('retrieve', (real) => (asked ? Promise.reject(noAnswer()) : real())),
+    ];
+    expect((await ws.cancel()).status).toBe(500);
+    for (const spy of spies) spy.mockRestore();
+    noEnd(ws);
+    expect(await ws.alerts()).toEqual([]);
+    return ws;
+  }
+
+  it('its answer is lost and he does not press again: the older one gets its end all the same', async () => {
+    const ws = await failed(true);
+    expect((await ws.status()).endsAt).toBe(ws.day);
+    await ws.passes(1);
+    expect(await requests(ws.old, () => ws.sweep())).toEqual({ retrieve: 1, update: 1 });
+    expect(atStripe(rig, ws.old).cancel_at).not.toBeNull();
+    expect(await ws.wish()).toBeNull();
+    expect(await ws.onRecord()).toEqual([ws.old]);
+    await isOwed(ws);
+  });
+
+  it('it was not set: the older one is read once, asked for nothing, and wished no more', async () => {
+    const ws = await failed(false);
+    expect((await ws.status()).endsAt).toBeUndefined();
+    await ws.passes(11 / 1440);
+    expect(await requests(ws.old, () => ws.sweep())).toEqual({ retrieve: 1, update: 0 });
+    expect(await ws.wish()).toBeNull();
+    noEnd(ws);
+    expect(await ws.alerts()).toEqual([]);
+    await ws.passes(1);
+    expect(await requests(ws.old, () => ws.sweep())).toEqual({ retrieve: 0, update: 0 });
+  });
+});
+
 describe('it is wished no more between two tries', () => {
   it.each<[string, (ws: Owing) => Promise<unknown>]>([
     ['the cancellation is taken back', (ws) => ws.resume()],
@@ -514,6 +560,24 @@ describe('at the same time', () => {
     expect(await ws.wish()).toBeNull();
     expect((await ws.alerts()).map((a) => a.resolved)).toEqual([true]);
     await isOwed(ws);
+    // What the sweep took back is on record, so the next end of it is too, whoever set it.
+    const takenBack = (await auditOf(ws.tenantId)).filter((r) => r.action === 'billing.resume');
+    expect(
+      takenBack
+        .map((r) => (r.detail as { subscriptionIds: string[] }).subscriptionIds.join())
+        .sort(),
+    ).toEqual([ws.id, ws.old].sort());
+    expect(await ws.onRecord()).toEqual([ws.id, ws.old].sort());
+    rig.mock.state.refuseUnpaidEnd = true;
+    const { cancelEndsAt } = await ws.status();
+    expect((await ws.call('billing.cancel', { endsAt: cancelEndsAt })).status).toBe(200);
+    rig.mock.state.refuseUnpaidEnd = false;
+    const byStaff = Math.ceil(Date.parse(cancelEndsAt as string) / 1000) + 86_400;
+    await rig.hold(() => stripeClient().subscriptions.update(ws.old, { cancel_at: byStaff }));
+    await ws.passes(1);
+    expect(await requests(ws.old, () => ws.sweep())).toEqual({ retrieve: 1, update: 0 });
+    expect(await ws.wish()).toBeNull();
+    expect(await ws.onRecord()).toEqual([ws.id, ws.id, ws.old, ws.old].sort());
   });
 
   it('it is set while it is taken back, before the other goes on again: both go on', async () => {

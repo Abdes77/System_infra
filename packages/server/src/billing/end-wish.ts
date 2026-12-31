@@ -13,7 +13,8 @@
 // that dies in between leaves the wish, and the next sweep does the rest (`record`).
 //   The customer can take his cancellation back while a request is under way. Then the end must not stay: it
 // would make the debt disappear beside a subscription that goes on. `billing.resume` looks at our row after it
-// did its work, and what comes later still finds the wish and is taken back by the sweep (`look`).
+// did its work, and what comes later still finds the wish and is taken back by the sweep (`look`), with an
+// audit row of its own.
 // No try ends a subscription at once, or before the last paid day (`endAfter`). Nothing here touches the debt.
 // Tests: test/billing/end-refused.test.ts, cancel.test.ts.
 import {
@@ -26,7 +27,14 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
-import { END_ASKED, endRecorder, olderEnded, recordEndFound } from './cancel-record.ts';
+import {
+  END_ASKED,
+  END_TAKEN_BACK,
+  endRecorder,
+  olderEnded,
+  olderGoesOn,
+  recordEndFound,
+} from './cancel-record.ts';
 import { endMissing, keepSubscription, tokenOf } from './events.ts';
 import { storedSubscription } from './store.ts';
 import {
@@ -165,13 +173,13 @@ async function dealWith(
 
   const end = todo === 'ask' ? endAfter(lastDay, sub) : withoutEnd(sub);
   const key = `end-again:${nameOf(end)}:${id}:${triedAt.getTime()}`;
-  const record = await endRecorder(db, actor, END_ASKED);
+  const record = await endRecorder(db, actor, todo === 'ask' ? END_ASKED : END_TAKEN_BACK);
   const answer = await ask(() => setSubscriptionEnd(id, end, key, deps, SWEEP_READ));
   if ((await keepSubscription(api, deps, tenantId, answer, token)) === 'changed') {
     // Its own event was faster, mostly. When our row does not say it yet, a later sweep does the rest.
     const now = await row();
     if (!now || (now.cancelAtPeriodEnd || now.cancelAt !== null) !== hasEnd(answer)) return;
   }
-  if (todo === 'ask') await record(olderEnded(id, lastDay));
+  await record(todo === 'ask' ? olderEnded(id, lastDay) : olderGoesOn(id, lastDay));
   await api.billing_end_wish_settled(id, hasEnd(answer));
 }

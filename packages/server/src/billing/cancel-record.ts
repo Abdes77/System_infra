@@ -75,6 +75,12 @@ export const olderEnded = (subscriptionId: string, lastDay: Date): EndChanged =>
   endedSubscriptionIds: [],
 });
 
+/** That end taken back by the sweep, since the workspace goes on. */
+export const olderGoesOn = (subscriptionId: string, lastDay: Date): EndChanged => ({
+  ...olderEnded(subscriptionId, lastDay),
+  after: null,
+});
+
 /**
  * Writes the row of an older subscription whose end is there though nobody wrote it: the answer of Stripe was
  * lost, or the process that got it died. Nothing when a row names it since the end was last taken back.

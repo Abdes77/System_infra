@@ -619,8 +619,9 @@ export interface PlatformApi {
   billing_end_answered(subscriptionId: string): Promise<void>;
   /**
    * Notes, before Stripe is asked, that the tenant's subscription, which holds a debt, is to end after
-   * `lastDay` (migration 5994). False, and nothing noted: it is not the tenant's, owes nothing any more, or the
-   * tenant has a subscription that goes on.
+   * `lastDay` (migration 5994). True: Stripe may be asked for it now. False: the tenant has a subscription that
+   * goes on, and it is noted only to be looked at again; or nothing is noted, because it is not the tenant's
+   * or owes nothing any more.
    */
   billing_end_wish(tenantId: string, subscriptionId: string, lastDay: Date): Promise<boolean>;
   /**
