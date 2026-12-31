@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Reviewer's fault planter for TIMPVGS10a. One fault at a time in call.ts, run the tests, restore.
+usage: faults.py <worktree> <fault|all> [narrow|wide]"""
+import json, os, subprocess, sys, glob
+WT = sys.argv[1]; WHICH = sys.argv[2]; SET = sys.argv[3] if len(sys.argv) > 3 else 'narrow'
+R = os.path.dirname(os.path.abspath(__file__))
+CALL = 'packages/server/src/connectors/call.ts'
+OUT_LINE = "  const output = cleanData(answer, cleanWith(sentSecrets(req, secrets))) as Record<string, Json>;"
+FAULTS = {
+ 'a output not cleaned at all': [(OUT_LINE, "  const output = answer as Record<string, Json>;")],
+ 'b output cleaned without the sent secrets': [(OUT_LINE, "  const output = cleanData(answer, clean) as Record<string, Json>;")],
+ 'c error detail not cleaned': [("    const detail = cleanData(read, clean, { numbers: true }) as JsonObject;", "    const detail = read as JsonObject;")],
+ 'd body.read not cleaned': [("    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)), {\n      numbers: true,\n    });", "    const data = read(res.body, contentType);")],
+ 'e answer headers not cleaned': [("  for (const [name, value] of Object.entries(res.headers)) headers[name] = clean(value);", "  for (const [name, value] of Object.entries(res.headers)) headers[name] = value;")],
+ 'f keys not cleaned': [("      Object.entries(value).map(([key, item]) => [clean(key), cleanJson(item, clean, number)]),", "      Object.entries(value).map(([key, item]) => [key, cleanJson(item, clean, number)]),")],
+ 'g refresh token left out': [("      cleanOf(def, own, [...kept, ...fromCaller, ...more]);", "      cleanOf(def, own, [...fromCaller, ...more]);")],
+ 'h named values left out': [("  const named = [...(def.cleanSecrets?.(values) ?? []), ...extra].filter(", "  const named = [...extra].filter(")],
+ 'i search from the first secret only': [("  return replacer(named.flatMap(cleanFormsOf), () => '[secret]');", "  return replacer(named.slice(0, 1).flatMap(cleanFormsOf), () => '[secret]');")],
+ 'j texts over 5000 chars skipped': [("  if (typeof value === 'string') return clean(value);", "  if (typeof value === 'string') return value.length > 5000 ? value : clean(value);")],
+ 'k1 one search cached at module level': [
+   ("function cleanOf(\n", "let cachedSearch: Clean | undefined;\nfunction cleanOf(\n"),
+   ("  return replacer(named.flatMap(cleanFormsOf), () => '[secret]');", "  cachedSearch ??= replacer(named.flatMap(cleanFormsOf), () => '[secret]');\n  return cachedSearch;")],
+ 'k2 search cached by connector and count': [
+   ("function cleanOf(\n", "const cachedSearches = new Map<string, Clean>();\nfunction cleanOf(\n"),
+   ("  return replacer(named.flatMap(cleanFormsOf), () => '[secret]');", "  const cacheKey = `${def.key}:${named.length}`;\n  let cachedOne = cachedSearches.get(cacheKey);\n  if (cachedOne === undefined) {\n    cachedOne = replacer(named.flatMap(cleanFormsOf), () => '[secret]');\n    cachedSearches.set(cacheKey, cachedOne);\n  }\n  return cachedOne;")],
+ 'k3 search cached by connection id': [
+   ("interface Prepared {", "const cachedByConnection = new Map<string, Clean>();\ninterface Prepared {"),
+   ("    const cleanWith = (more: readonly string[]) =>\n      cleanOf(def, own, [...kept, ...fromCaller, ...more]);",
+    "    const cleanWith = (more: readonly string[]) => {\n      const cacheKey = `${connection.id}:${fromCaller.length}:${more.length}`;\n      let one = cachedByConnection.get(cacheKey);\n      if (one === undefined) {\n        one = cleanOf(def, own, [...kept, ...fromCaller, ...more]);\n        cachedByConnection.set(cacheKey, one);\n      }\n      return one;\n    };")],
+ # extra faults of the reviewer
+ 'x1 the caller values (input.clean) left out': [("      cleanOf(def, own, [...kept, ...fromCaller, ...more]);", "      cleanOf(def, own, [...kept, ...more]);")],
+ 'x2 the call record not cleaned': [("    writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, clean) });", "    writeCallRecord(db, actor, connection, c, row);"),
+                                     ("  return { ...res, headers, body: new Uint8Array(body), call: cleanCall(res.call, clean) };", "  return { ...res, headers, body: new Uint8Array(body) };")],
+ 'x3 the answer body bytes not cleaned': [("  const body = Buffer.from(clean(Buffer.from(res.body).toString('latin1')), 'latin1');", "  const body = Buffer.from(res.body);")],
+ 'x4 error detail cleaned without the sent secrets': [("    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));", "    const detail = errorDetail(op, res, clean);")],
+ 'x5 body.read cleaned without the sent secrets': [("    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)), {", "    const data = cleanData(read(res.body, contentType), clean, {")],
+ 'x6 numbers of detail and data kept': [("  return cleanJson(data, clean, numbers ? kept : undefined);", "  return cleanJson(data, clean, undefined);")],
+ 'x7 percent and JSON forms of a value dropped': [("  return [...new Set([...forms, ...wire])].filter((form) => form !== '');", "  return [value];")],
+ 'x8 only the sent secrets of headers (not of the URL)': [("    [req.url, ...Object.values(req.headers ?? {})].flatMap((text) =>", "    [...Object.values(req.headers ?? {})].flatMap((text) =>")],
+}
+NARROW = ['packages/server/test/connectors/call.test.ts', 'packages/server/test/intake/sources/google-harden.test.ts',
+          'packages/server/test/intake/sources/harden.test.ts', 'packages/egress/test/replace.test.ts']
+def wide():
+    fs = sorted(glob.glob(os.path.join(WT, 'packages/server/test/connectors/*.test.ts')) + glob.glob(os.path.join(WT, 'packages/server/test/intake/sources/*.test.ts')))
+    fs = [os.path.relpath(f, WT) for f in fs if 'rev-s10a' not in f]
+    more = ['packages/server/test/datasources/leak.test.ts', 'packages/server/test/workflows/leak.test.ts', 'packages/server/test/import-schedules/leak.test.ts',
+            'packages/server/test/workflows/connector-step.test.ts', 'packages/server/test/datasources/rows.test.ts']
+    return [f for f in fs if f not in NARROW] + more
+def run(files, label, env=None):
+    out = os.path.join(R, 'runs', label + '.json'); os.makedirs(os.path.dirname(out), exist_ok=True)
+    if os.path.exists(out): os.remove(out)
+    e = dict(os.environ); e.update(env or {})
+    p = subprocess.run(['pnpm', 'vitest', 'run', *files, '--reporter=json', '--outputFile=' + out], cwd=WT, capture_output=True, text=True, env=e)
+    red = {}
+    try:
+        j = json.load(open(out))
+        for tf in j['testResults']:
+            bad = [a['fullName'] for a in tf['assertionResults'] if a['status'] == 'failed']
+            if tf['status'] != 'passed' or bad:
+                red[os.path.relpath(tf['name'], WT)] = bad or ['(file failed: ' + (tf.get('message') or '')[:200] + ')']
+        total = j['numTotalTests']
+    except Exception as ex:
+        red['(no result)'] = [str(ex), p.stdout[-800:], p.stderr[-800:]]; total = 0
+    return red, total
+def plant(name):
+    path = os.path.join(WT, CALL); s = open(path).read()
+    for old, new in FAULTS[name]:
+        assert s.count(old) == 1, (name, old, s.count(old))
+        s = s.replace(old, new)
+    open(path, 'w').write(s)
+def restore():
+    subprocess.run(['git', 'checkout', '--', CALL], cwd=WT, check=True)
+    assert subprocess.run(['git', 'status', '--short', '--', 'packages/server/src', 'packages/egress'], cwd=WT, capture_output=True, text=True).stdout.strip() == ''
+names = list(FAULTS) if WHICH == 'all' else [n for n in FAULTS if n.split(' ')[0] in WHICH.split(',')]
+results = {}
+resfile = os.path.join(R, 'runs', f'summary-{SET}.json')
+if os.path.exists(resfile): results = json.load(open(resfile))
+for name in names:
+    restore(); plant(name)
+    try:
+        key = name.split(' ')[0]
+        if SET == 'narrow': red, total = run(NARROW, f'{key}-narrow')
+        elif SET == 'wide': red, total = run(wide(), f'{key}-wide')
+        elif SET == 'third':
+            fs = sorted(glob.glob(os.path.join(WT, 'packages/server/test/schedule/*.test.ts')))
+            fs = [os.path.relpath(f, WT) for f in fs] + ['packages/server/test/isolation/schedule.test.ts', 'packages/server/test/isolation/connectors.test.ts',
+                  'packages/server/test/isolation/inbox.test.ts', 'packages/server/test/workflows/retention.test.ts', 'packages/server/test/procedures/connections.test.ts',
+                  'packages/server/test/inbox/whatsapp/send.test.ts', 'packages/server/test/inbox/messenger/send.test.ts', 'packages/server/test/inbox/media.test.ts']
+            red, total = run(fs, f'{key}-third')
+        else:  # the reviewer's own probes
+            red, total = run(['packages/server/test/connectors/rev-s10a.test.ts'], f'{key}-rev', {'REV_PART': os.environ.get('REV_PART', 'interleave'), 'REV_OUT': os.path.join(R, 'runs', f'{key}-rev-obs.json')})
+    finally:
+        restore()
+    results[name] = {'total': total, 'red': red}
+    json.dump(results, open(resfile, 'w'), indent=1)
+    print(f'== {name} [{SET}] tests {total}: ' + ('GREEN everywhere' if not red else ''))
+    for f, bad in red.items():
+        print(f'   RED {f}: {len(bad)}')
+        for b in bad[:12]: print('       - ' + b[:230])
+    sys.stdout.flush()

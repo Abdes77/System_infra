@@ -306,6 +306,8 @@ export function waiterOf(
       `select l.pid from pg_catalog.pg_locks l
         where not l.granted and l.pid <> all($1::int[])
           and pg_catalog.pg_blocking_pids(l.pid) && $1::int[]
+          -- not an index built concurrently by another file: it waits for every open one
+          and l.locktype <> 'virtualxid'
         limit 1`,
       [ahead],
     );

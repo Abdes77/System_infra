@@ -15,7 +15,7 @@
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
 // the finish needs. Neither route logs its query string; a thrown error is logged only through
 // `scrubError`.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import {
   finishOAuthFlow,
@@ -25,6 +25,7 @@ import {
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import {
   fail,
   internalError,
@@ -88,9 +89,8 @@ export const oauthCallbackRoute: RouteModule = {
         // order of the app's `onError`, and the same address works again shortly. The tenant's
         // database is read here for a query with an `auth_code` (its connector decides the name).
         const requestId = c.get('requestId');
-        if (error instanceof TenantBusyError) {
-          return privately(tenantBusyResponse(error.retryAfterSeconds, requestId));
-        }
+        const busy = busySeconds(error);
+        if (busy !== null) return privately(tenantBusyResponse(busy, requestId));
         if (hostingRefusal(error)) return privately(hostingRefusalResponse(requestId));
         logDatabaseMismatch(error);
         return privately(

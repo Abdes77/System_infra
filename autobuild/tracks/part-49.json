@@ -1,14 +1,21 @@
 {
- "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-49.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-49.md, its review with the repairs: docs/design/part-49-review.md; one spec per track in autobuild/specs/. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has); the numbers after \"B:\" are the requirements of the build report there. Migrations: TBUY1 4900 to 4919, TBUY2 4920 to 4939, TBUY3 4940 to 4959, TBUY4 4960 to 4969, TBUY5 4970 to 4979, TBUY6 4980 to 4989 (platform); 4990 to 4999 are free. Feature keys, all off and in no plan: buying.cases (TBUY1), buying.valuation and buying.market_data (TBUY2), buying.part_payment and buying.settlements (TBUY3), buying.consignment (TBUY4), buying.bill_split (TBUY5); TBUY6 has none. Every track builds its own screens (docs/REQUIREMENTS.md section 23). HOLD: no track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. TBUY6, the stop for a module for all tenants that parts 49, 53, 55 and 57 share, needs nothing of part 48 and nothing else; so do these steps: TBUY1S01; TBUY2S01, S02; TBUY3S01; TBUY4S01, S02; TBUY5S01. They stay held until the chain lifts it. Fitted to the design of part 48 on 24 December 2026 (what is used of it: section 10 of the design): the needs name the TIP tracks each track really uses; the module's record types reach a workspace as the pinned layer templates/modules/buying/ (rank 20), which TBUY1S03 makes and TBUY2 to TBUY5 add to. Changed against the first cut, with the reasons in section 11 of the design: TBUY1 also needs T15D and TBUY6; TBUY2 needs TBUY1 and, of part 48, TIP3, TIP8 and TIP14 instead of TIP2; TBUY3 also needs TFIN13 (it brings T15Q); the origin columns of payments are TFIN13's (5335) and T17I's (1711), so TBUY3 uses 4940 to 4942; provider payouts are TFIN14, which needs TBUY3; TBUY4 also needs TFIN5 and uses TSAL4 by events and functions only, never by a migration; TBUY5 also needs TBUY1, and connects the packs' section for the whole part with `packSection`, which is TIP8's since part 48's section 16 (so the need for TIP4 went on 25 December 2026); TBUY4 also needs TSAL1, where `registerClaimCheck` is built; TBUY6 is new. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1). Fitted to parts 52 and 56 on 25 December 2026: TBUY1 has step S20 (cases from jobs and from a deal of the marketplace), 20 steps. After the adversarial reading of 25 December 2026 (autobuild/reviews/chain-f/D2-answers.md): TBUY3 also needs TFIN6 (the ledger's mirror of a counter-payment; it brings T18A and T18V) and T17L (the supplier side in the ledger), without which its tests of a set-off undone in a locked month cannot pass.",
  "tracks": [
   {
    "id": "TBUY1",
    "part": 49,
    "name": "The purchase case: offers from sellers matched to wishes, the highest bid calculated from expected price, costs and margin, approval below the margin, and decisions with reasons and a report (B: 05.01, 05.05, 05.06)",
    "needs": [
-    "TIP3"
+    "TIP1",
+    "TIP2",
+    "TIP3",
+    "TIP8",
+    "TIP9",
+    "TIP14",
+    "T15D",
+    "TBUY6"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 21,
    "branch": "claude/final-build-tbuy1",
    "priority": 6
   },
@@ -17,9 +24,12 @@
    "part": 49,
    "name": "Market value of a unit with confidence and freshness, comparable units, demand and price outlook, from the company's own sales and from licensed market data behind an adapter with a stand-in (B: 05.02, 05.03, 05.04)",
    "needs": [
-    "TIP2"
+    "TBUY1",
+    "TIP3",
+    "TIP8",
+    "TIP14"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tbuy2",
    "priority": 6
   },
@@ -29,10 +39,14 @@
    "name": "A unit taken in as part of a payment, its outstanding loan included, and paying a private seller over several lines with the difference billed (B: 05.07, 05.10)",
    "needs": [
     "TBUY1",
+    "TIP8",
     "T15I",
-    "T17I"
+    "T17I",
+    "TFIN13",
+    "TFIN6",
+    "T17L"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 18,
    "branch": "claude/final-build-tbuy3",
    "priority": 6
   },
@@ -42,9 +56,14 @@
    "name": "Consignment: selling for an owner with term, notice, renewal, commission and a final settlement (B: 05.08)",
    "needs": [
     "TBUY3",
-    "TSAL4"
+    "TIP2",
+    "TIP3",
+    "TIP8",
+    "TSAL4",
+    "TFIN5",
+    "TSAL1"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tbuy4",
    "priority": 6
   },
@@ -53,11 +72,24 @@
    "part": 49,
    "name": "One supplier bill split over several units, the parts always adding up to the bill (B: 05.09)",
    "needs": [
+    "TBUY1",
+    "TIP2",
     "TIP3",
+    "TIP8",
+    "TIP14",
     "T17I"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tbuy5",
+   "priority": 6
+  },
+  {
+   "id": "TBUY6",
+   "part": 49,
+   "name": "One stop for a module for all tenants, set by staff with a reason and without a deployment; shared by parts 49, 53, 55 and 57",
+   "needs": [],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tbuy6",
    "priority": 6
   }
  ]

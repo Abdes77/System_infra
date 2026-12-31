@@ -1,0 +1,1270 @@
+{
+  "format": 1,
+  "key": "boats",
+  "prefix": "bt",
+  "name": {
+    "en": "Boats",
+    "sv": "Båtar"
+  },
+  "description": {
+    "en": "For a boatyard and dealer that buys, sells, stores and services motor boats, sailing boats, outboard engines and boat trailers.",
+    "sv": "För ett båtvarv och en båthandlare som köper, säljer, förvarar och servar motorbåtar, segelbåtar, utombordsmotorer och båttrailrar."
+  },
+  "words": {
+    "unit": {
+      "en": {
+        "one": "boat",
+        "many": "boats",
+        "a": "a boat",
+        "the": "the boat",
+        "theMany": "the boats"
+      },
+      "sv": {
+        "one": "båt",
+        "many": "båtar",
+        "a": "en båt",
+        "the": "båten",
+        "theMany": "båtarna"
+      }
+    },
+    "seller": {
+      "en": {
+        "one": "seller",
+        "many": "sellers",
+        "a": "a seller",
+        "the": "the seller",
+        "theMany": "the sellers"
+      },
+      "sv": {
+        "one": "säljare",
+        "many": "säljare",
+        "a": "en säljare",
+        "the": "säljaren",
+        "theMany": "säljarna"
+      }
+    },
+    "buyer": {
+      "en": {
+        "one": "buyer",
+        "many": "buyers",
+        "a": "a buyer",
+        "the": "the buyer",
+        "theMany": "the buyers"
+      },
+      "sv": {
+        "one": "köpare",
+        "many": "köpare",
+        "a": "en köpare",
+        "the": "köparen",
+        "theMany": "köparna"
+      }
+    },
+    "owner": {
+      "en": {
+        "one": "owner",
+        "many": "owners",
+        "a": "an owner",
+        "the": "the owner",
+        "theMany": "the owners"
+      },
+      "sv": {
+        "one": "ägare",
+        "many": "ägare",
+        "a": "en ägare",
+        "the": "ägaren",
+        "theMany": "ägarna"
+      }
+    },
+    "branch": {
+      "en": {
+        "one": "branch",
+        "many": "branches",
+        "a": "a branch",
+        "the": "the branch",
+        "theMany": "the branches"
+      },
+      "sv": {
+        "one": "anläggning",
+        "many": "anläggningar",
+        "a": "en anläggning",
+        "the": "anläggningen",
+        "theMany": "anläggningarna"
+      }
+    },
+    "identifier": {
+      "en": {
+        "one": "serial number",
+        "many": "serial numbers",
+        "a": "a serial number",
+        "the": "the serial number",
+        "theMany": "the serial numbers"
+      },
+      "sv": {
+        "one": "serienummer",
+        "many": "serienummer",
+        "a": "ett serienummer",
+        "the": "serienumret",
+        "theMany": "serienumren"
+      }
+    },
+    "intake": {
+      "en": {
+        "one": "intake",
+        "many": "intakes",
+        "a": "an intake",
+        "the": "the intake",
+        "theMany": "the intakes"
+      },
+      "sv": {
+        "one": "inleverans",
+        "many": "inleveranser",
+        "a": "en inleverans",
+        "the": "inleveransen",
+        "theMany": "inleveranserna"
+      }
+    },
+    "usage": {
+      "en": {
+        "one": "engine hours",
+        "many": "engine hours",
+        "a": "a number of engine hours",
+        "the": "the engine hours",
+        "theMany": "the engine hours"
+      },
+      "sv": {
+        "one": "gångtid",
+        "many": "gångtider",
+        "a": "en gångtid",
+        "the": "gångtiden",
+        "theMany": "gångtiderna"
+      }
+    },
+    "price": {
+      "en": {
+        "one": "price",
+        "many": "prices",
+        "a": "a price",
+        "the": "the price",
+        "theMany": "the prices"
+      },
+      "sv": {
+        "one": "pris",
+        "many": "priser",
+        "a": "ett pris",
+        "the": "priset",
+        "theMany": "priserna"
+      }
+    },
+    "equipment": {
+      "en": {
+        "one": "equipment",
+        "many": "equipment",
+        "a": "a piece of equipment",
+        "the": "the equipment",
+        "theMany": "the equipment"
+      },
+      "sv": {
+        "one": "utrustning",
+        "many": "utrustningar",
+        "a": "en utrustning",
+        "the": "utrustningen",
+        "theMany": "utrustningarna"
+      }
+    }
+  },
+  "ai": {
+    "about": {
+      "en": "They buy, take in and sell new and used motor boats, sailing boats, outboard engines and boat trailers. Their yard services and repairs them, gets them ready for the water and stores them for customers over the winter. Buyers ask about length, engine, engine hours, berths, equipment and price.",
+      "sv": "De köper, byter in och säljer nya och begagnade motorbåtar, segelbåtar, utombordsmotorer och båttrailrar. På varvet servas och repareras de och görs klara för sjösättning, och kunders båtar vinterförvaras. Köpare frågar om längd, motor, gångtid, kojplatser, utrustning och pris."
+    },
+    "avoid": {
+      "en": ["tub", "old wreck"],
+      "sv": ["skorv", "vrak"]
+    }
+  },
+  "playbook": "boat-dealer",
+  "modules": [
+    "unit",
+    "buying",
+    "preparation",
+    "pictures",
+    "listings",
+    "work",
+    "billing",
+    "sales",
+    "storage",
+    "figures",
+    "suppliers"
+  ],
+  "roleSets": [],
+  "unit": {
+    "identifiers": [
+      {
+        "key": "bt_hull",
+        "name": {
+          "en": "Hull number",
+          "sv": "Skrovnummer"
+        },
+        "pattern": "^[A-Z0-9]{12,14}$",
+        "check": null,
+        "scan": true
+      },
+      {
+        "key": "bt_engine_number",
+        "name": {
+          "en": "Engine number",
+          "sv": "Motornummer"
+        },
+        "pattern": "^[A-Z0-9]{3,20}$",
+        "check": null,
+        "scan": false
+      },
+      {
+        "key": "bt_trailer_number",
+        "name": {
+          "en": "Serial number of the trailer",
+          "sv": "Trailerns serienummer"
+        },
+        "pattern": "^[A-Z0-9]{3,20}$",
+        "check": null,
+        "scan": false
+      }
+    ],
+    "classes": [
+      {
+        "key": "bt_motor_boat",
+        "name": {
+          "en": "Motor boat",
+          "sv": "Motorbåt"
+        },
+        "namePlural": {
+          "en": "Motor boats",
+          "sv": "Motorbåtar"
+        },
+        "icon": "boat",
+        "measure": "hours",
+        "measureUnit": "h",
+        "identifiers": ["bt_hull", "bt_engine_number"],
+        "main": "bt_hull",
+        "fields": [
+          "bt_type",
+          "bt_length",
+          "bt_beam",
+          "bt_draught",
+          "bt_weight",
+          "bt_engine_type",
+          "bt_engine_make",
+          "bt_fuel",
+          "bt_power",
+          "bt_hull_material",
+          "bt_berths",
+          "bt_persons"
+        ],
+        "required": ["bt_type", "bt_length", "bt_engine_type"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "bt_type",
+          "bt_length",
+          "bt_beam",
+          "bt_draught",
+          "bt_weight",
+          "bt_engine_type",
+          "bt_engine_make",
+          "bt_fuel",
+          "bt_power",
+          "bt_hull_material",
+          "bt_berths",
+          "bt_persons"
+        ],
+        "storable": true
+      },
+      {
+        "key": "bt_sailing_boat",
+        "name": {
+          "en": "Sailing boat",
+          "sv": "Segelbåt"
+        },
+        "namePlural": {
+          "en": "Sailing boats",
+          "sv": "Segelbåtar"
+        },
+        "icon": "sailboat",
+        "measure": "hours",
+        "measureUnit": "h",
+        "identifiers": ["bt_hull", "bt_engine_number"],
+        "main": "bt_hull",
+        "fields": [
+          "bt_sailing_type",
+          "bt_length",
+          "bt_beam",
+          "bt_draught",
+          "bt_weight",
+          "bt_engine_type",
+          "bt_engine_make",
+          "bt_fuel",
+          "bt_power",
+          "bt_hull_material",
+          "bt_berths",
+          "bt_persons",
+          "bt_sail_area"
+        ],
+        "required": ["bt_sailing_type", "bt_length", "bt_hull_material"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "bt_sailing_type",
+          "bt_length",
+          "bt_beam",
+          "bt_draught",
+          "bt_weight",
+          "bt_engine_type",
+          "bt_engine_make",
+          "bt_fuel",
+          "bt_power",
+          "bt_hull_material",
+          "bt_berths",
+          "bt_persons",
+          "bt_sail_area"
+        ],
+        "storable": true
+      },
+      {
+        "key": "bt_outboard_engine",
+        "name": {
+          "en": "Outboard engine",
+          "sv": "Utombordsmotor"
+        },
+        "namePlural": {
+          "en": "Outboard engines",
+          "sv": "Utombordsmotorer"
+        },
+        "icon": "engine",
+        "measure": "hours",
+        "measureUnit": "h",
+        "identifiers": ["bt_engine_number"],
+        "main": "bt_engine_number",
+        "fields": ["bt_weight", "bt_fuel", "bt_power", "bt_stroke", "bt_shaft_length"],
+        "required": ["bt_fuel", "bt_power", "bt_shaft_length"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "usage_amount",
+          "bt_weight",
+          "bt_fuel",
+          "bt_power",
+          "bt_stroke",
+          "bt_shaft_length"
+        ],
+        "storable": false
+      },
+      {
+        "key": "bt_trailer",
+        "name": {
+          "en": "Boat trailer",
+          "sv": "Båttrailer"
+        },
+        "namePlural": {
+          "en": "Boat trailers",
+          "sv": "Båttrailrar"
+        },
+        "icon": "trailer",
+        "measure": null,
+        "measureUnit": null,
+        "identifiers": ["bt_trailer_number"],
+        "main": "bt_trailer_number",
+        "fields": [
+          "bt_length",
+          "bt_weight",
+          "bt_gross_weight",
+          "bt_load",
+          "bt_boat_length",
+          "bt_braked"
+        ],
+        "required": ["bt_gross_weight", "bt_load"],
+        "publicFields": [
+          "title",
+          "maker",
+          "model",
+          "variant",
+          "model_year",
+          "first_use_on",
+          "colour",
+          "pictures",
+          "asked_price",
+          "bt_length",
+          "bt_weight",
+          "bt_gross_weight",
+          "bt_load",
+          "bt_boat_length",
+          "bt_braked"
+        ],
+        "storable": true
+      }
+    ],
+    "states": {
+      "words": {
+        "expected": {
+          "en": "On its way",
+          "sv": "På väg in"
+        },
+        "received": {
+          "en": "Arrived",
+          "sv": "Ankommen"
+        },
+        "in_preparation": {
+          "en": "Being prepared",
+          "sv": "Görs i ordning"
+        },
+        "for_sale": {
+          "en": "For sale",
+          "sv": "Till salu"
+        },
+        "delivered": {
+          "en": "Handed over",
+          "sv": "Överlämnad"
+        }
+      },
+      "hidden": [],
+      "forbidden": []
+    },
+    "equipment": [
+      {
+        "key": "bt_chart_plotter",
+        "name": {
+          "en": "Chart plotter",
+          "sv": "Kartplotter"
+        },
+        "group": "navigation",
+        "important": true
+      },
+      {
+        "key": "bt_echo_sounder",
+        "name": {
+          "en": "Echo sounder",
+          "sv": "Ekolod"
+        },
+        "group": "navigation",
+        "important": true
+      },
+      {
+        "key": "bt_autopilot",
+        "name": {
+          "en": "Autopilot",
+          "sv": "Autopilot"
+        },
+        "group": "navigation",
+        "important": false
+      },
+      {
+        "key": "bt_vhf_radio",
+        "name": {
+          "en": "VHF radio",
+          "sv": "VHF-radio"
+        },
+        "group": "navigation",
+        "important": false
+      },
+      {
+        "key": "bt_compass",
+        "name": {
+          "en": "Compass",
+          "sv": "Kompass"
+        },
+        "group": "navigation",
+        "important": false
+      },
+      {
+        "key": "bt_windlass",
+        "name": {
+          "en": "Electric anchor windlass",
+          "sv": "Elektriskt ankarspel"
+        },
+        "group": "deck",
+        "important": false
+      },
+      {
+        "key": "bt_bow_thruster",
+        "name": {
+          "en": "Bow thruster",
+          "sv": "Bogpropeller"
+        },
+        "group": "deck",
+        "important": true
+      },
+      {
+        "key": "bt_trim_tabs",
+        "name": {
+          "en": "Trim tabs",
+          "sv": "Trimplan"
+        },
+        "group": "deck",
+        "important": false
+      },
+      {
+        "key": "bt_bathing_platform",
+        "name": {
+          "en": "Bathing platform",
+          "sv": "Badplattform"
+        },
+        "group": "deck",
+        "important": false
+      },
+      {
+        "key": "bt_bathing_ladder",
+        "name": {
+          "en": "Bathing ladder",
+          "sv": "Badstege"
+        },
+        "group": "deck",
+        "important": false
+      },
+      {
+        "key": "bt_sprayhood",
+        "name": {
+          "en": "Sprayhood",
+          "sv": "Sprayhood"
+        },
+        "group": "deck",
+        "important": false
+      },
+      {
+        "key": "bt_cockpit_cover",
+        "name": {
+          "en": "Cockpit cover",
+          "sv": "Kapell"
+        },
+        "group": "deck",
+        "important": true
+      },
+      {
+        "key": "bt_heater",
+        "name": {
+          "en": "Heater",
+          "sv": "Värmare"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "bt_fridge",
+        "name": {
+          "en": "Fridge",
+          "sv": "Kylskåp"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_cooker",
+        "name": {
+          "en": "Cooker",
+          "sv": "Spis"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_toilet",
+        "name": {
+          "en": "Toilet",
+          "sv": "Toalett"
+        },
+        "group": "comfort",
+        "important": true
+      },
+      {
+        "key": "bt_shower",
+        "name": {
+          "en": "Shower",
+          "sv": "Dusch"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_shore_power",
+        "name": {
+          "en": "Shore power",
+          "sv": "Landström"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_battery_charger",
+        "name": {
+          "en": "Battery charger",
+          "sv": "Batteriladdare"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_solar_panel",
+        "name": {
+          "en": "Solar panel",
+          "sv": "Solpanel"
+        },
+        "group": "comfort",
+        "important": false
+      },
+      {
+        "key": "bt_furling_genoa",
+        "name": {
+          "en": "Furling genoa",
+          "sv": "Rullgenua"
+        },
+        "group": "sails",
+        "important": false
+      },
+      {
+        "key": "bt_spinnaker",
+        "name": {
+          "en": "Spinnaker",
+          "sv": "Spinnaker"
+        },
+        "group": "sails",
+        "important": false
+      },
+      {
+        "key": "bt_fire_extinguisher",
+        "name": {
+          "en": "Fire extinguisher",
+          "sv": "Brandsläckare"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "bt_bilge_pump",
+        "name": {
+          "en": "Electric bilge pump",
+          "sv": "Elektrisk länspump"
+        },
+        "group": "safety",
+        "important": false
+      },
+      {
+        "key": "bt_electric_start",
+        "name": {
+          "en": "Electric start",
+          "sv": "Elstart"
+        },
+        "group": "engine",
+        "important": false
+      },
+      {
+        "key": "bt_power_trim",
+        "name": {
+          "en": "Power trim and tilt",
+          "sv": "Powertrim och tilt"
+        },
+        "group": "engine",
+        "important": false
+      },
+      {
+        "key": "bt_winch",
+        "name": {
+          "en": "Winch",
+          "sv": "Vinsch"
+        },
+        "group": "trailer",
+        "important": false
+      },
+      {
+        "key": "bt_spare_wheel",
+        "name": {
+          "en": "Spare wheel",
+          "sv": "Reservhjul"
+        },
+        "group": "trailer",
+        "important": false
+      }
+    ]
+  },
+  "fields": [
+    {
+      "id": "01a2ae1e-c727-7718-8b4e-cd20dbfafd9a",
+      "on": "unit",
+      "key": "bt_type",
+      "type": "choice",
+      "name": {
+        "en": "Type of boat",
+        "sv": "Båttyp"
+      },
+      "order": 210,
+      "group": "boat",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "bowrider",
+          "label": {
+            "en": "Bowrider",
+            "sv": "Bowrider"
+          }
+        },
+        {
+          "id": "daycruiser",
+          "label": {
+            "en": "Day cruiser",
+            "sv": "Daycruiser"
+          }
+        },
+        {
+          "id": "cabin_cruiser",
+          "label": {
+            "en": "Cabin cruiser",
+            "sv": "Kabinbåt"
+          }
+        },
+        {
+          "id": "centre_console",
+          "label": {
+            "en": "Centre console",
+            "sv": "Styrpulpetbåt"
+          }
+        },
+        {
+          "id": "rib",
+          "label": {
+            "en": "Rigid inflatable boat",
+            "sv": "Ribbåt"
+          }
+        },
+        {
+          "id": "open_boat",
+          "label": {
+            "en": "Open boat",
+            "sv": "Öppen båt"
+          }
+        },
+        {
+          "id": "snipa",
+          "label": {
+            "en": "Snipa (double-ended motor boat)",
+            "sv": "Snipa"
+          }
+        },
+        {
+          "id": "hardtop",
+          "label": {
+            "en": "Hardtop",
+            "sv": "Hardtop"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7719-b40d-6e42480da6e5",
+      "on": "unit",
+      "key": "bt_length",
+      "type": "number",
+      "name": {
+        "en": "Length",
+        "sv": "Längd"
+      },
+      "order": 220,
+      "group": "dimensions",
+      "unitOf": {
+        "en": "m",
+        "sv": "m"
+      },
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-771a-9924-f221614b7fcb",
+      "on": "unit",
+      "key": "bt_beam",
+      "type": "number",
+      "name": {
+        "en": "Beam",
+        "sv": "Bredd"
+      },
+      "order": 230,
+      "group": "dimensions",
+      "unitOf": {
+        "en": "m",
+        "sv": "m"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-771b-b860-81b0133e7434",
+      "on": "unit",
+      "key": "bt_draught",
+      "type": "number",
+      "name": {
+        "en": "Draught",
+        "sv": "Djupgående"
+      },
+      "order": 240,
+      "group": "dimensions",
+      "unitOf": {
+        "en": "m",
+        "sv": "m"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-771c-9c31-9e46786cc7bc",
+      "on": "unit",
+      "key": "bt_weight",
+      "type": "number",
+      "name": {
+        "en": "Weight",
+        "sv": "Vikt"
+      },
+      "order": 250,
+      "group": "dimensions",
+      "unitOf": {
+        "en": "kg",
+        "sv": "kg"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-771d-96cc-4de4aca0b930",
+      "on": "unit",
+      "key": "bt_engine_type",
+      "type": "choice",
+      "name": {
+        "en": "Engine type",
+        "sv": "Motortyp"
+      },
+      "order": 260,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "outboard",
+          "label": {
+            "en": "Outboard",
+            "sv": "Utombordare"
+          }
+        },
+        {
+          "id": "inboard",
+          "label": {
+            "en": "Inboard",
+            "sv": "Inombordare"
+          }
+        },
+        {
+          "id": "sterndrive",
+          "label": {
+            "en": "Sterndrive",
+            "sv": "Inombordare med drev"
+          }
+        },
+        {
+          "id": "saildrive",
+          "label": {
+            "en": "Saildrive",
+            "sv": "Segelbåtsdrev"
+          }
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "No engine",
+            "sv": "Ingen motor"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-771e-9993-0365a686d8c6",
+      "on": "unit",
+      "key": "bt_engine_make",
+      "type": "text",
+      "name": {
+        "en": "Engine make",
+        "sv": "Motorfabrikat"
+      },
+      "order": 270,
+      "group": "engine",
+      "unitOf": null
+    },
+    {
+      "id": "01a2ae1e-c727-771f-bab1-0f3195cac688",
+      "on": "unit",
+      "key": "bt_fuel",
+      "type": "choice",
+      "name": {
+        "en": "Fuel",
+        "sv": "Drivmedel"
+      },
+      "order": 280,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "petrol",
+          "label": {
+            "en": "Petrol",
+            "sv": "Bensin"
+          }
+        },
+        {
+          "id": "diesel",
+          "label": {
+            "en": "Diesel",
+            "sv": "Diesel"
+          }
+        },
+        {
+          "id": "electric",
+          "label": {
+            "en": "Electric",
+            "sv": "El"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annat"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7720-bb16-f882875d38ef",
+      "on": "unit",
+      "key": "bt_power",
+      "type": "number",
+      "name": {
+        "en": "Engine power",
+        "sv": "Motoreffekt"
+      },
+      "order": 290,
+      "group": "engine",
+      "unitOf": {
+        "en": "kW",
+        "sv": "kW"
+      },
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7721-b14c-19ad4ffa819c",
+      "on": "unit",
+      "key": "bt_stroke",
+      "type": "choice",
+      "name": {
+        "en": "Two- or four-stroke",
+        "sv": "Två- eller fyrtakt"
+      },
+      "order": 300,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "two",
+          "label": {
+            "en": "Two-stroke",
+            "sv": "Tvåtakt"
+          }
+        },
+        {
+          "id": "four",
+          "label": {
+            "en": "Four-stroke",
+            "sv": "Fyrtakt"
+          }
+        }
+      ]
+    },
+    {
+      "id": "01a2ae1e-c727-7722-a8b5-fc903e45e721",
+      "on": "unit",
+      "key": "bt_shaft_length",
+      "type": "choice",
+      "name": {
+        "en": "Shaft length",
+        "sv": "Rigglängd"
+      },
+      "order": 310,
+      "group": "engine",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "short",
+          "label": {
+            "en": "Short",
+            "sv": "Kort"
+          }
+        },
+        {
+          "id": "long",
+          "label": {
+            "en": "Long",
+            "sv": "Lång"
+          }
+        },
+        {
+          "id": "extra_long",
+          "label": {
+            "en": "Extra long",
+            "sv": "Extra lång"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7723-bccb-81315c978aaa",
+      "on": "unit",
+      "key": "bt_hull_material",
+      "type": "choice",
+      "name": {
+        "en": "Hull material",
+        "sv": "Skrovmaterial"
+      },
+      "order": 320,
+      "group": "boat",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "glass_fibre",
+          "label": {
+            "en": "Glass fibre",
+            "sv": "Glasfiber"
+          }
+        },
+        {
+          "id": "aluminium",
+          "label": {
+            "en": "Aluminium",
+            "sv": "Aluminium"
+          }
+        },
+        {
+          "id": "wood",
+          "label": {
+            "en": "Wood",
+            "sv": "Trä"
+          }
+        },
+        {
+          "id": "steel",
+          "label": {
+            "en": "Steel",
+            "sv": "Stål"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annat"
+          }
+        }
+      ],
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7724-ab37-3a34f9bb3042",
+      "on": "unit",
+      "key": "bt_berths",
+      "type": "number",
+      "name": {
+        "en": "Berths",
+        "sv": "Kojplatser"
+      },
+      "order": 330,
+      "group": "boat",
+      "unitOf": null,
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7725-9e37-3ee53e0b0ae1",
+      "on": "unit",
+      "key": "bt_persons",
+      "type": "number",
+      "name": {
+        "en": "Max. persons",
+        "sv": "Max. antal personer"
+      },
+      "order": 340,
+      "group": "boat",
+      "unitOf": null
+    },
+    {
+      "id": "01a2ae1e-c727-7726-a040-45ddb64ef3fb",
+      "on": "unit",
+      "key": "bt_sail_area",
+      "type": "number",
+      "name": {
+        "en": "Sail area",
+        "sv": "Segelyta"
+      },
+      "order": 350,
+      "group": "boat",
+      "unitOf": {
+        "en": "m²",
+        "sv": "m²"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-7727-8125-4a3c987f4181",
+      "on": "unit",
+      "key": "bt_gross_weight",
+      "type": "number",
+      "name": {
+        "en": "Gross weight",
+        "sv": "Totalvikt"
+      },
+      "order": 360,
+      "group": "trailer",
+      "unitOf": {
+        "en": "kg",
+        "sv": "kg"
+      },
+      "indexed": true
+    },
+    {
+      "id": "01a2ae1e-c727-7728-aeb8-aead1df2b1a8",
+      "on": "unit",
+      "key": "bt_load",
+      "type": "number",
+      "name": {
+        "en": "Max. load",
+        "sv": "Maxlast"
+      },
+      "order": 370,
+      "group": "trailer",
+      "unitOf": {
+        "en": "kg",
+        "sv": "kg"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-7729-b2c7-bcfe3fc5aaf8",
+      "on": "unit",
+      "key": "bt_boat_length",
+      "type": "number",
+      "name": {
+        "en": "Max. boat length",
+        "sv": "Max. båtlängd"
+      },
+      "order": 380,
+      "group": "trailer",
+      "unitOf": {
+        "en": "m",
+        "sv": "m"
+      }
+    },
+    {
+      "id": "01a2ae1e-c727-772a-a710-db710e756939",
+      "on": "unit",
+      "key": "bt_braked",
+      "type": "boolean",
+      "name": {
+        "en": "Braked",
+        "sv": "Bromsad"
+      },
+      "order": 390,
+      "group": "trailer",
+      "unitOf": null
+    },
+    {
+      "id": "01a2ae23-30ce-71cb-b7a2-5ba085b37109",
+      "on": "unit",
+      "key": "bt_sailing_type",
+      "type": "choice",
+      "name": {
+        "en": "Type of sailing boat",
+        "sv": "Typ av segelbåt"
+      },
+      "order": 400,
+      "group": "boat",
+      "unitOf": null,
+      "options": [
+        {
+          "id": "keelboat",
+          "label": {
+            "en": "Keelboat",
+            "sv": "Kölbåt"
+          }
+        },
+        {
+          "id": "dinghy",
+          "label": {
+            "en": "Dinghy",
+            "sv": "Jolle"
+          }
+        },
+        {
+          "id": "multihull",
+          "label": {
+            "en": "Multihull",
+            "sv": "Flerskrovsbåt"
+          }
+        },
+        {
+          "id": "motorsailer",
+          "label": {
+            "en": "Motorsailer",
+            "sv": "Motorseglare"
+          }
+        },
+        {
+          "id": "other",
+          "label": {
+            "en": "Other",
+            "sv": "Annan"
+          }
+        }
+      ],
+      "indexed": true
+    }
+  ],
+  "sections": {
+    "suppliers": {}
+  }
+}

@@ -18,6 +18,9 @@
 // TINB3S09: the field `ai_state` of the conversation type, read (one record, and a list filtered
 // by it) and set alone, under the three roles on both storage settings: the same rights as the
 // conversation's own (`aiStateCases` of the oracle).
+//
+// TINB4S09: the qualification fields of the lead type (TINB4S01; `leadFieldCases` of the oracle),
+// each read, created with, and set alone on an own and on another user's lead: the lead's own rights.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -51,6 +54,12 @@ import {
   aiStateCases,
   expectedOutcome,
   type FieldOutcome,
+  LEAD_FIELD_KEYS,
+  LEAD_FIELD_OPERATIONS,
+  LEAD_FIELD_RIGHTS,
+  type LeadFieldCase,
+  type LeadFieldKey,
+  leadFieldCases,
   MESSAGE_FIELD_KEYS,
   type MessageFieldKey,
   type Outcome36,
@@ -520,6 +529,126 @@ describe.each(STORAGES)('permission matrix of part 36 (inbox) on %s storage', (s
   )('%s', async (_title, c) => {
     expect(await observeAiState(c)).toBe(c.expected);
   });
+
+  // ---------- the lead's qualification fields (TINB4S09) ----------
+
+  /** Two values of each field: what a lead is stored with, and what a case sets. */
+  const leadValues = (): Record<LeadFieldKey, [Values[string], Values[string]]> => ({
+    address: ['1 Oak St, Austin 78701', '9 Elm St, Austin 78702'],
+    service: ['roof repair', 'gutter cleaning'],
+    urgency: ['low', 'high'],
+    budget: [
+      { amount: 400000, currency: 'USD' },
+      { amount: 650000, currency: 'USD' },
+    ],
+    score: [40, 80],
+    qualified: [false, true],
+    status: ['new', 'qualified'],
+    reasons: ['The service is offered.', 'The job is in the area.'],
+    missing: ['Address', 'Urgency'],
+    assessed_at: ['2026-12-01T10:00:00.000Z', '2026-12-02T10:00:00.000Z'],
+    merged_into: [leadId, null],
+  });
+
+  /** A lead of the other user with every field: what the read cases read. */
+  let filled: ReturnType<typeof readLead> | null = null;
+  const readLead = async () => {
+    const type = typeKeyOf(schema, 'lead');
+    const fields = Object.entries(leadValues()).map(([key, [was]]) => [fieldOf(type, key), was]);
+    const values = { ...valuesOf('lead', `all fields ${storage}`), ...Object.fromEntries(fields) };
+    const { id } = await sys(OTHER).create(type.id, { values });
+    const row = await stored('lead', id);
+    if (row?.ownerId !== OTHER) throw new Error('the lead is not the other user’s');
+    return row;
+  };
+  const othersLead = () => {
+    filled ??= readLead();
+    return filled;
+  };
+
+  /** Runs one case of a qualification field, in the oracle's words. */
+  async function observeLeadField(c: LeadFieldCase): Promise<Outcome36 | string> {
+    const type = typeKeyOf(schema, 'lead');
+    const fieldId = fieldOf(type, c.field);
+    const [was, set] = leadValues()[c.field];
+    n += 1;
+    const mark = `${c.role} ${c.field} ${storage} ${n}`;
+    const store = as(c.role);
+    const same = (found: unknown, value: unknown) => isDeepStrictEqual(found ?? null, value);
+    const values = { ...valuesOf('lead', mark), [fieldId]: was };
+    if (c.op === 'create a lead with the field') {
+      try {
+        const made = await store.create(type.id, { values });
+        const kept = await stored('lead', made.id);
+        return same(kept?.values[fieldId], was) ? 'done' : 'created, yet not stored as sent';
+      } catch (e) {
+        const outcome = refusal(e);
+        const found = await sys().list({ typeId: type.id, filter: markFilter('lead', mark) });
+        return found.rows.length === 0 ? outcome : `${outcome}, yet created`;
+      }
+    }
+    if (c.op === "read the field of another user's lead") {
+      const record = await othersLead();
+      if (!same(record.values[fieldId], was)) return 'the lead was not made with the field';
+      try {
+        const row = await store.get(type.id, record.id);
+        return same(row.values[fieldId], was) ? 'shown' : 'not shown';
+      } catch (e) {
+        return refusal(e);
+      }
+    }
+    const owner = c.op === 'set the field on an own lead' ? USER : OTHER;
+    const record = await sys(owner).create(type.id, { values });
+    const before = await stored('lead', record.id);
+    if (record.ownerId !== owner || !same(before?.values[fieldId], was)) {
+      return 'the lead was not made with its owner and the field';
+    }
+    try {
+      await store.update(type.id, record.id, {
+        expectedVersion: record.version,
+        values: { [fieldId]: set },
+      });
+      const after = await stored('lead', record.id);
+      return same(after?.values[fieldId], set) ? 'done' : 'saved, yet not stored';
+    } catch (e) {
+      const outcome = refusal(e);
+      return isDeepStrictEqual(await stored('lead', record.id), before)
+        ? outcome
+        : `${outcome}, yet changed`;
+    }
+  }
+
+  it.each(leadFieldCases().map((c) => [`${c.role}: ${c.op} (lead.${c.field})`, c] as const))(
+    '%s',
+    async (_title, c) => {
+      expect(await observeLeadField(c)).toBe(c.expected);
+    },
+  );
+});
+
+it("the lead's qualification fields give each role the lead type's own rights (TINB4S09)", () => {
+  const cases = leadFieldCases();
+  expect(cases).toHaveLength(
+    ROLE_KEYS.length * LEAD_FIELD_KEYS.length * LEAD_FIELD_OPERATIONS.length,
+  );
+  for (const c of cases) {
+    expect(c.expected, `${c.role}: ${c.op}`).toBe(expectedOutcome(c.role, LEAD_FIELD_RIGHTS[c.op]));
+  }
+  // The fields are those of the template's lead map, but the three a lead had before (TINB4S01).
+  const map = JSON.parse(
+    readFileSync(join(objectsDir, '..', 'inbox', 'lead-map.json'), 'utf8'),
+  ) as { fields: Record<string, string>; statusField: string };
+  const mapped = [...Object.values(map.fields), map.statusField].filter(
+    (key) => !['name', 'email', 'phone'].includes(key),
+  );
+  expect([...LEAD_FIELD_KEYS].sort()).toEqual(mapped.sort());
+  // No role hides or locks one of them.
+  const type = typeKeyOf(inboxSchema('json'), 'lead');
+  for (const role of ROLE_KEYS) {
+    const ruled = Object.keys(roleOf(role).rules[type.id]?.fields ?? {});
+    for (const key of LEAD_FIELD_KEYS)
+      expect(ruled, `${role}: ${key}`).not.toContain(fieldOf(type, key));
+  }
 });
 
 it("the ai_state rows of part 36 give each role the conversation type's own rights (TINB3S09)", () => {

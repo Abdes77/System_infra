@@ -30,7 +30,8 @@
 // `provenMail` leaves out the conversations without a proven email, and `unheardMail` names the others
 // among messages. The scope a reply reads is not narrowed. A message its adapter marked `automated` (the
 // receiving server calls its sender forged) is no word of the person on any lead: no reply turn is told
-// of it (`ai/reply/generate.ts`), and `unheardMail` always names it.
+// of it (`ai/reply/generate.ts`), and `unheardMail` always names it. Nor is what a stranger wrote into
+// the person's thread (`strangerMailSql`, TINB4S08f).
 //
 // Read in the caller's tenant only: every statement names `tx.tenantId`.
 import type { TenantDb } from '@erp/db';
@@ -42,6 +43,7 @@ import {
   provenIdentitySql,
   provenMailSql,
   provenThreadSql,
+  strangerMailSql,
   verifiedIdentitySql,
 } from './leads-resolve.ts';
 
@@ -161,7 +163,7 @@ export async function leadProof(db: TenantDb, leadId: string): Promise<LeadProof
 
 /**
  * Which of the messages `ids` to us an assessment of their lead does not hear: one marked `automated`,
- * and, on a lead with somebody `verified` (`leadProof`), an email that proved no sender.
+ * one a stranger wrote into the person's thread (`strangerMailSql`), and, on a lead with somebody `verified` (`leadProof`), an email that proved no sender.
  */
 export async function unheardMail(
   db: TenantDb,
@@ -176,7 +178,7 @@ export async function unheardMail(
            on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
          join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
         where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[]) and m.direction = 'in'
-          and (m.automated is not null
+          and (m.automated is not null or ${strangerMailSql('m')}
                or $3::boolean and ${emailIdentitySql('i')} and not ${provenMailSql('m')})`,
       [tx.tenantId, ids, verified],
     ),

@@ -96,7 +96,7 @@ Deviations:
 Skipped:
 - The live Neon dry run (`restore-neon.live.test.ts`) is skipped without `NEON_API_KEY`. Its entry
   is `docs/HUMAN_TODO.md` 12.TRST1-1. Command:
-  `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the
+  `NEON_API_KEY=… NEON_PROJECT_ID=<NEON_PROJECT_ID> pnpm test:live restore-neon`, with the
   project's admin platform and tenant database URLs set.
 
 Third-party code: none searched or copied. This step is platform-specific test code (rule 14 does

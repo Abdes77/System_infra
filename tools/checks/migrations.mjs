@@ -21,6 +21,9 @@
 // It also fails on `create index concurrently` without `if not exists`: a build that is cut off
 // leaves an invalid index, and the migrator finds and drops it at the next run only for a file with
 // these words (`concurrentIndex`, packages/db/src/migrate.ts); without them every later run fails.
+// For the same reason the statement of every other no-transaction file says `if not exists` or `if
+// exists`, or is one that can always run again: when the connection is cut between the statement
+// and its record, the migrator runs it a second time.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,6 +55,7 @@ const withoutIfNotExists = new Set([
   'packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql',
   'packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql',
 ]);
+const runsAgain = /\bif\s+(?:not\s+)?exists\b|^\s*(?:vacuum|analyze|reindex)\b/;
 const concurrentIndex =
   /\bcreate\s+(?:unique\s+)?index\s+concurrently\b(?!\s+if\s+not\s+exists\b)/g;
 
@@ -137,6 +141,11 @@ for (const rel of files) {
   const noTransaction = /^\s*-- erp:no-transaction\s*$/m.test(
     text.split('\n').slice(0, 5).join('\n'),
   );
+  if (noTransaction && !withoutIfNotExists.has(rel) && !runsAgain.test(sql)) {
+    errors.push(
+      `${rel}: the statement of a no-transaction file cannot run twice: write it with "if not exists" or "if exists" (the migrator runs it again when the connection is cut before the file is recorded)`,
+    );
+  }
   const r = spawnSync(
     squawk,
     [

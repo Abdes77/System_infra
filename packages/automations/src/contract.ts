@@ -53,6 +53,8 @@ export interface AutomationDef {
   limits: readonly LimitDef[];
   /** Reasons for which a run ends quietly and that count against a version. At most two. */
   quietEnds?: readonly string[];
+  /** The codes by which this automation says that a version failed: constants, never a value. */
+  failureCodes?: readonly string[];
   figures: readonly FigureDef[];
   /** No real trial until staff release it, for the reason named: 'design 41, A21'. */
   needsRelease?: string;

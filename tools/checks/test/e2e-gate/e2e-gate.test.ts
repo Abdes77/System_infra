@@ -36,7 +36,7 @@ function put(root: string, rel: string, text: string): void {
   writeFileSync(join(root, rel), text);
 }
 
-const config = (extra = '', retries = '0', ignore = "['pwa/**', 'perf/**']") =>
+const config = (extra = '', retries = '0', ignore = "['pwa/**', 'perf/**', 'second-factor/**']") =>
   `export default {\n  testDir: 'e2e',\n  testIgnore: ${ignore},\n  retries: ${retries},\n${extra}};\n`;
 const plainConfig = (retries = '0') =>
   `export default {\n  testDir: 'e2e/x',\n  retries: ${retries},\n};\n`;
@@ -50,6 +50,7 @@ function suite(files: Record<string, string> = {}): string {
   put(root, 'playwright.config.ts', config());
   put(root, 'playwright.pwa.config.ts', plainConfig());
   put(root, 'playwright.perf.config.ts', plainConfig());
+  put(root, 'playwright.second-factor.config.ts', plainConfig());
   put(root, 'package.json', JSON.stringify({ scripts: { 'test:e2e': `${RUN} --trace off` } }));
   put(root, 'e2e/a.spec.ts', CLEAN);
   put(root, 'e2e/helpers.ts', 'export const x = 1;\n');
@@ -160,6 +161,14 @@ describe('e2e-gate: the configurations', () => {
     expect(errors[0]).toMatch(/^playwright\.perf\.config\.ts:3: /);
   });
 
+  it('refuses retries: 1 in the second-factor configuration', async () => {
+    const errors = await errorsOf(
+      suite({ 'playwright.second-factor.config.ts': plainConfig('1') }),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^playwright\.second-factor\.config\.ts:3: /);
+  });
+
   it('refuses a configuration without retries', async () => {
     const errors = await errorsOf(
       suite({
@@ -173,8 +182,20 @@ describe('e2e-gate: the configurations', () => {
   it('refuses a testIgnore that also ignores a11y/**', async () => {
     const errors = await errorsOf(
       suite({
-        'playwright.config.ts': config('', '0', "['pwa/**', 'perf/**', 'a11y/**']"),
+        'playwright.config.ts': config(
+          '',
+          '0',
+          "['pwa/**', 'perf/**', 'second-factor/**', 'a11y/**']",
+        ),
       }),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^playwright\.config\.ts:3: testIgnore must be exactly/);
+  });
+
+  it('refuses a testIgnore that leaves the second-factor suite in', async () => {
+    const errors = await errorsOf(
+      suite({ 'playwright.config.ts': config('', '0', "['pwa/**', 'perf/**']") }),
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^playwright\.config\.ts:3: testIgnore must be exactly/);

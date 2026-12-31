@@ -25,7 +25,7 @@ import { contract, contractToJson } from '@erp/api-contract';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
@@ -63,6 +63,13 @@ import {
   setFeatures,
 } from '../reports/support.ts';
 import { DEAL, LIMITED_ROLE, type Member, NAME, ROLE_IDS, STAGE } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the object store: `missing` makes the server see none. */
 const files = vi.hoisted(() => ({ missing: false }));

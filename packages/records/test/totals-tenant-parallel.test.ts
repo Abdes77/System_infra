@@ -4,9 +4,12 @@
 // counts. One read transaction of A forces the planner to a parallel plan (settings local to the
 // transaction), runs `EXPLAIN (ANALYZE)` of the very statement `totals` builds, asserts that the
 // plan reads the table with workers, and runs the statement; its groups and sums must be those
-// computed in JavaScript from A's rows only, and one of the answers must have had workers. Workers get
-// `app.tenant_id` and the row-level security of the table with the rest of the leader's settings;
-// this keeps that from changing unseen.
+// computed in JavaScript from A's rows only, and one of the answers must have had workers. The
+// leader reads no rows itself: on tables this small it is often done before a worker starts, and
+// rows that only a worker would have shown stay unseen. The statement that answers cannot say
+// itself which workers it had: it is explained before and after, and both must have had one.
+// Workers get `app.tenant_id` and the row-level security of the table with the rest of the
+// leader's settings; this keeps that from changing unseen.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, pollUntil, purgeTenant, withConn } from '@erp/db/testing';
@@ -97,8 +100,8 @@ const workers = (nodes: PlanNode[], what: 'Planned' | 'Launched'): number =>
 /**
  * A test-only handle on `db`: its read transaction forces the planner to parallel plans with
  * settings local to that transaction, and for the statement of a `totals` call (the one that
- * starts with `with p as`) first runs `EXPLAIN (ANALYZE)` of it in the same transaction and
- * notes the nodes of its plan, then runs the statement itself, so the store gets the rows of the
+ * starts with `with p as`) runs `EXPLAIN (ANALYZE)` of it before and after the statement itself in
+ * the same transaction and notes the nodes of the two plans, so the store gets the rows of the
  * statement that was explained. Only a row costs anything, so that workers pay off as soon as the
  * planner expects rows at all; that it does is what the `analyze` of `beforeAll` sees to.
  */
@@ -124,14 +127,19 @@ function forcingParallel(db: TenantDb, plans: PlanNode[][]): TenantDb {
                 `set_config('cpu_tuple_cost', '100', true), ` +
                 `set_config('parallel_leader_participation', 'off', true)`,
             );
-            const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
-              `explain (analyze, format json) ${text}`,
-              params,
-            );
-            const [plan] = row?.['QUERY PLAN'] ?? [];
-            if (!plan) throw new Error('no plan');
-            plans.push(nodesOf(plan.Plan));
-            return tx.query(text, params);
+            const explain = async () => {
+              const [row] = await tx.query<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
+                `explain (analyze, format json) ${text}`,
+                params,
+              );
+              const [plan] = row?.['QUERY PLAN'] ?? [];
+              if (!plan) throw new Error('no plan');
+              plans.push(nodesOf(plan.Plan));
+            };
+            await explain();
+            const answer = await tx.query(text, params);
+            await explain();
+            return answer;
           },
         } as typeof tx),
       ),
@@ -200,15 +208,17 @@ describe.each(STORAGES)(
           actor,
         });
         check(await store.totals(q));
-        expect(plans).toHaveLength(1);
-        const nodes = plans[0] as PlanNode[];
-        // The table itself, or the one of its parts that holds A's rows.
-        const scans = nodes.filter(
-          (n) => `tenant.${n['Relation Name']}`.replace(/_p\d+$/, '') === table,
-        );
-        expect(scans.map((n) => n['Parallel Aware'])).toEqual([true]);
-        expect(workers(nodes, 'Planned')).toBeGreaterThanOrEqual(1);
-        return workers(nodes, 'Launched') >= 1;
+        // The plan before the answer and the plan after it.
+        expect(plans).toHaveLength(2);
+        for (const nodes of plans) {
+          // The table itself, or the one of its parts that holds A's rows.
+          const scans = nodes.filter(
+            (n) => `tenant.${n['Relation Name']}`.replace(/_p\d+$/, '') === table,
+          );
+          expect(scans.map((n) => n['Parallel Aware'])).toEqual([true]);
+          expect(workers(nodes, 'Planned')).toBeGreaterThanOrEqual(1);
+        }
+        return plans.every((nodes) => workers(nodes, 'Launched') >= 1);
       }, 30_000);
     }
 

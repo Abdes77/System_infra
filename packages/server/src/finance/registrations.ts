@@ -89,10 +89,16 @@ async function registrationIn(tx: SqlRunner, id: string): Promise<TaxRegistratio
   return rows[0]?.registration ?? null;
 }
 
-/** The row of `id`; unknown, malformed and another tenant's are alike. */
+/** The row of `id`, or null; unknown, malformed and another tenant's are alike. */
+export const findRegistration = async (
+  db: TenantDb,
+  id: string,
+): Promise<TaxRegistration | null> =>
+  typeof id === 'string' && UUID.test(id) ? db.read((tx) => registrationIn(tx, id)) : null;
+
+/** The row of `id`, else `FinanceNotFound`. */
 async function registrationOf(db: TenantDb, id: string): Promise<TaxRegistration> {
-  const row =
-    typeof id === 'string' && UUID.test(id) ? await db.read((tx) => registrationIn(tx, id)) : null;
+  const row = await findRegistration(db, id);
   if (!row) throw new FinanceNotFound();
   return row;
 }

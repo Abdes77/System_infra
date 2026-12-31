@@ -99,7 +99,8 @@ function deepFreeze<T>(value: T): T {
  * than stands here, raise the number; when it allows less, leave it. `sources` names the pages.
  * `confirmed: true`: read on the vendor's own page, which says what the comment beside it says.
  * `confirmed: false`: no page confirms the value the comment names, it is the design's.
- * Goals, kinds, facets, texts, media and `resultMaxAgeDays` are the design's and have no source here.
+ * Goals, kinds, facets, texts, media and `resultMaxAgeDays` are the design's and have no source
+ * here, but for Meta's primary text and LinkedIn's business name.
  */
 export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreeze<
   Record<AdsPlatform, Capability>
@@ -213,7 +214,7 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
       feed: {
         headlines: { min: 1, max: 5, chars: 255 },
         descriptions: { min: 0, max: 5, chars: 255 },
-        primaryTexts: { min: 1, max: 5, chars: 2200 },
+        primaryTexts: { min: 1, max: 5, chars: 1024 },
         businessName: { min: 1, max: 1, chars: 75 },
       },
     },
@@ -240,6 +241,12 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
       {
         page: 'https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting',
         read: '2026-12-22',
+        confirmed: true,
+      },
+      // The primary text: "Body text: maximum length of 1024 characters."
+      {
+        page: 'https://developers.facebook.com/docs/marketing-api/ad-creative/asset-feed-spec/options',
+        read: '2026-12-25',
         confirmed: true,
       },
       // Not confirmed: the smallest budget (the page gives no amount, it varies by country and
@@ -383,7 +390,7 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
         headlines: { min: 1, max: 1, chars: 200 },
         descriptions: { min: 0, max: 1, chars: 300 },
         primaryTexts: { min: 1, max: 1, chars: 3000 },
-        businessName: { min: 1, max: 1, chars: 25 },
+        businessName: { min: 1, max: 1, chars: 100 },
       },
     },
     media: { feed: { minImages: 1, minVideos: 0, ratios: LANDSCAPE_SQUARE_PORTRAIT } },
@@ -398,6 +405,14 @@ export const CAPABILITIES: Readonly<Record<AdsPlatform, Capability>> = deepFreez
       {
         page: 'https://business.linkedin.com/advertise/ads/best-practices/maximize-your-budget',
         read: '2026-12-22',
+        confirmed: true,
+      },
+      // The business name: a single image ad has no name field
+      // (business.linkedin.com/advertise/ads/sponsored-content/single-image-ads/specs), the name
+      // shown is the Page's, which has a "100-character limit".
+      {
+        page: 'https://www.linkedin.com/help/linkedin/answer/a566295',
+        read: '2026-12-25',
         confirmed: true,
       },
       // Not confirmed: `figureDelayMinutes` (the page says "near real-time", without a number),

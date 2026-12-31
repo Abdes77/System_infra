@@ -283,10 +283,12 @@ describe('text a person cannot see', () => {
     const document = own(pdf.document, { getPage: async () => own(page, { render }) });
     const read = await lookAtPage({ ...pdf, document }, 1);
     expect([...read.why.keys()]).toEqual([]);
+    // Where one letter stays open no other is certain.
+    const detail = 'the page cannot be drawn to check for hidden text';
     expect(told(read)).toEqual({
-      seen: ['Seen'],
-      marked: ['White', 'Dark'],
-      notices: [{ code: 'hidden_unsure', page: 1, count: 9 }],
+      seen: [],
+      marked: ['Seen', 'White', 'Dark'],
+      notices: [{ code: 'hidden_unsure', page: 1, count: 13, detail }],
     });
   });
 

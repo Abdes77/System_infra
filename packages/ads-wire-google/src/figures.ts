@@ -14,18 +14,18 @@ import {
   lastId,
   letterOf,
 } from './ids.ts';
-import { toMinor, unitsToMinor } from './money.ts';
+import { digitsFor, toMinorUp, unitsToMinor } from './money.ts';
 import { operation } from './operation.ts';
 import {
   checkOwn,
   countOr0,
   digitsAt,
   type JsonObject,
-  listAt,
   numberAt,
   numberOr0,
   objectAt,
   optText,
+  rowsOf,
   textAt,
   Unreadable,
 } from './read.ts';
@@ -95,15 +95,19 @@ function minorOf(
   value: number,
   convert: (value: number, digits: number) => number,
 ): number {
+  const digits = digitsFor(ctx);
   try {
-    return convert(value, ctx.currencyDigits);
+    return convert(value, digits);
   } catch {
     throw new Unreadable(`${key} is not an amount`);
   }
 }
 
 const spendAt = (ctx: WireContext, metrics: JsonObject): number =>
-  minorOf(ctx, 'costMicros', numberAt(metrics, 'costMicros'), toMinor);
+  minorOf(ctx, 'costMicros', numberAt(metrics, 'costMicros'), toMinorUp);
+
+/** The cost as the `fieldMask` of an answer names it. */
+const COST_FIELD = 'metrics.costMicros';
 
 /** What `idOfCampaign` reads. */
 export const CAMPAIGN_FIELDS = [
@@ -237,7 +241,8 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = operation
     const { level } = input;
     const stages = stagesOf(level);
     const turn = turnOf(stages, input.cursor);
-    const items = (listAt(json, 'results') as JsonObject[]).map((row): WireFigure => {
+    // Without rows only the mask says that this answer is about the cost: else "nothing spent".
+    const items = rowsOf(ctx.accountId, json, COST_FIELD).map((row): WireFigure => {
       const metrics = objectAt(row, 'metrics');
       const value = numberOr0(metrics, 'conversionsValue');
       return {
@@ -284,7 +289,7 @@ export const readSearchTerms: NonNullable<WireOperations['readSearchTerms']> = o
     return pageOf(ctx, query, turnOf(TERM_STAGES, input.cursor).token);
   },
   read(ctx, input, json) {
-    const items = (listAt(json, 'results') as JsonObject[]).map((row) => {
+    const items = rowsOf(ctx.accountId, json).map((row) => {
       const metrics = objectAt(row, 'metrics');
       return {
         term: textAt(objectAt(row, 'searchTermView'), 'searchTerm'),

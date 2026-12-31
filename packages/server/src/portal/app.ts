@@ -18,12 +18,13 @@
 // Request limits (design part 20, 2.18, track T20C; `rate.ts`): every answer about a tenant whose
 // portal is on is charged once to the tenant's bucket (`rate.tenant`) and carries the `RateLimit-*`
 // headers, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included; `rpc.ts` charges the
-// portal user (`rate.portal`) after the session read, and nothing else charges a subject.
+// portal user (`rate.portal`) after the session read, or the link of a link request (`rate.perLink`)
+// after the read of its row, and nothing else charges a subject.
 // The gate runs before the host routes, before usage and before the charge (DECISIONS, T20AS04 and
 // T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
 // refused records no usage and is charged to nobody. A request refused after it (402, 429) is
 // counted in usage.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { type Context, Hono } from 'hono';
@@ -31,6 +32,7 @@ import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import {
   bodyLimitStage,
   originStage,
@@ -49,8 +51,10 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
+import { routeLimiter } from '../middleware/route-limiter.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
 import type { PortalContext, PortalEnv } from './context.ts';
@@ -59,6 +63,11 @@ import { portalHostStage } from './host.ts';
 import { portalRouter } from './procedures.ts';
 import { portalRateStage } from './rate.ts';
 import { type PortalRouteDeps, portalRoutes } from './routes/index.ts';
+import {
+  PORTAL_SIGNOUT_PATH,
+  PORTAL_SIGNOUTS_PER_MINUTE,
+  portalLeaveStage,
+} from './routes/signin.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
@@ -166,13 +175,16 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // settings read of the gate, the session read of a procedure or of the sign-out): an answer,
     // not a failure, as in the member API. The sign-in start and verify never throw it
     // (`signin.ts`).
-    if (error instanceof TenantBusyError) {
-      return withRate(c, tenantBusyResponse(error.retryAfterSeconds, requestId));
-    }
+    const busy = busySeconds(error);
+    if (busy !== null) return withRate(c, tenantBusyResponse(busy, requestId));
     // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.
     if (hostingRefusal(error)) return withRate(c, hostingRefusalResponse(requestId));
+    // A database another region serves: an unknown host, as in the member API.
+    if (wrongRegionRefusal(error)) {
+      return withRate(c, errorResponse('NOT_FOUND', undefined, requestId));
+    }
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     // A connection failure of the database outside a handler (the host, the gate, a sign-in route,
@@ -181,8 +193,20 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 
+  // The sign-out's own limit per address, before anything is read.
+  shared.use(
+    PORTAL_SIGNOUT_PATH,
+    routeLimiter({
+      route: PORTAL_SIGNOUT_PATH,
+      windowSeconds: 60,
+      max: PORTAL_SIGNOUTS_PER_MINUTE,
+      keyByHost: true,
+      ...(deps.now ? { now: deps.now } : {}),
+    }),
+  );
+
   // 2. build check.
-  shared.use('*', buildCheck());
+  shared.use('*', buildCheck([`POST ${PORTAL_SIGNOUT_PATH}`]));
 
   for (const m of portalRoutes) if (m.stage === 'open') m.mount(app, routeDeps);
 
@@ -196,6 +220,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
       return next();
     });
   }
+  // A sign-out ends its session here, before the gate, the bucket and `shut` could refuse it.
+  app.post(PORTAL_SIGNOUT_PATH, portalLeaveStage());
   app.use('*', portalStateStage({ runtime, settings }));
 
   // Usage: one `usage_add` call when a request the gate let through ends.

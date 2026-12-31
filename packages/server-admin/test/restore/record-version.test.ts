@@ -16,8 +16,8 @@
 // - F: the stale save touches another field than the change it missed. Such a save is merged
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
-// - G: rows the product deletes for good (a schedule of imports, a section of the playbook, a
-//   website source), which leave no version in their table: they come back above it too.
+// - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
+//   of the playbook, a website source), which leave no version in their table: they come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
@@ -40,7 +40,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { removeRegistration } from '../../../server/src/finance/registrations.ts';
 import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
+import { removeProject } from '../../../server/src/intake/store.ts';
+import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
+import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
+import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
 import {
   readScheduleSettings,
@@ -49,6 +53,7 @@ import {
 } from '../../../server/src/schedule/settings.ts';
 import { SettingConflictError } from '../../../server/src/settings-module/errors.ts';
 import { readTenantValues, setTenantValue } from '../../../server/src/settings-module/store.ts';
+import { contextOf } from '../../../server/test/files/jobs-support.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -120,7 +125,12 @@ async function restoreTo(tenant: RestoreTestTenant, at: Date): Promise<Record<st
   );
   await runToEnd(dry.runId);
   const real = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    {
+      previewRunId: dry.runId,
+      confirmSubdomain: tenant.subdomain,
+      confirmAccessChanges: true,
+      confirmDeleted: true,
+    },
     staff.actor(),
     { source: kit.source },
   );
@@ -234,12 +244,15 @@ let g: RestoreTestTenant;
 let s: RestoreTestTenant;
 const oldSource = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
+const projectId = newId();
 /** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
     q(
       `select 'import_schedules' as t, version::int as version, name as content
          from tenant.import_schedules where tenant_id = $1::uuid
+       union all select 'intake_projects', version::int, name
+         from tenant.intake_projects where tenant_id = $1::uuid
        union all select 'knowledge_playbook_overrides', version::int, content #>> '{}'
          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
        union all select 'knowledge_sources', version::int, status
@@ -260,6 +273,11 @@ async function seedRemovable(): Promise<void> {
          jsonb_build_array(jsonb_build_object('from', '/name', 'fieldId', $3::text)),
          $3::uuid, '{"every":"day","hour":2,"minute":30,"timeZone":"UTC"}', $4::uuid, 'paused')`,
       [g.tenantId, scheduleId, newId(), g.ownerId],
+    );
+    await q(
+      `insert into tenant.intake_projects (tenant_id, id, name, owner_user_id, source_kind, version)
+       values ($1::uuid, $2::uuid, 'at the point', $3::uuid, 'files', 1)`,
+      [g.tenantId, projectId, g.ownerId],
     );
     await q(
       `insert into tenant.knowledge_playbook_overrides (tenant_id, section, content)
@@ -303,6 +321,8 @@ async function changeAndRemove(): Promise<void> {
   const db = getTenantDb(g.tenantId);
   const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
   await removeSchedule({ db, actor } as Parameters<typeof removeSchedule>[0], scheduleId);
+  await removeProject(db, actor, g.ownerId, projectId);
+  await runIntakeSweep(contextOf('intake.sweep', db, undefined));
   await resetOverride(db, actor, { section: 'objections' });
   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
   await removeRegistration(
@@ -656,7 +676,23 @@ describe('a save with a version read before a tenant restore', () => {
           [s.tenantId, entityId],
         ),
       );
+      // The company's profile: one row a tenant, saved with the version the client read.
+      const profile = (legalName: string, expectedVersion: number | null) =>
+        saveProfile(
+          db,
+          settingsActor(),
+          { legalName: { value: legalName, from: 'person' } },
+          { expectedVersion },
+        );
+      expect((await profile('made after the point', null)).version).toBe(1);
       const given = await restoreTo(s, point);
+      // The profile says nothing, above the version held; neither that one nor "none" saves.
+      expect(await readProfile(db)).toEqual({ version: 2, profile: {} });
+      expect(given.knowledge_profile).toBe(2);
+      for (const old of [1, null]) {
+        await expect(profile('stale', old)).rejects.toBeInstanceOf(KnowledgeConflictError);
+      }
+      expect((await profile('set again', 2)).version).toBe(3);
       // Of no pack, so the entity reads its own pack's defaults; the next save counts on.
       const left = await tax();
       expect(left).toMatchObject({ packId: 'zz', defaultSalesCode: null, version: 2 });
@@ -743,10 +779,13 @@ describe('a save with a version read before a tenant restore', () => {
 
   it('every table whose rows the product deletes for good is in `REMOVALS`', () => {
     const packages = join(import.meta.dirname, '../../../');
+    // As a statement, or through `deleteRows` of the intake, which is given the table's name.
+    const DELETES =
+      /(?:delete\s+from\s+(?:only\s+)?tenant\.|\bdeleteRows\(\s*tx,\s*')([a-z0-9_]+)/gi;
     const found = new Set<string>();
     for (const file of globSync('*/src/**/*.ts', { cwd: packages })) {
       const text = readFileSync(join(packages, file), 'utf8');
-      for (const [, table] of text.matchAll(/delete\s+from\s+(?:only\s+)?tenant\.([a-z0-9_]+)/gi)) {
+      for (const [, table] of text.matchAll(DELETES)) {
         if (VERSIONED.includes(table as string)) found.add(table as string);
       }
     }

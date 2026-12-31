@@ -1,8 +1,8 @@
 {
   "page": "https://developers.google.com/google-ads/api/docs/campaigns/create-ad-groups",
   "read": "2026-12-22",
-  "confirmed": true,
-  "note": "Search: one operation. Places, languages, ages, gender and the bid stand on the campaign and are not sent again.",
+  "confirmed": false,
+  "note": "Search: the ad group with its ages and gender as exclusions, people of unknown age and gender too. Places, languages, the bid and the days stand on the campaign and are not sent again. The table of criteria allows the exclusion on an ad group without naming the kind; no page shows it on search (OP9).",
   "context": {},
   "input": {
     "campaignId": "111~777~S",
@@ -61,6 +61,72 @@
               "name": "Roof repair [mnopqrstuvwx]",
               "status": "ENABLED",
               "type": "SEARCH_STANDARD"
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "ageRange": {
+                "type": "AGE_RANGE_18_24"
+              }
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "ageRange": {
+                "type": "AGE_RANGE_55_64"
+              }
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "ageRange": {
+                "type": "AGE_RANGE_65_UP"
+              }
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "ageRange": {
+                "type": "AGE_RANGE_UNDETERMINED"
+              }
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "gender": {
+                "type": "MALE"
+              }
+            }
+          }
+        },
+        {
+          "adGroupCriterionOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/-1",
+              "negative": true,
+              "gender": {
+                "type": "UNDETERMINED"
+              }
             }
           }
         }

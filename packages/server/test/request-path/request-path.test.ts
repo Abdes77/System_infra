@@ -213,6 +213,25 @@ describe('build check (item 2)', () => {
     expect(unknown.status).toBe(409);
   });
 
+  it('a sign-out of an old build ends the session all the same', async () => {
+    const { host, owner } = await oneTenant();
+    const session = await signInAs(owner, host);
+    vi.stubEnv('MIN_CLIENT_BUILD', MIN);
+    const app = testApp();
+    const headers = { 'x-build-id': '20250101T000000Z-bbbbbbb', cookie: session.cookie };
+    expect((await app.fetch(rpc(host, 'me/get', { headers }))).status).toBe(409);
+    const res = await app.fetch(
+      new Request(`https://${host}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { ...headers, origin: `https://${host}`, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie().join()).toMatch(/session_token=;[^,]*Max-Age=0/);
+    expect((await app.as(session, host).call('me.get')).status).toBe(401);
+  });
+
   it('the same, a newer build, and a request without the header pass', async () => {
     vi.stubEnv('MIN_CLIENT_BUILD', MIN);
     const { host } = await oneTenant();
@@ -414,7 +433,7 @@ describe('role safety', () => {
   it('/api/health answers 200 with the safe role of the test environment', async () => {
     const res = await testApp().as(null, 'whatever.erp.test').get('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, region: 'eu' });
   });
 
   it("with unsafeDbEnv('superuser') /api/health answers 503 with the reason", async () => {

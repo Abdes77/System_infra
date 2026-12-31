@@ -10,8 +10,17 @@ import { type AddressInfo, connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { AFTER_ANSWER_GRACE_MS, shutdown, trackAnswers } from '../../src/shutdown.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {

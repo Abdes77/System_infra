@@ -48,6 +48,11 @@ technical term is explained where it first appears.
    configuration, with nothing lost.
 4. Server and API: procedures (names, inputs, outputs), feature keys (new keys start off),
    jobs, events. Client: blocks, hooks, pages. Staff-only code stays in the four staff packages.
+   Blocks first (`docs/REQUIREMENTS.md` section 4.2): for every screen say what it is made of,
+   in this order: existing blocks with their settings on a configured page; one more setting on
+   an existing block; a new general block with its settings; a hand-coded page with its reason.
+   A module's settings are declared in the settings registry; its own data and operations reach
+   the blocks as registered views and operations (`docs/design/part-60.md`, section 10).
 5. Isolation, sign-in and permissions: what changes, the attack cases to add to the isolation
    suite (K1) and the permission matrix (K2), and what the independent reviewer must examine.
 6. Frozen contract clauses changed: file, clause, the new wording, why.

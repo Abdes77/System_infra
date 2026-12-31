@@ -15,7 +15,16 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { newId } from '@erp/db/id';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Every call of the disk the store makes, in order: the function and its first argument. */
 const disk = vi.hoisted(() => [] as string[]);

@@ -1,0 +1,1 @@
+packages/server/src/portal/about.ts:1: names readProfile of the knowledge folder; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

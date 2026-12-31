@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,14 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Row {
   id: string;
@@ -159,7 +167,7 @@ let lead: Row;
 const stubEnv = () => {
   for (const [key, value] of Object.entries({
     FILES_S3_BUCKET: '',
-    FILES_SCAN: '',
+    FILES_SCAN: 'eicar',
     NODE_ENV: 'test',
     APP_ENV: 'test',
     FILES_DIR: dirs.objects,

@@ -10,7 +10,9 @@
 // `apac.` inference profile, with the endpoint, the region and the credentials given explicitly so
 // no AWS_* variable is ever read. An `eu` call never falls back to the default route. Without any
 // of those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so
-// tests and a local run need no account.
+// tests and a local run need no account. The fixtures come from `setMockFixtures` (tests of this
+// process) and, only where APP_ENV is `development` or `test`, from the JSON file AI_STAND_IN_FILE
+// names, read anew at each turn: so a browser test scripts the server that runs beside it.
 //
 // A turn the model declines (stop `refusal`) is asked once more, same input and route, of the
 // fallback model when the route has one (design part 13, 2.17): `AI_FALLBACK_MODEL` on the default
@@ -46,6 +48,7 @@
 // gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
 // listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
 // calls included, read from the SDK's prompt. Without a task it is unchanged.
+import { readFileSync } from 'node:fs';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -213,6 +216,40 @@ export class ModelUnavailableError extends Error {
   }
 }
 
+/** What a turn had spent when it failed with an error that has no `usage` of its own. */
+const spentBefore = new WeakMap<object, ModelUsage>();
+
+/**
+ * The tokens known to be spent on a turn that failed: of a declined first ask whose fallback ask
+ * then failed, whatever the failure was. Undefined when nothing is known; never an estimate.
+ */
+export function usageBefore(error: unknown): ModelUsage | undefined {
+  if (error instanceof ModelUnavailableError) return error.tokens > 0 ? error.usage : undefined;
+  return typeof error === 'object' && error !== null ? spentBefore.get(error) : undefined;
+}
+
+/**
+ * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
+ * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
+ * and stays an error that staff see.
+ */
+const TOO_LARGE =
+  /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
+
+/**
+ * Why the provider refused a request for what it is, so that the same request would fail again:
+ * `too_large`, or `refused` for any other 4xx except a timeout, a conflict or a rate limit. Null for
+ * every other error (an overloaded provider is `ModelUnavailableError`).
+ */
+export function requestRefusal(error: unknown): 'too_large' | 'refused' | null {
+  if (!APICallError.isInstance(error)) return null;
+  const status = error.statusCode;
+  if (status === undefined || status < 400 || status > 499) return null;
+  if (status === 408 || status === 409 || status === 429) return null;
+  if (status === 413 || (status === 400 && TOO_LARGE.test(error.message))) return 'too_large';
+  return 'refused';
+}
+
 /** One turn as the adapter runs it: `askModel`'s input, or `askText`'s as one user message. */
 interface TurnRequest extends AskModelInput {
   /** `askText`: one text answer, no tools. */
@@ -273,6 +310,49 @@ export function setMockFixtures(list: readonly MockFixture[]): void {
   fixtures = list;
 }
 
+/** The environments that run only on a developer's machine or in CI (as `adapters/fx.ts`). */
+const LOCAL_ENVS = new Set(['development', 'test']);
+
+const fixtureFileSchema: z.ZodType<MockFixture[]> = z.array(
+  z.strictObject({
+    match: z.string(),
+    steps: z.array(
+      z.strictObject({
+        text: z.string().optional(),
+        toolCalls: z.array(z.strictObject({ name: z.string(), input: z.unknown() })).optional(),
+        refusal: z.union([z.boolean(), z.literal('primary')]).optional(),
+        object: z.unknown().optional(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * The fixtures of the file AI_STAND_IN_FILE (relative to the working directory), read at each turn:
+ * a test writes it while the server runs. Ignored outside `LOCAL_ENVS`, without a word, so that
+ * nothing stops a hosted app; a missing file is no fixtures, any other one that cannot be used is
+ * named in a warning, never with its content.
+ */
+function fileFixtures(): readonly MockFixture[] {
+  const file = process.env.AI_STAND_IN_FILE;
+  if (!file || !LOCAL_ENVS.has((process.env.APP_ENV ?? '').trim().toLowerCase())) return [];
+  try {
+    return fixtureFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`model: the stand-in file ${file} is not an array of fixtures; it is ignored`);
+    }
+    return [];
+  }
+}
+
+/** The fixture of a question: one of `setMockFixtures` first, then one of the file. */
+function fixtureFor(question: string): MockFixture | undefined {
+  const asked = question.toLowerCase();
+  const matches = (f: MockFixture) => asked.includes(f.match.toLowerCase());
+  return fixtures.find(matches) ?? fileFixtures().find(matches);
+}
+
 const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
 /** The tool messages after the last user message: how many mock steps were already replayed. */
@@ -323,7 +403,7 @@ function defaultStep(messages: readonly ModelMessage[], step: number): MockStep 
 /** The scripted step of a turn: the fixture's next one, else the default conversation. */
 function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } {
   const user = lastUserText(input.messages);
-  const fixture = fixtures.find((f) => user.toLowerCase().includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(user);
   if (input.textOnly) {
     // One text answer: the fixture's first step without its tool calls, else an echo.
     const first = fixture?.steps[0];
@@ -493,6 +573,8 @@ const NETWORK_FAILURE = /^(fetch failed|failed to fetch|network ?error)/i;
  */
 function providerFailure(error: unknown): unknown {
   if (RetryError.isInstance(error)) {
+    // Busy at first, then refused for its size: the refusal is what counts.
+    if (requestRefusal(error.lastError) === 'too_large') return error.lastError;
     const status = APICallError.isInstance(error.lastError)
       ? error.lastError.statusCode
       : undefined;
@@ -782,6 +864,8 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
         error.status,
       );
     }
+    // An error of another kind (the turn's end time, a refused request) is not changed.
+    if (typeof error === 'object' && error !== null) spentBefore.set(error, first.usage);
     throw error;
   }
 }
@@ -1084,8 +1168,7 @@ function standInModel(scripted?: { route: AiRoute; attempt: Attempt }): Language
 
 /** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
 function standInAnswer(question: string): string {
-  const lower = question.toLowerCase();
-  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(question);
   if (!fixture) return STAND_IN_TEXT;
   const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
   return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');

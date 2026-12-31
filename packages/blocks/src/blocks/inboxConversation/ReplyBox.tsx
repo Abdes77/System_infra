@@ -98,7 +98,7 @@ interface ReplyBoxProps {
  * it on a low screen, as a desk's at 200 % zoom is, of which it would leave a hand's breadth free.
  */
 const STUCK =
-  'max-md:[@media(min-height:35rem)]:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.5rem+1px+max(0.25rem,env(safe-area-inset-bottom)))]';
+  'max-md:[@media(min-height:35rem)]:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:-mb-4 max-md:rounded-b-[12px] max-md:border-t max-md:border-border max-md:bg-card max-md:p-4 max-md:in-[[data-navigation]:not([data-navigation=side])]:bottom-[calc(3.875rem+1px+max(0.375rem,env(safe-area-inset-bottom,0px)))]';
 
 function Place({
   stuck = true,

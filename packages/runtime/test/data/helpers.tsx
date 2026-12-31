@@ -1,4 +1,4 @@
-import type { BlockRuntime, TimelineEntry } from '@erp/blocks';
+import type { BlockRuntime, HistoryEntry, TimelineEntry } from '@erp/blocks';
 import { useAction, useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 import type { QueryClient } from '@tanstack/react-query';
@@ -248,6 +248,41 @@ export function fakeComments(entries: TimelineEntry[] = []) {
     return { ok: true as const };
   });
   return { comments: { list, create, edit, remove }, list, create, edit, remove };
+}
+
+/** One version of a record, as `records.history` gives it: `title` changed. */
+export const version = (n: number, over: Partial<HistoryEntry> = {}): HistoryEntry => ({
+  version: n,
+  at: new Date(Date.parse('2026-12-01T12:00:00.000Z') + n * 60_000).toISOString(),
+  action: n === 1 ? 'create' : 'update',
+  actor: { userId: 'u2', staff: false, system: false },
+  changes: { title: [n === 1 ? null : `Title ${n - 1}`, `Title ${n}`] },
+  ...over,
+});
+
+/**
+ * A fake of `records.history` over one record's versions (newest first): pages with the index of
+ * the next entry as the cursor, and no `nextCursor` on the last page, as the server does.
+ */
+export function fakeHistory(entries: HistoryEntry[]) {
+  return vi.fn(
+    async (input: {
+      typeId: string;
+      id: string;
+      cursor?: string;
+      limit?: number;
+    }): Promise<{
+      entries: HistoryEntry[];
+      nextCursor?: string;
+    }> => {
+      const from = input.cursor ? Number(input.cursor) : 0;
+      const to = from + (input.limit ?? 25);
+      return {
+        entries: entries.slice(from, to),
+        ...(to < entries.length ? { nextCursor: String(to) } : {}),
+      };
+    },
+  );
 }
 
 /** A built document as `print.preview` answers it. */

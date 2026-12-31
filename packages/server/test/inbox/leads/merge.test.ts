@@ -12,7 +12,7 @@
 //   - merged leads leave the list and cannot be answered.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitChange, type Json, ValidationError } from '@erp/db';
+import { claimCommand, commitChange, type Json, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -738,6 +738,80 @@ describe.concurrent('a run that is cut off', () => {
     await expectMerged(a, person);
   });
 
+  it('a command used before a restore, whose version is gone, is no write: it is made under a new one', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    const { bindings } = await recordsIn(a);
+    // As the restore of a tenant leaves it: the command is in the cursor and known, its version gone.
+    const useUp = (id: string, commandId: unknown) =>
+      inChange(a.db, (tx) =>
+        claimCommand(tx, {
+          commandId: commandId as string,
+          actor: system,
+          action: 'record.update',
+          object: { kind: 'record', id },
+        }),
+      );
+    const cutAfter = async (step: number) => {
+      onStep.set(suggestion.id, (at) => {
+        if (at === step) throw new Crash();
+      });
+      await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+      onStep.delete(suggestion.id);
+      return (await suggestionOf(a, x.leadId, y.leadId)).merge_cursor;
+    };
+    await runJob(a, suggestion.id);
+    expect(await cutAfter(2)).toMatchObject({ step: 3 });
+    const move = newId();
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_merge_suggestions
+            set merge_cursor = merge_cursor || jsonb_build_object('conversations', $3::jsonb)
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, suggestion.id, JSON.stringify({ [y.conversationId]: move })],
+      ),
+    );
+    await useUp(y.conversationId, move);
+    const cursor = await cutAfter(5);
+    expect((await conversationLead(a, y.conversationId)).lead).toBe(x.leadId);
+    await useUp(x.leadId, cursor.fill);
+    await useUp(y.leadId, cursor.mark);
+    await runJob(a, suggestion.id);
+    await expectMerged(a, person);
+    // Each was made under a command of its own that nobody had used.
+    const commands = await rows<{ command_id: string }>(
+      a,
+      `select command_id from tenant.record_versions
+        where tenant_id = $1::uuid and record_id = any($2::uuid[]) and type_id = any($3::uuid[])
+          and version > 1 and command_id is not null`,
+      [
+        [x.leadId, y.leadId, y.conversationId],
+        [bindings.lead.typeId, bindings.inbox_conversation.typeId],
+      ],
+    );
+    expect(commands).toHaveLength(3);
+    for (const id of [move, cursor.fill, cursor.mark]) {
+      expect(commands.map((c) => c.command_id)).not.toContain(id);
+    }
+  });
+
+  it('a command used by an earlier run is not written again over what a member changed since', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    await runJob(a, suggestion.id);
+    // The run dies after the merged lead was marked; a member makes it a new lead again meanwhile.
+    onWrite.set(y.leadId, () => {
+      throw new Crash();
+    });
+    await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+    onWrite.delete(y.leadId);
+    await setStatus(a, y.leadId, 'new');
+    const { version } = await leadRecord(a, y.leadId);
+    await runJob(a, suggestion.id);
+    expect(await suggestionOf(a, x.leadId, y.leadId)).toMatchObject({ state: 'merged' });
+    expect(await leadRecord(a, y.leadId)).toMatchObject({ version });
+  });
+
   it('two runs at once: the later one takes over, the other writes nothing more', async () => {
     const person = await split(a);
     const { x, y, suggestion } = person;
@@ -1285,7 +1359,11 @@ describe.concurrent('startMerge', () => {
     expect(await refusal(start(a, third))).toBe('inbox_leads_merged');
     expect(await refusal(start(a, input))).toBe('inbox_leads_merged');
     // The kept lead can take more, and one without a suggestion gets the reason `member`.
-    const more = await memberMerge(a, { keepId: z.leadId, mergeId: x.leadId });
+    const more = await memberMerge(a, {
+      keepId: z.leadId,
+      mergeId: x.leadId,
+      strangersConfirmed: true,
+    });
     const [row] = (await suggestionsOf(a, z.leadId)).filter((s) => s.id === more);
     expect(row).toMatchObject({ reason: 'member', state: 'merged', keep_lead_id: z.leadId });
     // The history of the first merge names the lead everything is on now.
@@ -1474,7 +1552,11 @@ describe.concurrent("the scope after a member's merge", () => {
     const besideX = await visit(a, { email: xEmail, text: 'VISITOR-X' });
     const besideY = await visit(a, { phone: yPhone, text: 'VISITOR-Y' });
     expect([besideX.leadId, besideY.leadId]).toEqual([x.leadId, y.leadId]);
-    const id = await memberMerge(a, { keepId: x.leadId, mergeId: y.leadId });
+    const id = await memberMerge(a, {
+      keepId: x.leadId,
+      mergeId: y.leadId,
+      strangersConfirmed: true,
+    });
     expect(await confirmationsOf(a, id)).toEqual(
       [x, y]
         .map((w) => ({ identity_id: w.identityId, from_lead_id: w.leadId }))
@@ -1545,8 +1627,9 @@ describe.concurrent("the scope after a member's merge", () => {
       ]);
     }
     const [one, two, three] = people.map(([w]) => w) as [Written, Written, Written];
-    await memberMerge(a, { keepId: one.leadId, mergeId: two.leadId });
-    await memberMerge(a, { keepId: three.leadId, mergeId: one.leadId });
+    const yes = { strangersConfirmed: true };
+    await memberMerge(a, { keepId: one.leadId, mergeId: two.leadId, ...yes });
+    await memberMerge(a, { keepId: three.leadId, mergeId: one.leadId, ...yes });
     await expectScopes(a, three.leadId, [people]);
     // One of them is on another lead later (a member deleted theirs): out of the scope.
     const other = await seeded(a, { email: address(), name: 'Other' });
@@ -1622,6 +1705,46 @@ describe.concurrent('two proven people only a visitor links', () => {
     expect((await strangers()).size).toBe(1);
     await prove(a, p, [{ kind: 'phone', value: phone }]);
     expect((await strangers()).size).toBe(0);
+  });
+});
+
+describe.concurrent('two proven people nothing proven links (F3 and F5 of the review before the merge)', () => {
+  /** Two people of the test channel who share no key, with a suggestion that says they do. */
+  const apart = async () => {
+    const x = await seeded(a, { email: address(), name: 'X' });
+    const y = await seeded(a, { email: address(), name: 'Y' });
+    const pair = { leadId: x.leadId, otherLeadId: y.leadId };
+    const id = await inChange(a.db, (tx) =>
+      suggestMerge(tx, { ...pair, reason: 'shared_channel_key', keyKind: 'email' }),
+    );
+    return { x, y, id: id as string };
+  };
+
+  it('an automatic merge needs a key verified on both sides now, not only none that is not', async () => {
+    const { x, y, id } = await apart();
+    const alone = { suggestionId: id, keepId: x.leadId, mergeId: y.leadId, decidedBy: null };
+    expect(await refusal(start(a, alone))).toBe('inbox_leads_member');
+    await mergeByJob(a, id);
+    // It waits for a member, who is told that they may be strangers.
+    expect(await suggestionOf(a, x.leadId, y.leadId)).toMatchObject({
+      state: 'open',
+      reason: 'unverified_channel_key',
+    });
+    expect((await leadRecord(a, y.leadId)).values[a.lead.statusFieldId]).toBe('new');
+  });
+
+  it('they are strangers whatever a suggestion says, and without one too', async () => {
+    const { x, y, id } = await apart();
+    const z = await seeded(a, { phone: number(), name: 'Z' });
+    for (const other of [y, z]) {
+      const input = { keepId: x.leadId, mergeId: other.leadId, decidedBy: newId() };
+      expect(await refusal(start(a, input))).toBe('inbox_leads_strangers');
+    }
+    expect((await suggestionsOf(a, x.leadId)).map((s) => [s.id, s.state])).toEqual([[id, 'open']]);
+    // A key both channels proved says that they are one.
+    const email = address();
+    for (const who of [x, z]) await prove(a, who, [{ kind: 'email', value: email }]);
+    await start(a, { keepId: x.leadId, mergeId: z.leadId, decidedBy: newId() });
   });
 });
 
@@ -1715,6 +1838,64 @@ describe.concurrent('the contact of the kept lead', () => {
     expect(said).toContain(x.leadId);
     for (const value of ['Yara', 'newer', '@merge.test', '+1512'])
       expect(said).not.toContain(value);
+  });
+});
+
+describe.concurrent('a field the member who decided may not write (F-TINB4-14)', () => {
+  const budget = { amount: 120_000, currency: 'EUR' };
+  /** Two leads whose merge began: the one that goes has a budget and a service. */
+  const begun = async (fillable?: string[]) => {
+    const x = await seeded(a, { email: address(), name: 'X' });
+    const y = await seeded(a, { email: address(), name: 'Y' });
+    const f = a.lead.fields as Record<string, string>;
+    await setLead(a, y.leadId, { [f.budget as string]: budget, [f.service as string]: 'roof' });
+    const { suggestionId } = await start(a, {
+      keepId: x.leadId,
+      mergeId: y.leadId,
+      decidedBy: newId(),
+      strangersConfirmed: true,
+      ...(fillable ? { fillable } : {}),
+    });
+    const kept = async () => {
+      const { values } = await leadRecord(a, x.leadId);
+      return { budget: values[f.budget as string], service: values[f.service as string] };
+    };
+    return { x, y, suggestionId, kept };
+  };
+
+  it.each(['after step 4', "after the write of the kept lead's record"])(
+    'is not filled by a run that goes on %s either, and is named',
+    async (where) => {
+      const { budget: locked, service } = a.lead.fields;
+      const { x, suggestionId, kept } = await begun([service as string]);
+      let cut = false;
+      const crash = () => {
+        if (cut) return;
+        cut = true;
+        throw new Crash();
+      };
+      if (where === 'after step 4') onStep.set(suggestionId, (at) => at === 4 && crash());
+      else onWrite.set(x.leadId, (at) => at === 6 && crash());
+      await expect(runJob(a, suggestionId)).rejects.toThrow(Crash);
+      await runJob(a, suggestionId);
+      expect(cut).toBe(true);
+      expect(await kept()).toEqual({ budget: undefined, service: 'roof' });
+      const steps = await rows<{ detail: { step?: number; notCarried?: string[] } }>(
+        a,
+        `select detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'inbox.leads.merge' and object_id = $2`,
+        [suggestionId],
+      );
+      const step6 = steps.filter((row) => row.detail.step === 6);
+      expect(step6.map((row) => row.detail.notCarried)).toEqual([[locked]]);
+    },
+  );
+
+  it('is none when the cursor names no fields, as for server code: all are filled', async () => {
+    const { x, y, suggestionId, kept } = await begun();
+    expect((await suggestionOf(a, x.leadId, y.leadId)).merge_cursor).toEqual({});
+    await runJob(a, suggestionId);
+    expect(await kept()).toEqual({ budget, service: 'roof' });
   });
 });
 

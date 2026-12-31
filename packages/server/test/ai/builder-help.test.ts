@@ -488,6 +488,58 @@ describe('proposeDraftOps', () => {
     expect(dropped.ops).toHaveLength(2);
   });
 
+  it('TUI02-F1: a field is compared with the last body known under its id, as in builder.draftApply', async () => {
+    const body = { typeId: TYPE, type: 'orgUnit', name: { en: 'Wombatcolour' }, order: 1 };
+    const unit = structuredClone(LAYER) as ConfigLayer;
+    const objects = (unit.doc as { objects: { id: string; body: object }[] }).objects;
+    for (const o of objects) if (o.id === FIELD) o.body = body;
+    const layers = [unit];
+    const entry = (more: object) =>
+      ({
+        id: FIELD,
+        kind: 'field',
+        key: 'zq_hidden_field',
+        rev: 2,
+        base: { layer: LAYER_ID, rev: 1 },
+        ...more,
+      }) as unknown as ConfigDoc['objects'][number];
+    // Published with a default of the tenant.
+    const mine = { orgUnitDefault: 'creator' };
+    const base: ConfigDoc = { ...EMPTY, objects: [entry({ body: { ...body, ...mine } })] };
+    const off = (at: number) => ({ path: `ops.${at}`, code: 'feature_off' });
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...body, name: { en: 'Colour' }, ...more },
+    });
+    // The draft without a body of the field: what a restore shows again is compared too.
+    const removed: ConfigDoc = { ...EMPTY, objects: [entry({ removed: true })] };
+    const back = [{ op: 'restore', id: FIELD }, update(mine)];
+    setMockFixtures([{ match: 'published-unit-restored', steps: [propose(back), propose(back)] }]);
+    const restored = await proposeDraftOps(
+      input('published-unit-restored', { layers, base, doc: removed }),
+    );
+    expect(restored.issues).toContainEqual(off(0));
+    // The draft without an entry of the field: an update keeps the published default.
+    setMockFixtures([
+      { match: 'published-unit-dropped', steps: [propose([update({})]), propose([update({})])] },
+      { match: 'published-unit-kept', steps: [propose([update(mine)])] },
+    ]);
+    const dropped = await proposeDraftOps(
+      input('published-unit-dropped', { layers, base, doc: EMPTY }),
+    );
+    expect(dropped.issues).toContainEqual(off(0));
+    const kept = await proposeDraftOps(input('published-unit-kept', { layers, base, doc: EMPTY }));
+    expect(kept.issues).toEqual([]);
+    // With the key nothing is compared.
+    setMockFixtures([{ match: 'published-unit-free', steps: [propose(back.slice(0, 1))] }]);
+    const features = [...FEATURES, 'access.rules'];
+    const free = await proposeDraftOps(
+      input('published-unit-free', { layers, base, doc: removed, features }),
+    );
+    expect(free.issues).not.toContainEqual(off(0));
+  });
+
   it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {
     const page = (name: string, key: string) => {
       const op = addPage(name);

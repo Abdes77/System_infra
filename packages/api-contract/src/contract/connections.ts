@@ -109,6 +109,8 @@ export const connectionOAuthStatusSchema = z.object({
   refreshedAt: z.string().nullable(),
   refreshFailedAt: z.string().nullable(),
   refreshFailedCode: z.string().nullable(),
+  /** The vendor could not be reached for a day in a row, since then; it is still asked. */
+  unreachableSince: z.string().nullable(),
 });
 
 export const connections = {

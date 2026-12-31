@@ -8,7 +8,14 @@
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type ScratchQueue, scratchQueue } from '@erp/db/testing';
-import { drainOnce, jobByName, jobEvent, registeredSchedules, subscribersOf } from '@erp/jobs';
+import {
+  configureJobs,
+  drainOnce,
+  jobByName,
+  jobEvent,
+  registeredSchedules,
+  subscribersOf,
+} from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
@@ -30,6 +37,11 @@ import {
   stateOf,
   storeOf,
 } from './records-index-fill-support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 // The clock of the 60-second rule: `offset.ms` after the real time.
 const offset = { ms: 61_000 };

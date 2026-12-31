@@ -7,18 +7,26 @@
 // a lead the store does not return is `NotFoundError`, also another tenant's, and a suggestion is
 // there only for who can read both its leads; whatever changes a lead (a merge, a dismissal, an
 // assessment) also needs the update right on it, on both leads of a pair (`mayWrite` of
-// `@erp/records`), else `ForbiddenError`. The rows of the inbox (`inbox_lead_assessments`,
+// `@erp/records`), else `ForbiddenError`. A merge asks more, for what it writes besides
+// (`merge-rights.ts`). The rows of the inbox (`inbox_lead_assessments`,
 // `inbox_merge_suggestions`) are answered only for leads the store returned in the same call, and
 // of an assessment only its time, whether one is under way, and which of the facts the caller sees come
-// from an email whose sender is not confirmed: its values come from the lead record as the caller
-// sees it.
+// from an email whose sender is not confirmed (nothing of that to whom the messages of the inbox do not
+// tell who wrote them): its values come from the lead record as the caller sees it.
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import { NotFoundError, type RecordRow } from '@erp/records';
 import { countDailyKey } from '../../ai-limit.ts';
 import { type InboxCaller, mayUpdate } from '../ai/drafts.ts';
 import type { InboxBindings } from '../binding.ts';
-import { LEADS_LIMIT_MAX, type Page, readable, type ScanPosition, scanReturned } from '../leads.ts';
+import {
+  hidesText,
+  LEADS_LIMIT_MAX,
+  type Page,
+  readable,
+  type ScanPosition,
+  scanReturned,
+} from '../leads.ts';
 import type { LeadKeyKind } from '../leads-resolve.ts';
 import { inboxText } from '../text.ts';
 import { type LeadAssessmentKey, readLeadBinding } from './binding.ts';
@@ -30,7 +38,8 @@ import {
   pairPeople,
   startMemberMerge,
 } from './merge.ts';
-import { factFields, unconfirmedFields } from './unconfirmed.ts';
+import { assertMayMerge, fillableFields } from './merge-rights.ts';
+import { type FactFields, factFields, unconfirmedFields } from './unconfirmed.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
 export const ASSESS_NOW_PER_DAY = 10;
@@ -79,12 +88,26 @@ export interface LeadAssessmentAnswer {
   leadId: string;
   /** By assessment key: what the lead record holds, without the fields hidden from the caller. */
   values: Partial<Record<LeadAssessmentKey, RecordRow['values'][string]>>;
-  /** The keys of `values` whose fact comes from an email whose sender is not confirmed. */
-  unconfirmed: LeadAssessmentKey[];
+  /**
+   * The keys of `values` whose fact comes from an email whose sender is not confirmed. Null, "not
+   * told", for a caller who may read no message or from whom their text is hidden (`hidesText`), as
+   * `senderProven` of a message: an empty list would say that every fact is confirmed.
+   */
+  unconfirmed: LeadAssessmentKey[] | null;
   /** When the lead was last assessed; null when never, or when that field is hidden. */
   assessedAt: string | null;
   /** `pending` while a request is noted and not answered, or its record write is not confirmed. */
   state: 'idle' | 'pending';
+}
+
+/** The keys of `facts` whose value on `lead` is not confirmed (`unconfirmedFields`). */
+async function unconfirmedKeys(
+  { db, store }: InboxCaller,
+  lead: RecordRow,
+  facts: FactFields,
+): Promise<LeadAssessmentKey[]> {
+  const marked = await unconfirmedFields(db, store, lead, facts);
+  return (Object.keys(facts) as (keyof FactFields)[]).filter((key) => marked.has(facts[key] ?? ''));
 }
 
 /**
@@ -103,11 +126,11 @@ export async function leadAssessment(
     const value = lead.values[fieldId];
     if (value !== undefined) values[key as LeadAssessmentKey] = value;
   }
-  const facts = binding ? factFields(binding) : {};
-  const marked = await unconfirmedFields(caller.db, caller.store, lead, facts);
-  const unconfirmed = (Object.keys(facts) as (keyof typeof facts)[]).filter((key) =>
-    marked.has(facts[key] ?? ''),
-  );
+  // Asked first and of every lead alike, and the marks are not read when it says so: neither the null
+  // nor the time it takes tells that there is a mark.
+  const unconfirmed = (await hidesText(caller.store, b))
+    ? null
+    : await unconfirmedKeys(caller, lead, binding ? factFields(binding) : {});
   // A run whose last attempt failed leaves its request open for the next event of the lead: nothing
   // is under way then. The claim of a run sets both times at once, the note of its failure only
   // `updated_at`.
@@ -322,7 +345,7 @@ export async function acceptSuggestion(
   const keep = pair.find((lead) => lead.id === input.keepId);
   const merge = pair.find((lead) => lead.id !== input.keepId);
   if (!keep || !merge) throw refuse('keepId', 'inbox_leads_keep');
-  const id = await decideMerge(caller, keep, merge, {
+  const id = await decideMerge(caller, b, keep, merge, {
     suggestionId: input.id,
     strangersConfirmed: input.strangersConfirmed === true,
     peopleKey: input.peopleKey ?? null,
@@ -341,7 +364,7 @@ export async function mergeByMember(
     RecordRow,
     RecordRow,
   ];
-  const suggestionId = await decideMerge(caller, keep, merge, {
+  const suggestionId = await decideMerge(caller, b, keep, merge, {
     strangersConfirmed: input.strangersConfirmed === true,
     peopleKey: input.peopleKey ?? null,
     paths: {},
@@ -352,10 +375,12 @@ export async function mergeByMember(
 /**
  * `startMemberMerge` with the caller as the member who decided; the suggestion's id. Without a usable lead
  * binding the merge could not mark the merged lead, so it is not started. `keep` and `merge` are
- * leads the caller may update (`updatableLeads`): a refusal may carry the pair's current `peopleKey`.
+ * leads the caller may update (`updatableLeads`), and they must have the rights to what the merge writes
+ * besides (`assertMayMerge`): a refusal after that may carry the pair's current `peopleKey`.
  */
 async function decideMerge(
   caller: InboxCaller,
+  b: InboxBindings,
   keep: RecordRow,
   merge: RecordRow,
   decision: Pick<MemberMerge, 'suggestionId' | 'strangersConfirmed' | 'peopleKey'> & {
@@ -365,6 +390,8 @@ async function decideMerge(
   const { db, actor } = caller;
   const { paths, ...options } = decision;
   const binding = await requireLeadBinding(db);
+  // First of all: what is refused below tells of the leads and of who is on them.
+  await assertMayMerge(caller, b, binding, keep, merge);
   // `startMemberMerge` knows a merged lead by its suggestion; a restore can leave only the record.
   for (const [path, lead] of [
     ['keepId', keep],
@@ -374,7 +401,13 @@ async function decideMerge(
       throw refuse(paths[path] ?? path, 'inbox_leads_merged');
     }
   }
-  const input = { ...options, keepId: keep.id, mergeId: merge.id, decidedBy: memberOf(actor) };
+  const input = {
+    ...options,
+    keepId: keep.id,
+    mergeId: merge.id,
+    decidedBy: memberOf(actor),
+    fillable: fillableFields(caller.policy, b, binding),
+  };
   const { suggestionId } = await explained(paths, () =>
     commitChange(db, {
       actor,

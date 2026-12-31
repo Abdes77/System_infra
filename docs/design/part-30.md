@@ -502,7 +502,9 @@ with no notice):
    `pg_advisory_lock(hashtextextended('erp:hosting:' || tenant, 0))` and releases it. Every write
    transaction holds the shared form of that lock from its first statement (2.4), so when the
    exclusive lock is granted every write that began before the flip has ended, and every later
-   write sees `read_only` and is refused. Reads go on.
+   write sees `read_only` and is refused. Reads go on. A deletion past its line sets the same state
+   for good (part 11, 2.10): the move refuses a tenant for which `removalBegun` holds, asked under
+   `lockTenant`, and one whose source is `read_only` already; it never takes that state over.
 2. **Final round** of 2.20, up to the source's current transaction number.
 3. **Verify.** For every copied table, on both sides in parallel (four connections each): per
    bucket (`hashtextextended(<primary key as text>, 0) & (B-1)`, `B` = 64, or 1,024 above
@@ -541,7 +543,8 @@ row stays. State `done`. Until then the old copy is the fallback: a move back is
 allowed only after the cleaning, because the source must not hold rows of the tenant.
 
 **Abort.** `pnpm db:move abort --id` (or staff "Cancel" before the window) at any state before
-`switching`: source back to `active` (if it was `read_only`), the target emptied with
+`switching`: source back to `active` (only from the `read_only` this move set itself, never while
+`removalBegun` holds), the target emptied with
 `purgeTenantBatch`, its hosting row deleted (`set_state(tenant, null)`), state `aborted`.
 After the switch there is no abort.
 

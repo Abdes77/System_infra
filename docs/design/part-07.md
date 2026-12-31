@@ -269,6 +269,10 @@ it is given, so every read, filter, export, search and history sees the same res
 value is computed as the system; the author confirms in the builder that everyone who sees the
 field may see the result; row conditions on the source records are not inherited (decision 017).
 Every computed field is read-only for everyone: a sent value is dropped, like `autoNumber`.
+A field whose default reads a hidden field is hidden with it (review of 24 December 2026, F2a): a
+new record starts with a copy. A default, a show-when condition or a rule over a field hidden from
+the person who publishes it is refused at publish and rollback, as `formulas.check` refuses it in
+the editor (F2a, F2b); so is a write that takes away the formula that keeps a field hidden from them.
 
 **2.26 `currency_mix` refuses the save; other value errors give an empty value.** Decision 017:
 mixing currencies is an error at save. Division by zero and a bad date give an empty value and

@@ -5,8 +5,9 @@
 // the AI setting `playbook.trade`, a tenant, segment or version in the input that counts for nothing,
 // and no person id in an answer.
 import { contract } from '@erp/api-contract';
+import { closeConnections } from '@erp/db/testing';
 import { OVERRIDABLE_SECTIONS, placeholderPlaybook } from '@erp/knowledge/playbooks';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { playbookFor } from '../../src/knowledge/index.ts';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
@@ -18,6 +19,13 @@ import {
   storePlaybook,
 } from '../knowledge/playbook-support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Issue {
   path: string;

@@ -1,6 +1,19 @@
 // KR2 (TS9AS06): the ratio, the log row and the "not measured" rules of `pnpm perf:csv`.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { copyProof, differs, kr2Row, notMeasured, overLimit, ratioPercent } from '../csv.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 describe('ratioPercent', () => {
   it('is the change of the copy against the database, in whole percent', () => {

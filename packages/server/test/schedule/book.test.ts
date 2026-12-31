@@ -6,8 +6,9 @@
 // overlap.
 import { type Actor, ForbiddenError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordStore } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ScheduleBindings } from '../../src/schedule/binding.ts';
 import {
   bookSlot,
@@ -34,6 +35,13 @@ import {
   storeDayLimit,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Monday 3 March 2031, 07:00 in New York (EST, UTC-5); from Sunday 9 March EDT, UTC-4.
 const NOW = new Date('2031-03-03T12:00:00Z');

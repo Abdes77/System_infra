@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:27:14Z",
+  "runner": "01LiNex31TrEjJXLEUSyx3tP",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TLFKS01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:44:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:59:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:07:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:18:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:28:06Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:35:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:41:20Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:46:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:51:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:55:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:00:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:05:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:10:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS11a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:15:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS11b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:19:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS12a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:24:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:29:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TLFKS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:34:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TLFKS14": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TLFKS14a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T03:27:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TLFKS01a",
+    "TLFKS01b",
+    "TLFKS02a",
+    "TLFKS02b",
+    "TLFKS03",
+    "TLFKS04a",
+    "TLFKS04b",
+    "TLFKS05",
+    "TLFKS06",
+    "TLFKS07",
+    "TLFKS08",
+    "TLFKS09",
+    "TLFKS10",
+    "TLFKS11a",
+    "TLFKS11b",
+    "TLFKS12a",
+    "TLFKS12b",
+    "TLFKS13",
+    "TLFKS14a"
+  ],
+  "watchdog": "trig_01HDt7o5i2UCpLdzWTZVgpFM",
+  "runner_started_at": "2026-12-23T02:27:16Z",
+  "last_failure": {
+    "id": "TLFKS14",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TLFKS14.md) says:\nBlocked by: the step's check cannot pass as it is written. The gate runs `pnpm verify` with a limit of 1,000 s, and a\nfull run takes about 3,200 s on this machine (3,033 s and 3,221 s in this step's two runs), so the gate ends it before\nit can finish. No limit may be raised by the step, and the check belongs to the plan, not to the step's files. As the\ncalling session reports, the gate's log also shows `packages/server/test/intake/ai-map-limits.test.ts` failing at\n2,566 ms against its own limit of 2 s: the test outside the track that is recorded as TLFK-F1 in\n`autobuild/FINDINGS.md`. It can fail again in any full run under load.\n\nWhat is needed: a corrected step whose check fits the length of a full run. The work itself is finished and stands in\nthe tree. What follows is the report as it was written before the gate ran; only its first line (`STATUS: DONE`) is\nreplaced by the above.\n\n# TLFKS14 · Measures and acceptance\n\nVerify: exit 0 in 3221 s\n\nThat was the second full run. The first ended with exit 1 after 3033 s: one test of 98,914, outside the track, failed\n(`packages/server/test/intake/ai-map-limits.test.ts`, \"12 columns of 100,000 different amounts are merged in under\n2 s\", 3,",
+    "log": null,
+    "at": "2026-12-25T00:04:40Z"
+  },
+  "finished_at": "2026-12-25T03:27:12Z"
+}

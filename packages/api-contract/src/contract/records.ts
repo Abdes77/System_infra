@@ -141,7 +141,8 @@ export const records = {
     .output(z.object({ importId: z.string(), rows: z.number().int() })),
   /**
    * The progress of the caller's own import: `done` rows of `rows`, the counts, the first 100
-   * row errors in the form of `importCsv`. Another user's import, or an unknown id, is `NOT_FOUND`.
+   * row errors in the form of `importCsv`; `field` names only a field the caller may see.
+   * Another user's import, or an unknown id, is `NOT_FOUND`.
    */
   importStatus: procedure({ ...csv, effect: 'read' })
     .input(z.object({ importId: z.string() }))
@@ -201,7 +202,8 @@ export const records = {
    * mark is enforced (design D10). `none`: no check has started; `building`: the job writes the
    * keys of the existing records and every save is checked; `active`: enforced; `failed`:
    * duplicates were found, nothing is enforced. `duplicates` counts them; `sample` holds only
-   * ids of records the caller may read, never a value. An unknown type is `NOT_FOUND`.
+   * ids of records the caller may read, never a value. A field hidden from the caller in the
+   * published configuration is left out. An unknown type is `NOT_FOUND`.
    */
   uniqueStatus: procedure({ ...customize, effect: 'read' })
     .input(z.object({ typeId: z.string() }))
@@ -220,7 +222,8 @@ export const records = {
   /**
    * Asks for the check of a unique field again: the state becomes `building` (cursor, count and
    * sample cleared) and the job `records.unique.build` is queued. Deletes nothing itself. A field
-   * the published configuration does not mark `unique` is `VALIDATION` at path `fieldId`.
+   * the published configuration does not mark `unique`, or hides from the caller, is `VALIDATION` at
+   * path `fieldId`.
    */
   uniqueRecheck: procedure({ ...customize, effect: 'change' })
     .input(z.object({ fieldId: z.string() }))

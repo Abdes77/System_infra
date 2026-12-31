@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { useState } from 'react';
 import type { OrgUnit, OrgUnitInput, OrgUnitsProps } from './org-pages';
 
@@ -50,30 +51,19 @@ const TOP = '__top__';
 const SELECT =
   'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
-const REFUSALS = new Set([
-  'cycle',
-  'too_deep',
-  'code_taken',
-  'unknown_org_unit',
-  'archived_org_unit',
-  'out_of_range',
-  'invalid_code',
-  'invalid_name',
-]);
-
-/** The key (under `shell:organisation.errors`, or `reloaded`) for what the API refused with. */
-function problemOf(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (code === 'CONFLICT') return 'reloaded';
-  if (code === 'FORBIDDEN') return 'errors.forbidden';
-  if (code === 'VALIDATION') {
-    const issues = ((error as { data?: unknown } | null)?.data as { issues?: { code?: string }[] })
-      ?.issues;
-    const issue = issues?.find((i) => REFUSALS.has(i.code ?? ''))?.code;
-    if (issue) return `errors.${issue}`;
-  }
-  return 'errors.generic';
-}
+/** The keys (under `shell:organisation`) for what the API refused with; else `errors.generic`. */
+export const ORGANISATION_PROBLEMS = {
+  CONFLICT: 'reloaded',
+  FORBIDDEN: 'errors.forbidden',
+  'VALIDATION:cycle': 'errors.cycle',
+  'VALIDATION:too_deep': 'errors.too_deep',
+  'VALIDATION:code_taken': 'errors.code_taken',
+  'VALIDATION:unknown_org_unit': 'errors.unknown_org_unit',
+  'VALIDATION:archived_org_unit': 'errors.archived_org_unit',
+  'VALIDATION:out_of_range': 'errors.out_of_range',
+  'VALIDATION:invalid_code': 'errors.invalid_code',
+  'VALIDATION:invalid_name': 'errors.invalid_name',
+} as const;
 
 /** The units as rows: parents before their children, siblings by name, each with its depth. */
 function rowsOf(units: Unit[], lang: string): Row[] {
@@ -161,7 +151,7 @@ function UnitDialog({
     };
     save(input).then(onSaved, (error: unknown) => {
       setPending(false);
-      const key = problemOf(error);
+      const { key } = problemOf(error, ORGANISATION_PROBLEMS, 'errors.generic');
       if (key === 'reloaded') onConflict();
       else setProblem(key);
     });

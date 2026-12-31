@@ -1,5 +1,5 @@
-// The fence of a database (docs/design/part-31.md 2.7 stage 2, 2.9): no application role may connect,
-// and no connection of one is left. The one place that holds its statements. Three callers:
+// The fence of a database (docs/design/part-31.md 2.7 stage 2, 2.9): only the roles of FENCE_ALLOWED
+// may connect, and no connection of another is left. The one place that holds its statements. Three callers:
 // `standby:init` fences the standby (setup.mjs), stage `fence` of `standby:switch` and the cleanup of
 // an old primary fence the old primary (switch.mjs). It imports neither of them, so both can use it.
 import { waitFor } from './pg-local.mjs';
@@ -10,7 +10,7 @@ import { quoteIdent } from './sync.mjs';
 export const FENCE_ALLOWED = Object.freeze(['erp_migrator', 'erp_replicator', 'erp_backup']);
 /** The application roles every database has. */
 export const APPLICATION_ROLES = Object.freeze(['erp_client', 'erp_admin', 'erp_dispatch']);
-/** The application roles the fence keeps out: those, and erp_ops where it exists. */
+/** The application roles the fence names: those, and erp_ops where it exists. It keeps out every other role too. */
 export const SWITCH_APPLICATION_ROLES = Object.freeze([...APPLICATION_ROLES, 'erp_ops']);
 /** How long `endApplicationBackends` waits for the connections to be gone, unless told otherwise. */
 export const DEFAULT_TERMINATE_MS = 10_000;
@@ -62,19 +62,33 @@ export async function stopBeats(tx) {
   await tx`revoke execute on function standby.beat() from erp_replicator`;
 }
 
-/** The application roles that may connect to the database of `sql`. */
+/**
+ * The roles the fence keeps out that may connect to the database of `sql`: the application roles,
+ * and every other login role that is not in FENCE_ALLOWED. Of those others two are left out, which
+ * no fence binds and a host's own admin role is: a superuser, and a member of erp_migrator, which
+ * could open the fence itself.
+ */
 export async function openApplicationRoles(sql) {
   const rows = await sql`
-    select rolname from pg_catalog.pg_roles
-     where rolname = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.text[])
-       and pg_catalog.has_database_privilege(oid, pg_catalog.current_database(), 'CONNECT')
-     order by rolname`;
+    select r.rolname from pg_catalog.pg_roles r
+     where (r.rolname = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.text[])
+            or (r.rolcanlogin and not r.rolsuper
+                and r.rolname <> all(${[...FENCE_ALLOWED]}::pg_catalog.text[])
+                and not exists (
+                  select 1 from pg_catalog.pg_roles m
+                   where m.rolname = 'erp_migrator'
+                     and pg_catalog.pg_has_role(r.oid, m.oid, 'member'))))
+       and pg_catalog.has_database_privilege(r.oid, pg_catalog.current_database(), 'CONNECT')
+     order by r.rolname`;
   return rows.map((r) => r.rolname);
 }
 
 /**
- * The backends of the application roles on the database of `sql`, ended; how many were ended. With
- * none open it signals nothing, so the role needs `pg_signal_backend` only when there is one.
+ * Every session on the database of `sql` whose role is not in FENCE_ALLOWED, ended; how many were
+ * ended. By the allowed list and not by the names of the application roles: a role that came later
+ * (erp_finder_import) or a dropped one would otherwise write on past the fence. A superuser's
+ * session, which erp_migrator may not end, is left (the host's own; the applications have none).
+ * With none open it signals nothing, so the role needs `pg_signal_backend` only when there is one.
  */
 export async function endApplicationBackends(sql, label, timeoutMs = DEFAULT_TERMINATE_MS) {
   const ended = new Set();
@@ -83,14 +97,23 @@ export async function endApplicationBackends(sql, label, timeoutMs = DEFAULT_TER
       async () => {
         const rows = await sql`
           select pid, pg_catalog.pg_terminate_backend(pid) as signalled
-            from pg_catalog.pg_stat_activity
-           where datname = pg_catalog.current_database()
-             and usename = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.name[])
+            from pg_catalog.pg_stat_activity a
+            left join pg_catalog.pg_roles r on r.oid = a.usesysid
+           where a.datname = pg_catalog.current_database()
+             and a.usesysid is not null
+             and (r.rolname is null
+                  or r.rolname = any(${[...SWITCH_APPLICATION_ROLES]}::pg_catalog.text[])
+                  or (not r.rolsuper
+                      and r.rolname <> all(${[...FENCE_ALLOWED]}::pg_catalog.text[])))
              and pid <> pg_catalog.pg_backend_pid()`;
         for (const r of rows) ended.add(r.pid);
         return rows.length === 0;
       },
-      { timeoutMs, intervalMs: 100, label: `the application connections of ${label} to end` },
+      {
+        timeoutMs,
+        intervalMs: 100,
+        label: `the connections the fence of ${label} keeps out to end`,
+      },
     );
   } catch (e) {
     throw new StandbyError('FENCE', e instanceof Error ? e.message : String(e));

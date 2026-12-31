@@ -3,7 +3,7 @@
 Part 54 (`docs/design/part-54.md`, sections 4, 5.2, 5.4, 6.2, 12, 16 (screens 18, 19)). After a job the customer gets a signed report with checks, readings, photos and advice that nobody can change any more, and answers an estimate on a phone without an account (build report 14.05).
 
 Step ids are `TWRK7S01` and so on; requirement ids `Q54.<n>`. Migrations 5470 to 5479. Feature keys `work.reports`. Branch `claude/final-build-twrk7`.
-Needs: TWRK2, TPREP1 and TPREP4 in `main`. TSAL4 (signatures by a service) is not waited for: S06 is built by whichever of the two comes second. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TWRK2, TPREP1 and TPREP4 in `main`. TSAL11 (signatures by a service; part 52, A54-52-1) is not waited for: S06 is built by whichever of the two comes second. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
@@ -11,7 +11,7 @@ Needs: TWRK2, TPREP1 and TPREP4 in `main`. TSAL4 (signatures by a service) is no
 - TPREP1: `startChecklist`, `checklistsOn`, `checklistOf`, `lockChecklist(c, { id, by })` answers `{ version }` or refuses `not_complete`, `ensureChecklistTemplate`, `ChecklistFill`, `ChecklistView` (design 5.2).
 - TPREP4: `defineLinkAction({ key, feature, input, output, files?, maxDays, maxUses?, title, view, run })`, `createActionLink(c, { action, subject, expiresAt, language?, replaces? })` answers `{ id, url }`, `revokeActionLinks`. Token, hash, limits, page frame and the check that the maker is still a member are part 50's. The link's row is locked **before** our order in `run`: nothing of ours ends a link while it holds an order.
 - The code of a view must pass the portal's bundle test: nothing of `auth/`, `billing/` or `procedures/` may be imported by `view` or `run`.
-- TSAL4 (asked, A52-54-2): `requestSignature`, event `signature.completed { source, fileId, sha256 }`.
+- TSAL11 (A52-54-2, agreed; part 52, 5.3): `requestSignature`, event `signature.completed { source, fileId, sha256 }`.
 - `renderDocumentPdf` and T15D's way to keep a document's file.
 
 ## Rules that hold for every step
@@ -80,7 +80,7 @@ None. If the work needs one after all, record the clause and the reason in `docs
 
 ## Out of scope
 
-The mechanism of links (TPREP4), signature services (TSAL4), customer accounts (T20B).
+The mechanism of links (TPREP4), signature services (TSAL11), customer accounts (T20B).
 
 ## Decisions taken by default
 
@@ -103,7 +103,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK7S03 | Building | `.build` with checklists | incomplete; no unit; no checklist; points of a pack | opus, high | opus, high | Q54.702 |
 | TWRK7S04 | The paper | print template | no price or cost; photos turned right; two languages | sonnet, medium | opus, high | Q54.702, Q54.704 |
 | TWRK7S05 | Signing here | `.sign` for paper and screen | twice at once; killed between file and change; checklist changed meanwhile | opus, high | opus, high | Q54.703, Q54.704 |
-| TWRK7S06 | Signing with a service | port to TSAL4, against its stand-in until it is in `main` | other SHA-256; event twice; without the service the way is not offered | opus, high | opus, high | Q54.703 |
+| TWRK7S06 | Signing with a service | port to TSAL11, against its stand-in until it is in `main` | other SHA-256; event twice; without the service the way is not offered | opus, high | opus, high | Q54.703 |
 | TWRK7S07 | The link | `.link`, `view` | raw answer has exactly the listed fields; portal bundle test | opus, high | fable, high | Q54.705, Q54.706 |
 | TWRK7S08 | Answering | `run` | KWRK8's cases by hand; above the limit; script in the comment; staff withdraw at the same time | opus, high | fable, high | Q54.707 |
 | TWRK7S09 | The follower `links` | ends links of closed versions | withdrawn, replaced, cancelled, answered by staff; feature off meanwhile; restore; 8 answers and 8 revocations at once: 0 deadlocks; a link made while the version ends | opus, high | opus, high | Q54.705 |

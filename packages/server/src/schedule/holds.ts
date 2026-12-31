@@ -20,7 +20,7 @@
 // buffered span of every other active hold, of any source, against the buffered span of the new
 // one, both widened by `bufferedSpan` of `@erp/scheduling`.
 
-import type { TenantWriteTx } from '@erp/db';
+import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import { addDays, bufferedSpan, localMoment, startOfLocalDay } from '@erp/scheduling';
 import { ScheduleBindingError } from './records.ts';
 import type { ScheduleRules } from './settings.ts';
@@ -41,7 +41,19 @@ export interface HoldCaller {
    * more, as a lead that is part of another by now (`moveCallerHolds`). Plain reads only.
    */
   gone?: (tx: TenantWriteTx) => Promise<boolean>;
+  /**
+   * Set when nothing but a website chat says who the caller is: the keys of the contact details they
+   * gave (`contactKeys`). They have the limits of `visitorLimit` then, and the hold keeps the keys.
+   */
+  visitorKeys?: readonly string[];
 }
+
+/**
+ * How many meetings a day (UTC) the AI books in a tenant for leads only a website chat knows, all of
+ * them together (TINB4S08f, docs/DECISIONS.md). Every chat session is a new lead, so the limit of one
+ * meeting ahead per lead stops nobody who opens one after the other. Past it a person confirms.
+ */
+export const AI_VISITOR_MEETINGS_PER_DAY = 3;
 
 /** A hold to insert, or, when a hold of `bookingId` exists, its new times and state (a move). */
 export interface HoldInput {
@@ -73,7 +85,8 @@ export interface HoldOptions {
   dayLimit: boolean;
   /**
    * Refuse a hold with a `caller` that is gone (`schedule_caller_gone`), or has another live hold
-   * ending after `now` (`schedule_caller_booked`).
+   * ending after `now` (`schedule_caller_booked`), or whose `visitorKeys` meet a limit of the AI's
+   * meetings for website visitors (`schedule_visitor_limit`).
    */
   callerLimit?: { now: Date };
 }
@@ -82,7 +95,8 @@ export type HoldRefusal =
   | 'schedule_slot_taken'
   | 'schedule_day_full'
   | 'schedule_caller_booked'
-  | 'schedule_caller_gone';
+  | 'schedule_caller_gone'
+  | 'schedule_visitor_limit';
 export type HoldResult = { written: true } | { refused: HoldRefusal };
 
 const LOCK = `select bindings from tenant.schedule_settings
@@ -93,6 +107,16 @@ const CALLER_BOOKED = `select 1 from tenant.schedule_holds
   where tenant_id = $1::uuid and state <> 'cancelled' and booking_id <> $2::uuid
     and caller_kind = $3 and caller_key = $4 and ends_at > $5::timestamptz
   limit 1`;
+// By the database's clock, which also wrote `created_at`. A hold cancelled since was made all the same.
+// The holds of today by `schedule_holds_state_idx` (all states), those ahead by `schedule_holds_span_idx`.
+const VISITOR_HOLDS = `select
+  (select count(*)::int from tenant.schedule_holds
+    where tenant_id = $1::uuid and state in ('held', 'confirmed', 'cancelled')
+      and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+      and visitor_keys is not null and booking_id is distinct from $2::uuid) as made,
+  exists (select 1 from tenant.schedule_holds
+    where tenant_id = $1::uuid and state <> 'cancelled' and ends_at > now()
+      and visitor_keys && $3::text[] and booking_id is distinct from $2::uuid) as ahead`;
 // The existing hold's buffered span against the new hold's buffered span ($3, $4), buffers on
 // both sides. The hold being moved is not another hold.
 const OVERLAP = `select 1 from tenant.schedule_holds
@@ -105,12 +129,31 @@ const DAY_COUNT = `select count(*)::int as n from tenant.schedule_holds
     and starts_at >= $3::timestamptz and starts_at < $4::timestamptz`;
 const INSERT = `insert into tenant.schedule_holds
   (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, external_id, command_id,
-   created_by, caller_kind, caller_key)
+   created_by, caller_kind, caller_key, visitor_keys)
   values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::uuid,
-   $10::uuid, $11, $12)`;
+   $10::uuid, $11, $12, $13::text[])`;
 const MOVE = `update tenant.schedule_holds
   set starts_at = $3::timestamptz, ends_at = $4::timestamptz, state = $5, updated_at = now()
   where tenant_id = $1::uuid and booking_id = $2::uuid`;
+
+/**
+ * Whether the AI books nothing more for a website visitor with these `keys`: the tenant's meetings for
+ * such visitors of today (UTC) are used up, or somebody who gave one of the keys has one ahead, in
+ * whatever session. Which of the two is never told: a key is only typed. Decisive only under the
+ * booking lock (`writeHold`); `bookingId`: the hold that is being written, which does not count.
+ */
+export async function visitorLimit(
+  tx: TenantReadTx | TenantWriteTx,
+  keys: readonly string[],
+  bookingId: string | null = null,
+): Promise<boolean> {
+  const [row] = await tx.query<{ made: number; ahead: boolean }>(VISITOR_HOLDS, [
+    tx.tenantId,
+    bookingId,
+    [...keys],
+  ]);
+  return Number(row?.made ?? 0) >= AI_VISITOR_MEETINGS_PER_DAY || row?.ahead === true;
+}
 
 const validDate = (value: unknown): value is Date =>
   value instanceof Date && !Number.isNaN(value.getTime());
@@ -123,7 +166,8 @@ const validDate = (value: unknown): value is Date =>
  *    `schedule_not_bound`;
  * 2. with `callerLimit` and a `hold.caller`, refuses `schedule_caller_gone` when that caller says so,
  *    and `schedule_caller_booked` when another live hold of the same caller (kind and key) ends
- *    after `callerLimit.now`;
+ *    after `callerLimit.now`; and `schedule_visitor_limit` when the caller has `visitorKeys` and the
+ *    AI's meetings for website visitors are at a limit (`visitorLimit`);
  * 3. with `refuseOverlap`, refuses (`schedule_slot_taken`) when any other live hold, of any
  *    source, has a buffered span overlapping the new buffered span;
  * 4. with `dayLimit` and a `maxPerDay`, refuses (`schedule_day_full`) when the local day of the
@@ -165,6 +209,10 @@ export async function writeHold(
       options.callerLimit.now.toISOString(),
     ]);
     if (booked.length > 0) return { refused: 'schedule_caller_booked' };
+    const { visitorKeys } = hold.caller;
+    if (visitorKeys && (await visitorLimit(tx, visitorKeys, hold.bookingId))) {
+      return { refused: 'schedule_visitor_limit' };
+    }
   }
 
   if (options.refuseOverlap) {
@@ -213,6 +261,7 @@ export async function writeHold(
       hold.createdBy ?? null,
       hold.caller?.kind ?? null,
       hold.caller?.key ?? null,
+      hold.caller?.visitorKeys ? [...hold.caller.visitorKeys] : null,
     ]);
   }
   return { written: true };

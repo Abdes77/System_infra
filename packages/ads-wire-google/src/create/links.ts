@@ -4,7 +4,15 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { byPlace, decidingOf, failuresOf, unknownError } from '../errors.ts';
 import { digits, lastId, resource } from '../ids.ts';
-import { isObject, type JsonObject, listAt, member, textAt, Unreadable } from '../read.ts';
+import {
+  isObject,
+  type JsonObject,
+  listAt,
+  member,
+  objectAt,
+  textAt,
+  Unreadable,
+} from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import type { CreateAdInput, WireContext, WireError } from '../wire.ts';
 
@@ -178,6 +186,24 @@ export function failureIn(
     }
   }
   return null;
+}
+
+/**
+ * Throws unless each of these results names a criterion of the new campaign or ad group. One of
+ * another would leave open whether the limits of this one were made.
+ */
+export function checkBelow(
+  ctx: WireContext,
+  responses: readonly JsonObject[],
+  result: string,
+  collection: string,
+  parent: string,
+): void {
+  for (const response of responses) {
+    if (!madeIn(ctx, objectAt(response, result), collection).startsWith(`${parent}~`)) {
+      throw new Unreadable(`${result} does not name a limit of the new object`);
+    }
+  }
 }
 
 /** The last part of the name of a made object, which must be one of this account. */

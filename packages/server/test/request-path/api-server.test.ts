@@ -3,13 +3,23 @@
 // check of the database role is a stand-in.
 import { Agent, get, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { closeConnections } from '@erp/db/testing';
 import { serve } from '@hono/node-server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { start as startAdmin } from '../../../../apps/admin/server/index.ts';
 import { start as startClient } from '../../../../apps/client/server/index.ts';
 import { start as startPortal } from '../../../../apps/portal/server/index.ts';
 import { API_SERVER_OPTIONS } from '../../src/api-server.ts';
 import { shutdown } from '../../src/shutdown.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const started = vi.hoisted(() => [] as Server[]);
 

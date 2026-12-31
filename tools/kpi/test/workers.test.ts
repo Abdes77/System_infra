@@ -13,7 +13,7 @@ import { repoRoot } from '../lib.mjs';
 import { kpiWorkersFor } from '../workers.ts';
 
 it('gives one worker more than the CPUs from four on, and the rule of `pnpm test` below', () => {
-  expect([1, 2, 3].map(kpiWorkersFor)).toEqual([1, 2, 3].map(workersFor));
+  expect([1, 2, 3].map(kpiWorkersFor)).toEqual([1, 2, 3].map((cpus) => workersFor(cpus)));
   expect([4, 8, 16].map(kpiWorkersFor)).toEqual([5, 9, 17]);
 });
 

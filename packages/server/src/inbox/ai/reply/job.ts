@@ -24,7 +24,7 @@
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
 //      else and throws (the queue retries); the last attempt records `failed` and hands over
 //      (after hours: gives the result the business set).
-// TINB4S06d: when the model could not answer (the AI limit of the day or the month; the call failed on the last
+// TINB4S06d: when the model could not answer (the AI limit; the call failed on the last
 // attempt) the writer gets the fixed safety notice, at most once an hour per conversation
 // (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
@@ -57,8 +57,21 @@
 // a failure, whose fixed notice names nothing), in the members' notification. The members told that a
 // message stands unanswered, or at once of an emergency, hear of the booking the same way: the attempt
 // that booked it may have died before its reply.
+// TINB4S08e: a meeting is never left that nobody was told of. What a turn books is told by the text it
+// commits, or by the notice of its handover; else it is taken back (`settleMeetings`): before the commit
+// when the text does not name it, when the turn is lost, and after a last attempt that told nobody. A
+// take-back that fails is told to staff, and so is a meeting the turn cancelled at the customer's word
+// without its text reaching them. A run that is repeated finds both in what is stored (`openMeetings`
+// of `meeting.ts`), also when its gate does not hold any more (`leftOver`).
+// TINB4S08i: whoever holds the lease decides about the lead's meetings. `leftOver` takes it, also for the
+// sweep, which calls it when no run comes any more; a turn that outlived its lease leaves them to the next
+// holder and writes no text that tells of one (`TurnLost` `overtaken`). What a text tells of is kept on its
+// message (`names`), so that staff hear of a meeting whose message never arrives (`unsent.ts`).
 // Bundle 4: a conversation the AI leaves alone only because a waiting message is marked `automated` (a
 // forged sender) is told to staff too (`toldOfMarked`).
+// TINB4S08f: what somebody else than the thread's person wrote into an email thread (`strangerMailSql`
+// of `../../leads-resolve.ts`) is answered by nobody but staff, who are told. When the customer's own
+// mail waits beside it the turn answers that alone, and is not told of the other (`waitingStrangers`).
 import { platformApi, type TenantDb, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -83,14 +96,18 @@ import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from '.
 import {
   claimTurn,
   debounceSeconds,
+  holdLease,
   leftByStopWord,
   markedOnly,
   optedOutWaiting,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
+  type ReplyGate,
   readGate,
   releaseLease,
   replyHooks,
+  type WaitingStrangers,
+  waitingStrangers,
 } from './claim.ts';
 import {
   commitTurn,
@@ -101,6 +118,8 @@ import {
   stayedSilent,
   TurnLost,
   tellEmergency,
+  tellNews,
+  tellStranger,
   tellUnanswered,
   turnOutcome,
 } from './commit.ts';
@@ -111,7 +130,14 @@ import {
   staffTold,
   type UnansweredCause,
 } from './handoff.ts';
-import { type LiveMeeting, liveMeeting, meetingForCustomer } from './meeting.ts';
+import {
+  type LiveMeeting,
+  liveMeeting,
+  meetingForCustomer,
+  openMeetings,
+  runMeetings,
+  takeBack,
+} from './meeting.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -158,11 +184,14 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   if (!conversationId) return;
   // 1. The gates, reads only.
   const { settings } = await readAiSettings(ctx.db);
-  if (!settings.enabled) return;
+  // The first attempt of a run left nothing behind yet.
+  const repeated = ctx.attempt > 1;
+  if (!settings.enabled && !repeated) return;
   // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
   const runtime = await activeRuntime(ctx.tenantId);
   if (!runtime) return;
   const { features } = runtime;
+  if (!settings.enabled) return leftOver(ctx, conversationId, features);
   // The turn runs on this same route, read from this row, not from the runtime reader's 30 s cache.
   const route = routeOf(features);
   // The one answer to an opt-out change, without a model call.
@@ -180,19 +209,22 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     return;
   }
   // No real model: no turn at all (the stand-in's text is never sent to a customer).
-  if (!stepsModelReady(route)) return;
+  if (!stepsModelReady(route)) {
+    return repeated ? leftOver(ctx, conversationId, features) : undefined;
+  }
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) {
     if (await ctx.db.read((tx) => markedOnly(tx, conversationId))) {
       await toldOfMarked(ctx, conversationId);
-      return;
+      // Anybody may send such a mail, any number of them: only a repeated run looks for more.
+      return repeated ? leftOver(ctx, conversationId, features) : undefined;
     }
     const waiting = await optedOutWaiting(ctx.db, conversationId, messageOf(ctx.event?.payload));
     if (waiting.length > 0) {
       const own = await ownRecords(ctx);
       if (await moreThanWords(own, waiting, settings)) await tellOptedOut(ctx, own, conversationId);
     }
-    return;
+    return leftOver(ctx, conversationId, features);
   }
   // 2. The debounce.
   const wait = debounceSeconds(gate, settings, replyHooks.now());
@@ -200,8 +232,24 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // 3. The claim.
   const claimed = await claimTurn(ctx, conversationId);
   if (claimed.kind === 'held') return { again: { afterSeconds: claimed.afterSeconds } };
-  if (claimed.kind === 'gone') return;
-  const claim = claimed.claim;
+  if (claimed.kind === 'gone') return leftOver(ctx, conversationId, features);
+  const { claim, handledThroughSeq } = claimed;
+
+  // Who wrote what waits. Outside the turn's own failure handling below, which hands over.
+  let strangers: WaitingStrangers;
+  try {
+    strangers = await waitingStrangers(ctx.db, conversationId, handledThroughSeq, claim.seq);
+    if (strangers.only) {
+      await leaveToStaff(ctx, gate, claim, settings, features, strangers);
+      return repeated ? leftOver(ctx, conversationId, features) : undefined;
+    }
+    if (strangers.ids.size > 0) await toldOfStranger(ctx, await ownRecords(ctx), claim, false);
+  } catch (error) {
+    // The last attempt leaves its lease where staff heard of nothing: the sweep finds it (`deadTurns`).
+    const told = () => ctx.db.read((tx) => staffTold(tx, conversationId, 'other_sender'));
+    if (!ctx.lastAttempt || (await told())) await releaseLease(ctx, claim);
+    throw error;
+  }
 
   let records: InboxRecords | null = null;
   let decision: TurnDecision;
@@ -209,6 +257,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   let cause: CannotAnswerCause | null = null;
   /** The model named an emergency in this run. */
   let emergency = false;
+  const meetings = runMeetings();
   try {
     records = await ownRecords(ctx);
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
@@ -219,7 +268,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       const context = await readContext(ctx.db, records, {
         conversationId,
         channelKind: gate.channelKind as ChannelKind,
-        unanswered: claim.seq - gate.handledThroughSeq,
+        unanswered: claim.seq - handledThroughSeq - strangers.ids.size,
+        answeredBefore: gate.botReplies > 0,
+        strangers,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
         knowledge: features.includes('knowledge.core'),
@@ -228,7 +279,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       });
       if (!context) {
         await releaseLease(ctx, claim);
-        return;
+        return leftOver(ctx, conversationId, features);
       }
       // After hours the messages a silent turn left unanswered are not asked about again, unless
       // that turn could not reach the model.
@@ -244,8 +295,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
           : settings;
       if (target) await showPresence(ctx, target, presence, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
-      const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
-      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
+      const signal = modelSignal(ctx);
       const leads = await assessedLeads(ctx.db, runtime);
       cause = 'unreachable';
       decision = await decideTurn(
@@ -262,6 +312,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
           onEmergency: () => {
             emergency = true;
           },
+          meetings,
         },
       );
       cause = decision.cannotAnswer;
@@ -271,6 +322,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     }
   } catch (error) {
     if (emergency) await emergencyNow(ctx, records, claim, features);
+    await cancelledNow(ctx, records, conversationId, meetings.cancelled);
     await giveUp(ctx, records, claim, cause, features);
     throw error;
   }
@@ -279,9 +331,27 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // first, with no transaction open.
   let turnId = newId();
   let notice: HandoffNotice | null = null;
+  const { cancelled } = meetings;
+  /** What the text tells the customer: the live bookings, and, when it is the model's, the cancelled. */
+  const names = {
+    live: new Set(decision.namedMeetings),
+    off: decision.namedMeetings === undefined ? new Set<string>() : cancelled,
+  };
+  /** The live bookings the customer hears of by the text, or staff by the notice. */
+  const heard = new Set(names.live);
+  const settle = (rest: { heard?: ReadonlySet<string>; made?: ReadonlySet<string> } = {}) =>
+    settleMeetings(ctx, records, conversationId, features, {
+      ...rest,
+      lease: claim.lease,
+      // The model's own text says what it cancelled: while that text is on its way, nobody is told.
+      // Its turn row is not written yet, so what is stored still reads as a cancel without a word.
+      ...(decision.namedMeetings === undefined || rest.made ? { cancelled } : { said: cancelled }),
+    });
   try {
     if (cause !== null) {
       notice = await unansweredNotice(ctx, records, conversationId, cause, features);
+      if (notice?.bookingId && notice.userIds.length > 0) heard.add(notice.bookingId);
+      await settle({ heard });
       const said = await withNotice(ctx.db, conversationId, decision);
       try {
         await commitTurn(ctx, records, claim, said, notice, turnId);
@@ -300,25 +370,166 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
           decision = { ...decision, text: `${decision.text}\n\n${meetingForCustomer(meeting)}` };
         }
         notice = await noticeOf(ctx, records, conversationId, told ? null : meeting);
+        if (meeting && (told || (notice && notice.userIds.length > 0))) {
+          for (const { bookingId } of [meeting, ...(meeting.others ?? [])]) {
+            heard.add(bookingId);
+            if (told) names.live.add(bookingId);
+          }
+        }
       }
-      await commitTurn(ctx, records, claim, decision, notice, turnId);
+      await settle({ heard });
+      await commitTurn(ctx, records, claim, decision, notice, turnId, names);
     }
+    // A notice may have been held back, or gone to nobody.
+    if (notice?.bookingId) await settle();
   } catch (error) {
+    if (error instanceof TurnLost && error.reason === 'overtaken') {
+      // The other turn, or the sweep, sees to what this one booked; what it cancelled it alone knows.
+      if (emergency) await emergencyNow(ctx, records, claim, features);
+      await cancelledNow(ctx, records, conversationId, cancelled);
+      await releaseLease(ctx, claim);
+      // The sweep answers nobody: the run comes back, and ends at its gates when a turn answered.
+      return (await leftOver(ctx, conversationId, features)) ?? { again: { afterSeconds: 1 } };
+    }
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
-      // nothing of the turn is written; the lease is given back for the next message.
+      // nothing of the turn is written, so what it booked is taken back; the lease is given back for
+      // the next message.
+      let left: unknown;
+      try {
+        await settle({ made: meetings.made });
+      } catch (failure) {
+        left = failure;
+      }
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       if (error.reason === 'opted_out') {
         if (emergency) await emergencyNow(ctx, records, claim, features);
-        else if (cause !== null) await tellUnanswered(ctx, conversationId, cause, notice);
+        else if (cause !== null) {
+          // Read anew: the booking of the first notice may be the one that was just taken back.
+          notice = await unansweredNotice(ctx, records, conversationId, cause, features);
+          await tellUnanswered(ctx, conversationId, cause, notice);
+        }
       }
+      // A meeting nobody could be told of: the run is repeated for it.
+      if (left !== undefined) throw left;
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
     if (emergency) await emergencyNow(ctx, records, claim, features);
+    await cancelledNow(ctx, records, conversationId, cancelled);
     await giveUp(ctx, records, claim, cause, features, turnId);
     throw error;
+  }
+}
+
+/**
+ * Sees to the meetings of the lead that nobody was told the truth of (`openMeetings`): what a turn of
+ * this conversation booked is taken back, and staff are told of it when that does not work; of what the
+ * AI cancelled they are told. `heard`: the bookings this run's text or notice tells of. `made`: what
+ * this run booked, when its turn was lost: a turn that was faster did not know of it unless its row or
+ * a notice says so. `cancelled`: what this run cancelled. `said`: what this run cancelled and its own
+ * text, which is written next, tells the customer of. `lease`: the run's own; while another run holds
+ * the conversation, what became of the lead's meetings is that one's to see to, and only what this run
+ * cancelled is told. Throws when a meeting stands that could neither be taken back nor told.
+ */
+async function settleMeetings(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+  features: readonly string[],
+  run: {
+    heard?: ReadonlySet<string>;
+    made?: ReadonlySet<string>;
+    cancelled?: ReadonlySet<string>;
+    said?: ReadonlySet<string>;
+    lease?: string;
+  } = {},
+): Promise<void> {
+  const { db } = ctx;
+  const open = await openMeetings(db, conversationId);
+  const theirs = open.lease !== null && open.lease !== run.lease;
+  const lost = [...(run.made ?? [])].filter((id) => !open.known.has(id));
+  for (const bookingId of theirs ? [] : new Set([...open.untold, ...lost])) {
+    if (run.heard?.has(bookingId)) continue;
+    let failure: unknown = new Error('inbox.reply: the schedule is not available');
+    try {
+      const turn = { db, features, conversationId, now: replyHooks.now() };
+      if ((await takeBack(turn, bookingId)) !== 'unavailable') continue;
+    } catch (error) {
+      failure = error;
+    }
+    if (!(await tellNews(ctx, records, conversationId, { bookingId, state: 'stands' }))) {
+      throw failure;
+    }
+  }
+  for (const bookingId of new Set([...(theirs ? [] : open.off), ...(run.cancelled ?? [])])) {
+    if (run.said?.has(bookingId)) continue;
+    await tellNews(ctx, records, conversationId, { bookingId, state: 'cancelled' });
+  }
+}
+
+/**
+ * What an earlier attempt left behind that was cut off, for a run that makes no turn any more, and for
+ * the sweep (`../../sweep.ts`), when no run comes. While the lease of a turn is live it may still be
+ * under way: the run comes back when that ends. Else it takes the lease, so that no turn starts and
+ * names a meeting that is being taken back, and reads anew. `answer`: the caller is no run of the reply
+ * job. Of a meeting that is taken back nobody is told, so the customer whose message that turn was for
+ * gets a new run; one whose message was answered since, or that a member holds, ends at its gates.
+ */
+export async function leftOver(
+  ctx: JobContext,
+  conversationId: string,
+  features: readonly string[],
+  { answer = false } = {},
+): Promise<JobResult> {
+  const open = await openMeetings(ctx.db, conversationId);
+  if (open.untold.length + open.off.length === 0) return;
+  if (open.leaseSeconds !== null) return { again: { afterSeconds: open.leaseSeconds } };
+  const records = await ownRecords(ctx);
+  const lease = await holdLease(ctx, conversationId, { answer: answer && open.untold.length > 0 });
+  if (lease === null) return { again: { afterSeconds: REPLY_LEASE_SECONDS } };
+  try {
+    await settleMeetings(ctx, records, conversationId, features, lease);
+  } finally {
+    await releaseLease(ctx, lease);
+  }
+}
+
+/**
+ * Staff are told that the customer's messages stand unanswered which a run took and died with for good
+ * (`deadTurns` of `./claim.ts`), as they are when the model could not answer (a run that told them of
+ * this conversation within the hour stands for it). No turn starts from here: what killed that run could
+ * kill the next. The lease it left is given back once they were told, so nobody is told twice; when the
+ * notice fails it is found again.
+ */
+export async function leftUnanswered(ctx: JobContext, conversationId: string): Promise<void> {
+  if (!(await readGate(ctx.db, conversationId))) return;
+  const records = await ownRecords(ctx);
+  const lease = await holdLease(ctx, conversationId);
+  // A run of the customer's next message has it.
+  if (lease === null) return;
+  // One may have answered before the lease was taken, or a member taken over: then nothing waits.
+  if (!(await readGate(ctx.db, conversationId))) return releaseLease(ctx, lease);
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellUnanswered(ctx, conversationId, 'unreachable', notice);
+  await releaseLease(ctx, lease);
+}
+
+/** Staff are told at once of a meeting an attempt cancelled that then failed. */
+async function cancelledNow(
+  ctx: JobContext,
+  records: InboxRecords | null,
+  conversationId: string,
+  cancelled: ReadonlySet<string>,
+): Promise<void> {
+  if (!records) return;
+  try {
+    for (const bookingId of cancelled) {
+      await tellNews(ctx, records, conversationId, { bookingId, state: 'cancelled' });
+    }
+  } catch {
+    // The run's own failure is what the caller sees; its next attempt finds the meeting (`leftOver`).
   }
 }
 
@@ -378,6 +589,87 @@ async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<vo
   await tellUnanswered(ctx, conversationId, 'marked', notice);
 }
 
+/** The time a model call of the run may take: its budget, and the run's own signal. */
+const modelSignal = (ctx: JobContext): AbortSignal =>
+  AbortSignal.any([
+    ctx.signal,
+    AbortSignal.timeout(replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS),
+  ]);
+
+/** Staff are told that a stranger wrote into the conversation (`tellStranger`), before the messages count as handled. */
+async function toldOfStranger(
+  ctx: JobContext,
+  records: InboxRecords,
+  { conversationId, seq }: ReplyClaim,
+  emergency: boolean,
+): Promise<void> {
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellStranger(ctx, conversationId, emergency ? seq : null, notice);
+}
+
+/**
+ * The turn of a claim in which only strangers wrote (`waitingStrangers`; TINB4S08f): nothing is written
+ * to the customer, nothing held, handed over or done in their name, and staff are told. The model is
+ * asked as after hours: only for an emergency, whatever else it writes or calls is dropped, and it gets
+ * no tool of a provider. The messages then count as handled, so the customer's next one is answered as
+ * always. A model that fails is asked again by the next attempt, staff being told at the first; the
+ * last one, or the AI limit, ends it.
+ */
+async function leaveToStaff(
+  ctx: JobContext,
+  gate: ReplyGate,
+  claim: ReplyClaim,
+  settings: InboxAiSettings,
+  features: readonly string[],
+  strangers: WaitingStrangers,
+): Promise<void> {
+  const records = await ownRecords(ctx);
+  const context = await readContext(ctx.db, records, {
+    conversationId: claim.conversationId,
+    channelKind: gate.channelKind as ChannelKind,
+    unanswered: strangers.ids.size,
+    strangers,
+    settings,
+  });
+  let emergency = false;
+  let failure: unknown;
+  let decision = plainDecision('silent');
+  if (context) {
+    try {
+      const { tokens, model, promptVersion } = await decideTurn(
+        ctx.tenantId,
+        {
+          ...context,
+          situation: { ...describeSituation(context.input), afterHours: 'stay_silent' },
+        },
+        claim.aiMode,
+        modelSignal(ctx),
+        routeOf(features),
+        { db: ctx.db, features },
+        {
+          lastAttempt: ctx.lastAttempt,
+          onEmergency: () => {
+            emergency = true;
+          },
+        },
+      );
+      decision = plainDecision('silent', { tokens, model, promptVersion });
+    } catch (error) {
+      failure = error;
+    }
+  }
+  await toldOfStranger(ctx, records, claim, emergency);
+  if (failure !== undefined && !emergency) throw failure;
+  // Like any turn whose conversation or lead cannot be read: the messages wait for a later run.
+  if (!context) return releaseLease(ctx, claim);
+  try {
+    await commitTurn(ctx, records, claim, decision);
+  } catch (error) {
+    if (!(error instanceof TurnLost)) throw error;
+    await releaseLease(ctx, claim);
+  }
+}
+
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
 export async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
@@ -413,28 +705,49 @@ async function giveUp(
 ): Promise<void> {
   const { conversationId } = claim;
   try {
-    await releaseLease(ctx, claim);
-    if (!ctx.lastAttempt) return;
-    if (cause !== null && turnId !== null) {
-      const outcome = await turnOutcome(ctx.db, turnId);
-      if (outcome !== null && outcome !== 'failed') return;
-    }
-    let notice: HandoffNotice | null = null;
-    if (records) {
-      notice =
-        cause === null
-          ? await noticeOf(
-              ctx,
-              records,
-              conversationId,
-              await meetingOf(ctx, records, conversationId, features),
-            )
-          : await unansweredNotice(ctx, records, conversationId, cause, features);
-    }
-    await recordFailure(ctx, records, claim, notice, cause);
+    await recordGivenUp(ctx, records, claim, cause, features, turnId);
   } catch {
-    // The lease runs out by itself; the queue's failure is what the caller sees.
+    // The lease runs out by itself, and the sweep finds what the last attempt could not write
+    // (`deadTurns`); the queue's failure is what the caller sees.
   }
+  if (!ctx.lastAttempt || !records) return;
+  try {
+    // No later attempt sees to a meeting whose notice was not due, or held back.
+    await settleMeetings(ctx, records, conversationId, features, { lease: claim.lease });
+  } catch {
+    // Neither the schedule nor the notices can be written: the queue's failure is what is left.
+  }
+}
+
+/** `giveUp`'s own writes. The last attempt's lease goes last: until staff are told, it says that nobody is. */
+async function recordGivenUp(
+  ctx: JobContext,
+  records: InboxRecords | null,
+  claim: ReplyClaim,
+  cause: CannotAnswerCause | null,
+  features: readonly string[],
+  turnId: string | null,
+): Promise<void> {
+  const { conversationId } = claim;
+  if (!ctx.lastAttempt) return releaseLease(ctx, claim);
+  if (cause !== null && turnId !== null) {
+    const outcome = await turnOutcome(ctx.db, turnId);
+    if (outcome !== null && outcome !== 'failed') return releaseLease(ctx, claim);
+  }
+  let notice: HandoffNotice | null = null;
+  if (records) {
+    notice =
+      cause === null
+        ? await noticeOf(
+            ctx,
+            records,
+            conversationId,
+            await meetingOf(ctx, records, conversationId, features),
+          )
+        : await unansweredNotice(ctx, records, conversationId, cause, features);
+  }
+  await recordFailure(ctx, records, claim, notice, cause);
+  await releaseLease(ctx, claim);
 }
 
 /**

@@ -4,9 +4,10 @@
 // invoiced at once and a decrease credited on the next invoice; the plan and seats afterwards; the
 // audit row; answering in `restricted` and `shut` (lock-exempt), also under a read-only policy that
 // leaves the key out.
-import { platformApi } from '@erp/db';
+import { readFileSync } from 'node:fs';
+import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { PRORATION_WINDOW, prorationDateAllowed } from '../../src/billing/index.ts';
@@ -28,6 +29,13 @@ import {
   supportCookie,
   testPlan,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 
@@ -172,6 +180,83 @@ describe('billing.plans', () => {
     expect(byKey.get(plans.unpriced)?.price).toBeNull();
     expect(byKey.has(plans.hidden)).toBe(false);
     expect(byKey.has(plans.retired)).toBe(false);
+  });
+
+  it('never names a staff-only key of a plan', async () => {
+    const key = await testPlan(rig, 'ssstaff', {
+      unitAmount: 1000,
+      features: ['core', 'lifecycle.auto_delete'],
+    });
+    const res = await call(owner, 'billing.plans');
+    // No plan of the shared test database keeps the key.
+    await platformSql(
+      `delete from platform.plan_features where feature_key = 'lifecycle.auto_delete' and plan_key = $1`,
+      [key],
+    );
+    const { plans: list } = res.data as { plans: { key: string; features: string[] }[] };
+    expect(list.find((p) => p.key === key)?.features).toEqual(['core']);
+    expect(JSON.stringify(res.data)).not.toContain('lifecycle.');
+  });
+
+  it('still answers when the old staff API stored a description as a JSON string, filled or empty, and is sound after migration 5984', async () => {
+    const filled = await testPlan(rig, 'ssoldtext', { unitAmount: 1000 });
+    const empty = await testPlan(rig, 'ssoldnone', { unitAmount: 1000 });
+    const keys = [filled, empty];
+    const descriptions = [{ en: 'Saved by the old code' }, {}];
+    const kinds = async () => {
+      const rows = await platformSql(
+        'select key, jsonb_typeof(description) as kind from platform.plans where key = any($1)',
+        [keys],
+      );
+      return keys.map((key) => rows.find((row) => row.key === key)?.kind);
+    };
+    // The answer goes through the real output schema, which takes a map only: a string in one
+    // public plan fails the whole list, for every workspace with `billing.self_service`.
+    const listed = async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const res = await call(owner, 'billing.plans');
+        const said = log.mock.calls.flat().map(String);
+        const given = (res.data as { plans?: { key: string; description: unknown }[] }).plans;
+        return {
+          status: res.status,
+          descriptions: keys.map((key) => given?.find((plan) => plan.key === key)?.description),
+          faults: keys.map(
+            (key) =>
+              said.filter((line) => line.includes('platform.not_a_map') && line.includes(key))
+                .length,
+          ),
+        };
+      } finally {
+        log.mockRestore();
+      }
+    };
+    try {
+      // What `plans.save` stored before the one JSON encoding (packages/db/src/json-types.ts).
+      for (const [at, key] of keys.entries()) {
+        await authDb('admin').query(
+          `insert into platform.plans (key, name, description) values ($1, $1, to_jsonb($2::text))
+           on conflict (key) do update set description = excluded.description`,
+          [key, JSON.stringify(descriptions[at])],
+        );
+      }
+      expect(await kinds()).toEqual(['string', 'string']);
+      expect(await listed()).toEqual({ status: 200, descriptions, faults: [1, 1] });
+      // The migration's statement for the plans, on these rows only: other files use the table too.
+      const statement = readFileSync(
+        new URL('../../../db/migrations/platform/5984_trial_limits_repair.sql', import.meta.url),
+        'utf8',
+      )
+        .replace(/^--.*$/gm, '')
+        .split(';')
+        .find((text) => text.includes('update platform.plans'));
+      await platformSql(`${statement} and key = any($1)`, [keys]);
+      expect(await kinds()).toEqual(['object', 'object']);
+      expect(await listed()).toEqual({ status: 200, descriptions, faults: [0, 0] });
+    } finally {
+      // A string left behind by a failure would be a public plan every other file reads.
+      await platformSql(`update platform.plans set description = '{}' where key = any($1)`, [keys]);
+    }
   });
 
   it('answers while a plan holds its description as servers before the one JSON encoding stored it', async () => {

@@ -1,0 +1,102 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200, and this error in a batch. The body is example 2 of the page with the error of its sample above.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {},
+      "errors": {
+        "140000001": {
+          "message": "/Campaign/totalBudget/amount cannot be set to 10; it cannot be lower than /Campaign/dailyBudget/amount 50",
+          "serviceErrorCode": 10007,
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "errorDetailType": "com.linkedin.common.error.BadRequest",
+          "errorDetails": {
+            "conditionalInputErrors": [
+              {
+                "input": {
+                  "value": {
+                    "decimalValue": "10"
+                  },
+                  "inputPath": {
+                    "fieldPath": "/Campaign/totalBudget/amount"
+                  }
+                },
+                "minValue": "50",
+                "code": "CONDITIONAL_VALUE_TOO_LOW",
+                "description": "/Campaign/totalBudget/amount cannot be set to 10; it cannot be lower than /Campaign/dailyBudget/amount 50",
+                "relatedInputs": [
+                  {
+                    "value": {
+                      "decimalValue": "50"
+                    },
+                    "inputPath": {
+                      "fieldPath": "/Campaign/dailyBudget/amount"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "140000002": {
+          "message": "/Campaign/totalBudget/amount cannot be set to 10; it cannot be lower than /Campaign/dailyBudget/amount 50",
+          "serviceErrorCode": 10007,
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "errorDetailType": "com.linkedin.common.error.BadRequest",
+          "errorDetails": {
+            "conditionalInputErrors": [
+              {
+                "input": {
+                  "value": {
+                    "decimalValue": "10"
+                  },
+                  "inputPath": {
+                    "fieldPath": "/Campaign/totalBudget/amount"
+                  }
+                },
+                "minValue": "50",
+                "code": "CONDITIONAL_VALUE_TOO_LOW",
+                "description": "/Campaign/totalBudget/amount cannot be set to 10; it cannot be lower than /Campaign/dailyBudget/amount 50",
+                "relatedInputs": [
+                  {
+                    "value": {
+                      "decimalValue": "50"
+                    },
+                    "inputPath": {
+                      "fieldPath": "/Campaign/dailyBudget/amount"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "CONDITIONAL_VALUE_TOO_LOW",
+      "message": "/Campaign/totalBudget/amount cannot be set to 10; it cannot be lower than /Campaign/dailyBudget/amount 50",
+      "retryAfterMs": null,
+      "field": "140000001",
+      "outcome": "unknown"
+    }
+  }
+}

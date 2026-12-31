@@ -22,6 +22,15 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
 
 ## Where the track starts
 
+- **Condition before anybody may post** (T15D, step S5b, design D12): every server (the admin project
+  and the staff worker) runs a release that has `packages/server-admin/src/lifecycle/documents.ts`
+  (T15D, step S5a). An older one that takes over the deletion of an account does not know of the posted
+  documents and removes them. So the step that switches a feature with posting on for the first account
+  names both servers' release in its report first; building and testing behind the switched-off
+  feature need not wait. `docs/RUNBOOK.md`, "Posted documents of a deleted tenant".
+- The three invoice tables and their files are kept after a deletion by the registry, without an entry
+  in `RETAINED_ON_DELETION`; `tenant.invoicing_payments`, a plain table, needs one (`docs/HOWTO.md`,
+  "Keep a table after deletion").
 - From T15D: the tables `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` with their guards; the
   registry (`documentTypeOf`, `fieldOfColumn`, `isSystemField`); `lockDocument`, `readChildren`,
   `writeSystemColumns`, `replaceSystemRows`, `takePostingNumber` in `@erp/records/system`;

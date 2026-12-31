@@ -94,6 +94,7 @@ const leadMap = JSON.parse(
   readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
 ) as LeadMap;
 const LEAD = objectOf('record_type', 'lead').id;
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const field = (key: string) => objectOf('field', key, LEAD).id;
 /** Reads and updates every lead, and never sees its budget nor its phone number. */
 const BLIND_ROLE = '0190f300-0000-7000-8000-000000036935';
@@ -123,6 +124,7 @@ beforeAll(async () => {
           read: { allow: true },
           fields: { [field('budget')]: 'hidden', [field('phone')]: 'hidden' },
         },
+        [MESSAGE]: { read: { allow: true } },
       },
     },
   } as never;
@@ -931,8 +933,11 @@ describe.concurrent('a run that is cut off, and repeated', () => {
 });
 
 describe.concurrent('a merge a member decided', () => {
-  /** Merges `mergeId` into `keepId`, cut off once after the write of the kept lead's record. */
-  async function merge(keepId: string, mergeId: string) {
+  /**
+   * Merges `mergeId` into `keepId`, cut off once after the write of the kept lead's record. `fillable`:
+   * the only fields the member may write (`leads/merge-rights.ts`).
+   */
+  async function merge(keepId: string, mergeId: string, fillable?: string[]) {
     const suggestionId = await inChange(t.db, async (tx) => {
       const pair = { leadId: keepId, otherLeadId: mergeId, reason: 'member' as const };
       const id = (await suggestMerge(tx, { ...pair, keyKind: null })) as string;
@@ -943,6 +948,7 @@ describe.concurrent('a merge a member decided', () => {
         mergeId,
         decidedBy,
         strangersConfirmed: true,
+        ...(fillable ? { fillable } : {}),
       });
       return id;
     });
@@ -975,6 +981,32 @@ describe.concurrent('a merge a member decided', () => {
     const { values: left, unconfirmed: still } = await seen(form.leadId);
     expect(left).toMatchObject({ budget: usd(5000), phone: '+15125550142' });
     expect(still).toEqual(['address', 'budget', 'name', 'phone', 'service']);
+  });
+
+  it('carries no name nobody confirmed, and no mark of one, where the member may not write the name', async () => {
+    const [c, d] = [newCase(), newCase()];
+    const [form, mine] = await Promise.all([c.form(FORM), d.proven('Hello.')]);
+    await c.assess(form, FORM_FACTS);
+    const before = await seen(mine.leadId);
+    await merge(mine.leadId, form.leadId, []);
+    const after = await seen(mine.leadId);
+    expect(after.values.name).toEqual(before.values.name);
+    expect(after.values.name).not.toBe('Vic Form');
+    expect(after.unconfirmed).toEqual([]);
+    expect((await seen(form.leadId)).values.name).toBe('Vic Form');
+  });
+
+  it('leaves a marked value of the kept lead with its mark where the member may not write the field', async () => {
+    const [c, d] = [newCase(), newCase()];
+    const [form, mine] = await Promise.all([c.form(FORM), d.proven('Hello.', 'Vera Real')]);
+    await c.assess(form, FORM_FACTS);
+    const { values: before, unconfirmed } = await seen(form.leadId);
+    expect(unconfirmed).toEqual(expect.arrayContaining(['budget', 'name']));
+    await edits(mine.leadId, 'budget', usd(900));
+    await merge(form.leadId, mine.leadId, []);
+    const after = await seen(form.leadId);
+    expect(after.values).toMatchObject({ budget: before.budget, name: before.name });
+    expect(after.unconfirmed).toEqual(expect.arrayContaining(['budget', 'name']));
   });
 
   it('keeps the marks of the kept lead, and gives way to what the other lead has confirmed', async () => {

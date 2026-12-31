@@ -133,6 +133,15 @@ function readGroupBy(groupBy: unknown, typeOf: TypeOfField, into: Wants): Unplan
   return null;
 }
 
+/** A date range on `fieldId`: it must name a date or date-time field, which is the date field. */
+function readDateField(fieldId: unknown, typeOf: TypeOfField, into: Wants): Unplannable | null {
+  const t = typeof fieldId === 'string' ? info(typeOf, fieldId)?.type : undefined;
+  // Else the block reads nothing (`blockFilter`, `compareNeeds` of the report blocks).
+  if (t !== 'date' && t !== 'dateTime') return 'filter';
+  into.dateFields.add(fieldId as string);
+  return null;
+}
+
 /** The shape of what was collected, or the reason the block cannot be planned. */
 function shapeOf(type: RecordTypeDef, w: Wants, failed: Unplannable | null): TotalsShape[] {
   if (failed) return [{ typeId: type.id, unplannable: failed }];
@@ -147,12 +156,10 @@ function shapeOf(type: RecordTypeDef, w: Wants, failed: Unplannable | null): Tot
   ];
 }
 
-/** The reasons are tried in this order: the measure, the filter, the grouping. */
-function plan(
-  settings: unknown,
-  type: RecordTypeDef,
-  steps: ((s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) => Unplannable | null)[],
-): TotalsShape[] {
+type Step = (s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) => Unplannable | null;
+
+/** The reasons are tried in the order of the steps: measure, filter, range, groupings. */
+function plan(settings: unknown, type: RecordTypeDef, steps: Step[]): TotalsShape[] {
   const w = wants();
   // A computed field reads as unknown here: the block is unplannable and stays live.
   const typeOf = storedTypeIn(type);
@@ -164,15 +171,73 @@ function plan(
   return shapeOf(type, w, null);
 }
 
-const measureStep = (s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) =>
-  readMeasure(member(s, 'measure'), typeOf, into);
-const filterStep = (s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) =>
-  readFilter(member(s, 'filter'), typeOf, into);
-const groupStep = (s: Record<string, unknown>, typeOf: TypeOfField, into: Wants) =>
-  readGroupBy(member(s, 'groupBy'), typeOf, into);
+const measureStep: Step = (s, typeOf, into) => readMeasure(member(s, 'measure'), typeOf, into);
+const filterStep: Step = (s, typeOf, into) => readFilter(member(s, 'filter'), typeOf, into);
+const groupStep =
+  (name: string): Step =>
+  (s, typeOf, into) =>
+    readGroupBy(member(s, name), typeOf, into);
+const optionalGroupStep =
+  (name: string): Step =>
+  (s, typeOf, into) =>
+    member(s, name) === undefined ? null : groupStep(name)(s, typeOf, into);
+
+/** The `measures` of a table: 1 to 10 measures. */
+const measuresStep: Step = (s, typeOf, into) => {
+  const measures = member(s, 'measures');
+  if (!Array.isArray(measures) || measures.length < 1 || measures.length > 10) return 'measure';
+  for (const measure of measures) {
+    const failed = readMeasure(measure, typeOf, into);
+    if (failed) return failed;
+  }
+  return null;
+};
+
+/** The optional `range` of a report block. */
+const rangeStep: Step = (s, typeOf, into) => {
+  const range = member(s, 'range');
+  if (range === undefined) return null;
+  return isObject(range) ? readDateField(member(range, 'fieldId'), typeOf, into) : 'filter';
+};
+/** The date field a comparison always bounds. */
+const dateFieldStep: Step = (s, typeOf, into) =>
+  readDateField(member(s, 'dateFieldId'), typeOf, into);
 
 // `figure`: a filter and a measure. `chart`: also a group key.
 defineTotalsShapes('figure', (settings, type) => plan(settings, type, [measureStep, filterStep]));
 defineTotalsShapes('chart', (settings, type) =>
-  plan(settings, type, [measureStep, filterStep, groupStep]),
+  plan(settings, type, [measureStep, filterStep, groupStep('groupBy')]),
+);
+
+// The report blocks. One shape covers all queries of a block: a rollup with both dimensions answers
+// the cells, the totals and the foot. `report.list`, `report.params` and `report.export` ask for none.
+defineTotalsShapes('report.table', (settings, type) =>
+  plan(settings, type, [
+    measuresStep,
+    filterStep,
+    rangeStep,
+    groupStep('groupBy'),
+    optionalGroupStep('thenBy'),
+  ]),
+);
+defineTotalsShapes('report.pivot', (settings, type) =>
+  plan(settings, type, [
+    measureStep,
+    filterStep,
+    rangeStep,
+    groupStep('rows'),
+    groupStep('columns'),
+  ]),
+);
+defineTotalsShapes('report.chart', (settings, type) =>
+  plan(settings, type, [
+    measureStep,
+    filterStep,
+    rangeStep,
+    groupStep('groupBy'),
+    optionalGroupStep('seriesBy'),
+  ]),
+);
+defineTotalsShapes('report.compare', (settings, type) =>
+  plan(settings, type, [measureStep, filterStep, dateFieldStep]),
 );

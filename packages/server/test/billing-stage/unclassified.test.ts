@@ -3,15 +3,22 @@
 // two stub procedures, one without `effect` and one with `effect: 'read'`, so the request path
 // (packages/server/src/middleware/rpc.ts) sees them like any procedure of the contract.
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { RequestContext } from '../../src/middleware/context.ts';
 import { stageRefusal } from '../../src/middleware/rpc.ts';
 import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/api-contract', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@erp/api-contract')>();

@@ -12,6 +12,7 @@ import { createRoleCache } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { featureIssue, ROLE_APPS_FEATURE } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
+import { lastKnownBodyCases } from '../procedures/builder-last-known.cases.ts';
 import { type Member, objectOf, ROLE_IDS } from '../procedures/support.ts';
 import { type GrantWorkspace, grantWorkspace } from './support.ts';
 
@@ -369,14 +370,20 @@ describe('builder.draftApply without builder.role_apps (K2 case 7)', () => {
       1,
       'changed and changed back in one call',
     );
-    await expectRefused(
-      [
-        { op: 'remove', id: BOARD },
-        { op: 'add', object: { id: BOARD, kind: 'page', key: 'x_board', body: boardBody() } },
-      ],
-      1,
-      'removed and added again',
-    );
+    // An object is compared with the last body known under its id (TUI02-F1).
+    for (const [label, body] of [
+      ['a page with other block roles', boardBody('Board', [OTHER])],
+      ['a page without its block roles', pageBody('Board', stripRoles(boardRoot()))],
+    ] as const) {
+      await expectRefused(
+        [
+          { op: 'remove', id: BOARD },
+          { op: 'add', object: { id: BOARD, kind: 'page', key: 'x_board', body } },
+        ],
+        1,
+        label,
+      );
+    }
     const fresh = newId();
     await expectRefused(
       [
@@ -492,8 +499,8 @@ describe('featureIssue', () => {
     expect(
       featureIssue(target, [{ op: 'update', id: newId(), body: boardBody() } as never], []),
     ).toBeNull();
-    // A draft entry over the object below is what the call is compared with; a tombstone has no
-    // body, so anything with units compared with it is a change.
+    // A draft entry over the object below is what the call is compared with; where the entry has
+    // no body, the body below is the last one known under the id (TUI02-F1).
     const covered = {
       layers: (target as { layers: unknown }).layers,
       doc: {
@@ -510,8 +517,9 @@ describe('featureIssue', () => {
       ({ op: 'update', id: VIEWER_ROLE.id, body: viewerBody({ order }) }) as never;
     expect(featureIssue(target, [role(1)], [])).toBeNull();
     expect(featureIssue(target, [role(2)], [])).toBe(0);
-    expect(featureIssue(covered, [role(1)], [])).toBe(0);
-    expect(featureIssue(covered, [role(undefined)], [])).toBeNull();
+    expect(featureIssue(covered, [role(1)], [])).toBeNull();
+    expect(featureIssue(covered, [role(2)], [])).toBe(0);
+    expect(featureIssue(covered, [role(undefined)], [])).toBe(0);
   });
 
   it('compares an update after a restore or a remove of the same call with the draft before the call', () => {
@@ -539,15 +547,16 @@ describe('featureIssue', () => {
     // A restore alone brings back the template's body and passes.
     expect(featureIssue(covered, [restore(P), restore(VIEWER_ROLE.id)], [])).toBeNull();
     // After it, an update may only write what the draft had before the call: no third set of
-    // roles, and nothing on an object the draft had removed.
+    // roles; where the draft had no body, what the last body known has (TUI02-F1).
     expect(featureIssue(covered, [restore(P), page([OTHER])], [])).toBeNull();
     expect(featureIssue(covered, [restore(P), page([X, OTHER])], [])).toBe(1);
     expect(featureIssue(covered, [restore(P), page()], [])).toBe(1);
-    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({})], [])).toBeNull();
+    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ order: 1 })], [])).toBeNull();
+    expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({})], [])).toBe(1);
     expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ order: 2 })], [])).toBe(1);
     expect(featureIssue(covered, [restore(VIEWER_ROLE.id), role({ homePageId: P })], [])).toBe(1);
-    // An object of the tenant removed and added again in one call is new: it may carry no units,
-    // whatever it had before, and neither may a later update of it.
+    // An object of the tenant is compared with the last body known under its id, no more units and
+    // no fewer, in every operation of the call (TUI02-F1).
     const own = newId();
     const mine = {
       layers: [],
@@ -560,15 +569,17 @@ describe('featureIssue', () => {
       ({ op: 'add', object: { id: own, kind: 'page', key: 'x_own', body } }) as never;
     const remove = { op: 'remove', id: own } as never;
     expect(featureIssue(mine, [remove, add(boardBody('B', [OTHER]))], [])).toBe(1);
-    expect(featureIssue(mine, [remove, add(boardBody())], [])).toBe(1);
+    expect(featureIssue(mine, [remove, add(boardBody())], [])).toBeNull();
     const plain = pageBody('B', stripRoles(boardRoot()));
-    expect(featureIssue(mine, [remove, add(plain)], [])).toBeNull();
+    expect(featureIssue(mine, [remove, add(plain)], [])).toBe(1);
     expect(
       featureIssue(
         mine,
-        [remove, add(plain), { op: 'update', id: own, body: boardBody() } as never],
+        [remove, add(boardBody()), { op: 'update', id: own, body: plain } as never],
         [],
       ),
     ).toBe(2);
   });
 });
+
+lastKnownBodyCases(ROLE_APPS_FEATURE);

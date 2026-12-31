@@ -397,12 +397,14 @@ describe('too_many_active', () => {
     expect(issues(three, three, { activeLimit: 2 })).toEqual([['objects', 'too_many_active']]);
   });
 
-  it('workflowsActiveOf: a positive integer override, else the default 50', () => {
+  it('workflowsActiveOf: an override of a whole number of 0 or more, else the default 50', () => {
     expect(WORKFLOWS_ACTIVE_DEFAULT).toBe(50);
     expect(workflowsActiveOf({})).toBe(50);
     expect(workflowsActiveOf({ [WORKFLOWS_ACTIVE_KEY]: 3 })).toBe(3);
     expect(workflowsActiveOf({ [WORKFLOWS_ACTIVE_KEY]: 500 })).toBe(500);
-    for (const bad of [0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    // 0 allows none (docs/DECISIONS.md, repairs 7 of chain F).
+    expect(workflowsActiveOf({ [WORKFLOWS_ACTIVE_KEY]: 0 })).toBe(0);
+    for (const bad of [-1, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(workflowsActiveOf({ [WORKFLOWS_ACTIVE_KEY]: bad }), String(bad)).toBe(50);
     }
     expect(workflowsActiveOf({ [WORKFLOWS_ACTIVE_KEY]: '7' as unknown as number })).toBe(50);

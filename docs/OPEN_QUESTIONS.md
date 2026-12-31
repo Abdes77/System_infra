@@ -8,7 +8,11 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Fifty-four owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, C48-1 to C48-6 (part 48), C15T-1 (part 15, for the accountant) and C36-1 (part 36), added 24 December 2026, and CACC-1 (the time budget of the acceptance run), C59-1 (track TUI17, the inbox screens) and C41-1 (part 41, advertising money and country fees), added 25 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**One hundred and one owner questions were open on 25 December 2026**: C6-1 (part 6, a cancelled subscription, added 24 December 2026, at the end of this file), C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C49-1 to C49-7 (part 49; C49-7 for the lawyer, added 25 December 2026), C50-1 to C50-4 (part 50), C53-1 to C53-7 (part 53; C53-7 for the accountant, added 25 December 2026), C54-1 to C54-6 (part 54), C55-1 to C55-4 (part 55), C57-1 to C57-5 (part 57; C57-5 added 25 December 2026) and C58-1 (part 58), added 23 December 2026, and C46-1 (part 46), C48-1 to C48-6 (part 48), C52-1 to C52-7 (part 52), C56-1 to C56-10 (part 56), C15T-1 (part 15, for the accountant) and C59P-1 to C59P-3 (part 59, track TUI08), added 24 December 2026, and CACC-1 (the time budget of the acceptance run), C59-1 (track TUI17, the inbox screens), C36-1 (part 36, contact forms, added 24 December 2026), C41-1 (part 41, the platforms' own fees), C11F-1 (closed accounts) and CTUI06-1 (track TUI06, the builder's data sources), added 25 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+
+**On 31 December 2026 the owner accepted the suggestions for the rest** (order 1270; `docs/DECISIONS.md`): C25 (a removal takes a business out of our lists, not out of leads customers saved) and C45-2 (a customer approves each new version of its own site) are answered.
+
+**On 26 December 2026 the owner answered most of them** (his words: `docs/DECISIONS.md`, the `OWNER (26 December 2026)` lines; orders 973 to 986 of the board). The texts below keep each question as it was asked; where an answer exists, it wins over the default written there. Answered: C6-1, C10, C14, C15-1, C15T-1, C19 to C24, C41-1, C44.2, C44.3, C44.5, C45-3, C45-4, C45-6, C45-8, C48-5, C49-6, C50-3, C52-2, C52-5, C53-1 (C53-2 falls away), C53-6, C53-7, C54-6, C56-1, C56-3, C58-1, CACC-1 and D12. C11F-1 is answered as a later setting whose build is paused. Every other question of parts 47 to 57 is answered by one rule: it becomes a setting that starts at the default written here. C45-1 is answered: `vanyresites.com`. D10: "Yes, but later", prepared now and switched on at around 100 customers. Not asked again, the default stands: C25 (part 39 is designed anew), C44.1, C44.4, C44.6, C45-2, C45-5, C45-7 (his own site is on `vanyre.ai`), C59-1 and CTUI06-1. Not answered yet: C36-1. He is a lawyer: nothing waits for a lawyer any more, only for his decision on a suggestion.
 
 ---
 
@@ -78,8 +82,14 @@ Nothing waits for these; the default is built.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
 - **C45-6. What happens to the website of a company that does not pay?** Default: while access is restricted (from day 14 after the failed payment) it stays online as a presentation, forms included, but takes no new orders and no new bookings, because the company could not refund or cancel them then. The company can still pause the site, send, cancel and pay back orders it already has, cancel bookings, and accept a withdrawal. The site goes offline when access is shut (day 30); a customer can still withdraw from an earlier purchase by the link in the order's mail. One exception to "access is shut completely" (`docs/REQUIREMENTS.md` section 9) follows from it: after the shut the company's admin can still see, send, accept, cancel and pay back the orders it has, cancel bookings and answer withdrawals, through the API and nothing else, because the customers' money and rights come first.
-- **C45-7. Is the owner's own website shown on the main domain itself** (`vanyretechnologies.com` and `www.`), made by the same engine as the customers' websites? Default: yes. Only staff can switch it on, only for the owner's company and only for these two names; no customer can ever get a name there.
+- **C45-7. Is the owner's own website shown on the main domain itself** (`vanyre.ai` and `www.`), made by the same engine as the customers' websites? Default: yes. Only staff can switch it on, only for the owner's company and only for these two names; no customer can ever get a name there.
 - **C45-8. Can a company sell on its website during the free trial?** During a trial the platform sends no e-mail to people outside the company, so a buyer would get no confirmation and no link to withdraw. Default: no; the shop shows its products and takes no orders until the company pays. Bookings are taken: the page shows the confirmation and the link to cancel, and no mail is sent.
+
+### Part 46: sharing a screen of the assistant (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C46-1. How many mails may one person send to people outside the company in a day by sharing screens?** Default: 50 shares of 5 addresses each, with no limit for one address. It matters because a few complaints or dead addresses can pause all outside mail of that company, invoices included, until staff resume it. A tighter choice would be 20 outside addresses a person and 3 mails to one address a day.
 
 ### Part 47: each user's own app (design of 23 December 2026)
 
@@ -91,6 +101,18 @@ Nothing waits for these; the default is built.
 - **C47-4. Do own fields stay in the company's full export?** Default: yes (`docs/REQUIREMENTS.md` section 21), so that a company can answer a person who asks what is stored about them. It is the one exception to "visible to that user alone". Only the owner's staff can make this export; whoever at the company receives the file can then read colleagues' own notes. The screen where a user makes a field says so.
 - **C47-5. When a user loses access to a record, are their own notes on it deleted at once?** Default: they disappear from view at once and are deleted after 30 days, so that a role taken away by mistake and given back does not destroy them. The same for a member who leaves.
 - **C47-6. May a user show a page of their own to named colleagues or teams, who then have it for good, until it is taken back?** The owner named two ways to share: a fixed copy, and a link to the live page; both come with the assistant (part 46). Default: it is built and stays switched off in every company until he says yes.
+
+### Part 49: buying and intake (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-49.md`).
+
+- **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody who neither made the calculation nor handles the case. A company can switch this off in its settings.
+- **C49-2.** Up to which amount may a buyer purchase without asking anybody? *Default taken:* none is set, so in a new company every purchase needs an approval until its admin enters the amounts and the usual costs and margins. We put in no numbers of our own.
+- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value. Somebody who may not see one of the sales behind a value gets no value.
+- **C49-4.** When is the owner of a unit on consignment paid? *Default taken:* after the buyer has paid the invoice in full. Editable.
+- **C49-5.** Must a second person confirm a private seller's bank account before money is paid? *Default taken:* yes, it stops the common fraud with changed bank details. A company with one person can switch it off.
+- **C49-6.** Should bought market data come early? It costs money per company or per question. *Default taken:* no contract; values come from each company's own sales, and the connection is ready with invented data for tests.
+- **C49-7.** For your lawyer: cash paid to a seller is limited per party and day. Must payments in cash to one seller over several days be added up too? *Default taken:* no; the limit is the sum of one day, and cash is off until the company sets an amount.
 
 ### Part 50: inspection and preparation (design of 23 December 2026)
 
@@ -118,6 +140,48 @@ Nothing waits for these; the default is built.
 - **C48-5. Which industry do you want after the three examples** (vehicles, boats, a service company without units)? Default: none; your staff can make one in the admin app at any time without a new build.
 - **C48-6. When a register reports a debt or a theft on a unit, may it still be put up for sale?** Default: no; it is held until somebody with that right decides and writes why.
 
+### Part 52: sales and agreements (design of 24 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-52.md`).
+
+- **C52-1. When is a sale "won"?** This decides from when nobody else can buy the thing, and in which month the sale counts. Default: when the customer says yes to the offer. A company can choose "when everybody has signed" instead; then the customer's yes still keeps the thing for them until it is signed or a person calls it off. Good to know: with the default a press on "yes" in the link of the offer is enough, and who has the forwarded letter could press it; signing asks for a code by e-mail as well. The customer gets a letter after every yes.
+- **C52-2. For which countries do you want ready-made texts for agreements, condition sheets and reports to a register first?** Default: none. The app brings neutral starting texts that say "have this checked by your lawyer"; a report to a register is written down by hand until a country is named.
+- **C52-3. To whom may a company send newsletters?** Default: to its own customers where the law of the country allows it without asking first, and to people who only asked something only when they agreed. Every letter has a way to stop with one press, and a refusal always wins. This is a question for a lawyer per country; until it is answered a company must confirm the rule for its country before its first campaign.
+- **C52-4. How long are signed papers kept?** Default: 10 years after the agreement has ended, also when the customer asks to be forgotten, because tax and trade law in most countries ask for it. A company can choose longer; shorter only with your staff. When a lawyer names another number for a country, the package of that country carries it.
+- **C52-5. May a company keep a copy of an identity card?** Default: no. The app keeps which paper it was, its last four characters, its end date and who saw it. The other way needs a reason in law, for example against money laundering.
+- **C52-6. May newsletters go out from an address of their own, like `news.<the company's name>`?** Default: yes, and it is needed: letters that people mark as unwanted would otherwise harm the delivery of invoices. It needs a second address for each company that sends newsletters; the mail provider asks 20 US dollars a month for every 100 addresses above 1,000 (question E2).
+- **C52-7. What happens to the deals and quotes of the CRM when a company switches on sales?** You asked for the existing to be extended. A sale and an offer are things of their own, because the module must also work without the CRM. Default: both stay. A deal can start a sale; when that sale is won or lost the deal moves to its won or lost stage by itself, and the quotes a company has stay where they are; the CRM has no page of its own for them, so nothing is hidden.
+
+### Part 53: financing and money around a sale (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-53.md`).
+
+- **C53-1. May the platform show and pass on loans and insurance at all?** Showing a monthly cost, or sending an application to a lender, may need a licence or registration for the company, and rules say what must be shown. Default taken: the functions are built and stay off; members can calculate, the website shows no monthly cost until a lawyer has confirmed the text per country.
+- **C53-2. Whose contract with lenders and insurers?** One contract of the platform for all companies, or each company its own. Default taken: each company connects its own contract; a contract of the platform can be added later without a rebuild.
+- **C53-3. Which outside accounting systems after Fortnox and Visma eAccounting?** Default taken: these two for Sweden, none for the United States yet (QuickBooks would be the next). Other Swedish systems take our SIE file.
+- **C53-4. Sending money out through a payment provider (payouts).** Default taken: built, off, only to accounts that a second person has checked in the settlement of a purchase (part 49), and with a daily limit of 0 until an admin of the company sets one; more than half of the limit needs a second person.
+- **C53-5. Own work in the value of a unit in stock.** The company's own hours are part of a unit's margin but not of its stock value in the accounts. Default taken: the difference is shown by name and not booked.
+- **C53-6. Does your pause of exports (C16) also cover the link to an outside accounting system (Fortnox, Visma eAccounting)?** It sends journal entries to another system, and your plan of 23 December 2026 names it (B 12.08, 12.09). Default taken: built, off, and switched on for nobody until you answer.
+- **C53-7. For your accountant: an advance is received in a month that is locked before its invoice could be posted.** The invoice then goes into the first open month, with the true date of the money kept beside it. May the tax of that advance be reported in the later month? Default taken: yes, and the list of advances shows such receipts, so the accountant can correct the earlier period by hand.
+
+### Signing up for a plan that is not public (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-1. May anybody who knows the key of a plan that is not public sign up for it by a link, or only with something your staff issued?** Until now a guessed or passed-on key was enough: a stranger got a workspace on that plan, at that plan's price, also when the plan had been retired. Now a key alone gives nothing, and the answer is the same as for a plan that does not exist, so nobody learns that there is one. Default: only with something your staff issued for exactly that plan, and only while it is valid: an offer code, or an offer made for one e-mail address. The second opens the plan only to the person who has proven that this address is his (he signs in with a code sent to it, or in a way that proves the same); nobody else learns of it, and nothing of the plan starts before that. An offer for everybody on a plan opens nothing, and a retired plan can never be chosen. If you want codes only, say so: it is one line. If you want a link alone to be enough again for some plans, make those plans public.
+
+### A customer who owes money and buys again (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-2. A customer's subscription ended while an invoice was still unpaid, and later he buys a new one. Does his first payment for the new one open his workspace again, although the old invoice is still unpaid?** Default: yes. He pays for what he uses now, so he can work again at once, and the days until read-only stop counting. The old invoice is not forgiven: it stays open in Stripe, and your staff can go on asking for it there or void it. The other way would be to keep his workspace read-only until the old invoice is paid as well; that puts more pressure on him, but he then pays for something he cannot use, and may not come back. If you want that, say so. (While a customer still has the subscription he owes money for, a payment for something else does not open the workspace; that is not part of this question.)
+
+### Opening a closed workspace again (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-3. May your staff open a closed workspace again?** A workspace is closed in two ways: a free trial that nobody paid for closes by itself after 30 days in which it can only be read, or your staff close it. Its data is deleted by itself 30 days after closing, and whoever pays gets an email at least 7 days before; your staff can delete it sooner or give it more time. Until now nobody could open it again, not even for a customer who wants to pay after all. Default: your staff may open it again until its data is deleted; a deletion that was planned is then called off. They give a reason, and for a free trial also the day until which it runs. The customer cannot do it alone; his page will say that the workspace is closed, since when, why, and whom to write to (that page is still to be built). The other way would be that the customer opens it himself by paying.
+
 ### Part 54: service, work orders and staff time (design of 23 December 2026)
 
 Nothing waits for these; the default is built (`docs/design/part-54.md`).
@@ -129,15 +193,57 @@ Nothing waits for these; the default is built (`docs/design/part-54.md`).
 - **C54-5. Is a click on a link enough for a customer to accept an estimate?** It shows that somebody who had the link accepted, not who. Default: yes, at any amount; a company can set an amount above which a signature is needed.
 - **C54-6. May the owner's staff read private messages between a customer's staff when they give support?** Default: no, never; not even the company's own admins can. They are only in the export of a whole company, which the law can require.
 
+### Part 55: rental and storage (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-55.md`).
+
+- **C55-1. May repeating invoices (rent, storage, service contracts) go out by themselves?** Default: no. The platform prepares each invoice as a draft, and a person at the company checks and sends it. A company that wants it can later switch on sending by itself.
+- **C55-2. May a customer who rents something send photos of its state by phone without signing in?** They scan a code at the counter; the link works for one day, takes only pictures for that one rental and shows nothing else. Default: yes.
+- **C55-3. Does a storage agreement go on by itself when its season ends?** Default: no. The company is reminded and renews it, many at once if it likes; "goes on until cancelled" can be chosen per agreement. The rules for private customers differ per country.
+- **C55-4. When a rental ends and the company has posted the final invoice, is the customer's deposit used for it at once?** Default: yes, and then for other unpaid invoices of the same rental. What is left of the deposit is shown, and a person pays it back.
+
+### Part 56: showroom, portal, marketplace and auctions between companies (design of 24 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-56.md`).
+
+- **C56-1. Does the platform take a fee when two companies make a deal?** Default: no. The place where a fee would be worked out exists with the value nothing, so a later yes needs no rebuilding.
+- **C56-2. Do other companies see who is selling?** Default: yes, the company's name stands on its listing. A company can hide it for a listing; then only country and region show until the deal is made.
+- **C56-3. Must your staff look at a company before its first listing?** Default: no. The company gives its registration number and address, and your staff can stop a listing, a company or the whole market at any time.
+- **C56-4. May companies in different countries trade with each other?** Default: yes. The listing says whether the price is without tax, and both companies get drafts that a person checks.
+- **C56-5. What does a buyer pay when he orders a unit on a company's website?** Default: a deposit of 5 % of the price. Each company can choose another deposit, the whole price or nothing.
+- **C56-6. How long may a company take to say yes or no to such an order?** Default: 48 hours; after that the buyer gets everything back by itself. A company can choose up to 5 days.
+- **C56-7. May a visitor see at once what his own unit is about worth?** Default: no, until the company switches it on. Then he sees a range, never one figure, worked out only from that company's own sales.
+- **C56-8. May private persons ask several companies for offers at once?** Default: it is built and stays off, and each company decides by itself whether it takes part.
+- **C56-9. What happens when somebody bids in the last moment of an auction?** Default: the auction goes on for two minutes after each bid made in its last two minutes, at most 60 times.
+- **C56-10. Is a company shut out that buys and then does not pay?** Default: your staff decide in each case after a complaint. There are no marks or ratings of companies.
+
+### Part 57: figures and advice (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-57.md`).
+
+- **C57-1. May a scheduled report go to someone who has no account in the workspace, for example an accountant or a board member?** Each report is made with the rights of the person who gets it; someone without an account has no rights to go by. Default taken: no, only members of the workspace. If yes: the company would choose whose view is sent, and every such mail would be listed.
+- **C57-2. May sellers and service staff see each other's results and rank?** Default taken: each person sees only their own; the company's admin can give a role the right to see everyone's, and gets a note about informing the staff first.
+- **C57-3. Which public statistic should come first?** Default taken: Eurostat, because it covers every EU country, costs nothing and needs no contract; it is by country or region, not by make, and it is an index of turnover. So at first a company sees its own growth beside the trade's growth, not a market share. A share needs sales counts by make and district, and those need a contract (see HUMAN_TODO).
+- **C57-4. Are totals over several companies meant for steering the business, or as official group accounts?** Default taken: for steering only, with that sentence on every such total. Official group accounts would be a part of its own with an accountant.
+- **C57-5. A sale that is undone later leaves the month in which it was won.** So a month that was already shown, and the goals measured against it, change afterwards; the figures say how many sales left. Is that what you want, or should a shown month stay as it was and the undone sale count in the month it was undone? Default taken: it leaves the month it was won in.
+
 ### Part 15: VAT on services sold to consumers abroad (24 December 2026)
 
 One question for the accountant. Nothing waits for it; the default is built.
 
 - **C15T-1. Which kinds of service does a company that uses the app sell to private persons in other EU countries, and which of them are taxed in the customer's country?** By the EU's rules most services (consulting, for example) are taxed where the seller is, while telephone, broadcasting and online services are taxed where the customer lives. Some have a place of their own: work on a building, a hotel night, a visit to an event, a restaurant meal, a repair, hiring out a vehicle. Default: the seller's country, unless a service is marked as taxed at the customer. Please ask the accountant whether that default is right for the company's business, and which of its services need the mark. Please ask too about private persons outside the EU: online services and consulting to them seem to owe no EU VAT, while the app charges the seller's (not changed yet). Too little care here means VAT paid to the wrong country.
 
-### Part 36: the inbox and its leads (24 December 2026)
+### Part 11: invoices in a closed account (25 December 2026)
 
-- **C36-1. What counts for a lead when it comes from a website's contact form?** Such a mail cannot prove who wrote it: anybody can fill in a form with somebody else's address. Default: what it says (the wish, the budget, the phone number) stays on the lead, marked as not confirmed, until the customer or a colleague says otherwise. It never merges two leads by itself, never marks a customer as not a fit, and nothing is sent to a phone number or address that only stands in it.
+Nothing waits for it; the default is in force.
+
+- **C11F-1. What happens to the invoices a customer wrote in the app when it closes its account?** Your two rules meet here: a closed account is deleted after 30 days, and financial documents are kept at least 7 years (`docs/REQUIREMENTS.md` section 9). The automatic deletion leaves alone an account with an invoice posted in the app's own invoices (part 15). An invoice a customer keeps as an ordinary record of a type of its own is deleted with the account, because the app cannot tell it from any other record. A deletion by staff writes the app's own posted invoices with their files to the storage for retained files first and keeps them there for at least 7 years (built since, T15D). Default: no account is deleted by itself for now; staff look at each closed account, and one that holds such documents, or may hold them, is kept. **What that means:** such an account is then kept whole, customers' personal data included, for longer than the 30 days. The other way: only the financial documents are kept for the 7 years and the rest is deleted after 30 days, which has to be built. Please ask the lawyer who reads the privacy texts whether keeping the whole account is allowed, and whether it is enough to hand the documents to the customer.
+
+### Part 6: what a cancelled subscription still opens (24 December 2026)
+
+| # | Question | Why it matters | Default until answered | Before |
+| --- | --- | --- | --- | --- |
+| C6-1 | **What happens to a workspace whose customer cancels the subscription properly, without a failed payment?** Today, by a plan the builders wrote down themselves (`docs/DECISIONS.md`, T06B), it stays fully open for ever, without paying and without a seat limit; the same is true of a trial with a card that is cancelled before the first charge. | Anyone could use the product for free by subscribing and cancelling. | Proposed: at the end of the paid (or trial) period the workspace becomes read-only, the customer can still export everything and subscribe again, and it closes after the same number of days as for non-payment. Until the owner answers, nothing is changed in the built product; no customer pays yet. | The first paying customer |
 
 ### The time budget of the acceptance run (25 December 2026)
 
@@ -156,3 +262,19 @@ Nothing waits for this; the default is built.
 One question. Nothing waits for it; the default is built.
 
 - **C41-1. May a customer's prepaid advertising money pay a platform's own country fee or tax?** Google and Meta add about 2 to 5 percent for ads shown in Austria, France, Italy, Spain, Turkey and the United Kingdom, after the ads ran and outside every limit; TikTok and Microsoft can add sales tax by our company's address. Default: no. They are our cost, out of our fee: the customer's money pays for ads alone, we hold back the highest possible fee when we set a platform's limit, and ads on accounts we pay for run in the United States only. A yes would let those ads run in other countries; it needs a sentence in the terms that every customer accepts anew, and the fee shown as its own amount on the customer's page.
+
+### Part 41: prepaid advertising money of a customer who stops paying the subscription (track TADY, 30 December 2026)
+
+One question. Nothing waits for it; the default is built.
+
+- **C41-2. When does a customer who no longer pays the subscription get unspent advertising money back?** After 14 days without payment the workspace is restricted and after 30 days shut. From then on no advertising is charged, but the money already paid in stays with us until the customer pays again, ends advertising, or staff close the workspace; then it goes back after 7 days. Default (built): it waits, because most such customers only have to change a card. The other way: after a fixed time in the shut state, for example 30 days, advertising ends by itself and the rest goes back to the card.
+
+### The builder's data sources (track TUI06, 25 December 2026)
+
+One question. Nothing waits for it; the default is built.
+
+- **CTUI06-1. May somebody who may edit data sources but not publish try a draft's data source ("Try it")?** A try makes a real call to the outside system with the stored sign-in and shows its rows. Default (built): no, it needs the right to publish, as every other preview of a draft's data sources does.
+
+### Part 36: the inbox and its leads (24 December 2026)
+
+- **C36-1. What counts for a lead when it comes from a website's contact form?** Such a mail cannot prove who wrote it: anybody can fill in a form with somebody else's address. Default: what it says (the wish, the budget, the phone number) stays on the lead, marked as not confirmed, until the customer or a colleague says otherwise. It never merges two leads by itself, never marks a customer as not a fit, and nothing is sent to a phone number or address that only stands in it.

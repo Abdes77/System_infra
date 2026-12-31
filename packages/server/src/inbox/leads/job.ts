@@ -12,8 +12,10 @@
 // One run:
 //   1 the event, `inbox.message.stored` of an inbound message or `job.inbox.leads.assess { leadId,
 //     conversationId?, notAFit? }`, says only what to look up in the run's own tenant;
-//   2 the gates, reads only: the tenant is active and has `inbox.ai.leads`, its route has a model, a
-//     lead binding is stored;
+//   2 the gates, reads only: the tenant is active and has `inbox.ai.leads` (a trial's offer may switch it
+//     off), its route has a model, a lead binding is stored. While the account is not open the runner drops
+//     the event (`account: 'drops'`, `jobs.ts`), so no unpaid account spends a model call; the next run
+//     after it reads the whole history;
 //   3 whose words count (`wordsThatCount`): what a website visitor writes on the lead of a person whose
 //     address they typed ends the run here, before anything is written or sent to the model, and so does
 //     an email that proved no sender on the lead of a verified person (TINB4S08c), and a message marked
@@ -31,9 +33,19 @@
 // them; the claim notes that (`from_unproven`). When V then proves to be there, the next run takes back
 // what they gave: the mark of not being a fit, the status and the score, the keys found in them and the
 // merges suggested by those. The facts stay on the record until V or a member says otherwise, marked as
-// not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only. The
-// reply engine's mark of not being a fit counts for a verified lead only while no unproven email is on
-// it: the turn that made it may have read one.
+// not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only.
+//
+// The mark of not being a fit, which the reply engine makes in one conversation, is a judgement of the
+// whole lead and lasts. So it is taken only where one person is on the lead (`Words.onePerson`): a proven
+// one, a website visitor alone, or visitors a member's merge confirmed as one. When a second visitor
+// joins, nobody knows whose mark it was, or who types a stranger's address to give them one: it ends,
+// with the status it gave. (A proven person never joins a visitor's lead by themselves,
+// `../leads-resolve.ts`; whom a member merges with a visitor they confirmed as that visitor.)
+// And the emails: on a verified lead a mark counts only while no unproven one is there, because the turn
+// that made it may have read one. On a lead with nothing better, one address is no proof that the same
+// person wrote two emails, so the mark speaks for the conversation it was made in (`markedSql`): it stays
+// while that goes on, because the AI is paused for that address and marks nothing again, and ends when a
+// message comes in a conversation no turn marked. A status a member set stays in every case.
 //
 // The fold. `last_run_at` is set before the history is read, so a run answers every request made
 // before it: what an event tells of is stored before the event is. `requested_at` is the newest request
@@ -41,9 +53,16 @@
 // finished; one that finds a run under way, failed or less than a minute old waits (`again`) and looks
 // again. So nothing is dropped by a run that dies. A retry of a failed run waits for nothing: it is the
 // queue's to pace, and `again` would give it its attempts back.
-import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
+import {
+  commitChange,
+  platformApi,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantRuntime,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { accountOpen, type JobContext, type JobResult, jobFeatures } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { type AiRoute, stepsModelReady } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
@@ -53,6 +72,7 @@ import {
   type TurnHistoryItem,
 } from '../ai/contract.ts';
 import { InboxAiLimitError } from '../ai/model.ts';
+import { MARKED_NOT_A_FIT } from '../ai/reply/commit.ts';
 import { turnCost } from '../ai/reply/generate.ts';
 import { activeRuntime, REPLY_MODEL_BUDGET_MS } from '../ai/reply/job.ts';
 import type { ChannelKind } from '../channels/contract.ts';
@@ -81,15 +101,37 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const uuidOf = (value: unknown): string | null =>
   typeof value === 'string' && UUID.test(value) ? value : null;
 
+/** Whether an assessment of a tenant's leads `runs` now, the account is `shut` to it, or it is `off`. */
+export type AssessState = 'runs' | 'shut' | 'off';
+
+/**
+ * `off`: without the feature, also when only the offer of a running trial switches it off (the runner
+ * asks that of `inbox.core` alone, under which the job is registered), or without a model on the
+ * tenant's route. `shut`: the account is not open (`account.ts` of `@erp/jobs`: read-only, shut or
+ * closed), so the runner drops every event of the job; also for a tenant without a runtime row.
+ */
+export async function assessState(
+  tenantId: string,
+  known?: TenantRuntime | null,
+): Promise<AssessState> {
+  const platform = platformApi();
+  const runtime = known ?? (await platform.tenant_runtime(tenantId));
+  if (!runtime) return 'shut';
+  const { features, status } = runtime;
+  if (!features.includes(ASSESS_FEATURE) || !stepsModelReady(routeOf(features))) return 'off';
+  const billing = await platform.billing_state(tenantId);
+  if (!accountOpen({ status, stage: billing.stage })) return 'shut';
+  return jobFeatures(features, billing).includes(ASSESS_FEATURE) ? 'runs' : 'off';
+}
+
 /** The handler of `inbox.leads.assess`: one run, as the top of this file says. */
 export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   const request = requestOf(ctx.event);
   if (!request) return;
   const runtime = await activeRuntime(ctx.tenantId);
-  if (!runtime?.features.includes(ASSESS_FEATURE)) return;
+  if (!runtime || (await assessState(ctx.tenantId, runtime)) === 'off') return;
   // The assessment runs on this same route, read from this row, not from the runtime reader's cache.
   const route = routeOf(runtime.features);
-  if (!stepsModelReady(route)) return;
   const { binding } = await readLeadBinding(ctx.db);
   if (!binding) return;
   const about = await leadAskedFor(ctx.db, request);
@@ -114,8 +156,17 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
     if (about.conversationId === null) await settle(await ownRecords(ctx), false);
     return;
   }
-  const notAFit = words.verified && words.unprovenMail ? null : request.notAFit;
-  const claim = await claimRun(ctx, words, binding.typeId, notAFit);
+  const askedAt = ctx.event?.createdAt ?? new Date();
+  const notAFit = (await markCounts(ctx.db, words, request, askedAt)) ? request.notAFit : null;
+  const claim = await claimRun(ctx, words, binding.typeId, {
+    notAFit,
+    ends: !words.onePerson,
+    lapses:
+      request.messageId !== null &&
+      !words.verified &&
+      words.unprovenMail &&
+      !(await isMarked(ctx.db, words.conversationId)),
+  });
   if (claim === 'answered') return;
   if ('again' in claim) return claim;
   try {
@@ -209,6 +260,8 @@ interface Words {
   seq: number;
   /** Whether a name, email and phone from it may go to the lead's record. */
   contactFacts: boolean;
+  /** The lead is one person's, as far as anybody knows: a mark of not being a fit is about them. */
+  onePerson: boolean;
   /** Somebody on the lead is verified: its unproven emails count for nothing (`leadProof`). */
   verified: boolean;
   /** An email that proved no sender is on the lead. */
@@ -220,10 +273,10 @@ interface Words {
  * named, of the latest conversation somebody wrote in (on a lead with a proven identity: that such an
  * identity wrote in). Null when there is none on this lead, and when the lead is a proven person's and
  * the conversation is of a website visitor who only typed that person's address: whatever they write,
- * or the AI notes of them, says nothing about the person (autobuild/steps/TINB4-common.md, 5.2). Who a
- * member's merge confirmed as that person is in one scope with them (`leadScope`), and counts. The same
- * of an email conversation without a proven email on the lead of a verified person: anybody may have
- * written it.
+ * or the AI notes of them, says nothing about the person
+ * (autobuild/archive/TINB4/steps/TINB4-common.md, 5.2). Who a member's merge confirmed as that person
+ * is in one scope with them (`leadScope`), and counts. The same of an email conversation without a
+ * proven email on the lead of a verified person: anybody may have written it.
  */
 async function wordsThatCount(
   db: TenantDb,
@@ -262,11 +315,74 @@ async function wordsThatCount(
     seq: Number(row.seq),
     // Else several website visitors typed one address: nobody knows whose the lead is.
     contactFacts: people.proven || people.identities === 1,
+    // Those a member confirmed as one are in one scope.
+    onePerson: people.proven || scope.whole,
     ...proof,
   };
 }
 
+/** SQL: whether a turn of the AI marked the conversation `conversation` (an SQL expression) as not a fit. */
+const markedSql = (conversation: string): string =>
+  `exists (select 1 from tenant.inbox_ai_turns marked
+            where marked.tenant_id = $1::uuid and marked.conversation_id = ${conversation}
+              and (marked.outcome = 'not_a_fit' or '${MARKED_NOT_A_FIT}' = any(marked.guard_codes)))`;
+
+async function isMarked(db: TenantDb, conversationId: string): Promise<boolean> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ marked: boolean }>(`select ${markedSql('$2::uuid')} as marked`, [
+      tx.tenantId,
+      conversationId,
+    ]),
+  );
+  return row?.marked === true;
+}
+
+/**
+ * Whether the reply engine's mark of `request` says something of the lead (the head of this file, "The
+ * mark of not being a fit").
+ */
+async function markCounts(
+  db: TenantDb,
+  { leadId, conversationId, onePerson, verified, unprovenMail }: Words,
+  request: AssessRequest,
+  askedAt: Date,
+): Promise<boolean> {
+  if (request.notAFit === null || !onePerson) return false;
+  if (!unprovenMail) return true;
+  if (verified) return false;
+  const later = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.inbox_identities i
+         join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+         join tenant.inbox_messages m
+           on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+        where i.tenant_id = $1::uuid and i.lead_id = $2::uuid and m.direction = 'in'
+          and m.state in ('staged', 'stored') and m.created_at > $3::timestamptz
+          and t.conversation_id <> $4::uuid and not ${markedSql('t.conversation_id')}
+        limit 1`,
+      [tx.tenantId, leadId, askedAt.toISOString(), conversationId],
+    ),
+  );
+  return later.length === 0;
+}
+
 // ---------- 4: the fold ----------
+
+/**
+ * `not_a_fit_code` of a mark that says nothing of the lead any more, until a run has taken back the
+ * status it gave: no category of the reply engine's (`NOT_A_FIT_CATEGORIES`).
+ */
+const LIFTED = 'lifted';
+
+/** What an event says of the lead's mark of not being a fit. */
+interface MarkOfEvent {
+  /** The new one it gives. */
+  notAFit: NotAFitCategory | null;
+  /** The one the lead has says nothing any more: nobody knows whose it is. */
+  ends: boolean;
+  /** So does one given before this event: it was made in another conversation than this message's. */
+  lapses: boolean;
+}
 
 interface Claim {
   /** `last_run_at` as the database wrote it: the requests up to it are this run's. */
@@ -276,6 +392,8 @@ interface Claim {
   open: boolean;
   /** What the lead has of earlier runs was made with emails that count for nothing now. */
   takesBack: boolean;
+  /** The status a mark gave that was `LIFTED` has to be taken back. */
+  lifted: boolean;
 }
 type NoClaim = 'answered' | { again: { afterSeconds: number } };
 
@@ -291,19 +409,20 @@ class NotClaimed extends Error {
  * Takes the run of the lead for this event: `requested_at`, `not_a_fit_code` when the event gives a
  * new one, and `last_run_at`. Else what the event does: it was `answered` by a finished run that began
  * after it, or it is noted and looks `again` a minute after the last run began. A verified lead loses
- * the `not_a_fit_code` it has from unproven emails here; the rest `assess` takes back.
+ * the `not_a_fit_code` it has from unproven emails here; the rest `assess` takes back. One that `ends`
+ * or `lapses` is `LIFTED`.
  */
 async function claimRun(
   ctx: JobContext,
   { leadId, verified, unprovenMail: unproven }: Words,
   typeId: string,
-  notAFit: NotAFitCategory | null,
+  { notAFit, ends, lapses }: MarkOfEvent,
 ): Promise<Claim | NoClaim> {
   // The event's time in whole milliseconds, rounded up: never earlier than it was written.
   const askedAt = new Date((ctx.event?.createdAt.getTime() ?? Date.now()) + 1).toISOString();
   const read = async (tx: TenantReadTx | TenantWriteTx, lock = '') => {
     const [row] = await tx.query<{
-      code: NotAFitCategory | null;
+      code: string | null;
       wait: number;
       answered: boolean;
       noted: boolean;
@@ -343,15 +462,19 @@ async function claimRun(
         // A new category is a request made now, whenever its event was written.
         const rows = await tx.query<{
           at: string;
-          code: NotAFitCategory | null;
+          code: NotAFitCategory | typeof LIFTED | null;
           from_unproven: boolean;
         }>(
           `update tenant.inbox_lead_assessments
               set requested_at = case when $4::boolean or $5::boolean then now()
                                       else greatest(requested_at, $3::timestamptz) end,
                   last_run_at = case when $4::boolean then now() else last_run_at end,
-                  not_a_fit_code = coalesce($6, case when not ($7::boolean and from_unproven)
-                                                     then not_a_fit_code end),
+                  not_a_fit_code = case
+                    when $6::text is not null then $6::text
+                    when not_a_fit_code is null or $7::boolean and from_unproven then null
+                    when $9::boolean or $10::boolean
+                         and coalesce(requested_at <= $3::timestamptz, true) then '${LIFTED}'
+                    else not_a_fit_code end,
                   from_unproven = from_unproven or $8::boolean, updated_at = now()
             where tenant_id = $1::uuid and lead_id = $2::uuid
             returning last_run_at::text as at, not_a_fit_code as code, from_unproven`,
@@ -364,12 +487,15 @@ async function claimRun(
             notAFit,
             verified,
             !verified && unproven,
+            ends,
+            lapses,
           ],
         );
         const [row] = rows;
         claim = result ?? {
           at: String(row?.at),
-          notAFit: row?.code ?? null,
+          notAFit: row?.code === LIFTED ? null : (row?.code ?? null),
+          lifted: row?.code === LIFTED,
           open,
           takesBack: verified && row?.from_unproven === true,
         };
@@ -438,25 +564,38 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   const cost = { ...turnCost(found), promptVersion: found.promptVersion || null };
 
   // The model took seconds: a merge may have moved the conversation, or put it beside a person, or an
-  // email proved who the lead is while the unproven ones were read. That message asks again.
+  // email proved who the lead is while the unproven ones were read. That message asks again: it may be
+  // older than the claim, so the request stays open for it.
   const now = await wordsThatCount(ctx.db, leadId, conversationId);
   if (!now || now.verified !== words.verified) {
-    await endRun(ctx, words, claim, { ...cost, outcome: 'failed', errorCode: null });
+    await endRun(ctx, words, claim, { ...cost, outcome: 'failed', errorCode: null }, !now);
     return;
   }
   if (found.keys.length > 0 || claim.takesBack) {
     await storeKeys(ctx, now, found.keys, claim.takesBack);
   }
-  const assessment = assessLead({ facts: found.facts, settings, notAFit: claim.notAFit });
+  const notAFit = now.onePerson ? claim.notAFit : null;
+  const assessment = assessLead({ facts: found.facts, settings, notAFit });
   const { state } = await writeAssessment(ctx.db, records, binding, leadId, assessment, {
     contactFacts: now.contactFacts,
     anew: claim.takesBack,
+    lifted: claim.lifted,
     unproven: !now.verified && (words.unprovenMail || now.unprovenMail),
     actor: ctx.actor,
   });
   const errorCode = state === 'conflict' || state === 'refused' ? state : null;
-  const tookBack = claim.takesBack && state === 'written';
-  await endRun(ctx, words, claim, { ...cost, outcome: 'assessed', errorCode, tookBack });
+  const written = state === 'written';
+  // Who joined the lead meanwhile asks again, and that run ends the mark. They may have come before this
+  // one claimed the lead, so the request stays open for them.
+  const same = now.onePerson === words.onePerson && now.contactFacts === words.contactFacts;
+  const turn: Turn = {
+    ...cost,
+    outcome: 'assessed',
+    errorCode,
+    tookBack: claim.takesBack && written,
+    ended: claim.lifted && written,
+  };
+  await endRun(ctx, words, claim, turn, same);
 }
 
 /**
@@ -519,6 +658,8 @@ interface Turn {
   promptVersion?: string | null;
   /** The run took back what unproven emails had given (`Claim.takesBack`). */
   tookBack?: boolean;
+  /** The run took back the status of a mark that was lifted (`Claim.lifted`). */
+  ended?: boolean;
 }
 
 /**
@@ -549,6 +690,8 @@ const turnRow =
     return tx.query(
       `update tenant.inbox_lead_assessments
           set error_code = $3, updated_at = now(), from_unproven = from_unproven and not $6::boolean,
+              not_a_fit_code = case when $7::boolean and not_a_fit_code = '${LIFTED}' then null
+                                    else not_a_fit_code end,
               requested_at = case when $5::boolean and requested_at <= $4::timestamptz then null
                                   else requested_at end
         where tenant_id = $1::uuid and lead_id = $2::uuid
@@ -560,19 +703,21 @@ const turnRow =
         claim.at,
         answered,
         turn?.tookBack === true,
+        turn?.ended === true,
       ],
     );
   };
 
-/** Ends the run and, in the same transaction, its event. */
+/** Ends the run and, in the same transaction, its event; the requests up to its claim are `answered`. */
 async function endRun(
   ctx: JobContext,
   words: Words,
   claim: Claim,
   turn: Turn | null,
+  answered = true,
 ): Promise<void> {
   const about = { leadId: words.leadId, actor: ctx.actor };
-  await ctx.commit(assessmentChange(about, 'end', turnRow(words, claim, turn, true)));
+  await ctx.commit(assessmentChange(about, 'end', turnRow(words, claim, turn, answered)));
 }
 
 /** The last attempt failed: the turn `failed`, and why, as a code. */

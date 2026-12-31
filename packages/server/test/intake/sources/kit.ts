@@ -13,7 +13,14 @@ import type { Json, JsonObject } from '@erp/config';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
+import {
+  type Egress,
+  EgressError,
+  type EgressPolicy,
+  type EgressRequest,
+  type EgressResponse,
+  parseUrl,
+} from '@erp/egress';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -178,6 +185,12 @@ export interface SourceFake {
   ids: readonly string[];
   /** How many rows a request asks for; `null` when it is not a page of rows. */
   asked(req: RecordedRequest): number | null;
+  /**
+   * Query names that look like an offset (`OFFSET`) but carry the vendor's own opaque cursor, each
+   * with its reason. Only `row-deleted` reads them: it does not take such a name for an offset, but
+   * fails when the reason is blank or when a plain number is sent under the name.
+   */
+  cursorNames?: Readonly<Record<string, string>>;
   /** Writes a change into the body of an answer to `req`, in the vendor's own form. */
   edit(req: RecordedRequest, body: JsonObject, change: AnswerChange): JsonObject;
 }
@@ -325,8 +338,10 @@ function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) =>
   return out;
 }
 
-const queryNames = (url: string): string[] =>
-  URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
+const queryNames = (url: string): string[] => [...(parseUrl(url)?.searchParams.keys() ?? [])];
+const queryPairs = (url: string): [name: string, value: string][] => [
+  ...(parseUrl(url)?.searchParams ?? []),
+];
 
 // ---------- the clock ----------
 
@@ -347,6 +362,9 @@ export function kitClock(start = Date.now()): KitClock {
     },
   };
 }
+
+/** The gate's limit for an answer when the operation names none (packages/egress/src/request.ts). */
+const GATE_BYTES = 1_048_576;
 
 /** What one request takes on the kit's clock, so that a slice ends by its budget as a real one. */
 const REQUEST_MS = 200;
@@ -636,7 +654,7 @@ export class StartedSource {
   };
 
   /** Starts the vendor's server and the gate, and creates and, if needed, signs in the connection. */
-  async start(def: ConnectorDef): Promise<void> {
+  async start(def: ConnectorDef, near = false): Promise<void> {
     let tokens: ReadonlySet<string> = new Set(Object.values(this.entry.secrets));
     const vendor = async (req: RecordedRequest): Promise<TestReply> => {
       const real = async () => this.world.answer(req, tokens);
@@ -702,7 +720,7 @@ export class StartedSource {
       allowAddresses: ['127.0.0.1'],
       connect: Object.fromEntries(this.fake.hosts.map((h) => [h, target])),
     });
-    setEgressForTests(this.watched(gate));
+    setEgressForTests(this.watched(near ? this.near(gate, vendor, def) : gate));
     await createConnection(
       this.db,
       this.actor,
@@ -717,6 +735,67 @@ export class StartedSource {
       { features: this.features },
     );
     await signIn?.();
+  }
+
+  /**
+   * The gate without its network (`near`): the real check of the address, the secrets filled in,
+   * and the vendor asked in this process. For reads of hundreds of pages, where a TLS connection
+   * for each is a third of the time and proves nothing that the other cases do not. A new
+   * token and a vendor that never answers need the real gate: here they are an error of the kit.
+   */
+  private near(
+    gate: Egress,
+    vendor: (req: RecordedRequest) => Promise<TestReply>,
+    def: ConnectorDef,
+  ): Egress {
+    const signIn = def.oauth && parseUrl(def.oauth.tokenUrl)?.href;
+    const ask = async (req: EgressRequest, policy: EgressPolicy): Promise<EgressResponse> => {
+      if (parseUrl(req.url)?.href === signIn) throw new Error('kit: a near token is not renewed');
+      const checked = gate.check(req.url, policy);
+      if (!checked.ok) throw new EgressError(checked.code);
+      const { body = '' } = req;
+      if (typeof body !== 'string') throw new Error('kit: a near request has a text body');
+      const filled = (text: string) =>
+        text.replace(/\{\{secret:([^{}]*)\}\}/g, (_all, name: string) => {
+          const value = req.secrets?.[name];
+          if (value === undefined) throw new EgressError('secret_unknown');
+          return value;
+        });
+      const url = new URL(filled(req.url));
+      const headers = Object.fromEntries(
+        Object.entries(req.headers ?? {}).map(([name, value]) => [
+          name.toLowerCase(),
+          filled(value),
+        ]),
+      );
+      const received: RecordedRequest = {
+        method: req.method,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        url: `${url.pathname}${url.search}`,
+        headers: { ...headers, host: url.host },
+        body,
+      };
+      this.requests.push(received);
+      const reply = await vendor(received);
+      if ('hang' in reply) throw new Error('kit: a near vendor always answers');
+      const answer =
+        typeof reply.body === 'string'
+          ? new TextEncoder().encode(reply.body)
+          : new Uint8Array(reply.body ?? []);
+      if (answer.byteLength > (policy.maxResponseBytes ?? GATE_BYTES)) {
+        throw new EgressError('response_too_large');
+      }
+      return {
+        status: reply.status,
+        headers: reply.headers ?? {},
+        body: answer,
+        address: '127.0.0.1',
+        ms: 0,
+        call: { method: req.method, host: checked.host, path: url.pathname },
+      };
+    };
+    return { check: (url, policy) => gate.check(url, policy), request: ask };
   }
 
   /** The real gate, with every request written down and the kit's clock moved by each. */
@@ -1020,12 +1099,12 @@ export class StartedSource {
 
 /**
  * A connection of `entry` (the fake's first by default) in the kit's tenant, and the real gate in
- * front of the fake. `close` it before the next one starts: the gate is one for the process.
+ * front of the fake; `near`: that gate without its network. `close` it before the next one starts: the gate is one for the process.
  */
 export async function startSource(
   source: IntakeSource,
   fake: SourceFake,
-  options: { entry?: FakeEntry; caseId?: string } = {},
+  options: { entry?: FakeEntry; caseId?: string; near?: boolean } = {},
 ): Promise<StartedSource> {
   const entry = options.entry ?? fake.entries[0];
   const def = entry && getConnector(entry.connector);
@@ -1042,7 +1121,7 @@ export async function startSource(
     [...new Set(['connectors.core', 'connectors.oauth', def.feature, source.feature])],
   );
   try {
-    await started.start(def);
+    await started.start(def, options.near);
   } catch (error) {
     await started.close();
     throw error;
@@ -1583,14 +1662,21 @@ const CASES: Record<AnyCaseId, (r: CaseRun) => Promise<unknown>> = {
   'row-deleted': async (r) => {
     const objects = r.fake.objects.filter((o) => o.paging === 'offset').map((o) => o.key);
     const lists = r.fake.offsetLists ?? [];
+    const cursors = new Map(Object.entries(r.fake.cursorNames ?? {}));
+    for (const [name, why] of cursors) {
+      if (why.trim() === '') r.fail(`cursorNames gives no reason for ${name}`);
+    }
     await r.on(async (s) => {
       // One that is read by offset although the fake does not name it would go untried.
       const byPlace = async (what: string, read: () => Promise<unknown>) => {
         const from = s.handed.length;
         await read();
-        const name = s.handed.slice(from).flatMap((h) => queryNames(h.url));
-        const offset = name.find((n) => OFFSET.test(n));
-        if (offset !== undefined) {
+        for (const [offset, value] of s.handed.slice(from).flatMap((h) => queryPairs(h.url))) {
+          if (!OFFSET.test(offset)) continue;
+          if (cursors.has(offset)) {
+            if (!/^\d+$/.test(value)) continue;
+            s.fail(`${what} is read by a number in ${offset}, which the fake calls a cursor`);
+          }
           s.fail(`${what} is read by ${offset}, the fake does not name it as read by offset`);
         }
       };
@@ -1647,9 +1733,11 @@ const CASES: Record<AnyCaseId, (r: CaseRun) => Promise<unknown>> = {
         });
       }
     }
-    return objects.length + lists.length === 0
-      ? 'the vendor has no list read by offset, and no request asks for one'
-      : undefined;
+    const notes = [...cursors].map(([name, why]) => `${name} is a cursor: ${why}`);
+    if (objects.length + lists.length === 0) {
+      notes.unshift('the vendor has no list read by offset, and no request asks for one');
+    }
+    return notes.length > 0 ? notes.join('; ') : undefined;
   },
 
   account: (r) =>

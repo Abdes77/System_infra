@@ -512,10 +512,12 @@ describe('the runner', () => {
     const fleet = await runFleetTick({ budgetMs: 20_000 });
     expect(fleet.errors).toEqual([]);
     expect(Object.keys(fleet.parts).sort()).toEqual([
+      'automations',
       'credits',
       'experiments',
       'health',
       'isolation',
+      'revenue',
       'rules',
       'sweep',
     ]);

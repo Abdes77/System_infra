@@ -26,7 +26,12 @@ import { sendEmail } from '../adapters/email.ts';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
-import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
+import {
+  receiveWebhook,
+  STRIPE_WEBHOOK_PATH,
+  sayRefused,
+  WebhookError,
+} from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
@@ -48,13 +53,19 @@ import { cancelInvitation, type RequestActor, recordChange } from './changes.ts'
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
+  CLIENT_ADDRESS_HEADER,
   clearPasswordTries,
+  clearSessionTries,
   limitCodeRequests,
   limitPasswordTries,
+  limitSessionTries,
   PASSWORD_CODE_PATH,
   rateLimitStorage,
   SEND_CODE_PATH,
+  unmailedCodeRequest,
+  withClientAddress,
 } from './rate-limit.ts';
+import { inSeatScope, limitMembers } from './seats.ts';
 import {
   gateSession,
   guardBodies,
@@ -75,6 +86,7 @@ import {
   secondFactorAfter,
   sendSecurityNotice,
   sessionCreateHooks,
+  sessionUserId,
   socialStartAfter,
   tenantOfHost,
 } from './signin-hooks.ts';
@@ -565,7 +577,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
-    // limit are 429.
+    // limit are 429. Stripe's webhook has none: Stripe sends the events of every tenant from few
+    // addresses, and what is not signed is refused before any statement (../billing/webhook.ts).
     rateLimit: {
       enabled: true,
       window: 60,
@@ -580,6 +593,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/two-factor/*': { window: 60, max: 10 },
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
+        [STRIPE_WEBHOOK_PATH]: false,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -612,8 +626,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
-      // The client address the host forwards; the key of the rate limits.
-      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+      // The client address, the key of the rate limits: ours (`withClientAddress`), never the
+      // library's own reading of `x-forwarded-for`.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
     databaseHooks: {
       // §6.1 and design 4.2 (./signin-hooks.ts): the tenant and host of the session, then how
@@ -673,9 +688,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           tenantOf,
           alias?.host ?? null,
         );
+        if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
+        // Before the count: a failed clean-up refuses the request, which then mails nothing.
+        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         await limitCodeRequests(ctx, limitsDb, 'auth');
         await limitPasswordTries(ctx, limitsDb, 'auth');
-        if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
+        await limitSessionTries(ctx, limitsDb, 'auth', () =>
+          sessionUserId(ctx as unknown as SessionLookupContext),
+        );
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await noting(() =>
             refuseForeignInvitation(
@@ -692,8 +712,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
           if (!(error instanceof WebhookError)) throw error;
-          const status = error.status === 400 ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR';
-          throw new APIError(status, { message: error.message });
+          if (error.status === 409) throw new APIError('CONFLICT', { message: error.message });
+          // A refused signature (400) or no secret (500): answered as the library answers a thrown
+          // error, without its log line for each one (`sayRefused` says it once a minute).
+          sayRefused(error.message);
+          return Response.json({ message: error.message }, { status: error.status });
         }
       }),
       // A right password forgets the address's count of wrong ones; a password set is told to
@@ -708,6 +731,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return;
         }
         await clearPasswordTries(ctx, limitsDb, 'auth');
+        await clearSessionTries(ctx, limitsDb, 'auth');
         socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice, tenantOf);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
@@ -742,19 +766,22 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           if (type !== 'sign-in' && !passwordCode) return;
           const host = hostOf(ctx as HookContext | undefined);
           const kind = passwordCode ? 'password' : 'sign-in';
-          const tenant = async () => (host ? await tenantOf(host) : null);
+          // The tenant only names whom the mail is counted for: a failed look-up holds no code back.
+          const tenant = async () => {
+            try {
+              return host ? await tenantOf(host) : null;
+            } catch (error) {
+              console.error(`[auth] ${kind} code: tenant not looked up: ${scrubError(error)}`);
+              return null;
+            }
+          };
           // The password code goes to a known address only: all of its work, the look-up of the
           // tenant included, begins after the answer has been sent, so the answer's time does not
-          // tell a known address from an unknown one (T05S14a F3). The person was told that the
-          // code is on its way, so a failed look-up (it only names whom the mail is counted for)
-          // does not hold it back. The sign-in code goes to every address and is awaited as before.
+          // tell a known address from an unknown one (T05S14a F3). The sign-in code goes to every
+          // address and is awaited as before.
           if (passwordCode) {
             afterAnswer('password code not sent', async () => {
-              const tenantId = await tenant().catch((error: unknown) => {
-                console.error(`[auth] password code: tenant not looked up: ${scrubError(error)}`);
-                return null;
-              });
-              await sendCode({ email, code: otp, tenantId, kind });
+              await sendCode({ email, code: otp, tenantId: await tenant(), kind });
             });
             // The read an unknown address costs (`databaseHooks.verification` above).
             const { internalAdapter } = (ctx as unknown as VerificationReader).context;
@@ -768,7 +795,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
+        // The library only compares a count with it; the row is written under the same limit
+        // (./seats.ts), so members who join at one moment do not pass it.
+        membershipLimit: async (_user, org) => {
+          const limit = await noting(() => seatLimit(org.id));
+          limitMembers(org.id, limit);
+          return limit;
+        },
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
@@ -867,40 +900,47 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
-          async beforeAcceptInvitation({ invitation, user }) {
-            const { organizationId } = invitation;
-            const db = getTenantDb(organizationId);
-            const actor = await currentActor(user.id);
-            // Whoever made the invitation must still cover its roles as they are now (design part
-            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
-            // open any more: nobody becomes a member without the roles they were promised.
-            const roleIds = roleIdsOf(invitation.role);
-            if (roleIds.length > 0) {
-              const held = await getUserRoleIds(db, invitation.inviterId);
-              const delegation = await delegationOf(organizationId);
-              if (!(await inviterCovers(delegation, invitation, held))) {
-                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                  const { adapter } = (await self.instance?.$context) ?? {};
-                  const where = [
-                    { field: 'id', value: invitation.id },
-                    { field: 'status', value: from },
-                  ];
-                  const set = { status: to };
-                  return Boolean(
-                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
-                  );
-                });
-                throw new APIError('BAD_REQUEST', {
-                  code: 'INVITATION_NOT_FOUND',
-                  message: 'Invitation not found',
-                });
+          // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
+          beforeAcceptInvitation: ({ invitation, user }) =>
+            noting(async () => {
+              const { organizationId } = invitation;
+              const db = getTenantDb(organizationId);
+              const actor = await currentActor(user.id);
+              // Whoever made the invitation must still cover its roles as they are now (design part
+              // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+              // open any more: nobody becomes a member without the roles they were promised.
+              const roleIds = roleIdsOf(invitation.role);
+              if (roleIds.length > 0) {
+                const held = await getUserRoleIds(db, invitation.inviterId);
+                const delegation = await delegationOf(organizationId);
+                if (!(await inviterCovers(delegation, invitation, held))) {
+                  await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
+                    const { adapter } = (await self.instance?.$context) ?? {};
+                    const where = [
+                      { field: 'id', value: invitation.id },
+                      { field: 'status', value: from },
+                    ];
+                    const set = { status: to };
+                    return Boolean(
+                      await adapter?.incrementOne({
+                        model: 'invitation',
+                        where,
+                        increment: {},
+                        set,
+                      }),
+                    );
+                  });
+                  throw new APIError('BAD_REQUEST', {
+                    code: 'INVITATION_NOT_FOUND',
+                    message: 'Invitation not found',
+                  });
+                }
               }
-            }
-            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-            await clearLeftRoles(db, actor, user.id, isMemberNow);
-            // So do the units and groups such a removal left: role rules read them.
-            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-          },
+              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+              await clearLeftRoles(db, actor, user.id, isMemberNow);
+              // So do the units and groups such a removal left: role rules read them.
+              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+            }),
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);
             await recordChange(
@@ -991,7 +1031,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = surfacingUnavailable(build(deps, alias));
+  const instance = inSeatScope(surfacingUnavailable(build(deps, alias)));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>
@@ -1008,7 +1048,11 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
       requestScope.run({ headers: request.headers }, () =>
         answering(request, async () =>
           // A password code goes to a known address only: one refusal, known or not.
-          sameCodeRefusal(request, PASSWORD_RESET_ROUTE, await instance.handler(request)),
+          sameCodeRefusal(
+            request,
+            PASSWORD_RESET_ROUTE,
+            await instance.handler(withClientAddress(request)),
+          ),
         ),
       ),
     api,

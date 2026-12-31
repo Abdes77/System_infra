@@ -104,7 +104,7 @@ function on(g: GrantWorkspace) {
     const res = await apply(ops);
     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
     expect((res.data as { data?: unknown }).data, label).toEqual({
-      issues: [{ path: `ops.${index}`, code }],
+      issues: [{ path: `ops.${index}`, code, message: 'datasources.core' }],
     });
     await untouched(res, label);
   };

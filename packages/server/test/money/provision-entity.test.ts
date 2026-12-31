@@ -2,11 +2,19 @@
 // 4.2 "Provisioning"): code MAIN, base currency USD, named after the company of the signup. A
 // second run of provisioning finds it and writes nothing.
 import { getTenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { listEntities } from '@erp/records/entities';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { provision } from '../../src/provision.ts';
 import { entityAuditOf } from '../online/support.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 beforeAll(async () => {
   await ensureStandardPlan();

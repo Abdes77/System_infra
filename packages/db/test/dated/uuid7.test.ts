@@ -6,11 +6,19 @@
 //
 // The clock of `newId()` is a spy on `Date.now` that only moves forward, so each id is made at a
 // known millisecond. The spy is never undone in this file: `newId()` keeps the last millisecond
-// it used, and the file therefore runs with its own modules (vitest.config.ts, "spies on shared
-// objects"), so no other file sees ids from this clock.
-import { describe, expect, it, vi } from 'vitest';
+// it used, and the file therefore starts and ends with fresh modules (vitest.config.ts, "moves the
+// clock"), so no other file sees ids from this clock.
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../src/id.ts';
-import { tenantDatabases, withConn } from '../../src/testing.ts';
+import { closeConnections, tenantDatabases, withConn } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DBS = tenantDatabases();
 const BASE_MS = Date.UTC(2031, 0, 1); // after the real clock of any run, so `newId()` follows it

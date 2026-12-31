@@ -35,6 +35,13 @@ import {
 } from '../../src/connectors/index.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
 const CODE_HOST = 'id.code-vendor.example.com';
 const CC_HOST = 'id.cc-vendor.example.com';
 const NOW = new Date('2026-12-17T10:00:00.000Z');
@@ -793,6 +800,16 @@ describe('readTokenAnswer', () => {
     });
     expect(readTokenAnswer(answer(200, { ...ok, scope: 42 }), NOW)).toEqual(bad);
     expect(readTokenAnswer(answer(200, { ...ok, scope: 'a"b' }), NOW)).toEqual(bad);
+  });
+
+  it('scopes: a token repeated there is dropped, a short one too, and never refuses the answer', () => {
+    const repeated = { access_token: 'at7', refresh_token: 'r-long-token', scope: '' };
+    repeated.scope = 'at7 r-long-token t:r-long-token at7.read mail';
+    expect(readTokenAnswer(answer(200, repeated), NOW)).toMatchObject({
+      ok: true,
+      // Only the whole word: text as short as `at7` stands in honest scopes.
+      tokens: { accessToken: 'at7', refreshToken: 'r-long-token', scopes: ['at7.read', 'mail'] },
+    });
   });
 
   it('a vendor error is oauth_<error> when plain, else oauth_vendor_error; no vendor text at all', () => {

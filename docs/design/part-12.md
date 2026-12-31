@@ -169,6 +169,15 @@ over r>)` (the inner alias shadows the outer one only inside the subquery). For 
 l.from_record_id = r.id and l.field_id = $f and l.to_record_id in (<the same subquery>))`.
 Rejected: expanding the target ids into the condition (unbounded), a new expression node.
 
+Since chain F repair F3 (25 December 2026) an entry may say what it asks of the target:
+`{ field, action }` with `action` `read` or `update`. `read` is the rule above and what an entry
+without `action` means, so every rule written before means what it meant. `update` allows the
+records whose target the user may read and update: the subquery carries the target type's read
+condition and its update condition, both without their own branches (still one step). It is for
+the lines of a parent that keeps a total of them: a line may be created, changed, removed or moved
+only on a parent the person may change (CRM template: the lines of a quote for the role `sales`).
+Through a `multiReference` field one such target is enough. Any other action never allows.
+
 **2.10 How link rules combine.** `AccessRule` (records §3.4) gains an optional
 `via?: { field: string; when?: Expr }[]`. `buildAccessPolicy` keeps today's union for roles
 without `via` in `when`; each role whose action has `via` adds one branch `{ field, when }`.
@@ -221,6 +230,9 @@ it. Checked, on the server, whatever the browser sends:
   value (the formula of the field, or anything that formula reads; for a link rule, a field in a
   read condition of the linked type): the publisher must hold the action on the type without a
   condition. Holding the role itself does not count here.
+- Everywhere above, a condition over a field hidden from the member is not covered by an
+  unconditional right: only the same condition in one of their own roles covers it (review of
+  24 December 2026, F1). Which records the role shows would tell them the value.
 - A tenant whose only members with `manageMembers` hold the role being changed cannot lock
   itself out: removing the last `manageMembers` holder is refused (`last_admin`).
 
@@ -274,7 +286,9 @@ the line of section 8.
 2. A known identity is found by `(connection, subject)`, never by email.
 3. A new subject whose address belongs to an existing person is linked only after that person
    enters a six-digit code sent to the address (`/sso/confirm`, 10 minutes, 5 tries): the
-   credential they already had. A new address creates a person (`email_verified = true`).
+   credential they already had. A new address creates a person (`email_verified = true`), but only
+   when the provider's answer proves it (chain F repairs 17; `docs/ARCHITECTURE.md`, "Identity rules
+   and the link code"); else the sign-in is refused (`sso_email_unproven`).
 4. An SSO session is for that tenant's host only, with `methods = ['sso']`, never handed over,
    and SSO is never offered on the platform address. A company IdP can therefore only ever open
    its own tenant.
@@ -292,7 +306,8 @@ person who is not a member becomes one, with the connection's `default_role_ids`
 exist; none is fine). With SCIM tokens active, `jit` is ignored: the directory is the source.
 
 **2.20 Policy.** T05 left `sso` to this part. `SIGNIN_FIRST_FACTORS` gains `sso`;
-`effectivePolicy` offers it when the tenant has `signin.sso` and an active connection. New
+`effectivePolicy` offers it when the tenant has an active connection and `signin.sso`, or a saved
+row that requires it or names nothing else (J-3). New
 policy columns: `sso_required` (members whose address is in a verified domain must use `sso`;
 others keep the row's methods) and `break_glass_user_id` (one member exempt). An SSO session
 satisfies "second factor required": the company's IdP owns that step, and the settings page says
@@ -327,10 +342,11 @@ error code). The client address is read by `clientAddress(request)`: the first a
 header named by `TRUSTED_ADDRESS_HEADER` (default `x-forwarded-for`, which Vercel sets), else
 none; no address counts as outside. Saving requires that the saving admin's own address is
 inside (`would_lock_out`). Access grants (T12G) are exempt: staff come from the platform, and the
-tenant sees every grant. A tenant that locked itself out is helped by staff switching the
-feature off for it with the existing override (`overrides.setFeature`, `signin.network` false):
-without the key the list is kept but not checked, so no staff procedure has to write a tenant
-table. Cached 30 seconds per tenant. Feature `signin.network`.
+tenant sees every grant. A saved list holds without the key too (J-3, 25 December 2026; before, an
+override of the key released it): the key opens the editor, and without it a list can only be
+emptied. A tenant that locked itself out is helped by a support session, which may empty the list,
+nothing else, and gives a reason the workspace reads in its own audit log. Cached 30 seconds per
+tenant. Feature `signin.network`.
 
 ### F12, staff access and reach (T12G, T12H)
 
@@ -619,6 +635,7 @@ tenant.sso_domains (tenant_id, domain text, token text not null, verified_at tim
 tenant.sso_connections (tenant_id, id uuid, protocol text not null check (protocol in ('oidc','saml')),
   name text not null, status text not null default 'draft' check (status in ('draft','active','disabled')),
   oidc_issuer text, oidc_client_id text, oidc_client_secret bytea,
+  oidc_company_only boolean not null default false, -- added by 1221_sso_company_only.sql
   saml_entity_id text, saml_sso_url text, saml_certificates text[],
   claim_map jsonb not null default '{}', jit boolean not null default true,
   default_role_ids uuid[] not null default '{}', version integer not null default 1,
@@ -799,8 +816,8 @@ isolation probe connect as `erp_ops`. T12I adds the lifecycle tick's handlers fo
 | `org.membershipSet` `{ userId, units }` | `manageMembers` / write | `org.units` |
 | `org.groupsList`, `org.groupSave`, `org.groupMembersSet` `{ groupId, userIds }` | list: any member; others `manageMembers` | `org.units` |
 | `access.explain` (`access.ts`) | `manageMembers` / read | `access.explain` |
-| `signin.ssoList`, `ssoSave`, `ssoRemove`, `domainAdd`, `domainCheck`, `domainRemove`, `scimTokens`, `scimTokenCreate` (token shown once), `scimTokenRevoke`, `directoryGroups`, `directoryMapGet`, `directoryMapSet` (`signin-company.ts`) | `manageMembers` + fresh sign-in for writes | `signin.sso` / `signin.scim` |
-| `signin.networkGet`, `signin.networkSet` `{ cidrs, version? }` | `manageMembers` + fresh sign-in | `signin.network` |
+| `signin.ssoList`, `ssoSave`, `ssoRemove`, `domainAdd`, `domainCheck`, `domainRemove`, `scimTokens`, `scimTokenCreate` (token shown once), `scimTokenRevoke`, `directoryGroups`, `directoryMapGet`, `directoryMapSet` (`signin-company.ts`) | `manageMembers` + fresh sign-in for writes | `signin.sso` / `signin.scim`; what is saved can be read, checked and removed without them |
+| `signin.networkGet`, `signin.networkSet` `{ cidrs, version?, reason? }` | `manageMembers` + fresh sign-in | `signin.network`; a saved list can be read and emptied without it |
 | `staffAccess.list` (now with reason, level, grant state), `staffAccess.pending`, `staffAccess.decide` `{ grantId, approve }`, `staffAccess.end` `{ grantId }`, `staffAccess.policyGet`, `staffAccess.policySet` `{ requireApproval }` | `manageMembers`; writes need a fresh sign-in | `core`; `policySet` true needs `staffaccess.approval` |
 | `audit.list` `{ cursor?, limit?, from?, to?, actorUserId?, action?, objectKind? }` | `manageMembers` / read | `audit.log` |
 | `privacy.eraseRecord` `{ typeId, recordId, fieldIds }`, `privacy.eraseMember` `{ userId }`, `privacy.exportPerson` `{ userId } \| { typeId, recordId }`, `privacy.requests`, `privacy.download` `{ exportId }` | `manageMembers` + fresh sign-in for the first three | `privacy.requests` |

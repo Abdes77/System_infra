@@ -1,8 +1,8 @@
 // Token figures per turn and model prices (T13CS03).
 import { describe, expect, it } from 'vitest';
-import type { ModelTurn } from '../../src/adapters/model.ts';
+import { type ModelTurn, ModelUnavailableError } from '../../src/adapters/model.ts';
 import { costOf, MODEL_PRICES } from '../../src/ai/prices.ts';
-import { countModelUsage } from '../../src/ai/usage.ts';
+import { countFailedAsk, countModelUsage } from '../../src/ai/usage.ts';
 import { UsageCounters } from '../../src/usage.ts';
 
 const turn = (
@@ -18,6 +18,31 @@ const items = (counters: UsageCounters) =>
   Object.fromEntries(
     counters.items('t', new Date('2026-12-17T00:00:00Z')).map((i) => [i.metric, i.value]),
   );
+
+describe('countFailedAsk', () => {
+  const counted = (error: unknown) => {
+    const counters = new UsageCounters();
+    countFailedAsk(counters, 'chat', error);
+    countFailedAsk(undefined, 'chat', error);
+    return items(counters);
+  };
+
+  it('writes the tokens a failure carries, a cut-off ask as unmetered, and nothing for the rest', () => {
+    const spent = { input: 30, output: 2, cacheRead: 0, cacheWrite: 0 };
+    expect(counted(new ModelUnavailableError('provider', 'busy', spent))).toEqual({
+      ai_tokens: 32,
+      ai_input_tokens: 30,
+      ai_output_tokens: 2,
+      'ai_tokens.chat': 32,
+    });
+    for (const name of ['TimeoutError', 'AbortError']) {
+      expect(counted(new DOMException('stopped', name))).toEqual({ ai_turns_unmetered: 1 });
+    }
+    for (const error of [new ModelUnavailableError('route'), new Error('a bug'), null, 'text']) {
+      expect(counted(error)).toEqual({});
+    }
+  });
+});
 
 describe('countModelUsage', () => {
   it('adds the six metrics of each turn', () => {

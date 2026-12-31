@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, jobByName } from '@erp/jobs';
+import { type JobContext, jobByName, namedAccountOf } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,8 +32,8 @@ import {
   type LeadMap,
 } from '../../../src/inbox/leads/binding.ts';
 import { PROMPT_VERSION } from '../../../src/inbox/leads/fields.ts';
-import { ASSESS_EVERY_SECONDS, assessAsked } from '../../../src/inbox/leads/job.ts';
-import { INBOX_LEADS_ASSESS_JOB } from '../../../src/inbox/leads/match.ts';
+import { ASSESS_EVERY_SECONDS, assessAsked, assessState } from '../../../src/inbox/leads/job.ts';
+import { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from '../../../src/inbox/leads/match.ts';
 import { mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
 import { writeHooks } from '../../../src/inbox/leads/write.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
@@ -846,7 +846,12 @@ describe('a turn of the AI', () => {
 describe('a merge', () => {
   const merge = async (keep: Written, gone: Written) => {
     await inChange(t.db, (tx) =>
-      startMerge(tx, { keepId: keep.leadId, mergeId: gone.leadId, decidedBy: newId() }),
+      startMerge(tx, {
+        keepId: keep.leadId,
+        mergeId: gone.leadId,
+        decidedBy: newId(),
+        strangersConfirmed: true,
+      }),
     );
     return () => mergeLeads(t.db, system, keep.leadId, gone.leadId);
   };
@@ -996,6 +1001,299 @@ describe('a website visitor who typed the address of V', () => {
       await age(one.leadId);
     }
     expect((await leadOf(one.leadId)).score).toBe(50);
+  });
+});
+
+// ---------- whose mark of not being a fit counts ----------
+
+describe('a mark of not being a fit (F-TINB4-15)', () => {
+  const FACTS = [QUALIFYING_FACTS];
+  /** The run a reply turn asks for that marked the conversation. */
+  const markedIn = (m: Written, at = new Date()) => {
+    const about = { leadId: m.leadId, conversationId: m.conversationId, notAFit: 'spam' };
+    const ctx = askedOf(about);
+    return { ...ctx, event: { ...ctx.event, createdAt: at } } as JobContext;
+  };
+  const standing = async ({ leadId }: Written) => ({
+    code: (await rowOf(leadId))?.not_a_fit_code ?? null,
+    status: (await leadOf(leadId)).status,
+  });
+  /** A website visitor's message in the chat of `from`, who typed `email`. */
+  const chat = (email: string, text: string, from = unique('chat')) =>
+    byWidget({ from, email, name: null, text });
+  const typed = () => `${unique('typed')}@example.test`;
+  const none = (status: string) => ({ code: null, status });
+
+  it('of a second visitor who typed the address says nothing of the first', async () => {
+    const [email, mine] = [typed(), unique('chat')];
+    const first = await chat(email, 'Hello.', mine);
+    const second = await chat(email, 'BUY-PILLS');
+    expect(second.leadId).toBe(first.leadId);
+    scripted([NOTHING]);
+    await assessAsked(markedIn(second));
+    expect(await outcomesOf(second.conversationId)).toEqual(['assessed']);
+    expect(await standing(first)).toEqual(none('new'));
+    await age(first.leadId);
+    scripted(FACTS);
+    await assessAsked(storedOf(await chat(email, QUALIFYING, mine)));
+    expect(await standing(first)).toEqual(none('qualified'));
+  });
+
+  it('that a visitor alone on the lead was given goes with its status once a second one is there', async () => {
+    for (const [text, facts, status] of [
+      ['Hello.', NOTHING, 'new'],
+      [QUALIFYING, QUALIFYING_FACTS, 'qualified'],
+    ] as const) {
+      const email = typed();
+      const early = await chat(email, 'BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(early));
+      expect(await standing(early)).toEqual({ code: 'spam', status: 'not_a_fit' });
+      await age(early.leadId);
+      const owner = await chat(email, text);
+      expect(owner.leadId).toBe(early.leadId);
+      scripted([facts]);
+      await assessAsked(storedOf(owner));
+      expect(await standing(owner), text).toEqual(none(status));
+    }
+  });
+
+  it('goes with its status also when the run after it fails, and stays away', async () => {
+    const [email, mine] = [typed(), unique('chat')];
+    const early = await chat(email, 'BUY-PILLS');
+    scripted([NOTHING]);
+    await assessAsked(markedIn(early));
+    // Noted within the minute: the mark ends here, and the run comes later.
+    const owner = await chat(email, 'Hello.', mine);
+    expect(await assessAsked(storedOf(owner))).toMatchObject({ again: expect.anything() });
+    expect(await standing(owner)).toEqual({ code: 'lifted', status: 'not_a_fit' });
+    await age(owner.leadId);
+    scripted([], () => {
+      throw new Error('the model is away');
+    });
+    await expect(assessAsked(storedOf(owner))).rejects.toThrow();
+    await age(owner.leadId);
+    scripted([NOTHING]);
+    await assessAsked(askedOf({ leadId: owner.leadId, conversationId: owner.conversationId }));
+    expect(await standing(owner)).toEqual(none('new'));
+  });
+
+  it('is not used when the second visitor comes while the model is asked', async () => {
+    const email = typed();
+    const early = await chat(email, 'BUY-PILLS');
+    let came = 0;
+    scripted([NOTHING], async () => {
+      if (came++ === 0) await chat(email, 'Hello.');
+    });
+    await assessAsked(markedIn(early));
+    expect(came).toBe(1);
+    expect((await standing(early)).status).toBe('new');
+  });
+
+  it("a member's own status stays when a mark goes", async () => {
+    const email = typed();
+    const early = await chat(email, 'BUY-PILLS');
+    scripted([NOTHING]);
+    await assessAsked(markedIn(early));
+    expect(await standing(early)).toEqual({ code: 'spam', status: 'not_a_fit' });
+    // They take the mark's status away, and then say the same themselves.
+    const { store } = await inboxRecords(t.tenantId);
+    for (const status of ['new', 'not_a_fit']) {
+      await store.update(t.lead.typeId, early.leadId, {
+        expectedVersion: (await recordOf(early.leadId)).version,
+        values: { [t.lead.statusFieldId]: status },
+      });
+    }
+    await age(early.leadId);
+    await assessAsked(storedOf(await chat(email, 'Hello.')));
+    expect(await standing(early)).toEqual(none('not_a_fit'));
+  });
+
+  it('goes with its status when the second visitor comes just before the run of another message', async () => {
+    const email = typed();
+    const early = await chat(email, 'BUY-PILLS');
+    scripted([NOTHING]);
+    await assessAsked(markedIn(early));
+    await age(early.leadId);
+    // They come after the run read who is on the lead, and before it takes the run.
+    let late: JobContext | null = null;
+    const real = t.db.read.bind(t.db);
+    const read = vi.spyOn(t.db, 'read').mockImplementation((run) =>
+      real((tx) =>
+        run({
+          ...tx,
+          tenantId: tx.tenantId,
+          query: async (...args: Parameters<typeof tx.query>) => {
+            if (!late && args[0].includes('as answered')) {
+              const second = await chat(email, 'Hello.');
+              expect(second.leadId).toBe(early.leadId);
+              late = storedOf(second);
+              await new Promise((resolve) => setTimeout(resolve, 20));
+            }
+            return tx.query(...args);
+          },
+        } as typeof tx),
+      ),
+    );
+    try {
+      await assessAsked(storedOf(early));
+    } finally {
+      read.mockRestore();
+    }
+    // Their event was written before that run began, and it is not answered by it.
+    const theirs = late as unknown as JobContext;
+    expect(await assessAsked(theirs)).toEqual(waits);
+    await age(early.leadId);
+    await assessAsked(theirs);
+    expect(await standing(early)).toEqual(none('new'));
+  });
+
+  it('of two visitors a member said are one person lasts, until a third one comes', async () => {
+    const [x, y] = [await chat(typed(), 'BUY-PILLS'), await chat(typed(), 'BUY-MORE')];
+    scripted([NOTHING]);
+    for (const m of [x, y]) await assessAsked(markedIn(m));
+    const decided = { decidedBy: newId(), strangersConfirmed: true };
+    await inChange(t.db, (tx) =>
+      startMerge(tx, { keepId: x.leadId, mergeId: y.leadId, ...decided }),
+    );
+    expect(await mergeLeads(t.db, system, x.leadId, y.leadId)).toEqual({ state: 'merged' });
+    for (const conversationId of [undefined, x.conversationId, y.conversationId]) {
+      await age(x.leadId);
+      await assessAsked(
+        askedOf({ leadId: x.leadId, ...(conversationId ? { conversationId } : {}) }),
+      );
+      expect(await standing(x)).toEqual({ code: 'spam', status: 'not_a_fit' });
+    }
+    const [{ email } = { email: '' }] = await rows<{ email: string }>(
+      t,
+      'select email from tenant.inbox_identities where tenant_id = $1::uuid and id = $2::uuid',
+      [x.identityId],
+    );
+    const third = await chat(email, 'Hello.');
+    expect(third.leadId).toBe(x.leadId);
+    await age(x.leadId);
+    await assessAsked(storedOf(third));
+    expect(await standing(x)).toEqual(none('new'));
+  });
+
+  it('of a visitor alone on the lead, or of a person who is proven, lasts as before', async () => {
+    const from = unique('p');
+    for (const write of [
+      (text: string) => byTest({ from, text }),
+      (text: string) => byWidget({ from, email: null, text }),
+    ]) {
+      const m = await write('BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(m));
+      await age(m.leadId);
+      scripted(FACTS);
+      await assessAsked(storedOf(await write(QUALIFYING)));
+      expect(await standing(m)).toEqual({ code: 'spam', status: 'not_a_fit' });
+    }
+  });
+
+  describe('of an email that proved no sender', () => {
+    /** A new mail, which begins a thread of its own, or one in the thread `thread`. */
+    const unproven = async (from: string, text: string, thread = `mid:${unique('own')}`) => {
+      const message = emailMessage({ from, name: 'Vera Quill', thread, text });
+      return write(t, t.channels.email, { ...message, metadata: {} });
+    };
+    const spam = callTools({
+      name: 'mark_not_a_fit',
+      input: { reason: 'Sells something.', category: 'spam' },
+    });
+    const toPerson = callTools({
+      name: 'handoff_to_human',
+      input: { reason: 'Asks for the owner.', urgency: 'normal' },
+    });
+    /** The AI's own turn marks the conversation, and the run it asks for is made. */
+    const markedByTurn = async (m: Written, tools: Answer[]) => {
+      const asked = (await replyTo(m, [...tools, say('No, thank you.')])).at(-1);
+      expect(asked).toMatchObject({ conversationId: m.conversationId, notAFit: 'spam' });
+      scripted([NOTHING]);
+      await assessAsked(askedOf(asked as Json));
+      expect(await standing(m)).toEqual({ code: 'spam', status: 'not_a_fit' });
+      await age(m.leadId);
+    };
+
+    it.each([
+      ['a turn that marked it', [spam]],
+      ['a turn that also handed it to a person', [toPerson, spam]],
+    ])(
+      'stays while they go on in the conversation of %s, and not in another one',
+      async (_, by) => {
+        const [v, thread] = [`${unique('vera')}@example.test`, `mid:${unique('spam')}`];
+        const first = await unproven(v, 'BUY-PILLS', thread);
+        await markedByTurn(first, by);
+        // No turn marks it again: the AI answers nothing of this person until a member lets it.
+        for (const text of ['BUY-MORE-PILLS', QUALIFYING]) {
+          const next = await unproven(v, text, thread);
+          expect(next.conversationId).toBe(first.conversationId);
+          expect(await replyTo(next, [spam, say('No.')])).toHaveLength(1);
+          scripted(FACTS);
+          await assessAsked(storedOf(next));
+          expect(await standing(first), text).toEqual({ code: 'spam', status: 'not_a_fit' });
+          await age(first.leadId);
+        }
+        const other = await unproven(v, 'Hello, it is me.');
+        expect(other.leadId).toBe(first.leadId);
+        scripted([NOTHING]);
+        await assessAsked(storedOf(other));
+        expect(await standing(first)).toEqual(none('new'));
+      },
+    );
+
+    it('goes when the real person writes on in the thread they had before', async () => {
+      const [v, thread] = [`${unique('vera')}@example.test`, `mid:${unique('vera')}`];
+      const before = await unproven(v, 'Hello.', thread);
+      const forged = await unproven(v, 'BUY-PILLS');
+      expect(forged.leadId).toBe(before.leadId);
+      await markedByTurn(forged, [spam]);
+      scripted(FACTS);
+      const mine = await unproven(v, QUALIFYING, thread);
+      expect(mine.conversationId).toBe(before.conversationId);
+      await assessAsked(storedOf(mine));
+      expect(await standing(mine)).toEqual(none('qualified'));
+    });
+
+    it('is taken when only the conversation it was made in went on before its run', async () => {
+      const [v, thread] = [`${unique('vera')}@example.test`, `mid:${unique('spam')}`];
+      const first = await unproven(v, 'BUY-PILLS', thread);
+      const at = new Date();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await unproven(v, 'BUY-MORE-PILLS', thread);
+      scripted([NOTHING]);
+      await assessAsked(markedIn(first, at));
+      expect(await standing(first)).toEqual({ code: 'spam', status: 'not_a_fit' });
+    });
+
+    it('counts for the messages it was given for, and not for a later one elsewhere', async () => {
+      const v = `${unique('vera')}@example.test`;
+      const forged = await unproven(v, 'BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(forged));
+      expect((await standing(forged)).status).toBe('not_a_fit');
+      await age(forged.leadId);
+      const mine = await unproven(v, 'Hello, it is me.');
+      expect(mine.leadId).toBe(forged.leadId);
+      await assessAsked(storedOf(mine));
+      expect(await standing(mine)).toEqual(none('new'));
+      await age(forged.leadId);
+      scripted(FACTS);
+      await assessAsked(storedOf(await unproven(v, QUALIFYING)));
+      expect(await standing(mine)).toEqual(none('qualified'));
+    });
+
+    it('is not taken when a later message came elsewhere before its run', async () => {
+      const v = `${unique('vera')}@example.test`;
+      const forged = await unproven(v, 'BUY-PILLS');
+      const at = new Date();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const mine = await unproven(v, QUALIFYING);
+      scripted(FACTS);
+      await assessAsked(markedIn(forged, at));
+      expect(await standing(mine)).toEqual(none('qualified'));
+    });
   });
 });
 
@@ -1172,6 +1470,39 @@ describe('the sweeper and a lead write nobody confirmed', () => {
       await assessAsked(askedOf({ leadId }, u));
       expect((await leadOf(leadId, u)).status).toBe('qualified');
     }
+  });
+
+  it('leaves the write as it is while the account is not open, whose job would be dropped, and goes on after it', async () => {
+    const accountOfJob = (name: string) => {
+      const job = jobByName(name);
+      return job && namedAccountOf(job);
+    };
+    expect(accountOfJob(INBOX_LEADS_ASSESS_JOB)).toBe('drops');
+    expect(accountOfJob(INBOX_LEADS_MERGE_JOB)).toBe('records');
+    const m = await stale('stored');
+    const before = await rowOf(m.leadId, u);
+    const unpaidSince = (days: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since)
+           values ($1::uuid, now() - make_interval(days => $2::int))
+           on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+          [u.tenantId, days],
+        ),
+      );
+    await unpaidSince(40);
+    try {
+      expect(await assessState(u.tenantId)).toBe('shut');
+      await sweep();
+      await sweep();
+      expect(await rowOf(m.leadId, u)).toEqual(before);
+      expect(await askedFor(m.leadId, u)).toEqual([]);
+    } finally {
+      await unpaidSince(null);
+    }
+    expect(await assessState(u.tenantId)).toBe('runs');
+    await sweep();
+    expect(await askedFor(m.leadId, u)).toEqual([{ leadId: m.leadId }]);
   });
 
   it('drops the write while no model is ready on the route of the tenant: no run would come to it', async () => {

@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The page's example 5 for a version that has ended, with a date in the place of `yyyymmdd`.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 426,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 426,
+      "code": "NONEXISTENT_VERSION",
+      "message": "Requested version 20261100 is not active"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "426",
+      "message": "Requested version 20261100 is not active",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

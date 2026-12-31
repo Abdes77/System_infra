@@ -15,8 +15,9 @@
 // Only the thread row of the event's conversation id in the run's tenant is trusted: every read
 // and write here is of `tenant.inbox_threads` and the rows it names, in `ctx.db`'s tenant.
 import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
-import type { JobContext } from '@erp/jobs';
-import { leadPaused } from '../../handoff/locks.ts';
+import { type JobContext, jobEvent } from '@erp/jobs';
+import { INBOX_REPLY_JOB, leadPaused } from '../../handoff/locks.ts';
+import { strangerMailSql } from '../../leads-resolve.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { SAFETY_NOTICE } from './cannot-answer.ts';
 
@@ -37,6 +38,42 @@ export const replyHooks: { now: () => Date; modelBudgetMs: number | null } = {
   now: () => new Date(),
   modelBudgetMs: null,
 };
+
+/** The waiting messages of a turn that somebody else than the thread's person wrote. */
+export interface WaitingStrangers {
+  /** Their message ids; empty in almost every turn. */
+  readonly ids: ReadonlySet<string>;
+  /** Whether nothing else waits: the turn has nobody to answer. */
+  readonly only: boolean;
+  /** The last message that was looked at: the claim's `seq`. */
+  readonly through: number;
+}
+
+/**
+ * Which of the messages after `handled` through `seq` of the conversation a stranger wrote into it
+ * (`strangerMailSql`). Asked once per turn, under its claim: what the turn does with a waiting message
+ * follows from this answer alone.
+ */
+export async function waitingStrangers(
+  db: TenantDb,
+  conversationId: string,
+  handled: number,
+  seq: number,
+): Promise<WaitingStrangers> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select m.message_id as id from tenant.inbox_messages m
+        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid
+          and m.seq > $3 and m.seq <= $4 and ${strangerMailSql('m')}`,
+      [tx.tenantId, conversationId, handled, seq],
+    ),
+  );
+  return {
+    ids: new Set(found.map((m) => m.id)),
+    only: found.length >= seq - handled,
+    through: seq,
+  };
+}
 
 /** What the gates read of one conversation, in the run's tenant. */
 export interface ReplyGate {
@@ -209,6 +246,40 @@ export async function markedOnly(
   return otherGatesHold(row) && row.marked && !(await leadPaused(tx, conversationId));
 }
 
+/** The lease of a run at work is no older than this: its last attempt is over by then. */
+const DEAD_LEASE_AFTER = '10 minutes';
+/** How far back a lease nobody gave back is looked for. */
+const DEAD_LEASE_FOR = '1 day';
+
+/**
+ * The conversations whose last run died with its lease (every run that ends gives it back) and left
+ * the customer's messages unanswered, at most `limit`: all that waits came before that lease ended, so
+ * no later message has a run of its own, and the AI alone is on the conversation. A mark, a hold on
+ * another conversation of the lead and a turn under way are for `leftUnanswered` of `./job.ts` to ask.
+ */
+export async function deadTurns(db: TenantDb, limit: number): Promise<string[]> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select t.conversation_id as id from tenant.inbox_threads t
+         join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+         left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where t.tenant_id = $1::uuid
+          and t.reply_lease_until < now() - $2::interval
+          and t.reply_lease_until > now() - $3::interval
+          and t.handled_through_seq < t.message_seq
+          and coalesce(t.last_inbound_at <= t.reply_lease_until, true)
+          and t.state = 'open' and c.status = 'active' and c.ai_mode in ('draft', 'auto')
+          and not coalesce(t.ai_paused_until > now(), false)
+          and i.opted_out_at is null and not coalesce(i.blocked, false)
+        -- Those that stay (the lead is held elsewhere) never hold the places of the others for long.
+        order by hashtextextended(t.conversation_id::text, extract(epoch from now())::bigint)
+        limit $4`,
+      [tx.tenantId, DEAD_LEASE_AFTER, DEAD_LEASE_FOR, limit],
+    ),
+  );
+  return found.map((row) => row.id);
+}
+
 /**
  * Step 2, the debounce: the seconds to wait before the turn, or null to go on. While the last
  * customer message is younger than `conversation.replyWaitSeconds`, more may follow: wait for the
@@ -240,8 +311,12 @@ export interface ReplyClaim {
   aiMode: 'draft' | 'auto';
 }
 
+/** What gives a claim's lease back. */
+export type Lease = Pick<ReplyClaim, 'conversationId' | 'seq' | 'lease'>;
+
 export type ClaimResult =
-  | { kind: 'claimed'; claim: ReplyClaim }
+  /** `handledThroughSeq`: how far the thread was answered then: what is after it is the turn's. */
+  | { kind: 'claimed'; claim: ReplyClaim; handledThroughSeq: number }
   | { kind: 'held'; afterSeconds: number }
   | { kind: 'gone' };
 
@@ -256,11 +331,13 @@ class NoClaim extends Error {
 /**
  * Step 3, the claim: one `commitChange` that locks the thread row, checks the gates again and
  * sets `reply_lease_until = now() + REPLY_LEASE_SECONDS` only where no live lease is held; it
- * reads `message_seq` as the turn's `S`. A live lease answers `held` with the seconds to its end;
+ * reads `message_seq` as the turn's `S`, and `handled_through_seq` beside it: the gate's own reading may be
+ * from before another run answered. A live lease answers `held` with the seconds to its end;
  * a gate that failed meanwhile answers `gone`. Either way nothing is written.
  */
 export async function claimTurn(ctx: JobContext, conversationId: string): Promise<ClaimResult> {
   try {
+    let handledThroughSeq = 0;
     const claim = await commitChange(ctx.db, {
       actor: ctx.actor,
       action: 'inbox.reply.claim',
@@ -296,6 +373,7 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
           [tx.tenantId, conversationId, REPLY_LEASE_SECONDS],
         );
         if (!taken) throw new NoClaim({ kind: 'gone' });
+        handledThroughSeq = Number(row.handled_through_seq);
         return {
           conversationId,
           seq: Number(taken.seq),
@@ -306,7 +384,7 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
       audit: (c) => ({ conversationId, seq: c.seq }),
       events: (c) => [{ topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } }],
     });
-    return { kind: 'claimed', claim };
+    return { kind: 'claimed', claim, handledThroughSeq };
   } catch (error) {
     if (error instanceof NoClaim) return error.result;
     throw error;
@@ -314,10 +392,51 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
 }
 
 /**
+ * Takes the lease of `conversationId` for a run that makes no turn, to see to what one left behind
+ * (`leftOver` of `./job.ts`): no turn starts meanwhile, and one that outlived its own lease writes
+ * nothing of a meeting any more. Null when a turn holds it, or there is no such thread. `answer`: a run
+ * of the reply job is queued with it, which comes back until the lease is given back.
+ */
+export async function holdLease(
+  ctx: JobContext,
+  conversationId: string,
+  { answer = false } = {},
+): Promise<Lease | null> {
+  const held = await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'inbox.reply.claim',
+    object: { kind: 'inbox_conversation', id: conversationId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx): Promise<Lease> => {
+      const [taken] = await tx.query<{ lease: string; seq: number }>(
+        `update tenant.inbox_threads
+            set reply_lease_until = now() + make_interval(secs => $3), updated_at = now()
+          where tenant_id = $1::uuid and conversation_id = $2::uuid
+            and (reply_lease_until is null or reply_lease_until <= now())
+          returning reply_lease_until::text as lease, message_seq as seq`,
+        [tx.tenantId, conversationId, REPLY_LEASE_SECONDS],
+      );
+      if (!taken) throw new NoClaim({ kind: 'gone' });
+      return { conversationId, seq: Number(taken.seq), lease: taken.lease };
+    },
+    audit: (c) => ({ conversationId, seq: c.seq }),
+    events: (c) => [
+      { topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } },
+      ...(answer ? [jobEvent(INBOX_REPLY_JOB, { conversationId })] : []),
+    ],
+  }).catch((error: unknown) => {
+    if (error instanceof NoClaim) return null;
+    throw error;
+  });
+  return held;
+}
+
+/**
  * Gives the lease back when it is still this claim's (another run may hold a newer one after
  * this one ran out); nothing else is written. Used when the turn ends without a commit.
  */
-export async function releaseLease(ctx: JobContext, claim: ReplyClaim): Promise<void> {
+export async function releaseLease(ctx: JobContext, claim: Lease): Promise<void> {
   await commitChange(ctx.db, {
     actor: ctx.actor,
     action: 'inbox.reply.release',

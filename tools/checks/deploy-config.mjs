@@ -11,7 +11,11 @@
 // an API-only hosting project with its own rules: its buildCommand is the function build alone
 // (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
 // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
-// `Referrer-Policy: no-referrer`. Fixtures pass a folder as the first argument.
+// `Referrer-Policy: no-referrer`. The staff workspace (apps/workspace, docs/design/part-19.md 2.35
+// and 4.5) is held like the client, but has no cron and no service worker, and every answer carries
+// the same `X-Robots-Tag`. The client alone may ask for the camera (Q48.1004) and the microphone,
+// for its own pages only, and play a sound made in the page (Q46.78); the location is closed
+// everywhere. Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
 import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
@@ -25,8 +29,43 @@ const header = (config, source, name) =>
     .flatMap((h) => h.headers ?? [])
     .find((h) => String(h.key).toLowerCase() === name.toLowerCase())?.value;
 
-for (const app of ['client', 'admin', 'portal']) {
+/** The parts of the policy header `name`; a problem when it is not sent by exactly one rule. */
+function policy(file, config, name, separator) {
+  const sent = (Array.isArray(config.headers) ? config.headers : []).flatMap((h) =>
+    (h.headers ?? [])
+      .filter((x) => String(x.key).toLowerCase() === name.toLowerCase())
+      .map((x) => ({ ...h, value: String(x.value) })),
+  );
+  // A second rule for the same header would win on the paths it names; a rule with a condition
+  // would leave the header out of some answers.
+  if (sent.length !== 1 || sent[0].source !== '/(.*)' || sent[0].has || sent[0].missing)
+    errors.push(`${file}: ${name} must be sent by one rule, the one for /(.*)`);
+  return sent.flatMap((h) => h.value.split(separator)).map((part) => part.trim());
+}
+
+/** Who may use the camera, the microphone and the location, and what a page may play. */
+function checkDevices(app, file, config) {
+  const permissions = policy(file, config, 'Permissions-Policy', ',');
+  const own = app === 'client' ? '(self)' : '()';
+  const allowed = { camera: own, microphone: own, geolocation: '()' };
+  for (const [device, who] of Object.entries(allowed)) {
+    const found = permissions.filter((p) => p.split(/[\s=]/, 1)[0].toLowerCase() === device);
+    if (found.join() !== `${device}=${who}`)
+      errors.push(`${file}: /(.*) does not send ${device}=${who} in Permissions-Policy`);
+  }
+  const media = policy(file, config, 'Content-Security-Policy', ';')
+    .filter((p) => /^media-src(\s|$)/i.test(p))
+    .join();
+  if (app === 'client' && media !== "media-src 'self' blob:")
+    errors.push(`${file}: /(.*) does not send media-src 'self' blob: in Content-Security-Policy`);
+  if (app !== 'client' && media !== '')
+    errors.push(`${file}: /(.*) must have no media-src in Content-Security-Policy`);
+}
+
+for (const app of ['client', 'admin', 'portal', 'workspace']) {
   const portal = app === 'portal';
+  // What the portal and the staff workspace have in common, by the name the messages use.
+  const closed = { portal: 'the portal', workspace: 'the staff workspace' }[app];
   const file = `apps/${app}/vercel.json`;
   if (!existsSync(`${root}/${file}`)) {
     errors.push(`${file} is missing`);
@@ -76,23 +115,24 @@ for (const app of ['client', 'admin', 'portal']) {
       .find((h) => String(h.key).toLowerCase() === 'cache-control')?.value ?? '';
   if (value(/index\.html/) !== 'no-cache')
     errors.push(`${file}: index.html is not Cache-Control: no-cache`);
-  if (!portal && value(/sw\.js/) !== 'no-cache')
+  if (!closed && value(/sw\.js/) !== 'no-cache')
     errors.push(`${file}: the service worker is not Cache-Control: no-cache`);
-  if (portal) {
+  if (closed) {
     if (header(config, '/(.*)', 'X-Robots-Tag') !== 'noindex, nofollow')
       errors.push(`${file}: /(.*) does not send X-Robots-Tag: noindex, nofollow`);
-    if (header(config, '/(.*)', 'Referrer-Policy') !== 'no-referrer')
-      errors.push(`${file}: /(.*) does not send Referrer-Policy: no-referrer`);
     if (headers.some((h) => /sw\.js/.test(h.source)))
-      errors.push(`${file}: the portal has no service worker, so no sw.js header rule`);
+      errors.push(`${file}: ${closed} has no service worker, so no sw.js header rule`);
   }
+  if (portal && header(config, '/(.*)', 'Referrer-Policy') !== 'no-referrer')
+    errors.push(`${file}: /(.*) does not send Referrer-Policy: no-referrer`);
+  checkDevices(app, file, config);
   if (!/immutable/.test(value(/^\/assets\//)))
     errors.push(`${file}: hashed assets are not immutable`);
   if (config.crons !== undefined)
     errors.push(`${file} must have no crons: they belong in apps/${app}/${CRONS_FILE}`);
-  if (portal) {
+  if (closed) {
     if (existsSync(`${root}/apps/${app}/${CRONS_FILE}`))
-      errors.push(`apps/${app}/${CRONS_FILE} must not exist: the portal has no cron`);
+      errors.push(`apps/${app}/${CRONS_FILE} must not exist: ${closed} has no cron`);
     continue;
   }
   let crons = [];
@@ -108,4 +148,4 @@ for (const app of ['client', 'admin', 'portal']) {
     errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
 }
 
-finish('deploy-config', errors, 'the three vercel.json files and their builds are complete');
+finish('deploy-config', errors, 'the four vercel.json files and their builds are complete');

@@ -454,7 +454,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7344-9c93-ca24d683df51",
         "type": "figure",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "filter": {
@@ -477,7 +477,8 @@
             "en": "Open jobs",
             "nl": "Open klussen"
           },
-          "format": "compact"
+          "format": "compact",
+          "convertMoney": true
         }
       }
     },
@@ -487,7 +488,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7345-9f2b-c7084b776867",
         "type": "chart",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "filter": {
@@ -513,7 +514,8 @@
           "kind": "line",
           "label": {
             "en": "Average hours"
-          }
+          },
+          "convertMoney": true
         }
       }
     },
@@ -523,7 +525,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7346-810f-43aee9aec14f",
         "type": "list",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "columns": [
@@ -584,7 +586,11 @@
             }
           ],
           "pageSize": 10,
-          "userFilter": false
+          "userFilter": false,
+          "createLabel": {
+            "en": "New job"
+          },
+          "convertMoney": true
         }
       }
     },
@@ -594,7 +600,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7347-a2e3-8ed8ad0551f6",
         "type": "board",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "columnFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",
@@ -616,7 +622,8 @@
             }
           },
           "sumFieldId": "01a2a0eb-d988-746a-8a44-69cf9e4387a9",
-          "pageSize": 50
+          "pageSize": 50,
+          "convertMoney": true
         }
       }
     },

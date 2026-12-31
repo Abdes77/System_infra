@@ -11,10 +11,15 @@
 //                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
 //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
 //                 generic records
+//   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
+//                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
+//                 network and the audit log
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+//   fjord         CRM, users as globex, for the browser tests of the AI chat: the keys of
+//                 FJORD_FEATURES by override and the button workflow "Close the task"
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
 //                 app, each with an enrolled authenticator whose known Base32 test secret is in
@@ -63,6 +68,28 @@ const PEOPLE = {
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
 };
+
+/** The features `nordic` has by override; no plan is asked for them. */
+export const NORDIC_FEATURES = [
+  'org.units',
+  'access.rules',
+  'access.explain',
+  'signin.network',
+  'audit.log',
+  'builder.role_preview',
+];
+
+/** Turns `NORDIC_FEATURES` on for one tenant by override; a second call changes nothing. */
+export async function overrideNordicFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(NORDIC_FEATURES.map((key) => [key, true])));
+  await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb`,
+    [tenantId, features],
+  );
+}
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -190,6 +217,55 @@ export function valueFor(field, type, i, ctx) {
   }
 }
 
+/** The features `fjord` has by override: no plan has them, and no other workspace. */
+export const FJORD_FEATURES = ['ai.history', 'ai.actions', 'workflows.core'];
+
+/** Switches `FJORD_FEATURES` on for a tenant by override; false when they were on already. */
+export async function switchOnFjordFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(FJORD_FEATURES.map((key) => [key, true])));
+  const changed = await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb
+       where not platform.tenant_overrides.features @> $2::jsonb
+     returning tenant_id`,
+    [tenantId, features],
+  );
+  return changed.length > 0;
+}
+
+/**
+ * The draft operations that give `fjord` its button workflow on `task`: it sets `done` as the
+ * person who starts it, whatever their role. None when the workspace has an object of that key.
+ */
+export function fjordOps({ existing, template, newId }) {
+  const key = 'x_close_task';
+  if (existing.some((o) => o.kind === 'workflow' && o.key === key)) return [];
+  const type = template.find((o) => o.kind === 'record_type' && o.key === 'task');
+  const done = template.find(
+    (o) => o.kind === 'field' && o.key === 'done' && o.body.typeId === type?.id,
+  );
+  if (!type || !done) throw new Error('seed: the template has no field done on the type task');
+  const step = newId();
+  const body = {
+    name: { en: 'Close the task' },
+    enabled: true,
+    trigger: { kind: 'button', typeId: type.id },
+    runAs: { kind: 'trigger' },
+    start: step,
+    steps: [
+      {
+        id: step,
+        type: 'updateRecord',
+        target: { kind: 'trigger' },
+        values: { [done.id]: { formula: 'TRUE' } },
+      },
+    ],
+  };
+  return [{ op: 'add', object: { id: newId(), kind: 'workflow', key, body } }];
+}
+
 /**
  * Fills every record type of `types` through `store` until it has `perType` records, with
  * `valueFor`; answers how many it made. `only`: just the type of that key. `leaveOut`: the keys of
@@ -285,7 +361,7 @@ async function main({ storage, target }) {
   const { provision } = await import('../../packages/server/src/provision.ts');
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
   const { createRecordStore } = await import('../../packages/records/src/index.ts');
-  const { galleryOps, readPageFiles } = await import('./gallery.mjs');
+  const { GALLERY_FEATURES, galleryOps, readPageFiles } = await import('./gallery.mjs');
   const staffAuth = await import('../../packages/server-admin/src/auth/index.ts');
 
   // ---- platform and templates (as erp_admin) ----
@@ -464,20 +540,22 @@ async function main({ storage, target }) {
   // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
   // custom domain (R61) and search across record types by override, on top of plan `standard`, which
   // now holds them too (the override stays: the staff tests read it); connections (connectors.core,
-  // http, slack) by override only: no plan has them.
+  // http, slack) by override only: no plan has them. So are the website
+  // chat and the knowledge base (TUI18S01), for the browser tests, beside the inbox that `acmeInbox`
+  // gave; not `knowledge.crawl`: no test may read a real site.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb`,
         [acme.tenantId],
       );
       console.log(
-        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http and connectors.slack',
+        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http, connectors.slack, inbox.widget and knowledge.core',
       );
     } finally {
       await sql.end({ timeout: 5 });
@@ -519,6 +597,19 @@ async function main({ storage, target }) {
     }
   }
 
+  // nordic: the workspace of the browser tests that need units, access rules, the network list or
+  // the audit log, so none of them waits for the server to read another plan.
+  {
+    const nordic = await seedCrmTenant('nordic', [['branch@nordic.test', 'sales']]);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      await overrideNordicFeatures(sql, nordic.tenantId);
+      console.log(`seed: nordic has ${NORDIC_FEATURES.join(', ')}`);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
   // multi@demo.test: a member of both workspaces.
   const multiId = await user('multi@demo.test');
   for (const t of [acme, globex]) await ensureMember(t.tenantId, multiId, [roleOf('viewer').id]);
@@ -529,20 +620,20 @@ async function main({ storage, target }) {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
-    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
+    // The gallery has the features of its pages and browser tests by override: no plan has all of
+    // them.
     {
+      const features = JSON.stringify(Object.fromEntries(GALLERY_FEATURES.map((k) => [k, true])));
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
-           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
+           values ($1::uuid, $2::text::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features
-               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
-          [tenantId],
+             set features = platform.tenant_overrides.features || $2::text::jsonb`,
+          [tenantId, features],
         );
-        console.log('seed: gallery has calendar.view, settings.module and design.packs');
+        console.log(`seed: gallery has ${GALLERY_FEATURES.join(', ')}`);
       } finally {
         await sql.end({ timeout: 5 });
       }
@@ -574,6 +665,33 @@ async function main({ storage, target }) {
     await ensureMember(tenantId, await user('member@gallery.test'), [memberId]);
     const made = await seedRecords(tenantId, ownerId, { perType: GALLERY_ITEMS, only: 'x_item' });
     console.log(`seed: gallery ready (${made} items made)`);
+  }
+
+  // ---- fjord: the AI chat's own workspace; what it has already is neither made nor named again ----
+  {
+    const { tenantId, ownerId } = await seedCrmTenant('fjord', []);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      if (await switchOnFjordFeatures(sql, tenantId)) {
+        console.log(`seed: fjord has ${FJORD_FEATURES.join(', ')}`);
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+    const tdb = db.getTenantDb(tenantId);
+    const actor = actorOf(ownerId);
+    const published = await cfg.getPublished(tdb);
+    const ops = fjordOps({ existing: published.doc.objects, template: crmObjects, newId });
+    if (ops.length > 0) {
+      const draft = await cfg.getDraft(tdb);
+      const view = await cfg.applyDraftOps(tdb, actor, { expectedRev: draft.rev, ops });
+      await cfg.publish(tdb, actor, {
+        baseVersion: view.baseVersion,
+        expectedRev: view.rev,
+        note: 'seed: fjord',
+      });
+      console.log('seed: fjord has the workflow "Close the task"');
+    }
   }
 }
 

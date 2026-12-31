@@ -10,7 +10,7 @@ import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
+import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
 import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
@@ -41,7 +41,7 @@ export function PuckEditor() {
 
 function Canvas({ pageId }: { pageId: string }) {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features } = useBuilder();
+  const { store, registry, features, viewsNote } = useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const body = page?.body;
@@ -53,7 +53,28 @@ function Canvas({ pageId }: { pageId: string }) {
   bodyRef.current = body;
 
   const signature = body ? slotSignature(body, registry) : '';
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
+    ),
+  );
+  // The canvas finds the draft's views, so a block with one says nothing of a missing view.
+  const views = useMemo(
+    () =>
+      lookups.views?.map(({ body: { roles: _, ...body }, id, key, name, typeId }) => ({
+        ...body,
+        id,
+        key,
+        name,
+        typeId,
+      })),
+    [lookups],
+  );
   const config = useMemo(() => {
     const current = bodyRef.current;
     if (!current) return null;
@@ -124,7 +145,7 @@ function Canvas({ pageId }: { pageId: string }) {
         </p>
       ) : null}
       <VisualEnvProvider value={{ lookups, registry }}>
-        <DesignRuntime features={features} pageId={pageId}>
+        <DesignRuntime features={features} pageId={pageId} {...(views ? { views } : {})}>
           <Puck
             key={`${generation}:${signature}`}
             config={config}
@@ -140,8 +161,6 @@ function Canvas({ pageId }: { pageId: string }) {
     </div>
   );
 }
-
-export default PuckEditor;
 
 // Kept for tests that convert without the editor.
 export { fromPuck, toPuck };

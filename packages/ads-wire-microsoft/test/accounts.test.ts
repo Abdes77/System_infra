@@ -81,6 +81,20 @@ describe('readAccount', () => {
     expect(readAccount({ ...ROW, TimeZone: null })).toMatchObject({ timeZone: '', usable: false });
   });
 
+  it('is not usable in a currency we do not know, and keeps its code', () => {
+    // An old account in Venezuela: Microsoft's list has VEF, our own table has not.
+    for (const CurrencyCode of ['VEF', 'BGN', 'ABC']) {
+      const account = readAccount({ ...ROW, CurrencyCode });
+      expect(account).toMatchObject({ currency: CurrencyCode, usable: false, payable: true });
+    }
+    for (const CurrencyCode of ['USD', 'JPY', 'KWD']) {
+      expect(readAccount({ ...ROW, CurrencyCode })?.usable).toBe(true);
+    }
+    for (const { note } of Object.values(ACCOUNT_NOTES)) {
+      expect(note).toContain('a currency we know');
+    }
+  });
+
   it('is nothing without an id or a currency', () => {
     for (const Id of [null, '0', 0, '', 2 ** 53]) expect(readAccount({ ...ROW, Id })).toBeNull();
     for (const CurrencyCode of [null, '', 'dollars']) {

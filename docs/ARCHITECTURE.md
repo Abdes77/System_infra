@@ -31,7 +31,9 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `packages/ads-text` | the checker of the text of an ad: platform limits, style, claims, forbidden content and facts, as data (track TADW, "Ad text" below) | pure (only `server` imports it) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
+| `packages/finder` | the kernel of lead finding: plan check, business keys, the law table and approach guard, share and money model, letter checks (track TLFK) | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
+| `packages/inbox-widget-chat` | the chat a visitor sees on a customer's website: one script with the client inside, drawn in a shadow root (track TUI18, "Website chat client" below) | browser; no app or package imports it |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
 | `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6m) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
@@ -40,9 +42,24 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
 | `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
+| `packages/posts` | posting on a company's channels without database or network: rules per network, kinds, counting and fitting, the check, states, slots, the wire's contract and pretended networks (track TPO9, "Posts on channels" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+| `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
+| `packages/market` | the pure rules of the market: the four documents, what free text may not hold, matching, auctions, states, the fee, the terms and the lists (track TSHO18, "The pure rules of the market" below) | pure (browser and server; no app or package imports it yet) |
+| `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
+| `packages/module-registry` | the views and operations a module names, once and in data, for pages to use by name: `defineView`, `defineOperation`, `defineModuleParts` and the list `MODULE_PARTS` (track TBLK1, design part 60, 4.1); those of the staff app stand in `packages/api-contract-admin/src/modules/` | pure (browser and server; no module uses it yet) |
+| `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
+| `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
+| `packages/linkedin-restli` | hands on LinkedIn's way of writing values into addresses (`value`, `list`, `record`, `fields`, `literal`, type `Written`) out of `packages/ads-wire-linkedin` (`./restli`), so that the posting wire depends on no advertising wire; it does not hold the file, for that package's tests let it import nothing of the workspace (track TPO11) | pure (no app or package but the posting wire imports it) |
+| `packages/posts-wire-linkedin` | requests to LinkedIn's API for posts of an organisation (accounts, pictures, video, post, look, change, removal, comments, figures) and the reading of their answers; opens no connection and holds no token (track TPO11, "Posts on channels: the wire for LinkedIn" below) | pure (no app or package imports it yet) |
+
+### Regions (track TS7B)
+
+A region is data: `platform.regions` (in code `REGIONS` of `packages/db/src/regions.ts`; a test fails when the two disagree). Each region that serves itself has its own client hosting project, built from `apps/client` with `APP_REGION`; no router stands in front, a workspace's address is put on its region's project. The platform database stays in the EU and every deployment reads it until track TS7E. The staff app and the control plane stay in the EU; there is no North American portal project.
+
+**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until track TS6B has landed (without it a release does not migrate a database only the registry knows; jobs, staff jobs and the nightly copy follow the registry since track TS6C) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
 
 ## 2. Dependency rules
 
@@ -53,11 +70,14 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+market        -> money
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+units         -> (none)
 ads-signals   -> (none)
 ads-text      -> (none)
+finder        -> (none)
 automations   -> (none)
 experiment-rules -> ads-signals
 ads           -> money, workflow (canonical only)
@@ -65,13 +85,21 @@ ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
+inbox-widget-chat -> inbox-widget-client   (track TUI18; browser code of other people's websites; no app may import it)
 intake-files  -> (none)
 intake-docs   -> (none)
+              + intake (TIMPU2S08Ba; its table types only, `import type` or `export type`, a dev dependency)
 experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
+industry-packs -> (none)          (track TIP1; imports only `zod`; no package may import it yet)
+posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
+posts-wire-meta -> posts           (track TPO10; no app or package imports it yet)
+linkedin-restli -> ads-wire-linkedin (/restli)   (track TPO11; one line of code that hands it on)
+posts-wire-linkedin -> posts, linkedin-restli    (track TPO11; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
+posts         -> (none)
 intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
@@ -80,16 +108,18 @@ permissions   -> records (only /expr and /model), db (only from permissions/serv
 config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
 print         -> records (/expr, /model), config, formula (/parse, /check, /eval)
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/server), formula (index, eval, print), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
-server        -> db, records, permissions, config, api-contract, workflow, print
+server        -> db, records, permissions, config, api-contract, workflow, print, automations (track TSI1)
               + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
               + intake (TIMPL1; the format of learned import profiles)
-api-contract-admin -> api-contract, config
-server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+api-contract-admin -> api-contract, config, module-registry
+server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin, automations (track TSI1)
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
+module-registry -> settings-registry, records (/expr, /model)   (track TBLK1; api-contract, api-contract-admin, runtime,
+                 builder, server, server-admin, apps/client and apps/admin may import it; `blocks` may not)
 site          -> blocks (/blocks/text/markdown only), config (/design), i18n (/text), workflow (/canonical)
                  (track TWS7; `server` may import it, no browser app may)
 blocks-staff  -> blocks
@@ -109,6 +139,10 @@ Track TWS7 changed two checks, narrowly: `no-crm-code` allows the exact words `c
 `packages/site/src/` (`deal` stays refused), and `egress-only` leaves out the browser places of `packages/site`, which the check
 `site-script` holds instead; server code may name a file of those places only with `import type`.
 
+`industry-packs` (track TIP1) is pure and imports only `zod`, no other package of the workspace. `apps/client` and
+`apps/admin` may import it by the general rule for apps and none does yet; no package may. TIP8 and TIP11 add
+`config` and `server`.
+
 Files under `packages/*/test/**` and `tools/**` are exempt from this table (a test may import
 any package's test helpers), but never from the client/staff rule below.
 
@@ -127,8 +161,11 @@ Further rules, each enforced by a check in `pnpm verify`:
 - Browser code imports from server packages only the isomorphic subpaths named above.
 - Every staff-only package (`blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`)
   has `src/marker.ts` exporting a unique string `STAFF_ONLY::<package>::7f3a` that its entry
-  file re-exports. `pnpm check:markers` builds the client and fails if any marker is in
-  `apps/client/dist`.
+  file re-exports. `pnpm check:markers` builds the client and the staff workspace app and fails if
+  a `STAFF_ONLY::` marker is in `apps/client/dist` or `apps/workspace/dist` (section "Staff care
+  pages and the staff workspace app (track TUI19)"). A marker nobody reads is dropped from a
+  bundle, so the import rules (`.dependency-cruiser.cjs`) are the firm border and the marker the
+  second line.
 - No `eval`, `new Function`, or `import()` whose argument is not a string literal.
 - No physical direction in styles (`ml-`, `mr-`, `pl-`, `pr-`, `left-`, `right-`, `text-left`,
   `text-right`, `rounded-l`, `border-l` and their `r` twins, and CSS `left`/`right` properties):
@@ -173,12 +210,19 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/units` imports nothing and has no dependency; of the packages it may be imported by `server`, and by
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`; another package adds its line when
+  it needs it (track TIP9).
+- `packages/market` imports `@erp/money` and `zod` and nothing else, not even `@erp/script-sdk`, and no Node
+  built-in (rule `market-core` of `.dependency-cruiser.cjs`); no package may import it yet, only `apps/client` and
+  `apps/admin` through the loops; the first to add `server` is TSHO7 (track TSHO18).
 - `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
-- `packages/automations` imports nothing and has no dependency; no package may import it yet; TSI1 lets
-  `server` import it.
+- `packages/finder` imports no workspace package and only `tldts` and `libphonenumber-js` (`packages/finder/test/purity.test.ts`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TLFK).
+- `packages/automations` imports nothing and has no dependency; `server` and `server-admin` import it (track
+  TSI1; section "Versions of automations on the server (track TSI1)").
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
@@ -189,6 +233,11 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
   the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
   keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
+- `packages/posts` imports no workspace package, not even `@erp/script-sdk`, and `src` no Node built-in (rule
+  `posts-core`); its run-time packages are `zod`, `emoji-regex`, `tlds` and `@date-fns/tz`, each allowed to the
+  files listed in `packages/posts/test/pure.test.ts`. No package may import it yet, only `apps/client` and
+  `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TPO9). A wire package adds its own line
+  that lets it import `@erp/posts`; TPO1 adds the one for `server`.
 - `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
   import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
@@ -215,6 +264,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
   `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
   `packages/settings-registry/test/entry.test.ts`, track TSET).
+- `packages/module-registry` imports only `@erp/settings-registry`, `@erp/records/model`, `@erp/records/expr` and `zod`,
+  not even the types of the script SDK (rules `not-allowed:module-registry`, `subpath:module-registry->records` and
+  `module-registry-pure` in `.dependency-cruiser.cjs`, `packages/module-registry/test/entry.test.ts`). `packages/blocks`
+  may not import it: blocks know no module (track TBLK1, design part 60, 4.1).
 
 ## 3. Databases, schemas and roles
 
@@ -273,8 +326,9 @@ encode the text again and store a JSON string. The check `json-types`
 tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
 connection stores. pg-boss opens its own connections with another driver, which also sends a text
 as it is. Rows that staff saved before (`platform.plans.description`,
-`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
-`platformApi` and the staff readers accept both forms until those rows are repaired.
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` of `platformApi`,
+`applyTrial` (`billing_state` gives the limits as stored) and the staff readers accept both forms
+through `storedMap`, which logs such a row, until those rows are repaired (migration 5984).
 
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
@@ -302,7 +356,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `features` | `key text`, `description`, `created_at` |
 | `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
 | `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days` (default 14), `grace_until` |
-| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
+| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at`; `checkout_session_id`, `checkout_terms`, `checkout_version` (the one open Checkout session, migration 5980) |
 | `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
 | `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
 | `handoffs` | `id`, `token_hash` unique, `kind` (`self`, `support`), `user_id`, `tenant_id`, `staff_id`, `expires_at`, `used_at` |
@@ -315,6 +369,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 | `intake_profiles` | `id uuid`, `name` (1 to 80 characters, written by staff), `version`, `state` (`published`, `retired`, `withdrawn`), `signatures text[]` (1 to 20), `body jsonb` (null exactly when `withdrawn`, at most 65,536 bytes), `published_by` (a staff id), `published_at`, `updated_at`; no column names a tenant (`platform.intake_profiles`, track TIMPL1) |
 | `intake_profile_offers` | `id uuid`, `tenant_id`, `offered_by`, `offered_at`, `state` (`offered`, `published`, `rejected`, `withdrawn`), `signatures text[]`, `body jsonb` and `unfamiliar text[]` (both empty once rejected or withdrawn), `profile_id`, `reviewed_by`, `reviewed_at`, `reason` (`platform.intake_profile_offers`, track TIMPL1) |
+| `personal_switch` | `id smallint` (always 1), `layout`, `fields`, `pages`, `share` (`bool`, default true), `reason`, `set_by` (the staff id), `set_at` (null until staff change it); the stop of the personal layer for everyone (track TUP5, migration `4701`), read by `erp_client` only through `platform_api.personal_switch()`, which answers the four values, all false without a row |
 
 `platform.api_key_hours` (track T09A, migration `0901`), key first (`tenant_id`, `key_id`, `hour`): calls,
 errors and at most five caller addresses of one API key in one UTC hour, kept 100 days. It is not in the
@@ -396,6 +451,7 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `funnel_track(signup_id, tenant_id, event)` | idempotent funnel event |
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `database_tenants(database_id, after, limit)` | ids of the active tenants of one tenant database, ascending, at most 1000; for schedules (track TS6C) |
+| `tenant_settles(tenant_id)`, `settling_tenants(database_id, after, limit)` | whether rows of a tenant may still be written, that is no deletion of it began to remove them; and the closed tenants of one database for which that is so, ascending, at most 1000; for jobs that settle in a closed workspace (step TWS9F1S01) |
 | `database_touch(database_id)` | sets `touched_at` of a database of kind `dedicated`, nothing else (track TS6C) |
 | `dispatch_endpoint(database_id)` | the sealed `dispatch` credential of a database that is no restored copy, else null (track TS6C) |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
@@ -504,6 +560,7 @@ a migration.
 | `offline_settings` | `allowed bool` (default false), `max_days int` (default 3, check 1 to 13), `role_ids uuid[]` (null means every member; check at most 100 ids), `consent_at`, `consent_by`, `updated_at`, `updated_by`; one row per tenant (primary key `tenant_id`), no row means not allowed; written by `offline.settingsSet`; `erp_client` has no delete, `erp_admin` reads only; restore kind `keep`; migration `2100_offline.sql`, track T21B (written `tenant.offline_settings` in SQL) |
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
+| `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages` (`bool`, default false), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -529,11 +586,20 @@ are `security definer`, owned by `erp_migrator`, `execute` for `erp_admin` only,
 `app.tenant_id` for their transaction. Whatever the caller passes, they refuse (`P0001`, the code
 as the whole message) a table that is not a table of schema `tenant` (`invalid_table`), the tables
 `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`
-(`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
+(`invalid_table`), every other table the rule below refuses (`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
 not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the snapshot to
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
+(migrations 3811 to 3815; only its owner may run it). `replace`: a table on which `erp_admin` holds
+`INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
+`rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` are never written, and a swap whose
+staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
+`record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`
+of a tenant in the layout `split`, are never written. `refuse`: everything else, and by name the websites'
+`sites`, `site_versions`, `site_approvals` and `site_flags`. `packages/db/test/restore/rule.test.ts`
+holds every table against its kind, and says what a new table needs.
 
 Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
 staff script, written through `commitChange`.
@@ -733,6 +799,14 @@ db:migrate` writes the own id after the tenant migrations of each database, unde
 knows the URL by, and stops with `DatabaseIdentityError` when a different id is stored or two
 ids name one host, port and database name.
 
+### Regions in the platform database (track TS7B)
+
+- `platform.regions` (`3110`): `id`, `serving_region`, `open`, `hosting_region`, `created_at`. Seeded `eu` (open, `fra1`), `na` (closed, `iad1`), `ca` (closed, served by `na`, no hosting region). `erp_client` has no grant, `erp_admin` reads; only the migrator opens a region (`pnpm regions:set`, with the platform URL only).
+- `platform.signups.region` (default `eu`), written by `signup_set_region` only. `platform.serving_region(text)` is a helper with no grant; a region without a row serves itself.
+- The four functions of `platform_api` (`3110`): `regions_open()`, `signup_set_region(uuid, text)` (`SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED`), `sweep_region_tenants(text, uuid, int)` (`INVALID_LIMIT`) and `billing_notices_claim_region(text, int)`. `3112` adds the index the sweep reads.
+- A new tenant's region: `provision_tenant` (`3111`) takes it from the signup's row, under that row's lock, and `platform.tenants_place` (`3002`) then finds a database of that region or raises `NO_DATABASE`. Tenants made without a signup keep their database's region. A signup that stored a region while it was open is provisioned there even after the region is closed.
+- A database's region and id never change: triggers `databases_region_fixed` (`3111`, `DATABASE_REGION_FIXED`) and `databases_id_fixed` (`3114`, `DATABASE_ID_FIXED`); `erp_admin` has no `DELETE` on `platform.databases` (`3113`). `platform_api.database_region(text)` (`3113`) answers the region of a database whatever its state, a retired one included.
+
 ## 4. Tenant context and request path
 
 ```ts
@@ -928,6 +1002,13 @@ In the client, staff and portal APIs the first three refusals answer `TENANT_MOV
 `db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
 that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
+### The region guard (track TS7B)
+
+- **Host stage.** After the `active` check, `refusedHere` (`packages/server/src/regions/guard.ts`) answers `404 NOT_FOUND`, as for an unknown host, for a tenant whose `servingRegion` is not `appRegion()`, on the client and portal APIs (hostname, preview tenant, the staff workspace's alias), before anything of the tenant is read. Staff code (role `admin`) is not guarded.
+- **Pool guard.** `openTenantPool` and `tenantPool` refuse the role `client` a database whose serving region is not `APP_REGION` (`WrongRegionError`, before a connection is made), for reporting copies too. A database's region comes from `platform_api.databases_list` (for a retired one `database_region`) and is remembered without an expiry. An open route whose tenant comes from a provider's id answers `404` through this guard; Meta's webhook, whose body holds parts of many tenants, drops the foreign part and answers `200`. Both write `region.misrouted`.
+- **The one exception**, until TS7E: `withCrossRegion('provision', fn)` of `@erp/db` (`packages/db/src/region-scope.ts`), named by `packages/server/src/provision.ts` only (`cross-region-callers.test.ts` reads the sources); it refuses a client process of a regional deployment.
+- **Health.** `/api/health` of the client and portal APIs answers `{"ok":true,"region":"<region>"}`. An `APP_REGION` that is no region with a deployment of its own answers `503` `app-region-invalid` on every route; a regional deployment without a usable `DATABASE_SECRET_KEYS` answers `database-keys-missing`.
+
 ### Worker, copies and capacity over the registry (track TS6C)
 
 Design `docs/design/part-30.md` 2.12 and 2.15. The words: a *lane* is what a worker runs for one
@@ -943,7 +1024,9 @@ a new id gets a lane, one that left loses it, and the others do not notice; at m
 time, and a list that fails or does not answer within 30 s changes nothing. `main` is opened at the
 start without waiting for the list. Every 10 s the worker writes `jobs.serves:<kind>` (a job cursor
 of the platform: its id, the time and the databases it serves, the sleeping ones it watches
-included), which the drain pass reads to leave those alone.
+included), which the drain pass reads to leave those alone. With more than one region (section
+20.18) the client's list holds its own region's databases only, a regional deployment opens nothing
+before its first list, and the cursor's name ends in the region (`jobs.serves:worker.na`).
 
 **The sealed dispatch credential.** `erp_dispatch` still reaches no platform database: it holds
 nothing on schema `platform_api` (tenancy §1.8), so it cannot read its own row. The process reads
@@ -999,6 +1082,8 @@ while first. That is more than some of them promise (finding TS6C-L2-2). Five ha
   given (today `main` only);
 - a staff member who opens a tenant's data (the log row above), or the list of failed jobs:
   `jobs.failures` asks every database, also a sleeping one, and touches none;
+- a staff call of `reporting.status` (track TS9C): it connects to every database that has a reporting
+  copy configured;
 - a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
   standby is never really suspended by its host (read in the code, not tried);
 - three features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
@@ -2225,7 +2310,7 @@ lower `limits` (next part), or reads in a child process.
 
 ### Limits for a server
 
-Pass these four together; the other members may stay at their defaults:
+The server of the intake does not pass these values: it passes `maxBytes` 26,214,400, `maxUnpackedBytes` 100,000,000, `maxCells` 1,500,000 and `maxRows` 250,000 (`readLimitsOf`, `READ_MAX_UNPACKED_BYTES` and `FILE_MAX` in `packages/server/src/intake/collect.ts`; `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS` lower the last two, and a workspace's lower limits of staged bytes and rows the second and the last), since it reads in a job, one file at a time in a process, and the largest shapes were measured again (`docs/DECISIONS.md`, "merge of main 6c663980e"). The measurements below were made with these four, the other members at their defaults:
 
 | Member | Value |
 | --- | --- |
@@ -2313,10 +2398,19 @@ Microsoft Advertising's REST interface, version 13, and read its answers and rep
 connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
 follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
 from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
-of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+of the 31 operations what it refuses, what it does not send and what is not confirmed (23 are not): read it
 before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
 `microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
 and the intent `PeopleIn`. No app or package imports it yet.
+
+The nine operations that send an amount or whose answer is read as one (`createCampaign`, `setBudget`, `setBid`,
+`sendResults`, `listObjects`, `getObject`, `findByMarker`, `submitReport`, `downloadReport`) take a context only
+when `currencyDigits` are the digits of `currency` in `src/vendor/currencies.json`. Else `build` throws
+`bad_currency` and `parse` answers it, for a change with the outcome `unknown`. `listObjects`, `getObject` and
+`findByMarker` ask for it only for a campaign: ad groups, ads and keywords hold no amount and are read with any
+pair, so a campaign can always be stopped. A pair that fits another account than this one is not seen: take the
+currency from `getAccount`, which gives `usable: false` for one outside the table. A server test keeps that table
+equal to `@erp/money`: whoever changes a currency there changes the file too.
 
 The exports of `src/index.ts` (besides the types of the contract and of the side operations):
 
@@ -2499,6 +2593,20 @@ short form of this subsection.
   `totals`, `labels`) and writes (`create` and `update` on the new row, `update` and `remove` on the
   stored row) apply branches as they apply `when`. A record outside the scope is answered as one that
   does not exist: `records.get` gives `null` (status 200) and `records.list` leaves it out.
+- What a link rule asks of the linked record (chain F repair F3). An entry may be `{ field, action }`
+  with `action` `read` or `update` (`BRANCH_ACTIONS` of `@erp/records/model`); without `action` it is
+  `read`, the rule above, unchanged. With `update` the branch holds only when the linked record passes
+  the target type's read rule and its update rule (`targetConditions` in `condition.ts`), so "a line
+  on a parent the person may change" is one rule of the record store and every way in obeys it:
+  create, update, remove, a line moved to another parent (the update is judged on the stored row and
+  on the new row), imports, workflows, the public API. The member is carried by every place that
+  rebuilds a branch (`viaEntries`, `combine`, `checkedRule` in `packages/permissions/src/policy.ts`,
+  `canonicalVia` in `rule-compare.ts`, the publish check of workflows, the schemas of `@erp/config`
+  and `@erp/api-contract`); a branch that asks for `update` is never merged with one that asks for
+  `read`, and an action nobody knows never allows. The only rules that use it are those of the role
+  `sales` for `quote_line` in `templates/crm/objects/roles.json`: the lines of a quote, whose stored
+  total is their sum, follow the quote. The browser gets such a rule as `opaque` (§5.8 of the
+  configuration contract), as it gets every link rule: the server decides.
 - The readers of a policy outside the store treat branches as follows. `intersectPolicies` intersects the
   `when` and the branches of an action (a rule with `via` and no `when` is read as a false `when`).
   `buildServicePolicy` rewrites only a condition that `parseRoleCondition` accepts, and any other allowing
@@ -2527,6 +2635,11 @@ short form of this subsection.
   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+  `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
+  `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
+  issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
+  key on first (`overrides.setFeature`). Staff without a user stay free of the delegation rule.
+  `upgrades.rollback` and `rollouts.rollback` have the check of a template upgrade instead.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
@@ -2572,6 +2685,12 @@ Since this track there are also named actions, and a fourth file,
   (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
   `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
   record where it is refused or opaque; the server cannot tell it from a read.
+- **Hidden fields in definitions** (review of 24 December 2026). Nobody makes live or hands out a
+  definition that would tell them a hidden value. `covers` refuses a condition over a field hidden
+  from the actor; `formulaPublishIssues` (`packages/server/src/procedures/formula-publish.ts`), in
+  the check of publish and rollback, refuses a changed default, show-when condition or rule over
+  one, and a change that opens a field its formula kept hidden, both by `draftPolicy` and
+  `effectivePolicy`; `effectivePolicy` hides a field whose default reads a hidden one.
 - **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder
   of these roles hand out that role. Grants, each action and named action, and the visible and writable
   fields after tag expansion; conditions and branches are compared as written, never by meaning. Each
@@ -2693,7 +2812,7 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
   every operation against the grant of the kind it touches (`grantOfKind`, run by the store
   under its lock on the draft it writes); the builder shows a section only with its grant and
-  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` only calls
+  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` (and `publishing.ts` for the last two) only calls
   the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
   validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
   documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,
@@ -2753,7 +2872,7 @@ A run as a service role has no user. `buildServicePolicy(roles)` (`@erp/permissi
 
 `publish` and `rollback` of `@erp/config/server` take the check `workflowPublishIssues` (`packages/server/src/workflows/publish-check.ts`) and run it inside the write's `validate`, under the lock, with the published and the new stack and the acting user's role ids read in the same transaction, so nothing is written on a refusal. The holder is the acting user in the published configuration, never `ctx.policy`, which a preview header replaces. A new or changed workflow, or one whose service role changed, is `run_as_exceeds` when the holder does not hold all of its role or a condition of that role names a field hidden from the holder (`hiddenFor(holder)(typeId, fieldId)`, one predicate shared with `workflows.check`), and `invalid_formula` when a formula names what the holder cannot see; an unchanged workflow is `invalid_formula` too when the write's schema change makes a formula name such a field. `too_many_active` (path `objects`, message `workflows.active`) is reported for everyone when more enabled workflows are live than the limit `workflows.active`, default 50. A template workflow is exempt when neither it nor its service role has an entry in the tenant document, and a staff actor (`actor.staffId` set) is exempt from everything but the limit. `upgrades.rollback` of staff has no check.
 
-The grant `config.edit.workflows` opens draft operations on workflows (`grantOfKind` and `forbiddenOp`), the procedure `workflows.check` and the procedures `connections.*`; `customize` implies it. Five feature keys, all off for a tenant until granted, gate the rest: `workflows.core` (the kind, the check, the editor), `workflows.schedule`, `workflows.incoming`, `workflows.approvals` and `workflows.connectors`. `workflows.check` (`packages/server/src/procedures/workflows.ts`, feature `workflows.core`) takes `id` and `body` and answers `{ issues, features }`: the formula and tree issues with paths and character positions against the caller's draft, with the record types and fields hidden from the caller answered as missing ones, and the feature keys the body needs that are off. It writes nothing.
+The grant `config.edit.workflows` opens draft operations on workflows (`grantOfKind` and `forbiddenOp`), the procedure `workflows.check` and the procedures `connections.*`; `customize` implies it. Five feature keys, all off for a tenant until granted, gate the rest: `workflows.core` (the kind, the check, the editor), `workflows.schedule`, `workflows.incoming`, `workflows.approvals` and `workflows.connectors`. `workflows.check` (`packages/server/src/procedures/workflows.ts`, feature `workflows.core`) takes `id` and `body` and answers `{ issues, features }`: the formula and tree issues with paths and character positions against the caller's draft, with the record types and fields hidden from the caller answered as missing ones, and the feature keys the body needs that are off. It writes nothing. It judges the draft as `formulas.check` does (`draftPolicy`, `packages/server/src/workflows/draft-policy.ts`): a field the published configuration hides from the caller stays missing wherever the draft moved it and whatever formula the draft gave it, and a record type that stands only in the draft is known to a holder of `config.edit.data` where the feature `builder` is on. A field that the published version does not hold is known only where `builder` is on.
 
 `packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
@@ -2797,6 +2916,7 @@ interface BlockDefinition<S> {
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
+  shown?(settings: S, view: { features: readonly string[]; recordTypes: readonly ResolvedRecordType[] }): boolean   // false: the block is absent
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>   // lazy
 }
 type Action =
@@ -2887,8 +3007,8 @@ Browser side, `packages/runtime/src/device/` (the files `format.ts`, `crypto.ts`
 - `warmApp` (`packages/runtime/src/nav/warm.ts`) prefetches the home page and at most eight
   top-level navigation targets once per start, when idle, not on data saver or 2G, only with
   `device.copy`.
-- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited in `main.tsx` with the
-  catalogs): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
+- Boot order of `apps/client/src/device.ts` (`startDevice`, awaited with the catalogs in
+  `apps/client/src/app.tsx` (`mountClientApp`), which `main.tsx` awaits): (1) open the profile; (2) `device.open`; (3) seed the app's query client with `me`,
   the configuration and the branding, so the router's loaders ask nothing; (4) first render, with
   the boot handed to `AppRuntime` by `TenantShell`, which hydrates the rows; (5) the background
   read of `['config']` and `['branding']`, then `warmApp`. Without a profile the app starts as
@@ -2955,18 +3075,24 @@ What an answer of the server does to the device, on every path: `device.open` at
 | `NETWORK_NOT_ALLOWED` (track T12F: the workspace may not be used from this network), also as the answer to a queued change | wiped | wiped | wiped | kept; no change is failed, dropped or counted as tried | the replay stops and asks `me.get` again (5 to 132 seconds apart); the changes are sent once the same user is answered from an allowed network |
 | `TENANT_MOVING` (track TS6A), `SERVICE_UNAVAILABLE` (track TS7A) | kept | kept | kept | kept; a change stays `pending` | today's start; an open page asks again at its next check, `openAgain` every 15 seconds, the replay with its back-off (5 to 132 seconds) |
 
-A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
+What the server refuses leaves the runtime's query cache in the tick of the refusal, with offline use and without (`followRefusals` in `data/cache.ts`); other reads of the same record type, and the search hits, are forgotten off screen and read again on screen. A failure that refuses nothing keeps the last answer. A cursor the server does not take any more (`invalid_cursor`) refuses no row: the list is read anew from its first page, once. A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
 
 ## 10. API contracts
 
-`packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
-`@erp/api-contract`; blocks import it from `@erp/config`). The seed copies them into
+`packages/config/src/feature-keys.ts` lists every feature key (`FEATURE_KEYS`) and
+`packages/config/src/features.ts` what each gives (`FEATURES`, for staff); both are re-exported by
+`@erp/api-contract`; blocks import the keys from `@erp/config`. They are two files so that the
+client's first load holds no description: `tools/bundle/report.mjs` refuses one (`featureTextsInShell`). The seed copies them into
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
 today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
 `builder.role_apps`, `builder.role_preview` and `builder.theme`, and four limit keys: section
 "Part 4 (track T04): one app per role".) Admin procedures use
 `admin.core` and also name a staff permission.
 `calendar.view` (block `calendar`, off unless granted).
+`lifecycle.auto_delete` (chain-f-lifecycle-1; off, in no plan): whether a closed tenant is deleted by
+itself (section 13, "Data lifecycle"). Only an override of the tenant counts; a plan that holds it changes nothing. It is a switch of the platform, listed in `STAFF_ONLY_FEATURES`
+of `feature-keys.ts`: `me.get` and `billing.plans` leave such keys out of what they answer
+(`customerFeatures`).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
 yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
@@ -2981,9 +3107,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
-| `signup` (scope `app`) | `start`, `verify`, `status` |
+| `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
@@ -2997,6 +3123,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
 | `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
+| `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak`, `recordingList`, `recordingRemove` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked, and a sound the provider got but did not measure (cancelled, cut off) counts what its bytes hold at 32 kbit/s; neither sound nor text is stored or logged, except the sound in a workspace that switched `voice.keep_recordings` on: 30 days, `kept: true`, at most four seconds of storing, never the text, and nothing for a person removed from the workspace meanwhile; the workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), never the sound, its length or its language; a removed recording is gone from the app at once, while a copy can stay in the bucket's old versions for up to 30 days more; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month; `recordingList` and `recordingRemove`: the caller's own kept recordings only, whoever the caller is; a file row of kind `voice_recording` leads to each sound and the daily job `voice.recordings.sweep`, feature `core`, removes what is past its day, half-stored, or left on one side by a tenant restore; client page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, its own lazy chunk): the list for everyone, the switch with `settings.module` and `customize`, neither in a support session; `settings.module.set` and `reset` of `assistant` / `voice.keep_recordings` answer `FORBIDDEN` in a support session, for this one key: only the workspace itself decides it) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
@@ -3007,6 +3134,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `assistant` (feature `assistant.core`, no grant) | `settingsGet`, `settingsSet` (track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
 | `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
 | `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
@@ -3024,13 +3152,16 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.numbering`, grant `customize`) | `numbering.list`, `numbering.setNext` (`numbering.list` reads, `numbering.setNext` changes; design part 14, 4.6) |
 | `finance` (feature `finance.tax`) | `tax.codes.list`, `tax.settings.get`, `vat.check` (any member; the first two read, `vat.check` is a change, because it may ask VIES and stores the answer, so a read-only workspace is refused it; design part 15, R1 and D13) |
 | `finance` (feature `finance.tax`, grant `customize`) | `tax.settings.set`, `tax.registrations.list`, `tax.registrations.create`, `tax.registrations.update`, `tax.registrations.remove`, `vat.history` (`tax.registrations.list` and `vat.history` read, the others change; `CONFLICT` with `reason` `stale_version` or `registration_exists`; design part 15, R1) |
-| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
+| `finance` (feature `finance.periods`) | `periods.list`, `periods.lock`, `periods.reopen` (any member reads; the other two need the grant `customize` and change; design part 15, 4.4) |
+| `signin` (grant `manageMembers`, lock-exempt; J-3) | `policyGet`, `policyLoosen` (what stays open while the plan does not hold `signin.policy`, for a stored policy holds without it: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row, `editable` (the key is held) and `available`; `policyLoosen` takes the `version` read and `drop`, any of `secondFactor` (optional), `ssoRequired` (nobody), `methods` (the emailed code too) and `limits` (each the longer of the stored and the default one), never makes a value stricter and ends no session, except that company sign-on which served only because the rule relied on it (no `signin.sso`) ends with the part dropped, its sessions too (refused, not deleted), and the emailed code is accepted instead, beside a second factor of their own where it stays required; both `NOT_FOUND` with nothing to read or loosen; it needs a sign-in no older than 15 minutes, a stale version is `CONFLICT`, and a support session must give a `reason` of at most 500 characters, else `VALIDATION` `required` or `too_long` on `reason`; one `commitChange`, audit `signin.policy_set` with `loosened` and the reason, event `signin.policy_loosened`, which has no handler) |
+| `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
 | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
-| `signin` (feature `signin.sso`, grant `manageMembers`; T12ES06a) | `ssoList`, `ssoSave`, `ssoRemove` (the OIDC and SAML connections of the workspace, `tenant.sso_connections`, docs/design/part-12.md 2.16 and 4.3; store `packages/server/src/sso/connections.ts`: `ssoList` gives the connections, never a client secret, the verified domains, the active hosts and the callback, metadata and SCIM addresses on each; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, and the stored `version`, else `CONFLICT`; a support session saves none (`FORBIDDEN`) and may remove one; the default roles go through the role check of `members.setRoles` and, like the roles of the map and of a token's map below, the delegation rule (`exceeds_own_rights`, `coverageOf` of `packages/server/src/delegation.ts`); a connection saved `active` has its issuer's discovery read through the gate for outgoing calls (`packages/server/src/sso/fetch.ts`); every way out of `active` and every change of the identity provider write the event `sso.connection.disabled`, whose handler ends the tenant's sessions made through single sign-on, and the latter also deletes the connection's identities and link codes; a way into `active` writes `sso.connection.activated`) |
+| `signin` (grant `manageMembers`; J-3) | `ssoList`, `ssoRemove` (list and remove the connections below; `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or still has a connection or a domain; `editable` of `ssoList` says whether the key is held. `domainCheck` and `domainRemove` answer in the same way without the keys; `domainAdd` and `ssoSave` do not) |
+| `signin` (feature `signin.sso`, grant `manageMembers`; T12ES06a) | `ssoSave` (the OIDC and SAML connections of the workspace, `tenant.sso_connections`, docs/design/part-12.md 2.16 and 4.3; store `packages/server/src/sso/connections.ts`: `ssoList` gives the connections, never a client secret, the verified domains, the active hosts and the callback, metadata and SCIM addresses on each; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, and the stored `version`, else `CONFLICT`; a support session saves none (`FORBIDDEN`) and may remove one; the default roles go through the role check of `members.setRoles` and, like the roles of the map and of a token's map below, the delegation rule (`exceeds_own_rights`, `coverageOf` of `packages/server/src/delegation.ts`); a connection saved `active` has its issuer's discovery read through the gate for outgoing calls (`packages/server/src/sso/fetch.ts`); `oidc.companyOnly` states that only the company's people can sign in through the application (`oidc_issuer_shared` where that cannot be so; section "Identity rules and the link code"), and the list says `issuerKind`; every way out of `active` and every change of the identity provider write the event `sso.connection.disabled`, whose handler ends the tenant's sessions made through single sign-on, and the latter also deletes the connection's identities and link codes; a way into `active` writes `sso.connection.activated`) |
 | `signin` (feature `signin.scim`, grant `manageMembers`; T12ES11) | `scimTokens`, `scimTokenCreate`, `scimTokenRevoke` (the bearer tokens a company directory uses for SCIM, `tenant.scim_tokens`, docs/design/part-12.md 2.21 and 4.3; store `packages/server/src/scim/tokens.ts`: `scimTokens` gives id, name, creation, last use and revocation, never a token or its hash; `scimTokenCreate` answers the token once (48 random bytes, base64url; only its SHA-256 is stored), else `VALIDATION` `name`, `too_many_tokens` (two not revoked) or `exceeds_own_rights` (the map gives a role the caller does not cover, or somebody of the workspace holds one: the token's holder can take it by deactivating them), and `FORBIDDEN` for a support session; `scimTokenRevoke` is for good, `NOT_FOUND` for an unknown id; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; the SCIM server asks `findScimToken` (by hash, inside the request's tenant) and notes the use with `touchScimToken`, at most once a minute) |
 | `signin` (feature `signin.scim`, grant `manageMembers`; T12ES13) | `directoryGroups`, `directoryMapGet`, `directoryMapSet` (what the groups of the company's directory give their members, `tenant.directory_group_map`, docs/design/part-12.md 2.22 and 4.3; store `packages/server/src/scim/mapping.ts`: `directoryMapSet` replaces the whole map of directory group to role, org unit or user group, at most 500 entries, else `VALIDATION` `too_many`, `unknown_group` or `unknown_target`; the roles go through the role check of `members.setRoles` and each role given or taken through the delegation rule, where the first role of a map takes every role anybody of the workspace holds, since from then on the directory decides the roles of whoever it names, now or later; it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`). For each kind the map names, `recomputeMembers` gives every member with an active row in `tenant.directory_users` exactly the targets of their directory groups: after `directoryMapSet`, after each change of a user or group by the SCIM server (`/api/scim/v2/Users`, `/api/scim/v2/Groups`), when such a person accepts an invitation or joins by single sign-on; `members.setRoles`, `org.membershipSet` and `org.groupMembersSet` refuse a change of that kind for them (`directory_managed`), and `members.list` shows `directoryManaged` |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
-| `signin` (grant `manageMembers`) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; both check `signin.network` in the handler: without the key and without a kept list `NOT_FOUND`, a kept list is read and saved also while the key is off; `networkGet` gives `cidrs`, `version` (0 without a list), `active` and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read, refuses a support session with `FORBIDDEN`, a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
+| `signin` (grant `manageMembers`, lock-exempt) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; a stored list holds without `signin.network`, which only opens the editor; both check it in the handler: without the key and without a kept list `NOT_FOUND`; `networkGet` gives `cidrs`, `version` (0 without a list), `active` (a list is stored), `editable` (the key is held) and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read; without the key (`VALIDATION` `editing_locked`), in a read-only or shut workspace (`TENANT_READ_ONLY`, `TENANT_LOCKED`) and from a support session (`FORBIDDEN`) it takes only the empty list, a support session with a `reason` as for `policyLoosen`, kept in the audit row; it refuses a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -3050,6 +3181,12 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
+| `intake.projects` (feature `intake.core`, no grant) | `create`, `list`, `get`, `update`, `remove` (track TIMPS1, `docs/design/part-40-core.md` §4.3, `packages/server/src/intake/store.ts`: the import projects of the caller and nobody else's: every other id, an administrator's question about a colleague's project included, is `NOT_FOUND` as an unknown one; `create` is refused at the limit `intake.projects` of open projects in the workspace (`too_many_projects`); `list` answers `{ projects, nextCursor }`, last touched first, 1 to 100 a page, default 25, without those being removed; `get` answers sources, tables and the newest 50 runs; `update` renames, merges options or closes, and an option other than `setsOff` that changes clears the preview; `remove` sets `removing` and queues `intake.sweep`, the imported records stay; `run_active` while a run is queued, running or paused; every change is `FORBIDDEN` from a preview, one `commitChange` whose audit entry and event hold ids and codes, never the name) |
+| `intake.runs` (feature `intake.core`, no grant) | `get`, `cancel` (TIMPS1: a run is read through a project of the caller and answered without its `cursor` and `progress`; `cancel` asks a queued or running one to end and queues its own topic again (`RUN_JOBS`), ends a paused one at once and answers a finished one as it is) |
+| `intake.files` (feature `intake.core`, no grant) | `start`, `complete`, `remove` (TIMPS1, `packages/server/src/intake/uploads.ts`: the export files of a project of the caller, as `tenant.file_objects` rows of the kind `intake_source`, which no procedure or route of attachments finds: never on a record, never downloaded, their file id never answered; `start` takes the extensions of `SOURCE_TYPES`, 1 byte to `intake.file_bytes`, at most 20 files a project, is refused by the quota `storage.bytes` with the size of the file, and signs a 10-minute link for exactly the announced bytes; `complete` compares size and hash with the store: a mismatch is `failed` and `file_content` and the bytes go, else the file waits for the scan of the collect, and a second call answers the state; `remove` marks its tables `stale`, clears the preview and is `run_active` during a run. A dropped file is first `failed` in the commit (`dropSourceFile`), then its bytes go and `deleted_at` is set last, not within an hour of the announcement (`removeSourceBytes`). The name stands in `intake_sources.name` only) |
+| `intake.collect` (feature `intake.core`, no grant) | `start` (TIMPS1, `packages/server/src/intake/{collect,store}.ts`, `packages/server/src/jobs/intake-collect.ts`: reads the source of a project of the caller; answers the id of a new run, or of the paused collect, which goes on from its `progress`; `CONFLICT` `run_active` for any other active run, `nothing_to_collect` for a project of files without one that is `uploaded`, `project_closed`, `project_removing`; a new run clears the preview, the plan stays. The job `intake.collect { runId }` on queue `bulk` runs the collector registered for the kind of source (`registerCollector`; none: the run fails with `source_not_available`), one slice of at most 12 s a run, with the owner's access read anew each time (`no_access`). A collector answers `done`, `again` with seconds, `paused` or `stopped` with a code; it saves pages with `commitInSlice`, never `ctx.commit`. A cancel wins over every end and pause. No file is read before `scanSource` called it clean: `infected`, `file_gone` and `scan_failed` (24 hours after the first question, or at once when the scanner can never judge the file) fail that file alone) |
+| `intake.tables` (feature `intake.core`, no grant) | `get` (TIMPS1, `packages/server/src/intake/store.ts`: one staged table of a project of the caller by its key: the columns, what the pages read found in each (`profiles`), and the first `rows` rows, 0 to 20 and none unless asked, each with a cell for every column, a cell cut at 500 characters; an unknown project or key is `NOT_FOUND`, a table being read or out of date `CONFLICT` `object_staging` or `object_stale`) |
+| `intake.plan` (feature `intake.core`, no grant) | `get`, `propose`, `save` (TIMPS1, `packages/server/src/intake/plan.ts` and `targets.ts`: `get` answers the saved plan with its version, the type each ready table becomes (`tables`), what is still open (`open`, `stillToAsk`), every issue of the plan held against the tables and rights of now, the record types and fields the caller may import into (`targets`) and how many types, fields and options the plan would add (`needs`); `save` puts a whole plan in the place of the one with `expectedVersion`: refused in this order: a preview session `FORBIDDEN`, an unknown project `NOT_FOUND`, `CONFLICT` `project_closed`, `project_removing`, `run_active` or `version`, then `VALIDATION` with `{ path, code }` of every error; warnings stop nothing. A path names an entry of a map of choices by its number, never by the text of the cell; a hidden field or a type the caller may not import into is answered as one that does not exist; neither the plan nor an issue is in the audit entry or the event; `propose` starts the run (kind `propose`) in which fixed rules make a complete plan of every ready table in the place of the one with `expectedVersion`, and answers `{ runId }`; while one is active every call answers that same run and writes nothing; refused in this order: `FORBIDDEN`, `NOT_FOUND`, `project_closed`, `project_removing`, `run_active` for a run of another kind, `version`, `nothing_staged`. With `goOn: true` (`useAi` is then required) no run starts: one turn of the model (`proposeWithModel` of `packages/server/src/intake/ai-map.ts`, at most 20 s with the reading before it, no transaction open meanwhile) about a few of the tables in the stored list `plan_to_ask`; the answer is that of `get` with `source`, `taken` and `dropped` of this call and `stillToAsk`, empty when the caller is to stop; refused also with `run_active` for every active run, `version` when a plan, another turn or a new collect came meanwhile, and `no_plan` while no proposal is `done` since the last collect. What may leave is decided once, by `useAi` and the setting `ai.sends` (`samplesOf` in `intake/plan.ts`): `off` calls nobody and reads no row; at every other level the same first rows are read (`turnRowsOf`, at most 5,000 a table, 8 MB in all), because the answer of the model is held against them on the server, and `samples` alone decides what is sent: no value of a cell at `names`, example values at `examples`, rows at `rows`. A turn that fails leaves the plan and counts as asked; when nobody could be asked (no model, credit or key) the list stays for a later call; a plan with an error is not saved. A column whose number signs no cell proves, or that no cell can be read by, is kept in `plan_checks` and answered as `checks` until the person changes its field or names it in `checked` of `save`, which also agrees to a guessed order of day and month. What a person settled is kept in `plan_settled`, `{ table, column, by, at }` each (`column` null: the table): what a `save` changes of a column (its fields, the type of its table, being the own id or a currency's column) or of a table (type, `match`, fields without a column, put in or out), and every column in `checked`; not a column that only lost its field because its table got another type. A turn leaves it alone: `keepSettled` in `intake/plan.ts` compares the plans themselves, puts back what the model changed with what cannot stand beside it, and says so in `dropped` (`settled_by_person`, only where the model wanted something else; `table_kept` for a column that went back with its table); `savePlan` throws for a turn that changes something settled, by the same comparison (`changedParts`). The list is emptied when a new proposal is `done`, not when it fails, and not by a collect or a restore; the audit entry of a save holds how many things it settled. The job `intake.propose { runId }` (`packages/server/src/jobs/intake-propose.ts`, slices in `packages/server/src/intake/propose.ts`, queue `bulk`) calls `proposePlan` of `@erp/intake` once for a small input; a wider one is typed table by table in slices of 10 s, then one last call gets the types found, so the plan is always that of one call. Plan, open questions, `plan_to_ask` and the end of the run are one commit (`savePlan` with `ends`): a run that fails, is cancelled or cut off leaves the earlier plan. It fails as `too_wide` with `counts.tooWide` when the tables without a type, and the headers the others have that their own type does not name, are more than one call can compare in time (`CALL_WORK_MAX`)) |
 | `dataSources` (feature `datasources.core`) | `rows` |
 | `importSchedules` (feature `imports.scheduled`, grant `config.edit.workflows`) | `list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -3060,28 +3197,31 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
 | `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
 | `reports` (feature `reports.export`) | `export` (track T10B, design part 10, 2.6, 2.25 to 2.27 and 4.3: the page comes only from the caller's resolved configuration and must hold a `report.*` block, else `NOT_FOUND`, as is every page while the tenant lacks `reports.pages`; `vars` hold only names the page declares, each a value of the declared type or null (`vars.<name>` `invalid`), at most 2,000 bytes (`vars` `too_large`), and are only compared by the blocks' own filters; refused as `print.render` is with `print_preview`, `print_unavailable` and `too_many`, the limit of 10 counting prints and exports together; one `commitChange` writes the output row (source `report`), the audit `report.export_requested` `{ outputId, pageId, format }` and the job `reports.export.pdf` or `reports.export.xlsx`, which makes the file as the person) |
+| `screens` (feature `assistant.share`, no grant) | `share`, `sharedGet`, `sharedList` (track TAS5, `docs/design/part-46.md` 4.6, `packages/server/src/share/store.ts`; for a signed-in person only, never an API key; `share` keeps a screen as a link or mails it as a link or a PDF copy: it stores what `checkScreen` makes of it for the caller, without the screen's own title, needs `assistant.screens` too, asks for a copy that the workspace and the person may export (`mayExport`, `mayExportTypes`), refuses with `VALIDATION` and one of `SCREENS_SHARE_REFUSALS`, `share_preview` under an honoured preview header, 50 shares a person and UTC day, and is `FORBIDDEN` to a support session; `sharedGet` opens a link for any member of the workspace who is signed in, whatever way: `title`, `owner` (id and name, never an address), `mine`, `expiresAt`, the screen cut to what the caller may see now (`openShared` of `share/open.ts`, permissions.md §5.8: for anybody but the owner without title, caption and text, and of the values in a filter only a date, a time, a yes or no, an option of a field they see and a record they can read stay) and `removed`, the number of parts missing for them; one `NOT_FOUND` for an unknown id, another tenant's, a copy, an expired link, one taken back, one whose owner is no member any more and without `assistant.screens`; the first opening of a person and UTC day is noted (`noteOpen`), the owner's never; a support session opens as the member it acts for, and an honoured preview header never opens more than the same request without it, both noted; `sharedList` holds the caller's own shares only, newest first with an opaque cursor, a page of 20 by default and at most 50, says of each share and each address whether a mail went out, never why one did not, and is refused to a support session with `FORBIDDEN`, because it holds addresses) |
+| `screens` (lock-exempt) | `sharedRevoke` (takes a share back at once and answers how many mails had gone out, the first time again on a repeat, `NOT_FOUND` for another person's, another tenant's and an unknown id, `FORBIDDEN` to a support session and under an honoured preview header; the caller's own shares only; it answers in a read-only or shut workspace and without `assistant.share`, because links go on opening in a read-only one and must be stoppable there) |
 | `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
 | `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test`, `verify` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`; an email channel is created `unverified` with no route, and `verify` proves the mailbox: it reads the mailbox for the verification message sent to the address and then claims the route and sets the channel `active`, or sends a new token when none is valid, TINB2S16; TINB2S10 adds the kinds `whatsapp` (key `inbox.whatsapp`), `messenger` and `instagram` (key `inbox.meta`), each naming `connectionId`, a connection of the caller's tenant of the connector `whatsapp_cloud` or `meta_messaging`, active, whose settings name `externalId` as its `phoneNumberId`, `pageId` or `instagramAccountId` (`inbox_connection_invalid`), the account proven with that connection's token through the connector's `account_check` before any route is claimed (`inbox_account_unproven`), again on `update` with a new connection and on `test`; a Page and its Instagram account stay with one workspace; a WhatsApp channel also claims the route `whatsapp_account` of its business account and queues `inbox.whatsapp.templates.sync`; and the kind `widget` (key `inbox.widget`): settings `allowedOrigins` and `greeting`, its public key and signing secret made by the server, route kind `widget`; every channel answers its `connectionId`) |
 | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
 | `inbox.whatsapp.templates` (feature `inbox.whatsapp`, grant `customize`) | `list`, `sync` (TINB2S10: `list` answers a WhatsApp channel's rows of `tenant.inbox_wa_templates` by name and language; `sync` queues the job `inbox.whatsapp.templates.sync` for the channel, `{ queued: true }`, at most 10 an hour per channel through `countRequest`, `rate_limited`; an id that is no WhatsApp channel of the caller's tenant is `NOT_FOUND`) |
 | `inbox.widget` (feature `inbox.widget`, grant `customize`) | `rotateKey` (TINB2S10: `{ id, expectedVersion }`; `rotateWidgetKey` gives the widget channel a new signing secret and revokes every session in one change; the public key stays; answers the channel summary, never the secret; `CONFLICT`, `NOT_FOUND` for an id that is no widget channel of the caller's tenant) |
-| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign`, `replyOptions` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`; `replyOptions` (TUI17S01, `packages/server/src/inbox/reply-options.ts`) is a read of what the caller can answer with: `maySend` from the create right on messages, the window from `windowVerdict` with its end only for a caller who may read the customer's last message (no read right on messages: never; a read right with a condition: only when the caller's own store returns that message with its `sent_at`), the AI's state from the threads' holds, and the approved WhatsApp templates of the conversation's own channel, at most 200, only for a caller who may send) |
-| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
+| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign`, `replyOptions` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`; `replyOptions` (TUI17S01, `packages/server/src/inbox/reply-options.ts`) is a read of what the caller can answer with: `maySend` from `maySendAny` (the create right on messages, and no locked field a message cannot do without), the window from `windowVerdict` with its end only for a caller who may read the customer's last message (no read right on messages: never; a read right with a condition: only when the caller's own store returns that message with its `sent_at`), the AI's state from the threads' holds, and the approved WhatsApp templates of the conversation's own channel, at most 200, only for a caller who may send) |
+| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise, with the rights of `send` and the update right on the conversation since TINB4S08e, "The right to send") |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
 | `inbox.ai.settings` (feature `inbox.ai.reply`, grant `customize`) | `get`, `set` (TINB3S08, design part 36 §5: `get` answers `{ settings, version, issues }` through `readAiSettings`, the defaults with the AI off and the issues for a stored value that no longer parses; `set` takes `{ expectedVersion, settings }`, refuses what `parseAiSettings` refuses as `VALIDATION` with the path under `settings`, a stale version as `CONFLICT`, and writes the row in one `commitChange` whose audit names the changed sections, never a value; the version is the inbox settings row's) |
 | `inbox.conversations` (feature `inbox.ai.reply`, no grant) | `takeOver`, `release` (TINB3S08, `packages/server/src/inbox/ai/drafts.ts`: the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it as the store decides it, `mayWrite` of `@erp/records`, else `FORBIDDEN`; `takeOver` holds the lead with `pauseLead`, reason `member`, for `handoff.autoReleaseMinutes` or `until: 'released'`; `release` runs `releaseLead` on the lead's held threads the caller may read and update, a hold out of reach keeps the lead `paused`, otherwise a turn starts where a customer message is unanswered) |
-| `inbox.messages` (feature `inbox.ai.reply`, no grant) | `approveDraft`, `discardDraft` (TINB3S08: the rights of `takeOver`, the message record from `ctx.store` and an outbound `draft` row, else `inbox_not_draft`; `approveDraft` writes the edited text and the author fields through the inbox's system store after those checks, then sets the row `queued` with the send job's event and the conversation answered; `discardDraft` sets the row `skipped` and removes the record) |
+| `inbox.messages` (feature `inbox.ai.reply`, no grant) | `approveDraft`, `discardDraft` (TINB3S08: the rights of `takeOver`, the message record from `ctx.store` and an outbound `draft` row, else `inbox_not_draft`; `approveDraft` asks for an edited text what sending it asks (TINB4S08e, "The right to send"), then writes the edited text and the author fields through the inbox's system store after those checks, then sets the row `queued` with the send job's event and the conversation answered; `discardDraft` sets the row `skipped` and removes the record) |
 | `inbox.settings` (feature `inbox.core`, grant `customize`) | `bindLeads` (TINB4S08, design part 36 §13 L5: `{ map }`, the JSON of `templates/crm/inbox/lead-map.json`, stored as the ids of the fields and status options of the inbox's bound lead type, `{ leadBinding }`; `VALIDATION` with one issue per key; the merges that waited for a binding are queued in the same change) |
 | `inbox.leads.settings` (feature `inbox.ai.leads`, grant `customize`) | `get`, `set` (TINB4S08: the qualification settings, answered and stored as `inbox.ai.settings`: `{ settings, version, issues }`, the version the inbox settings row's; `set` refuses what `parseLeadSettings` refuses with the path under `settings`, a stale version as `CONFLICT`, and its audit names the changed sections, never a value) |
-| `inbox.leads` (feature `inbox.ai.leads`, no grant) | `assessment.get`, `assessNow` (TINB4S08, `packages/server/src/inbox/leads/api.ts`: a lead the caller's `ctx.store` does not return is `NOT_FOUND`; `assessment.get` answers the values of that row through the lead binding, a hidden field absent, with the exact time of the last assessment (null when that field is hidden) and `state` `idle` or `pending`; `assessNow`, effect `spend`, quota `ai.tokens_month`, needs the update right on the lead (`mayWrite` of `@erp/records`, else `FORBIDDEN`) and a lead binding (`inbox_leads_not_bound`), queues `inbox.leads.assess`, at most 10 per lead and UTC day through `countDailyKey`, `inbox_assess_limit`) |
-| `inbox.leads` (feature `inbox.core`, no grant) | `suggestions.list`, `suggestions.accept`, `suggestions.dismiss`, `merge` (TINB4S08: `suggestions.list` answers the open suggestions whose two leads `ctx.store.getMany` returns, newest first, at most 50, paged by `scanReturned` as the `unreadOnly` leads, but with a next cursor only when one the caller may read follows, each with `betweenStrangers` (the same for every suggestion of a pair) and `peopleKey` (TINB4S08b, `pairPeople` of `leads/merge.ts`: a hash over the ids of the identities on both leads), never a key's value; the others need both leads readable, else `NOT_FOUND`, and the update right on both, else `FORBIDDEN`, before anything is written; `accept` and `merge` start the merge with the caller as the member who decided, and answer `VALIDATION` `inbox_leads_same`, `inbox_leads_keep`, `inbox_leads_merged`, `inbox_leads_merging`, `inbox_leads_strangers` (two known people only a visitor or a text links, until `strangersConfirmed` with the `peopleKey` the member saw), `inbox_leads_changed` (that key is not of the people on the two leads now, compared by `startMemberMerge` under the locks of both, or missing where strangers are confirmed; this refusal and the one before carry the current key) or `inbox_leads_not_bound`; `dismiss` names the member on the suggestion, so no job merges the pair) |
-| `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
+| `inbox.leads` (feature `inbox.ai.leads`, no grant) | `assessment.get`, `assessNow` (TINB4S08, `packages/server/src/inbox/leads/api.ts`: a lead the caller's `ctx.store` does not return is `NOT_FOUND`; `assessment.get` answers the values of that row through the lead binding, a hidden field absent, with the exact time of the last assessment (null when that field is hidden), `unconfirmed` (null for a caller who is not told who wrote: "What an email's sender proves") and `state` `idle` or `pending`; `assessNow`, effect `spend`, quota `ai.tokens_month`, needs the update right on the lead (`mayWrite` of `@erp/records`, else `FORBIDDEN`) and a lead binding (`inbox_leads_not_bound`), queues `inbox.leads.assess`, at most 10 per lead and UTC day through `countDailyKey`, `inbox_assess_limit`) |
+| `inbox.leads` (feature `inbox.core`, no grant) | `suggestions.list`, `suggestions.accept`, `suggestions.dismiss`, `merge` (TINB4S08: `suggestions.list` answers the open suggestions whose two leads `ctx.store.getMany` returns, newest first, at most 50, paged by `scanReturned` as the `unreadOnly` leads, but with a next cursor only when one the caller may read follows, each with `betweenStrangers` (the same for every suggestion of a pair) and `peopleKey` (TINB4S08b, `pairPeople` of `leads/merge.ts`: a hash over the ids of the identities on both leads), never a key's value; the others need both leads readable, else `NOT_FOUND`, and the update right on both, else `FORBIDDEN`, before anything is written; `accept` and `merge` also need the rights to what a merge writes besides (`leads/merge-rights.ts`), else the same `FORBIDDEN`, and start the merge with the caller as the member who decided, and answer `VALIDATION` `inbox_leads_same`, `inbox_leads_keep`, `inbox_leads_merged`, `inbox_leads_merging`, `inbox_leads_strangers` (two known people no key verified on both sides links, with or without a suggestion, until `strangersConfirmed` with the `peopleKey` the member saw), `inbox_leads_changed` (that key is not of the people on the two leads now, compared by `startMemberMerge` under the locks of both, or missing where strangers are confirmed; this refusal and the one before carry the current key) or `inbox_leads_not_bound`; `dismiss` names the member on the suggestion, so no job merges the pair) |
+| `settings.module` (feature `settings.module`, grant `customize`) | `list`, `get`, `set`, `reset` (track TSET, design part 37 §4: `list`, of TUI08S01, answers the modules `get` answers for, each with the count of its settings and of those a tenant may change, and reads no tenant row; `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind` (track TSCH, `docs/design/part-37.md` §4: `get` answers `{ rules, version, binding: { bound, issues }, calendly: { connected, connectionId, syncedAt, errorCode } }`, never a route key, URI or key; `set` takes `{ rules, expectedVersion }` and answers as `get`, `CONFLICT` reason `schedule_settings_version` on a stale version; `bind` stores the ids of the published type `schedule_booking` and answers `{ binding }`, or `VALIDATION` with one issue per key) |
 | `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect` (track TSCH, `docs/design/part-37.md` §4: `connect` takes a `calendly` connection of the tenant (`NOT_FOUND` otherwise), claims the route, seals the signing key and subscribes, `CONFLICT` `schedule_calendly_connected` when linked; `disconnect` deletes the subscription, releases the route and removes the link; both answer `{ connected, connectionId, syncedAt, errorCode }`; a failed Calendly call is `VALIDATION` `schedule_calendly_call_failed`) |
 | `schedule.calendars` (feature `schedule.calendars`, grant `customize`) | `list`, `connect`, `choose`, `disconnect` (track TSCH2, `autobuild/archive/TSCH2/SPEC.md` Q37.54, `packages/server/src/schedule/calendars/link.ts`: `list` answers `{ connected, provider, connectionId, calendarId, timeZone, syncedAt, errorCode, signedIn, calendars }`, `calendars` null when not signed in, in a read-only workspace or, with `schedule_calendar_call_failed`, when the vendor fails; `connect` takes a `google_calendar` or `microsoft_calendar` connection of the tenant (`NOT_FOUND` otherwise, `schedule_calendar_connector` for another connector), also needs the grant `config.edit.workflows` and the feature `connectors.oauth`, replaces the link of another connection, leaves the link of the same one as it is (a renewed sign-in keeps the calendar and its busy time, and emits no `schedule.calendars.changed`) and answers `{ url }`, the sign-in page of `startOAuthFlow`; `choose` takes `{ calendarId }`, one the vendor lists now as writable (`schedule_calendar_unknown`), makes the coming bookings get their event in it; `disconnect` removes the link only; both answer the link without `calendars`; a new link and `choose` emit `schedule.calendars.changed`, which runs the sync at once; no answer holds a token) |
 | `schedule` (feature `schedule.core`, no grant) | `slots`, `book`, `cancel` (track TSCH, `docs/design/part-37.md` §4: through the caller's `ctx.store` only, source `manual`; `slots` takes `from?`, `days?` (1 to 31) and answers `{ timeZone, slots }`; `book` takes `slotId`, `title`, `customer`, `location?`, `notes?`, `commandId` and answers the booking row, the same `commandId` booking once, `CONFLICT` `schedule_slot_taken`, `VALIDATION` `schedule_slot_unavailable` or `schedule_day_full`; `cancel` takes `bookingId`, `commandId?`, a booking the caller may not read `NOT_FOUND`; unbound `VALIDATION` `schedule_not_bound` or `schedule_binding_stale`, path `schedule`) |
 | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
+| `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
 | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
 | `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
 | `knowledge` (feature `knowledge.core`, any member) | `search` (TKNW: `retrieveKnowledge` in the caller's workspace, `{ facts: { id, category, title, content }[] }`, no archived fact) |
@@ -3091,12 +3231,71 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 | `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
-| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
+| `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
+| `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
+| `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
+| `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
+| `payments.account` (feature `payments.tenant`, grant `customize`) | `get`, `connect`, `disconnect` (track TWS9: the tenant's own Stripe account; `get` answers `{ configured, testMode, state, updatedAt }`, also to a support session, and never an account id; `connect` with `{ country }` answers `{ state, url }`, the address of Stripe's page, and needs a sign-in of the last 15 minutes: `CONFLICT` `payments_connected`, `VALIDATION` path `account`; `disconnect` answers as `get`; both are `FORBIDDEN` for a support session) |
+| `payments` (feature `core`, grant `customize`, lock-exempt) | `refund` (track TWS9: `{ paymentId, amountMinor, commandId }` gives a payment of the tenant's customer back, wholly or in part, in the currency that came in, and answers `{ paymentId, state, dispute, amountMinor, currency, receivedMinor, receivedCurrency, refundedMinor }`, where `refundedMinor` is Stripe's own total, whoever gave the money back; needs a sign-in of the last 15 minutes and is `FORBIDDEN` for a support session; the same command is the same refund; `VALIDATION` path `payment`, `amountMinor` or `commandId`; `core` and lock-exempt, so that it works while `payments.tenant` is off and while the workspace is read-only or shut: a tenant's customer may still be owed money) |
 | `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
 | `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
 | `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |
+
+The files of an import project (TIMPS1S06d, `docs/design/part-40-core.md` 4.3 and 5.1): the collector
+of `files` in `packages/server/src/intake/collect.ts` takes the uploaded files one after the other, the
+oldest first, each after `scanSource`. Who reads a file follows from its extension (`SOURCE_TYPES`,
+`registerReader`; none: `reader_missing`); `tables` is read by `readSource` of `@erp/intake-files`, one
+file at a time in a process and again in every slice, with the limits of `readLimitsOf`: 1,500,000 cells
+and 100,000,000 unpacked bytes, chosen so that one read and a page stay inside a slice and inside the
+memory of a small worker. Before the first row is written all tables of the file are counted with what
+stays in the project, less what they replace (`too_many_rows`, `too_many_bytes`); a row over 50,000,000
+bytes is `row_too_large`. Pages have at most 5,000 rows and 5,000,000 bytes and are saved with the
+`cursor` in one commit; the end of a table is a commit of its own. Which table of the project a new one
+is, `placeOf` in `intake/stage.ts` decides (TIMPS1S06e): the table of its name, or one numbered after
+it, when it has the same columns, or when it came from a file of the same name and at least half of its
+columns are in the new one; for a name the project does not know, the one table with the same columns;
+else a new table, `Sheet1_2` when the name is taken, and shown so. Of several the one from a file of the
+same name wins, then the one that has the name itself, then the oldest; never one this collect already
+gave or a later table of the file bears.
+The run names each table it replaced, with its rows before and after (`RunView.replaced`, kept in
+`progress` and at the end in `counts`). A page or an end that finds another number of rows in the table
+than the run has written (a run cut off at 20 s that still wrote) reads the table again from
+its first row. A file that fails is `failed` with a code, its tables
+`stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
+and table names, never a name of a JSON key or a zip entry.
+
+The most one file may hold, all its tables together, is `FILE_MAX` in `collect.ts` (TIMPS1S10c):
+1,500,000 cells and 250,000 rows, also where a project may hold more. The two are above the 500,000
+cells and 100,000 rows that section 6k names for a server, so they can be lowered without a
+change of code: `INTAKE_FILE_MAX_CELLS` and `INTAKE_FILE_MAX_ROWS`, read at every file by the process
+that runs the job: the worker, and the client API too, whose cron drains `bulk` while no worker is
+alive. Set them in both. No value, one that is no positive whole number and one above the default give
+the default. What holds is the least of the variable, the project's limit and the reader's own.
+
+What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
+`withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
+contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
+name, code and frames but not its text, cause or parameters: the database's own error quotes what was
+written, a file's name or a cell of the plan. `packages/server/test/intake/no-values.test.ts` holds the
+places where a name or a cell may stand.
+
+The clean-up of the intake (TIMPS1S10a, `docs/design/part-40-core.md` C20, 5.4 and 5.7): the job
+`intake.sweep` (`packages/server/src/jobs/intake-sweep.ts`, queue `bulk`, feature `core`, once a day
+and after `intake.projects.remove`) works in slices of `SLICE_MS` with at most 20,000 rows a commit
+and goes on with `again`. In order: runs that stand still get their event again (`asked_at`) and end
+as `stalled` after 8 days when that did not help, paused ones are `cancelled` after 30 days, ended
+ones are settled (`settleRun`). For an account that is not open (`accountOpen`) no event is sent and
+no run ends as stalled after 8 days, but one of a project untouched for 30 days ends all the same
+(`stalled`; a paused one `cancelled`), so that its staging goes. `intake.collect` and `intake.propose`
+name the account `drops`: their `dropped` notes on the run that its event is gone, and the first sweep
+after the opening, at most a day later, sends it again. Uploads not
+completed after 24 hours, files without a source and the bytes of dropped files go; so does the
+staging, with the files, of projects untouched for 30 days or removed; then the rows of `stale`
+tables and staging without a project; the ledger 30 days after its run, and any undo of it, ended;
+at last the links, runs and row of a removed project whose ledger is empty. `markStagingStale(tx)`
+(`intake/store.ts`) marks everything staged in a workspace as out of date.
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -3215,7 +3414,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   the tables, columns and endpoints both instances really generate. Email texts live in
   `packages/server/src/emails/locales/en.json`. Sessions last 30 days, cookies are
   host-only, ids come from `newId()`. Users cannot create organizations; an organization is
-  created only by provisioning. The member limit is the tenant's seat limit. Better Auth's own
+  created only by provisioning. The member limit is the tenant's seat limit; the seats are counted
+  and the invitation or membership is written in one transaction under a lock of the tenant's seats
+  (`auth/seats.ts`), so requests at one moment do not pass it together. Better Auth's own
   roles are ignored: access comes from `tenant.user_roles`. Users created by server code
   (`findOrCreateUser`: provisioning, seeds) start with an unproven address; their first
   sign-in by code makes the library reserve a `verification` row under a key it derives
@@ -3225,6 +3426,13 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
   page does both, and `POST /api/auth/sign-out` ends the session.
+- Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
+  its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
+  backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
+  the history entry (`toChallenge`), never in the address. `needsSecondFactor` (`api.ts`) recognises
+  the 403 `SIGNIN_REQUIRED` with reason `second-factor`; the router's guard, the workspace picker and
+  the invitation page act on it. Every `next` passes `safeNext` (`next-path.ts`): a path of this
+  application only. Key, codes and password live in the state of the page and nowhere else.
 - Containment: `packages/server/src/auth/allow-list.ts` names the reachable endpoints;
   everything else under `/api/auth` is `404`. A test lists every route the library registers
   and fails on one that is neither allowed nor explicitly blocked.
@@ -3272,7 +3480,9 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
   through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
   session is created; when that row cannot be written, or the hand-off has no staff name, there
-  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  is no session. `support.start` names who typed the reason (`staffId`): when the session is another
+  staff member's by then (two people, one browser), it answers `CONFLICT` `other_staff`, writes
+  nothing, and the console reads `me` again. The event emails the tenant's admins (§5), and members holding `manageMembers`
   read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
   its hand-off, which opens one session only (§3, T01AS23).
 - Every sign-in method (track T05: password, authenticator, passkey, Google, Microsoft, the tenant's policy, the session rule and the carried hand-off proof) is described in the section "Every sign-in method (track T05)" at the end of this document; where it differs from the statements above, that section is the built state.
@@ -3308,9 +3518,8 @@ also not by a link made just before or by a call already running.
 
 - Network allow-list (track T12F): a tenant may limit the ranges its members use the workspace from
   (`docs/contracts/tenancy.md` §6.2). The list is one row per tenant in `tenant.network_policy`
-  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies only while
-  the tenant holds the feature key `signin.network` (off by default; billing stages never take it
-  away). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
+  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies whatever
+  the plan says: the feature key `signin.network` only opens its editor (J-3). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
   `network.ts` reads addresses and ranges, and the address comes from `trustedClientIp`
   (`middleware/client-ip.ts`: the configured header or hop count, no fallback; an unreadable address
   is in no range). Order of checks in `authenticate` (`middleware/session.ts`): no session `401`,
@@ -3328,12 +3537,16 @@ also not by a link made just before or by a call already running.
   `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
-  With the key off a stored list is kept and both procedures still work, so it can be repaired; with
-  the key off and no list they answer `NOT_FOUND`.
+  With the key off, in a read-only or shut workspace and from a support session (which gives a reason) a
+  stored list can only be emptied; with the key off and no list both answer `NOT_FOUND`.
 
 Company sign-on (OpenID Connect and SAML) and the directory feed (SCIM) are in "Company sign-on and
 directory provisioning (track T12E)" below. Every OpenID Connect connection has a redirect address
 of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per host.
+
+### A hand-off into another region (track TS7B)
+
+`handoffPolicyFor(tenantId, region, auth)` answers null for a workspace served elsewhere that has `signin.policy` or `signin.sso` (its row and its company sign-in lie in its own database): then `tenants.handoff` skips its early refusal, `GET /api/signin/options?workspace=` answers `workspaceMethods: null` and `signup.status` carries the proof as it is. `signup.status` adds `&signup=<signup id>` for every workspace served elsewhere, and `founderAtRedeem` judges the founder once more at the redeem, on the tenant's own deployment (`docs/contracts/tenancy.md` §6.3). Every other rule of the redeem is checked there as before.
 
 ## 12. Billing, plans, usage, funnel
 
@@ -3360,13 +3573,129 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
-  applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
+  applies the event. The plugin's own handlers never run. It is the one sign-in route without a
+  limit per client address on all its calls (`customRules` of `auth/instance.ts`): Stripe sends every
+  tenant's events from few addresses. A request without a valid signature is answered 400 before any
+  statement, its body at most 2 MB, with one log line a minute (`sayRefused`; the 500 of a missing
+  secret too). Refused signatures are not counted either ("Route limiter and readiness" says why). Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
-  `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when
+  a person forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+- A payment event is processed once, and counts as processed only when its work is done. A row
+  in `platform.billing_events` means done. In front of it stands
+  `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
+  token)` takes the event for one run (`run`), answers `done` for an event whose work was
+  finished (the route then answers 200, `processed: false`) and `busy` while another run took it
+  less than 300 seconds ago (the route answers 409, so Stripe sends it again). After the work
+  `billing_event_finish(event_id, token)` records the event and ends the claim as one step; when
+  the work throws, `billing_event_release(event_id, token)` frees it and the route answers 500,
+  so Stripe's retry does what is left. Both act only for the token that holds the claim: a run
+  that was taken over after the 300 seconds can neither free nor finish the event under the run
+  at work. The handlers are each safe to run twice and beside themselves. No run saves what an
+  event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
+  (an event that says the end is saved as it is); the non-payment clock starts when the
+  failed payment is owed there (`failureOwed`), and it is cleared only by proof that nothing is owed
+  (`nothingOwed`): no invoice of the workspace's own subscriptions is open after an attempt or past its
+  due date, none was written off by Stripe itself, and none that is overdue has a draft as its newest
+  invoice (but for an `unpaid` one the workspace left behind: it runs on another that it bought and that was paid). The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
+  merge (29 December 2026)". Own is a subscription with a row here; the first row is made only for one
+  that runs and names the workspace in its metadata, while the workspace runs on no other; an invoice
+  without a subscription is none of the clock's. The clock is written over the state that was read
+  (`billing_clock_save`), and the look starts again when that changed; a failed payment looks once more
+  after it started the clock. A read that fails releases the event. An event that is never done stays in
+  the claims table and raises the staff alert `billing_event_open` after an hour. `billing_event_once` is
+  not changed: a build that still calls it records an event before its work, and does not see claims.
+- Inside its claim a payment event is applied first and recorded after (TUI08S12c, migration
+  `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
+  is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
+  `platform.billing_events`; the end of the claim puts it there once the event was applied, so a failure
+  is delivered again by Stripe. Applying twice is harmless for every kind. No time of an event decides
+  about the clock: every failed payment, the first run too, asks Stripe what is owed now.
+  `tenant_billing.clock_event_at` tells a save that the clock changed since it was read. The end of the
+  claim (`billing_event_finish`) records the event; for an invoice that was paid or voided
+  `billing_event_done` does both and notes that invoice, in one step; an event about a subscription is recorded by `billing_event_applied` with the state that was read.
+  `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
+  first keeps one current subscription per workspace. An id recorded before that release counts as applied.
+- The order of the events of a subscription (TUI08S13b, migration `platform/5983_billing_event_order.sql`).
+  `platform.billing_subscription_marks` names the last event applied by Stripe's time and id, the Checkout
+  event that attached the subscription first (its row was read after that event was made). An older one
+  is recorded with `billing_events.outcome` = `older` (`billing_event_older`) and answered as received. The
+  end of a subscription is final and applied as the event says it; for every other event Stripe is asked
+  and what it says now is saved, then `billing_event_applied` records the event. What an event says is
+  never written by itself. The read (`readSubscription`, `billing/stripe.ts`) uses the client of every other
+  billing call and waits 10 s; it reads no amount. When it fails, nothing is saved, the event is noted in
+  `platform.billing_event_failures`, the webhook answers 500 and Stripe delivers it again. When Stripe has no
+  such subscription, and that is certain, the row is ended (`outcome` = `missing`). The token of `billing_event_state` changes with every save and every event, so
+  `billing_subscription_save` refuses an answer of Stripe from before one (`changed`).
+- A change of plan or seats beside another change (TUI08S13c; the order is the comment of
+  `applyPlanChange`, `billing/change.ts`). The token of the subscription is read before Stripe is and
+  again before the change is sent: another one, or another state at Stripe, is `changed_meanwhile` and
+  nothing is sent. The token is also the idempotency key at Stripe, so of two changes decided on one state
+  one is made. Seats and plan are then saved in one step by `keepSubscription` over that token
+  (`billing_subscription_save`, no longer `tenant_set_plan`); when an event came first, Stripe is asked
+  what it has and that is saved. A change that was made and overtaken is audited and answered
+  `changed_meanwhile` too, so that text never says that nothing was changed or charged.
+- One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
+  `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
+  design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
+  an address out only after storing it from the version it read (`billing_checkout_session`,
+  `billing_checkout_store`); no lock is held while Stripe is asked. The same plan and seats get the
+  same session back, others expire it first, and a paid session whose event is not here yet is
+  refused: `VALIDATION`, `subscription`, `payment_processing` (`BILLING_CHECKOUT_REFUSALS` of
+  `@erp/api-contract`). A second paid subscription that gets through is cancelled at once by
+  `attachTenantCheckout`, with the audit row `billing.duplicate_cancelled` and a trace for staff: a
+  row of `platform.alerts` with rule and code `billing_duplicate`, key
+  `billing_duplicate:<subscription>`, subject the tenant, params `tenantId`, `keptSubscriptionId`,
+  `duplicateSubscriptionId`, `invoiceId` (or `none`), `kind` and `state` (`not_cancelled_yet`, severity
+  critical; `cancelled`, warning, open until staff refunded by hand; `kept`, resolved). The webhook
+  writes it (`billing_duplicate_open`, `billing_duplicate_settle`), no rule of the fleet tick
+  evaluates it, so it is listed by `alerts.list` but not mailed.
+  An `unpaid` or `paused` subscription that is
+  paid or resumed after the workspace bought another is cancelled in the same way, from its own
+  `customer.subscription.updated` or `invoice.paid` (`secondInEvent`, applied before the event is
+  recorded). `kind` is `second_checkout`, or `late_payment` for such an old subscription, whose alert
+  has the code `billing_duplicate_late` (same rule and key) and is not simply refunded; the audit row
+  names it too. A paid subscription that can be neither attached nor cancelled opens the alert
+  `billing_unattached` (key `billing_unattached:<subscription>`, critical, params `tenantId`,
+  `subscriptionId`, `invoiceId` or `none`, `reason`: `workspace_closed`, `other_customer` or
+  `customer_of_another_workspace`); it is resolved when that subscription is attached or cancelled
+  by the webhook after all.
+- One subscription per signup (TUI08S12c): `openSignupCheckoutOnce` is the same for the Checkout of a
+  signup, its session kept in `platform.signup_checkouts` (`signup_checkout_session`,
+  `signup_checkout_store`; none is stored once the signup is no longer `started`). `signup.status`
+  answers a paid session whose event is not here yet with `status: 'started'` and `payment:
+  'processing'` (`SIGNUP_PAYMENTS`), and ten minutes after the payment applies it itself. A second paid
+  session of a signup makes no second workspace; its subscription is cancelled with the trace above,
+  whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
+  `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
+  `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
+  once it is made and has its subscription; `alerts.list` shows it, nothing mails it. A paid session makes
+  the workspace of a signup only when our metadata (`signupId`) names it and what was paid is what it
+  bought: the session stored for it, or a subscription that names it too, at its plan's price and with
+  its seats (`applySignupCheckout`, compared before `signup_mark_paid`). Any other payment that names a
+  signup, also by `client_reference_id` alone or through a payment link (`payment_link` of the session),
+  makes nothing and opens the alert `billing_unmatched`
+  (migration `5987`; key `billing_unmatched:<session>`, critical, subject kind `platform`, params
+  `sessionId`, `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `other_reference`,
+  `unknown_signup`, `other_subscription` or `other_purchase`), which staff close by hand. When `signup.status` finishes the workspace
+  it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
+  `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
+- What a company paid (track TAB2, `billing/revenue.ts`): `invoice.paid`, `charge.refunded`,
+  `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and
+  `charge.dispute.funds_reinstated` (`REVENUE_EVENTS`) go through `revenueOfEvent` first of all
+  inside the claim: the event only names an id, the objects are read again from Stripe, and
+  `revenue_put` writes each row once, so a repeat, another order or a killed process changes
+  nothing. An event that was finished is not read again; what a failed reading left out, the daily
+  reading stores. The calls to Stripe of one event have 5 seconds together; a failure is reported (event
+  type and code only) and the event is applied as before.
+- The unit of what a company paid (money review of TAB2S10b): a row of `platform.revenue_entries`
+  holds Stripe's number, in Stripe's smallest unit of the currency (`stripeDigits` of
+  `billing/revenue-window.ts`: no decimals for Stripe's zero-decimal list, three for BHD, JOD, KWD,
+  OMR and TND, else two). For HUF, ISK, COP, IDR and some others that is not the platform's minor
+  unit (`currencyDigits` gives them no decimals). `countedMinor` turns every row, also one in the
+  goal's own currency, so the value of a unit is the platform's money: minor units by
+  `currencyDigits` of the goal's currency. Whoever shows or adds up stored rows turns them the same way.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -3380,13 +3709,15 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
   owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
   workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
-  (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
+  (`resumeProvision`), because Stripe's next delivery of the event can take an hour. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
 - Non-payment: a failed-payment webhook sets `past_due_since` (`billing_set_past_due`);
   `locked` is computed as `now > coalesce(grace_until, past_due_since + grace_days)` (default
   14). Only `billing_user_id` gets `me.get.billingAlert` (with `daysLeft` and `lockAt`); other
-  members see the payer in `billing.status`. A paid invoice clears the clock. Each payment or
+  members see the payer in `billing.status`. A paid invoice clears the clock once Stripe,
+  asked while it runs, says that nothing is owed any more (`nothingOwed`); a voided invoice, and a
+  subscription that Stripe calls active again, are asked about in the same way. Each payment or
   subscription change bumps a process-local counter (`noteBillingChange`) that makes the request
   path drop its 30 s tenant-state cache, so unlocking and new seat counts apply at once in that
   process (other instances within 30 s).
@@ -3411,6 +3742,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `overrides.setGrace` with `shutDays` (days after the start of the overdue payment, 0 to 3650)
   or `shutUntil` (a date, or null to clear it); `overrides.get` returns `shutDays`, `shutUntil`,
   `stage`, `restrictedAt` and `shutAt` inside `billing`.
+  A fixed date (`grace_until`, `shut_until`) belongs to one debt: the triggers
+  `tenant_billing_clock_turned` and `tenant_billing_clock_begun` (migration
+  `platform/5985_billing_fixed_dates_settled.sql`, TUI08S07b) clear both when the clock stops, and
+  those before the start of the new debt when it starts, whoever writes the clock. The day counts and
+  the policy stay, and so do the shut date of a trial that ended unpaid and a date given in advance.
+  Without it a later failed payment met a date in the past and had no grace period.
 - Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
   band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
   Stripe customer balance that Stripe takes off the next invoice.
@@ -3480,6 +3817,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   a change to the procedure. Design: `docs/design/part-11.md`.
 - `emails_sent` for tenant mail is written by the tenant path of `sendEmail` (one per `sent` row it inserted, for `tenant.id`, whatever `tenantId` the caller also sets).
 
+### Signup with a region (track TS7B)
+
+`signup.regions` (feature `core`, a read) answers `{ regions: { id, default }[] }` through `regionsOffered` (`packages/server/src/regions/offered.ts`): the ids of `regions_open` that this process can host (`hostingFor`) and that have a shared, active, accepting database; `eu` is never left out. `signup.start` and the staff `tenants.create` take `region` (absent: `eu`), refuse with `VALIDATION` `{ path: 'region', code: 'region_closed' }` before a signup exists, and store it with `signup_set_region` before the code or the Checkout, or before `provision`. `provision` puts the workspace's address on the region's project (`attachWorkspaceHost`, `packages/server/src/regions/workspace-host.ts`: `'wildcard'` or `'attached'`) before the organization; a regional client process refuses it (`not_control_plane`); `signup.status` finishes a workspace of another region from the control plane. The radio group on the signup page is not built.
+
+Hosting projects per region: `hostingFor(region, project)` (`packages/server/src/adapters/hosting.ts`) reads `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`; the names without a region stand for `appRegion()` only. A request to the provider ends after 10 s.
+
 ## 13. Admin boundary
 
 `apps/admin` serves `admin.<domain>`: a static app and its own Node entry
@@ -3509,6 +3852,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |
@@ -3516,6 +3860,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.catalogue.activate`, `finder.removals.add` (track TLFC) | `advertising.manage` |
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
+| `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -3589,7 +3934,7 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
   audited) until `exportExpiry` removes it 7 days after it finished; the stream path is gone.
   `delete` takes only a closed tenant and its typed subdomain,
   runs `purgeTenantData`, removes its platform and sign-in rows and records the Stripe ids in the
-  audit row; cancelling at Stripe is a human action.
+  audit row (it cancels its subscriptions first: "Deleting a tenant cancels its subscriptions").
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
   writes nothing, `apply` runs `applyUpgrade` per tenant, `rollback` undoes only the newest
   upgrade of one tenant.
@@ -3616,7 +3961,7 @@ preview). The admin preview shows no tenant records, and no staff procedure exce
 `tenants.export` returns record data.
 
 The boundary is proved by: `check:imports` (`apps/client` reaches no staff package),
-`check:markers` (no staff marker in `apps/client/dist`), `server-admin/test/coverage.test.ts`
+`check:markers` (no staff marker in `apps/client/dist` or `apps/workspace/dist`), `server-admin/test/coverage.test.ts`
 (every procedure has a handler; `support` is refused each procedure outside its permissions),
 `server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
 whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
@@ -3669,7 +4014,8 @@ never `failed` after its swap. `cancelRun` works until `staging` ends (`not_canc
 `at_too_old` (before the source's `window()` or the tenant's creation), `reason_length`,
 `source_unavailable`; for a real run `preview_required`, `preview_expired` (24 hours),
 `subdomain_mismatch`, `access_review_required`), writes the run row and the tenant's
-`tenant.restore.requested` entry; one open run per tenant (`run_open`).
+`tenant.restore.requested` entry; one open run per tenant (`run_open`). A tenant whose deletion began
+to remove its data takes no entry any more: `CONFLICT` `deletion_begun`.
 
 **The stage and the swap.** The staging phase copies the tenant's rows of every `restore`,
 `guard` and `counter` table from the snapshot into `tenant.restore_stage` in pages of 500 rows
@@ -3744,8 +4090,11 @@ too), in its own pool of at most 2 connections.
 **The manifests.** `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) gives every table of
 schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
 rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
-`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
-for posted documents and issued numbers) and `transient` (`restore_stage`). The entries for
+`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ, and
+the rows stay as they are where `tenant_fn.rule_of_restore` says so; for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
+`restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
+the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
+the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
 `files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
 table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
 the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.
@@ -3753,8 +4102,12 @@ the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each 
 read the catalog and fail for a table without an entry and an entry without a table; `docs/HOWTO.md`
 says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users providers
 (`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
-the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
-exists and the hook does not) are the extension points of other parts. The built-in guards are
+the hook it needs: `erasures` to `privacy.erasures`, `intake_runs` to `intake.stop`, refused
+`replay_missing:<hook>` when the table exists and the hook does not; `engine.ts` itself imports
+`restore/intake.ts`, so every way into a restore has `intake.stop`: active import runs end `failed`
+`restored`, previews and open questions are cleared, staged tables are `stale`, staged files
+`uploaded` again, the link of every record nobody wrote after its import goes along to the
+record's new version, and the stricter `ai.sends` of live and restore point stays in force) are the extension points of other parts. The built-in guards are
 `tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
 tenant's records are being moved to the split table, live or in the snapshot; also
 `changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
@@ -3795,7 +4148,17 @@ days? }`), `alerts.list` and `isolation.checks` need `fleet.read`; `alerts.ackno
 `1205`, `STAFF_ROLES.support`). The four reads are in `READ_ONLY_PROCEDURES`. The two writes leave
 one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` target
 `isolation_check:<id>`); a malformed id or cursor answers `VALIDATION` before any lookup. No
-procedure returns record data. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
+procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
+TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
+`fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
+`resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
+`detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
+`CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
+which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`; for
+`billing_unmatched` its twin of `5987`) drops
+the same condition when a payment event meets it again; another reason, another subscription, or an
+alert that ended by itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
 (it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging
 keep their meaning) and each summary gets the optional field `health: { state, reasons } | null`
 (null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`
@@ -3820,15 +4183,17 @@ The runners open the tenant themselves (`getTenantDb`).
 | --- | --- |
 | `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
 | `audit_read` | `audit.list` (staff); `lifecycle.archiveLink`, each time a link is made |
-| `config_read` | `tenantConfig.draftGet`, `versions` |
-| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
+| `config_read` | `tenantConfig.draftGet`, `versions`; `advertisingFunds.funds.get`, `list`, `compare` |
+| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback`; `advertisingFunds.fees.setTenant`, `advertisingFunds.funds.adjust`, `refund` |
 | `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
 | `job_retry` | `jobs.retry` |
 | `job_discard` | `jobs.discard` |
 | `storage_read` | `recordStorage.tenant` |
 | `totals_read` | `totalsRollups.tenant` |
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
-| `tests_read` | `experiments.list`, `get`, `events` with a tenant |
+| `payments_read` | `refunds.open` of `payments` |
+| `payments_write` | `refunds.cancel` of `payments` |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
@@ -3882,25 +4247,38 @@ Track T12H takes the staff API's reach into tenant databases away.
   The row of a raised number counter (`money.counter.raise`) gives `{}` to a reader who does not see
   that counter by the rule of `money.numbering.list` (`visibleCounterObjects`).
 
+### Staff actions on a tenant of another region (track TS7B)
+
+`tenants.delete`, `tenants.export` and `tenantRestore.preview` and `.start` answer `CONFLICT` `other_region` for a tenant another region serves, before anything is written: the staff server knows the EU's files bucket only (finding `TS7B-F4`, to be repaired before North America opens). The runners say the same (`servedElsewhere`, `packages/server-admin/src/lifecycle/operations.ts`): an operation of kind `delete` or `export` of such a tenant ends `failed` `other_region` with nothing read or removed, and no automatic deletion is made for one.
+
 ### Data lifecycle (track T11F)
 
 What one tenant's deletion, export, audit archive and retention are built of (code: `packages/server-admin/src/lifecycle/`). The deletion itself is described in "## Deleting a tenant as an operation (track T11F)" at the end of this file, the export above in this section (`tenants.export`, operation of kind `export`); neither is repeated here.
 
 **The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
 
-**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest; each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
-**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). A stored file that is missing (a read answered `NoSuchKey`; any other 404 is a storage that does not answer) or altered ends the deletion, after a look through all stored files in slices (`cursor.documents.look`) that counts them: `documentFilesMissing`, `documentFilesAltered`, `documentFilesInAll` in the progress and in the answer's `fields`. Unless its request carries `acceptLostFiles` with a reason and a number, `files`, and no more than that many are lost (step S5b): kept in `cursor.acceptLostFiles` and written to the staff audit row in the transaction that makes the operation, or replaced, or taken away, when a later request takes a `queued` one over; the documents are then written anew. The bundle holds `<kind>.missing.json` or `<kind>.altered.json` for it, and the certificate's entry of the bundle its number, `lost`. Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money are.
 
-**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
-**The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
+**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts) is in no archive; the manifest names the table in `leftOut`, the same for every workspace. What a later table `personal_*` says there its own track decides.
 
-**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+**The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...`, `exports/<tenant>/<operation>.tar.gz` and `deletions/<tenant>/<operation>.json.gz` exist. The last are the list of finished deletions (`lifecycle/deleted.ts`): the runner writes one, a copy of the certificate, right before `deleteTenant`; `returnedTenants` compares the list with `platform.tenants` for the hourly rule `deletion_undone` and `pnpm deletions:check`, so a deleted tenant that a restore of the platform database brought back is named. No link opens an entry and nothing removes it. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
-**Automatic deletion.** Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once; without a billing user or a usable address the operation notes `no_billing_user` and goes on without a mail. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time. Without an ops store (production without `OPS_S3_BUCKET`) the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`.
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied` once every registered file was found in the ops store with its size (`lifecycle/archive-look.ts`). A copy made again (`--retry-archive`) has a number (`archive_runs.cursor.attempt`) and writes `<YYYY-MM>-archive-<n>.jsonl.gz`, so no late worker names a file of another copy; the earlier row gets `removed_at` and its file goes only after the new one is registered. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which looks for the files once more (the caller hands the look in; without one a month that has files stays) and drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. An owner run whose lease ran out answers `waits for another run`, and one that gives up leaves the mark `dropping` of another, so a month that is gone is always noted `done` by the next run. `pnpm rehearse:archive` rehearses it under load.
+
+**Automatic deletion.** It is off for every tenant until staff give the tenant the key `lifecycle.auto_delete` by an override. Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time.
+
+- **Nobody told, nothing deleted.** For a tenant without a billing user with a usable address no operation is made. The part looks again each hour, and `deletion_untold` tells staff once the day has passed.
+- **Key off.** A waiting automatic operation gets the mark `progress.paused` and stays `queued`. *Paused* has one definition, `pausedDeletionSql` of `@erp/db` (`queued`, no `requested_by`, reason `automatic`, the mark present), used by the tick, the hourly part, the alerts, the archive drop and the restore guard; a paused operation holds up none of them. Once the key is on again the hourly part ends it `switched_off` and makes a new one, with a new notice, in one transaction. A key switched off and on again counts as off for every operation made before (`keyOffSinceSql` reads the switch from `platform.staff_audit`). The key is read from `platform.tenant_overrides` alone (`autoDeleteOnSql`), not from the plan.
+- **The clock.** When the tick's time and the platform database's are more than 5 minutes apart, the part only withdraws (cancels for a tenant no longer closed, marks for a key that is off) and reports `skipped: 'clock'`.
+- **No ops store** (production without `OPS_S3_BUCKET`): the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`. Without a mail provider likewise, `skipped: 'no_mail'`. While an account waits, both are logged and reported as errors.
+- **Cancel codes that are no hold:** `not_closed`, `extended`, `switched_off`, `not_due`. Any other, `posted_documents` included, holds until the tenant is closed again.
+- **Financial documents.** A tenant with a posted or reversed document in a document table of the registry (`anyPostedDocuments` of `@erp/records`, read with `getTenantDb`: whether there is one, not how many, so many invoices make no slow answer) is never deleted by itself. `autoDeletions` asks before it makes an operation, and writes it `cancelled` `posted_documents` at once instead (the hold, and what the alert reads); the notice asks before it is sent; `mayDelete` gets the answer as an argument at every look, for the line read before the platform transaction opens. Right after the line `closeTenantUnless` (`packages/db/src/purge.ts`) ends the tenant's writes and asks once more in one transaction, after the writes under way: the runner's checkpoint under its lease is the last step before the commit, so one that lost its lease closes nothing; a document posted meanwhile undoes the closing, and the runner takes its mark back and ends `posted_documents`, so a refusal never leaves a tenant closed to writes. When that transaction fails, `closeTenantUnless` asks the database in a second one, always rolled back, whether a write is let in. If so it throws `TenantNotClosedError`: the runner takes its mark back and throws the cause, the next try comes to the line anew, and a fifth failure ends `failed` without a mark, so the tenant can be reopened. If not, or without an answer, the closing may have been committed: the mark stays. In the hourly part a question waits 5 s at most, and a database that hung or could not be reached is not asked again in that run (`lifecycle/posted-asks.ts`, `databaseSkipped`); the databases take turns in the batch of 500, so none fills it; the making of deletions leaves 5 s of the tick to the notices. No answer is never a yes: the look throws `posted_unreadable`, and the operation is tried again and at last ends `failed`. Deletions by staff do not ask. An invoice that is a record of a type the customer made is not recognised, so staff check a tenant before they give it the key. Until S4 is reviewed the key is given to no tenant, and never to a plan (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it").
 
 **Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
 
@@ -3910,7 +4288,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report) and `deletion_due` (info, an automatic deletion within 7 days).
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ## 14. Client platform
 
@@ -3926,6 +4304,7 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   online while one waits, it takes over, removes the caches of other builds, and the page
   reloads once.
 - **The worker's navigation fall-back (track T21C).** A navigation goes to the network, and when the network has not answered within 4 seconds, or fails, the precached shell answers (`apps/client/src/pwa/sw-navigate.ts`, `NAVIGATION_FALLBACK_MS`; a late network answer is then dropped). This replaces the sentence above that navigations fall back to the shell "only offline". `/api`, non-GET and cross-origin requests are still never answered by the worker.
+- **Not in the worker's list (TUI18S19).** `precache` leaves out everything under `widget/`: the website chat's script is for other people's websites ("Website chat client").
 - **Build id and refresh.** `tools/build/build-id.mjs` makes the id `<UTC timestamp>-<short
   hash>` (`BUILD_ID` keeps a given one). The page sends it as `x-build-id`; the client API
   answers `REFRESH_REQUIRED` (409) below `MIN_CLIENT_BUILD`. That answer, a failed preload
@@ -4011,9 +4390,14 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   more file after the folder's own (the upgrade rehearsal's
   `tools/rehearse/migrations/9999_rehearsal.sql`). `pnpm check:migrations` runs squawk and
   rejects table rewrites and blocking index builds.
+  The lock belongs to one connection, and the driver replaces a cut one without an error: every
+  file is applied only on the connection that took the lock; after a cut the run takes it again,
+  waits for a run that has it by now, and reads anew what is applied.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  runs them and tracks them in `meta.online_steps` of the platform database. A run whose
+  connection was cut has lost its advisory lock: it stops before its next write of the state or
+  of the tenant cursor, and the next run continues the step. The folder holds
   real steps only; the example to copy is the test fixture
   `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
   whose file is gone (`0001_example` on databases where the former example ran) is left as it
@@ -4152,6 +4536,10 @@ Track T11F adds the migrations `1130_lifecycle_ops.sql` (platform) and `1135_pur
 
 Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The three tables of stored totals (`tenant.totals_*`) are not copied either: they follow the change log, so a copy would answer without the last changes; after a switch every total is computed live until `totals.plan` makes them again. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
 
+### The North American project in CI and at a switch-over (track TS7B)
+
+The last step of CI job `deploy`, "Deploy the North American client app", runs only with the secret `VERCEL_CLIENT_NA_PROJECT_ID`: it rewrites the hosting region to `iad1` (`tools/deploy/regions.mjs`), pulls the variables, compares them with the region (`tools/deploy/region-env.mjs --region na`; the EU client step runs `--region eu`), builds and deploys. `tools/standby/targets.json` has the fields `region`, `hostingRegion` and `optional`; its target `client-na` is left out of a switch-over while `VERCEL_CLIENT_NA_PROJECT_ID` is empty and keeps its functions in `iad1`. `tools/standby/targets.mjs` reads the list. `pnpm standby:check` also fails when the region of an `optional` target is open or has tenants and the target's project variable is missing, or has tenants and `DATABASE_SECRET_KEYS` is missing. The health stage of a switch-over refuses a `/api/health` of another region than the target's.
+
 ## 16. Commands
 
 | Command | Does |
@@ -4164,7 +4552,8 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 | `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
-| `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm test:second-factor` | the tests of the page `/login/second-factor` (`e2e/second-factor`, `playwright.second-factor.config.ts`): the stack of `pnpm test:e2e` with `SIGNIN_METHODS=password,totp`, and globex requiring a second factor; on GitHub the job `second-factor`, which `e2e` waits for |
+| `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases, and a server that does not wait for the disk (`tools/db/throwaway.mjs`: only because nothing in it is worth keeping); migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
@@ -4207,7 +4596,8 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
-The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
+The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`,
+`test:second-factor`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
 (`tools/e2e/reset.mjs`) and start their own servers, which Playwright stops at the end. They
 share those ports, the database and `apps/client/dist`, so they run one at a time, and never
@@ -4244,9 +4634,10 @@ Playwright; an install that hangs is cut and tried again. The workflow `.github/
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
-`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
-`--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
-that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
+`tests`, a matrix of eight shards (`node tools/verify.mjs --only test --shard <n>/8`; the sequencer
+of `vitest.config.ts` gives every file to one shard so that the shards take the same time by the
+durations of `tools/test/shard-durations.json`, `tools/test/shards.test.ts` proves that together
+they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
 `migrate` (pushes to `main` only, when the migrator secret is set) and `browser`, a matrix of three
 parts of the browser suite, each with a PostgreSQL 16, a database `erp_e2e` and servers of its own
@@ -4272,12 +4663,20 @@ empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks a
 Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
-deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
+deployment, and `queue: max`, so no waiting job is cancelled by a later one), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
 commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
-`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`deploy --prebuilt`). It skips itself while the secrets `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
 `ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
+Both jobs first ask `tools/deploy/release.mjs` whether their commit may go live: an older commit never
+replaces a newer one. What is live is the newest GitHub deployment of the environment
+`hosted-release`, which `deploy` adds right before its first deploy command; GitHub's comparison of
+the two commits decides. An overtaken commit is skipped without an error, with a notice on the run's page, or a
+warning when the newest deployment did not end with `success`; an unclear answer is an error. A
+rollback on purpose names its commit in the repository variable `RELEASE_ROLLBACK_TO`
+(`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
+so the one taken back does not return by a late run.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -4319,6 +4718,8 @@ built", and `pnpm accept:run` uses the same rule.
 | KWS1 (track TWS7) | `node tools/kpi/sites.mjs --only KWS1` (`--gate` exits 1 on a miss) | speed and weight of the example sites: Lighthouse on its simulated phone, five runs a page, the median, over the front page and the heaviest other page of each site in its default language (at least 95 points, largest content at most 1,800 ms), and the gzipped HTML, style sheet and script of every page (at most 60,000 bytes, the script at most 15,000) |
 | KWS2 (track TWS7) | `node tools/kpi/sites.mjs --only KWS2` | axe-core violations over every part, variant, design and direction, at 390 px, with the menu open and at 1,280 px (target 0) |
 | KWS3 (track TWS7) | `node tools/kpi/sites.mjs --only KWS3` | 8,000 hostile and 2,000 broken documents, rendered and read, 200 of the pages in Chromium too: `{ documents, exceptions, intrusions }` (target 10,000, 0, 0; each part in at least 200 pages) |
+| KIP1 (track TIP1) | `node tools/kpi/industry.mjs --only KIP1` (`--gate` exits 1 on a miss) | broken industry packs accepted and good ones refused (`tools/kpi/industry/KIP1.mjs`): 200 broken packs, the 40 attempts of the package and 160 made by one change each of a shipped pack (`tools/kpi/industry/packs/broken.mjs`), and the shipped packs as the good ones; broken accepted, good refused and refused with another answer than expected (target 0, 0, 0); `TIP1-KIP1` in `autobuild/kpi.json` |
+| KIP2 (track TIP1) | `node tools/kpi/industry.mjs --only KIP2` (`--gate` exits 1 on a miss) | places with an industry's word outside the packs that no exception names (`tools/kpi/industry/KIP2.mjs`): the output of `tools/checks/neutral-words.mjs`, after a probe that it still finds the word of its fixture, over at least 2,000 files (target 0); `TIP1-KIP2` in `autobuild/kpi.json` |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
 `K6_STEP` set it (each has a default), `K4_NOTE` adds a note to the K4 row.
@@ -4403,6 +4804,13 @@ process, default 50).
 
 Track TS7A (standby and switch-over; none of these belongs to a hosting project): `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS`, `STANDBY_SOURCE_URLS` (operator's shell, watcher and CI's `migrate` job: none), `STANDBY_HEARTBEAT_URL`, `STANDBY_LAG_LIMIT_SECONDS` (watcher: none), `STANDBY_SEQUENCE_MARGIN`, `STANDBY_HOSTING_REGION`, `STANDBY_AFTER_SWITCH` and `SWITCH_<TARGET>_<VARIABLE>` (operator's shell during a switch: none). `SWITCH_` values are the database settings a switch writes into the hosting projects.
 
+Track TS7B (regions; `.env.example`):
+
+- `APP_REGION` (client and portal projects, job worker; empty means `eu`; `na` on the North American client project; read by `appRegion()` of `packages/db/src/regions.ts`).
+- `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`: once North America is open, `HOSTING_PROJECT_ID_NA` on the EU client project and the admin project; the admin project then also needs `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`. The North American project sets `HOSTING_PROJECT_ID` to its own id.
+- A regional deployment sets no `TENANT_DATABASE_URL`: `loadDbEnv` does not ask for it for the roles `client` and `dispatch` (`admin` and `migrator` ask as before), its databases are found through the registry and their sealed `client` credentials (`DATABASE_SECRET_KEYS`, the same key ring in every region), and the dispatcher needs a `DISPATCH_TENANT_DATABASE_URL_<ID>` for each.
+- North America is closed until track TS6B has landed and the findings of section 1 are repaired; no project sets these for it before then.
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -4415,7 +4823,8 @@ is server-only and uses Node built-ins only (`node:net`, `node:dns`, `node:https
 `apps/admin` may not, and the staff packages import neither `connectors/secret-box`, `call`,
 `store` nor `adapters/egress` of `packages/server`). Its `exports` are `.` and `./testing`; the
 index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `addressClass`,
-`isPublicAddress`, `egressFromEnv`, `redactSecrets` and `EgressError` with its codes.
+`isPublicAddress`, `egressFromEnv`, `redactSecrets`, `secretRedactor` (one search built once, for many
+texts), `parseUrl` and `EgressError` with its codes.
 
 `request(req, policy)` runs these checks in order, and on every redirect hop again:
 
@@ -4542,7 +4951,7 @@ answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS tar
 tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
 client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
 sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
-secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+secrets `RELEASE_VERCEL_TOKEN` (as `VERCEL_TOKEN`), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
 (§16).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
@@ -4724,7 +5133,7 @@ The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and pro
 
 `POST /api/hooks/:hookId` (`src/routes/hooks.ts`, `receiveHook`) starts a webhook workflow. The tenant comes from the host and no session is read. The header is `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with a 300-second window. Answers: `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the endpoint, and one identical `404` for every other refusal (unknown or other tenant's hook, a workflow not published or enabled, keys `workflows.core` or `workflows.incoming` off, a bad or old signature, a replayed signature, a body that is not a JSON object).
 
-The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a positive integer, else the default:
+The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a whole number of 0 or more (0 allows none), else the default:
 
 | Key | Default | Over it |
 | --- | --- | --- |
@@ -4732,6 +5141,8 @@ The limits are keys of the plan's limits map, raised per tenant with the staff o
 | `workflows.callsPerMonth` | 5000 | a step fails `limit_calls` |
 | `workflows.emailsPerDay` | 200 | a step fails `limit_emails` |
 | `workflows.active` | 50 | `builder.publish` refuses with `too_many_active` |
+
+A `createRecord` step also asks the workspace's record limit, `records.count`, as `records.create` does; over it the step fails `limit_records`.
 
 A read-only tenant (billing stage `restricted` or `shut`) starts no run (`read_only`), and a run whose next step writes goes to status `paused`; it goes on when the tenant can write again. The notification kinds are `workflow.notify` (the `notify` step), `workflow.approval` (an approval asked) and `workflow.approval_escalated` (passed on after its due time); the approval's decision is audited as `approval.decide` and `approval.escalate`.
 
@@ -4804,7 +5215,9 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
    `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
    outside a tenant write transaction. App roles may only insert pointers, for the tenant set
-   for their transaction; `erp_client` never one of topic `job.staff.*`.
+   for their transaction; `erp_client` never one of topic `job.staff.*`. Nor does it write an outbox
+   row of that topic (triggers of migration `1124`): it may only end one for good (`failEvent`) and
+   delete one that ended (`lifecycle.sweep`).
 2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
    + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
@@ -4836,9 +5249,30 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    running job per key, so a pointer delivered twice queues once. Group = tenant.
 4. **Run.** `runJob(fetched, { queue, role?, subscribersOf?, timeLimitMs? })` checks the data
    (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
-   It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
+   It ends quietly (`skipped`) for a gone tenant, for a closed one unless the job settles (below),
+   for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
-   recorded done without running (staff jobs are not checked). The handler gets a
+   recorded done without running (staff jobs are not checked). **An account that does not
+   pay** (`packages/jobs/src/account.ts`; design part 49, 4.6; review I): the runner reads
+   `billing_state` on every run of a tenant job. A running trial loses the features its offer
+   switches off (`jobFeatures`). An account is open when its status is `active` and its stage
+   is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
+   its `account` says: `records` and `settles` go on, `drops` is recorded done without running, `waits`
+   (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
+   failed, and `runSchedules` queues only `records` and `settles` jobs for that tenant. **A closed
+   tenant** (step TWS9F1S01): only a job with `account: 'settles'` runs, and a schedule queues it, until
+   the tenant's deletion began to remove rows (`tenant_settles`, `settling_tenants`). Such a run that
+   fails because the deletion shut the tenant meanwhile ends as `skipped`. A staff job cannot settle.
+   The list of these jobs, each with its reason, is held by `packages/server/test/jobs/accounts.test.ts`.
+   A job that is
+   dropped can end what waits for its event: its `dropped(ctx)` (at `defineJob`, or by name in
+   `nameJobDropped`) runs before the event is recorded done; `inbox.send` ends its queued
+   message (`inbox/send/unsent.ts`), so nothing sends it after the payment: `sent` when every
+   part had left before, `failed` with `inbox_send_cut_off` when some had, else `failed` with
+   `account_not_active`. A job names its
+   account at `defineJob`, or by name in `nameJobAccounts` (the server's
+   `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
+   `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
    `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
@@ -4906,6 +5340,15 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   the failed job's id, its queue, job, tenant, outbox id, attempts, code, message; `expired`
   after an expiry, when it also calls `failEvent`). `queue.failures.deleteOlderThan(90)` runs at
   start and hourly in every worker.
+- **A job's own "failed for good".** `defineJob` takes `failed(ctx)` (`packages/jobs/src/failed.ts`):
+  the runner calls it after the last attempt failed, and `consumeDead` calls it for a job that
+  expired without a runner, in the job's tenant, with the event and the failure's code, within
+  5 seconds; what it throws is logged (`job.failed_hook`, names only) and changes nothing. It
+  closes what the handler could not when the run failed outside it: `workflows.step` ends the
+  step and its run `failed` with `retries_exhausted`, `workflows.fire` queues `workflows.arm`,
+  `formula.recalc` sets the type's `filling` fields `failed`. It may run twice or never, so each
+  of them also has a daily pass: `workflows.cleanup` (`closeLost`) and the daily run of
+  `formula.reconcile` (`requeueLostRecalcs`).
 
 ### 20.5 The names of `@erp/db/queue`
 
@@ -4927,7 +5370,7 @@ superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database
 | `work(queue, handler)` | pg-boss's worker loop with the limits above; a thrown `JobFailure` keeps its code and message, anything else becomes `internal` |
 | `beat(worker, { at? })` | the process's row of `jobs.workers` |
 | `liveWorker(kind, seconds, { now?, ids? })`, `liveBuilds(seconds, { now?, ids? })` | heartbeats younger than `seconds`; the distinct builds of `worker` and `drain` rows |
-| `syncSchedules(defs)`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
+| `syncSchedules(defs)`, `dueSchedules(names, { now? })`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
 | `failures.add`, `failures.get`, `failures.list`, `failures.resolve`, `failures.deleteOlderThan` | `jobs.failures` |
 | `stats()` | the numbers of the staff overview (`QueueOverview`) |
 | `close({ timeoutMs? })` | stops pg-boss (running `work` handlers may end within `timeoutMs`, default 25000) |
@@ -5022,8 +5465,12 @@ dedicated one may sleep: see "Worker, copies and capacity over the registry (tra
 
 `syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
 by name, `QueueSchedule`) into the queue's `jobs.schedules`. `runSchedules(queue, { tenantIds?,
-scheduleNames? })` claims, with `queue.claimSchedules`, only names registered in this process
-(or the subset `scheduleNames`) and sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
+scheduleNames? })` asks first which of the names registered in this process (or the subset
+`scheduleNames`) are due (`queue.dueSchedules`, which changes nothing), reads the tenants, and
+only then claims with `queue.claimSchedules`: a tick that cannot read the tenants leaves the
+schedule due for the next tick. A claim sets the next time to the time the schedule was due plus
+as many whole intervals as it takes to pass now, so a late claim does not move the later times.
+It sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
 active tenant (`sweep_tenants` in pages) whose `tenant_runtime(…).databaseId` is the queue's
 database; the exclusive key keeps a second job away while an earlier run for that tenant still
 waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and no
@@ -5043,7 +5490,9 @@ command prints a line per tenant and the totals and exits 1 on an invalid tenant
 runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
 
 Since track TS6C the schedules ask `database_tenants` for the tenants of the queue's database;
-`sweep_tenants`, which the text above names, is only the fallback before migration `3022`.
+`sweep_tenants`, which the text above names, is only the fallback before migration `3022`. When a due
+schedule's job settles, they ask `settling_tenants` for the closed ones too; before migration `4534` they
+find none, with one line `schedules.fallback`.
 ### 20.9 Drain mode and the two cron routes
 
 Until a container host runs `pnpm worker` and `pnpm worker:staff`, the every-minute cron routes
@@ -5260,7 +5709,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
 `packages/records/test/numbering/`, `packages/server/test/record-jobs/number-fill.test.ts`,
 `packages/server/test/csv/csv-dry-numbered.test.ts`.
 
-`records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+`records.uniqueStatus` and `records.uniqueRecheck` leave out a field hidden from the caller and
+judge a field by the published configuration,
 which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
 A state row for a field only a draft marks
 would be found by the reconcile of the later publish as known, so no build would ever start. For
@@ -5279,23 +5729,40 @@ ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`
 the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
 the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
-after `created_at` becomes `failed` the same way. For `infected` and `failed` the status is
+after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
+loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
+`scanning` (shown as such, never served) and the run ends. When GuardDuty answers `UNSUPPORTED` (it can
+never judge the file: password-protected, too large), a held file ends as `failed` with `scan_detail`
+`cannot be scanned`: it keeps its record and its bytes, is not asked for again, `files.info` says
+`uncheckable` and a download is refused with `file_not_checkable`. For `infected` and `failed` the status is
 written first (it already blocks claims and links), then the object is removed, then a second
 change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
 `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
 200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
 slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
-(`scanning` over 24 hours to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+(`scanning` over 24 hours and never held by a record to `failed`, event `files.scanned`), `bytes_left` (`infected` or
 `failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
 (no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
 then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
-`files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
+`files.scan`, and `scanned_at` set as the time it was asked again; so a held file is asked for once a
+day). A sweep that finds attached files without a verdict for 24 hours fails at its end with their
+number and `FILES_SCAN`, so staff see it among the failed jobs. Every rule asks for
 `kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
 `scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
 fails to remove does not stop the sweep: its file keeps `deleted_at` null where the order allows,
 the later pages and rules still run, and the run then fails with the store's error. Tests: `packages/server/test/files/scan-job.test.ts`,
 `sweep-job.test.ts`, and the cases `tenant job files.scan: …` and `tenant job files.sweep: …` from
 `packages/server/test/isolation-jobs/files.ts`.
+
+### 20.18 Loops per region (track TS7B)
+
+- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `queueDatabases()` of `@erp/db/queue` (the lanes of a worker and the drain pass, track TS6C: the environment and the registry together, of the deployment's region only unless the role is `admin`; the credential of another region's database is never read) or `localDispatchIds(env, role)`, those of the environment alone. `assertSafeDbRole('client')` checks the databases its region serves.
+- Cursors are per region through `regionCursor`: `cron.sweep`, `billing.advance`, `feed.expire`, `jobs.serves:<kind>` (`<name>.na` in North America); `usage.sweep:<tenant>`, `jobs.sleep:<kind>:<database>`, `money.rates.fetch`, `billing.meter` and `billing.meter.after` keep one name: the first two belong to one tenant or database, the others to work on platform rows that whichever region comes first does for all. Billing notices are claimed with `billing_notices_claim_region(appRegion(), 200)`.
+- With a list of databases that cannot be read (`regions.list_failed`) a process serves only the databases it knows to be its own (the control plane's also `main`); the worker and the drain pass go on with the list they read last, and a worker that never read one asks again every 5 seconds, then every 60. A sealed credential that does not open leaves out that database alone.
+- A schedule is claimed only in the queue of a database the deployment's region serves (`servesDatabase` of `@erp/db`), so another region's never loses a turn.
+- `node tools/checks/region-sweeps.mjs` (in `pnpm check`) keeps the unregional names out of `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`. A regional deployment without a worker runs its jobs through its own cron route.
+
+Local stand-ins: the target `regions` (platform `erp_reg_platform`, `main` = `erp_reg_eu` in `eu`, `na1` = `erp_reg_na` in `na`, reached only by sealed credentials; `localDbEnv('regions')` does not name `na1`) and `pnpm dev:stack --regions` (`tools/dev/regions-stack.mjs`, `tools/dev/processes.mjs`, `tools/dev/region-router.mjs`).
 
 ## 24. Records, second pass (track T03)
 
@@ -5487,7 +5954,10 @@ production it is the local stand-in: a folder (`FILES_DIR`) with HMAC-signed rou
 (`routes/files-local.ts`, which send `X-Content-Type-Options: nosniff`). In production
 (`NODE_ENV` or `APP_ENV` is `production`) without a bucket it is `null`: the routes are not
 mounted and `files.uploadStart` answers `CONFLICT`, `reason: 'files_not_configured'`. `scanFile`
-(`scan.ts`): the stand-in calls a file infected exactly when it holds the EICAR test string; with
+(`scan.ts`): the stand-in (`FILES_SCAN=eicar`; only without a bucket, with `APP_ENV` `development` or
+`test` and no sign of a host, so a missing or mistyped `APP_ENV` never allows it) calls a file infected
+exactly when it holds the EICAR test string; without a named scanner the verdict is pending
+(`no scanner`), never clean, and a production with a bucket is not ready (`health/facts.ts`); with
 `FILES_SCAN=guardduty` the verdict is the object's `GuardDutyMalwareScanStatus` tag
 (`NO_THREATS_FOUND` clean, `THREATS_FOUND` infected, no tag or any other value pending, never
 clean). A presigned S3 link cannot carry `X-Content-Type-Options`, so every type that is not shown
@@ -5539,9 +6009,17 @@ no store.
 
 **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
-whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+whose status is neither `uploading` nor `failed`, and the `failed` ones a record keeps because the
+scanner can never judge them (`KEEPS_BYTES`, `files/stored.ts`, which the storage limit's own sum reads
+too). The staff export (`tenants.export`) holds the bytes
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
-row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
+row whose object is missing gets no entry. The export holds the tenant's own data whatever the scanner
+said, so files still `scanning` and files nobody can check (`failed`, `cannot be scanned`) are in it,
+although the platform never serves them: `notClean` of `manifest.json` counts those entries by status,
+and `status` and `scan_detail` of each are in the lines of `file_objects`. Kept voice recordings (kind `voice_recording`, TAS3S05) are
+left out, their sound and every row about them (`ROWS_KEPT_OUT` in
+`packages/server-admin/src/lifecycle/export.ts`): they are the speaker's alone, so `leftOut` of the
+manifest does not name their table either. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
 **Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
@@ -5567,6 +6045,7 @@ person and the kind in its changes, and what each promises is:
   harmless, and it never touches a released file.
 - `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
   `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+  Its callers are the inbox's files from outside (`inbox/storage.ts`, "Media and system-written files").
 - `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
   outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
   redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
@@ -5644,7 +6123,8 @@ with `fields`; the condition editor converts `hasAny` and `hasAll` on the two ne
 
 `FILES_S3_BUCKET`, `FILES_S3_REGION` (default `eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
 `FILES_S3_SECRET_ACCESS_KEY` (secret; empty uses the host's own AWS credentials) select the S3
-store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (default
+store; `FILES_SCAN` (`guardduty`, or `eicar` for the stand-in of local runs without a bucket; anything else
+is no scanner); `FILES_DIR` (default
 `.tmp/objects`) and `FILES_SIGNING_SECRET` for the local stand-in; `NODE_ENV` (`production` switches
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
@@ -6163,7 +6643,12 @@ up to 100), the number the bell is to show; the shell already polls `me.get`.
 `recipientAccess(db, tenantId, userId)` (`notifications/recipient.ts`) gives a job the same
 access object a request of that user would have, or null when the person is no longer an active
 member or the tenant is not active. It shares one function with `withAccess` (`accessFor`), so the
-two cannot drift: the rule that decides what a person may read lives once.
+two cannot drift: the rule that decides what a person may read lives once. A job that writes
+records as a person for work a support session left it passes that session's staff member as the
+fifth argument (`staffId`), and a workflow run that acts as the person who started it does the same
+through its principal: the rows then carry `actor_staff_id` beside the person, as the session's own
+requests do. The id is kept where the job reads it (`tenant.imports.started_by_staff`,
+`tenant.workflow_runs.started_by_staff`); it names who was acting and gives no right.
 
 ### 23.6 Jobs
 
@@ -6779,6 +7264,8 @@ Tenant migrations `3600_inbox_settings` (binding, per-tenant limits), `3601_inbo
 
 A channel's provider account is claimed in `platform.inbox_routes` before its row is written and released when the write fails or the channel is removed; a second tenant claiming the same account gets `inbox_route_taken` (`ROUTE_TAKEN`). `POST /api/inbox/hooks/test` (`packages/server/src/routes/inbox-hooks.ts`) is the test channel's webhook: it reads the account id from the unproven body for one use (`inbox_route_find('test', id)`), opens that tenant's channel, checks the signature with the channel's secret, and only then stages the message with `stageInbound`; an unknown account, a feature off or a bad signature all answer 401 and write nothing. The host of the request never decides the tenant. Later webhook kinds add a route kind and a path the same way.
 
+A channel that goes into an error is marked and told to the administrators (`inbox.channel.error`) in one change, at three places: a provider's signal (`inbox/signals.ts`), the reconcile of the routes (`inbox/routes.ts`) and the poll of the mailboxes (`inbox/email/poll.ts`). All three tell them with `notifyAll` (`notifications/notify.ts`), which names at most `MAX_RECIPIENTS` in one `notify` and goes on with the next group, so a workspace with more than 200 administrators keeps the mark and all of them are told (TINB4S08f).
+
 ### Jobs and events
 
 | Job | Queue and feature | Runs on | What it does |
@@ -6786,7 +7273,9 @@ A channel's provider account is claimed in `platform.inbox_routes` before its ro
 | `inbox.ingest` | interactive, `inbox.core` | event `inbox.message.staged` | turns a staged message into lead, conversation and message records; lead state; notifies the assignee (`notify.ts`) |
 | `inbox.email.poll` | automation, `inbox.email` | schedule, 60 s | reads each email channel's mailbox over the mail socket, stages new mail, moves the cursor in the same change; handles a UIDVALIDITY change; sets the channel to `error` with `last_error_code` on a sign-in or connection failure |
 | `inbox.send` | interactive, `inbox.core` | topic `job.inbox.send`, queued by `queueOutbound` | sends the parts of an outbound message one by one with an idempotency key per part, records delivery state, suppresses automatic mail, retries |
-| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending` |
+| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending`; tells staff of a meeting whose message never arrived, and takes back one whose reply run died (TINB4S08i) |
+| `inbox.leads.assess` | automation, `inbox.core` | `inbox.message.stored`, `job.inbox.leads.assess` | assesses a lead (TINB4S07b); `account` `drops`: while the account is not open the event is recorded done without a run, so no stored message stays open in the outbox; the next message, turn, merge or "assess now" makes up for it, because an assessment reads the whole history. Meanwhile the sweep leaves a stored lead write as it is (`assessState` of `inbox/leads/job.ts`) |
+| `inbox.leads.merge` | automation, `inbox.core` | `job.inbox.leads.merge` | merges two leads (TINB4S04); `account` `records`: it goes on in every stage, asks no model and sends nothing. A merge that meets a lead write of an assessment left open for five minutes (its run died) ends without a continuation; the sweep resumes it after that write ended, which in a shut account is once it is open again (`waitsForWriteSql` of `leads/match.ts`). After a tenant restore a command id of its cursor (or of a stored lead write) may be used while no version bears it: the write is then made under a new id (`updateOnce` of `leads/merge.ts`, `save` of `leads/write.ts`) |
 | `inbox.routes.reconcile` | automation, `inbox.core` | schedule, daily | compares `platform.inbox_routes` with the tenant's channel rows: releases orphans older than 900 s, claims a missing route; a conflict is reported as `inbox_route_taken`; event `inbox.routes.reconciled` |
 
 Other events: `inbox.email.polled`, `inbox.message.stored` and the delivery events of the send job. All five jobs have entries in `packages/server/test/isolation-jobs/inbox.ts`.
@@ -6807,7 +7296,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 
 | Procedure | Feature | Grant | Input -> output |
 | --- | --- | --- | --- |
-| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues }` |
+| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues, origin }`; `origin` is the caller's own workspace at its registered platform address (`tenantOrigin(tenantId)` of `domain.ts`), never the request's host |
 | `inbox.settings.bind` | `inbox.core` | admin | none -> `{ bindings }` |
 | `inbox.channels.list` | `inbox.core` | admin | none -> `{ items: channel[] }` |
 | `inbox.channels.create` | `inbox.core` | admin | `{ kind, name, externalId, settings?, secrets? }` -> channel |
@@ -6822,7 +7311,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 | `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
 | `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
 | `inbox.messages.send` | `inbox.core` | member | `{ leadId, conversationId?, channel?, text, commandId }` -> message item |
-| `inbox.messages.retry` | `inbox.core` | member | `{ messageId }` -> `{ state }` |
+| `inbox.messages.retry` | `inbox.core` | member (the rights of `send`, and the update right on the conversation) | `{ messageId }` -> `{ state }` |
 | `inbox.leads.list` | `inbox.core` | member | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? <= 50 }` -> `{ items: lead item[], nextCursor }` |
 | `inbox.leads.timeline` | `inbox.core` | member | `{ leadId, cursor?, limit? <= 100 }` -> `{ items: message item[], nextCursor }` |
 | `inbox.leads.markRead` | `inbox.core` | member | `{ leadId }` -> `{}` |
@@ -6865,6 +7354,12 @@ A template is sent with `inbox.messages.send` `template: { name, language, param
 
 The ingest writes `job.inbox.media.fetch` in the change that stores the message. `inbox.media.fetch` (`inbox/media.ts`, queue `bulk`, feature `inbox.core`) downloads at most 10 items through the channel's connection (25 MiB each), writes each with `storeSystemAttachment` (`files/system-file.ts`: type judged from the bytes, row `uploaded_by` null, `files.scan` queued) and attaches them to the message record's `attachments` (an optional binding key). What cannot be stored or attached becomes a note in the message body. The email poll writes its attachments the same way. Such files may be claimed only by a system write (`docs/contracts/records.md` 1.8 and the attachment clause of 6.8).
 
+**The storage limit of files from outside** (TINB4S08g, `inbox/storage.ts`). Every file that comes from outside asks the workspace's limit `storage.bytes` before it is stored, by `storageLeft` with the real sum of its files. The limits are those of the runtime row with the billing state applied (`tenantAllowance`), as a member's own upload is asked: a trial has the storage limit of its offer. Without the key, and where the limits only observe, nothing is refused; a limit of 0 allows no file.
+- An attachment of a message (`inbox.media.fetch` for WhatsApp, Messenger and Instagram, `keepAttachments` for the email poll) is asked with the bytes that came, never with a declared size. Past the limit the message is stored, assessed and answered as always; the file is not kept, and the message's body has the same note as for any file that could not be stored (`message.attachmentNotStored`). The note names no reason, because the AI answers from that body, and a website visitor reads theirs. No notification is sent. The file is not asked for again when there is room later, as any other that failed for good. `inbox.media.fetch` ends its run with each file it refuses while others are still to fetch (audit `inbox.media.no_room`), as with each it stores, so an attempt that fails later downloads none of them again. A job's context has no limits: they are read once a run when there is a file to store, never for a message without one. When they cannot be read the run fails and is tried again: an email waits in its mailbox for the next poll, and on the last attempt of `inbox.media.fetch` the file is not kept and the message has the note.
+- The two jobs ask and then store, and reserve nothing: files that several runs of `inbox.media.fetch` take at the same moment can pass the limit together, each by at most 25 MiB. One poll runs per workspace and takes its files one after the other.
+- A visitor's upload is asked at its start (next section).
+- A customer's message, conversation and lead are never refused for a full `records.count`: a customer who writes is not lost because the plan is full. The members' own ways of creating records ask that limit as before.
+
 ### The website chat
 
 A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind `widget`), a signing secret sealed in the channel row, at most 10 allowed origins (`https://` only; `http://` only under `APP_ENV=test`) and an optional greeting. The routes (`routes/inbox-widget.ts`, service in `inbox/widget/service.ts`):
@@ -6877,7 +7372,7 @@ A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind
 
 The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
 
-An upload start counts as one of the 30 messages. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
+An upload start counts as one of the 30 messages. It is refused, with the one refusal of these routes, when the workspace has no room for it under its storage limit (`visitorRoom` of `inbox/storage.ts`, TINB4S08g): asked in the change that writes the file's row, before the row and the link, under a lock of the workspace, with the uploads of all visitors that were started and not sent counted in. So starts never pass the limit together. Where the limits only observe there is no lock, and what they observe is counted after the change. The attachments of messages do not count unsent uploads, and an upload is not asked for again when it is sent, because a message is never refused for that: so the limit can be passed by at most the unsent uploads of all visitors together, which had room when the last of them started. An upload that is never sent holds its room for other visitors' uploads until `files.sweep` ends it, more than 24 hours after its start; visitors can write all the while, and the attachments of messages are not affected. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
 
 ### Proof of ownership and the refusal floor
 
@@ -6899,6 +7394,7 @@ Added at the merge of `main` and its review (`autobuild/archive/TINB2/reports/TI
 - `inbox/lead-scope.ts`: the AI's context, guard and own handover end at the conversation's scope (its identity and those joined to it by keys proven on both sides). A person's hold still covers the whole lead.
 - When a member merges two leads (TINB4S04, `inbox/leads/merge.ts`), whoever is the person of each side is written to `tenant.inbox_identity_confirmations` (3632), and those identities are one scope from then on: all proven identities of a side, else its visitor when they are alone there. An automatic merge (`shared_channel_key` only, never of a won or lost lead, never of a pair a member dismissed) writes none. The merge runs in the job `inbox.leads.merge`, resumable from `inbox_merge_suggestions.merge_cursor`; the ingest's last change locks the message's identity and starts again on the kept lead when a merge moved it.
 - `leadIsTheirs` of the same file (bundle 4): whether a turn may act for the lead (the booking tools): the scope is the whole lead, and on email every waiting message proves its sender. The proof (`inbox/email/sender-proof.ts`), the adapter's mark `automated` that keeps every automatic turn off (`GATE_SQL` of `inbox/ai/reply/claim.ts`) and the message's place in the thread are columns of `tenant.inbox_messages` (migration `3618_inbox_messages_sender`), since a stored message keeps no payload. Rows from before that migration prove nobody.
+- `strangerMailSql` of `inbox/leads-resolve.ts` (TINB4S08f): which emails of a conversation somebody else than its person may have written. Whoever knows a Message-ID can write into a thread, so an email is a stranger's when it came from another address than the thread's person (`inbox_messages.other_sender`, written in step 5 of the ingest, migration `3637`), or when it proves no sender in a thread whose person has written one that does. A thread in which nobody proved anything and one address alone writes (a contact form, a mailbox whose provider's word is not believed) has none. Rows from before `3637` say nothing of the address; the second half holds for them too. Its readers: the reply turn ("A stranger in the thread" below) and `unheardMail`, so no assessment of the lead hears one.
 - A merge takes the bookings along (TINB4's merge with main): step 2 of `leads/merge.ts` gives every hold the system made for the merged lead (`tenant.schedule_holds`, `caller_kind = 'inbox_lead'`, `caller_key`) to the kept one with `moveCallerHolds` of `schedule/holds.ts`, in the change that moves the identities. That change takes the booking lock (the row of `tenant.schedule_settings`) before any other lock, as a booking and the swap of a tenant restore do, so none of them can wait for another in a circle. A booking of a turn that began before the merge is either written first and moves, or finds under the lock that its lead is merged (`leadMergedAway` of `leads/merged.ts`) and writes nothing. When both leads have a future booking, both stand: the kept lead has two, is offered and books no other while one of them is ahead, and the AI cancels neither: `cancel_meeting` says which meetings there are and has the model hand over (`schedule_several_bookings`), because it cannot say which one is meant and "another time" begins with a cancel. A handover then names all of them to the customer. A turn that booked before the merge and whose reply is refused after it still takes back its own booking (`leadOfWriter` of `leads/merged.ts`).
 - A person's reply from Meta's own app holds the lead when `handoff.providerInboxTakeover` is on (the default), applied once by its time.
 - A message Meta delivers on `standby` (another app controls the conversation) is stored but starts no AI turn.
@@ -6910,8 +7406,8 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
 
 - One definition of the proof: `senderProven` of `inbox/email/sender-proof.ts`, judged when the poll reads the mail and kept in `tenant.inbox_messages.sender_proven` (3618, with `automated` and `seq`; the file, the migration and their hunks are bundle 4's, taken as they are). One From, no other Reply-To, `dmarc=pass` for that From in the topmost header of a Google mailbox, and the sender is the person of the thread (step 5 of the ingest). `provenMailSql` of `inbox/leads-resolve.ts` is the one reading of the column for merges and assessments.
 - `verifiedIdentitySql` (same file): an identity of a proving channel, and an email address only once one of its emails is proven. `provenIdentitySql` stays what says which lead a message joins.
-- **Merges.** `shared_channel_key` needs a key verified on both sides; else the pair is `unverified_channel_key` and waits for a member. An open `shared_channel_key` suggestion is judged again when its job runs and once more in the change that starts the merge (`unprovenPairSql`, `toUnverified` of `inbox/leads/match.ts`), so one written before 3618 is not merged on its word. `betweenStrangers` judges the same way when it is read. A genuine email later writes a new `shared_channel_key` suggestion, which merges.
-- **Assessments** (`leadProof`, `heardThreadSql`, `unheardMail` of `inbox/lead-scope.ts`; `wordsThatCount` of `inbox/leads/job.ts`; `leadHistory`). On a lead with a verified identity an unproven email starts no run, is not sent to the model and gives no fact, key, score, status or mark. The AI's `mark_not_a_fit` counts there only while no unproven email is on the lead, since the turn may have read one. A message marked `automated` (its receiving server calls the sender forged) is heard on no lead, verified or not: it starts no run and is not in the history, as no reply turn is told of it. A lead without a verified identity is its writer's own: every other email counts, and `inbox_lead_assessments.from_unproven` (3634) notes it. When somebody on it is verified later, the next run takes back what those emails gave: the mark, the status and score, the keys found in them and the open suggestions those keys made. The facts stay, marked ("Facts nobody confirmed" below).
+- **Merges.** `shared_channel_key` needs a key verified on both sides; else the pair is `unverified_channel_key` and waits for a member. An open `shared_channel_key` suggestion is judged again when its job runs and once more in the change that starts the merge (`verifiedKeySql`, `toUnverified` of `inbox/leads/match.ts`): the two must share a key verified on both sides at that moment, so one written before 3618, or whose key is gone, is not merged on its word. `betweenStrangers` judges the people on the two leads by the same condition (`verifiedPairSql`), whatever the suggestions say. A genuine email later writes a new `shared_channel_key` suggestion, which merges.
+- **Assessments** (`leadProof`, `heardThreadSql`, `unheardMail` of `inbox/lead-scope.ts`; `wordsThatCount` of `inbox/leads/job.ts`; `leadHistory`). On a lead with a verified identity an unproven email starts no run, is not sent to the model and gives no fact, key, score, status or mark. The AI's `mark_not_a_fit` counts there only while no unproven email is on the lead, since the turn may have read one; on a lead with nothing but unproven emails it counts for the conversation it was made in, and ends with a message in another one ("The mark of not being a fit"). A message marked `automated` (its receiving server calls the sender forged) is heard on no lead, verified or not: it starts no run and is not in the history, as no reply turn is told of it. A lead without a verified identity is its writer's own: every other email counts, and `inbox_lead_assessments.from_unproven` (3634) notes it. When somebody on it is verified later, the next run takes back what those emails gave: the mark, the status and score, the keys found in them and the open suggestions those keys made. The facts stay, marked ("Facts nobody confirmed" below).
 - **Merged records.** What was said in unproven emails is carried to no lead with a verified person (`originsOf` of `inbox/leads/merge.ts`), and the keys found in them go when the merge ends. The address and the name of an identity a member confirmed are taken, as for a website visitor.
 - **The name.** The ingest gives a lead without a name the name a sender gave, but not that of an unproven email when somebody on the lead is verified (`updateLead` of `inbox/ingest.ts`). A name from an unproven email is marked as not confirmed; a proven sender's name takes its place. An unproven email names an identity (`inbox_identities.display_name`) only when it makes it, and never replaces the name of one. An identity of an unknown channel kind (its channel was removed before 3616) counts as an email address, so it verifies nothing by itself (`emailIdentitySql`).
 - **The price.** Only Google mailboxes prove anybody today, and every message older than 3618 proves nobody. Elsewhere two leads with one email address are only suggested to a member, never merged alone; and emails on a lead with another proven channel are not assessed. In a Google mailbox the same holds for a customer whose domain has no DMARC. What a contact form said (the visitor only in Reply-To) no longer counts for the status and the score once that visitor writes a proven email; its facts stay, marked. A lead with nothing but unproven emails loses nothing.
@@ -6920,11 +7416,12 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
   - A mark is made before the value is on the record and goes after another one is there, so a run cut off in between leaves one too many, never one too few. Who read the lead before a value was replaced is told that the old value is not confirmed.
   - The lead's email and phone follow the identity whose key they are, whatever the row says: confirmed once it is verified or a member's merge confirmed it, not confirmed while only unproven emails came from that address.
   - A merge carries no fact an assessment wrote (the kept lead is assessed again), except a name nobody confirmed, which a kept lead without a name gets with its mark. A marked value of the kept lead gives way to one of the merged lead that has no mark. The merged record keeps its facts with their marks: step 4 makes its row anew with those and nothing else, which step 7 does not count as something left.
-  - Shown by `inbox.leads.assessment.get` as `unconfirmed`: keys of `values`, so a field hidden from the caller is not named.
-- **No contact detail.** A marked phone number, address or name goes nowhere by itself. The readers of the lead's record: `readContext` of `inbox/ai/reply/generate.ts` gives the booking tools null for each (the booking's `customer_*` fields, and from there the calendar event), gives a turn that may have those tools no marked name, and leaves them out of `leadKeys`, but for the writer's own address, where the reply goes. Replies are sent to the identity's own address, never to a field of the lead (`inbox/send/prepare.ts`). The ingest, the send job and the merge write the record and send nothing. Outside these: a workflow a company builds itself can send to any address its formula reads (`workflows/steps/email.ts`), a lead's marked one too; it is not told of the mark.
+  - Shown by `inbox.leads.assessment.get` as `unconfirmed`: keys of `values`, so a field hidden from the caller is not named. It says something about who wrote, so it goes with the messages, as `senderProven` does (TINB4S08j): null, "not told", for a caller who may read no message or from whom their text is hidden. Never an empty list, which would say that every fact is confirmed. `hidesText` of `inbox/leads.ts` is the one question for both: the caller's own store refuses it or not (`docs/contracts/permissions.md` §3.1, §3.5). It names no message that exists, is asked of every lead alike and before any mark is read, so neither the null nor its time tells that there is a mark. Who may read some messages only is refused nothing and gets the list, also of a lead with none of their messages: a null there would tell of a message they may not read.
+- **The reasons hold no value** (TINB4S08j). The texts of `lead.assess.*` that an assessment writes to the lead (`reasons`, `missing`) or answers (`area.why`) name the criterion ("The budget is below the business's minimum.") and never an amount, a minimum, a place, a postcode, a state or a radius: `reasons` is a field of its own, read by members from whom the fact's field or the qualification settings are hidden, also on a shared screen and its copy. A text may be filled with another built-in text only; `rules.test.ts` goes over every one.
+- **No contact detail.** A marked phone number, address or name goes nowhere by itself. The readers of the lead's record: `readContext` of `inbox/ai/reply/generate.ts` gives the booking tools null for each (the booking's `customer_*` fields, and from there the calendar event), gives a turn that may have those tools no marked name, and leaves them out of `leadKeys`, but for the writer's own address, where the reply goes. Replies are sent to the identity's own address, never to a field of the lead (`inbox/send/prepare.ts`). The ingest, the send job and the merge write the record and send nothing. Outside these: a workflow a company builds itself can send to any address its formula reads (`workflows/steps/email.ts`), a lead's marked one too; it is not told of the mark. Nor is anybody who sees the value elsewhere than in the assessment: lists and details, a CSV export, a screen shared by a link and its copy on paper (`share/page.ts`, `share/copy.ts`) show a marked phone number, address or name as any other value, to the people whose rights show them the field.
 - **Later mails.** An unproven email that arrives when the lead already is a verified person's gives nothing: it is on the conversation for the members, starts no assessment and is not read by one.
-- **The proof beside a message.** `inbox.leads.timeline`, `inbox.messages.list` and `inbox.messages.send` give `senderProven` with each message: true or false for a stored incoming email of a mailbox whose provider's word is believed; null for every other message, one still `staged`, one from before 3618, and an email of any other mailbox (`senderProof` of `email/sender-proof.ts`, the one definition; the column holds null then). It is read only for messages the caller's store returned (`messageFacts` of `inbox/leads.ts`), and is null for a caller from whom the text of messages is hidden (TUI17, `hidesText`). Whoever acts on the column takes null as not proven: `provenMailSql`, `leadIsTheirs`, `messageStates`, `toUnverified` and the start word of the ingest.
-- **Still open.** An unproven email is on the lead as before: it is in the lead's timeline, its unread count, `last_message_*`, and in the history of a reply turn without booking tools.
+- **The proof beside a message.** `inbox.leads.timeline`, `inbox.messages.list` and `inbox.messages.send` give `senderProven` with each message: true or false for a stored incoming email of a mailbox whose provider's word is believed; null for every other message, one still `staged`, one from before 3618, and an email of any other mailbox (`senderProof` of `email/sender-proof.ts`, the one definition; the column holds null then). It is read only for messages the caller's store returned (`messageFacts` of `inbox/leads.ts`), and is null for a caller from whom the text of messages is hidden (TUI17, `hidesText`, which `unconfirmed` of an assessment asks too). Whoever acts on the column takes null as not proven: `provenMailSql`, `leadIsTheirs`, `messageStates`, `toUnverified` and the start word of the ingest.
+- **Still open.** An unproven email is on the lead as before: it is in the lead's timeline, its unread count, `last_message_*`, and in the history of a reply turn without booking tools, unless it is a stranger's in a person's thread (`strangerMailSql`, TINB4S08f): that is in no reply turn's history and in no assessment.
 
 ## Speed and data-loss repairs (track TPERF)
 
@@ -6940,7 +7437,7 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
 
 **Three projects.** `vitest.config.ts` runs the node packages and `tools/` in two projects with the same environment (`node`, `.env.test`) and global setup: `node-isolated` keeps Vitest's fresh module context per file, `node` shares each worker's modules between files (`isolate: false`), so a file there does not import the server's module graph again. A file goes to `node-isolated` when `nodeIsolationReasons` finds a reason in it or in a local file it imports (module mocks, env and global stubs, `process.env` writes, working-directory changes, fake timers, spies, module-state seams, process listeners, the isolation and permission suites) or when `MODULE_STATE_FILES` names it. The other packages and the apps stay in `browser` (happy-dom). The reasons found per file are kept in `node_modules/.cache/erp-vitest-isolation.json` by size and change time, so loading the configuration stays fast.
 
-**Order and workers.** `SlowFirstSequencer` orders every project's files together: shared before isolated, each group together (a shared worker is kept only while the next file is a shared one; the shared files then run while the run's own tenants are few, which the tests that walk every active tenant need), failed first, then the longest by the durations of earlier runs (a file that moved between the node projects keeps its duration), a file without one first by size; `--sequence.shuffle` gives an order drawn from `--sequence.seed`. `maxWorkers` is `workersFor(availableParallelism())`: one worker per CPU but one (the CPU left over is PostgreSQL's, on the same machine in verify and CI), at least one, under `pnpm test:split` too ("TVSP close" in `docs/DECISIONS.md`).
+**Order and workers.** `SlowFirstSequencer` orders every project's files together: shared before isolated, each group together (a shared worker is kept only while the next file is a shared one; the shared files then run while the run's own tenants are few, which the tests that walk every active tenant need), failed first, then the longest by the durations of earlier runs (a file that moved between the node projects keeps its duration), a file without one first by size; `--sequence.shuffle` gives an order drawn from `--sequence.seed`. `maxWorkers` is `workersFor(availableParallelism())`: on GitHub one worker per two CPUs, on a session's machine one per CPU but one (the others are PostgreSQL's, on the same machine in verify and CI), at least one, under `pnpm test:split` too ("Half of the CPUs" and "All but one CPU on a session's machine" in `docs/DECISIONS.md`).
 
 **The global setup.** `tools/db/global-setup.mjs` runs once per vitest process however many projects name it (`onceForAllProjects`) and leaves nothing running behind it. Its upkeep holds PostgreSQL advisory locks (`TEST_LOCKS` of `tools/db/lib.mjs`, two-key form): the prune of tenants, job pointers and scratch queues a transaction lock each, the delete of closed tenants a session lock (the setup skips the delete when another process holds it; `deleteClosedTestTenants` otherwise waits), the scratch template a session lock in the `postgres` database. The delete works on groups of 100, four tenants at a time, each still with its own `purge_tenant` calls and `deleteTenant`.
 
@@ -6948,11 +7445,11 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
 
 ## pnpm verify under its limit (track TVSP)
 
-This section supersedes the "about three minutes" row of `pnpm verify` in the commands table of section 16 (that row is left as it was). `pnpm verify` runs inside 1,000 s on a 4-CPU machine (acceptance suite `verify` of `tools/accept/suites.json`); the last three runs read 682.3 s (cold), 704 s and 677.4 s (`docs/KPI_LOG.md`, KVSP1) with one worker per CPU; with one CPU left to PostgreSQL (`workersFor`, "TVSP close" in `docs/DECISIONS.md`) a 4-CPU verify read 898.3 s (973.0 s with the typecheck cold) and a 2-CPU one 2,601.8 s.
+This section supersedes the "about three minutes" row of `pnpm verify` in the commands table of section 16 (that row is left as it was). `pnpm verify` shall run inside 1,000 s on a 4-CPU machine (acceptance suite `verify` of `tools/accept/suites.json`; since December 2026 it takes longer, `docs/KPI_LOG.md`); the last three runs read 682.3 s (cold), 704 s and 677.4 s (`docs/KPI_LOG.md`, KVSP1) with one worker per CPU; with one CPU left to PostgreSQL ("TVSP close" in `docs/DECISIONS.md`; since 25 December 2026 half of the CPUs are, since 30 December on GitHub only, `workersFor`) a 4-CPU verify read 898.3 s (973.0 s with the typecheck cold) and a 2-CPU one 2,601.8 s.
 
 - **Phases and lanes.** `tools/verify.mjs` defines the phases (`ensure`, `typecheck`, `lint`, `check`, `test`) and takes its lanes from `lanesFor(availableParallelism())` of `tools/verify-run.mjs`: from three CPUs `[typecheck, lint, check]` and `[test]`, on two CPUs or fewer one lane `[typecheck, lint, check, test]` (the tests' one worker and PostgreSQL take both CPUs). `ensure` (`node tools/db/ensure.mjs`) runs alone first, then the lanes run beside each other (the phases of a lane in turn). `tools/verify-run.mjs` is the runner: a phase running beside others is buffered and printed in one block, the `test` phase streams, the first failure prints `verify: FAILED at "<label>"` (phases failing within a short settle time are named too) and every other running phase is stopped with its whole process tree. `node tools/verify.mjs --only <phase>` runs `ensure` and that one phase. Tests: `tools/test/verify-runner.test.ts`, `tools/test/verify-no-browser.test.ts`; `node tools/checks/verify-selftest.mjs` proves that a broken file in each phase makes verify fail at that phase.
 - **`.tmp/verify`.** Emptied when verify starts; the `test` phase writes vitest's JSON report to `.tmp/verify/vitest.json`. It is what the count guard reads.
-- **Vitest layout** (`vitest.config.ts`). Node packages and `tools/` form three projects with the same environment and global setup (`tools/db/global-setup.mjs`): `node` (shared worker modules, `isolate: false`) takes every file that undoes what it changes; `node-isolated` (fresh module context per file) takes the files named by `nodeIsolationReasons`, minus what a file undoes itself (`UNDOABLE_REASONS`, with `KEEP_ISOLATED_FILES`) and the isolation and permission suites (`ISOLATED_SUITES`); `node-alone` (`ALONE_FILES`, `maxWorkers: 1`) runs the few files that must run alone, after the others. The `browser` project (happy-dom) takes the other packages and the apps. `maxWorkers` is one per CPU but one, at least one (`workersFor`), also under `pnpm test:split`: GitHub's verify runner has 4 vCPUs, and one worker per CPU beside PostgreSQL failed a 5 s and a 10 s limit there. A sequencer (`SlowFirstSequencer`) starts the shared files first and the slowest of every project first. The pool is Vitest's default process pool; the global setup builds one migrated scratch database template (`erp_tpl_<hash>`, `buildScratchTemplate`) that test helpers copy with `createFromScratchTemplate`, and `tools/db/prune-test-tenants.mjs` deletes closed test tenants. Tests of the layout: `tools/test/vitest-projects.test.ts`.
+- **Vitest layout** (`vitest.config.ts`). Node packages and `tools/` form three projects with the same environment and global setup (`tools/db/global-setup.mjs`): `node` (shared worker modules, `isolate: false`) takes every file that undoes what it changes; `node-isolated` (fresh module context per file) takes the files named by `nodeIsolationReasons`, minus what a file undoes itself (`UNDOABLE_REASONS`, with `KEEP_ISOLATED_FILES`) and the isolation and permission suites (`ISOLATED_SUITES`); `node-alone` (`ALONE_FILES`, `maxWorkers: 1`) runs the few files that must run alone, after the others. The `browser` project (happy-dom) takes the other packages and the apps. `maxWorkers` is one per two CPUs on GitHub and one per CPU but one elsewhere, at least one (`workersFor`), also under `pnpm test:split`: GitHub's verify runner has 4 vCPUs, and one worker per CPU beside PostgreSQL failed a 5 s and a 10 s limit there. A sequencer (`SlowFirstSequencer`) starts the shared files first and the slowest of every project first. The pool is Vitest's default process pool; the global setup builds one migrated scratch database template (`erp_tpl_<hash>`, `buildScratchTemplate`) that test helpers copy with `createFromScratchTemplate`, and `tools/db/prune-test-tenants.mjs` deletes closed test tenants. Tests of the layout: `tools/test/vitest-projects.test.ts`.
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
@@ -6976,9 +7473,10 @@ replaces its statements where they differ.
 - `BUILT_METHODS` (`packages/server/src/auth/signin-methods.ts`): what the code can serve. A name in
   `SIGNIN_METHODS` that is not built is dropped with a warning. `deployedMethods()` is the two
   together.
-- Feature keys `signin.methods` (a tenant's host accepts the deployed first factors) and
-  `signin.policy` (the tenant's stored policy row counts). Both start off. With neither, a tenant
-  stays on the emailed code.
+- Feature keys `signin.methods` (the host of a tenant without a stored policy accepts the deployed
+  first factors) and `signin.policy` (the editor of the policy). Both start off. With neither and
+  without a stored policy, a tenant stays on the emailed code. A stored policy counts whatever the
+  keys say (J-3).
 
 **`effectivePolicy(row, features, deployed)`** (`packages/server/src/auth/signin-policy.ts`) is the
 one function that says what a host accepts:
@@ -6986,16 +7484,21 @@ one function that says what a host accepts:
 | Host | Features | Result |
 | --- | --- | --- |
 | platform address | (none) | deployment dormant: legacy (emailed code, 30 days). Otherwise `email-code` plus the deployed first factors, default limits, second factor optional |
-| tenant host | neither key | legacy policy |
-| tenant host | `signin.methods` only | default policy; methods cut to `email-code` plus the deployed first factors |
-| tenant host | `signin.policy` only | the stored row, cut to `email-code` alone (no first factor is deployed for it) |
-| tenant host | both keys | the stored row, cut to `email-code` plus the deployed first factors; an empty result becomes `email-code` |
+| tenant host, no stored row | neither key | legacy policy |
+| tenant host, no stored row | `signin.methods` | default policy; methods cut to `email-code` plus the deployed first factors |
+| tenant host, no stored row | `signin.policy` only | default policy, cut to `email-code` alone |
+| tenant host, stored row | any | the stored row, its methods cut to those deployed. None left: nobody can sign in, except that a row of `sso` alone without an active connection accepts `email-code` |
 
-`required` second factor falls back to `optional` unless `totp` or `passkey` is deployed. The method
-cut is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a session (T05S14a F1):
-`signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session proven only by a method
-that was since switched off (or whose tenant lost `signin.methods`), without an extra statement. The
-row is kept: switching the method back on revives the session within its own limits. A support
+A stored `required` second factor stays `required`, also where no second factor is deployed. Such a rule
+cannot be saved (`totp` must be deployed; an accepted method must be); one that exists already is counted
+by the staff alert `signin_rule_unmet` (`auth/unmet-rules.ts`), named by `pnpm signin:rules`, and loosened with
+`signin.policyLoosen`, by an admin still signed in or by a support session with a reason. The method
+cut of a host without a row is the pure `acceptableFirstFactors`; `survivesMethodCut` applies it to a
+session (T05S14a F1): `signinSwitchedOff` in `auth/index.ts` makes `rpc.ts` answer 401 for a session
+proven only by a method that was since switched off (or whose tenant lost `signin.methods`). It asks with
+the plan's features also where a billing state takes them away, and, where the keys refuse the session, the
+stored row (`savedPolicyRow`, 30 s per process, `acceptedByRow`); an ordinary request sends no statement
+more. The row is kept: switching the method back on revives the session within its own limits. A support
 session is never cut. The part of the policy kept in the tenant's row is applied by
 `signin_sessions_apply_policy` after `signin.policySet` (outbox event `signin.policy_changed`,
 `packages/server/src/cron.ts`).
@@ -7037,7 +7540,7 @@ and every procedure answers `SIGNIN_REQUIRED` until the first correct code repla
 (403, `packages/api-contract/src/errors.ts`) has reason `second-factor`, `fresh` or `policy`.
 
 **Procedures** (`packages/server/src/procedures/signin.ts`, contract `signin.ts`): `signin.policyGet`,
-`signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
+`signin.policyLoosen`, `signin.policySet` (with `dryRun` count; step-up by `assertFreshSignIn`, 15 minutes),
 `signin.sessionsEnd`, `signin.account`, `signin.devices`, `signin.deviceEnd`,
 `signin.devicesEndOthers`; `GET /api/signin/options`; `me.get` carries `signIn` (optional).
 Staff: admin `signin.authenticatorRemove` (`packages/server-admin/src/procedures/signin.ts`), for
@@ -7084,13 +7587,42 @@ local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The 
 **The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
 code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
 every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
-is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+is refused), captures the console and `ctx.log`, enforces the output size and loads the script with the literal
 `await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
-When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
-capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+The requests behind it get their turn in the order they came; one that has not looked for 200 ms is taken for cancelled and passed over, and has its old place again if it does look.
+`packages/script-sdk/test/workerd.test.ts` runs `core.mjs` and `worker.mjs` in `workerd`, the open-source Workers runtime
+(a development dependency), with the adapter's compatibility date; Cloudflare's hosted service itself is still the
+owner's live check.
+
+**What a script sees.** At load, before any script, both entries call `closeGlobals`: every global that is not on the list
+`SCRIPT_GLOBALS` of `core.mjs` is deleted from `globalThis` and from its prototypes (in the Workers runtime `fetch` and the
+classes live there). A script has:
+- network: `fetch` only, which reaches the run's API and nothing else and counts each call;
+- output: `console` only, an object of ours. `log`, `info`, `warn`, `error`, `debug`, `trace`, `dir`, `dirxml`, `table`,
+  `group`, `groupCollapsed` and a failed `assert` write into the run's log; `groupEnd`, `clear`, `count`, `countReset`,
+  `time`, `timeLog`, `timeEnd`, `timeStamp`, `profile` and `profileEnd` do nothing;
+- the language itself (`Object`, `Array`, `Map`, `Promise`, `JSON`, `Intl`, `Math`, `Date`, the typed arrays, the errors);
+- time: `setTimeout`, `setInterval`, `setImmediate` and their `clear…`, `queueMicrotask`, `performance`;
+- data: `URL`, `URLSearchParams`, `URLPattern`, `Headers`, `Request`, `Response`, `FormData`, `Blob`, `File`, `Buffer`,
+  the text encoders and decoders, the streams and compression streams, `crypto`, `atob`, `btoa`, `structuredClone`, `Event`,
+  `EventTarget`, `AbortController`, `AbortSignal`, `DOMException`.
+It has no `WebSocket`, `EventSource`, `navigator` (`sendBeacon`), `caches`, `reportError`, `scheduler`, `Cloudflare` or
+`process`. A name the platform adds later is missing until it is put on the list. Imports, which could name the platform's
+socket modules, are refused by the compiler, not here. The local stand-in leaves its scripts Node's `process` as well, so it
+is no security boundary. An error a script throws outside its run (in a timer) is still reported by the platform itself.
+
+**One run and the next.** Every run has its own state, and timers and promise callbacks carry the run they were made in
+(`AsyncLocalStorage`). When a run ends, or when the next run takes the place of one that never settled, its state is closed
+and its timers are stopped: a `fetch` its timers or promises still try is refused and their lines are dropped, whichever run is
+live. A listener, callback or replaced built-in it left behind that the live run itself calls acts as the live run, with that
+run's guard and log. The
+platform's own `fetch` and console are never put back. The runtime reads a request and sends the token with what it took at
+load. Module state of an isolate persists between runs of one script version, and a script can share its own data between
+its own runs through it or through `globalThis`, or break its own later runs (T19C); nothing secret of the platform is kept
+in it.
 
 **Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
 (`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
@@ -7119,6 +7651,13 @@ never followed; 5xx, 429 and network failures are `SandboxUnavailableError`. The
 `tools/script-sandbox/cloudflare/`: `dispatch.mjs` (checks size and signature, then runs the user Worker with the run's
 limits) and `outbound.mjs` (lets a script reach only its run's own API host); the owner deploys both
 (`docs/HUMAN_TODO.md`, 9.T19A-2). Tests use `packages/script-sandbox/test/fake-dispatch.ts`.
+
+**What a run says of itself.** A script may replace any built-in, so the runtime hands its answer over as finished JSON
+text made of primitives (`runText` in `core.mjs`), and nothing the script changed is asked on the way. Its process is
+still the script's: it can write an answer of its own. Both adapters therefore cut a run's answer to the run's limits
+(`src/claims.ts`: 200 log lines, 2 kB a line, 16 kB, `limits.calls`, 1 MB of output, no error beside an `ok`), and
+`dispatch.mjs` passes on no time and no `timeout` that the user Worker claims. Within the limits `status`, `logs` and
+`calls` are the script's word; nothing that must be true may rest on them.
 
 **Tables.** `platform.scripts` and `platform.script_versions` hold scripts and their immutable versions;
 `platform.script_tenant_policy` the per-tenant rules; `platform.script_settings` the platform-wide settings (no tenant
@@ -7282,11 +7821,24 @@ More precisely (TINB4S08b, `notifyUnanswered` of `reply/handoff.ts`): of the web
 
 Since TINB4S08c all other channels together have a cap of the same kind (`NOTICE_CAPS`): `MESSAGE_NOTICES_PER_HOUR` (30), because anybody can send emails in any number of names. The two caps are counted apart, under the same lock, and each has its closing notice (`cause: 'more_messages'` for this one). `inbox.handoff` is not capped on any channel, so an emergency the model named before its call broke off is now told at once on every channel, not only in website chats.
 
-**A marked message** (bundle 4, joined with these rules at TINB4's merge with main). While a message its adapter marked `automated` waits, no turn starts in the conversation (`gatesHold` of `reply/claim.ts`), and staff are told by `inbox.handoff` with `subject.cause` `marked` (`toldOfMarked` of `reply/job.ts`). It is one more cause of `notifyUnanswered`: the recipients of a handover, once an hour and conversation, and not beside a notice of an emergency that still waits there. It has a cap of its own, of `MESSAGE_NOTICES_PER_HOUR` too, and is held back past it, because a forged From costs its sender nothing and can bear any name; counted with the other causes, 30 of them an hour would hold back the notice of every ordinary customer. Both share the closing notice. No model reads such a mail, so nothing held back is known to be an emergency, and the closing notice says that any of them may be urgent. A marked message of a writer who opted out is told as `opted_out`. An email that only proves nobody is not marked: it gets a turn, without the booking tools and told of everything, so an emergency in it is found and told as any other.
+**A marked message** (bundle 4, joined with these rules at TINB4's merge with main). While a message its adapter marked `automated` waits, no turn starts in the conversation (`gatesHold` of `reply/claim.ts`), and staff are told by `inbox.handoff` with `subject.cause` `marked` (`toldOfMarked` of `reply/job.ts`). It is one more cause of `notifyUnanswered`: the recipients of a handover, once an hour and conversation, and not beside a notice of an emergency that still waits there. It has a cap of its own, of `MESSAGE_NOTICES_PER_HOUR` too, and is held back past it, because a forged From costs its sender nothing and can bear any name; counted with the other causes, 30 of them an hour would hold back the notice of every ordinary customer. Both share the closing notice. No model reads such a mail, so nothing held back is known to be an emergency, and the closing notice says that any of them may be urgent. A marked message of a writer who opted out is told as `opted_out`. An email that only proves nobody is not marked: it gets a turn, without the booking tools and told of everything, so an emergency in it is found and told as any other; a stranger's gets the turn of the next paragraph.
+
+**A stranger in the thread** (TINB4S08f, `strangerMailSql`). Under its claim a run asks once which of the waiting messages a stranger wrote (`waitingStrangers` of `reply/claim.ts`).
+- Only strangers wrote: `leaveToStaff` of `reply/job.ts`. Nothing is written to the customer, and nothing is held, handed over, marked, booked or cancelled in their name, whatever the AI's reply limit says. The model is asked as after hours (`stay_silent`): for an emergency only, without the tools of a provider, and nothing else it writes or calls is used. Staff are told, then the messages count as handled (turn row `silent`), so the customer's next one gets a turn as always. When the model fails, staff are told at once and the next attempt asks again; the last one, or the daily limit, ends it without a handover.
+- The customer's own mail waits beside it, before or after: the turn answers that alone. The stranger's words are not in its prompt, and it has no booking tools (`leadIsTheirs`). Staff are told of the stranger first. An emergency in the stranger's mail is then not looked for: the notice stands for it.
+- Staff are told by `inbox.unanswered` with the cause `other_sender`, once an hour and conversation. It counts under the cap of the marked messages (`NOT_THE_CUSTOMER` of `reply/handoff.ts`), so strangers hold back no notice of a customer. An emergency is told by `inbox.handoff` past the cap, also once an hour and conversation (`emergencyTold`), because no hold ends the row of such mails. That notice bears the cause `other_sender` too (review of TINB4S08f): no handover follows it and the customer's own mail is answered on, so it stands for no notice about the customer. `staffTold` and `notToldYet` of `reply/handoff.ts` leave out an emergency notice with a cause, so the customer's mail the AI cannot answer within that hour, and a handover of it, are told as ever; within its hour the ordinary notice of the same conversation is not raised beside it.
+  The notice has a text of its own (TINB4S08g, `strangerText` of `notifications/kinds.ts`, keys `inbox.handoff.title.other_sender` and `.body.other_sender`): an urgent message came from somebody who is not proven to be the customer, the AI goes on answering the customer, read it now. Every other `inbox.handoff` keeps its text.
+- The STOP word keeps its rule: it opts the thread's person out whoever wrote it.
+- What waits is counted from the `handled_through_seq` that `claimTurn` reads under its lock, not from the gate's earlier reading (TINB4S08i). The turn is told the customer's waiting messages also when a hundred others of the lead say they are later: the timeline's page is by the time a sender chose, so what waits beside a full page is read by its place in the thread (`waitingBeside` of `reply/generate.ts`).
 
 **Tables.** `3620_inbox_ai.sql`: `tenant.inbox_settings.ai` (the settings JSON, at most 16,384 bytes, checked by `inboxAiSettingsSchema`), `tenant.inbox_channels.ai_mode` (`off`, `draft`, `auto`) and the columns `ai_paused_until`, `ai_paused_by`, `ai_paused_reason`, `reply_lease_until`, `handled_through_seq` of `tenant.inbox_threads`. `3621_inbox_ai_turns.sql`: `tenant.inbox_ai_turns` (one row per model turn: `conversation_id`, `seq`, `task` `inbox.reply` or `inbox.leads`, `outcome`, `tokens`, `model`, `prompt_version`, `guard_codes`, `message_id`), primary key from `tenant_id`, protected, holding no conversation text.
 
 **Procedures.** Six, all feature `inbox.ai.reply`: `inbox.ai.settings.get` and `.set` (grant `customize`); `inbox.conversations.takeOver` and `.release`, `inbox.messages.approveDraft` and `.discardDraft` (no grant; the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it, else `FORBIDDEN`). `inbox.channels.update` also takes `aiMode`. The rows of section 10 give inputs and outputs.
+
+**The right to send** (TINB4S08e). Every way a message leaves on a member's word asks what `inbox.messages.send` asks of its writer, before anything is written. One check, `assertMaySend` of `inbox/outbound.ts`: the create right on the message type, and none of the fields a message cannot do without (`conversation`, `direction`, `author`, `body`) hidden or read-only for them. `queueOutbound` asks it, and `assertMaySendAs` of `inbox/leads.ts` for the two ways that store no new record; there a condition of the create rule must hold on the message as one of theirs. With a link rule (`via`) each condition, also a branch's, is judged on the message as one of theirs, as the store judges a new record; only whether the caller may read the record a branch points to, or change it where the branch says `action: 'update'`, is asked of the store on the message as it is stored (review). `maySendAny` is the same question without the refusal; `maySend` of `inbox.conversations.replyOptions` answers with it (merge of main, 25 December 2026).
+- `inbox.messages.retry` asks it, the read right on the message, its conversation and that conversation's lead (`NOT_FOUND`), and the update right on the conversation (`FORBIDDEN`). A create rule with a condition must hold on the message as it is stored too, so who may create only messages of their own sends only their own again. `inbox_not_failed` is told only to who has these rights.
+- `inbox.messages.approveDraft` asks it for a text that differs from the draft's; a `preview` the caller may not write is left empty. The same text, or none, is no edit: the approval then asks what it asked before.
+- **The daily limit of a channel** has one definition, `atSendLimit` of `inbox/outbound.ts`, asked under the channel's lock by `takeSendPlace` (a send, a retry, an approval): the outbound messages queued on this UTC day, drafts not counted. A message sent again counts in the day it is sent again, each time (`inbox_messages.sent_again`, migration 3636), and an approved draft in the day it is approved. At the limit the answer is `inbox_send_limit` and nothing is queued.
 
 **What TINB4 relies on.** `inboxModelTurn` with task `inbox.leads` (the task is already in `INBOX_AI_TASKS` and in the check of `inbox_ai_turns.task`; it shares the daily limit), and the `extra` hook of `turnTools` for a tool such as `update_lead_fields`.
 
@@ -7310,6 +7862,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
 - `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
 - `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
 - What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
+- (track TIMPVH) Since TIMPVH `code_verifier_box` holds two sealed boxes: that one, and beside it the member `connection`, sealed for `oauth_state:<hash>:connection`, with the connection's id, its connector and, for account hosts, `apiHost` and `oauthHost`. No column and no migration was added.
 
 ### The lease
 
@@ -7393,10 +7946,20 @@ no screen.
 - **Route limiter.** `packages/server/src/middleware/route-limiter.ts` holds `routeLimiter` (a
   fixed-window counter in the process's memory, bounded keys) and `OPEN_ROUTE_LIMITS` (one row per
   open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
+  Three webhooks to which one sender posts for every tenant are not counted by call. Meta's `POST`
+  (`/api/inbox/hooks/meta`) counts refused signatures (`SIGNED_ROUTE_LIMITS`, `signedRouteLimiter`):
+  after 60 in a minute the address gets `429` until the window ends, before its body is read. Stripe's
+  two (`/api/auth/stripe/webhook`, `/api/hooks/payments`) count nothing: anybody can enter our address
+  in a Stripe account of their own and make Stripe send wrongly signed events from the addresses ours
+  come from. A forged request costs a body of at most 2 MB, one HMAC and no statement on the
+  platform's address.
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
-  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
+  right, or `CLIENT_IP_HEADER`); an IPv6 address counts by its /64 prefix (`addressKey`). The sign-in
+  limits of both instances count by `countedAddress` (`network.ts`: the same
+  settings, no `x-real-ip`), which `withClientAddress` (`auth/rate-limit.ts`) hands to the library;
+  without a usable address they share one count. The answer is `tooManyRequests` of `middleware/errors.ts` (the `429` of the
   webhook route moved there). `scrubSecrets` (`adapters/scrub.ts`) got added patterns for secrets
   the platform did not yet remove from reports.
 - **Readiness rules.** `packages/server/src/health/readiness.ts`: `readinessVerdict` (pure; facts
@@ -7405,7 +7968,9 @@ no screen.
 - **Facts.** `packages/server/src/health/facts.ts` gathers them from existing code: `pingDb` and
   `assertSafeDbRole` for the database, `queue.stats()` for the lag, `failures.list` of the queue for
   the dead jobs of the last hour (the `staff` queue left out), the production predicate of
-  `domain.ts` for the missing settings. Each database read has a 5 s deadline, and the databases are
+  `domain.ts` for the missing settings, `signInWithoutAddress` (`auth/rate-limit.ts`, handed in by
+  `routes/index.ts`) for sign-in requests counted without a client address (null in a local run and
+  in the portal, whose bundle holds no member sign-in). Each database read has a 5 s deadline, and the databases are
   read in parallel. The migrations fact is left null in the client API.
 - **Route.** `GET /api/health/ready` (`routes/health.ts`): `200` or `503`, `no-store`; `{status}`
   for anyone, `{status, codes}` for the holder of `CRON_SECRET`. Operation: `docs/RUNBOOK.md`.
@@ -7413,9 +7978,9 @@ no screen.
 ## Staff workspace host (track T19W)
 
 `createApp` takes the option `workspace: { host, tenantHost }` (`AppDeps.workspace`, type `WorkspaceOption`
-in `packages/server/src/middleware/workspace.ts`). Only the future workspace deployment sets it, from
-`WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`. No code reads those two variables yet: `apps/workspace`
-is deferred, the client and admin deployments never set the option, and `.env.example` has no line for them.
+in `packages/server/src/middleware/workspace.ts`). Only the workspace app sets it
+(`apps/workspace/server/index.ts`, track TUI19), from `WORKSPACE_HOST` and `WORKSPACE_TENANT_HOST`,
+which have their lines in `.env.example`; the client and admin deployments never set the option.
 Unset, nothing changes. `workspaceAlias` normalises both names and throws for a blank or non-hostname value,
 equal names, or a platform address as `host`.
 
@@ -7441,8 +8006,85 @@ The K1 self-test fault `workspace-host` (`tools/kpi/k1-selftest.mjs`) removes th
 be caught. Tests: `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`
 and `packages/server/test/isolation/workspace.test.ts`.
 
-Deferred (`autobuild/UI_DEFERRED.md`): the client app entry, the workspace blocks, `apps/workspace` and the
-bundle boundary.
+The client app entry, the workspace blocks, `apps/workspace` and the bundle border are built (track TUI19,
+next section).
+
+## Staff care pages and the staff workspace app (track TUI19)
+
+Screens over staff procedures that existed already; no procedure, permission, feature key, migration or
+frozen contract was added.
+
+The sentences of the sections on T11D and T11E (and of "Fleet, alerts and isolation procedures") that call
+the screens of their procedures deferred are from before this track: the screens are the ones below.
+
+**Pages of the staff console** (`apps/admin`). The pages under `/alerts`, `/upgrades/waves`,
+`/upgrades/change-sets` and `/catalogue`, the figures above the customer list and the two tabs of a customer
+are chunks of their own; the customer list and the customer's page around them are in the first load. The
+server refuses whatever the role may not do.
+
+| Address | Screen | Sees | Does |
+| --- | --- | --- | --- |
+| `/alerts?state=&severity=&id=` | alerts, the isolation check, closing a payment alert with a note | `fleet.read` | `alerts.manage` |
+| `/tenants` | health and figures above and in the customer list | `tenants.read`, `fleet.read` | |
+| `/tenants/$tenantId?tab=health&days=30\|90` | health of a customer | `fleet.read`, `jobs.read` | |
+| `/tenants/$tenantId?tab=restore&run=` | restore one customer to a past moment | `tenants.read` | `tenants.restore`; the switch: `plans.write` |
+| `/upgrades/waves` | upgrades in waves: list, create | `upgrades.run` | `upgrades.run` |
+| `/upgrades/waves/$rolloutId` | report, control, progress, taking back | `upgrades.run` | `upgrades.run` |
+| `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | change sets | `templates.read` | `templates.write`; the link to new waves: `upgrades.run` |
+| `/catalogue?part=` | the catalogue of businesses | `advertising.read` | `advertising.manage` |
+
+- **Where they are wired.** Routes: `views/care/routes.tsx` (`careRoutes`, one line in `router.tsx`); menu:
+  `views/care/nav.ts` (`careNav`, filtered by permission in `shell.tsx`; new entries of pages for looking
+  after customers go there, "Personal changes" of TUP5 stands there too); tabs of a customer:
+  `views/care/tenant-tabs.tsx`; tabs of "Upgrades": `views/care/upgrade-tabs.tsx`. The open tab of a customer
+  is `?tab=`, so a long restore survives a reload.
+- **Container and view.** A page is a container (`page.tsx` or `tab.tsx`: queries, changes, address) and a
+  view (`*-view.tsx`) that gets data, callbacks and link targets by props and imports neither the staff API
+  nor the router, the query library or oRPC. A link in a view is an `<a href>` with `onNavigate(href)`.
+  `node autobuild/archive/TUI19/steps/tui19-checks.mjs views <folder>` checks it. This is what TUI22 turns into blocks.
+- **Before a change is sent** each asks whether the same person is still signed in (`useSameStaff` of
+  `views/same-staff.ts`).
+- **Parts of `@erp/blocks-staff`** (props only, no fetching; not registered block types, because a block
+  type reads data through hooks and the console has none yet): `@erp/blocks-staff/progress`
+  (`PhaseProgress`: what the server reported, no percentage, no estimate), `/parts` (`HealthBadge`,
+  `FigureStrip`), `/chart` (`MetricChart`). The main entry exports none of them, so each comes with the
+  page that uses it; only `HealthBadge` is in the console's first load, because the customer list draws it. `MetricChart` draws like the private `Chart` of `views/tenants/usage.tsx`.
+- **Reading again.** Alerts every 60 s; an open upgrade in waves every 5 s; an open restore run every 3 s.
+- **Restore switched off.** `tenantRestore.get`, `list` and `cancel` then answer `feature_off`; the tab says
+  so and, for a reader with `audit.read`, shows the last entry of each run from the customer's audit log.
+- **What the restore tab asks before a start.** `views/care/restore/report-read.ts` reads the run's report
+  (the contract hands it on as it is) and holds the two rules by which the server asks, each named with its
+  place there: `accessToReview` (`packages/server-admin/src/restore/review.ts`) and `deletedChoice`
+  (`deleted.ts`). Deleted records and comments: they stay (`keepDeleted: 'all'`) or come back
+  (`confirmDeleted: true`); nothing is chosen beforehand and nothing is sent without an answer. Files taken off
+  a record come back whatever is chosen and have a tick of their own (`confirmDeleted: true`). The tick for
+  access (`confirmAccessChanges`) is there only when the server asks for it. Single records by their ids are
+  the command's (`--keep-deleted <ids>`). `refusal.ts` has the words of a refused preview or start; a code
+  without words is shown with its code. `apps/admin/test/tenant-restore-start.test.tsx` reads the refusal codes,
+  the parts of the report and both rules from the server's files: a change there turns it red.
+
+**The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
+per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`
+registers no service worker and adds one sentence to the sign-in page. `apps/client/src/main.tsx` and
+`apps/workspace/src/main.tsx` call it. `@erp/blocks-staff/workspace` exports `registerWorkspaceBlocks`
+(block `staffws.note`, feature `staff`; the console registers it too, so staff can edit those pages there).
+`apps/workspace` holds `src/{main.tsx,index.ts,marker.ts}`, the client's build taken from
+`apps/client/vite.config.ts` (no manifest, no service worker) and `server/{index,hosted}.ts`: the client's
+API with the option `workspace`. Without both names a hosted function answers 503 on every path and the
+local server does not start. Locally: `pnpm dev:workspace` (`work.localhost:5175`, API 3005).
+
+**What each bundle may contain.** `pnpm check:markers` builds both apps: no `STAFF_ONLY::` marker in either,
+no `STAFF_WORKSPACE::` marker in `apps/client/dist`, both `STAFF_WORKSPACE::` markers (of the blocks and of
+the app) in `apps/workspace/dist`, and nothing but its three files in `apps/workspace/src`.
+`check:deploy-build` fails when the workspace's server function holds a file of one of the four staff
+packages. The import rules hold the border: `packages/blocks-staff/src/workspace` imports nothing else of
+`blocks-staff`, and `apps/workspace` reaches `@erp/server` and `@erp/db` from `server/` only.
+
+**What the browser suites read** (`e2e/a11y/staff-care.spec.ts`, `e2e/a11y/workspace.spec.ts`). Of the 14
+named states only `workspace-note` and `workspace-sign-in` are read in all four combinations of size and
+language; `alerts`, `change-sets`, `change-set`, `waves`, `waves-new`, `wave`, `tenants`, `health`,
+`restore`, `restore-start`, `restore-run` and `catalogue` in two (desktop in English, phone in `ar-XB`).
+`alerts-close` and `wave-take-back` are read by the full run only. `CARE_FULL=1` reads all.
 
 ## The fleet tick, health and alerts (track T11D)
 
@@ -7452,7 +8094,7 @@ and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/
 tenant record.
 
 **The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
-`rules`, `credits`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+`rules`, `credits`, `revenue`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
 unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
 a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
 part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
@@ -7468,7 +8110,7 @@ stops its ticks before its jobs.
 (`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
 so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
 are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
-lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.health`, `fleet.sweep`. A part that leaves
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
@@ -7501,10 +8143,55 @@ not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+after the month ended; key `credits_pending:<month>`), `billing_event_open` (chain F repairs 14, warning,
+platform, hourly, `fleet/billing-events.ts`: payment events of Stripe first taken more than an hour ago, by
+the database's clock, and still not done; the condition carries their number; key `billing_event_open`), `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
-of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`),
+`signup_plan_unavailable` (critical, platform, every 5 minutes, only where self-signup is on: the plan of a
+signup that names none is missing, retired or not public; key `signup_plan_unavailable:<state>`; TUI08S14),
+`oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
+vendor refused the platform's own OAuth client at a refresh; one row per connector in
+`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`),
+`oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
+migration 3743; the outcome `marked_<code>` of a connection marked after a day of refusals holds for 26 hours, and
+`marked_ours_<code>` does so for `oauth_client_refused`), `oauth_vendor_away` (warning, the same way: the outcome
+`vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`) and
+`signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
+rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
+not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
+`GET /api/signin/options` on `app.<APP_DOMAIN>` (3 s; its `methods` hold the deployed first factors, its
+`authenticator` says `totp`; an answer that is not the platform address's own throws). The rule then reads the
+workspaces database by database as the admin role, 8 at once, for at most 4 s, and keeps its position in the job
+cursor `fleet.signin_rule_unmet`. What was found counts at once; without a find the rule throws until a look
+reached every workspace, so silence neither opens nor resolves the alert.
+
+**The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
+Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
+`verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
+whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). `due-units`
+begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. One more rule
+stands beside those above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
+an open test never came; key `experiment_figures_missing:<test id>`).
+
+**The figures of a tenant's tests** (track TAB2, `packages/server/src/experiments/figures.ts`). The hourly job
+`experiments.tenant-tick` has the step `figures`: due units, one slice per test in turn for at most 10 seconds, then
+the verdict of every open test, and once of one that ended. It asks to be run again only when it settled or postponed
+a unit and a test that did not fail still has due units. A test whose slice failed comes after all others at the next
+run of the process; no answer in what others left of the time is not a failure, unless it failed before. More than
+2 % missing results are reported once per test and day by the kind and the code `experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
+one test at once, for a kind that handed in totals, and answers its report.
+A run commits each change with `commitChange`, not `ctx.commit`, which would record the event of the run done with the
+first change: the retry of a step that failed, and the run `again` asks for, would be skipped (`tenant-tick.ts`).
+
+**Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
+`experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
+they hold the same units; of the sources only the number is told. `forecast` answers what the start stored, and for a
+draft what a start would store now (`draftForecast`). A tenant's figures are read in the tenant on the database
+`staffTenantDb` hands out: first the log row of the request (`staff_access.tests_read`), then `noteStaffRead`, then the
+figures; when either record cannot be written, the answer is an error and holds nothing of the tenant. No figure
+is copied to the platform, a log or an error: a figure the rules refuse is named by its path.
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
@@ -7536,6 +8223,72 @@ setting or tenant on a pooled connection. `isolation.run` runs the same check on
 processes never run the day at once; this replaces the old statement that no cron calls the credits
 run (track T11C: the run is now called by this tick, `pnpm credits:run` stays for a manual run).
 `sweepPart` deletes `isolation_checks` rows older than 90 days once a day.
+
+**The daily reading of revenue** (track TAB2, `packages/server-admin/src/revenue/daily.ts`).
+`revenuePart` goes once a day over the events `REVENUE_EVENTS` of Stripe, newest first, and gives
+each to `revenueOfEvent`, as the webhook does, so what the webhook missed is stored a day later. A
+pass begins 3 days back, or an hour before the last finished pass began, or at the oldest event
+that is still open, whichever is earliest, and never more than 30 days back (as long as Stripe keeps
+an event); the first pass ever reads 30 days. An event is open when it failed, when no company has
+its subscription, or while a refund is under way; when it is 30 days old it is reported once (type
+and code) and given up. The unit of work is one event: none starts with less than
+`REVENUE_MIN_LEFT_MS` (7 s) left, and the cursor `fleet.revenue` (the pass, its counts and the
+lease) moves after each, so a pass goes on across ticks, days and killed processes. At its end
+`user_id` is taken off the rows paid more than 400 days ago, and the times of deleted signups older
+than 180 days are cleared (below), 5,000 rows at a time. `detail` holds `read`, `added`, `open`,
+`givenUp`, `cleared`, `signupsCleared`, `done`, and `gap` (days that nobody read) when a worker was away for more than
+30 days. Without a Stripe key, and without `STRIPE_MOCK_URL` in a local environment, the part
+answers `skipped: 'no_stripe'` and claims nothing.
+
+**Revenue of the past, and of a company that is deleted** (track TAB2, the same folder).
+`backfillRevenue` (`backfill.ts`, `pnpm billing:revenue`) goes over Stripe's lists of paid invoices,
+refunds and disputes in slices, because events older than 30 days are gone.
+`storeRevenueBeforeDelete` (`before-delete.ts`) stores the paid invoices of all the tenant's
+subscriptions that have no rows yet, within 10 seconds, without a retry, and never throws; an
+unfinished reading is reported and the deletion goes on. It runs on every path that deletes a tenant,
+after its subscriptions were cancelled and while the rows it needs (`auth.subscription`,
+`platform.signups`, `platform.tenants`) are there. The deletion of the lifecycle tick (staff's and the
+automatic one, "Deleting a tenant as an operation") reads at the start of its phase `platform`, right
+before the transaction that removes those rows, so what the webhook or the daily reading stores during
+the earlier phases counts too. It reads in slices (`storeRevenueSlice`): each takes what the slice of the
+tick has left, all together 10 seconds, and the cursor (`revenue`) keeps what they took; a reading whose
+process was killed is done once more, and after two such ends left out (`cut_off`). How it ended stands
+in the cursor and then in the `result` of the operation and the staff audit row `lifecycle.delete`:
+`revenue: { complete: true }`, or `{ complete: false, code, subscriptionsLeft }`; the certificate, which
+counts what was deleted, says nothing of it. Its time is measured with `performance.now()`, so a wall
+clock that steps does not end it. A tool or test that
+calls `deleteTenant` itself has the reading there, between the cancelling and the first removal (option
+`revenue`: a Stripe client, or false; none with `cancelSubscriptions: false`). A row is written once by its
+key, so a second reading stores nothing twice, and in the transaction that removes the tenant its rows
+lose the tenant's id and stay. Both skip stored invoices with `storedInvoices` (`stored.ts`), as the
+daily reading does.
+
+**Who signed up and paid nothing, once the company is deleted** (track TAB2,
+`packages/server-admin/src/revenue/deleted-signups.ts`, migration
+`4314`). The baseline of a revenue goal (`baselineOf`) is made of everybody who signed up in the last 180
+days, and a company that never paid may be deleted before those days are over (by staff, or by the
+automatic deletion where `lifecycle.auto_delete` is on). So the transaction of
+`deleteTenant` that removes the signups keeps the time of each in `platform.deleted_signups`
+(`signed_up_at`, `people`). It holds no id, name or address; whoever has staff rights on the database
+could still join a row to the deletion's certificate and audit row through the transaction number the
+database keeps beside each row (`xmin`), so it is not anonymous in the strict sense. `people` counts
+those whom no other signup and no row of `platform.revenue_entries` still counts; it is 0 for the others,
+whose row only keeps the first signup known, since which the signups per day are counted. The baseline takes
+each of them as a value of 0, within the same days, order and limit as the others. An advisory lock makes two
+deletions of one person's companies wait for each other. The daily reading clears the rows after 180 days
+but for the newest of the old ones, which says that people signed up before these days. Only `erp_admin`
+has rights on the table. Not exact, because no id is kept: a person who signs up again after the deletion
+counts twice until the first time is 180 days old; one who still counts through another signup counts
+with that one's day, and leaves with it; and the shown goal `signed_up` of a person whose unpaid company
+was deleted before the unit was measured (7 days after it was seen) reads 0. The goals `signed_up` and
+`paid` have their baseline from ended tests, not from signups.
+
+**Known limit: a company as a unit of a test counts 0 once it is deleted.** Its rows lose its id, so from
+that day on `measureRevenue` and `measurePaid` find nothing for it, also not what it paid before. A closed
+company is deleted by itself after 30 days, so this happens within the days of a goal such as `revenue_60d`. A
+person (`user:<id>`) keeps what its deleted companies paid. No kind of the product has companies as units
+and a revenue goal; one that is to have both must take this rule into account first (the comment of
+`measureRevenue` says so too).
 
 **What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
 `alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the
@@ -7582,15 +8335,17 @@ The value in force is the first of: the tenant's own value (only for a `tenantEd
 
 | Procedure | Feature | Grant or staff permission | Input | Output |
 | --- | --- | --- | --- | --- |
+| `settings.module.list` (TUI08S01) | `settings.module` | `customize` | none | `{ modules: [{ module, settings, editable }] }` in the order of the registry: two counts, no tenant row read |
 | `settings.module.get` | `settings.module` | `customize` | `{ module }` | `{ module, hash, settings[], issues[] }`; each setting has `key`, `labelKey`, `helpKey`, `field`, `default`, `scopes`, `tenantEditable`, `value`, `source`, `inherited`, `tenant`, `tenantVersion` |
 | `settings.module.set` | `settings.module` | `customize` | `{ module, key, value, expectedVersion \| null }` | `{ version, changed }` |
 | `settings.module.reset` | `settings.module` | `customize` | `{ module, key, expectedVersion }` | `{ removed }` |
+| `staff.settingPresets.modules` (TUI08S02) | staff | `tenants.read` | none | `{ modules: [{ module, settings[] }] }`: every module of the registry with each setting's `key`, `labelKey`, `helpKey`, `field` (JSON), `default`, `scopes`; no stored value is read |
 | `staff.settingPresets.list` | staff | `tenants.read` | `{ preset, cursor?, limit? }` | `{ rows[], nextCursor, presets[] }` |
 | `staff.settingPresets.set` | staff | `plans.write` | `{ preset, module, key, value }` | `{ preset, module, key }` |
 | `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
 | `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
 
-`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit.
+`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit. Which named preset a workspace has is `settingPreset` in the answer of `overrides.get` and `overrides.setStage` (null: its plan's; TUI08S02).
 
 ### Documentation and checks
 
@@ -7731,7 +8486,7 @@ of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's 
 
 | Procedure | Feature | Grant | Does |
 | --- | --- | --- | --- |
-| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen` |
+| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen`; a record type that stands only in the draft is known to it for a member who reads the draft in the builder (feature `builder`), every other type and field by the member's published rights, also where the draft moved the field to another type |
 | `formulas.functions` | `records.formulas` | none | the function list |
 | `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
 | `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
@@ -7836,6 +8591,7 @@ Track TSCH2 connects a tenant's Google or Microsoft calendar to the schedule and
 | tenant `3731_schedule_holds_caller` | `tenant.schedule_holds` | (existing table) | three columns: `caller_kind` (`inbox_lead` or `website_visitor`) and `caller_key` (the lead's id, or the hash of the visitor's token), both or neither, and `calendar_error_code` |
 | tenant `3732_schedule_offers` | `tenant.schedule_offers` | `keep` | the times offered to a caller, by kind and key, with `expires_at` |
 | tenant `3733_schedule_holds_caller_idx` | `tenant.schedule_holds` | (existing table) | the index `schedule_holds_caller_idx`, made `concurrently` |
+| tenant `3734_schedule_holds_visitor` | `tenant.schedule_holds` | (existing table) | `visitor_keys` (TINB4S08f): on a booking of the AI for a lead only a website chat knows, one hash per contact detail they gave; null on every other |
 
 The id of a booking's event is in the column `calendar_event_id` that `schedule_holds` already had.
 
@@ -7852,7 +8608,7 @@ A transient failure is thrown and the queue tries again. One of an event's call 
 
 ### Booking for a caller (`schedule/booking-callers.ts`)
 
-One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked`, `schedule_nothing_to_cancel` and, for a website visitor of the inbox, `schedule_contact_missing` and `schedule_visitor_limit`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
 | Caller | Known by | Acts through | Offers last | Books | Cancels |
 | --- | --- | --- | --- | --- | --- |
@@ -7861,6 +8617,12 @@ One module books for three kinds of caller and imports nothing of `inbox/`: `off
 | `user` | their own actor | their own record store | 24 hours, per user | source `manual`, `commandId` honoured, no limit of one | the booking named, as far as their store lets them update it |
 
 Only a slot in `tenant.schedule_offers` for the same kind and key, not expired, is booked, and `bookSlot` checks it again against the bookings and the calendar. "One live future booking" is checked in `writeHold` under the booking lock. The same slot again answers the same booking (`repeated`). The tenant is `caller.db`'s.
+
+**A lead only a website chat knows** (TINB4S08f; `visitor` of an `inbox_lead` caller, which the tools set when `leadPeople` knows no proven identity of the lead). Every chat session is a new lead, so one booking per lead limits nobody.
+- A booking needs a name and an email address or phone number, from the start form or as the visitor wrote them in the chat (`book_meeting` takes them then); else `schedule_contact_missing`, and the AI offers times and asks for them. What is no address or number counts as not given.
+- Two limits, one refusal (`schedule_visitor_limit`, `visitorLimit` of `schedule/holds.ts`), counted in `writeHold` under the booking lock from the holds themselves, by the database's clock: the AI makes at most `AI_VISITOR_MEETINGS_PER_DAY` (3) such bookings per tenant and UTC day, a cancelled one counted too; and one address or number has one ahead in all sessions. `visitor_keys` holds the hashes that are compared: an address without case, invisible characters, what people paste around it (`<…>`, `mailto:`, a comma, semicolon or colon after it; TINB4S08i, and the booking holds it without them too) and what follows a plus sign (and the dots of a Gmail address), a number by its last eight digits. The visitor is not told which of the two it is, since an address is only typed.
+- Past a limit times are still offered, with the word that the team will confirm. A time the visitor picks ends the turn in a handover, whether the model asks for one or not (`RunMeetings.toConfirm`), so staff get `inbox.handoff`.
+- A person known on another channel, a member's booking and the public booking pages have none of this.
 
 **When a caller's booking is live** is one rule for offering, booking, cancelling and reading, `callerBookings` in `schedule/book.ts`: by its record, never by its hold. A member may move the record, and the hold follows only with the next sweep, never once it has ended. The lead's or visitor's holds that are not cancelled are read whatever their end (the newest 200), and their records through the system store:
 
@@ -7890,9 +8652,27 @@ They call the module as the turn's lead and put its answer into words; no bookin
 
 **A refused reply.** When the guard refuses the reply, the booking this turn made is cancelled and the customer's handover notice says so; a repeated booking and a cancel stay as they are.
 
+**No meeting is left that nobody was told of** (TINB4S08e; `settleMeetings` of `inbox/ai/reply/job.ts`, `openMeetings` and `takeBack` of `reply/meeting.ts`).
+- The customer hears of a booking by the text of the model that knew of it from its tools (`TurnDecision.namedMeetings`; the turn's row has the code `meeting_named` in `guard_codes`) or by the sentence of a handover; staff hear of it by a notice that names it. A booking of the conversation of which neither is so is taken back, as after a refused reply: record, hold and calendar event.
+- When: before a turn is written whose text or notice does not name it (also one that says nothing, or only a fixed text); when the turn is lost (`TurnLost`: a member answered or holds the lead, the customer opted out, another turn answered); after a last attempt, or a notice, that reached nobody (told within the hour, held back). An attempt that fails before the last leaves the booking to the next one, which names it, hands it over or takes it back.
+- What the run did not book stays: a booking somebody was told of, one named by the turn that was faster, one of a turn under way in another conversation of the lead, one of a member.
+- A meeting the turn cancelled at the customer's word stays cancelled. When the model's own text did not reach the customer, staff are told at once that it is off. While that text is being written nobody is told: its turn row is not stored yet, so `settleMeetings` leaves out what the run cancelled (`said`), and tells of it when the turn is lost or fails (review).
+- A take-back that fails is told to staff. When that cannot be written either, the run fails and is repeated.
+- `openMeetings` works all this out from what is stored (the AI's holds of the lead of the last day, the times offered in its conversations, the turn rows with their messages, the notices), so a run that was cut off and is repeated ends the same way, also when no turn may start any more (`leftOver`). While the lease of the cut-off attempt is live it comes back when that ends.
+- Which meetings a text tells of is kept on its message (TINB4S08i, migration 3638): `inbox_messages.names_bookings` and `names_cancelled`, ids only, written with the turn, empty when it names none. So a text in another conversation of the lead tells of a meeting only when it names it. A message from before 3638 has null in both; for it the older rule holds (a text after the booking, in a conversation the time was offered in).
+- Who holds the conversation's lease decides about its meetings (TINB4S08i). `leftOver` takes the lease before it takes a meeting back (`holdLease` of `reply/claim.ts`). A turn that outlived its lease leaves the meetings to the next holder (`settleMeetings`), and its own text is not written when it tells of one and the lease is another's by then (`TurnLost` `overtaken`): that meeting may just have been taken back. Its run then comes back, because the holder may have been the sweep, which answers nobody; it ends at its gates when another turn answered. The same when a meeting the text tells of was cancelled by then (`isOff` of `reply/commit.ts`): another conversation of the lead has a lease of its own, whose holder may have taken it back. A text written in the very moment of the cancel told of the meeting all the same, so staff hear that it is off (`live_said` of `openMeetings`).
+- A booking a member changed since is theirs: it is not taken back.
+- The notice is `inbox.handoff` with `subject.meeting` (`stands` with `bookingId`, `cancelled` with `cancelledBookingId`), once per booking and state, never capped, also while the lead is held: to the recipients of a handover and to the member who holds the lead. Its text names the time through the reader's own store.
+
+**A meeting whose message never arrived, or whose run died** (TINB4S08i).
+- When a message that names a meeting ends without reaching the customer, the members get that same notice: the meeting stands, or is off, when it is, and that the answer was not sent; one notice for a meeting that was moved, with both times. The booking stays: only a member cancels it. `tellUnsentMeetings` of `inbox/ai/reply/unsent.ts` does it, called by `inbox.send` right after it withheld or failed a message (in a change of its own; what fails there is the sweep's), and by `inbox.sweep` for all of the last day: a message the provider said later it did not deliver, a draft that was discarded or replaced, one whose send job died, and a draft or a message of a paused channel that waits for more than an hour (`UNSENT_AFTER_MINUTES`), or for ten minutes when the meeting starts within the hour (`UNSENT_SOON_MINUTES`). A notice that fails keeps no other from being raised.
+- Nobody is told of a meeting that is over, that was cancelled or taken up again since (its record is asked), or that another message told the customer of or still may, in any conversation of the lead.
+- `inbox.sweep` also sees to a meeting whose run died in its last attempt. `leftConversations` of `reply/meeting.ts` names conversations with a booking or a cancel of the AI that is ten minutes to a day old and that neither a text that names it nor a notice followed (a text from before texts named their meetings counts when it is younger), without a younger one of the lead (a booking where its time was offered, a cancelled one where somebody was told of the meeting, however long ago that was); `leftOver`, the reply job's own, decides and acts, and leaves a turn under way alone. With a booking it takes back the sweep queues a run of `inbox.reply` in the same change as the lease, because the message that turn was for has no answer; one that was answered since, or that a member holds, ends at the gates of that run. At most `SWEEP_MEETINGS` (25) messages and as many conversations a run, drawn anew each time, so those that stay (a member's own cancel) keep no other waiting. With 200 such conversations a sweep takes about half a second. A meeting that fails fails the sweep, but not before the rows that still wait had their next run.
+- A message a gate of the send job holds back carries in `updated_at` the time its job comes back (`releaseClaim` of `inbox/send/job.ts`), so the sweep queues no second job for it while that one waits. Nor does it for a message that waits for an earlier one of its conversation (`pendingPredecessorSql`): its job looks again every two seconds by itself.
+
 **A handover with a live booking** (`inbox/ai/reply/meeting.ts`). Whatever ends a turn in a handover, `runReply` reads the lead's live booking then, through `liveBooking`, after the cancel above. In `auto` mode a handover that sends the customer a text adds a sentence with the meeting's time. One that sends them nothing (a draft, the last failed attempt, the reply limit) puts the booking's id into the subject of the notification `inbox.handoff`, beside the conversation's id: the notification stores no time, and its body names the meeting when it is read, through the reader's own record store (`bodyDetail` of the kind, `packages/server/src/notifications/render.ts`). A reader who may not read the booking or its status sees the body as before. A booking whose time is not known is mentioned without one. What cannot be read, for example with the schedule unbound, is not mentioned, and the handover goes on.
 
-With TINB4 the last failed attempt of a turn whose model could not answer tells staff by `inbox.unanswered` instead of `inbox.handoff`, and the customer gets the fixed notice, which names no meeting. The booking's id is then in the subject of that notification, which names the meeting in the same way, as is the notice of the AI limit and the one of an emergency told at once (`tellEmergency`). A turn after hours, whose words go to the customer only in an emergency, gets no tool of a provider: a meeting booked there would be one the customer never heard of.
+With TINB4 the last failed attempt of a turn whose model could not answer tells staff by `inbox.unanswered` instead of `inbox.handoff`, and the customer gets the fixed notice, which names no meeting. The booking's id is then in the subject of that notification, which names the meeting in the same way, as is the notice of the AI limit (day or month) and the one of an emergency told at once (`tellEmergency`). A turn after hours, whose words go to the customer only in an emergency, gets no tool of a provider: a meeting booked there would be one the customer never heard of.
 
 **The prompt.** A provider may name a prompt part (`promptPart`). `buildTurnPrompt` puts the parts of the providers that gave tools after the core text, in the order of their names, and the prompt version becomes `<base version>:<name>.<first 8 hex of the part's hash>`. A turn without such tools has the prompt and the version it had before.
 
@@ -7961,10 +8741,10 @@ Moving a meeting (cancel, then book), reminders, rooms, a calendar per member, a
 
 Which navigation the shell shows is chosen for the desktop and for the phone apart: the side menu (`side`), the bottom bar (`bottom`) or both (`both`). The owner's mockups are `autobuild/designs/vanyre/mockups/Nav*.dc.html`; the brief is `autobuild/designs/vanyre/BRIEF.md` section 6.
 
-- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages. An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
+- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, locked ones last, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages (on a phone a list with every level open). An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
 - **Settings** (`packages/server/src/shell/settings.ts`, the first module on the settings registry): module `shell`, keys `navigation.desktop` and `navigation.mobile` (one of `side`, `bottom`, `both`; default `side`; preset and tenant layers) and `navigation.members` (tenant layer only: up to 100 entries `{ user, desktop, mobile }`, a user once, `null` meaning the workspace's choice). They are stored, versioned and audited by `settings.module.set` (feature `settings.module`, grant `customize`); `docs/SETTINGS.md` lists them.
 - **What a member gets** (`packages/server/src/shell/navigation.ts`): `me.get` (and `device.open`, which shares `buildMe`) answers `navigation: { desktop, mobile }` for a tenant with `settings.module`: the member's own entry for a device class when there is one, else the workspace's value in force. Without the feature the field is absent and the shell shows the side menu.
-- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, user menu entry "Navigation" with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
+- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, the entry "Navigation" in Settings with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
 - **Page tabs**: sub-navigation of one page is the existing block `tabs` (one slot per tab, the active tab in the address), set per page in the builder; nothing new was built for it.
 - **Tests**: `packages/ui/test/app-shell-navigation.test.tsx`, `packages/server/test/procedures/me-navigation.test.ts`, `e2e/navigation.spec.ts` (with accessibility scans).
 
@@ -8038,6 +8818,68 @@ The staff worker runs it in a loop of its own (`startPlaybookRunner`, `playbooks
 **Segment and use.** The workspace's segment is `tradeSegment` of the inbox setting `playbook.trade`; no row and no procedure input names it. `playbookFor(tenantId, segment)` (`packages/server/src/knowledge/playbooks.ts`) answers the published playbook of the segment with the tenant's valid overrides, or null; overrides are checked again on every read, and one that breaks a rule is skipped. With `knowledge.playbooks` on, the reply engine gives that one snapshot to the prompt and to the guard; when it is null, or the feature is off, the built-in placeholder of the trade is used, without overrides. Price norms reach the model only with `playbook.usePriceNorms`. The feature key `knowledge.playbooks` starts off.
 
 `tradeSegment` makes the trade a slug and maps the other names of a built-in trade to its slug ("roofers" is `roofing`, "electrician" is `electrical`). A name that makes no valid slug ("Heating & cooling") has no segment, so the workspace stays on a built-in placeholder.
+
+## One way to read the knowledge base (track TWS5)
+
+Track TWS5 (design part 45, section 6) gives every automation one function to read what the platform knows about a business: facts, profile, pictures and website. It knows who hears the text and whether it goes to an AI provider. Code: `packages/server/src/knowledge/` (`read.ts`, `readers.ts`, `may-leave.ts`, `profile.ts`, `settings.ts`, `extract-gate.ts`, `restore.ts`). No new feature key (`knowledge.core`), no new package, no screen.
+
+**The function.** `readKnowledge(db, reader, ask)` takes the handle of the turn's tenant, never a tenant id from an input. The contract other tracks build on:
+
+```ts
+export interface KnowledgeReader { key: string; speaksTo: 'public' | 'members'; toModel: boolean }
+export function defineKnowledgeReader(r: KnowledgeReader): KnowledgeReader;
+export interface KnowledgeAsk { core?: boolean; categories?: readonly string[]; query?: string; limit?: number; profile?: boolean; images?: boolean; website?: boolean }
+export interface KnowledgeAnswer {
+  facts: readonly { id: string; category: string; title: string; content: string; origin: string; byPerson: boolean; pinned: boolean; sourceUrl: string | null; takenAt: string | null }[];
+  profile: BusinessProfile | null; images: readonly KnowledgeImage[];
+  website: { url: string; host: string } | null; pages: readonly { url: string }[];
+  withheld: number;      // how many facts were left out, never which
+  revision: string;
+}
+export function readKnowledge(db: TenantDb, reader: KnowledgeReader, ask: KnowledgeAsk): Promise<KnowledgeAnswer>;
+```
+
+What is not asked for is empty or null. At most 60 core facts, 20 found by a search (default 8), 500 of asked categories, 200 pages and 100 pictures. With `knowledge.core` off the answer is empty. Archived facts and hidden pictures are never selected, and the audience is a condition of the SQL, so a fact a reader may not have takes no place in a limit or a rank. Facts of the same standing are ordered by origin: what the company gave itself (`manual`, `answer`, `import`, `file`), then `website`, then `public`.
+
+**Readers** are a closed list in `readers.ts`. A reader counts because it is that object (identity), not because it has the right shape: no request, setting or row can add, copy or change one, there is no look-up by key, the list closes when the file has loaded, and anything else throws `UnknownKnowledgeReaderError` before a read.
+
+| Reader | Speaks to | To a model |
+| --- | --- | --- |
+| `websiteReader`, `replyReader`, `advertisingReader`, `finderReader`, `extractReader` | the public | yes |
+| `assistantReader` | members | yes |
+| `searchReader` | members (a person's screen) | no |
+
+**Who is given what.** Two tables, decided in `may-leave.ts` (`mayLeave(db, reader)` answers `nothing`, `public` or `all`) and nowhere else. First, who hears the text: a public reader gets facts of audience `public`, the profile and the pictures; a members' reader may also get `internal` facts. Second, the setting `ai.sends` of the module `knowledge` (the tenant's administrator sets it with `settings.module.set`; default `public`):
+
+| `ai.sends` | Reader with `toModel: true` | Reader with `toModel: false` |
+| --- | --- | --- |
+| `off` | nothing | by who it speaks to |
+| `public` | facts of audience `public`, also for members | by who it speaks to |
+| `all` | `internal` facts too when it speaks to members | by who it speaks to |
+
+A stored value that is none of the three is `off`, with a warning in the log: when it is not clear what may leave, nothing leaves. There is no preset for the key, since its only scope is the tenant. The setting covers facts and the website, not the playbook sections a workspace wrote.
+
+**Queries.** One read transaction with at most three statements: the state, always first (the setting, the counts and digests, the profile and the website; it also brings the pages when they are asked for); the facts, when facts are asked for; the pictures, when asked for. A change between two statements leaves an old revision beside newer facts, so a caller reads again.
+
+While a website is read again its pages stand at `queued`: until the source is `ready`, `pages` holds only what this crawl has read so far and `revision` moves with each slice. A caller that needs the whole list waits for `ready` (TWS5-05-1 in `autobuild/FINDINGS.md`).
+
+**`revision` and `withheld`.** `revision` changes when something the reader could see changes and does not depend on the ask. For a public reader it is made of public facts only, so a change to an internal fact does not move it. `withheld` is the number of facts left out by audience or setting, the same for every question; it never says which, and it never goes into a text for the public.
+
+**Profile and pictures.** `tenant.knowledge_profile` is one row per tenant, each field `{ value, from, url, at }`; `tenant.knowledge_images` holds what a picture is and where its file lies. `saveProfile(db, actor, fields)` is the only writer of the profile and keeps the order of origins: `person` replaces anything; `answer` replaces anything but `person`; `website` and `public` replace only each other. A field a person cleared stays empty. Audit rows and events carry field names and origins, never a value. Procedures: `knowledge.profile.get` and `.update` (feature `knowledge.core`, grant `customize`); `knowledge.items.create` and `.update` take `audience`.
+
+Precisely: the audit row of a profile change holds the names of the changed and the kept fields with their origins; its event `knowledge.profile.changed` holds `{ version }` only. No procedure lists or takes a picture yet, so `logoId` can be set only by who knows the id.
+
+**Extraction.** The handler of `knowledge.extract` is `runKnowledgeExtractIfAllowed` (`extract-gate.ts`): at `off` the page is marked `ai_off`, no model is called and no request is counted, and a website read at `off` ends `ready` with the code `ai_off`. The titles sent as already known are those of public facts only. A proposed fact whose quote overlaps the quote of an internal fact of the same site is not stored, and an internal website fact is left alone.
+
+**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. What was in force is read from the live rows (`knowledgeInForce`, in the hook's step `before`; archived facts count too), never from the audit log or a time (KR3-11).
+
+**Migrations.** Tenant 4540 (`audience`, `taken_at`, three more origins; the checks `not valid`), 4541 (profile), 4542 (pictures), 4543 (validates the checks of 4540). 4544 is not used and there is no new index.
+
+**The check.** `tools/checks/knowledge-door.mjs`, part of `pnpm check`, fails on a way to the facts beside `readKnowledge`: the reading functions or tables outside the folder (also through a name a `package.json` gives to a file), `searchReader` and `assistantReader` outside their listed files, and a reader defined elsewhere. Exceptions stand with a reason in `tools/checks/knowledge-door-allow.json`; the check's header says what a text check cannot see.
+
+**Old names.** `coreFacts` and `retrieveKnowledge` read as `replyReader`; `lookUpFactsTool` reads as `replyReader` unless its option `reader` names another one with `toModel: true` (another is refused while the tool is built); `knowledge.search` reads as `searchReader`.
+
+**What TKNW2's section above says, as it is now.** `readKnowledge` replaced it: the inbox no longer reads `coreFacts(tenantId)` itself but `readKnowledge` with `replyReader`, `lookUpFactsTool` stands on `readKnowledge` and not on `retrieveKnowledge`, and a module without a model loop calls `readKnowledge` with its own reader, not those two names. The section under "Knowledge base (track TKNW)" likewise: both functions are now thin callers, and `origin` has six values.
 
 ## Dated audit log and outbox (track T11A)
 
@@ -8272,7 +9114,8 @@ that must not come back after a removal), `portal_codes` (code hashes) and `port
 **Code flow and session.** The start (`portal/signin.ts`) answers `{ challengeId }` for every address
 and never before the floor `PORTAL_START_MIN_MS` (800 ms); only an `invited` or `active` user of an
 enabled portal gets a six-digit code (`crypto.randomInt`, only the SHA-256 of `<challengeId>:<code>` is
-stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes; the code is
+stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 minutes, of which one
+network gets at most 3 and 30 (`portal/client-network.ts`; the event of a code holds the network's tag, C-3); the code is
 platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
 one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
 `active` and the session. Lock order of every portal write: the `portal_settings` row, the
@@ -8291,7 +9134,7 @@ renewal). Sign-out deletes the row.
 **Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
 `portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
 `portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
-`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+`erp_portal` of this host, else 401; `session-or-link` takes a public link too, "Public links (track T20D)"), tenant state
 and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
 (`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
 `pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
@@ -8299,7 +9142,7 @@ exports.
 
 **Member procedures** (feature `portal`, grant `manageMembers`, on the member API): `portalSettings.get`
 and `.set`, `portalUsers.list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`,
-`sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
+`resetSignIn`, `sessionsEnd` (procedure table above). Each write is one `commitChange` whose audit detail never holds
 an address; a disabled, removed or re-addressed user loses every session and code in the same
 transaction; switching the portal off deletes every portal session and code of the tenant.
 `tenantPortalUrl(tenantId, path)` builds invitation links.
@@ -8316,7 +9159,7 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
 **What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
-T20C: see "Portal fair use (track T20C)" below; T20D: public links (`session-or-link`);
+T20C: see "Portal fair use (track T20C)" below; T20D: public links, see "Public links (track T20D)";
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
 
 ## Custom portal domains (track T20E)
@@ -8446,7 +9289,7 @@ blocks it draws, `PORTAL_BLOCK_FEATURES` (now `core`); the configuration is reso
 `views.core` when the tenant has it (`portalConfigFeatures`). So a page of any other feature is no page of the
 portal.
 
-**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` behaves as `session` until T20D):
+**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` also takes a public link, "Public links (track T20D)"):
 
 | Procedure | Access, effect | Feature | Notes |
 | --- | --- | --- | --- |
@@ -8510,6 +9353,8 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   switched off); answers given before the portal host is resolved (403 of a foreign origin, 413, 409 of
   an old build, 503 of unfit settings); a 500 or `503 SERVICE_UNAVAILABLE` of a settings read that
   failed for another reason than those two refusals.
+- **Link requests** (track T20D) draw on buckets of their own in place of `rate.tenant`, one of them per client
+  address, and those refuse in `observe` too: "Public links (track T20D)", "Headers, limits, usage".
 - **Tenant only.** `/api/portal/bootstrap`, `/api/portal/logo` and unknown paths (the change feed's
   `/api/rpc/changes/since` among them) charge the tenant only, also for a signed-in visitor: no session
   is read there, and reading one only to charge it would cost a database read on routes that need none.
@@ -8522,7 +9367,7 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   usage (`api_calls`) as on the member API. The gate itself charges only when the database cap or the
   tenant's database (a move or restore) refuses its settings read.
 - **The visitor's bucket.** `portalRateSubject` names it `u:<portal user id>` or `l:<link id>` (kind
-  `portal`; links come with T20D), so a user and a link never share one, nor do two tenants.
+  `portal`; `l:` is the bucket of one public link, `rate.perLink`), so a user and a link never share one, nor do two tenants.
   `portal/rpc.ts` charges it (`rate.portal`) right after the session read and before the access of the
   request is loaded; only a portal procedure call with a valid session charges a subject, each procedure
   of track T20B (configuration, records, files) included.
@@ -8540,13 +9385,168 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   assignments), then takes the tenant's advisory lock of portal users, counts the rows and judges them
   with `ceilingRefusal` (`limits/quota.ts`): at the ceiling `enforce` answers `402 QUOTA_EXCEEDED`
   `{ key: 'portal.users', used, limit }` and nothing is written or sent; `observe` counts
-  `over.portal.users` and lets the invitation through. `portal.links` is only a key here; T20D's
-  `portalLinks.create` is to call the same function. `limits.status` lists both; `portal.links` has
-  `used: null` until T20D.
+  `over.portal.users` and lets the invitation through. `portalLinks.create` judges `portal.links` by the same
+  function. `limits.status` lists both; `used` of `portal.links` counts the links neither expired nor revoked.
 - **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (not in
   the acceptance run yet; part of `pnpm verify`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
   `test/portal/signin.test.ts`; KL3's portal part is `portal.me` in `tools/kpi/limits.mjs`
   (`pnpm kpi:limits --only KL3`), with and without the limiter.
+
+## Public links (track T20D)
+
+A member shares one record and gets an address that opens it read-only, without a sign-in, until a date.
+The rules are `docs/contracts/permissions.md` §5.9, the design `docs/design/part-20.md` 2.18 to 2.22, the
+attacks and residual risks `docs/THREAT_MODEL.md`, "Public links (track T20D)". Feature `portal.links`
+(off; it needs `portal` too). Migration `tenant/2001_portal_links.sql` (additive). There is no screen yet
+(track TUI23).
+
+**The table** `tenant.portal_links`: `tenant_id`, `id`, `token_hash` (SHA-256 of the token), `record_type_id`,
+`record_id`, `role_id`, `page_id`, `param_name`, `note` (at most 200 characters), `expires_at`, `revoked_at`,
+`created_by`, `created_at`. Primary key `(tenant_id, id)`, unique `(tenant_id, token_hash)`, indexes by record
+and by creator, protected by `tenant_fn.protect`, no foreign key (a link outlives its record, role, page and
+creator and is judged on each request). It is `keep` in the restore manifest, so a restore brings no revoked
+link back. An export of the workspace holds its rows without `token_hash`.
+
+The token is 43 characters of base64url. `portalLinks.create` answers it once, in the address
+`https://<portal host>/l#<token>`; the browser sends no fragment to a server. A request carries it in the
+header `x-portal-link`. Only its hash is stored, and it stands in no log, audit row, event, error or cache key.
+
+**Members' procedures** (`procedures/portal-links.ts`; the rows are in section 10).
+
+- `options` `{ typeId, recordId }`: the portal roles and pages `create` accepts for this record, what else of
+  other types each shows (`shownTypeIds`) or leaves out (`leftOutTypeIds`), why the other roles cannot be taken
+  (`unusable`), `minHours` (1), `maxDays` and `portalOn`.
+- `create`: needs the right to read and to `export` the record and a role the member covers. It judges the link
+  by `loadLinkAccess`, and again under the lock of role assignments (published version, roles held then); the
+  ceiling `portal.links` is counted under a second lock. One `commitChange` (`portal.link.create`, event
+  `portal.link.created`); audit detail and payload hold ids, never the token or its hash.
+- `list`: newest first, 50 a page (at most 100). A row has `label`, `roleName`, `pageTitle`, `note`,
+  `expiresAt`, `revokedAt`, `createdBy` and `state`.
+- `revoke`: sets `revoked_at` (`portal.link.revoke`, event `portal.link.revoked`); a second call answers the row.
+
+The four states: `revoked` and `expired` are for good; `active` opens; `suspended` does not open now and opens
+again when its ground is back, with `suspendedBy` the first cause of `portal_off`, `not_portal_role`,
+`role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `record_gone`.
+
+For the assistant `options`, `create` and `revoke` are `never` (`assistant/rules/portalLinks.ts`): a link works
+by itself. `list` is `read` with the grounds `overflow`, because what it answers depends on `manageMembers`,
+which nobody asks again when a kept answer is shown.
+
+**A link request** is a request under `/api/rpc/` of a portal host that carries `x-portal-link`, whatever its
+value. The header alone decides: the portal cookie is neither read nor set, and nothing falls back to it. It
+reaches `session-or-link` procedures only (`portal.me`, `portal.linkOpen`, `portal.config`, `portal.records.list`,
+`.get`, `.totals`, `.labels`, `.computed`, `portal.files.info`, `.download`); a `session` procedure answers `401`.
+The order is: the portal host and the state gate (`404`; `503` for a moving tenant); the two buckets of all link
+requests (below), before anything about the link is read; the stage `shut` (`402`, whatever the token is); an
+unknown path and the access of the procedure; `portal.links` and the procedure's feature; `readPortalLink` (one statement: the row by the hash of the
+token, not revoked and not expired by the database's clock, the portal switched on, and the creator's roles of
+now); the link's own bucket; the tenant's state, feature and stage once more; `withLinkAccess`; the handler.
+
+**The six conditions**, all judged on every request: (1) the portal is switched on (read with the row), the
+features `portal` and `portal.links` are on and the tenant is served (from the gate, up to 30 s old in each
+process); (2) the row exists in this tenant by the hash, is not revoked and has not expired; (3) the role is a
+live portal role and the narrowed policy allows `read` of the linked type, which is published; (4) the creator,
+by the roles held now, covers the role and holds `export` on the linked type; (5) the page is live, kept for that
+role, something of it is left for a link, and it has the `id` parameter `param_name`; (6) the record is read
+through the link's own policy. Every failure of the link is the same `404 NOT_FOUND`. A shut tenant (`402
+TENANT_LOCKED`), a moving one (`503 TENANT_MOVING`) and an empty bucket (`429 RATE_LIMITED`) say so in their
+own code.
+
+**The policy** (`config/src/server/portal-link.ts`, `loadLinkAccess`; `create`, `options`, `list` and every
+request ask it, so a link that can be made opens). In this order: `buildAccessPolicy` of the one role;
+`restrictRecord(policy, typeId, recordId)` (`@erp/permissions`); the rules the store refuses before narrowing
+stay refused (`ruleAllows`, given by the server, because `@erp/config` makes no record store);
+`closeUnreachable`; fields that name members are hidden; `portalPolicy` (stored totals); `readOnlyPolicy`; the
+store applies `effectivePolicy` last. Every step only narrows.
+
+- `restrictRecord` adds `id eq <record>` to every rule of the linked type and to each `via` branch. Another type
+  stays readable only where every way its `read` allows is *tied* to the linked record (a condition that compares
+  a field with the record's id, or a `via` to a type readable so); any other type shows nothing.
+- A branch keeps its `action`. A rule with an action nobody knows is refused. A branch that asks for `update`
+  leads nowhere for a link, which updates nothing.
+- The creator is judged with `applied` (their policy as the store applies it), so a condition on a field hidden
+  from them is not covered.
+- No answer names a member: `ownerId`, `createdBy`, `updatedBy` are null (`linkStore` of `server/src/portal/link.ts`),
+  fields of type `user` or `orgUnit` and formulas that name one are hidden, a query that names one is refused.
+- A link writes nothing: its actor is read-only, and the pre-commit check refuses its change.
+
+**The configuration** (`config/src/link-config.ts`) is the portal resolution cut down to the link's page and the
+record types it reads, by a list of what may stand in it. Of the blocks: `board`, `button`, `chart`, `detail`,
+`figure`, `form` (only showing its record), `list`, `tabs`, `text`; of the actions `setVariable`. An id of
+something the configuration does not hold is taken out. **A new part of a configuration, a new block setting or
+a new portal block needs a line there**. Without one a link is not shown the block that has the setting (the
+part takes along what holds it, since it may be what narrows it); three tests fail by its name
+(`config/test/server/portal-link.test.ts`, `api-contract/test/link-config.test.ts`,
+`blocks/test/link-config.test.ts`). Left out alone, because a block shows no more without them: `autoNumber`,
+`convertMoney`, `showDelete`, `copyFrom`, `defaults`, `createLabel`. A block that names a saved view (`viewId`) is
+no block of a link. A tab with a `feature` is there only while the feature is on for the tenant and is one a
+portal is told of (`portalFeaturesOf`: `core`, `portal*`), as in a session of the portal.
+What reads a page variable, and tabs with one id twice, are judged by the page as its author stored it
+(`LinkGround.stored`): the portal resolution takes a variable or a tab out whole when it names a field the link
+is not shown, and the resolved page alone no longer tells that a first value or a feature went with it.
+
+**What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
+the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only
+suspends). Everything else suspends: the portal or a feature off, the role, page or record gone, the creator's
+rights reduced. A restore of the tenant by staff ends every link of it for good (`endLinks`,
+`packages/server-admin/src/restore/links.ts`, the built-in step `portal.links.revoke` of the swap): it gives back
+what a link is judged by, the roles of somebody who is no member any more among it. After a restore of a whole
+database staff end them by hand with `pnpm portal:end-links` (`tools/portal/end-links.mjs`, docs/RUNBOOK.md).
+
+**Caches.** Kept, by the loaded version object and never by a link: what the version says of its fields, the
+judgement of a creator (by role, linked type and set of roles, at most 500), and the configuration of a role and
+page. The gate keeps features, limits and tenant state 30 s. Never kept: the row, the portal's switch, the
+creator's roles, the record, whether a rule is within the store's bounds.
+
+**Headers, limits, usage.** Answers carry `cache-control: private, no-store` and `x-robots-tag: noindex,
+nofollow`, and no `access-control-*` header. A link request is charged to `rate.links` (600 a minute for a
+tenant and client address, an IPv6 address by its /64) and `rate.linksTenant` (6,000 a minute for all links of
+a tenant) in place of `rate.tenant`, then to `rate.perLink` (120 a minute); all three act in every mode, 0
+refuses all, and they count per process. The `RateLimit-*` headers of the link's own bucket are sent only with
+its `429`. Ceilings: `portal.links` (1,000 links neither expired nor revoked; refuses when limits are enforced,
+else counts `over.portal.links`) and `portal.linkMaxDays` (90; 0 allows no new link). Usage counts
+`portal_link_opens` for each answer of `portal.linkOpen`, besides the request's `api_calls`.
+
+**Cost, also at 5,000 tenants.** A link request reads its row by the unique index on tenant and hash: with
+1,000,000 rows (5,000 tenants of 200 links) one index scan, 5 pages, 0.03 ms, 590 MB with the indexes.
+`portal.me` of a link runs 6 statements, an unknown token 1, a malformed one none. On the build machine, database
+beside it, the middle of 200 warm requests: `portal.me` 12.1 ms, `records.get` 9.6, `records.list` 11.8,
+`records.computed` 20.6, `portal.config` 6.2, an unknown token 2.5; a page of 100 links in the members' list 442
+to 601 ms. No request works across tenants and there is no job. Memory is bounded: 100,000 rate buckets a
+process, 500 judgements a loaded version. A page of the app does nothing for links.
+
+### For the screens (track TUI23)
+
+Design 4.7, `apps/portal`, route `/l`: read the token from the fragment, keep it in `sessionStorage`, remove it
+from the address, send it as `x-portal-link` with every call, and no cookie is needed. No navigation.
+
+- `portal.linkOpen` gives `link`: `pageId`, `paramName`, `recordId`, `typeId`, `expiresAt`. Open that page with
+  `paramName` set to the record id. `portal.me` gives the record's label and the tenant's name; its `locked` is
+  never true for a link, because a shut tenant answers `402 TENANT_LOCKED` instead. `GET /api/portal/bootstrap`
+  answers then too, with `locked: true`, and needs no link.
+- `portal.config` holds that one page and the types it reads; `navigation`, `roles`, `heldRoleIds` are empty, every
+  grant false, no `homePageId`, `views` or `dataSources`. A form is drawn read-only; a row click does nothing.
+- A page whose blocks name saved views shows less through a link than to a portal user: a `list`, `board`, `chart`
+  or `figure` with a `viewId` is not there, and neither is a tab whose feature is off or is none of the portal's. A
+  page of such blocks only is no page of a link (`portalLinks.options` does not offer it). Say so where the
+  page of a link is chosen; the author writes the filter into the block instead.
+- Data by `portal.records.*` (`list` has `nextCursor`, never `notice`) and `portal.files.info` / `.download`
+  (the address works for 60 s).
+- On `NOT_FOUND` of `portal.linkOpen` show "This link has ended"; `429`, `TENANT_LOCKED` and `TENANT_MOVING` are
+  not that. `portal.records.*` and `portal.files.*` also answer `NOT_FOUND` for a type, field or file the link does
+  not show while it is open: ask `portal.linkOpen` again before saying that it has ended.
+
+Design 4.8, `apps/client`, route `/settings/portal/links`:
+
+- The list: `portalLinks.list` (`includeEnded` for ended ones; pass `nextCursor` back until null). `label`,
+  `roleName`, `pageTitle` may be null; `createdBy` is a user id (`people.list`). A `suspended` link "does not open
+  now", it has not ended. `revoke` for every link that is not `revoked`; it cannot be undone.
+- "New link": choose type and record from what the member reads, then `portalLinks.options` for the role, the page,
+  its `paramNames`, `shownTypeIds` (say what else anybody with the address sees), the expiry bounds
+  (`minHours`, `maxDays`; send `expiresAt` in UTC) and `portalOn`. The note is optional, 200 characters.
+- `portalLinks.create` answers `url` once: offer to copy it then. Issues stand at `portal`, `recordId`, `roleId`,
+  `pageId`, `paramName`, `expiresAt`, `note`; `QUOTA_EXCEEDED` has `key: 'portal.links'`.
+- Say before a member is removed that the links they made end with them.
 
 ## CRM depth: quotes and interactions (track T10D)
 
@@ -8647,13 +9647,24 @@ that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 ou
 
 **Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
 (with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
-block shows one text for each (`error.declined`, `error.unavailable`).
+block shows one text for each (`error.declined`, `error.unavailable`). A request the provider refuses
+as too large for the model (`requestRefusal`) ends the answer as `stopped: 'step_limit'`, as the end
+of the time does (`CONVERSE_TIME_MS`, for `ai.ask` and `ai.converse`); one it refuses for another
+reason (a wrong key, a malformed request) stays an error of the server: reported and answered 500.
+
+**The size of a tool result.** `packages/server/src/ai/bound.ts` bounds each tool result of the chat
+as a whole: at most 32,000 bytes of JSON (`MAX_RESULT_BYTES`). What does not fit is left out in whole
+parts and a `note` in the result says what and how to ask for it (`nextCursor` and `fieldIds` of
+`list_records`; `typeIds`, `fieldIds` and `skip` of `describe_schema`). A new tool of the loop needs
+its own cut there; without one a larger result becomes the error `result_too_large`.
 
 **Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
 counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
 `ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
 and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
-against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`). `ai_turns_unmetered` counts
+the turns cut off while the model worked (`countFailedAsk`): the provider tells the tokens of a turn
+only at its end, so theirs are in no figure.
 
 **The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
 `cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
@@ -8766,17 +9777,37 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`), except the Plans pages below.
 
+**No silent overwriting of plans and offers** (TUI08S02). `Plan.version` and `TrialOffer.version` are a hash of the columns a save writes (`packages/server-admin/src/row-version.ts`; not a plan's features, limits or tenant count, not an offer's `uses`). `plans.save` takes `expectedVersion` (`new` or the version read), `trials.offers.save` takes it with `id`; it is compared under the row's lock in the transaction of the write, and a mismatch is `CONFLICT` with reason `plan_exists` or `stale`, with nothing written and no audit row. It is optional: a save without it overwrites.
+
+**The guards of a trial offer** (TUI08S06). `trials.offers.save` stores the default of each limit of `TRIAL_DEFAULTS` (`@erp/config`, equal to the column defaults of `trial_offers`) that is absent from the limits it was given or, when none were given, from the stored ones: in a trial an absent limit is the workspace's own. An explicit value stands. The audit row's `stored` holds the limits and the features off as stored. An offer is read live by `billing_state`, never copied into a trial, so a change of its limits holds for the trials that run on it within 30 seconds. Stored limits that are no map are logged (`platform.not_a_map`, `storedMap` of `@erp/db`) and give the trial those defaults.
+
 **The Plans pages of the admin app** (owner, 19 December 2026). `/plans` (`apps/admin/src/routes/plans/page.tsx`, sidebar entry "Plans" for roles that hold `tenants.read`) lists the plans (`plans.list`: name, key, status, number of features and of workspaces); `/plans/$planKey` lists every feature of `FEATURES` (`@erp/config`) with its description and a switch "On the plan" that calls `plans.setFeature` and puts the answered plan in both cached answers (`storePlan`, `routes/plans/queries.ts`). `admin.core` and the override-only `staff` are not listed. Without `plans.write` the switches are disabled and the page says so. A workspace gets a feature its plan gained within the 30 s cache of its state, new workspaces at once; a workspace's own override still wins. Editing a plan's other fields, limits, billing policies and trial offers stays deferred. Test: `e2e/admin/plans.spec.ts` (with accessibility scans).
 
-**Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
+**Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the address our own proxies wrote, `clientIp`; an IPv6 address by its /64) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 
-**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+**Which plan a signup may take** (TUI08S14). One rule, `judgeSale` (`packages/server/src/billing/sale.ts`), for `signup.start`, `billing.checkout`, `billing.preview` and `billing.change`: the plan is active and public (`plans_public`) and the seats are inside its bounds. Only a signup may also take an active plan that is not public, with an offer for exactly that plan bound to the code it names or to its own address (`plan_by_offer`, migration `5986`; it answers the key and the seat bounds, nothing else). A plan-wide offer opens nothing. A workspace may also take the plan it is on (`openOwnPlan`; `tenant_own_plan`, migration `5988`: key, active or not, seat bounds and feature keys, by the tenant id the server passes): `billing.checkout` while the plan is active, `billing.preview` and `billing.change` also once it is retired, as long as the subscription runs on it. `billing.plans` lists it first, with its key as its name and no description, exactly when it can be chosen. `signup.start` judges the plan, the seats and (unless the trial needs no card) the price before its first write, so a refusal leaves nothing. Its issues: `planKey/unknown` (does not exist, retired, not public, or the code does not open it: one answer), `planKey/standard_unavailable` (no plan named and `standard` is not sold; no other plan is taken, and an alert is opened), `planKey/no_price`, `seats/too_few` and `seats/too_many` with the bound as `message`. `signup.start` takes 60 calls a minute per user (`STARTS_PER_MINUTE`), 20 of them with an offer code (`OFFER_TRIES_PER_MINUTE`), and 60 tries with a code from one client address (`OFFER_TRIES_PER_ADDRESS`, by `clientAddressHash`), counted before anything is looked up, whatever plan is named; above that `signup/too_many_tries`. The plan and seats are judged again (`assertSignupSale`; for a stored offer that is still valid `signup_plan_by_offer`) right before a new payment page is made and before a trial's code is consumed, never for a signup that was paid. A signup's payment page is always made with the price Stripe has now (`priceObjectOf` with `fresh`); another price than the open session's expires that session. A payment page that is open when its plan is retired or gets a new price can still be paid at the price it shows, until it runs out: every payment page, of a signup and of a workspace, gets an `expires_at` 60 to 70 minutes ahead (`PAGE_LIFE_SECONDS` in `billing/open-checkout.ts`), and one with less than ten minutes left is replaced when it is asked for again.
 
-**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` and the workspace's own plan with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase and for every change to a price of another interval, `create_prorations` for a decrease within the same interval; the preview is asked with the same parameters, `changeParams`; with the `dueNow` the customer saw, another amount is refused as `amount_changed`; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval`, then `plan_not_available` again for a price in another currency than the subscription's (`sameCurrency`; `billing.plans` marks such a plan `otherCurrency`) (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+
+**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+
+**A subscription that is over or set to end** (review E3, 25 December 2026). State and stage are those of a paying workspace (`active`, `ok`); only the pages tell them apart, from our own row and without a call to Stripe. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to the end of its period (`subscriptionEndsAt`), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
 
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
 
+**A closed workspace is opened again** (track TUI08). Closing, by the sweep or by `tenants.close`, changes `tenants.status` and `closed_at` and the stored billing state, nothing else. `tenants.reopen` (`packages/server-admin/src/procedures/reopen.ts`, `tenants.write`) sets them back under the lock of the tenant row, for the closing the person saw (`expectedClosedAt`, else `CONFLICT` `stale`), with a reason in `staff_audit` and the `override_*` columns. A card-less trial needs `until`, its new `trial_ends_at` (`tenants.get` says so: `reopen.needsUntil`), and a call with `until` needs `billing.override` as well, as `trials.extend` does; every other tenant takes none. It stores the computed state at once, because `billing_advance` closes only on a change of the stored one, and calls `rebuildPointers` for the events whose jobs the queue skipped. It locks the tenant's row first (`tenant-lock.ts`), ends the open deletion that has removed nothing (`queued`, by staff too, or `running` in `check` or `retain`) as `cancelled` `not_closed`, and answers `CONFLICT` `deletion_started` once one has begun (`removalBegun`: phase `objects` while `running` or once `filesRemoved` is in the cursor, `purge`, `platform`, of any deletion of the tenant whatever its state, or a certificate) and `restore_open` while a restore runs. A deletion that is open at that moment removes nothing any more: phase `objects` begins with a checkpoint, which waits for the row lock of the opening and then finds the operation ended. One that `tenants.delete` would make between that and the commit waits (`createOperation` takes no lock on the tenant, so the opening locks `tenant_operations` against new rows until it commits) and then finds the tenant open. `tenants.mine` answers `closed` beside `tenants`: id, name, `closedAt` and `reason` (`trial_ended` or `closed`) of the closed workspaces the person is a member of (`closed_tenants_of`); a trial that ended counts from that moment, before the sweep stored it. A hand-off to one is `NOT_FOUND`.
+
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
+
+**A closed workspace gets its advertising money back.** The daily job `advertising.funds-closeout` is `account: 'settles'`, so it also comes to a closed workspace until its deletion began to remove rows. Its first run there ends collection (`funds/closing.ts`), as a stop with `refundNow` does: no renewal, every unpaid charge void at Stripe too, and what is left due back 7 days later; the runs after that pay it back once no spending is open. It charges and renews nothing, and needs neither staff nor a deletion. A workspace that was stopped before keeps the day of that stop. Money that arrives after the end has the day of every late payment, 30 days later. Opened again, collection stays ended until the customer sets a budget; a budget set while the run was about to end collection stands (`agreed_at`, compared under the lock).
+
+**Deleting a tenant settles its advertising money first.** In the phase `check` of the operation, for staff and automatic deletions alike, after the looks that only read (closed, store, restore, export, open refunds) and before a subscription is cancelled, the runner calls `settleFundsForDeletion` (`packages/server/src/advertising/funds/deletion.ts`) through `packages/server-admin/src/lifecycle/open-funds.ts`, with the time its slice has left. It stops collection, voids what can still be paid, reads every advertising invoice at Stripe, follows every open refund, and pays back what is left once spending and lead finding are over. Until that is done the operation waits: it goes back to `queued` for an hour (`DELETE_FUNDS_WAIT_MS`), with `waitingFor: 'advertising'`, `advertising` (the reason) and `waitingSince` in its progress, and nothing is cancelled or removed. A wait is no failed attempt, whether money is open or Stripe gives no answer, so no number of them ends the deletion. `tenants.delete` answers `CONFLICT` `advertising_not_settled` or `advertising_refund_open` with the operation's id then, and the deletion stands. It is over 35 days after the stop at the latest, except for a refund that waits at Stripe or failed (alert `deletion_advertising`). What came in since is asked for twice more: before the first removal in `objects` when the last settling is over an hour old, and in the transaction that ends the tenant's writes (`fundsUnsettled`, database only), which takes the closing back; then the deletion waits and settles again, and the kept rows are written anew. After the closing nothing of the money needs a write. In a database that an earlier deletion closed for good nothing can be settled: it goes on, with the reason as `fundsUnsettled` in the result and in the staff audit. A tenant without a row in `ads_funds` and `ads_charges` passes without a call to Stripe. `{ cancelSubscriptions: false }` skips it.
+
+With many invoices it takes several calls: each begins nothing new after 14 seconds, reads or pays back four invoices at a time, and refuses until all were read within the last 7 days and nothing is left (300 invoices that all go back: about 19 calls of at most 17 seconds, with answers of 150 ms). Calls a day apart get there too. The last call reads again as many invoices as its time allows, the one read longest ago first.
+
+**Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
+
+**How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app and the worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
 
 ## Tenant limits (track T06C)
 
@@ -8916,7 +9947,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
   import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30
   days after it finished. `importStart` and `importStatus` have no `notices`, so they do not tell
-  the importer which computed columns were dropped (only `importCsv` does).
+  the importer which computed columns were dropped (only `importCsv` does). A row error of
+  `importStatus` names only a field the caller may see now; else its `field` is null.
 - **`limits.status`** (tenant, feature `core`, grant `manageMembers`): the mode and, per key, `used`,
   `limit` and `period` (`minute`, `now`, `month`), read with `peek` (nothing charged), the tenant's
   database places in use and each defined quota. In the client app a read refused with
@@ -9540,12 +10572,105 @@ added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creat
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
 
+## Tenant payments (track TWS9)
+
+A tenant takes money from its own customers through **its own Stripe account**, connected to the platform's (part 45, section 8): direct charges on Stripe's own Checkout page. The tenant is the seller, Stripe carries the losses, no card number reaches us, and the owner's company takes no fee: `application_fee_amount`, `application_fee_percent`, `transfer_data` and `on_behalf_of` are never sent. Every line goes to Stripe with `tax_behavior: 'inclusive'`, with Stripe Tax on or off, so tax is always inside the price. Feature key `payments.tenant`, off. The code is `packages/server/src/tenant-payments/`. No module of the product takes a payment yet: the one purpose that exists is the test's.
+
+**What existed already and is used.** Nothing in this table is written a second time.
+
+| Need | Existing code |
+| --- | --- |
+| Client and signature check | `stripe` 23.2.0 (MIT) and `verifiedEvent` of `packages/server/src/billing/webhook.ts`. Not `onBillingEvent`: it notes an event as seen before working it off, so a failure loses it |
+| Outgoing calls | `egress()` of `packages/server/src/adapters/egress.ts` |
+| Stand-in for Stripe | `tools/stripe-mock`; connected accounts in `connect.mjs` |
+| Open route for the provider's events | the pattern of `packages/server/src/routes/inbox-hooks.ts` |
+| From the account to the tenant | the pattern of `platform_api.schedule_route_claim`, `_release` and `_find` |
+| The tenant's own address | `tenantOrigin` of `packages/server/src/domain.ts` |
+| Fresh sign-in | `assertFreshSignIn` of `packages/server/src/auth` |
+| Counting strangers over all processes | `countDoor` of `packages/server/src/sites/door` (track TWS18) |
+| Jobs | `defineJob`, `defineSchedule`, `enqueueJob` of `@erp/jobs` |
+| Telling a tenant's admins | `notify` of the notification centre, else a platform mail |
+| Alarm and logs | `reportError`, `scrubError` |
+| Measuring | the pattern of `tools/kpi/billing.mjs` |
+
+**The way of a payment.**
+
+1. A module calls `preparePayment(tx, input)` inside its own change. The row `tenant.payments` (state `started`) is written with its first look, and nobody is called. The answer is the pay address, `https://<workspace host>/api/pay/<token>`.
+2. The payer opens it (`GET /api/pay/:token`, the client app). The sender is counted (60 in 60 seconds for one sender at one tenant, over all processes; 10 at once in one process). The row is found by the hash of the token among the payments of the tenant of the host. A payment without a page gets one from the stored row alone, the page is stored under the payment's lock, and only then is the browser sent on. After `pay_until` (one hour) or in another state than `started`, and for a payment without a page also when the tenant takes no payments now, a sentence is shown with the way back (`cancel_url`).
+3. Something happens at Stripe. `POST /api/hooks/payments` checks the signature, takes the tenant from our own table for the event's account, and finds the payment among that tenant's. Or a job looks by itself.
+4. `readLook` asks Stripe for the present state, `applySnapshot` merges it into the locked row (`mergeFacts`), and the handlers of the module's purpose run in the same transaction as the state, the event's id and the notice to the admins. Any failure stores nothing, and the hook answers 500 so that Stripe sends the event again.
+
+**An event only says where to look.** Nothing of the signed event's object is believed. So a late, repeated or swapped event takes nothing back, a lost one is found by the next look, and a leaked webhook secret alone can only cause a look. Our payment id travels to Stripe as `client_reference_id` and as `metadata.erp_payment` of the page and its intent, our refund id as `metadata.erp_refund`; a look that does not name the payment is a `mismatch`. An event of a type that causes no look is noted when our rows name its payment, and changes nothing.
+
+**Facts and states.** The row holds facts, and the state follows from them (`stateOf` in `facts.ts`): what came in (`received_minor`, `received_currency`, set once), `paid_at`, `waiting_at`, `expired_at` and what was given back (`refunded_minor`).
+
+| State | When |
+| --- | --- |
+| `started` | nothing else is known |
+| `waiting` | the payer chose a method that pays later |
+| `expired` | over, and no money came |
+| `differs` | money came, not our sum or not our currency, and nobody has accepted it (`acceptPayment`) |
+| `paid` | our sum came, or another one was accepted |
+| `partly_refunded`, `refunded` | part or all of what came in was given back |
+
+Money wins: after money came in a payment is never `expired` or `waiting`, and `paid` after `expired` is `paid`. A dispute (`open`, `won`, `lost`) stands beside the state and does not change it.
+
+**The order of looks.** Two looks can be stored in the other order than they were made. A dispute counts only from a look that began later than the last merged one (`merged_look_at`, the database's clock). For refunds the lists decide: the row keeps how many refunds the list had and how many of them had failed (`refunds_listed`, `refunds_failed`), and a list with fewer of either is the older one and is not used. With equal numbers the look that began last counts. A look about something else (`mismatch`) stores no fact and raises an alarm.
+
+**The pay address and its key.** The token is an HMAC over the tenant and the payment's id, with a key derived (HKDF, label `erp.site_pay/v1`) from `SITES_SIGNING_KEY` (at least 32 characters). Only its hash is stored. So the same command gets the same address again, and the client app, which opens addresses, needs no key. The token is in the path: `privatePathStage` gives every answer under `/api/pay/*` `no-store` and `no-referrer`, and logs and error reports name `/api/pay/:token`. The hosting company's own request log does see the path.
+
+**Refunds and accepting.** `refundPayment` looks at Stripe first, reserves the refund under the payment's lock (`tenant.payment_refunds`, `asked`, with a job), sends it, looks again and stores what the look shows. Never more than what came in less what was given back and what is `asked`. A refund stays `asked` until it is known what became of it. Stripe forgets an idempotency key after about a day, so everybody but the first sender looks for the refund in Stripe's list before sending. What was given back is Stripe's own list, refunds made in its dashboard included. `acceptPayment` turns `differs` into `paid`, after a look, and never for another currency. Neither asks the feature key or the billing stage. The procedure is `payments.refund` (feature `core`, lock-exempt); accepting has no procedure of its own.
+
+**Who is told.** The job `payments.tell` tells the tenant's admins of a sum that differs, a dispute opened, won or lost, and a refund that failed or cannot be checked: a notice (`payments.differs`, `payments.dispute`, `payments.dispute_closed`, `payments.refund_failed`) with `notifications.inbox`, else a platform mail to each. The platform's operators get alarms with ids and a code only (`docs/RUNBOOK.md`).
+
+**The two seams** (`seams.ts`). `countStranger` holds TWS18's `countDoor`. `isActiveSiteAddress` answers no until TWS1 puts its lookup there: until then no payment starts on any deployment that has not replaced it (a test does with `setPaymentSeamsForTests`).
+
+**Keys of idempotency.** At Stripe: a new account `acct_<tenant>_<number of accounts>_<hour>_<hash of email, name, country>`; the Checkout page, the payment's id; a refund, the refund row's own id. In our tables: `command_id` of a payment and of a refund (unique in the tenant), the claimed command of an acceptance, and the event id (`tenant.payment_events`).
+
+**Lock order.** The payment's row first, then what hangs on it. Always `for no key update`, never `for update`: an event or refund row references the payment and must not wait for it. No transaction stays open while Stripe is asked.
+
+**Jobs.** `payments.look` (the first 31 minutes after the start; a payment nobody opened ends 65 minutes after it; then by what the look found, until 14 days), `payments.refund.send` (a minute after the reservation, then every hour, after 7 days once a day), `payments.tell`, and the schedule `payments.daily` (the account, overdue looks and refunds, and a comparison of the payments of the last three days and of those whose refunds may still change, once a day each, 25 a run). Their feature is `core`, not `payments.tenant`: a job whose feature is off is counted as done, and running payments of a tenant that was switched off would never be looked at again.
+
+**Tables and platform functions.** Platform: `platform.payment_accounts` (4530), reached only through `platform_api.payment_account_get`, `_find`, `_put` and `_set`; one account a tenant that is not `closed`, and a closed one stays so that late events find their tenant. Tenant: `tenant.payments` (4531), `tenant.payment_events` (4532), `tenant.payment_refunds` (4533), with guard triggers. The pay route counts in the table of the public sites' door (4578, track TWS18). When a tenant is deleted, `deleteTenant` (`packages/server-admin/src/lifecycle/delete.ts`) removes its accounts, closed ones too, after it has locked the tenant's row; `payment_account_put` takes that row first as well, so one that comes meanwhile waits and then finds no tenant. A restore keeps the three tenant tables and the accounts as they are now (`packages/db/src/tenant-tables.ts`, `packages/server-admin/src/restore/outside.ts`), and an export holds the three tables but not the accounts.
+
+**A closed workspace and its deletion.** A closed workspace settles its payments until its deletion began to remove rows (step TWS9F1S01). "Began" is the moment the tenant's own database was closed for writes and the removal goes on (`filesRemoved` is set, or the phase is `purge` or `platform`), also when that deletion failed there, and not for one that was cancelled or still counts. The mark alone (`removalStartedAt`) is not enough since step 2: until the closing transaction has decided, the deletion may still find an open refund and wait, and an event of that moment must not be answered as if it were over. The client app asks `platform_api.tenant_settles` (4534), which says yes or no and nothing else.
+
+- *Events* (`takesEvents` in `events.ts`): every event about a payment is worked off as in an open workspace, with the purpose's handler. From the line on the answer is 200, nobody is asked and nothing is stored. Events of the account itself are stored throughout; they write in the platform database only. The hooks of the inbox and of Calendly take nothing for a closed workspace, as before.
+- *Jobs*: the four jobs name `account: 'settles'` (section 20.2; a fifth of that kind is not of payments: `advertising.funds-closeout`, below "A closed workspace gets its advertising money back"). A late payment is found, a refund that was asked for is sent, a returned one or a dispute is told. The tellings are mails of the platform to the admins, also for a workspace with the notification centre: nobody can open the centre of a closed workspace. No job of another kind runs in it, so a job that a purpose's handler queues is skipped there.
+- *What runs while the line is passed.* The gate reads the platform and the rows are in another database, so an event or a job can pass it just before the line. The deletion then takes the tenant's lock in its own database, waits for the changes under way and shuts the tenant for writes (`closeTenantToChanges`, tenancy.md §2.5) before it removes the first row. So a change that began is committed first and its rows go with the others, its audit row being kept; a change that comes later is refused with `TenantMovingError` and leaves nothing. An event refused like this asks the gate again and answers 200, a job ends as `skipped`: no alarm and no repeat. When the gate still says yes, the event answers 500 and comes again: the refusal had another reason (a move, a restore), or the deletion has closed the tenant and not yet saved its count of files, which is what the gate asks for. A deletion that failed for good exactly there leaves it so until the next one: no row and no money is lost, but each such job and event reports a failure.
+- *Money.* The limit on refunds is the same one, under the payment's lock and in the guard of `payment_refunds`, so a closing changes nothing about it. A refund that failed here although its money left becomes `done` at the next look or event (4533) and holds its amount again.
+- *Opened again* the workspace carries on as if it had never been closed.
+
+*The deletion waits for open refunds* (step TWS9F1S02, `lifecycle/open-refunds.ts`). In `check`, automatic or of staff, it counts the refunds that are `asked`, whatever their code; while there is one it waits an hour at a time, shows `waitingFor: 'refunds'`, `refunds` and `waitingSince` in its progress, and does nothing else. It counts once more in the transaction that ends the tenant's writes (`closeTenantUnless`, for staff deletions too): one that was asked for after `check` takes the mark back, the tenant settles on, and the deletion waits. A tenant that never had a payment account is not asked in its database before that transaction. No answer is a failed slice (`refunds_unreadable`), never "none". After 30 days of waiting staff are told once (`deletion_refunds`); it still waits. Only a tenant whose database an earlier deletion closed for good is not waited for, since nothing can settle there; the number stands as `refundsUnsettled` in the result and in the staff audit.
+
+*Staff end a refund nobody can settle* with `payments.refunds.cancel` (`packages/server-admin/src/payments/cancel-refund.ts`): a closed tenant only, permission `payments.refunds` (`owner` only), a sign-in of at most 15 minutes, a reason. The provider is looked at first. What it has is stored as it stands and not cancelled; when this process does not know the payment's purpose, the job of the refund stores it (`settling`), also one that was `account_closed` when the account answers again. No job stores it for a tenant that an earlier deletion had begun to remove, whose database the owner opened again: that answers `provider_unasked` with `cannot_settle`. Whether the workspace is still closed is asked again right before the change. What it does not have becomes `failed` with `cancelled_by_staff`. When it cannot be asked, `CONFLICT` `provider_unasked`, and only `withoutProvider: true` cancels. A sender may be under way at that moment: it finds its refund and the row goes from `failed` to `done` (4533); if it dies first, the job `payments.refund.send`, planned two minutes later, looks for a cancelled refund and never sends it. A refund cancelled less than 15 minutes ago still holds the deletion. `payments.refunds.open` lists the open ones, without a person.
+
+*All last questions stand in one transaction* (`endWritesUnless` in `lifecycle/delete.ts`), the one that ends the tenant's writes: a posted document (an automatic deletion only), an open refund, advertising money that is not settled, the posted documents against what was written (section on T15D), the kept rows. The first that finds something undoes the closing and takes the mark back.
+
+*Rows of tables the deletion keeps* (`RETAINED_ON_DELETION`: `ads_funds`, `ads_charges`, `ads_refunds`). `retain` notes how many rows each has and a sum over their ids and times of change (`lifecycle/kept-tables.ts`); the closing transaction compares. Different: the mark goes back and a new pass writes them again (`-rows-<pass>`), at most three, then the deletion fails with `kept_rows_changed` and nothing is removed.
+
+The deletion removes the three tables with the other rows of the tenant and the accounts in its last transaction, and keeps the audit rows with the rest of the audit log. The account at Stripe is the tenant's own and stays.
+
+**Units of another currency.** We ask for the twelve currencies of `amounts.ts` only, whose minor unit is the same in `@erp/money` and at Stripe. Money that came in another currency (`receivedCurrency` is not `currency`; the payment `differs` and can only be given back) is stored, compared, answered by `payments.refund` and given back in Stripe's own smallest unit of that currency, so that a refund is exact. For 13 currencies that is not the minor unit of `@erp/money` (HUF, ISK, UGX and the others of `STRIPE_DIGITS` in `adapters/stripe-decimals.ts`): whoever shows such an amount reads it with Stripe's digits, never with `currencyDigits`.
+
+**What each process needs.** A purpose has to be defined (`definePaymentPurpose`) in every process that starts payments or works them off.
+
+| Process | Does | Needs |
+| --- | --- | --- |
+| client app | the two open routes, `payments.*` | `STRIPE_CONNECT_SECRET_KEY`, `STRIPE_CONNECT_WEBHOOK_SECRET`, the purposes |
+| worker | the four jobs | `STRIPE_CONNECT_SECRET_KEY`, `RESEND_API_KEY` and `EMAIL_FROM` for the mails, the purposes |
+| public sites (`site`, made by TWS1) | `preparePayment` | `SITES_SIGNING_KEY`, the purposes; never a Stripe key |
+
+Without the keys a local environment (`APP_ENV` `development` or `test`) uses the stand-in and a hosted one has the feature switched off; nothing fails to start. Switched off means: nothing can be connected, a pay address without a page shows a sentence, and the event address answers 404. `preparePayment` runs where no key is and does not ask for it.
+
+**The stand-in** (`startStripeMock({ connect: { secret, deliver | webhookUrl, webhookHost, enforceRefundLimit } })`, command line `--connect-webhook-url`). Its operations, pages and controls are described at the head of `tools/stripe-mock/connect.mjs`. It refuses every parameter the adapter has no reason to send, the fee fields among them, finds an object only under its own account, and keeps idempotency keys as Stripe does. Its objects come from `fixtures/connect/*.json`; each names its source, and `"confirmed": false` means that no real answer was compared with it yet.
+
 ## 28. Stored AI conversations and answer components (track T13D)
 
 With the feature `ai.history` (off unless granted; needs `ai.chat`) the chat keeps each user's
 questions and answers, and an answer can show records, small tables and charts beside its text.
-Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. No screen of
-this track is built (`autobuild/UI_DEFERRED.md`). The threats are in `docs/THREAT_MODEL.md`; the
+Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. The screens of
+this track are built by track TUI16. The threats are in `docs/THREAT_MODEL.md`; the
 rule for showing stored text is `docs/contracts/permissions.md` §5.5.
 
 **Tables** (migration `1320_ai_conversations.sql`, both protected by `tenant_fn.protect`; staff may
@@ -9558,7 +10683,7 @@ expired conversation. A conversation takes at most 40 messages (`MAX_CONVERSATIO
 
 **Retention limit.** `ai.conversationDays` (member `aiConversationDays` of `FAIR_USE`, default 90),
 read by `conversationDaysOf` (`packages/server/src/ai/history.ts`): at most 3,650, and a value that
-is not a positive whole number counts as 90. Every stored answer sets `expires_at` to now plus that
+is not a whole number of 0 or more counts as 90. Every stored answer sets `expires_at` to now plus that
 many days.
 
 **Procedures** (`packages/api-contract/src/contract/ai.ts`, `packages/server/src/procedures/ai.ts`).
@@ -9643,8 +10768,7 @@ was switched off. A run that deletes something writes audit `ai.conversations_ex
 `parseAnswerText` (`packages/blocks/src/blocks/chat/markup.ts`), the text block's parser
 (`blocks/text/markdown.ts`) in an answer mode: headings, lists, paragraphs, bold and emphasis; no
 node can hold an address, so HTML, links and images stay visible text. The screens (conversation
-list, delete, closed and withheld states, the three components, their browser tests) are deferred
-(`autobuild/UI_DEFERRED.md`).
+list, delete, closed and withheld states, the three components, their browser tests) are built by track TUI16.
 
 ## Tests of everything: the arithmetic (track TAB7)
 
@@ -9821,7 +10945,10 @@ fields, nor the totals memory, and reads the states of the fields in the transac
 rows (`readsCopy`, `packages/records/src/store/computed.ts`).
 
 Never on the copy: interactive reads (lists, totals, search, print of one record), every write, and
-`records.importCsv`. The report exports of `reports.export` still use the request's store.
+`records.importCsv`. The report exports of `reports.export` read the copy through a store of the person's
+export access (`exportAccess(copy.db, access, actor)`, `packages/server/src/reports/export.ts`), never
+through their reading store; a document the copy refuses as "still being prepared" is built again with
+the same export access on the database itself.
 
 ### Tests and local use
 
@@ -9876,7 +11003,7 @@ For any signed-in member who is given the data source; there is no grant. In thi
 
 **Cache.** In the process, at most 200 entries of at most 256 KB, for `cacheSeconds` (default 60, at most 3,600, 0 keeps nothing). The key is tenant, data source, configuration version, the connection's pin (its version and creation time) and the params. Roles are not in the key: they are judged before the cache on every call. Errors are not kept; equal calls at the same moment share one outside call. At most 500 rows are answered.
 
-**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A cached answer and a refusal before the call do not count. A firing of a schedule does not count.
+**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A firing of a schedule asks it before its call (over: the code `quota_exceeded`, no call, the next firing armed) and counts the same way. A cached answer and a refusal before the call do not count.
 
 In the browser, `useDataSourceRows(dataSourceId, params)` of `@erp/blocks` gives the rows, columns, `truncated`, `fetchedAt`, the error and `refetch`; it does not poll or refetch by itself.
 
@@ -10017,7 +11144,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 | `src/ports.ts` | what the caller passes in: `StoragePort`, `FetchPort`, `ClockPort` |
 | `src/wire.ts` | paths, limits and body types of the three calls |
 | `src/input.ts` | what may be sent: text, start form, API address, widget key |
-| `src/store.ts` | the token, and nothing else, in the given storage |
+| `src/store.ts` | the session's token and the opaque `seen` cursor of `peek`, and nothing else, in the given storage |
 | `src/errors.ts`, `src/index.ts` | `WidgetClientError` and its codes; the public exports |
 | `src/transport.ts` | the three calls, each answered as one value; 15 s timeout; no cookie, no redirect |
 | `src/client.ts`, `src/messages.ts` | `createWidgetClient` and the one ordered message list |
@@ -10043,6 +11170,30 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+**Added by TUI18S13.** The storage entry may hold, beside the token, `seen`: the list's own opaque cursor up to which the visitor was shown the conversation. `peek` asks one list after that cursor and never makes a session. The status `profile` exists only with the option `nameRequired`. The contract cases go to `W20`. The entry `@erp/inbox-widget-client/browser` gives `createClient` to a script that bundles the client.
+
+**Added by TUI18S14.** `sendFile` and `cancelFile`; D11 no longer holds. New files: `src/files.ts` (which files the server takes, checked before any call), `src/upload.ts` (one attempt to bring a file to the server, and which places it holds there), `src/pace.ts` (all pauses and time limits). `ports.ts` gains `PutPort`; `browser.ts` gives it with the page's `fetch` and hashes with `crypto.subtle`. One file at a time is hashed, started (`uploadStart`), put to its signed address without token or cookie, and then its message with the `fileId` joins the queue of texts. A retry uses the same address until `expiresAt`, judged in the server's time; there a `412` or `409` after an earlier `PUT` means that the bytes are stored. A message with a file whose answer was lost is `unknown`: never matched with the list and never sent again. The signed address is `https:` or on a local host, and stands in no error, listener argument or storage. The contract cases go to `W23`; `FILE_SAMPLES` are judged by the client, the fake and the server alike.
+
+**Added by TUI18S15.** `packages/inbox-widget-chat` is what the visitor sees, and depends on this client only. `pnpm build:widget` also writes its `dist/chat.js` (KW3: at most 15,360 bytes gzipped, client included). The client app serves it since TUI18S19 (below).
+
+| File | Holds |
+| --- | --- |
+| `src/entry.ts` | the only file that names a global of the page or a constant of the build: finds its own tag, makes the client, draws once the page is read. Whatever fails, a wrong key and a second copy included, ends in one `console.warn` and nothing drawn |
+| `src/tag.ts` | `data-key`, `data-title`, `data-color`; the API's address is the origin of the script's own `src` |
+| `src/mount.ts` | the element `vanyre-chat` at the end of `body`, its shadow root, the bubble and the panel |
+| `src/chat.css` | the styles, brought in as one constructed sheet. A `var(--name)` it does not set itself is filled by the build with the light value of the design pack `vanyre` |
+| `locales/en.json` | its texts |
+
+**Added by TUI18S16.** The panel: `src/form.ts` (the start form), `src/talk.ts` (greeting, messages, the field), `src/dom.ts` (how elements are made; text enters only as `textContent`). `src/mount.ts` holds the state and decides when the client is asked: nothing without a stored session; with one a `peek` when the page loads, for the unread mark, and one at each opening, whose `alive` leads to `start()` and anything else to the form; no session before the visitor presses start. The client is made with `nameRequired` and counts as visible only while the panel is open and the page can be seen, so a started and closed chat asks every 30 s and the mark comes from the client's memory. Offline, refused and ended have one text, because a page on another site cannot tell them apart. A `429` is counted down without a call.
+
+**Added by TUI18S17.** The chat for everybody. The panel is a `dialog`, `aria-modal` only below 480 px, where it is the screen: Tab stays inside (`src/focus.ts`), the page behind is held by one constructed sheet on the document (no attribute of the page changes) and the panel follows the `visualViewport`. Opening puts the focus in the first field, closing returns it to the bubble; keys stop at the host element. `src/announce.ts` speaks through two elements only a screen reader meets: a `log` for each new message of the team or the assistant, a `status` for each change of state. `src/color.ts` works out from the company's colour the text on it (4.5:1), a hover shade and the edge that is also the focus ring (3:1), for both schemes; the dark pack's values stand there as numbers because the build gives the light ones alone. `src/direction.ts` reads the page's `dir`, else its `lang`.
+
+**Added by TUI18S18.** One file in the chat: `src/attach.ts` (a button with a hidden file input, a pasted file, the line above the field) checks type, size and emptiness at once from `FILE_TYPES` and `MAX_FILE_BYTES`, and hands the client a `WidgetFile` with an empty `type`, so that the name decides. A dropped file is refused on the panel, so the browser does not open it. `src/mount.ts` follows each attempt: what the client refuses before any message goes back into the composer, and `failed`, `unknown` and sent are told once in the announcer's log. A listed message without words is "File sent" or "The team sent a file", because the list has no sign of a file. No preview, object URL or copy of a file is made.
+
+**Added by TUI18S18A.** `bundleChat()` makes the script smaller twice: esbuild also shortens the member names of `SHORT_NAMES` (own objects of the two packages only), and the minifier of `@swc/core` goes over its result, without an `unsafe` option and with ASCII output, because the script may be read in the page's own encoding. The metafile is esbuild's. KW2 is made by esbuild alone and keeps its names. Elements are made by the plain functions of `src/dom.ts`, which take the document from the parent. The ending of a file's name is judged in one place, `typeOf` of the client. When the panel opens, a file that was not sent (or of which nobody can know) and what stands in red above the field are told again.
+
+**Added by TUI18S19.** The client app serves the script as the static file `/widget/v1/chat.js`: the bytes of `bundleChat()`, the same on every host, with no cookie read or set and no route of the server. The Vite plugin `tools/build/chat-plugin.mjs` emits it into the build, which fails when KW3 is passed, and answers it in the development server (made again when a source changes) and in the preview. `apps/client/vercel.json` gives that one path its type, `max-age=3600`, `nosniff` and `Cross-Origin-Resource-Policy: cross-origin`; it has no `Access-Control-Allow-Origin`, which a classic script does not need. Any other path under `/widget/` is a 404: the rewrite to `/index.html` leaves the folder out. The file is not in the service worker's list, so nobody who signs in downloads it. `v1` changes only when a page that embeds the chat would break. `apps/client/turbo.json` names the script's sources, so that `pnpm build` does not reuse a client built with an older script.
 
 ## Set-up proposals of an import (track TIMPCB)
 
@@ -10173,13 +11324,13 @@ record of the workspace, and no uncached read on the platform database. Every re
 lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
 take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
 **Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
-`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+`networkRefuses`, cached reader and client address as a member's session (tenancy.md §6.8), and in the
 same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
 payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
 was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
 call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
 metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
-without `signin.network` pays no statement.
+pays one read of its list per process in 30 s.
 **A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
 `503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
 while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
@@ -10384,7 +11535,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
 
 - A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
 - Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
-- A block the person is not offered, of another version than the catalogue's or otherwise refused by the check goes. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
+- A block the person is not offered, of a version that is neither the catalogue's nor named for it in `SCREEN_OLDER_VERSIONS` (`assistant/screen-versions.ts`), or otherwise refused by the check goes. One of a named older version is judged by today's rules and keeps its `v`; the client migrates it when it draws it. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
 - With nothing left the answer is `screen: null`. `removed` says how much went, never whether it was hidden, deleted or unknown.
 
 **Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.
@@ -10409,7 +11560,8 @@ Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.
   `sso_identities`, `sso_link_codes`, `sso_replay`, `scim_tokens`, `directory_users`,
   `directory_groups`, `directory_group_members` and `directory_group_map`, and on
   `tenant.signin_policy` the columns `sso_required` and `break_glass_user_id`. Every table starts
-  its key with `tenant_id` and is protected.
+  its key with `tenant_id` and is protected. `1221_sso_company_only.sql` adds
+  `sso_connections.oidc_company_only`.
 - Platform migration `1206_signin_company.sql` (design 3.1 still says 1204, which T12G holds): the
   definer functions `signin_sessions_end_method` and `signin_sessions_sso_required`, and
   `signin_sessions_apply_policy` and `signin_sessions_end_weak` replaced so that `sso` counts as a
@@ -10429,7 +11581,8 @@ Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.
 - Every outgoing call of OpenID Connect goes through `ssoFetch` (`sso/fetch.ts`), bound to the
   egress gate: https, port 443, public addresses, no redirect, 10 seconds, the issuer's host and the
   hosts its discovery document names. SAML makes no outgoing call.
-- Routes on a workspace's own host while the tenant holds `signin.sso`, else 404
+- Routes on a workspace's own host while the tenant holds `signin.sso`, or its stored policy requires
+  company sign-on or accepts nothing else (`reliesOnSso`, J-3), else 404
   (`routes/sso.ts`): `GET /api/sso/start`, `GET /api/sso/oidc/callback/<connection id>`,
   `POST /api/sso/saml/acs`, `GET /api/sso/saml/metadata/<id>` and `POST /api/sso/confirm`.
   `/api/sso/*` is limited to 60 requests a minute per address and hostname.
@@ -10463,8 +11616,23 @@ answer goes to the workspace only, never to a provider. Design 2.18 still names 
   code goes to the address of that person's own account, so a person renamed in the directory before
   their first sign-on lands in their own account. The exception: an inactive or deleted directory row
   does not go before a member of the workspace whose own account has the address.
-- An address neither has makes a person (`findOrCreatePerson`). Nothing changes an existing person:
-  not their name, address or credentials.
+- An address neither has makes a person (`findOrCreatePerson`), but only when the answer proves the
+  address (`emailProven`): else `sso_email_unproven`, nobody is made and no mail is sent. Known people
+  and people who have an account need no such proof: the link, or our own mailed code, is theirs.
+  Nothing changes an existing person: not their name, address or credentials.
+- What proves an address (`sso/oidc.ts`, `sso/issuer.ts`). SAML: the signed assertion. OpenID Connect:
+  `email_verified` is true (or the text `true`) and the address comes from the claim `email`; or the
+  issuer is the company's own, whatever claim it comes from. `email_verified` false is refused for
+  everybody (`sso_email_unproven`); a missing or other value proves nothing.
+- `issuerKind` reads the issuer of the discovery document: `own` for one Entra directory
+  (`https://login.microsoftonline.com/<directory ID>/v2.0`), one Okta organisation, or a host in a
+  verified domain of the workspace; `google`; `shared` (personal Microsoft accounts, Apple,
+  GitLab.com); else `unknown`, which the administrator's statement `oidc.companyOnly` makes `own`
+  (column `oidc_company_only`, off by default). The statement is refused for `google` and `shared`,
+  belongs to the issuer and client id it was made for, unlinks nobody and stands in the audit row.
+- Google: the claim `hd` must be a verified domain of the workspace, exactly, for known people too
+  (`sso_account_not_company`); nothing replaces it. Microsoft's address of personal accounts
+  (`consumers`) is refused as `common` is: not saved active, no start, no answer.
 
 **Membership and roles.**
 
@@ -10492,10 +11660,11 @@ answer goes to the workspace only, never to a provider. Design 2.18 still names 
   host of the request, and looks at the connection again once the row exists. Such a session is never
   handed over and cannot change the authenticator.
 - `sso` is in `SIGNIN_FIRST_FACTORS`, not in `SIGNIN_METHODS`: the deployment does not switch it. A
-  tenant accepts it while it holds `signin.sso` and has an active connection, and it counts as the
-  second factor too.
-- The policy may require it (`sso_required`, counted only with `signin.policy` and an active
-  connection): `mustUseSso` names the members of a verified domain other than the break-glass member
+  tenant accepts it while it has an active connection and holds `signin.sso` or a stored policy that
+  relies on it (above), and it counts as the second factor too. Without the key the daily look at the
+  domains goes on for such a policy, and a directory token not revoked still keeps people from joining
+  by themselves (`ensureMembership`).
+- The policy may require it (`sso_required`, counted with an active connection, whatever the keys): `mustUseSso` names the members of a verified domain other than the break-glass member
   (`breakGlassUserId`), and `satisfies(policy, methods, user?)` refuses their sessions without `sso`.
   The policy reads the tenant's features with `tenantFeaturesOf`.
 
@@ -10793,6 +11962,175 @@ How it is proven:
 Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
 `node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 planted faults; `--record` writes the readings).
+
+## Posts on channels: the pure package (track TPO9)
+
+The design is `docs/design/part-58.md`. `packages/posts` (`@erp/posts`) is everything of posting on a company's
+channels (Facebook, Instagram, LinkedIn, Google Business Profile, TikTok, X, YouTube) that needs no database and
+no network. It has no clock, no chance and no process: instants are handed in, ids are made by the caller, and
+only `src/time.ts` reads and writes times (`test/pure.test.ts`). No app and no package uses it yet. No table,
+procedure, job, feature key or screen. How to add a network: `docs/HOWTO.md`, "Add a network for posts".
+
+### Parts
+
+- **Types** (`rules.ts`, `doc.ts`, `wire.ts`, `states.ts`, `plan.ts`): `ChannelRules`, `PostKind`, `PostDoc`,
+  `PostIssue`, `PostWire`, `CommentWire`, `SendPlan`, `Prepared`, `LookAnswer`, `TargetState`, `TargetMove`,
+  `PostState`, `PlanDoc`. They only grow by an optional member or a new value, with a line in `docs/DECISIONS.md`:
+  the wire tracks build on them.
+- **Rules as data** (`rules/*.json`, one file per network; `rules/schema.ts`): every number names its page, the
+  day it was read and whether it is confirmed. `rulesOf(network)` answers the rules frozen at every depth and
+  throws a TypeError for a name that is none of the seven. A broken file stops the start. `OUR_LIMITS` holds
+  what we let out whatever a network would take; `NO_ACCOUNT_FACTS` and `NOTHING_PREPARED` are the empty values.
+- **Kinds** (`kinds.ts`): `POST_KINDS`, the eight built in (`arrival`, `offer`, `news`, `tip`, `review`, `event`,
+  `hours`, `team`), and `checkPostKind(input)` for a kind of an industry pack, which answers every fault.
+- **Counting and fitting** (`text.ts`, `finders.ts`, `files.ts`): `countText(text, way)` (UTF-16, code points or
+  X's weights), `normalText(text)`, `formOf(media)` (`text`, `picture`, `pictures`, `video`, or null for a mix no
+  network takes), `fitText(text, rules, parts)` (puts link, hashtags and the line for AI pictures in; never cuts
+  a text; `over` says by how much it is too long), `shapesFor(media, rules, wishes)` (one `Shape` for each file:
+  as it is, cut by at most 15 % (more only where a wish says `crop`), or set on a ground; or why it cannot go),
+  `partsOf(bytes, parts)` (the parts of an upload, or null).
+- **The check** (`check.ts`, `check/`): `checkPost(doc, ctx)` answers every issue at once, with channel, code
+  (`POST_ISSUE_CODES`), severity and place, for any input, and never throws. An `error` stops the sending. `ctx`
+  brings what only the caller knows: the judged claims, unit and offer now, earlier texts on the channel, own
+  hosts, phone numbers and names, and what a person put in himself.
+- **States** (`target.ts`, `states.ts`): `nextTarget(from, move)`, `postState(targets, when)`,
+  `needsYesMark(since, now)` with `NEEDS_YES_HOURS` (24 late, 72 lapsed). The lists: `TARGET_STATES`,
+  `TARGET_MOVES`, `POST_STATES`, `FIGURE_KEYS`, `NETWORKS`.
+- **Slots** (`slots.ts`): `slotsBetween(plan, from, to)`, the UTC instants of a plan from `from` to `to`, the same
+  for the same input, right when the clocks change, never two within 3 hours; `slotRoom(plan)`, the most a week
+  its days and hours can hold. Both throw a TypeError for a plan or span that is wrong.
+
+### The three entries
+
+| Entry | What it gives | Who loads it |
+| --- | --- | --- |
+| `@erp/posts` | the types and the functions above | app and server |
+| `@erp/posts/stand-in` | `createPretendedNetwork(rules, options)`, `pretendedWire(network)` | tests, and the app with `POSTS_FAKE=1` |
+| `@erp/posts/stand-in/contract` | `wireCases(made)`, what every wire has to pass | tests of a wire |
+
+The first never hands on the other two, so no page loads a pretended network.
+
+### How a `PostWire` is used
+
+A wire is pure: it builds a `WireRequest` and reads a `WireResponse`, opens no connection and holds no token.
+The caller (the sender, TPO1 and TPO2) does the rest, in this order:
+
+1. Send a request only when it is in order: its host is one of `hosts` and `accountOf(request)` is the
+   channel's account (null, which is refused everywhere else, for `accounts` and `granted`: they are for the
+   sign-in). A request with `uploadOf` is sent only when its address is, sign for sign, the one in
+   `Prepared.addresses[uploadOf]` and its host is one of `uploadHosts`. The server adds the credentials for the
+   `secrets` at the gate and reads the bytes named by `bodyOf`.
+2. **Prepare until null.** Start from `NOTHING_PREPARED`. While `prepare(plan, done)` answers a request, send it
+   and read it with `readPrepare`: a `Prepared` replaces `done` and is kept with the target, a `WireWait` means
+   ask again after `ms`, at most `most` times in a row. Past `keptUntil` begin anew. Nothing is public yet, so a
+   repeat does no harm.
+3. **Publish once.** Write down that it is being sent, then send `publish(plan, done, key)` once and read it with
+   `readPublish`. `published` names the post. `accepted` means taken and not yet public: the target goes to
+   `unsure`, its id (if any) into `SendPlan.externalId`.
+4. **Look by steps** when the answer was lost or unclear: `look(plan, done, null)`, `readLook`, then the step
+   named by `more` or the `next` of `candidates`, until the answer is one of the others. `ChannelRules.once` says
+   what may be repeated then: `two_step`: after `not_public`, `publish` on the same `Prepared`; `keyed`:
+   `publish` with the same `key` within 24 hours; `look`: the machine sends nothing again. After `draft_gone`
+   nothing is public and all is made anew (the table below).
+
+`accounts` and `readAccounts` list in pages; `edit`, `remove`, `comments.hide` and `comments.fields.write` have
+no reader and are answered by `errorOf(response, request)`, which needs the request handed in: there a 2xx that
+does not say what its page says is `unclear`, so nothing counts as removed that may still stand. `otherIds` of
+`published` and `accepted` are further ids of the same post, kept with the target and matched beside
+`externalId` for its comments.
+
+**The fields a network notifies of** (`comments.fields`, since TPO9S11). `write` has to be taken as replacing the
+whole list (Meta does not say), and other parts of the product may use the same app at the same Page (`leadgen`
+for leads). So the caller reads, writes the fields it read together with its own, and writes nothing after
+`unclear`. `read(r, appId, account)` goes by the id of each entry, because Meta's guide shows the id of the Page
+where its reference has that of the app. The first row that fits counts:
+
+| The answer holds | `read` answers |
+| --- | --- |
+| an entry with our app's id that says its fields, also an empty list | its fields, whatever else stands there |
+| an entry with our app's id that does not say them | `unclear` |
+| none of ours, and a further page or an entry without an id | `unclear` |
+| entries with the account's own id, or its parent's, that all name at least one field | the fields of all of them |
+| such entries, and one names none or does not say | `unclear` |
+| nothing, or other apps only, also when these do not say their fields | `[]` |
+
+**Who seals `addresses`.** The package seals nothing. Whoever keeps `Prepared` (the sender of TPO2) seals the
+member `addresses` before storing it (`sealSecrets`), logs none of it and empties it when the target is final:
+whoever has such an address can upload.
+
+**What `unclear` means.** It may have been done. It covers a lost answer, a 5xx, a 408, an unexpected status, a
+4xx whose body cannot be read, and every state the wire does not know. `refused` is only for a readable answer
+whose status or code the wire lists with its page. The caller takes `unclear` as lost and looks before anything
+is repeated.
+
+### The tables: how a target moves
+
+`nextTarget(from, move)` answers the state after the move, or null. These are all the arrows; who may make a
+move, and when, is the caller's (TPO2, TPO4).
+
+| Move | From | To |
+| --- | --- | --- |
+| `prepare` | waiting | preparing |
+| `send` | preparing | sending |
+| `published` | sending | published |
+| `refused` | preparing, sending, unsure | refused |
+| `not_sent` | sending, preparing, unsure | waiting |
+| `lost` | sending | unsure |
+| `found` | unsure, given_up | published |
+| `again` | unsure | waiting |
+| `ask` | waiting | needs_yes |
+| `release` | needs_yes, held | waiting |
+| `hold` | waiting, preparing, needs_yes | held |
+| `lapse` | needs_yes | lapsed |
+| `renew` | lapsed, refused | waiting |
+| `give_up` | held, unsure, waiting, needs_yes, preparing | given_up |
+| `remove` | published, remove_failed | removing |
+| `removed` | removing | removed |
+| `not_removed` | removing | remove_failed |
+
+`unsure` never becomes `held`: a held target is given up without a look, and this one may be public. A repeat by
+the machine (second step again, same key again) is no move.
+
+What an answer means for a target (the sender of TPO2 does this):
+
+| Answer | `preparing` | `sending` | `unsure`, a look | `removing` |
+| --- | --- | --- | --- | --- |
+| success | goes on | `published`; *accepted*: `lost` | `published`, or one fitting candidate that is `public`, or the end of the list after `isPublic` (then without an id): `found` | `removed` |
+| `refused` | `refused` | `refused` | state `refused`: `refused` | `not_removed` |
+| `later`, or never left us | `not_sent` | `not_sent` | no move | no move, tried again |
+| `sign_in` | `hold` | `not_sent`, then `hold` | no move | no move, tried again |
+| `not_found` | the draft is gone: begin anew | `not_sent`, the draft is dropped | no move | `removed` |
+| `unclear`, no answer | the step again | `lost`, also a claim older than 120 s | no move | no move, tried again |
+| `draft_gone`; `not_public`; `not_yet` | | | `not_sent`; the second step again; no move | |
+
+### The pretended networks
+
+`createPretendedNetwork(rulesOf(network))` keeps accounts, drafts, posts, comments and figures, refuses what the
+rule file refuses, and on command loses an answer before or after the act, acts later, answers late or twice,
+answers 429, 401 or 5xx (also after the act), ends a sign-in and tells a test what stands on it. It has no clock:
+`now` comes with each call. `pretendedWire(network)` speaks its simple form, not the real one.
+
+**The stand-in shares no code with the check.** `checkPost` and the pretended network judge a post by the same
+rule files and the same written definitions, each with code of its own (`test/pure.test.ts` holds it: the
+stand-in may import `rules/`, `limits.ts`, `time.ts` and the types alone). KPO3 compares the two on 5,000
+documents, hostile ones too; code in common would make them agree about a fault.
+
+**What `wireCases` holds a wire to** (since TPO9S09c): it goes out once and is found, under each fault at each
+call; `errorOf` and every reader believe none of the strange answers, a 401, 404 or 429 that cannot be read
+is `unclear`; no code holds a token or a word of an answer; the link and its title, the files (by `mediaId`, in
+order) and at Google the answers of an offer arrive as sent; every list is followed to its second page (the
+names of authors excepted, which a network may give at once); and, where the stage has `fieldsSaid` (it writes
+the network's answer for the apps it is given), `comments.fields` loses no field, by the table above.
+**What it does not compare:** the title of a
+post, alternative texts, the mark for AI, a button and the choices of other networks. Not caught either: the code in
+`FoundAccount.blocked` is watched by no case, `LookPost.link` is not compared with what was sent, the pages of
+the answers under one comment are not followed, and a wire written as a class with `#private` members would
+fail there (the wires so far are plain objects). Without `fieldsSaid` nothing holds a wire to the table of
+`comments.fields`: it proves it by its recorded answers. With it, a further page of apps and an entry without an
+id are still not asked; each wire of Meta proves these by its recorded answers.
+
+Commands: `pnpm test packages/posts`; `node tools/kpi/posts.mjs --only KPO3 --gate` (`--plant all --gate` for the
+planted faults, `--record` writes the reading).
 
 ## Stored totals in the record store (track TS9B)
 
@@ -11130,7 +12468,7 @@ of `ai.converse` can propose a create of a record, an update of a record or the 
 workflow. A proposal writes nothing. The server keeps the command it checked and performs exactly
 that command, as the person, when the person confirms (decision 023; `docs/design/part-13.md`
 §2.27, §2.28, §4.5). No delete, and one record or one run per proposal. The threats are in
-`docs/THREAT_MODEL.md`; the card is deferred (`autobuild/UI_DEFERRED.md`).
+`docs/THREAT_MODEL.md`; the card is built by track TUI16.
 
 **Table** `tenant.ai_proposals` (migration `1330_ai_proposals.sql`, protected by
 `tenant_fn.protect`; staff may only read; restore kind `keep`). A row holds the conversation and
@@ -11177,8 +12515,9 @@ A declined or `step_limit` answer keeps no proposal.
 that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
 values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
 time the answer is given out: from the caller's own row (no row, no part), with the state of now,
-and only values of fields the person may write now. A create's `recordId` appears once it is
-confirmed, and a confirmed record's values and id only while the person's store returns it. A
+and only values of fields the person may write now. While it can be confirmed it carries all its
+values or none, and a workflow whose record is left out has no name (TUI16S14): the card then has no
+Confirm, so nobody confirms what was not shown. A create's `recordId` appears once it is confirmed, and a confirmed record's values and id only while the person's store returns it. A
 workflow is named only while it is an enabled button workflow of the person's roles. A begun
 proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
 The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.
@@ -11242,7 +12581,11 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 
 ## Deleting a tenant as an operation (track T11F)
 
-**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then the prepaid advertising money settled, or it waits an hour, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `documents` (the posted financial documents of every document table of the registry, or the deletion ends `failed` with nothing removed; `lifecycle/documents.ts`), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
+
+**The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
+
+**No write past the line (chain F, repairs 22).** Right after the mark the runner calls `closeTenantToChanges`, for an automatic deletion `closeTenantUnless`, which closes and counts the posted documents in one transaction (both `packages/db/src/purge.ts`; owner function `tenant_fn.close_tenant_writes`, migration `tenant/1136`): it takes the tenant's hosting lock whole, so it waits for the writes under way (2 s at most, then the tick tries again), and sets the tenant's row of `hosting.tenants` to `read_only`. `hosting.enter`, the first statement of every write of an app role, then refuses it with `TENANT_MOVING` in every process, whatever database id that process still holds; reads go on. The tail of the audit log is written after it, so no audit row can come later. The call is repeated in each slice of `purge` and before `platform` (there a tenant that was still open goes back to the look for late rows), for a deletion that began with an earlier release. The row stays when the deletion fails and after it is done; `staffTenantDb` and the request of a restore then answer `CONFLICT` `deletion_begun`. The certificate and the entry of the deletion that ends `done` count what it and every earlier failed one past the line removed and kept (`removedInAll`). Only the owner opens it again (`docs/RUNBOOK.md`, "A deleted workspace put back").
 
 ## The AI's part in mapping a file (track TIMPA)
 
@@ -12081,8 +13424,8 @@ absent without `inbox.ai.reply`, files without `files.attachments`.
 The one new procedure is `inbox.conversations.replyOptions` (`packages/server/src/inbox/reply-options.ts`,
 `inbox.core`, a read without a grant). It answers, for a conversation the caller may read (else `NOT_FOUND`):
 
-- `maySend`: the right to create messages at the level of the type; a rule with a condition is decided by
-  `send`.
+- `maySend`: the right to create messages at the level of the type, with no locked field a message cannot do
+  without (`maySendAny`); a rule with a condition is decided by `send`.
   Without a thread it is false, with window `none`, `ai` null and no templates.
 - `window`: `none`, `open` or `closed` by the same rule `send` uses; `closesAt` only for a caller who may read
   the message it is counted from.
@@ -12171,6 +13514,3927 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Org units in blocks (track TUI02)
+
+`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, in the first load) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
+
+- One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
+- The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
+- The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
+- `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
+
+## The public door and safe pictures (track TWS18)
+
+Two guards for what strangers and foreign websites send. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`, and no route calls either yet. One platform table with four functions (migrations 4578 and 4579) and the job `door-clean`; no tenant table, API procedure or feature key. How to use them: docs/HOWTO.md, "Add a public endpoint to sites" and "Make a foreign picture safe".
+
+**The door** (`packages/server/src/sites/door/`). Each endpoint has a line in `DOOR_RULES` (`rules.ts`), and a `usedBy: 'caller'` one a line in `CALLER_KEEPS`. A rule or `SiteRef` that cannot be meant is a `TypeError`. `openDoor` then checks in this order, and the first failure answers:
+
+1. the key (`door_closed`);
+2. `POST` of an uncompressed UTF-8 form, then `Origin` or `Referer` of the site's host;
+3. at most 64 kB and 200 fields within 10 s, then the empty trap `_more`;
+4. the ticket, its signature, site, endpoint and age: none or a bad one gives `confirm` with a new one when the place fields are beside it, else `refused`; one under 2 s old that carries no other's `command` gives `confirm` with the same id;
+5. the lane already known full, and for a script the proof; then the address's sendings that may ask the database;
+6. trust; an untrusted script is asked for a sum (`proof_needed`);
+7. the lane and the site's counter;
+8. **last of all, for `usedBy: 'door'`, the ticket is used up**, so that no refusal costs a ticket.
+
+- **Tickets.** `v2.<payload>.<mac>`: kind, own id, `command`, endpoint, issue time and place; tenant and site are in the MAC only. Valid from 2 s to 24 hours; never part of a page but a `confirm` one. `command` is the ticket's own id, or the `command` of the used or expired ticket it replaces. A second sending at a `door` endpoint gets `confirm` with `repeat: true`; at a `caller` endpoint the door notes nothing and the caller's own change claims `ticket.command`.
+- **Keys.** `SITES_SIGNING_KEY` gives by HKDF one key each for tickets, the digest of the words, the sum (two) and the addresses of one UTC day. Counter keys are hashed again before they reach the table, with a key from `SITES_SIGNING_KEY` or else the app's `AUTH_SECRET` (the client app has only that), so each app has its own counters. A used ticket is stored by its id.
+- **Lanes** (`script`, `plain`), per address at the site and over all sites (five times as much): these refuse (`too_many`).
+- **Trust** (who passes without a sum): the address at the site, the address over all sites, then the site (`proofAfter`), each counted only while the one before held. An IPv6 address counts as its /64, over all sites by its /56, and at the site also by its /48, which has at most half of `proofAfter` (25 × `addressTrust` where that is less, never less than `addressTrust`).
+- **`suspect`** is set on whoever passes with neither trust nor a solved sum (only a sending without script can: a script is asked for the sum), and on everybody above `perSite.max`; nobody is refused for that. Once half of that number is taken, an IPv6 sender's /56 and /48 are counted before the site, each with a part of it, and a network over its part is `suspect` without being counted at the site.
+- **In the memory of the process:** sums made for an address (50 × `perAddress.max`), sendings of an address at a site that ask the database (4 ×), above either `too_many`; also counters known to be full and sites known to be half taken.
+- **Sum:** `altcha-lib`, self-hosted; the challenge names the ticket inside its signature and is valid 10 minutes. Without script the door answers `confirm`, and above the trust such a sending passes as `suspect` instead.
+- **The table.** `platform.door_marks` (`key`, `count`, `expires_at`, an index on `expires_at`) holds counters and used tickets: hashes and random ids, no person and no tenant. No role holds a privilege on it. `erp_client` alone runs the security definer functions of `platform_api`: `door_count` (one counter), `door_use` (true the first time) and `door_clean` (deletes expired rows, at most 10,000 a call), of 4578, and `door_count_all` (the lane's two counters, past half those of the two networks, and the site's in one call, stopping after the first that is over; 4579). Commits of marks do not wait for the disk. The cron job `door-clean` calls `door_clean` until nothing is expired, at most every 30 s a process and for at most 10 s of a cron call; no request cleans.
+- **Database away or slow:** it fails closed. All statements of a sending have 1.5 s together, 2 run at once in a process and 100 wait; then `openDoor` and `countDoor` throw `DoorUnavailable` and nothing is let through. After a network that swallowed packets, a process can stay so until it is started again (docs/DECISIONS.md, TWS18-F13).
+- **The script** is `packages/site/src/client/ticket.ts`, in the browser code of `@erp/site`; it imports nothing of the server and no form script calls it yet. It keeps a ticket with its words, waits the 2 s, solves the sum, sends again for a `repeat` and leaves what it cannot settle to the ordinary way.
+- **Not held:** see the HOWTO's last two points; a refusal carries no words. What a flood leaves in the table has no limit in the door: the sizes and the alarm are in docs/DECISIONS.md (TWS18-F11).
+
+**Safe pictures** (`packages/server/src/images/`). `safe.ts` first asks `wasm.ts` for the five WebAssembly modules, read and compiled at the first call in the server's process, and answers `picture_unavailable` while one or the thread's script is missing. It reads the header (`header.ts`), refuses by size, sides, pixels and an estimate of memory, takes a turn in the process's one queue, then runs two threads (`picture-worker.mjs`): one decodes and makes a large picture smaller, a second turns it, makes the asked sizes and writes WebP, so the second never sees the foreign file. A thread gets its modules handed in, has no globals that lead to files or the network, and is ended at 10 s, its end included. Callers owe: a limit per sender, the call outside any transaction, and an instance of at least 1 GB. A hosted function whose bundle holds `safe.ts` gets the thread's script and `wasm/<name>.wasm` beside `index.mjs` (`FUNCTION_FILES` in `tools/build/functions.mjs`).
+
+## Setting up the company and bringing data in (track TUI06)
+
+Screens for what was built before without one. No migration, no variable and no new feature key.
+
+**The pages and their conditions.** Each page is a file of `apps/client/src/screens/` ("The shell (track TUI01)" below;
+the app host answers not found). `apps/client/src/views/settings/data-in-access.ts` has the menu label key,
+feature and grant; `loadData` and the page both ask its `pageAllowed`. The router does not import it, because a module
+that the router and a page share is cut into a chunk of the first load.
+
+| Address | Label key | Feature | Grant |
+| --- | --- | --- | --- |
+| `/settings/legal-entities` | `money:entities.menu` | `money.entities` | `customize` |
+| `/settings/currencies` | `money:currencies.menu` | `money.currencies` | `customize` |
+| `/settings/imports` | `imports:menu` | `imports.scheduled` | `config.edit.workflows` |
+
+Each has an entry in Settings with this label, feature and grant, registered in `packages/server/src/procedures/money.ts`
+(two) and `import-schedules.ts`. Each page is its own chunk. With `money.packs` the company page also shows each
+company's country pack, with "Apply" and "Update".
+
+**Shared parts**: `FormDrawer` (a sheet at the end side; it asks before typed text is lost and neither closes nor
+submits while saving), `PageFrame` (loading, error with "Try again", empty), `PageStateView`, `useReturnFocus`,
+`SELECT_CLASS` and `usePhone` are in `@erp/ui/page-parts` (every text is a required prop), `problemOf` in
+`@erp/ui/problem` (track TBLK1). `FormDrawer.tsx` and `PageFrame.tsx` of `views/settings/parts/` only pass in the texts
+of `common`; `countries.ts` stays there.
+
+**Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
+a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
+currency; a save sent before the answer can still store it in `USD`. A shown value (`fields/MoneyValue.tsx`) has the
+amount in the base currency beside it, except in list and board cells. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
+says whether the workspace has `money.currencies`. It exists because `useMoney` always asks the server: without the
+feature no rate table is asked for, and a page without a money value asks nothing about money. Nothing converted is shown
+without a default company, for the base currency, without a rate, or for an amount too large to convert exactly.
+
+**`convertMoney`** is an optional setting of `figure`, `chart`, `board` and `list` (`docs/BLOCKS.md`, "Converted totals").
+The answer screens know it as `plain` (`packages/server/src/assistant/screen-refs.ts`): it adds nothing a person may not
+see.
+
+**The running import.** A file of more than 200 rows (`IMPORT_DIRECT_MAX_ROWS`) runs as a job on the server; up to 200 it
+is written at once. `packages/runtime/src/data/use-import-jobs.ts` gives the blocks `CsvTransfer.jobs` and is in the first
+load; `import-jobs.ts`, which starts and reads, is loaded once a list shows its import button. A start whose code did not
+come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`).
+- What is known of an import is an entry of the runtime's query client under `['importJobs', tenant, user, type]`, at most
+  one per record type, never observed and never written to the device.
+- It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
+  `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
+  writes nothing for the next, and once somebody else signed in, or the session ended in this tab, no file goes out from
+  what the earlier user chose.
+- After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
+- `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
+  a hidden tab, and after the wait a `RATE_LIMITED` names. At `NOT_FOUND` it is read first who is signed in. `created` and `updated` are counted only at the end.
+
+**Outside data.** The block `datasource.table` is in `docs/BLOCKS.md`, "Outside rows". The builder's section "Data sources"
+(`packages/builder/src/datasource-editor/`) is shown with `datasources.core` to a holder of `config.edit.workflows`; with
+`connectors.core` it offers the connections, else the key is typed. The inputs of an operation are one module,
+`@erp/builder/operation-inputs`, for the connections page, the editor and the schedule drawer. "Try it" (`TryPanel.tsx`) is
+offered to a holder of `config.publish`; it saves the draft first and then asks the preview client once per click.
+
+**The imports page** (`views/settings/imports.tsx` and `imports/`): the schedules, an opened row with why it stopped, run
+now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only, with `records.csv`), and a
+drawer to add or edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
+`apps/client/test/import-reasons.test.ts` reads the server's sources, so that a new code is noticed.
+
+**Connected accounts** (`views/settings/oauth-accounts.tsx`, on the Connections page): the state of a sign-in and
+"Connect", with `connectors.oauth`. Only an `https:` address is opened. Anybody can write a return address, so
+`oauth=ok` names a connection only when a status shows a sign-in of the code flow from the last ten minutes; else the page
+says only that the sign-in has finished. `oauth` and `code` are taken out of the address, and an unknown code is never
+printed.
+
+**Silent paths** (`apps/client/src/api.ts`, `QUOTA_SHOWN_BY_CALLER`): a `QUOTA_EXCEEDED` of `dataSources.rows` or
+`importSchedules.preview` raises no app event, since they write nothing; the block and the editor say it where it happened.
+
+**First load.** `packages/blocks/package.json` says `"sideEffects": false`, so that a lazy page's use of `@erp/blocks` does
+not bring its modules into the first load. `tools/bundle/test/blocks-side-effects.test.ts`, with
+`tools/bundle/test/import-effects.ts`, keeps that true.
+
+**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on the screens this
+track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
+its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
+without one has an empty note.
+
+## Intake core (track TIMPS1)
+
+The intake core takes a customer's export files (and, later, a connected source) into staging, proposes and checks a plan of what goes where, and records what an import wrote. It writes no record: the preview, the load and undo are later tracks (TIMPS, TIMPS2). Design: `docs/design/part-40-core.md`; step choices: `docs/DECISIONS.md`, "Final build, track TIMPS1". Feature `intake.core`, off and in no plan. The procedures are in section 10; the readers of files are section 6k, the model's part is "The AI's part in mapping a file (track TIMPA)".
+
+**The nine tables** (tenant schema, migrations 4000 to 4006; each key starts with `tenant_id`, each is protected with `tenant_fn.protect`, no foreign key):
+
+| Table | What it holds | Restore class |
+| --- | --- | --- |
+| `intake_projects` | a person's import project: name, source, options, plan and its `version` (the lock of `plan.save`), `plan_to_ask`, `plan_checks`, `plan_settled`, preview run | `restore` |
+| `intake_runs` | one run of one kind (`collect`, `propose` and those of later tracks): state, `cursor`, `progress`, `counts`, `asked_at`; at most one active a project | `restore` |
+| `intake_sources` | the uploaded files: name, size, state, notices | `restore` |
+| `intake_links` | which record a row of a source became, with the record's version after the intake's last write | `restore` |
+| `intake_writes` | the ledger: one row per record write, with its command id and `written_version` | `restore` |
+| `intake_objects` | the tables found in a source: columns, profiles, state `staging`, `ready` or `stale` | `transient` |
+| `intake_rows` | the staged rows: raw cells of the old system, personal data | `transient` |
+| `intake_keys` | hashes by which a reference by another column is found | `transient` |
+| `intake_source_info` | what a connected source says about itself | `transient` |
+
+A `transient` table is neither copied nor emptied by a restore, and the staff export leaves it out.
+
+**Files under `packages/server/src/intake/`.** `store.ts` (projects, runs, sources, tables, `linkOf`, the reads and writes of the procedures), `uploads.ts` (announce, complete, drop a file; `SOURCE_TYPES`), `collect.ts` (the collector and reader registries, the scan, the limits of one file), `stage.ts` (writing staged tables), `targets.ts` (what a person may import into), `propose.ts` (the rules' plan in slices), `plan.ts` (check and save a plan; what a person settled), `mark.ts` (the import mark), `settle.ts` (what a write became), `settings.ts` (`ai.sends`), `jobs.ts` (registers `intake.collect`, `intake.propose`, `intake.sweep`). The `ai-map*.ts` files are track TIMPA's; `decide/`, `learned/` and `sources/` belong to other tracks. Of the packages, `@erp/server` imports `@erp/intake` and `@erp/intake-files`, and `@erp/api-contract` the types of `@erp/intake`; no app imports either.
+
+**Who may read a project.** Only the person who made it: the owner is part of every query, so another person's project, an administrator's question included, is `NOT_FOUND` like an unknown id, and is never locked or waited for. A job reads the owner's access anew in every slice (`no_access`). The one answer that depends on colleagues is `too_many_projects`, which counts the workspace's open projects.
+
+**Upload, scan, collect.** `files.start` signs a link for exactly the announced bytes, `files.complete` compares size and hash; the file is a `file_objects` row of the kind `intake_source`, which nothing else finds or downloads. The job `intake.collect` scans each file (`scanSource`) before anything reads it, then hands it to the reader of its extension. A collect, like a proposal, works in slices (at most 12 s) and answers `again`: the runner cuts a job run at 20 s, and between two slices the workspace's other jobs on the queue `bulk` (exports, imports) get their turn. An import queued in the middle of a slice ends before the next slice; one queued when the next slice already waits comes after that slice.
+
+**Registries.** `registerCollector(kind, collector)` says who reads the sources of a project's kind (`files` is registered; `connector` has none here and ends `source_not_available`). `registerReader(name, reader)` says who reads the files `SOURCE_TYPES` gives to that name (`tables`; `documents` is for track TIMPU). `RUN_JOBS` names the job of each run kind, which a cancel and the sweep queue. How to add a source: `docs/HOWTO.md`.
+
+**Plan and proposal.** `propose` starts a job in which fixed rules (`@erp/intake`) make a complete plan of every ready table; `propose` with `goOn` asks the model once about what the rules left open. `plan.save` takes a whole plan under an expected version and refuses every error against the caller's tables and rights of now; `plan.get` checks anew. What a person settled is kept in `plan_settled`, and a turn of the model puts it back and says so.
+
+**The mark and settling.** `importMarkOf` and `isQuiet` (`mark.ts`) tell from the command id of a version whether an import made it, so that a job which makes noise stays quiet (`workflows.trigger` asks; `webhooks.fanout` of track T09E, which reached `main` first, does not yet, and must before an import can write; `docs/HOWTO.md`, "Ask whether an import made a record"). `linkOf` answers the project and source row of a record. `settleRun` (`settle.ts`), called by the sweep, asks the record history which handed writes really happened, turns them `written` or `refused`, and moves the links; it asks inside its commit, so a restore cannot slip between.
+
+**The sweep** `intake.sweep` (daily, and after `projects.remove`): stalled and paused runs, settling, unfinished uploads and dropped files, staging of projects untouched for 30 days or removed, orphaned rows, the ledger 30 days after its run, then removed projects. Its order and ages are described with section 10.
+
+**Restore.** The replay hook `intake.stop` (`packages/server-admin/src/restore/intake.ts`, asked for by `REPLAY_REQUIRED` for `intake_runs`) ends active runs as `failed` `restored`, clears preview and `plan_to_ask`, marks staged tables `stale` and staged files `uploaded` (they are collected again), and moves the link of every record nobody wrote after the import's write to the record's new version. It also keeps the stricter of the live and the restored `ai.sends`, so that a restore never lets more leave for the AI provider than an administrator allowed last. The number `version` of every project is raised above all the workspace ever had (`records.versions.raise`; for a project that was deleted since, the entry `intake.project.remove` names the last one), so a page from before the restore cannot save over a plan it never saw. **So a `planVersion` above 0 does not say that there is a plan**; `plan` being null says there is none.
+
+## Posted documents (track T15D)
+
+The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
+
+### Typed, document and line tables
+
+A **typed table** is a record table with real columns, made by a migration. A **document table** is one whose rows are `draft`, `posted` or `reversed` by the column `status`; a **line table** has rows that each belong to one document. The three invoice tables are `tenant.rt_invoice` (document, area `sales`), `tenant.rt_invoice_line` (lines) and `tenant.rt_invoice_tax` (lines that only the system makes).
+
+The registry `TYPED_TABLES` is in `packages/records/src/model/typed-tables.ts`, one file per module under `typed-tables/`. It says for each column its kind and whether it is a system or an operational column (a system column that still changes after posting); `rows: 'system'` marks rows only the system makes; `mapAll` asks a record type on the table for a field on every column that is not `optional`, and only a template layer may bring such a type (`optional` is for a column added after the first release). A table holds one type; the parent field of a line type is a `reference` to the document's type with `onDelete: 'cascade'`; a system column takes no formula and no default formula. On a document or line table `stored: true` is refused; a formula that reads an operational field of its record (on a document table also `updatedAt` or `updatedBy`) is computed when read, and the other formulas of the record itself are stored by the writes until the posting and by the posting.
+
+### The guards
+
+Migrations `1510` (functions) and `1515` (repair) hold the rules for `erp_client` and `erp_admin`; the owner `erp_migrator` passes. A trigger raises a code as its message.
+
+| Function | Trigger arguments | Holds |
+| --- | --- | --- |
+| `tenant_fn.document_guard` | area, date column, entity column, system columns, operational columns | a row is inserted as a draft; a system column changes only with the setting `erp.document_write`; posting needs company, date, number, `posted_at` and an open period; a posted row changes in operational columns only (besides `version`, `updated_at` and `updated_by`), and may go to `reversed`; no `DELETE` |
+| `tenant_fn.document_line_guard` | document table, parent column, system columns | the document is a draft, locked `for share` (also with the setting); no `DELETE` |
+| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to no table yet; not ready for `DELETE`) |
+
+Codes: `DOCUMENT_POSTED`, `PERIOD_LOCKED`, `DOCUMENT_SYSTEM_COLUMN`, `DOCUMENT_PARENT`, `DOCUMENT_TRANSITION`, `DOCUMENT_DELETE`; an update that changes `tenant_id` is refused with `42501`. The store turns the first four into `ValidationError` (`document_posted`, `period_locked`, `system_column`, `document_parent`).
+
+### The store
+
+A sent value of a system column is dropped (`dropSystem`, like a computed value). `create`, `update` and `remove` of a system-row type are `ForbiddenError`; a write to a document that is not a draft, or to a line of one, is `document_posted`; `document_parent` when the caller cannot read the line's document. A number that exists is `number_taken` (index `<table>_number_key`); a value refused by a check named `<table>_<column>_check` is `unknown_option` or `invalid_format` at its field. `checkWrite` (`store/rights.ts`, a create or update tried without writing) answers the same refusals from short reads, without a lock, so the write decides again; it reports a sent system value as `read_only_field` instead of dropping it, and leaves unique values such as `number_taken` to the write. `setRecordOwner` (`store/owner.ts`) is `ForbiddenError` on a system-row type and `document_posted` on a document that is not a draft or a line of one. `checkNumbers` (`store/numbering.ts`) asks nothing about documents: it refuses the day of a create that no fiscal number can be taken for, and skips a field numbered at posting. The delete rules, stored formulas and number fill leave a posted document and its lines as they are, and end.
+
+### System writes
+
+`packages/records/src/store/documents.ts`, exported from `@erp/records/system`: `lockDocument`, `readChildren`, `writeSystemColumns` (one row), `writeSystemRows` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows` and `takePostingNumber`. Each works in the transaction it is given and switches the setting on around its own statements. They ask no policy and write no audit row and no event: the caller's `commitChange` must audit each row written and return its `record.created`, `record.updated` or `record.deleted` event, on which workflows, rollups and the stored totals (which follow the change log) depend. `fillEmpty` is the one way to write a user field: only an empty one, on a draft or a line of one, never the document's date or company or a line's parent.
+
+Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
+
+`countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
+
+### Numbers at posting
+
+A field with `autoNumber.at: 'post'` (the column `number` of a document table only) gets no number at create. `takePostingNumber` takes it in the change that posts, from a counter row locked until that change ends, so a refused posting gives it back. `money.numbering.setNext` refuses a raise that would open a gap once a posted or reversed document stands in the scope (`gap_free`).
+
+### Period locks
+
+`tenant.period_locks` holds per company and area (`sales`, `purchases`, `inventory`, `ledger`, `all`) the last closed day. `assertPeriodOpen` (`packages/server/src/finance/periods.ts`) takes the company's row `for key share` and then reads the locks; a lock takes it `for update`, so neither passes the other. The guards hold the same rule. Feature `finance.periods`, in no plan.
+
+| Procedure | Who | What |
+| --- | --- | --- |
+| `finance.periods.list` | every member | the locks |
+| `finance.periods.lock` | `customize` | moves the lock forward to the last day of a fiscal period |
+| `finance.periods.reopen` | `customize` | moves it back, with a reason |
+
+The page for them is deferred (`autobuild/UI_DEFERRED.md`).
+
+### Stored files
+
+`tenant.document_renders` holds one file per document and kind, written once (the app roles cannot change or delete the row). `storeDocumentFile` writes the object, its `file_objects` row (kind `document`) and the render row; it refuses a draft or unknown document (`not_posted`) and a second file of a kind (`already_rendered`). `renderDownloadAllowed` asks for the record and for every field the file shows, with the caller's rights. No procedure serves these files yet (`packages/server/src/finance/renders.ts`).
+
+### Restore and check
+
+In a tenant restore, the invoice tables and `document_renders` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.
+
+## Large record types: the staff side (track TS10S)
+
+Staff see the moves of very large record types to their own table, set the switching rule and ask
+for a move through the admin API group `recordTypeMoves` (design `docs/design/part-33.md` 2.13 and
+4.2; contract `packages/api-contract-admin/src/record-type-moves.ts`; handlers
+`packages/server-admin/src/procedures/record-type-moves.ts` over `src/record-type-moves/`). There is
+no page yet (track TUI20). Staff only write requests: no procedure opens a tenant database, and the
+tenant's job, which track TS10B builds, answers a request. The tables and functions are those of
+`## Generated tables (track TS10A)`.
+
+### The seven procedures
+
+`recordTypeMoves.read` is held by `owner` and `support`, `recordTypeMoves.manage` by `owner` alone.
+Without the permission a call is refused with 403.
+
+| Procedure | Permission | Input | Output | Refusals |
+| --- | --- | --- | --- | --- |
+| `recordTypeMoves.list` | read | `states?` (1 to 12), `tenantId?`, `cursor?`, `limit?` (1 to 200, default 50) | `{ items, next }`, last changed first | `VALIDATION` for a malformed id or cursor |
+| `recordTypeMoves.settings` | read | none | `autoSwitch`, `quietFrom`, `quietTo`, `maxTablesPerDatabase`, `updatedAt`, `updatedBy` | none of its own |
+| `recordTypeMoves.settingsSet` | manage | `autoSwitch`, `quietFrom` and `quietTo` (0 to 23), `maxTablesPerDatabase` (1 to 1000) | the settings | `VALIDATION` outside the bounds |
+| `recordTypeMoves.prepare` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.confirm` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.cancel` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.retry` | manage | `tenantId`, `typeId` | the item | the three below |
+
+The four requests refuse a malformed id (`VALIDATION`), a tenant that does not exist or is not
+active (`NOT_FOUND`) and a state that does not allow the request (`VALIDATION`, path `state`, code
+`invalid_state`). `confirm`, `cancel` and `retry` for a type with no row are `invalid_state`.
+
+An item holds `tenantId`, `tenantName`, `typeId`, `typeKey`, `state`, `liveCount`, `countedAt`,
+`copied`, `total`, `ddlPending`, `lastError` (a code and ids only), `windowMs`, `movedAt`,
+`cleanedAt`, `requestedAt`, `confirmedAt`, `cancelRequestedAt`, `retryRequestedAt` and `updatedAt`.
+`cancelRequestedAt` and `retryRequestedAt` differ from design 4.2: a cancel waits while
+`cancelRequestedAt` is set and the state still allows a cancel; `retryRequestedAt` is only the time
+of the last click and stays after a second failure.
+
+### The four requests
+
+| Request | Allowed in | Writes | Also clears |
+| --- | --- | --- | --- |
+| `prepare` | no row, `cancelled`, `reverted` | state `requested`, `requested_at`, `requested_by` | time and staff id of confirm, cancel and retry |
+| `confirm` | `ready` | `confirmed_at`, `confirmed_by` | nothing |
+| `cancel` | `requested`, `flagged`, `planned`, `created`, `copying`, `ready`, `failed` | `cancel_requested_at`, `cancel_requested_by` | nothing |
+| `retry` | `failed` | `retry_requested_at`, `retry_requested_by` | time and staff id of the confirm |
+
+- Each request is one statement that carries both conditions, the state and the active workspace.
+  The tenant row is taken `for share`, so a closing that runs at the same moment is waited for and
+  seen. A read after a refused write only chooses between `NOT_FOUND` and `invalid_state`.
+- Only `prepare` writes `state`. Because a `retry` leads to a new `ready`, and `prepare` starts a
+  new round, both need a new confirmation.
+- A cancel wins over a later confirm or retry: neither clears it, and the job (TS10B) acts on the
+  cancel first. To go on, wait for `cancelled` and `prepare` again. A cancel that comes once the
+  switch has begun does not stop it; the row ends `moved`.
+- A workspace that is closed refuses all four. A request made before it was closed stays, and is
+  acted on if the workspace is opened again.
+- A request in a workspace that is not in the split record layout (`recordStorage.tenant`,
+  `records` is not `split`) stays `requested` without an error until it is; it can be cancelled.
+- The times of the requests and of the settings come from `clock_timestamp()`, so a write that
+  waited for a lock is not stamped earlier than what it waited for.
+- The five changes set `lock_timeout` to 3 s: a row held by a report, or a tenant row being
+  changed, ends the call in an error with nothing written, and the platform pool is not held up.
+
+### The settings
+
+Automatic switch off, quiet hours 2 to 5 UTC, at most 200 generated tables per database, until
+staff change them. Quiet hours run from the start hour up to, not including, the end hour, also
+across midnight; the same start and end mean "never switch", not "all day", even with the automatic
+switch on. A staff confirm does not wait for quiet hours. The switching itself is TS10B's.
+
+`tablesInDatabase` of `platform_api.record_type_moves_for` counts reported rows, not tables (states
+`created` to `reverted`, `failed` and `cancelled` included, so also a refused request). It is never
+shown to staff as the number of tables: `pnpm db:typemoves status` gives that number, and the jobs
+of TS10B hold the cap against the real tables.
+
+### Audit, paging, privileges
+
+- Each of the five changes leaves a `platform.staff_audit` row in its own transaction, action
+  `recordTypeMoves.<name>`, so a refused or failed one leaves neither. The target of a request is
+  `tenant:<id>` in lower case (`detail.input` keeps both ids as sent); of `settingsSet` it is
+  `record_type_move_settings`. `list` and `settings` are read-only procedures.
+- The list is a keyset on `(updated_at desc, tenant_id, type_id)`. The cursor is base64url JSON of
+  the last row's `updated_at` to the microsecond and its two ids; anything else is refused before a
+  query. Every report sets `updatedAt`, so rows move while the list is paged.
+- `erp_admin` reads and writes both platform tables through the default privileges of migration
+  `0001`; `erp_client` has none.
+- Migration `3310_record_type_moves_staff_permissions.sql` adds `recordTypeMoves.read` to the
+  `support` role. Staff roles are rows and the seed never changes a row that exists, so only a
+  migration reaches an existing database.
+
+### What TS10B's job must do
+
+It reads the requests through `platform_api.record_type_moves_for` and acts on one newer than the
+state it answers. For a cancelled row in `requested` or `flagged`, and for a request it refuses, it
+must report state `cancelled` (with `lastError` where there is one) even when the type has no
+placement: staff requests never write `state` except `prepare`, so without that report the row
+stays as it is for ever.
+
+## Voice in and out (track TAS3)
+
+A member's sound becomes text, and a text becomes sound, through a speech provider behind `SpeechAdapter` (`packages/server/src/adapters/speech.ts`; `docs/HOWTO.md`, "Replace the voice provider"). Feature `assistant.voice`, off unless granted. This track does not know the assistant: the microphone, sending and spoken answers are track TAS7's and are not built.
+
+### The way of a recording to the text
+
+1. The browser records with `packages/runtime/src/assistant/recorder.ts` (`startRecording`, loaded by `loadRecorder`): WebM/Opus or MP4 at 32 kbit/s, ended at 120 s, at 1,400,000 bytes or when the page is left, the microphone released in the same call. Nothing calls it yet.
+2. `voice.transcribe` takes base64. `readSound` (`packages/server/src/voice/sound.ts`) reads kind and length from the bytes: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/mpeg` or `audio/wav`; at most 1,500,000 bytes and 120 s (up to 121 s is taken); compressed sound with more than 50,000 bytes for each second claimed is `sound_kind`, as are two sound tracks and a WAV with compressed sound or a second format inside.
+3. The language: `lang`, else the member's own, else English. The seconds are counted (below), then the adapter sends the sound, one locale and at most 50 names as phrases.
+4. The text comes back. A sound the provider measures at more than 121 s is `sound_long`, an answer of more than 10,000 characters `AI_UNAVAILABLE`, an empty one `sound_empty`. Then the sound is kept, if the workspace keeps recordings.
+
+### The way of a text to a sound
+
+`voice.speak` takes at most 1,500 characters (code points). The characters XML forbids and the outer spaces are left out, the rest is escaped into SSML (`voice/ssml.ts`, never markup) and spoken by the one voice of the language (`voice/voices.ts`: English, Swedish, German, French, Spanish, Arabic). The answer is an MP3 in base64.
+
+### The four procedures
+
+All refuse a support session and a preview (`FORBIDDEN`); without the feature they are `NOT_FOUND`. Listening has 20 s and speaking 10 s at the provider, one second try on 429 or 5xx inside that time, no redirect.
+
+| Procedure | Effect | Codes of its own |
+| --- | --- | --- |
+| `voice.transcribe` | spend, quota `voice.seconds_month` | `VALIDATION`: `sound_kind`, `sound_long`, `sound_empty`, `voice_language`, `voice_day`; `AI_UNAVAILABLE` (`config`, `provider`); `QUOTA_EXCEEDED` |
+| `voice.speak` | spend, the same quota | `VALIDATION`: `voice_text_empty`, `voice_language`, `voice_day`; `AI_UNAVAILABLE`; `QUOTA_EXCEEDED` |
+| `voice.recordingList` | read | `VALIDATION`: `invalid_cursor` |
+| `voice.recordingRemove` | change | `NOT_FOUND` for every id that is not a whole recording of the caller |
+
+Without `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` a stand-in answers where `APP_ENV` is `development` or `test` and neither `VERCEL` nor `VERCEL_ENV` is set. Elsewhere, with one of the two only, or with a region that is not on the adapter's list of EU regions (`EU_SPEECH_REGIONS`), a call is `AI_UNAVAILABLE`, `config`; no app fails to start.
+
+### What is counted, where and before what
+
+| Count | Where | When |
+| --- | --- | --- |
+| Month quota `voice.seconds_month` over `voice_seconds`; no value in the limits means no quota | the quota of `voice/limits.ts` | checked first, before the person's day; refuses only when limits are enforced |
+| The person's seconds of a UTC day, heard and spoken together, `voice.user_day_seconds` (default 1,800) | the shared counters, key `voice-seconds:<tenant>:<user>` | taken all or none before the provider is asked; never given back |
+| `voice_requests` | usage | before the provider is asked |
+| `voice_in_seconds`, `voice_out_characters`, `voice_seconds` | usage | after the provider answered |
+
+Heard seconds are the length read from the bytes, rounded up; when the provider measures more, its figure counts. Spoken seconds are the characters divided by 15, rounded up. A sound that was sent and not measured (cancelled, cut off, no usable answer) counts against the day at least what its bytes hold at 32 kbit/s, up to 120 s (a WAV: its own length). A call the provider fails or does not answer keeps its seconds of the day and adds no `voice_seconds`.
+
+### What is kept
+
+By default nothing: neither the sound nor the text is in a table, a log line, an error or a trace (`packages/server/test/voice/nothing-kept.test.ts`, `harden-traces.test.ts`).
+
+With the setting `voice.keep_recordings` of module `assistant` (off; scope tenant only, so no staff preset; staff in a support session may neither set nor reset it) the sound of a successful `voice.transcribe` is kept for 30 days, never the text. It needs the object store, room under `storage.bytes` and a speaker who is still a member. The order (`voice/recordings.ts`):
+
+- Writing: the rows (`tenant.file_objects` of kind `voice_recording`, status `uploading`, and `tenant.voice_recordings`, migration 4620), then the object, then status `clean`. All of it has 4 s; after that, or on any failure, the text is answered with `kept: false`. (Only when the last commit itself passes the 4 s is a recording listed although the answer said `false`.) Without the object store nothing is kept, while the page and `keeping` still say that the setting is on.
+- Removing: the object first, then the rows: the row of `voice_recordings` is deleted, the row of `file_objects` gets `deleted_at` and stays (who, when, kind and size, no sound).
+
+Only the speaker lists and removes a recording, and no procedure plays one. The workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), with the id alone; platform staff can see those rows in their own audit list, and so can staff in a support session who have the right to the audit log. Recordings of a person removed from the workspace stay until their last day, seen by nobody. A removed recording is gone from the app at once; where the bucket keeps old versions (`docs/HUMAN_TODO.md`, item 2.11) a copy stays up to 30 days more.
+
+The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assistant.voice`; at most 200 a run) removes recordings past their day and files still `uploading` after an hour, sound first. Jobs run in active workspaces only, so in a closed one the recordings stay past their day, until it is opened again or deleted. Because it only deletes, it shall run in every billing stage, by `defineJob({ account: 'records' })`: wanted, not built.
+
+### Restore and staff export
+
+- A tenant restore switches keeping off (replay hook `voice.keep_recordings.off`, also run by `pnpm tenant:restore`). `voice_recordings` has the restore kind `keep` while the file rows go back to the snapshot, so the sweep has two rules for what is left on one side: a recording without a live file row is removed at once, and a recording file older than an hour without a recording (of the last 90 days) is removed too.
+- The staff export leaves recordings out: the table `voice_recordings`, the sounds, and the rows about one in `file_objects`, the audit log and the outbox (`packages/server-admin/src/lifecycle/export.ts`).
+
+### Browser headers and the page
+
+`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and `camera=(self)` (the camera for the code reader, track TIP10) and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
+
+The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, found by file in `screens/`; entry in Settings with `assistant.voice`, for every member): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
+
+### What leaves for the provider
+
+The sound; the workspace's name and the names of the record types the member sees, as phrases (no record data; a name over 60 characters is left out); the language; for speaking, the text and the voice. The provider of today is Azure Speech in an EU region, and it stores nothing after the answer: its pages `speech-to-text/data-privacy-security` (fast transcription) and `text-to-speech/data-privacy-security` (real-time synthesis), read 22 December 2026, in `docs/design/part-46.md` D11.
+
+Our own share of a transcription, measured with the stand-in: p95 46 ms over 200 calls (KAS13, target at most 200 ms). The share of words the provider hears wrong is not measured.
+
+## Lead finding: the kernel (`@erp/finder`)
+
+The sources are `docs/design/part-39.md` (the contract) and `autobuild/archive/TLFK/SPEC.md` (Q39.101 to Q39.113).
+`packages/finder` holds the rules of lead finding and nothing that acts: whom one may approach, what a letter may say,
+how much of a budget it gets and how that money is held and booked. It is pure: no clock, network, randomness, database
+or `process` (`test/purity.test.ts`), and the same answer in node and in the browser (`test/same-answer.jsonl`). It
+imports **two packages and no third**, `tldts` and `libphonenumber-js`; so its hashes are FNV-1a, which find a change
+and stop nobody who looks for a collision. One entry (`src/index.ts`); `test/surface.test.ts` holds the list of its
+values. No app or package imports it yet. Every word list and every text for people stands in `src/data/*.json`.
+
+| Module | What it answers |
+| --- | --- |
+| `plan.ts` | `checkFinderPlan`: every fault of a plan, by code and path; `finderPlanHash` |
+| `same.ts` | `keysOf`, `allKeysOf`: one equal key means one business; `KEY_RULES`, the numbered rules |
+| `form.ts`, `address.ts` | whether a business is a legal person, and whether an address is a general one; in doubt `unknown` and `personal`, which close |
+| `law.ts` | `LAW`, `lawRowOf`, `openCountries`: per country and channel what is open, for whom, with which duties, and where it was read |
+| `guard.ts` | `mayApproach`: the first no, or the duties; approval, switches, stops and "recent" are the database's (TLFG) |
+| `score.ts` | `scoreOf` a business against the plan's questions, `orderOf` equal scores |
+| `share.ts` | `shareOf`: the part of a month's budget, by the table of design 4.2; `SHARE_RULE`, its numbers |
+| `money.ts` | `emptyShare`, `shareStep`, `guardView`: the money of a share, below |
+| `letter.ts` | `checkLetter`: every problem of a letter a model wrote (`src/internal/letter-claims.ts`: numbers, prices and claims without a fact) |
+| `fixed.ts` | `finishLetter`, `stopPage`, `callerText`, `fixedTexts`, `fixedLanguageOf`: the texts nobody writes anew; `ruleHash`, what a lawyer approves |
+| `days.ts` | `sendAt` (hours and holidays), `mailboxAllowance`, `brakeOf`; the one file with `Intl` |
+| `answer.ts` | `newTextOf` a message without its quote, and `answerMeans`: stop, refusal or other |
+
+**The money.** A `ShareState` is one tenant's share in one UTC month. Always, after every event: booked ≤ charged,
+reserved + charged ≤ granted ≤ wanted ≤ planned, and room for a new hold comes through `grant` alone, which gives the
+largest whole amount that the budget and the money leave beside advertising. A refused event returns the same object.
+
+| Phase | When | What it takes | Its amounts |
+| --- | --- | --- | --- |
+| `open` | from the first event | everything | as decided and granted |
+| `stopped` | after `stop` | `plan` above 0 opens it again; holds end, bookings go on | planned = wanted = granted = held and charged |
+| `closing` | after `close`, while a hold is open or a charge is not booked | holds end, bookings go on | the same |
+| `closed` | with the last hold and the last booking | nothing new | all charged and booked; `guardView` counts 0 |
+
+**What changes, and what follows.**
+
+- *A rule of the keys.* A "no" is kept for ever as a hash of keys, so a version that was used never changes, nor do the
+  versions of the two libraries it reads with. Add a version; the steps stand over `KEY_RULES` in `src/same.ts`.
+  Version 1 is not in use yet: until then its list, `test/key-vectors-1.json` and the hash in it change together.
+- *A law row* (`src/data/law.json`), with the page, section and day it was read, or *a fixed text*
+  (`src/data/fixed-texts.json`), or how `fixed.ts` joins them: `ruleHash` of each country that uses it changes, the new
+  value goes into `src/data/rule-hashes.json`, and **the country is closed until a lawyer's approval of the new hash is
+  entered** (`docs/HUMAN_TODO.md`, 39-1); TLFG has to hold that, `mayApproach` alone does not. A new
+  country also needs its languages (`src/internal/languages.ts`), a complaint line, holidays, zones and legal forms.
+- *Any answer that changes on purpose*: `same-answer` fails and prints the new line for `test/same-answer.jsonl`.
+
+**For whoever calls it.**
+
+- The money (TLFM): send the present `plan` before each `grant`; `paidDays` holds every month with a row that is not
+  closed and the present and next month, `othersOpenMinor` leaves the row's own month out; make the new month's row in
+  the transaction that closes the old one; switching lead finding off sends `stop` to every open row in the same
+  transaction, else a grant from before outlives it. The 24 hours of a pending share come on top.
+- `share_rule` of staff: check that `minApproaches` is a whole number before it is stored; `shareOf` throws otherwise.
+- A law table of one's own (TLFG): of several open rows of a country and channel `lawRowOf` takes the first, and a
+  closed one wins. Tighten by an extra row with `open: false`, never by a second open one.
+- The stop page and the caller's text (TLFG, TLFL, TLFS): `stopPage` takes the recipient's country, for the authority to complain to;
+  where the data was found is a page or open data.
+- Languages (TLFW): the fixed part is in `fixedLanguageOf(country, plan.language)`; the checker wants the letter's own
+  language, the first part of the plan's tag (`toFinderLanguage`, not exported yet).
+- Answers (TLFN): take the sentences of the letter that was sent out of an answer before `answerMeans`: a quote without
+  marks may stay, and the letter itself speaks of stopping.
+- Servers: British Columbia and Alberta stopped changing their clocks in 2026, so `sendAt` needs the time zone data
+  2026e or later (`process.versions.tz`); Node 22.24 has it.
+
+**Measured** (`docs/KPI_LOG.md`): KLF1, `node tools/kpi/finder-money.mjs --only model`, plays 100,000 random histories of
+one tenant beside an advertising side that wants the same money (`test/histories.ts` names the rules); KLF2,
+`pnpm test packages/finder`, asks the guard 100,000 cases against a second table. The halves with a database follow.
+
+## Figures of tests and revenue (track TAB2)
+
+The figures of the engine ("Tests of everything (track TAB1)") and the store of what each company paid. No
+real kind of test uses either yet, and no page of the app asks them. Stated elsewhere and not said again
+here: the payment events and Stripe's unit of a currency (section 12), the steps of the figures in both
+ticks, staff reading them, the daily reading, the command for the past, the reading before a deletion, the
+kept times of deleted signups and the limit of a company as a unit (the paragraphs marked "track TAB2").
+
+**A row of revenue** (`platform.revenue_entries`, key source, source id, invoice line). `source` is
+`invoice`, `refund`, `refund_failed`, `dispute` or `dispute_won`; the amount is signed, without tax, in
+Stripe's smallest unit, with the line's period and the day the **invoice** was paid, so a full refund leaves
+exactly 0. A row is written once and never changed. The webhook, the daily reading, `pnpm billing:revenue`
+and the last reading before a deletion share one way from an object of Stripe to rows (`putInvoiceRevenue`,
+`putChargeRefunds`, `putDisputeRevenue`, `billing/revenue.ts`, arithmetic in `revenue-amounts.ts`), which
+reads the objects anew, so order and repeats change nothing. The database decides whom a row belongs to:
+`revenue_put` takes no tenant or person. It is the company of the subscription and the user and time of that
+company's oldest signup; a refund or dispute takes all three from a stored row of its invoice, so it finds
+its person after the company is gone. A deletion empties `tenant_id` in its own transaction; the daily
+reading empties `user_id` 400 days after the payment.
+
+**Refunds that fail later, and events that stay open.** A failed refund keeps its `refund` rows and gets
+rows of its own, `refund_failed`, with the other sign; a dispute won back likewise (`dispute_won`). A
+refund still under way gives no row; the daily reading keeps its event, and one of an unknown company, open
+for up to 30 days. A charge whose refunds were all canceled answers `canceled` and is not kept open. The
+webhook stores revenue **before** it marks the event as processed: a process killed in between is sent the
+event again, and marked first, the rows would wait for the daily reading. A fault in the figures is caught
+and reported, and the payment event is applied as before, so it never keeps a paid company locked.
+
+**What counts for a unit** (`billing/revenue-window.ts`, `experiments/goals/revenue.ts`). The goal's days
+are the `floor(afterHours / 24)` UTC days from the day the unit was seen. A row counts by the share of its
+period's days that lie in them, turned into the goal's currency at the ECB rate of the day it was paid (no
+rate within 7 days: no value, asked again). The sum is rounded once and is never below 0. A person counts
+the companies signed up at or after it was seen; a company counts its own rows. `signed_up` and `paid` are
+the other two goals made here.
+
+**Totals** (`platform.experiment_totals`, `tenant.experiment_totals`): one row per test, goal, stage,
+version and source with `n`, `sum`, `squares` and `hits`. The source `units` is the engine's own; a kind
+hands in other sources with `putPlatformTotals` or `putTenantTotals`, all rows of a source at once: a lower
+`seq` changes nothing and an equal one sets them again. Beside a goal's key stand `<goal>:uncut` (an amount
+cut at the higher cap) and `<goal>:missing` (units whose value never came), which is why a goal key has at
+most 72 characters and no `:`.
+
+**Settling a unit** (`experiments/measure.ts`). A slice reads at most 500 due units of one test with the same
+next goal and asks the kind **before** anything is locked. One short transaction then locks them, leaves out
+those that changed meanwhile, adds the values of exactly the rest to the totals and moves the units on, so a
+unit counts once whatever is killed. A value that did not come is asked again after 6 hours and is missing 7
+days after the goal's time. An ended test gets nothing more.
+
+**The verdict and the report** (`experiments/reading.ts`, `stored-figures.ts`). The rules of
+`@erp/experiment-rules` decide; this track only feeds them. Beyond the inputs of design 7.2 they get
+`watching` (while the winner is in use: the winner alone and the stages since it came into use), the dropped
+versions left out of `challengers`, and for an amount the second totals. A forecast gets `hitShare`,
+`challengers`, and the `share` and `unitsPerDay` of the two versions compared. More than 2 % missing results
+take a winner away. The platform's tick works a verdict out at most every 5 minutes, and only when totals,
+the whole days (so at least once a day), `complete`, the dropped versions or `rev` changed; a tenant's job
+does it hourly. It is kept as an event `verdict` when state,
+winner, drop or `leadsDiffer` differ; how many were drawn is kept at 200, 400, 800 units as `split_counts`.
+A verdict moves nothing here. `reportOf` and `tenantReportOf` answer a `TestReport`, which has two members
+beyond design 7.4: `drop`, so that the `Verdict` of `nextMove` can be built from it, and `missing`, so that
+staff see how many results never came. An ended test stands still: the first tick after its end keeps
+`figures_closed`, which speaks from then on. The baseline of a revenue goal is measured anew from those who
+signed up in the last 180 days (when none of them paid, from a `fallback` the caller gives); that of every
+other goal comes from the totals of the tests with the same goal that ended in the last 180 days.
+
+**The time of a tick** (`server-admin/src/experiments/pace.ts`, `walk.ts`). The steps of the platform's part
+share one clock: work that can wait goes on for 1.4 s after the first question of the tick, and after that
+only for a least share of its own (verdicts 400 ms, a daily walk 50 ms), so that no step starves. What is
+left is taken up at the next tick from a cursor. `closing` and `due-units` do not wait: `closing` ends the
+tests of who lost the feature and goes on until the budget ends; their time counts all the same. A walk asks
+in one statement per page of 500 who has the feature and asks again right before each visit. Migration 4313
+builds `experiment_units_count_idx` concurrently, so that a verdict counts units without reading the table.
+
+**Functions.** `platform_api.revenue_put` may be run by `erp_client` and `erp_admin` (in the frozen list of
+the client's functions); `revenue_of` and `revenue_workspaces_of` by `erp_admin` alone, so they stand
+outside that list. Totals need no function: staff processes write the platform's table directly.
+
+**Tables** (migrations 4310 to 4312 and 4314).
+
+| Table | Restore | When a tenant is deleted |
+| --- | --- | --- |
+| `platform.revenue_entries` | `keep` | the rows stay, `tenant_id` emptied |
+| `platform.deleted_signups` | not rewound: names no tenant | gets the time of each signup |
+| `tenant.experiment_totals` | `keep` | purged with the tenant's tables |
+| `platform.experiment_totals` | not rewound: names no tenant | untouched: sums |
+
+**Measurements** (rows in `docs/KPI_LOG.md`; readings in `docs/BUILD_REPORT.md`): KTB2 part `results` (no
+result counted twice or lost, with kills) and KTB4 part `tick` (a tick within 2 s at full size) in
+`tools/kpi/experiments.mjs`; KTB10 (what was paid is stored right, 1,000 histories) in
+`tools/kpi/revenue.mjs`, also reached by `experiments.mjs --only KTB10`.
+
+## Billed AI use (track T06D)
+
+A tenant whose plan or override has `ai.overage` = 1 and an allowance `ai.tokens_month` is billed
+for AI use above the allowance instead of stopped. Once an hour the job `billing-meter` reports that
+use to the Stripe meter `ai_tokens`. The allowance and the reports run by UTC calendar month, not by
+the subscription's billing period. Platform migration `0670_billing_meter.sql`; no tenant
+migration, no online step, no new variable, no screen. The full rules are
+`autobuild/archive/T06D/steps/T06D-contract.md`; operating it is `docs/RUNBOOK.md`, "Billed AI use beyond the
+allowance".
+
+**The table.** `platform.meter_reports`, one row per tenant, metric (`ai_tokens`) and month:
+`reported` (what Stripe has), `allowance`, `plan_key` and `owed` (as last noted), `item_for`
+(`<subscription id>:<plan key>` whose metered item is known to be there), and `pending`,
+`pending_since`, `pending_customer` (the total an event under way reports up to), `exempt` (use of the
+month that is never billed), `free` (the part of `exempt` used while nothing was billable, which takes
+nothing of any allowance), `counted` (use less `exempt`, as last noted while open) and
+`reported_customer` (whom all of `reported` went to; null when that is not one known customer).
+`erp_client` has no grant on it. The amount due (the target) is `max(use - exempt - allowance, 0)` of
+an open or ended row and `owed` of a stopped one, where use is the month's sum of `ai_tokens` in
+`platform.usage_daily`. A tenant is billable when both limit keys are set and its billing state is
+not `trialing`.
+
+| State | How it is reached | Target | What comes next |
+| --- | --- | --- | --- |
+| none | | | billable: open (`item_for` copied from the previous month's row). Not billable, but the previous month's row is open: stopped, owing nothing |
+| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open`, and each change of the limits, notes allowance, plan and `owed` afresh; not billable: stopped; the month ends: ended |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the moment the limits changed | billable while the month runs: open |
+| ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: no longer listed |
+
+**Noted at the moment of the change.** Triggers (`meter_note_before`, `meter_note_after`) on
+`platform.tenants` (`plan_key`), `platform.plans` and `platform.tenant_overrides` (the two keys of
+`limits`), `platform.tenant_billing` (`trial_ends_at`, `past_due_since`) and `auth.subscription` (status,
+period, trial start, tenant) note the tenant, or all tenants of the plan, directly before and directly
+after the change, in its transaction. So use is judged by the limits it was made under, not by those
+the next hourly pass finds, and no writer can forget it. They run `platform_api.meter_limits_changed()`
+(callable by nobody), which calls `platform.meter_note(tenants)`, the one body `meter_open` uses for every
+tenant; both take one advisory lock, last of all locks. A tenant without an allowance and without an
+open row is left out before the lock. A change waits for a pass that is noting: about 1 s with 5,000
+tenants; alone it takes 3 to 8 ms, and a limit of a plan with 5,000 tenants 2 s. A trial that ends by the
+clock changes no row and is noted at the next look.
+
+**The exempt amount.** A change of the limits never makes use owed that was not owed when it was made.
+Each noting judges the use so far by the row as noted last (an open row: beyond its allowance; a
+stopped one: its `owed`, and the use since is free; no row: the previous month's row when that is open,
+else all use so far is free) and sets `exempt` so that no more is owed by the limits it finds: `free`
+(use made while nothing was billable, exempt for good) plus what of the use made inside an allowance
+lies above the allowance found now. So a trial, overage switched on, and a lowered allowance bill only
+what is used afterwards; a raised one lowers what is owed. Raised again after it was lowered it gives
+nothing away: the use made inside the old allowance fills the new one first (allowance 1,000, use 1,000,
+lowered to 100 and back to 1,000: use 1,100 owes 100).
+
+In every state the amount moves the same way: idle, `meter_claim` (target above `reported`), pending,
+`meter_reported`, idle. Nothing else changes `reported` or `pending`.
+
+**The six functions** (`platform_api`, `docs/contracts/tenancy.md` §3):
+
+- `meter_open()`: creates the rows (as the triggers above do). For the running month and every active tenant it
+  makes the transitions above, from the plan's limits with the tenant override (a trial offer's
+  limits are not read; `platform.meter_allowance(limits)`, which no app role may execute, finds the
+  allowance). Writes only what differs; calls run one after another (advisory lock).
+- `meter_due(limit, after)`: rows of the running and previous month for up to `limit` tenants above
+  `after`, in state `active` or `past_due` with a current subscription (`active`, `trialing`,
+  `past_due`) and a customer, that have a pending total, a target above `reported`, or are open
+  without a known item. Read only; candidates and `billing_state` come from one statement.
+- `meter_subscribed(tenant)`: whether that subscription (the newest current one, picked the same way) has
+  a customer and a Stripe subscription id, so that `meter_due` could list the tenant.
+- `meter_item_noted(tenant, metric, month, item_for)`: sets `item_for`.
+- `meter_claim(tenant, metric, month, total, customer)`: under a row lock, stores `pending` when
+  nothing is pending and `total` is above `reported`. In the running month `total` is first lowered to
+  what the limits in force at that moment allow, so a raised allowance counts at once. Answers
+  `reported`, `pending`, the customer, `stale` (pending for 23 hours or more) and `other_customer`
+  (part of `reported` went to another customer). No row, or an older month: no answer; a month to
+  come: `INVALID_METER`.
+- `meter_reported(tenant, metric, month, total)`: raises `reported` to `total`, never lowers it, and
+  clears a pending total at or below it; keeps `reported_customer`.
+
+**The pending total, and why.** The amount is stored before it is sent. An event's value is
+`pending - reported` and its identifier `<tenant id>:<YYYY-MM>:<reported>`. While a total is
+pending no other can be stored, so every repeat, by any process and after any crash, carries the
+same value under the same identifier, however much the use grew meanwhile. Sending first and storing
+afterwards would lose or double use that grew between a crash and the next run. Two processes at
+once get the same claim.
+
+**Stale totals.** Stripe promises a unique identifier for 24 hours only. From 23 hours on the job
+asks for the customer's sum of that UTC month (`meterSum`): equal to `pending`, it arrived
+(`meter_reported`, nothing sent); equal to `reported`, it is sent again; anything else, nothing is
+sent or stored and `meter.unresolved` is logged; so too, without asking, when part of `reported` went
+to another customer, whose events that sum does not hold. This relies on Stripe showing an event in its
+summary within a day.
+
+**Month end.** The previous month stays due until reported, by the allowance and at the plan noted
+while it ran. A later plan change, or `ai.overage` switched on later, never bills a past month anew.
+An event's timestamp is now, held inside the month the use belongs to.
+
+**The job and its cursors.** `meterReportJob()` (`packages/server/src/billing/meter-job.ts`) is in
+the `jobs` list of `cron.ts` after `billingAdvanceJob()`; it is the installation's job and ignores
+the tenant id. A process looks at most every 50 s and only with 6 s of the cron call's budget left;
+a slice takes at most 5 s, no Stripe call starts with less than 4 s left, and none is waited for longer
+than 4 s. Each call has a 3 s timeout and no retry but one the client makes by itself, after a closed
+connection, which counts in the 4 s. The cursor `billing.meter` holds the start of the last pass (at most one an
+hour); `billing.meter.after` is empty when no pass is open and else the last tenant finished,
+written after each one. A pass ends on an empty page of `meter_due` (200 tenants a page). Every look
+that works on a pass calls `meter_open` first, and in the last hour of a UTC month every look does.
+The ids of the meter and the prices are kept in the process for the pass; a slice that finishes no
+tenant logs `meter.slow`. Per row, the previous month first:
+settle a pending total; make sure of the metered item; claim, send, `meter_reported`. A tenant's
+failure is logged and the next tenant follows; a failing database function is thrown to the cron
+route. No log line holds an amount or a customer id.
+
+**One item per meter.** The price is found by the lookup key `<plan key>.ai` and must be metered on
+this meter. `ensureMeteredItem` (`billing/stripe.ts`) adds the item while the tenant is still below
+its allowance, swaps its price on a plan change (`create_prorations`), never adds a second one, and
+refuses a subscription whose customer differs. After an add it reads the subscription again: two items
+of the meter, or none, are an error, and nothing is reported. The meter must sum (`findMeter`). The
+price must have the interval of the seat price (`wrong_interval` otherwise), and `billing.preview` and
+`billing.change` refuse a plan of another interval while a metered item would stay behind
+(`planKey`/`metered_interval`): the product makes no subscription with mixed intervals, for which
+`previewChange` would show the wrong next invoice (`docs/RUNBOOK.md`, "Yearly plans"). A row that is over (ended or stopped) keeps the price
+of an item that is there. Once `item_for` is noted, a tenant below its allowance costs no Stripe
+call. A subscription can therefore hold two items in any order: the seats, plan and period are read
+from `seatItem` (the first item whose price is not metered), and a change preview counts only that
+item's lines.
+
+**`billedBeyond`.** `billedBeyondOf` (`billing/beyond.ts`) is true for a tenant with an allowance,
+`ai.overage` = 1, billing state `active` and a current subscription the job can report for
+(`meter_subscribed`). The quota
+(`QuotaContext.billedBeyond`, `limits/quota.ts`, which imports nothing of `billing/`) asks it only
+at the limit of `ai.tokens_month`; true means no refusal and no `over.ai.tokens_month`.
+`limits.status` returns `billedBeyond` per item. In any other state, `past_due` included, the quota
+refuses in `enforce` as before; use already above the allowance is still reported in `past_due`.
+
+**`meter`.** The staff procedure `usage.daily` returns, beside the days, `meter`: what was reported
+(above 0) for each month the range touches (`metric`, `month`, `reported`). Deleting a tenant removes
+its rows; a tenant restore keeps them (`restore/outside.ts`), because they record the outside world.
+
+## The shell (track TUI01)
+
+The frame of the client, in the look of `autobuild/designs/vanyre/`. How a screen uses it: `docs/HOWTO.md`, "Add a screen to the shell". Which navigation a workspace shows is "Navigation choice" above.
+
+### The answer `me.shell`, and who decides what
+
+- **The server decides.** A module registers its entries in its own handler file (`registerShellEntries`, `packages/server/src/shell/registry.ts`); there is no list of modules to edit. `shellOf` (`shell/answer.ts`) builds, for `me.get` and `device.open`: `user`, `settings` and `menu` (entries in order, each `key`, `labelKey`, `to`, and as it applies `icon`, `group`, `locked`, `pageId`), `numbers` (1 to 100, with `textKey` and for a page its `pageId`) and `ask` (the feature `ai.chat`). The member has an entry when one of its features is on and the right is held by the published grants (never a preview's) or the record policy (`shell/rights.ts`). A workspace shut for non-payment gets no `shell`.
+- **The client draws** it beside `config.navigation` and computes no right. Every page and procedure behind an entry checks again.
+- **A `me` without `shell`** (an older copy kept on the device) means "not known yet", never "no right".
+
+### The lock
+
+`locksOf` (`shell/locks.ts`) is asked by `me.shell` and by `shell.module`, so what is shown locked and what a locked module answers cannot differ. A module declared `soldApart` is locked while the workspace has none of its features, the billing stage is `ok` or `past_due`, a public plan contains one of them, the member holds the right or is the billing user (where the app lacks the record type of the right: holds `customize`), and the setting `shell.modules.locked` (staff's, on a preset) is `show`. The reason is `trial` when the plan in force has the module and the trial leaves it out, else `plan`; nothing that a public plan in force holds is offered again. What a plan that is not public contains is not in `plans_public`, so on such a plan the reason is always `plan`, also where the plan has the module and staff switched it off. A locked entry has the address `/module/<key>`, never a number, and nothing that names or counts records. `shell.module` answers the module's texts, up to three plans with their prices, whether the caller may buy and else whom to ask; anything not locked is the same `NOT_FOUND`.
+
+### The menu, the user menu, Settings
+
+- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own`, which nothing passes yet).
+- **One "Settings".** A top-level company item with the label of an admin entry becomes one branch with it, "All settings" first. `/settings` lists `me.shell.settings`, and its entry is there only while that list is not empty. The user menu is `me.shell.user` and signing out.
+- **Texts and icons.** `useShellTexts` loads the catalog namespaces the answer names; an entry without its text is left out, never drawn as its key. `NAV_ICONS` of `@erp/ui` has a picture for every name of `NAV_ICON_NAMES` of `@erp/config`; `navIcon` of `@erp/runtime`, which imports both, does not compile while one is missing. All pictures are in the first load (81 cost 8.8 kB).
+- **Numbers and locks** are drawn wherever the menu is; the list of `/settings` draws the locks but no number, the user menu neither. Screen readers hear their text after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
+- **Phone and right to left.** Rows, buttons and bar entries are at least 44 px. "More" and a group of the bottom bar open one list with every level open. Menus are not modal (no `aria-hidden` on focusable content); a layer takes the press outside. `viewport-fit=cover` is set, so what fills the screen keeps the safe area free itself. `scan()` (`e2e/a11y/scan.ts`) reads that windows stand in the middle and knobs inside their switches, since `translate-x` does not turn with the direction as `start` does.
+
+### Pages with an address, and the module page
+
+A screen is one file, `apps/client/src/screens/<address>.tsx`; `screens.tsx` makes a lazy route of each, and `gate.ts` (`gateOf`) says from the answer alone: open, locked, closed, or unknown. `/module/<key>` (`views/module.tsx`) asks `shell.module`; `/p/<pageId>` of a locked entry draws it in the page's place without reading the page.
+
+### Landing
+
+`landingPageOf` (`packages/runtime/src/nav/landing.ts`) is the one place: the member's own page (nothing passes it yet), the home page of their roles, the page with the key `today`, the first page of the menu, else the welcome. A page that does not open or is locked is passed over. The redirect from `/`, the warm-up and the preload from the device copy all use it. Today is a page of the CRM template; its blocks filter on `user.id`.
+
+### The buttons of a page, and the bar of the main button
+
+- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` it is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block (`packages/ui/src/layout/page-actions.tsx`). A moved button is outside its `<form>`: a submit button needs `form`.
+- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one.
+- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. Without it the buttons stay in place, except the main one on a phone.
+- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas.
+- **One sticky area** (`shell-bottom`) holds the phone's bar and the bottom bar. It takes its own room after the content, so it covers no row.
+- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, so the conversation outlives the closing.
+
+### When a read fails
+
+| Read | What happens |
+| --- | --- |
+| a `number`'s count | the number is left out and logged; `me.get` answers |
+| the public plans, the lock setting or the page ids | no locks, logged |
+| the navigation settings | the side menu, logged |
+| a price (Stripe) in `shell.module` | the plan is shown with "Price on request" |
+| `shell.module` | the module page says so and offers another try |
+| `me` anew, for a screen whose verdict is unknown | the screen says so and offers another try |
+| a catalog namespace of an entry | the entry is left out; the read is not kept, so it is tried again |
+
+### Cost
+
+`me.get` reads nothing more for the entries themselves. A `number` costs what its `count` reads, on every poll (none is registered for a module yet). Locks read only when an entry could be locked: the public plans (kept five minutes in the process), one setting, and the member's configuration again only when a locked module's page is not in it. Stripe is asked only when a module page is opened. In the browser the shell adds no request at its opening; the module page, the screens and the Ask panel are chunks of their own.
+
+## Panels of modules on a record's page (track TIP14)
+
+A module adds a tab to the page of a record with one registration, without touching the page, the
+runtime or another module (docs/design/part-48.md 10.5). How to add one: docs/HOWTO.md, "Add a panel
+to a record's page"; the block: docs/BLOCKS.md, "Panels of a record". No module has a panel yet.
+
+- **Registry** (`packages/blocks/src/panels.ts`, exported by `@erp/blocks`). `registerRecordPanel`
+  takes a `RecordPanel`: `on` (a place of `PANEL_PLACES`, not a record type), `key`, `feature` (of a
+  list one is enough), `labelKey` (`<namespace>:<key>`), `order`, `needs` and `Component`, a loader of
+  the module whose default export is the component, given `typeId` and `recordId`. It returns what
+  takes the panel away. It refuses a broken panel and a second, different panel with the same place
+  and key; the same object again does nothing. `recordPanels(on)` lists a place by order, then key.
+- **Block** `module_panels` (`packages/blocks/src/blocks/module_panels/`, feature `core`). Settings
+  `on`, `typeId`, `recordId`, and optional `order` and `hidden`. One tab per panel the person is
+  given; only the open panel is mounted, and its code is loaded when its tab is first opened. A failed
+  load or an error while drawing stays in its tab, with "Try again". The pages `company_detail`
+  (place `customer`), `contact_detail` (place `person`) and `deal_detail` (place `sale`) of
+  `templates/crm` carry one block each, directly after the detail block.
+- **Absent blocks.** `BlockDefinition.shown(settings, view)` answers false when this person has
+  nothing to see; `blockShown` (`packages/blocks/src/Boundary.tsx`) is the one place that asks it,
+  answers true when it cannot tell, and never throws. Three places that load blocks ask it:
+  `Boundary.tsx` draws nothing; `packages/runtime/src/nav/prefetch.ts` loads neither code nor data of
+  an absent block or of blocks inside it; `apps/client/src/device.ts` (the start from the device copy)
+  skips only the block itself and still loads the code of nested ones, no data. The builder's canvas
+  (`BlockView`, `packages/builder/src/puck/config.tsx`) draws a stand-in instead.
+- **Needs** are judged by `panelsFor(on, typeId, view)` from the configuration the server gave this
+  person: the record type of `typeId` must be readable; one of the panel's features is on; every field
+  of `needs.fields` (`cost_total`, or `unit.cost_total` of another type) is among the fields he sees,
+  which hidden fields are not; every type of `needs.types` is readable; every action of
+  `needs.actions` is held, where an action under a condition counts as held and an absent `export`
+  means "as read". `needs.class` (place `unit` only) is judged by `classMet`.
+- **What is absent, and why.** A panel: its feature off or a need not met, or its key in `hidden`.
+  The block: no record id in the scope, or no panel left. Nothing says that something was left out.
+- **The address.** A tab a person chooses is written as `panel.<on>` (one name per place, so a drawer
+  over a page does not share the page's tab), except on a surface that only shows. The first tab
+  counts as opened, and an opened tab is pinned: a panel that arrives later does not move the person.
+- **The class of a unit** comes from a `PanelClassReader`, a React hook set once at start with
+  `setPanelClassReader` (track TIP12 sets it): `undefined` while loading, `null` when there is none or
+  it cannot be read. The panel the address names is waited for up to 3 s (`CLASS_WAIT_MS`), then
+  another one opens. Without a reader a panel that needs a class is not shown.
+- **Locks in the menu.** `lockedModules(modules, features)` (`@erp/config`,
+  `packages/config/src/locked-modules.ts`) answers the modules none of whose features is on, for
+  tracks TUI01 and TIP8. A module that is partly on is not locked.
+- **Showing is not the guard.** Every procedure a panel calls checks the feature, the grant and the
+  hidden fields itself. `shown` and `panelsFor` decide only what is drawn.
+- **Printing** does not ask `shown` (`packages/runtime/src/print/tree.ts`). `module_panels` has no
+  `print`; a block with both `print` and `shown` needs that change first.
+- **The service worker is an exception to "loaded when opened".** `apps/client/src/pwa/sw.ts` fetches
+  every file of the build after installing, lazy chunks too, so a panel's code reaches the device in
+  the background. The page did not ask for it.
+
+## The pure rules of a unit (track TIP9)
+
+A *unit* is one physical thing a company buys, sells, repairs or stores. `packages/units` (`@erp/units`) holds the
+rules about it that need no database: parts that work with units are written and tested against them before the
+server has the unit record, and the server (tracks TIP2, TIP3, TIP7) asks the same rules. It imports nothing, has no
+dependency and no `node:` module, so it runs in a browser too. It adds no table, procedure, screen or feature key.
+Where section 18 of `docs/design/part-48.md` and its section 10.2 differ, section 18 wins. The decisions are in
+`docs/DECISIONS.md`, "Track TIP9".
+
+The entry `@erp/units`, file by file:
+
+- `src/types.ts`: the types `Money`, `Subject`, `LocalizedText`, `FieldValue`, `UnitIssue`, `UnitState`,
+  `HoldingKind`, `HoldingValue`, `UnitCostKind`, `UnitMeasure`, `UnitHolder`, `UnitHolderAsked`, `UnitProfile`,
+  `UnitClass`, `UnitHolding`, `UnitCostEntry`, `UnitSalePeriod`, `UnitMargin`, `UnitHow`, `BringIn` and the lists
+  `UNIT_STATES`, `HOLDING_KINDS`, `UNIT_COST_KINDS`. A member whose field is hidden from the caller is absent; `null`
+  says there is none.
+- `src/api.ts`: the types `UnitsApi`, `UnitsHandles`, `UnitMoved` (below).
+- `src/states.ts`: `UNIT_MOVES`, `canMove`, `backState`, `forSaleOf`, `saleOnMove`, with the types `MoveTargets`,
+  `PackMoves`, `MoveAsked`, `MoveRefusal`, `MoveAnswer`, `SaleNow`: one table says which state leads to which for a
+  person, a module or an order, a pack only takes away, and `canMove` answers with the first reason against a move.
+- `src/identifiers.ts`: `normaliseIdentifier`, `IDENTIFIER_LIMIT`: an identifier is compared as its letters and
+  digits in upper case, at most 64, and a longer one is refused, not cut.
+- `src/check-digit.ts`: `CHECK_DIGITS`, `checkDigit`, `CheckDigitName`, `CheckDigitResult`: a digit that does not
+  fit is `wrong` only where it is compulsory, and is a warning, never a refusal (copied arithmetic: `THIRD_PARTY.md`).
+- `src/days.ts`: `isDay`, `daysBetween`: days are texts `YYYY-MM-DD`; a day that does not exist has no distance.
+- `src/holdings.ts`: `applyHolding`, `holderAt`, `holdingsOn`, `lastOwnHolding`, `holdingFor`, `holderOf`,
+  `inStock`, `inStockSince`, `onItsWay`, `daysHeld`, `arrivalOf`, `orderRefusal`, `stateAfterArrival`, `comingIn`,
+  `stateAfterHolder`, `callOffOrder`, `undoSale`, with the types `Holder`, `HoldingChange`, `HoldingOutcome`,
+  `UnitPlace`, `Arrival`: whose a unit is on which day is a list of holdings, oldest first, never changed in place,
+  and an undone holding counts for nothing.
+- `src/readings.ts`: `UNIT_MEASURES`, `MEASURE_UNITS`, `measureUnitFits`, `normaliseReading`, `compareReadings`,
+  `judgeReading`, `Reading`, `ReadingJudged`: a reading is decimal text, always accepted when it has the form, and a
+  lower one is marked and does not become the last.
+- `src/costs.ts`: `totalsOf`, `expectedCosts`, `stands`, `reverseOf`, `UnitCostTotals`: the converted amounts of one
+  holding are added in `BigInt`, an entry that stands and has no rate yet makes the total `incomplete`, and a taking
+  back negates its entry.
+- `src/margin.ts`: `SALE_NET_ORDER`, `netOf`, `marginOf`, `SaleScheme`, `SaleNet`, `SaleNetReader`, `NetAnswer`: the
+  price without tax is the first answer of the readers in their one order; it is the whole price, marked as tax open,
+  when none answers, when one fails, and when a scheme before the answering one has no reader, unless the answer is
+  `from: 'posted_invoice'`. The margin is that price less the costs of one holding.
+- `src/side-fields.ts`: `SIDE_FIELDS`, `sidesFor`, `withoutHidden`, `SideTable`, `SideField`, `VisibleFields`: which
+  field of the unit opens which side table and which members of an entry need more; a hidden member is absent.
+- `src/refusal.ts`: `UnitRefusal`, `UNIT_REFUSAL_CODES`, `UnitRefusalCode`.
+
+**`UnitsApi`** is the set of functions the server offers for units. `UnitsHandles` names the six types the package
+cannot know (`ctx`, `change`, `tx`, `db`, `schema`, `type`); the server binds them once, `UnitsApi<…>`. It reads
+(`findUnits`, holders, holdings, costs, sales, readings, margin), writes in the caller's change without asking whether
+a person may, has `bringInUnits` and `intakeUnit` with a commit of their own, `unitsJobCtx` and `unitsJobChange` for
+a job, and `registerPurchaseOwner`, `registerSaleOwner`, `registerSaleNet`. The same `key` again changes nothing.
+A change that touches several units calls `lockIdentifiers`, then `lockUnits`, before its first write. An empty answer
+of `unitCostEntries` may mean that costs are hidden: `canSeeUnitCosts` tells. The interface is design 10.2 as it stood
+when TIP9S01 fixed it; the two members the design got later for part 52, `expectedOn` in the answer of `unitForSale`
+(A48-52-4) and `awaitsReturn` of `registerSaleOwner` (A48-52-3), are not in it yet: TIP2 adds them.
+
+**A refusal** is a thrown `UnitRefusal` with a `code` of `UNIT_REFUSAL_CODES`, thrown before the first write, so that
+a caller may catch it in its own transaction and go on; the message is the code, and `unitId` goes with
+`identifier_taken` alone, and only when the caller may read that unit. Answered, not thrown, are only `moveUnitState`,
+`moveUnitToBranch`, `closeSalePeriod`, the `changed` of `setSalePrice` and the `lowerThanLast` of `addUnitReading`.
+
+**The stand-in and the suite** (`@erp/units/testing`, for tests only): `createPretendedUnits` is the whole `UnitsApi`
+in memory and asks the rule files (`PretendedOptions`, `PretendedUnits`, `UnitEvent`). `unitsSuite(harness)` is the
+list of cases (`UnitsCase`) that the stand-in passes and the real functions must pass; a `UnitsHarness` opens a
+`UnitsBench` with `UnitsRegistrations`, and `pretendedHarness` is the stand-in's. TIP2 runs the cases that need
+`unit`, TIP3 those that need `money`, TIP7 those that need `checks`.
+
+**KPIs**, both read from one run, `pnpm vitest run packages/units` (after `node tools/db/ensure.mjs`):
+`TIP9-K1`, 0 states, days and identifiers judged wrongly over 100,000 generated cases against a second, simple
+calculation (`test/reference-*.ts`: 20,000 moves, 30,000 identifiers, 50,000 histories of holdings; 20,000 lists of
+costs come on top); `TIP9-K2`, every case of the shared suite passes on the stand-in.
+
+## Reading from monday.com (track TIMPVD)
+
+The second vendor behind the interface of `## Reading from a connected platform (track TIMPV1)`: the source, the
+runner, `ReadState`, the codes and the limits are described there and not again here. monday.com speaks GraphQL, so
+this section says what is its own. Feature `intake.monday`, off. Nothing in the app starts a read, there is no
+migration, procedure, job or screen, and **no request was ever sent to monday.com**: what is said of the vendor rests
+on its public documentation, or is marked as not confirmed under "Known limits", and what is said of the code was
+tried against a made-up vendor only (`autobuild/archive/TIMPVD/VENDOR_FACTS.md`, `packages/server/test/intake/sources/fakes/monday.ts`).
+
+| File (`packages/server/src/`) | Holds |
+| --- | --- |
+| `connectors/types/monday.ts` | connector `monday`: host `api.monday.com`, secret `token` (a personal token, sent bare in `authorization`), `API-Version` `2026-10`, `POST /v2`, a timeout of 10 s and at most 4,194,304 bytes an answer |
+| `intake/sources/monday.ts` | the source: objects, lists by page number, boards and their cursor, users, account |
+| `intake/sources/monday-cells.ts` | pure: columns as fields, values as cells, notice codes |
+| `intake/sources/monday-long.ts` | pure: rows that move, long boards, the refusal |
+| `intake/sources/monday-subitems.ts` | the object `<parent>.<child>` |
+
+### Documents and operations
+
+The token can write, so the promise only to read is kept in the connector: every query is one of 13 constant texts,
+`DOCUMENTS` (`objects`, `objects_next`, `fields`, `fields_child`, `page`, `page_levels`, `page_group`, `children`,
+`children_group`, `items`, `users`, `users_next`, `account`), none of which changes anything. A value from an input
+goes into `variables`, never into a text, and `{{` is refused in a cursor, a group id or a column id.
+
+Operations: `import_objects` (at most 100 boards a page), `import_fields`, `import_page` (at most 500 items; with
+`all_levels` or `group`, not both), `import_children` (at most 100 parents), `import_items` (1 to 100 ids),
+`import_users` (at most 1,000), `import_account`, and `current_user` for the connection test.
+
+### What the connector judges, and what the source judges
+
+The connector reads one answer and nothing else (it keeps nothing between `build` and `read`):
+
+- Errors come inside a 200, also beside good data, also in an older form (`error_code`, `error_message`). An answer
+  with an error gives our own code and no row. No word of the vendor leaves the connector.
+- `data.me` of `null` is `signed_out`; a board that is not in the answer is `not_found`; more than one board, a list
+  holding `null` or a page without a `cursor` member is `bad_answer`. Only `cursor: null` is the end. A group that is
+  gone is said as `group_gone`.
+- An empty body is `{ empty }`; the source decides what it means.
+- From the `RateLimit` and `RateLimit-Policy` headers: `waitMs` (at most 60 s, beside the rows) when less than a
+  tenth of a minute's calls or points is left, fewer than 3 calls, or fewer points than the page just read cost.
+
+The source judges what needs the question: the board's id and state and that it is an ordinary board, the board of
+every row, the group asked for against the group answered, no more rows than asked, a cursor other than the one just
+used, the hierarchy and the saved columns' types against the saved fields, the last id of the page before, and for
+subitems that the parent's column of subtasks names the child board. It makes one call a page (`maxCalls` 1,
+250 ms between calls).
+
+| What the vendor says (inside a 200) | Code |
+| --- | --- |
+| `Unauthorized`, "Not Authenticated" | `signed_out` |
+| `UserUnauthorizedException`, `USER_ACCESS_DENIED`, `missingRequiredPermissions`, "Your ip is restricted" | `not_allowed` |
+| `DAILY_LIMIT_EXCEEDED` | `quota_spent` |
+| the limits of minute, concurrency and address, `API_TEMPORARILY_BLOCKED`, `COMPLEXITY_BUDGET_EXHAUSTED` | `rate_limited` |
+| `COMPLEXITY_BUDGET_EXHAUSTED` while the same answer's header shows the budget at least nine tenths full; `REQUEST_MAX_COMPLEXITY_EXCEEDED`, `maxComplexityExceeded` | `too_large` |
+| `CursorExpiredError` | `cursor_expired` |
+| `ResourceNotFoundException` | `not_found` |
+| `InvalidArgumentException`, `CursorException`, `API_VERSION_REQUIRED`, "Bad request" | `refused` |
+| `FIELD_LIMIT_EXCEEDED`, as the only error | the source asks for fewer rows (`too_large`); at one row `rate_limited` |
+| anything else | `bad_answer` |
+
+Of several errors the first of this order counts: `signed_out`, `not_allowed`, `quota_spent`, `rate_limited`,
+`too_large`, `cursor_expired`, `not_found`, `refused`, `bad_answer`. With an HTTP status of 400 or more the runner
+goes by the status alone.
+
+### Boards, subitems and levels as objects
+
+- Every active board of type `board` is an object, keyed by its id. Documents and custom objects are counted in
+  `boards_left_out`. Boards are asked for with `state: active`.
+- The subitems of a classic board stand on a hidden board. They are the object `<parent>.<child>`, named by the
+  parent's column of subtasks, with a field `parent_item`. Two columns that name one board make one object.
+- A multi-level board holds its lower levels itself: one object, every level a row, with `parent_item`.
+- Fields: `item.id`, `item.name`, `item.created_at`, `item.updated_at`, `item.group` (not for subitems; the groups as
+  options), `item.parent_item`, then one for each column that is not archived. Mirror, formula, progress, auto number,
+  button, last updated, creation log, item id, subtasks, file and doc columns are not asked for and are counted. A
+  link, e-mail, timeline or week column has a second field. At most 500 fields.
+- A cell the vendor calculated from lower levels (a column with a rollup, `is_leaf` false) is empty and counted.
+  Links are the vendor's ids joined by `|`.
+
+### A list the vendor cut
+
+A page of subitems is a page of parents with their subitems nested. Each parent also gives `subitems_ids`. Ids without
+a row wait in the cursor, and the next pages ask for them with `import_items` before the next parents: 100 at once,
+after `too_large` 50, 25, 5 and 1, and never more than the parents the budget pays for. A page hands on at most 1,000
+subitems: where several parents name more, the page is `too_large` and fewer parents are asked for; of one parent alone
+the rest waits, at most 2,000 ids, and beyond that the object stops with `too_large`. An id that does not come back as
+a subitem of this board is `subitems_not_given`; a parent that names no ids at all is `subitems_not_compared`.
+
+### The cursor, long boards and rows that move
+
+The cursor of this source is ours. It holds the object, the vendor's cursor, the time of its first request, the
+largest page the budget pays (from the cost of the first page: eight tenths of the budget of a minute, which counts
+for at most 5,000,000 points, and for 1,000,000 where the answer names none), a digest of the saved columns' types,
+the group that is read, what was counted and the ids of the last page. It holds no text of the customer's. Under
+another object it is refused without a request (`cursor_expired`). The vendor's cursor in it counts as dead 60 minutes
+after its first request, also without asking; what follows is below. A change of a saved column's type or of the
+hierarchy is `cursor_expired` too, but the subitems of a board that became multi-level are `not_found`.
+
+A board is **long** when it needs more than 100 calls, or more than 48 pages for each page a minute's budget pays. A
+long classic board is read group by group, each group with its own cursor; a dead cursor then costs that group alone,
+and it begins anew once. A board that cannot be read so (a multi-level board, no groups, a group id that cannot be
+asked for, about as many groups as calls) is read as one and also begins anew once. It is **refused**, with the notice
+`board_too_long` and then `too_large`, when a board read as one would take, or one group has taken, more than 1,500
+calls, when the vendor counts over 250,000 items on a board that takes more than one page (not for subitems, where
+the number is of parents), or when the cursor of one group, or of a long board read as one, dies twice. A board that
+is not long and whose cursor dies is `cursor_expired`.
+
+Rows can move while they are read, and no page of the vendor says that a cursor freezes its list. So the vendor's
+`items_count` from the first answer is held against the rows handed on that were made before the read, were not
+changed since and were not on the page before. What is short is `rows_moved` ("at most so many are missing": a row
+edited or deleted meanwhile counts too); where the comparison cannot be made it is `rows_not_compared`. A read of one
+answer is compared too, with all its rows. For subitems the parents are counted.
+
+### Lists by page number
+
+Boards (100 a page) and users (500 a page) are read by number, and such a list moves when an entry comes or goes. Each
+later page also asks for the ids of the page before; if its last one is not the last one handed on, the list is
+`cursor_expired`. A list ends at an empty page. After `too_large` the page is made smaller (500, 100, 50, 25, 5, 1)
+from the same place. An empty body is `bad_answer` for a list.
+
+### Changes are read in full
+
+Every object says `full`: no page of the vendor confirms a whole-day filter on the last update. Each row still has
+its `updated_at`, so a caller can compare. A read of changes therefore costs a whole read.
+
+### The calls a read takes
+
+- The account: one. The list of boards: one for each 100 boards and one for the empty page; users the same with 500.
+- A board: one for its fields, one for a first page of 100 rows, then one for each 500 rows or fewer. The first page
+  is small because it shows what a row costs before a large page is asked for.
+- Subitems: one for each 100 parents or fewer, and one for each 100 subitems the vendor cut from its nested lists.
+- `objects` gives `calls_needed` when the pages of rows alone are over 100. A dear row lowers the page and a
+  `too_large` halves it for the rest of the object, so a read can take more.
+- The vendor limits calls a day by plan (by its pages: Free 200, Standard and Basic 1,000, Pro and Trial 10,000,
+  Enterprise 25,000) and no header shows what is left.
+
+### Notices
+
+A notice is `{ code, object?, column?, count }`, never a cell's text; the sentence is
+`connectors:importNotices.<code>`. What a person should do about each is in `autobuild/archive/TIMPVD/handoff/NOTICES.md`.
+
+| Code | Meaning |
+| --- | --- |
+| `boards_left_out` | documents and custom objects in the list of boards |
+| `calls_needed` | the calls a large object takes, said before it is read |
+| `columns_calculated`, `columns_held_elsewhere`, `columns_with_files` | columns that are not read, by the reason |
+| `column_type_unknown` | read as text |
+| `links_to_several_boards` | the column has no single target object |
+| `number_unit` | the column has a currency or unit that is not carried over |
+| `settings_unreadable` | a column's settings (choices, links, the board of subitems) or the groups cannot be read |
+| `too_many_fields` | fields beyond 500 |
+| `option_unknown` | cells with a choice the saved fields do not have |
+| `cells_calculated` | cells left empty because the vendor calculated them |
+| `cell_unreadable` | cells left empty because the value is missing, of another type or unreadable |
+| `teams_left_out` | teams and agents in a people cell |
+| `ids_cut` | links, people or tags that did not fit in a cell |
+| `rows_moved` | at most this many rows (for subitems: parents) may be missing |
+| `rows_not_compared` | rows (parents) that could be held against no number; 1 for an empty answer |
+| `board_too_long` | the object is refused; the number is the calls it would take |
+| `subitems_not_given` | ids that were asked for and did not come back as subitems of this board |
+| `subitems_not_compared` | parents for which the vendor named no ids |
+| `subitems_without_parent` | subitems that name no parent |
+
+### Known limits
+
+- Archived boards, and deleted and archived items, are neither read nor counted.
+- Whether `updated_at` moves with a change of group or place, a link, a comment or a subitem is not known. A move
+  that leaves it alone can be missed, and so can a shift of more than a whole page between two calls, or a cursor
+  that stands for just the row that is moved.
+- What `items_count` counts is not known. If it counts archived items, or is missing for small boards, or if the
+  vendor leaves out empty values, notices appear on boards that lost nothing. If it names top rows only, a loss on a
+  multi-level board can be told too small or not at all.
+- If the vendor's cursor counted in pages of its limit, a smaller page would lose rows; `rows_moved` says so, with a
+  number that can be too small.
+- A spent day answered with HTTP 429 is `rate_limited` to the runner, and `quota_spent` after an hour of waiting.
+- One item with over 3,000 subitems, or with over 2,000 that the vendor cut off, stops its object with `too_large`.
+- An error in the value of one column refuses the page, so one such cell can stop a board.
+- One address for accounts of every region, the largest page of boards and that `boards(ids:)` answers for a board of
+  subitems are not confirmed. Nor is the code of an expired cursor: `CursorExpiredError` comes from reports of users,
+  and under a name that is not in the table above the answer is `bad_answer`, never a silent end.
+- The version `2026-10` leaves "current" on 15 January 2027. From `2027-04` the API takes OAuth 2.1 tokens only, and
+  no page says whether a pasted token still works then.
+- A token sent back in JSON `\u` escapes is cleaned from what is read (test A5 of `harden.test.ts`). No workflow step can call the `import_*` operations (`ConnectorOperation.sources`, TIMPVH).
+- For TIMPVW: nothing is to be deleted because a lookup or read says `not_found` alone (a plain HTTP 404 from anything
+  in front of the vendor gives that too). A list of boards may end `cursor_expired` again on a new start, when the
+  vendor gives fewer a page than asked and then answers `too_large`.
+- Points of other tracks, open: **F8** (`intake/sources/run.ts`) a query dearer than the budget, refused with HTTP
+  429, is always waited for and never made smaller, since the runner sees the status only; the rule of the nearly full
+  budget in the table above holds inside a 200 alone. **F9**
+  (`procedures/connections.ts`) the button that tests a connection judges by the HTTP status first, and monday.com
+  refuses a token inside a 200, so by reading the code it would show "OK" for a refused token. The read itself says
+  `signed_out`.
+
+## Reading from Notion (track TIMPVN)
+
+Notion as the second kind of source behind the interface, runner and codes of "Reading from a connected platform
+(track TIMPV1)" above, which are not repeated here. No migration, no procedure, no job, no screen; `intake.notion` is
+off and nothing starts a read. **Nothing here was tried against Notion.** Every fact about Notion below is what its
+pages say (read on 24 December 2026; addresses in the report of TIMPVNS01) or a guess named in
+`docs/HUMAN_TODO.md`, TIMPVN-4. The terms are open (TIMPVN-1).
+
+| File | Holds |
+| --- | --- |
+| `connectors/types/notion.ts` | the connector and every request it can make |
+| `intake/sources/notion.ts` | the source: one page of rows, groups of columns, cut values |
+| `intake/sources/notion-lists.ts` | the lists: tables, columns, people, account |
+| `intake/sources/notion-window.ts` | the window rule; pure |
+| `intake/sources/notion-cells.ts` | columns as fields, rows as cells; pure |
+| `intake/sources/notion-ids.ts` | what a property id and a UUID are, the groups of columns; pure |
+
+### The connector and its requests
+
+Entry `notion`, feature `intake.notion`, host `api.notion.com`, one secret `token` (an internal integration's) sent as
+`Authorization: Bearer`, header `Notion-Version: 2026-12-01`. Every address is built from checked inputs (ids as
+UUIDs, property ids by a fixed pattern, cursors by a fixed pattern); none is taken from an answer. `notionOperations`
+makes the operations, so a sign-in can use the same ones.
+
+| Operation | Request |
+| --- | --- |
+| `import_search` | `POST /v1/search`, tables or pages, sorted by time of last edit |
+| `import_database` | `GET /v1/databases/{id}` |
+| `import_data_source` | `GET /v1/data_sources/{id}` |
+| `import_page` | `POST /v1/data_sources/{id}/query?filter_properties=…`: sorted by `created_time`, `archive_status` `all`, `result_type` `page`, at most 100 rows |
+| `import_values` | `GET /v1/pages/{page}/properties/{property}` |
+| `import_users` | `GET /v1/users` |
+| `import_account`, `current_user` | `GET /v1/users/me`; the second is the connection test |
+
+The two POSTs only read, their paths are constant and their bodies are made member by member. An operation waits
+3 s and takes 4 MiB; only status 200 (or an empty 204 or 304) is read. An answer that would hand on more than 100,000
+texts is `too_large`. Of a search only what a result is and where it stands is handed on; of a row, no styles, icons,
+authors or names and addresses of people. The token is also removed from an answer after it was read
+(`cleanSecrets`). The source is of kind `sheet` (a person says what a table is for), pace 350 ms between calls, 100
+rows a page, at most 4 calls a question.
+
+### How tables are found, and why the list may lack one
+
+Search is the only way to find tables, and Notion says it is no complete inventory, lags behind new shares and changes
+while one pages. So the list is built in steps, kept as ids in our cursor:
+
+1. Search for tables (data sources), pass after pass until one adds nothing (at most 4 passes, 200 pages of results).
+   A search that fits on one page of results is not repeated.
+2. Search for pages (at most 10 pages of results): a page's parent can name a table the first search left out.
+3. Ask every database so found for its tables; a table no search found is asked for before it is given.
+4. Ask the tables no database gave, one by one (`table_parent_hidden`).
+
+A table comes once, with the label `<database> / <table>` or its own name, and the end of its id where that alone would
+not tell it apart. What cannot be read is left out and
+counted, so one broken table does not end the list; only what is wrong with the connection or with Notion as a whole
+ends a question with a code, and asking again loses nothing. A person can miss a table because it was not shared with
+the integration, because search has not caught up, because it moved while the list was read, or because the list
+reached its bound of 2,500 ids (tables and databases together). `list_may_be_short`, `too_many_tables` or
+`table_not_readable` say so only where an answer shows it: a table that no search gives and no page or database names,
+which is how a table that was not shared usually looks, is missing with no notice.
+
+### Columns and cells
+
+Every table has our five columns with the keys `page:id`, `page:created_time`, `page:last_edited_time`,
+`page:is_archived` and `page:url`. A column of the customer has as its key the property's id, and a value is found by
+that id, never by the name. A `date` gives two columns (`<id>` and `<id>:end`), a number in a known currency two
+(the amount, and `<id>:currency.<code>`), a `button` none, a `formula` or `rollup` the type `other`. Relations come
+last, each with the table it links to when that can be read. At most 500 fields and three groups of columns; names are
+made unique. A choice gives the option's saved label, several values are joined by `|`, people and relations give ids,
+a file its name and never an address, a place its address or name. A value that cannot be read is an empty cell **and**
+a notice, never an empty cell that reads as "no value".
+
+### The window rule: why no row is lost or repeated
+
+A query is sorted by `created_time`, which Notion cuts to the minute and which does not change. When a page ends in a
+later minute than it began, the rows of that last minute are held back and a new query starts at that minute: all
+rows before it have been handed on and cannot come again, and the held ones come again and are handed on then, once.
+While one minute fills whole pages, the source follows Notion's cursor and hands them on. So a query that stops at
+10,000 results is simply continued. A minute with more rows than one query gives ends `refused`, never as if complete
+(exactly 10,000 with later rows behind them are refused too, since the answers cannot be told apart). The one
+assumption is that one chain of cursors gives each row once.
+
+### Groups of columns, cut values, sizes
+
+A wide table is asked in up to three groups of at most 100 ids and 6,000 characters, each a query with its own cursor.
+A row is handed on only when every group showed the same row, unchanged, in the same place; after ten differing tries
+the read is `refused`. Notion cuts a list in a row at 25 (links, people, mentions). Its schema allows a list 100
+entries, so 100 text pieces, options or file names are taken as perhaps cut (a guess, TIMPVN-4). The calls left of a
+page fetch the rest from the property endpoint, sure cuts first; options and file names
+have no way to fetch the rest and get `may_be_cut`. A value Notion cannot give at the moment keeps the page back
+twice (30 s each), then stays cut and counted. After a 503 the page size is halved, down to 1, and doubles again after
+ten good pages. A page is at most 64,000,000 characters of cells.
+
+### Changes
+
+`changes` is `since`: the query filters `last_edited_time` on or after the minute of `since.at`. The five minutes of
+overlap of the design are the caller's to subtract. A row in Notion's trash never comes from a query, so **a row
+deleted in Notion does not come in a read of changes**. A change of a formula, a rollup or the other side of a relation
+probably moves no time of the row (no page read says so; TIMPVN-4), so it may be missing too.
+
+### Notices
+
+Codes, column names and counts, never a value.
+
+| Notice | What it means to a person |
+| --- | --- |
+| `list_may_be_short` | there may be tables that are not listed |
+| `too_many_tables` | more tables than one list takes; the rest are not listed |
+| `table_not_readable` | a table was found but cannot be read |
+| `table_parent_hidden` | the table is listed, but the database around it was not shared or not found |
+| `pages_outside` | pages that are in no table were left out |
+| `column_not_readable` | a column of the table is left out |
+| `too_many_columns`, `too_many_fields` | the table has more columns than we read |
+| `column_missing` | a column did not come with some rows: deleted meanwhile, or not given (a new name alone does no harm) |
+| `relation_not_shared` | a link column's other table is not shared, so links cannot be matched |
+| `relation_hidden` | a link column is hidden because its table is not shared; only a rollup shows it |
+| `computed_columns` | formula and rollup columns: their changes may be missing from a read of changes |
+| `currency_not_sure` | the column's currency is not certain, so it is a plain number |
+| `options_cut` | not all choices of a column are listed |
+| `values_cut` | a cell certainly holds only part of its values |
+| `may_be_cut` | a cell may hold only part of its values |
+| `value_not_read`, `date_not_read` | a value or date could not be read and the cell is empty; or a part of it is left out (a file named by an address, the end of a date) |
+| `person_is_group` | a people cell names a group, not a person |
+| `rows_gone` | rows held back for the next query no longer came (deleted or moved meanwhile) |
+| `not_a_row` | something in a table's results was not a row and was left out |
+| `bots_left_out`, `user_not_readable` | accounts of programs, and people without a usable id, are not in the list of people |
+
+### Codes
+
+| Code | From Notion |
+| --- | --- |
+| `signed_out` | 401: the token is wrong or revoked |
+| `not_allowed` | 403: the integration lacks a right |
+| `not_found` | 404 (also: not shared), or a table that is in the trash |
+| `rate_limited` | 429; waited for |
+| `unavailable` | 409, a 5xx (503 and 529 among them) or a timeout; waited for |
+| `cursor_expired` | 400 on a request with Notion's cursor, or a cursor that is not ours: read the object anew |
+| `refused` | 400 without a cursor, any other refusal, too many rows in one minute, groups that never agree, more columns asked than three groups take |
+| `too_large` | over 4 MiB, 100,000 texts or 64,000,000 characters of cells, at the smallest size too |
+| `bad_answer` | an answer of another shape, or a cursor our pattern does not take |
+| `connection_off`, `quota_spent`, `too_many_rows`, `too_many_bytes` | the runner's, as above |
+
+### Known limits
+
+- A row edited between two groups of columns within the minute of its last edit can hold values of both states, and a
+  list fetched by a second call can be newer than its row, or, over 100 values, hold values of both states; the next
+  read of changes gives the row again.
+- A row restored from the trash is missed by reads of changes if Notion does not move its time of last edit then.
+- A table whose groups order rows of one minute differently is refused. Cursors that take turns inside one minute
+  would repeat rows until the limit of 250,000 rows.
+- A formula over more than 25 links counts 25; a rollup of texts over 25 stays cut; at most three further calls a
+  page, the other cuts stay and are counted. A row that takes Notion more than 3 s by itself never comes.
+- One partial row (without a time) ends a table with `bad_answer`, and so does a page that lacks all of three or more
+  columns asked for. A wrong empty first answer is an empty table. A currency changed during a read keeps the old code.
+- A **single row** of more than 100,000 texts ends the read of its table with `too_large`; so does a table whose
+  description alone has that many (about 12,500 options). An ordinary page of 100 rows with 100 choice columns is over
+  it too and is read in pages of 50.
+- Of two columns whose names are cleaned to the same text, one is lost. Numbers past 2^53 lose their last digits.
+- The cursor of a read names no table. A new form of cursor at Notion stops reads with `bad_answer`. A token removed
+  during a run ends `refused`.
+- The runner drops the wait Notion asks for after a 429 and uses its own.
+- A table moved while the list is read, named by its database only, can be missing without a notice.
+- A token split over two pieces of a text, or with U+0000 inside, is joined in a cell (`docs/THREAT_MODEL.md`,
+  "Data from a connected platform"); only who has the token can write it there.
+- The KPIs of the track (KIMP20 to KIMP22) do not cover wide tables; `notion.test.ts` does.
+
+### What TIMPVW has to do with this
+
+- **Deletions need a full read now and then, and a comparison of ids.**
+- Show `list_may_be_short` with its reason above, and let the person check that the table and its parent are shared.
+- Pace the lists itself: `Paged` has no `waitMs`.
+- `not_allowed` of `users` does not stop an import: rows can be read without the list of people.
+- `computed_columns` means "changes may be missing" for those columns.
+- Match people by id: one can come twice when Notion's list of people moves while it is read.
+- Subtract the five minutes from `since.at`, and give every notice and code its own text.
+
+## Posts on channels: the wire for Google Business Profile (track TPO12)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Google's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-google.md`. Google's interfaces were never called.
+
+**What it is.** `packages/posts-wire-google` (`@erp/posts-wire-google`) exports exactly `google`, a `PostWire` of
+`@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into requests and read the answers. It
+imports types from `@erp/posts` and the two values `NO_ACCOUNT_FACTS` and `normalText`; no Node module, clock or chance
+(`test/pure.test.ts`). The token stands in a request as `{{secret:oauthAccessToken}}` in the header `authorization`; no
+gate for posts exists yet, and the one that is built must fill placeholders for Google in headers only, never in a body
+(a customer can write that text into a post). The wire has neither `comments` nor `figures`: Google has none for a post.
+No app and no other package imports it yet.
+
+| File in `src` | Holds |
+| `index.ts`, `constants.ts` | the object `google`; the three hosts |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids, addresses and page tokens; JSON with long numbers kept; instants and days |
+| `errors.ts` | `errorOf`, the closed list `CODES`, `readAnswer` |
+| `accounts.ts`, `account-of.ts` | `accounts`, `readAccounts`, `facts`, `readFacts`; `accountOf` |
+| `post.ts` | `prepare`, `readPrepare`, `publish`, `readPublish` |
+| `look.ts`, `change.ts` | `look`, `readLook`; `edit`, `remove` |
+
+**Ids.** An account is `accounts/<id>` (`parentExternalId`), a place `locations/<id>` (`externalId`, never with the
+account in front: a place can be reached through two accounts), a post Google's `name`,
+`accounts/<id>/locations/<id>/localPosts/<id>`. The address of a post is built from the channel's own two ids and the
+last part of the post's id; a post of another place throws a `TypeError`.
+
+**The calls.**
+
+- **Accounts.** `accounts(page)` walks two levels: the accounts (20 a page), then the places of each (100 a page).
+  `page` is a JSON step that is read strictly. A place without `metadata.hasVoiceOfMerchant: true` is listed with
+  `blocked: 'not_verified'`. One entry that cannot be read (also a place without a title) makes the whole answer
+  `unclear`. Whether a place shared with a person as a manager is in the list, no page says.
+- **One place by its name** (`facts`, `readFacts`). Its answer proves that this sign-in reads this place now, and no
+  more: not that a post may go there, not that the stored account is still right (none stands in the address), and it is
+  the same for an unverified place. A 404 (`not_found`) says "not there now, for this project", not that the place is
+  gone: call it missing only when the whole list of its account, read to its end, does not name it either.
+- **A post** (`publish`): one `POST`, `STANDARD`, `OFFER` or `EVENT`, with a button (`learn_more`, `book`, `call`; none
+  on an offer; a link without a chosen button gets `learn_more`), at most one picture by address, and whole days for an
+  offer or event. Google has no draft and no request id, so `prepare` returns null and only throws what `publish` would
+  throw. `readPublish`: a public state is `published`; every other named post is `accepted` with its id; a readable 404
+  is `refused`, `place_gone`.
+- **A look** (`look`, `readLook`): by id once it is known, else page by page through the list of the place (100 a page),
+  to its end, for no page names the order. By id only the post asked for, with a known state, is an answer.
+- **A change** (`edit`): `PATCH` with `updateMask=summary`; only the text. **A removal** (`remove`): `DELETE`. Both have
+  no reader: `errorOf(r, sent)` calls a change done only when the answer names the post and the new words, a removal only
+  when the answer is exactly `{}`.
+
+**States.** `LIVE` and `RECURRING` are published; `PROCESSING` and `SCHEDULED` are `not_yet`; `REJECTED` is refused
+(`rejected`). An unknown or missing state is `unclear` in a look by id and `working` in a candidate of a list: never
+published, and it hides no other post. A candidate is `ours: null`, for Google names no app.
+
+**Errors.** `errorOf` is asked first by every reader. Of all statuses 200 alone is a success. A 4xx is believed only
+when its body is JSON that repeats the status in `error.code` and names a word of this table:
+
+| Answer | Class, code |
+| 401 `UNAUTHENTICATED` | `sign_in`, `signed_out` (also a token that has merely run out) |
+| 403 `PERMISSION_DENIED` | `refused`, `no_right` |
+| 403 or 429 with `PERMISSION_DENIED` or `RESOURCE_EXHAUSTED`, and `quota_limit_value` `"0"` in the details | `refused`, `not_approved` (an assumption: no page shows that member) |
+| 404 `NOT_FOUND` | `not_found`, `gone` (`refused`, `place_gone` from `readPublish`) |
+| 429 `RESOURCE_EXHAUSTED` | `later`, `rate`; a header `retry-after` of 1 s to 24 h is taken (our choice) |
+| 400 `INVALID_ARGUMENT`, `FAILED_PRECONDITION` | `refused`, `invalid` |
+
+Everything else is `unclear` (`unknown` or `unreadable`): 408, 409, every 5xx, another 2xx or 3xx, a 200 with an `error`
+member or a broken body. So little is believed because Google knows no key against doubling: an answer read as "nothing
+was done" leads to a second post, and one read as "done" or "gone" leaves a post standing that nobody looks for. No
+message or other text of Google or of the customer goes into an error. In answer to a look, `refused` and `not_found`
+say nothing about the sending before it. A 404 to a removal is booked as removed only after a look by the list of the
+place (a plan with `externalId` null) answered to its end without the post. A `sent` that is no request of the wire is
+never done and never `not_found`.
+
+**Whose place** (`accountOf`): `locations/<id>` read from the address alone, compared as raw text; null for the two
+lists of accounts and places, for an upload and for any other address or method; a `TypeError` when `account` of the
+request names another place. **The account in an address is compared by nobody.** A wrong account beside the right place
+passes, so `parentExternalId` is stored from Google's own list and never taken from a caller.
+
+**What the wire refuses to build** (a `TypeError` with fixed words; nothing was sent): an unknown or blank option, or
+one that does not belong to the topic; the button `call` with a link; `learn_more` or `book` without a link; an offer
+with a link or a button; an offer or event without heading and both days, with a last day before the first, or that is
+over everywhere (36 hours after the last day began in UTC); more than one picture, a video, a lost picture; an address
+that is no plain `https` address or is too long (link and `redeem_at` 2,048, picture 8,000); missing text or language;
+an account without a place and its account; a day that does not exist; half a character (a cut emoji); a body over
+262,144 bytes; a look, change or removal of a post of another place; a page token that is no step.
+
+**What the caller must do himself.**
+
+- Put the address that carries the link code of an offer into the option `redeem_at` (an offer has no `link`; the bare
+  code is no address and is refused). A post without an address is found by its text alone.
+- Treat a `TypeError` of `prepare` or `publish` as "this call sent nothing". `publish` can throw where `prepare` did not,
+  because `now` moved on.
+- After a 401 renew the token once before the sign-in counts as lost; after `later` without a wait use an own pause.
+- Never send again while the post may stand: a candidate that is `working` or `refused` and holds our code is ours.
+  `{}` to a look is `unclear`, also if a place without a post should answer so (no page says): tell a person.
+- After *send it again* look before every single try, also after a 429 or a new sign-in, and send only when that look was
+  read to its end and shows nothing of ours. A refusal, a `TypeError` or the end of these tries leaves the target
+  `unsure`, never `refused` or `waiting`: the first post may stand.
+- Stop the walk of accounts and the list of posts after a fixed number of steps (tokens can go round in a ring). A place
+  reached through two accounts comes twice: keep the first.
+- Look after a change. Compare posts by place and last id: a place can move, and then one post has two names.
+
+**Recorded answers.** For each of the 11 forms (`accounts`, `places`, `place`, `post.standard`, `post.call`,
+`post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`) a folder of `test/recorded/` holds the request,
+the good answers and the errors, each with `page`, `read` and `confirmed`; `test/recorded.test.ts` runs them
+(`pnpm test packages/posts-wire-google`). They are written from the pages, not recorded from Google. **To correct one
+fact** after Google's pages or the live check were read: first `docs/research/posting-google.md`, then the recorded file
+(it says of page, day and `confirmed` what its section, or for an error its row of `## Errors`, says), see the test fail,
+then the code, then the rule file `packages/posts/src/rules/google_business.json` where the fact is also a rule.
+
+**Live check.** `tools/posts/live-google.mjs` asks the open questions on a place of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Google.
+
+## The assistant: what it may do (track TAS8)
+
+The design is `docs/design/part-46.md` (D2 to D6, 4.1); the contract clause is 5.7 of
+`docs/contracts/permissions.md`. No model is called by this track. Its code is in
+`packages/server/src/assistant/`. Neighbouring files in that folder (`screens*.ts`, `files/`) belong
+to the sections "Screens made of blocks (track TAS10)" and the files given to the assistant (TAS9).
+
+**Two doors, one gate.** A request of `/api/rpc/*` and an action of the assistant both reach a
+procedure through `gateProcedure` (`middleware/gate.ts`): non-payment stage, feature key, access of
+the member, grant, quota, in this order. `rpcStage` calls it at the end of `authorizeProcedure`
+(`middleware/rpc.ts`). The assistant calls it from `callAsUser` (`assistant/run.ts`) and then runs
+the same handler with `call`. The gate judges neither the address (`meta.scope`) nor lazy access, so
+`runAction` answers `NOT_FOUND` for any procedure that is not of scope `tenant` or loads its access
+lazily. It refuses a support session, a preview header, an API key and a portal visitor before that.
+
+**Rules and classes.** `assistant/rules/<group>.ts` holds one row for every procedure of the client
+contract (`rules/types.ts`, `defineRules`). The class is `read` (runs), `write` (saved, can be seen
+and changed back; asked, or unasked with a permit), `always` (asked every time) or `never` (not
+offered; `why`, and a `page` where there is one). `tools/checks/assistant-actions.mjs` fails for a
+procedure without a row, a class that is too weak and a reader of record events that registers no
+reaction (`docs/HOWTO.md`). `write` is a closed list (`WRITE_ROWS`); only `records.create` and
+`records.update` have `covers`, so only they can ever run unasked.
+
+**Finding and running.**
+
+- `findActions(ctx, { query, limit })` (`find.ts`): at most 10 rows the user passes at the gate now,
+  no `never` row. No model and no database; the quota is not asked here.
+- `runAction(ctx, path, input, approval)` (`run.ts`) never throws. It answers
+  `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
+  request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
+  and `ASSISTANT_OFF`; a `CONFLICT` leaves out the stored record (`current`).
+- `forModel(output)`: JSON text for a model, neutralised, texts cut at 500 characters and the whole
+  at 8,000.
+
+**The approval of `runAction`.** `none` runs `read` rows only. `confirmed` runs any offered row, and
+the caller promises that this user confirmed exactly this input. `permit` runs `read` rows and
+`write` rows with `covers`, and the caller promises that `decide` said `run`. `runAction` also asks
+the switch (below).
+
+**Grounds and cards.** A `read` row says which record ids its output holds (`none`, a function, or
+`overflow`); a row behind a grant and every saving row answer `overflow`. `Grounds` has one type,
+declared in `ai/grounds.ts`; `rules/types.ts` imports it and hands it on. `cardOf(ctx, path, input)`
+(`card.ts`) draws the card from the input alone, with names read with the caller's rights at that
+moment, and is never stored; an input naming something the caller cannot read gives `hidden`.
+`statementOf(card, lang)` makes one sentence of it, or null when it is longer than 400 characters.
+
+**The permit, the decision and reactions.**
+
+- `permit-forms.ts` is a closed table of sentences (en, sv, de, ar). `permit.ts` reads the message
+  as exactly one of them, with free text and new names in quotation marks and one order per message.
+  Every other message gives no permit, and the change is asked.
+- `typedParts(text, ranges)` marks where text the user did not type goes on. `namesIn` lists the
+  names to look up, `resolveNames`, `resolveName` and `resolvePerson` (`resolve.ts`) look them up
+  with the caller's rights, and `readPermit` makes the `Permit`, only when the model's answer
+  (`PermitAnswer`) says exactly what the code read.
+- `decide` (`decide.ts`) is pure and answers `run`, `ask` or `refuse`. `run` for a `write` needs:
+  mode `on`, the feature `assistant.autosave`, the user's own switch off, a covering permit entry,
+  nothing reacting, fewer than 20 unasked saves in the turn and the day's count (200) not used up.
+  `takeCovered` checks an entry and uses it up in one step; `permitCovers` only looks.
+- `reactsTo(ctx, typeId, event, fieldIds?)` (`reactions.ts`) is true when anything registered may act
+  on the save; the optional `fieldIds` names the saved fields. A failure counts as yes, and so does
+  a process where a name of `REACTION_NAMES` did not register.
+
+| Registered name | File | Says yes |
+| --- | --- | --- |
+| `access` | `assistant/access.ts` | a role rule reads a field of the save, or a computed field decides access |
+| `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
+| `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
+| `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
+| `records.links.apply` | `jobs/record-jobs.ts` | never |
+| `schedule` | `schedule/sweep.ts` | for the types scheduling is bound to |
+| `schedule.calendars` | `schedule/calendars/sync.ts` | a booking goes into a calendar outside |
+| `totals.check`, `totals.sync` | `jobs/totals-check.ts`, `jobs/totals-sync.ts` | never (sums reach nobody) |
+| `webhooks` | `webhooks/reaction.ts` (also from `payload.ts`, `events.ts`, `jobs/webhooks-fanout.ts`) | an endpoint, active or paused, wants the event; for an update also one that wants new records, or a delivery of the type that still waits |
+| `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
+
+**The switch and the stop for all.**
+
+- `tenant.assistant_settings` (migration `4600`): one row per user, `ask_before_saving` (default
+  true) and `speak_answers`, through `assistant.settingsGet` and `.settingsSet` (feature
+  `assistant.core`). "Do not ask" is refused without `assistant.autosave`.
+- `platform.assistant_switch` (migration `4601`): one row, the mode `on`, `ask_always`, `read_only`
+  or `off`. Staff set it with `assistantSwitch.set`; the client API reads it through
+  `platform_api.assistant_mode()` with `assistantMode()` (`mode.ts`). Operation: `docs/RUNBOOK.md`,
+  "Stop the assistant for everybody (track TAS8)".
+
+**For TAS1.** TAS1 imports from `assistant/index.ts`: `findActions`, `runAction`, `forModel`,
+`cardOf`, `statementOf`, `typedParts`, `PermitAnswer`, `PermitSchema`, `namesIn`, `resolveNames`,
+`readPermit`, `decide`, `takeCovered`, `savesKey`, `SAVES_PER_TURN`, `SAVES_PER_DAY`, `reactsTo`
+and `assistantMode`. It calls `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
+(`ai-limit.ts`) only after `decide` first said `run` with `dayAllowed: true`. Nothing in the product
+calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, not through
+`runAction`.
+
+**Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
+`detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
+
+## Reading from Airtable (track TIMPVA)
+
+The second source of the runner in "Reading from a connected platform (track TIMPV1)". It reads every table of every
+base a person allowed, as tables of text cells, and writes nothing. No migration, procedure, job or screen; nothing
+in the app starts a read, and both keys are off. No answer of Airtable's service was ever seen: its pages were read,
+and everything is proven against a made-up Airtable. Code: `connectors/types/airtable.ts` (the requests),
+`intake/sources/airtable.ts` (which tables, how one is read, files) and `intake/sources/airtable-cells.ts` (columns
+and cells), all under `packages/server/src/`.
+
+**Two entries, two keys.** `airtable_signin` (feature `intake.airtable`, which is also the source's) signs in with
+OAuth, PKCE and the client as `Basic`, asking for `data.records:read` and `schema.bases:read`. `airtable` (feature
+`intake.airtable_token`) takes a pasted personal access token. It has a key of its own because Airtable's developer
+terms forbid an integration a user's personal token. A read through the source needs `connectors.core`, the source's
+key and the connector's (and `connectors.oauth` for the sign-in).
+
+**Operations**, all GET to `api.airtable.com/v0`, no URL taken, every id and offset checked by pattern:
+
+| Operation | Path | Gives |
+| --- | --- | --- |
+| `import_account`, `current_user` (the test) | `/meta/whoami` | the account's id only; the test also refuses `scopes` other than the two asked for, where Airtable names them |
+| `import_bases` | `/meta/bases` | bases with `permissionLevel`, 1,000 at a time with an offset |
+| `import_tables` | `/meta/bases/<base>/tables` | all tables of a base with their fields, in one answer |
+| `import_page` | `/<base>/<table>` | at most 100 records with `returnFieldsByFieldId=true`; no view, field list, sort or formula |
+
+An answer that spells a letter, digit or one of `-._~+/=` as a `\u` escape is `bad_answer` as a whole.
+
+**Objects and their key.** Each table is an object `<base id>:<table id>`, labelled `<base name>: <table name>`,
+`idField` `id`, `count` null, `changes: 'full'`. The list gives the tables of one base a page (two calls: the page of
+bases again, then the tables).
+
+**Cells.** A field is keyed by its id, its column is its name. `id` and `createdTime` are columns of their own.
+Money fields get a `_currency` column, people fields `_name` and `_email` columns. A computed field is read as its
+result type; a failed computed value is empty and counted; attachments are their file names in the cell. A field
+missing from a row is an empty cell. Several values are joined with `|`.
+
+**The cursor.** Of `read`: the vendor's offset, unchanged. Of `objects`: `n`, the vendor's offset of the page of
+bases, the bases of it still to be given and, when another page follows, `page`, a SHA-256 of the sorted ids of its
+bases; if they are others when asked again, the answer is `cursor_expired`. Of `files`: the same, plus the base, the
+tables still to come, the current table, its attachment fields, its offset, the page size and the number of starts.
+
+**Why the order does not matter.** Without `sort` or `view` the order of records is arbitrary, so nothing rests on
+it: no row is counted or compared. A stopped read goes on only with the vendor's offset. An offset that is not taken
+(422 or 400) is `cursor_expired` and the object is read anew; the same answer to a request without an offset is
+`refused`, since starting again would meet it again. A record or table that comes twice is handed on twice;
+the caller stores by id and key.
+
+**Pace, and the two ways a month ends.** `read`: 500 ms between pages, 100 records, at most 2 calls and 6 s each.
+That is at most 2 calls a second for one object read by itself. By Airtable's pages a month's calls end in one of two
+ways. A Free workspace (1,000 calls) is refused until the month ends, after one grace period: 429 with
+`PUBLIC_API_BILLING_LIMIT_EXCEEDED`. The operation says `quota_spent` and the runner takes it: a read stops at once,
+without another call, keeps its place and goes on whole from there when it is started again; a list ends with the same
+code. Any other 429 is `rate_limited`: a read waits 30 s and more, or as long as a `Retry-After` asks (at most a day),
+and stops with `quota_spent` after a day of refusals. A Team workspace
+(100,000 calls) is slowed to 2 calls a second instead, which the pace of one object keeps to, so a read goes on. Another
+page of Airtable names the 429 for Team too; then it ends as the first one does.
+
+**Why `full`.** A formula on `LAST_MODIFIED_TIME()` could filter a read, but no page of Airtable says that it works in
+`filterByFormula`, how exact it is or in which zone; it is blank for records never edited, does not move for computed
+fields and says nothing of deletions. A wrong filter loses changes without a word; a full read costs one call for 100
+records. So `since` is ignored and `changedAt` is always null.
+
+**Files.** `files` gives every attachment of every table, id `<base>:<table>:<record>:<attachment>`, at most two calls
+a page. A page too large or not in time is asked again with half the records, and one that holds more than 1,000 files
+likewise. A table whose offset dies is started again from its first page (three starts), so a file may be listed twice
+under one id. The link of an attachment ends after 2 hours, so its bytes need the record again.
+
+**Notice codes**, each with what it means to a person:
+
+| Code | Meaning |
+| --- | --- |
+| `no_bases` | Airtable lists no base. A company setting can block the app this way |
+| `base_gone` | a base that was listed is not there any more |
+| `base_not_readable` | a base could not be listed (no right, or its answer could not be read) |
+| `base_too_large` | a base has too many tables, or too large a description, to read |
+| `base_unavailable` | a base did not answer in time or Airtable failed; worth asking again |
+| `table_not_readable` | a table could not be read (in the list of files) |
+| `table_too_large` | the description of a table, or one record of it, is too large to read (in the list of files) |
+| `table_unavailable` | a table did not answer; worth asking again |
+| `files_left_out` | one record holds more than 1,000 files; the rest are not listed |
+| `file_broken` | an attachment is missing what is needed to list it |
+| `field_broken` | a field is set up wrongly in Airtable and was left out |
+| `field_left_out` | a button or sort field has no value to read |
+| `field_unknown` | a field of a type we do not know is read as text |
+| `too_many_fields` | the table has more columns than can be read; the last ones are left out |
+| `percent_as_fraction` | 50 % reads as 0.5 |
+| `duration_in_seconds` | a duration reads as seconds |
+| `currency_not_read` | the currency of an amount could not be told from its symbol |
+| `error_cells` | a formula in Airtable failed for some cells; they are empty |
+| `ai_not_ready` | an AI text was not made yet in some cells; they are empty |
+| `odd_cells` | some values did not fit their column's kind |
+
+**Known limits.**
+- No revoke address is named: removing a connection deletes our tokens, and the person ends the grant in Airtable.
+- An offset outside 1 to 4,096 printable ASCII characters, or with a space or a brace, is `bad_answer`; nothing says how
+  long one lives.
+- The list of bases is whole only as long as Airtable's offset names the last base given, as its one example does.
+- `n` of the files cursor counts the pages of all tables (limit 200,000); past it the list ends with `bad_answer`.
+- A pasted token that may write is not noticed: Airtable names the rights for a sign-in only.
+- No pace holds over several objects, lists or workspaces.
+- A token sent back in pieces, in base64, with U+0000 inside or with its `/` written `\/` is not cleaned from an answer
+  (`docs/THREAT_MODEL.md`, "Data from a connected platform", limits 1 and 2).
+- The rights of a sign-in are looked at by the test of the connection only; a read goes on with any.
+- `file_broken` and `files_left_out` count at least so many: a table that is started again counts them a second time.
+
+**Known gaps** (the findings of autobuild/FINDINGS.md):
+
+| Finding | What a person would see | Who closes it |
+| --- | --- | --- |
+| TIMPVAS04a-G2 | after a refresh whose answer was lost, reads fail as signed out and nobody is told; only a new sign-in helps | open: shared sign-in code (`connectors/oauth/refresh.ts`) |
+| TIMPVAS04a-G4 | with `intake.airtable_token` off a new token is still taken and stored; calls are refused | open: shared connection code |
+| TIMPVAS04a-G5 | a sign-in that gave fewer or more rights ends as if all were well; only the test of the connection fails | open: shared sign-in code |
+| TIMPVAS04a-G6 | signed in again as another person, a read could go on across two accounts | TIMPVW: keep the account's id with the state |
+| TIMPVAS04a-G7 | a large page through a sign-in holds the server's one thread for seconds | open here: repaired on claude/final-build-timpvg, which is not merged |
+| TIMPVAS04-F3, the rest | through a pasted token our client secret, written by the vendor into a cell, comes out whole; through a sign-in it is `[secret]` | open, low: `secretsOf` in `connectors/call.ts` |
+
+Closed since, in shared code: G1 (a read answered 401 because its token was refreshed meanwhile is sent once more with
+the new one), G3 (only a dead token ends a connection; any other refusal of a refresh pauses it, the read is
+`unavailable` and goes on by itself, unless a day of it has stopped the read, its place kept), N1 and N2 (at most 100 names of rights are kept, none that holds a token), and F3
+for a sign-in.
+
+**For TIMPVW** (the job that reads):
+- `changedAt` is always null, so a row is staged always and its hash decides.
+- The lists other than rows (`objects`, `fields`, `files`) have no pace, give no wait and count no refusals (they say
+  `quota_spent` only when Airtable says that the month is spent): wait
+  `maxCalls` times `minIntervalMs` (1 s) between two questions and 30 s after `rate_limited`, count the refusals, and
+  know the cost: `objects` two calls a base, `files` those and as many calls as reading the tables with attachments
+  again, and one more for each of these tables; a Free workspace has 1,000 calls a month.
+- Read one object of a connection at a time, with 500 ms between two.
+- `not_allowed` (or `not_found`) on one table is of that table only: go on with the next. Only `signed_out`,
+  `connection_off`, `rate_limited` and `quota_spent` are about the whole connection.
+- A list without items and with `base_not_readable` is not "nothing to import". `base_unavailable` and
+  `table_unavailable` are worth asking again.
+- After `cursor_expired` start the object again from nothing but keep `read.size`, a fixed number of times for one
+  object (proposed 3), then stop with the code; the same number bounds a list.
+- A file may be listed twice under one id. An absent record is a deletion only after a read that ended.
+- `signed_out` can come without anybody's doing (a refresh whose answer was lost, G2). `unavailable` can last while the
+  refresh of a sound connection is paused; the runner waits for it as for any `unavailable`.
+- A read that ended with `quota_spent` keeps its place: start it again from its state, for a Free workspace after the
+  month has ended. An offset that did not live so long is then `cursor_expired`.
+- Keep `account().id` with the state, ask it at the start of a slice and start anew when it is another (G6).
+- Hand `openSource` the features of now at every slice.
+- `refused` can also mean that the server has no client id or secret set up; a customer needs no words for that,
+  staff do.
+- Nothing paces all workspaces together (Airtable's terms call more than 15 calls a second excessive).
+
+**For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), and the runner
+reads it. Every `import_*` operation lists `sources: ['import']`, so no workflow step can call one (H15), whatever
+features are on. `connections.create` and `connections.test` still take a pasted token without `intake.airtable`: like
+every connector they ask for its own feature only, and nothing but `current_user`, which gives no rows, can be called on the connection then.
+
+Proof: `packages/server/test/intake/sources/airtable*.test.ts`, the kit, and `live intake-airtable`, which has not
+been run with a token (`docs/HUMAN_TODO.md`, 12.TIMPVA-1 and 12.TIMPVA-3).
+
+## Reading from Jobber (track TIMPVJ)
+
+The second vendor of "Reading from a connected platform (track TIMPV1)", which says how a source and its runner
+work. Nothing in the app starts a read yet, and `intake.jobber` is off. **Nothing here was checked against
+Jobber**: names, paths and numbers come from `autobuild/archive/TIMPVJ/reports/TIMPVJS01.md` and `TIMPVJS02.md`, and every proof
+runs against a made-up Jobber.
+
+| File in `packages/server/src/` | Holds |
+| --- | --- |
+| `connectors/types/jobber.ts` | the connector: the sign-in, the constant documents, the reading of an answer |
+| `intake/sources/jobber.ts` | the source: the order of reading, the cursors, changes, long lists, users |
+| `intake/sources/jobber-fields.ts` | the columns of each object, the cells and the notices about them; pure |
+
+**Connector and sign-in.** One host, `api.getjobber.com`. Every operation (`import_page`, `import_rest`,
+`import_fields`, `import_account`, and `current_account` for the test of a connection) is a POST to `/api/graphql`
+whose `query` is one of the constant texts of `JOBBER_DOCUMENTS`. An input chooses among them through closed sets
+or goes, checked, into a variable (cursor, page size, time, the id of one parent); none becomes part of a text.
+The sign-in is the platform's OAuth 2 code flow with PKCE (`/api/oauth/authorize`, `/api/oauth/token`), client id
+and secret in the body, no scope sent and no revoke address. Jobber reportedly rotates the refresh token; the
+platform keeps the new one, and the old one when an answer brings none. There is no secret a person can paste.
+
+**Ten objects**, in the order they are read: `clients`, `properties`, `requests`, `quotes`, `quote_lines`, `jobs`,
+`visits`, `invoices`, `users` (the activated list, then the deactivated one) and `client_notes`. Custom fields are
+asked by object and kind, one call a page. A page asks 50 rows, one call, at least 150 ms apart.
+
+**Long lists.** A page of parents carries the first 20 lines of each quote (20 quotes a page at size 50) or the
+first 10 notes of each client. A parent with more waits in the cursor and is read on by itself, one call a page,
+until its list ends, before the next page of parents. Tags of a client (20), assigned users of a visit (10) and
+jobs of an invoice (10) are not followed; a cut list is counted (`list_cut`).
+
+**What changed.** `clients`, `requests`, `quotes` and `invoices`: Jobber filters by `updatedAt`, asked from one
+second before the time the caller gives (`since`). `jobs` have no such filter: they are asked by `updatedAt`,
+newest first, and the read stops after the first page that holds an older row. The other five objects are read whole
+each time.
+
+**Waits.** Each page of rows reckons from `extensions.cost` how long Jobber's pool needs until it holds what the
+query asked for again, and hands it to the runner as `waitMs`. `THROTTLED` inside a good answer is `rate_limited`,
+or `too_large` when the query costs more than the whole pool; HTTP 429 is `rate_limited` too. `fields` and `users`
+hand on no wait. At 250,000 clients, the runner's limit for one object, a read is 5,000 pages of 3,350 points at
+500 points a second: about 9.3 hours, if Jobber charges what we reckon. This is reckoned, not measured. Other
+objects of the account and the job's own pauses come on top.
+
+**Errors inside a good answer.** An answer that holds errors never gives rows: `UNAUTHENTICATED` is `signed_out`,
+`INTERNAL_SERVER_ERROR` `unavailable`, the words "hidden due to permissions" `not_allowed`, anything else
+`refused`; `errors` that is no list is `bad_answer`. A refusal by Jobber of a request that carried a cursor is
+`cursor_expired`, and the caller has to read the object anew. A status from 400 on is judged by the runner before the
+body is read; a body with any other status than 200 is `bad_answer`.
+
+**Left out.** Notes are read on clients only; those of requests, quotes, jobs, invoices and visits are counted.
+Lines are read of quotes only; those of jobs, invoices and visits are counted. The value of a custom field of kind
+LINK is not asked. Custom fields of team members are counted. The full list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`,
+with what its review adds: the visit and invoice schedules of a job (how it repeats), the tax details of a quote and
+the product behind a quote line are not read and not counted.
+
+**Known limits** (`autobuild/archive/TIMPVJ/reports/TIMPVJS08.md` and its review):
+
+- Whether an unfiltered list holds archived rows and leads is not known. If not, they are missing without a number.
+- Should Jobber's cursor be a place in the list (not known), a row can be passed over without a notice: when one joins
+  and one goes between the same two pages, when a row already read moves behind our place, or when more rows join
+  before our place than the next page holds. An unchanged row passed over so comes only with a full read.
+- The same holds for `fields`: a definition that goes and one that joins in one gap keep the sum, so an untouched
+  one can be left out without a notice.
+- `order_unsure` compares the rows within one page only. Should Jobber ignore the sort, a read of changes of jobs
+  can lose changed jobs without a word. A job without a time that Jobber sorts last is not reached by such a read.
+- A custom value names its field by the label only. **TIMPVW must ask `fields` anew at the start of every run, one
+  of changes too**; a list saved by an earlier run can put a value into another field's column.
+- One row or nested object the app may not read ends that object with `not_allowed`; nothing says which row.
+- `parent_gone` is no proof of a deletion; no caller may delete a record because of it.
+- TIMPVW must also compare `account` before each slice, and bound the restarts after `cursor_expired`.
+- Two cursors in turn, or new ones for ever, end only at the runner's limits (`fields` and `users` end at 200 and
+  1,000 pages of their own). More than 6,000 parents in a row without a line or note, at size 1, are `bad_answer`.
+- A refresh whose answer is lost after a rotation needs a new sign-in. A removed connection leaves the grant at
+  Jobber.
+- `fields` answered at once with an empty 204 or 304 gives the standard fields only, without a notice of its own. A
+  number field whose id ends in `_length` or `_width` gets no column, and its value can fall into that of another
+  number field of the same name and unit.
+- When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
+  too, with no other sign of the cause.
+
+## Report pages and exports on stored totals (track TS9C)
+
+Report blocks are planned for stored totals, two group keys can be answered from them, and report
+exports use them and the reporting copy. No migration, no feature key, no variable a process needs to
+start. The screens are part 59.
+
+### What the report blocks plan
+
+`packages/server/src/totals/shapes.ts` registers an extractor per block type with
+`defineTotalsShapes`; `totalsShapesOf` gives `totals.plan` the shapes of every block on a published
+page. TS9C adds four:
+
+| Block | Read from its settings |
+| --- | --- |
+| `report.table` | `measures` (1 to 10), `filter`, `range`, `groupBy`, optional `thenBy` |
+| `report.pivot` | `measure`, `filter`, `range`, `rows`, `columns` |
+| `report.chart` | `measure`, `filter`, `range`, `groupBy`, optional `seriesBy` |
+| `report.compare` | `measure`, `filter`, `dateFieldId` |
+
+One shape covers all queries of a block. A block with two date fields is unplannable (`dateFields`).
+So is a computed field as measure, grouping or range. An extractor never throws. `report.list`,
+`report.params` and `report.export` ask for no totals.
+
+### Two group keys (`thenBy`)
+
+`totals` gives `thenBy` to the matcher as a second group key. A query with it is answered from stored
+totals when one live rollup has both keys, under all the other rules of "When an answer comes from
+stored totals". A key is a dimension of the rollup (without a period), or the rollup's date field (with
+a period; a date field with grain `day` also without one). The limit of 1,000 pairs and the order are
+those of the live answer. Computed live, for example: a period on two different date fields, a
+range on a number, and a range on a date-time field that does not fall on whole UTC hours (a half-hour
+time zone). A date-time field as a key without a period is refused, as before (`not_groupable`).
+
+### The store an export builds
+
+- **Report export** (`packages/server/src/reports/export.ts`): both of its stores, on the reporting
+  handle and on the database itself, come from `exportAccess(db, access, actor, options)`. For a tenant
+  with `totals.rollups` the option `rollups` is set. `explainTotals` is never set, and there is no
+  totals memory. So a record the person may read but not export is in no row and no figure, stored
+  figures included. No other caller of `exportAccess` passes the option.
+- **CSV export** (`records.exportCsv`): the store on the reporting handle is built from the request's
+  `storeDeps` with another `db`, and reads with `action: 'export'`. It asks for no totals.
+
+### The two builds of a report export
+
+`firstWhole` in `export.ts`. An export has 15 seconds (`REPORT_EXPORT_MS`).
+
+1. The build on the reporting copy runs alone for `REPORT_COPY_SHARE` of that time (a third).
+2. If the copy said "still being prepared", or the build has not ended by then, the document is built
+   again, whole, on the database itself. A build that is only slow goes on beside it.
+3. The first of the two that gives a whole document is the file. Nothing of one build reaches the file
+   of the other. Both use the same `now`.
+4. There is only one build: when the copy's build ends inside its part with a document, or with any
+   error but "still being prepared" (such an error is a read that failed on the copy and that
+   `@erp/db` did not run again: the export fails with it, and the document is not built on the database
+   itself; finding TS9C-R8); when every read ran on the database itself or no copy is configured (that
+   build has the whole time); and while a read of the copy given up for this tenant has not ended in
+   this process (on the database itself, with the whole time).
+
+A build in which a read failed for a reason that is no refusal of its query (a `TenantBusyError`, a
+lost connection, a time limit of the database) gives no document, with or without a copy. When neither
+build gives one, the error of the second is the export's. A time limit that ended a read after the
+deadline is `report_too_large`.
+
+**What a read that was given up may still cost.** The running statement is not cancelled. It keeps one
+connection of the copy's pool and one place of the tenant's cap until its own limit (30 s in the
+worker), or until the network gives up. No further statement of its store runs. The same holds for the
+build on the database itself when the copy's build gives the file first: an export that is slower than
+its part on the copy costs the database itself one started build.
+
+**Accepted.** An export that needs more than two thirds of its time on the database itself, while a
+copy that counts as usable hangs, ends as `report_too_large`: both do not fit in 15 s.
+
+### The two times in a file
+
+| Line | Meaning | Rule |
+| --- | --- | --- |
+| "Figures as of {time}" | every change committed up to that time is in the block's stored figures | the earliest `computedAt` of the totals the block read; printed under the block, and as its last row in a sheet; a block whose totals were all computed live has none |
+| "Data as of {time}" | the records read for the export reach up to that time | only when at least one read that gave a result ran on the reporting copy; the earliest `tx.asOf` of all reads that gave a result, those on the database itself included; in a PDF at the start of the document, in a spreadsheet in the sheet "Parameters" (the last row of the first sheet when the workbook is full) |
+
+A stored figure read on the copy is never newer than the copy: `computedAt` is at most `tx.asOf`, and
+the age of a rollup with changes pending is counted from the later of the copy's clock and `tx.asOf`.
+
+### What stays on the database itself
+
+The output row, the person's membership, roles, attributes, configuration and policy, the reads of
+the build that go through no store (people, names of companies), the images, and every write (the
+output, the file row, the notification). A reporting handle never writes. The record values, links and
+conditions of rules on them come from the copy. Printed documents and e-mails of records, saves, rules
+and formulas are computed live and on the database itself, as before.
+
+### Staff: `reporting.status`
+
+A staff procedure (`jobs.read`, no input): per tenant database `id`, `configured`, `usable`,
+`lagSeconds`, `asOf`, `reason`. It is `reportingState` as the staff process sees it
+(`packages/server-admin/src/procedures/reporting.ts`). No tenant is read, and no URL, host or error
+text is in the answer. Operating it: `docs/RUNBOOK.md`, "Is the reporting copy used?".
+
+### Sentences of the two older sections that this replaces
+
+Those sections stay as they are. Where they differ, this section is right.
+
+- "Stored totals in the record store (track TS9B)": "`thenBy` is computed live." Now it can come from
+  stored totals (above).
+- Same section: "Saves, rules, formulas, jobs and printed files count live, and so does a store on a
+  reporting handle (`readsCopy`: the CSV export builds one from the request's `storeDeps`), whose copy
+  may be behind." Now the report export job and its files answer from stored totals, and a store on a
+  reporting handle does too. `readsCopy` still keeps the totals memory and the kept readiness of
+  computed fields away from a copy.
+- Same section: "`createRecordStore` gets `rollups` only for a signed-in person's request
+  (`fromRequest`, `packages/server/src/context.ts`) of a tenant with the feature." Now the two stores
+  of a report export get it too.
+- Same section, "The three jobs": `totals.plan` "stores the definitions the published `figure` and
+  `chart` blocks need over types with at least 40,000 live records". Now it reads the four report
+  blocks too.
+- "Reporting copy (track TS9A)", "What reads the copy, and what never does": the report exports read
+  through "`exportAccess(copy.db, access, actor)`", and "a document the copy refuses as "still being
+  prepared" is built again with the same export access on the database itself." Now the call has a fourth
+  argument, `options`, and the document is also built on the database itself when the copy's build has
+  not ended within its part of the time (above).
+- Same section, "Tests and local use": `pnpm test:replica` "runs
+  `packages/db/test/reporting.replica.test.ts`". Now it also runs
+  `packages/records/test/rollup/store.replica.test.ts` and
+  `packages/server/test/reports/export.replica.test.ts`.
+
+## Rows out of a document's text (track TIMPU2)
+
+`packages/server/src/intake/documents/` asks a model for the rows in a document's text and gives them, with the
+tables that code found, in the shape every import has. **Nothing in a running server calls it**: there is no
+procedure, screen, table or job yet (track TIMPU). `intake.documents` and `intake.ai` are off. No real model has read a
+document with it: every factor and limit below is calculated, not measured. Contract:
+`docs/design/part-40-documents.md`. The pages, lines and found tables come from `@erp/intake-docs`
+("Reading documents (track TIMPU1)"), which since this track takes its table types, and only types, from `@erp/intake`.
+`packages/server` in turn imports only types of `@erp/intake-docs`: that package loads pdf.js and a canvas.
+
+| File | What it does |
+| --- | --- |
+| `types.ts` | The shared types and `LIMITS` |
+| `visible.ts` | The one place that decides which lines may be shown to the model, and the two ways to number a line |
+| `pieces.ts` | `planPieces`: cuts the lines of the chosen pages into pieces; halves one that failed |
+| `request.ts` | The two fixed system texts and the requests (the opening, a piece) |
+| `answer.ts` | The two strict schemas, and the lookup of every value in the lines the model cites |
+| `names.ts` | Compares and cuts the names of tables and columns |
+| `estimate.ts` | `estimateReading`: pages, turns, tokens and minutes, before anything is sent |
+| `extract.ts` | `startState`, `readPieces`, `raiseBudget`: the reading in short runs |
+| `bundle.ts` | `toBundle` and `placesOf`: the tables, and where each cell stands |
+
+**The way of a document.** The caller passes the document as read, with all its lines, the same in every call; it
+never filters or renumbers them.
+
+1. `planPieces(document, pages)` cuts the chosen pages into pieces of at most 1,500 characters or 20 lines, one page
+   each; a longer line is a piece of its own. The same document always gives the same pieces.
+2. `estimateReading({ plan, document, pages, setting })` counts the real requests. The caller shows pages, tokens, minutes,
+   `over` (lines past a limit) and `hiddenLines`, and the person confirms. The caller keeps the pages, the setting and
+   the route that were confirmed.
+3. `startState(estimate)` gives the state, with a budget of twice the estimate.
+4. `readPieces(input)`, again and again until its ending is final. The first turn, alone, asks which tables the document
+   fills; then the pieces go in waves of up to four. A piece whose answer fails is halved; one of the smallest size is asked twice,
+   then goes into `unread`. The caller keeps `rows`, `unused` and `state` of each run **in one commit, and only when the
+   stored state is still the one it read**: two runs from one state both ask and both cost.
+5. `toBundle(state, rows, found)` gives a `SourceBundle` of kind `document`; `placesOf(state, rows, found)` gives the
+   place of each cell in the same order. Found tables come first and as they are; rows of the model with the same
+   columns stand after theirs.
+
+**Endings.**
+
+| `ended` | Meaning | The caller |
+| --- | --- | --- |
+| `done` | Nothing is left | Final: `toBundle`; shows `unread` and the notices |
+| `hidden_only` | All text of the asked pages is perhaps hidden, and no table was found on them; nothing was sent or paid | Final: tells the person |
+| `limit` | The most turns or rows of a document; the rest is in `unread` | Final: `toBundle`, and says what is missing |
+| `more` | Pieces are left; the time was up or the run was stopped | Calls again |
+| `away` | The provider, or our database, did not answer | Calls again after 60 s, a bounded number of times |
+| `tokens` | The next turn could pass the budget | Asks the person; `raiseBudget`; calls again |
+| `daily` | The day's AI requests are used up | Calls again later |
+| `quota` | The month's tokens are used up | Calls again later |
+| `unavailable` | No model on the route, or it refuses our key or account | Stops; an operator looks |
+| `feature_off` | `intake.documents` or `intake.ai` is off, or the tenant is closed | Stops |
+| `paused` | The billing stage allows no spending | Stops until it does |
+| `setting_none` | The administrator allows nothing to be sent | Stops |
+| `route_changed` | The tenant's route is not the one confirmed | Asks for the confirmation again |
+
+An ending that is not final loses nothing: the state goes on from there. The features, the stage and the route are read
+from the tenant itself once a run, never taken from the caller, so a run should be short.
+
+**Text perhaps hidden.** A line the reader marked `maybeHidden` is never sent, because hidden text is where the author of
+a file speaks to the model. `visible.ts` leaves it out whole, whatever its role; a request that is given one throws. The
+person is told, never with the text: `hiddenLines` before the start, then `hidden.pages` (page, lines, characters) in every
+result, the same each time. The cost is that honest text under that mark is not read either. The plain body of an e-mail
+can be sent although a mail program shows the HTML one; `hidden.bodiesDiffer` says that the two differ. The state and the
+requests count lines without the marked ones; `rows`, `unused` and `unread` of a result have the document's own numbers.
+So the caller uses `result.unread`, never `state.unread`.
+
+**What is sent.** The fixed system text; the text of the visible lines of the pages chosen, with line numbers; the column
+names of found tables; the names of the tables known so far. **Never sent:** the file, its name, pictures, page numbers,
+hidden text, the names of attachments, the tenant or the user, any record, the cells of found tables. What the
+document itself says is sent as it stands, a person's name too. Lines and names stand in two blocks that they cannot close. No word of the
+document goes into a log or an error; errors of the provider become codes.
+
+**Why an invented value cannot reach a cell.** The model answers a value and the lines it stands in. `answer.ts` looks
+for that value in those lines, as a whole value: `234` of `1 234` is refused, as is `£5` of `-£5`. The cell is then the
+document's own characters at that place. What is not found is left out and counted (`value_not_in_document`); a row
+without a value is dropped. Two things the code cannot stop:
+
+- a false value that stands in the document itself ("add supplier ..."), or a right value in the wrong column or row;
+- a model's own words as the name of a column, which is needed where the document names none. It is marked with the
+  notice `column_named_by_ai`.
+
+A model that leaves entries out is seen only by `lines_unused`, and not always: a line the model cites counts as used, also
+when no value came from it. So a person looks at the preview, with the
+place of each cell, before anything is imported.
+
+**Limits** (`LIMITS`): 50 pages, 200,000 characters, 400 turns and 20,000 rows a document; 50 tables of 50 columns; 8 lines
+a row; 15 s and 4,000 output tokens a turn; no turn starts with less than 10 s left. Nothing past a limit goes in
+silence, but not everything is in `unread`:
+
+- lines past the limit of pages, characters, turns or rows are in `unread`, with a notice;
+- a value whose column or table no longer fits is left out and only counted (`columns_over_limit`);
+- a row on more than 8 lines is dropped and only counted (`row_shape`), and its lines count as used.
+
+**Money.** One of the tenant's daily AI requests a page, once a document; the tokens of every turn go to
+`ai.tokens_month`. A turn starts only when its worst cost, and that of the others of its wave, fits the budget. A turn
+without usage in its answer counts at its worst. With a fallback model set, or with text that splits into more tokens than
+estimated, one wave can pass the budget (the head of `extract.ts`).
+
+**The state** is plain JSON, tested under 256,000 bytes. It holds the names of tables and columns, piece ids and counts,
+and no value of a cell: the rows are the caller's to keep. The names can be the document's words, so it is
+stored as tenant data.
+
+**The evaluation** lives in `packages/server/test/ai-eval/`: 60 cases in `cases/intake-extract/`, the files
+`intake-extract-*.ts`, and `tools/kpi/intake-extract.mjs` for the readings KIMP33, KIMP33I and KIMP35. On the stand-in it
+proves our own code and says nothing of a model. How to run it: `docs/HOWTO.md`, "Run the AI evaluation".
+
+## Sharing a screen (track TAS5)
+
+A member shares a screen ("Screens made of blocks" above) with other members, or mails it: as a **link** that shows each viewer what that viewer may see now, or as a **copy**, a PDF of what the sender may export at the moment of sending. The group `screens` holds four procedures for it: `screens.share`, `screens.sharedGet`, `screens.sharedList` and `screens.sharedRevoke` (`packages/api-contract/src/contract/screens-shared.ts`, `packages/server/src/procedures/screens-shared.ts`). The feature `assistant.share` is off unless granted, and sharing and opening need `assistant.screens` too; `sharedRevoke` alone needs neither and works in a read-only or shut workspace. Only a person signed in may call them, however they signed in, and no API key; a support session may open a link, but not share, list or take back. A preview cannot share or take back.
+
+**Tables** (`packages/db/migrations/tenant/4640_shared_screens.sql`, code `packages/server/src/share/store.ts`). `tenant.shared_screens` holds one row per share; `tenant.shared_screen_opens` one row per share, person and UTC day, so that the audit log says "opened" once a day for each person (the owner's own openings are not noted). Both are `keep` (`packages/db/src/tenant-tables.ts`): a tenant restore leaves them as they are, so it neither revives a share that was taken back nor forgets a mail that went out. A person makes at most 50 shares a UTC day, each to at most 5 addresses; a link lives 90 days, a copy 30.
+
+**Stored and shown.** The row holds the screen as `checkScreen` made it for the sender, without the screen's own title: references, filters and the sender's texts, never record data. `screens.sharedGet` calls `openShared` (`share/open.ts`), which cuts it with `trimScreen` for the viewer; for anybody but the owner with `dropText`: every title, caption and text inside the screen goes, and each part whose filter holds a typed text, a number, an amount or a person (`docs/contracts/permissions.md` 5.8). The parts a viewer does not get are counted (`removed`); the title and the name of the sender are shown to every viewer. The owner, and each member with the link, get their own cut, read through their own record store. Every "no" (unknown, taken back, expired, a copy, an owner who is no member) is one `NOT_FOUND`.
+
+**The copy** (`share/copy.ts`). `screenPage` (`share/page.ts`) turns the screen into a report page; `makeScreenCopy` hands it to `buildPrint` as a given `page` and renders the PDF. "May export" is two questions of `reports/may-export.ts`: `mayExport`, whether the workspace has `records.csv` or `reports.export`, and `mayExportTypes`, whether the person has the `export` right on at least one record type of the screen. The reads go through `exportAccess` (`print/access.ts`), so a record the sender may read and not export is in no row and no figure, and a line says so when their right to export is narrower for what is on the screen. `missing` counts the parts with no paper form, those cut for the sender and the lists or figures stopped by a limit or a refusal, not the records left out for the right to export, nor rows past the 1,000 of a list. The paper says less than the screen in known places. Two are named on it: `screen.chart` draws each currency (at most 4) with two muted lines (groups missing; the other currencies), and a calendar holds only the period its block opens with. Not named there: a board is a list without the sums of its columns (F-TAS5-8), and a record written while a long list is read can be missing (F-TAS5-9). F-TAS5-7 is about report pages, whose chart still draws the first currency only (`autobuild/FINDINGS.md`). Amounts stand in their own currencies, with a line that says so where the screen converts them. A list, record, label or formula of this given page that cannot be read fails the run instead of being mailed empty (`failOnReadError`, `print/load.ts`), except for a limit or a refusal.
+
+**The job** `screens.share.send` (`share/send.ts`, queue `bulk`) mails one share, one mail per address. Each address is claimed under a lease (60 s), sent with a key that never changes and a fixed `messageId`, and recorded only by the holder of the lease. A run that dies:
+
+| Killed | What happens next |
+| --- | --- |
+| before the claim | the next run claims it |
+| after the claim or during the provider call | after the lease another run takes it up with the same key: a mail that is out is answered by the message log or the provider; a remade PDF gets 409, which counts as sent (`keyTaken`) |
+| after the record | the address is final and is not sent again |
+| 23 hours after the first claim, or after 8 tries | not sent again: it ends as the message log knows it, else `unconfirmed` |
+
+Once a mail may be out (no answer: a time out, a cut connection, a 5xx, a killed run) the address ends `sent` or `unconfirmed`, never "not sent", whatever a later attempt is told. At the start and before each claim the job asks again, with fresh caches: the sender still a member, the share not taken back or expired, the account open (`accountOpen`), the two features on; for a copy also that the workspace may still export and that the sender's `permissionsVersion` is the one they shared with. Another version ends the share `rights_changed`; a set-up published anew does that too. A share taken back or expired ends `done`, every other no ends it `failed` with a code. For an account that is not open that code is `account_not_open`, and the share is not sent later when the bill is paid. A run that reaches no address in time fails and uses an attempt; after five it ends `too_slow`.
+
+**The daily job** `screens.share.expire` (`jobs/screens-share-expire.ts`, feature `core`) removes shares past their end with their openings, empties addresses and note 30 days after sending (the note is already gone when sending ends) and closes a share still queued after a day. One run changes at most 1,000 shares, closes at most 100 and removes at most 10,000 openings, and comes again until nothing is left. A closed account is skipped by the job runner, so its addresses stay (TAS5-merge3-L1). An export of the tenant (track T11F) holds both tables with every column (`packages/server-admin/src/lifecycle/export-columns.ts`), addresses and notes for as long as the rows hold them; a deletion of the tenant removes them.
+
+**What the sender is told.** A share's state is `open`, `sending`, `sent`, `partly_sent`, `not_sent`, `rights_changed`, `taken_back` or `expired`; an address is `waiting`, `sent`, `not_sent` or `unconfirmed`. Never why. Two notifications (`screens.share.not_sent`, `screens.share.rights_changed`) lead to the list. The audit log holds ids, counts, domains and address fingerprints, never a title, note, address or screen; events carry the share's id or counts.
+
+**Screens.**
+
+- `/shared/<id>` (`apps/client/src/views/shared-screen.tsx`): loading, the one text "cannot be opened" for every no, a failure with "Try again", nothing left for this viewer, and the screen with its sender, its end and the count of missing parts. Without a session it goes to `/login?next=`, the return address main already has; this track gives it only for `/shared/<uuid>` (`sharedNext`, `apps/client/src/next-path.ts`).
+- `ShareScreen` of `@erp/runtime` (`packages/runtime/src/share/ShareScreen.tsx`) is the form behind "Share": `<ShareScreen screen={screen} />`. Today it stands only on `/shared/<id>`, for the owner of the link, because what a colleague shared on would outlive the first share. TAS7 puts it beside the assistant's screens; until then nobody can begin a share in the app.
+- `/settings/shared` (`apps/client/src/views/settings/shared.tsx`): the own shares, their states and "Take back", with its entry in Settings (`registerShellEntries`, feature `assistant.share`).
+
+The three are coded and not blocks: the shared page is no page of the configuration (what stands in it is blocks), the form runs a module operation with asked values (`runOperation`, TBLK3 of part 60), and the list needs TBLK2, TBLK3 and TBLK5. Part 60 turns the form and the list into blocks. A link is tried on a telephone before a customer gets the feature (`docs/HUMAN_TODO.md`, `TAS5-3`).
+
+**The assistant** (`assistant/rules/screens.ts`): `share` and `sharedRevoke` are `always` (asked every time), `sharedList` is `read`, `sharedGet` is `never` (it notes that the person opened the link). The card of `share` (`assistant/screen-rows.ts`) shows the addresses and the screen as it will be stored, not its title.
+
+**Tests.** `packages/server/test/share/` (among them `generated.test.ts`, `crash.test.ts`, `kill.slow.test.ts`, `time.test.ts`), `apps/client/test/shared-screen.test.tsx`, `shared-sign-in.test.tsx`, `shared-list.test.tsx`, and the browser test `e2e/a11y/shared-screens.spec.ts` (one test, about 20 s). KPI lines: `TAS5 KPI viewers:`, `TAS5 KPI time:` and `TAS5 KAS15:`.
+
+## Hosts and clients that belong to a customer (track TIMPVH)
+
+How to write such a connector: `docs/HOWTO.md`, "Add a connector whose host belongs to the customer". The code is
+in `packages/server/src/connectors/` (`account.ts`, `registry.ts`, `call.ts`, `store.ts`, `oauth/`). No
+migration. No connector of `main` uses these members yet.
+
+### From a setting to a policy
+
+A tenant types or picks one setting. `accountHosts(def, settings)` (`registry.ts`) is the only way from it to a
+host: it gives `{ api, oauth }` or throws `invalid_setting` at `settings.<setting>`. The host is the listed one, or
+the name plus the fixed ending, and is checked as a full name by `isExactHost` whatever the connector's pattern
+said. `hostOf` gives `api`, stored in the row's `host` column; `policyFor` gives that host alone on port 443. An
+OAuth URL has `{oauth}` filled by `oauth/flow.ts` from the same settings, and the policy of that call names
+`accountHosts().oauth`, never a host read back from the filled URL; a filled URL on another host makes no request.
+The secret box is sealed for the connection's id, connector, host and settings (`boxOwner`).
+
+### Where the host is checked
+
+- **Create and update:** `hostIssues` (`store.ts`) puts both hosts to the gate's URL check and refuses a host of
+  the platform, at the setting.
+- **Call:** the settings must still give the row's `host`, before any token refresh.
+- **Start of a sign-in:** `signInTarget` (`oauth/store.ts`) gives connector, `apiHost` and `oauthHost`; they and
+  the connection's id are sealed in the state's second box.
+- **Finish:** the row as it is then must give the same values, before any token call (`targetFits`).
+- **Storing:** `storeTokens` compares under the row lock the connector, the flow, the lease and the `api` host the
+  request was built from, in that order, before it opens the box.
+- **Refresh:** `signInTarget` before the lease and again on the row read under it; a refusal is marked, or pauses
+  the connection, only while the row still names the connector and host that refused (`checkRefused`, asked under
+  the row lock by `markRefreshFailed`, `pauseRefresh` and, for the wait after a vendor that was away,
+  `releaseRefreshLease`).
+- **A read sent once more after a `401`** (`changedToken`): all checks of the call run again on the row as it is
+  then, and the row must have the same connector, `host` column, settings and `connectionPin` as the first try's.
+- **Revoke:** `openTokens` opens a box only on the host the settings give.
+
+### What drops a token
+
+An update that moves the connection (its host, or `auth` or `authHeader`) drops the tokens and the
+`integration_oauth` row, and every secret a person typed must be given again or cleared. Giving or clearing
+`clientId` or `clientSecret` of a connection with its own client does the same to the tokens and the row, also for
+the same value; this ends a running lease and the 15 minutes after a refusal. Removing the connection deletes
+both. Another update (name, status, a setting that moves no host) keeps them. A move asks no vendor to revoke.
+
+### Who sees which value
+
+| Value | The connector's code | The gate's secrets | Cleaned from what comes back |
+| --- | --- | --- | --- |
+| A secret a person types (`token` and the like) | yes | yes | yes, when the request used it or `cleanSecrets` names it |
+| The access token | `deriveSecrets`, `cleanSecrets` | `oauthAccessToken` | yes |
+| The refresh token | no | no (in the body of the token and revoke requests) | yes, second pass |
+| `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass, the secret also as a form and as the Basic header write it |
+| The secret of the platform's client | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass (no connector has it beside a secret a person types) |
+| A value of `platformSecrets` | no | yes, by its name in an API call | yes, first pass, alone |
+
+With `platformSecrets` the code and the gate get nothing of the box but the access token.
+
+**Why a tenant's text and a platform value are never in one map of the gate.** The gate takes all values of its
+one map out of an answer or a redirect record in one pass. A typed text that overlaps a platform value by one
+character would cut it, or widen the stretch that is replaced, and either tells the tenant that the guess was
+right; no cleaning afterwards mends that, and refusing such a text tells the same. So a connector with platform
+values declares no typed secret but its own client, which the gate never gets in an API call. **Why the platform's
+values have a pass of their own, first** (`platformCleaner`): for the same reason in our own cleaning. They are
+looked for character by character in the forms an echo can have, before anything a tenant typed is looked for, and
+a token answer loses their scopes first with a step count of its own (`cleanTokenAnswer`).
+
+### A row that no longer fits
+
+A row changed by something other than the store (or a connector whose list changed) names a host its settings do
+not give.
+
+| Where | Answer |
+| --- | --- |
+| `callConnector`, `connections.test` | `secrets_unavailable`; no refresh, no request, no call record |
+| A due token refresh, also by the job | `secrets_unavailable`; no lease, no write, no request; it takes none of the job's 20 places |
+| Changed by hand while the vendor answers a refresh | `secrets_unavailable`, the lease given back, nothing stored or marked |
+| Moved by `connections.update` while the vendor answers | `oauth_refresh_busy`, nothing stored |
+| Start of a sign-in | `VALIDATION` `secrets_unavailable` at `connectionId` |
+| Finish, and the storing of its token | `oauth_state_invalid`, nothing stored |
+| Revoke on removal | the audit row says `secrets_unavailable` (`none` without a box); the removal goes on |
+| Settings that name no host, at create or update | `invalid_setting` at `settings.<setting>` |
+| An import that meets `secrets_unavailable` | the source code `signed_out` |
+
+A row without a secret box whose settings and host were both changed to another account that fits cannot be told
+from one the tenant made; it reaches that host of the constants with no secret of a connection. A connector with
+`platformSecrets` still sends its own value there, as it does to every host of its list.
+
+### Whose client the vendor refused
+
+What a token endpoint answers to the platform's client may be a fault of ours, so such a refusal pauses the
+connection and tells staff (`docs/RUNBOOK.md`, `oauth_client_refused`), also on account hosts. With
+`client: 'connection'` the client is the customer's, and so is the refusal: any answer that does not pass by itself
+marks the connection at once with its code (`oauth_invalid_client`, `http_401`, `http_403` and the like),
+administrators are told once, and the next try is 15 minutes later or as soon as the client is given anew. Neither
+staff's alert nor the outcomes noted per connector hear of it, a success neither, nor a customer's vendor that is
+away for hours (the wait between two tries grows as for every connection). The vendors' own words for a dead
+token (`ALSO_DEAD`, `oauth/refresh.ts`) go by the host the request went to, not by the URL of the definition, which
+says only `{oauth}` here.
+
+### The second try of a read
+
+A read that got a `401` while another caller stored a new token goes out once more (`callConnector`). Its answer is
+cleaned in the same two passes: the platform's values first and alone, then the caller's values, the client, and the
+access and refresh tokens of both tries. There is one call record, of the last answer; `response_bytes` is its size
+after the gate and the pass for the platform's values.
+
+### The connectors of the import
+
+Every `import_*` operation of Pipedrive, monday.com, Notion, Airtable and Jobber lists `sources: ['import']`. The
+sections of monday.com and Notion were written before this track was in `main`. Since the merge every one of
+both lists `sources: ['import']`, so no workflow step can call one, and the runner takes the code `readError` gives:
+a spent day at monday.com is `quota_spent` with HTTP 429 too, and a query dearer than the budget that is refused with
+429 and `too_large` is asked for with half the size (finding F8 there).
+
+## Reading from Google (track TIMPVG)
+
+Two vendors behind the interface of "Reading from a connected platform (track TIMPV1)": the sheets a person links, and a
+person's address book at Google. The source interface, the runner, the codes and the limits are those described there;
+what hostile answers and tokens can do is in `docs/THREAT_MODEL.md`, "Data from a connected platform (track TIMPV1)".
+There is no migration, table, procedure, job or screen, and nothing in the app starts a read yet. **Nothing here was
+checked against Google:** no app is registered and no live answer was seen. What this section says about Google's own
+behaviour comes from the types of two npm packages, the vendor notes and memory; the facts to settle are under "Not
+confirmed" in `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`.
+
+### Connectors and sources
+
+| | Sheets | Contacts |
+| --- | --- | --- |
+| Connector and source key | `google_sheets` | `google_contacts` |
+| Feature key, off and in no plan | `intake.google_sheets` | `intake.google_contacts` |
+| Host of the reads | `sheets.googleapis.com` | `people.googleapis.com` |
+| The one scope | `spreadsheets.readonly` | `contacts.readonly` |
+| Operations of an import | `import_spreadsheet`, `import_heads`, `import_page` | `import_page`, `import_groups`, `import_account`, `import_count` |
+| Connection test (`check_access`) | asks for a constant spreadsheet that does not exist; 404 or 2xx passes | the count of the address book |
+| Pace | 2 calls a page and 1 s for each, so 2 s between pages; at most 6 s a call | 1 call a page, so 700 ms between pages; 200 people a page, at most 10 s a call |
+
+Both connectors are in `packages/server/src/connectors/types/google.ts`; the sources are `google_sheets.ts` (with the pure
+part in `google-sheets-cells.ts`) and `google_contacts.ts` in `packages/server/src/intake/sources/`. Every operation is a
+GET with `Authorization: Bearer`, a `fields` mask or constant parameters, at most 4 MiB of answer, and no URL taken from
+an input or an answer.
+
+**One Google app, one scope per connection.** Both sign in with `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET`
+(the pair `google_calendar` uses too), each asking for its own scope only. Neither has a `revokeUrl`: as far as is known,
+a revoke at Google ends the person's whole grant to our app, so removing one connection would end the others. Removing
+deletes our tokens and says nothing to Google. The sign-in host `oauth2.googleapis.com` stays for the token address.
+Google gives a sheet's connection no account id or name with this scope.
+
+### How a sheet is read
+
+- The parameter `spreadsheets` holds 1 to 20 links or ids; a link is reduced to the id by a pattern. A tab is an object
+  with the key `<spreadsheet id>:<tab id>`. The list comes a spreadsheet at a time, at most 20 tabs a page.
+- The **header** is the first of rows 1 to 20 with two or more filled cells, else the first with one. A tab whose first 20 rows
+  are empty is no object. The columns take the header's texts as names (`column_<n>` where empty), their keys are the
+  column letters, and the last column is `row_number`, which is the row's id.
+- Values and number formats come in **one call** (`spreadsheets.get` with a field mask), never the text of a formula.
+- **A tab is found by its id.** Every later page asks `import_spreadsheet` first, then `import_page` for the header row,
+  the last row handed on and the next rows. The cursor holds ids, numbers and hashes: of the spreadsheet, tab, title and
+  time zone, of the header and of that last row. Another hash, or fewer rows or columns than before, is `cursor_expired`:
+  the read stops, and whoever called it starts the tab again. A column renamed between `fields` and the first page is
+  `cursor_expired` too; there only asking `fields` again helps, for with the old columns every new read stops the same way.
+- No cursor holds a text of the customer's, and no range goes past the grid.
+- A page holds at most 20,000 cells and 1,000 rows. After a page without a filled row the next asks for twice as many,
+  up to 64 pages (64,000 rows of a narrow tab), because blank rows are expected to be left out of an answer. A long
+  stretch that is too large or fails is halved for the rest of that blank part.
+- At most 500 columns are looked at; a column with money takes two fields, and `row_number` one of the 500.
+- A sheet is read whole each time (`full`); rows added at its end during a read are counted (`rows_added`), not read.
+
+### How contacts are read
+
+- Two objects: `contacts` (the person's own address book, no profiles) and `contact_groups` (the labels).
+- `contacts` is read 200 at a time with Google's **page token**. Google wants the other parameters unchanged with a
+  token, so the cursor keeps the token and the size of the first call.
+- The end of a full read gives the **mark** `1.<size>.<sync token>`: a later read asks only what changed, and lists the
+  people removed in `deleted`. The leading `1` is the version of the constant parameters; who changes them raises it, and
+  an older mark is then `cursor_expired`. By Google's published types a sync token lasts 7 days; an expired one is
+  `cursor_expired`, and the object is read whole.
+- A person's id is the id of the `CONTACT` source, not `resourceName`, which can change.
+- After a page token, an answer without a row, a next page or a sync token is `bad_answer`, not the end of the list.
+- `contact_groups` is read whole each time.
+
+### What a cell looks like
+
+Every cell is text or empty.
+
+| Value | Cell |
+| --- | --- |
+| Text, yes or no, number | the text; `true` or `false`; the shortest decimal without an exponent |
+| A number shown with leading zeros or a `+` (a phone number, a postcode) | the shown form, where it reads as the same number; else the number and `zeros_cut` |
+| Money | the number, and the ISO code in a column of its own where the format or shown text makes it clear |
+| Date | `YYYY-MM-DD` |
+| Date with time (sheet) | UTC by the sheet's time zone; with an unknown zone, local time without `Z` |
+| Time of day | `HH:mm:ss` |
+| Percent | the fraction (50 % is `0.5`) |
+| A formula | its result |
+| An error, or a cell still loading | empty, counted |
+| A contact's lists (all e-mails, phones, addresses and so on) | JSON text, beside columns for the main entry |
+| A contact's labels | the labels' names joined by `\|` |
+| A birthday without a year | only the column `birthdayText` |
+
+### What is left out
+
+- Of a sheet: hyperlinks behind a text, the address behind a person chip, notes, images, formula texts; merged cells are
+  expected to come as one filled cell and empty ones; charts and other tabs without cells; rows without a filled cell in
+  the imported columns, and columns to their right (counted).
+- Of a contact: a second name, nickname or note, phonetic names, the name beside an e-mail address, an organisation's
+  place, description and start date, the country code of an address, chat addresses, occupations, and every field that
+  the list of person fields in `google.ts` does not name.
+
+### What a code means to a person
+
+A read stops with a code; these are no notices.
+
+| Code | Here | What the person does |
+| --- | --- | --- |
+| `signed_out` | the sign-in ended or was taken back | connect again |
+| `not_allowed` | the connected account may not read this; possibly also a refusal for overuse | share the sheet with that account, or connect another |
+| `not_found` | the sheet or tab is gone, or no header is in the first 20 rows | check the link or the tab |
+| `rate_limited`, `quota_spent` | too many reads at Google | wait; a read tries again by itself for up to a day and then stops with `quota_spent`: start it again later; a list is asked again |
+| `cursor_expired` | the sheet was changed while it was read, or Google takes a token or mark no longer | read the object again; for a sheet that stops at its first page, read its columns again first |
+| `too_large` | still over the limit at one row or one person | shorten the row |
+| `unavailable`, `bad_answer` | Google did not answer, or answered something unreadable | try again; report a repeated `bad_answer` |
+| `refused` | more than 20 links, or no link could be used | correct the links |
+| `too_many_rows`, `too_many_bytes` | over 250,000 rows, or over 500 MiB of cells | split the sheet |
+| `connection_off` | the connection was removed or switched off, or the feature is off | switch it on or connect again |
+
+What a sheet or address book lost or changed is said in **notices** (a code, the column or object, and a count, never a
+cell's text), with a sentence for each under `connectors:importNotices.<code>`. When a screen shows them and what the
+person should do is in `autobuild/handoff/TIMPVG/NOTICES.md`.
+
+### Known limits
+
+- A row moved or deleted while the sheet is read can leave a row out, or give one twice, without a message: a later page
+  compares the header, the last row handed on and the number of rows only. The text for this is
+  `connectors:google_sheets.importNote`.
+- A sheet whose header or last read row holds a value that changes by itself (`NOW()`, `RAND()`) can end as
+  `cursor_expired` each time.
+- A row that is too large alone stays unread.
+- Links and chips behind a text are not read.
+- A page size lowered in the middle of a read of contacts may be refused by Google (`cursor_expired`); the object is then
+  started again with the size of the stopped read (`read.size`), or it stops at the same page every time.
+- One Google project is one quota for all workspaces together, and the platform has no pace of its own over them.
+- Removing a connection leaves the grant at Google standing. The other way round, removing a `google_calendar` connection
+  does revoke at Google and, as far as is known, ends the same person's Sheets and Contacts connections (`signed_out`).
+- The pages of `objects` and `fields` are asked by the caller without a pace; a 429 there is `rate_limited`, and the same
+  cursor can be asked later.
+- No workflow step can call an operation of either connector: the imports list `sources: ['import']`, `check_access`
+  lists `['test']` (`docs/THREAT_MODEL.md`, "The workflow gap, closed"). Both features stay off until 12.TIMPVG-8 of
+  `docs/HUMAN_TODO.md`.
+
+## Reading from Outlook contacts (track TIMPVM)
+
+Another vendor on the source interface: one person's Outlook address book, read through Microsoft Graph. The
+interface, the runner, `ReadState`, the codes and the limits are in "Reading from a connected platform (track TIMPV1)"
+and are not repeated here. No migration, table, procedure, job or screen; nothing in the app starts a read yet. The
+feature `intake.microsoft_contacts` is off. It is proven against a made-up vendor only: **nothing was checked against
+Microsoft**, and what the code takes Graph to do comes from the vendor note, a few of Microsoft's pages read while
+planning, an npm package's types or memory. What is not confirmed, and what happens if it is wrong, is at the head of
+the connector file.
+
+| File (in `packages/server/src/`) | Holds |
+| --- | --- |
+| `connectors/types/microsoft.ts` | the connector `microsoft_contacts`: sign-in, operations, the cutting of links |
+| `intake/sources/microsoft_contacts.ts` | the source `microsoft_contacts`: reading, changes, lookups, groups |
+| `intake/sources/microsoft-contacts-parts.ts` | pure: columns, cells, the walk of folders, cursor, mark and their bounds |
+
+### The connector
+
+- Hosts `graph.microsoft.com` and `login.microsoftonline.com`. OAuth 2 code flow (with the platform's PKCE) at
+  `login.microsoftonline.com/common/oauth2/v2.0`, `prompt=select_account`, the client secret in the body, no revoke
+  address. Variables `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, which the connector
+  `microsoft_calendar` (track TSCH2) reads too: one app in Entra serves both.
+- Three scopes: `Contacts.Read`, `User.Read`, `offline_access`.
+- Every operation is a GET to a path written in the file, with every input checked; policy 4,000 ms and 4,194,304
+  bytes. Operations: `import_home` (one person of the default folder, for that folder's id), `import_page` (a page of
+  a folder's delta), `import_person`, `import_folders` and `import_folder`, `import_groups` and `import_group`,
+  `import_account`, and `current_user` (the same request, for the connection test, which counts status 200 only).
+- Every request sends the preference `IdType="ImmutableId"` (ids that stay the same when a person is moved).
+  `import_page` adds `odata.maxpagesize=<size>` in the same header. The first delta call of a folder sends `$select`
+  (`PEOPLE_SELECT`); later calls send the token alone.
+- **A link is cut to its token.** Of `@odata.nextLink` and `@odata.deltaLink` the scheme, the host as written and
+  the version `/v1.0/` are checked; the link must name exactly one of `$skiptoken`, `$deltatoken` or `$skip`, of the
+  kind its place allows. Only that value is kept and goes out again on our own address. Anything else is
+  `bad_answer`. The address a vendor sends is never called.
+
+### The source
+
+`connectors: ['microsoft_contacts']`, one call in 100 ms, 100 rows a page, at most three calls a page (4 s each, 12 s
+together, the most a page may take), one after the other. Two objects: `contacts` (changes by a mark) and
+`contact_groups` (read whole each time). `account` is the id of `/me`, labelled by the address or name; an answer
+without an id is `bad_answer`. When the question for groups is refused (400, 403 and 404 among others), `objects` leaves
+them out with a notice.
+
+**A whole read** goes:
+
+1. the default folder: one person is asked for its id (`import_home`), and then its delta is read at
+   `/me/contactFolders/{id}/contacts/delta`. When that gave no id, it is read at `/me/contacts/delta`, and the people
+   of its first page may still name it; people that name more than one folder leave it unknown;
+2. the walk of folders: the top list, the children of the default folder, then the children of each folder listed,
+   breadth first; while the default folder is unknown, also the children of the folders above the listed ones;
+3. the people of each folder, one folder after the other, with the folder's name asked for on each page that has rows.
+
+**A read of changes** starts from the mark (`since`, read on every page and never copied into the cursor) and goes
+**the walk first** (a new folder has no other sign; `import_home` comes before it when the mark has no default folder),
+then the default folder, then the others, each with its token; a new folder is read whole. At most 25 rows a page.
+
+**Everyone reported as removed is looked up before it is believed**, and so is a row that lacks a member asked for.
+Microsoft is taken to say of a moved person what it says of a deleted one, and the tokens of the folders are of
+different moments. While ids wait, a page only looks people up (`import_person`, three calls at most): found in the
+default folder or a listed one is a row; found in another folder is `deleted`, and so is a 404 that is proven (below);
+when folders were left out (next paragraph), found in another folder is neither a row nor `deleted`;
+while the default folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question
+for its name, and that is proven, the person is `deleted` with the notice `folder_gone`; for a folder of the mark, the
+read is `cursor_expired`.
+
+**Folders left out (`too_many_folders`).** The place remembers it (`cut`) from the page of the limit to the end of the
+read; the next read of changes walks anew and finds out again. A person who answers from a folder that is not listed may
+then live in one that was left out, or lie in Deleted Items: nothing tells the two apart, so nobody of them is named.
+The person stays with the caller as the last read had them, also one who really was moved to Deleted Items. A proven 404
+is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
+left out: whoever answers from another folder then waits in the place (`held`) for the end of the walk, unless a page
+says something of them before. With the list whole, the page that ends the walk puts all of them into the queue of lookups:
+one in a listed folder, or back in the default one, is a row, and only a proven 404 or a folder outside the list is
+`deleted`. With folders left out, or when the default folder's id was taken back meanwhile (they may live in that one),
+nobody is judged. `held` takes 1,000 people and 10,000 characters, about
+65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if one of the two happens after that, the
+read is `cursor_expired`, not `done`. The same holds in a read of changes for whoever is named while a later page may
+still take the default folder's id back (`me`).
+
+**The last look.** Two kinds of people are held to the end of the read: those the walk could not judge, and those a lookup
+gave as a row of a folder that is still to be read and in no mark. When one of them is deleted before that folder is read,
+the folder never says so, for its token is younger than the deletion. A page that says something of them releases them,
+which is what the folder's own read does with everybody who is still there. Whoever is left after the last folder is asked
+for once more, three people a page: a proven 404 is `deleted`, and of whoever answers, from whatever folder, nothing is
+said. The list of folders is old by then, so a folder outside it may be a new one.
+
+**A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
+there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
+thing asked for is then a 404 once more. One outage, whatever request it starts at and however long it lasts, cannot give
+that order; with the proof alone, a mailbox that comes back between the two requests would.
+
+- The proof is `import_home` (`GET /me/contacts`, one person). `/me` would not do: it reads the directory, not the
+  mailbox. The name of the default folder would need its id; `import_home` also holds while that is unknown, and an
+  empty address book answers it with an empty list. When the person it names is in another default folder than that of
+  the read, another mailbox answers (after a new sign-in): `cursor_expired`.
+- A proof that is not 200 is that answer's failure, and a 404 of the proof is `unavailable`: the page hands on nothing,
+  the cursor stays, and the runner asks for the same page again for a day and then stops. So nobody is deleted and the
+  read is not `done`. `not_found` would stop at once although the mailbox may only be moving.
+- A person, and a group, is asked for again on the same page. If it is there then, the mailbox has just come back: also
+  `unavailable`, and the page is asked for again later. For a folder no call is left: the place notes it (`gone`), and the
+  next page asks for it again, with a second proof. This holds for its people, its children and its name, and for the
+  folders above the listed ones.
+- A person who answers 200 in a folder outside the address book needs no proof: the mailbox answered for that person.
+  Nothing Microsoft reports as `@removed` is handed on without a lookup.
+- A deletion costs three calls: 1,000 true deletions take 3,000 (1,000 before the repair), on 1,000 pages (500 before),
+  at least 5 minutes at 100 ms apart, besides the 40 pages of the folder that report them.
+
+### Cursor and mark
+
+For contacts, one cursor holds where the read stands, every folder with its token of changes, and the ids still to look
+up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
+folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
+when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
+place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`), who waits
+for the end of the walk or of the read (`held`) and that this list was full (`out`). Both hold ids, numbers, codes, fixed words
+and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
+
+Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
+folders above; 10,000 characters of ids to look up (more is `too_large`: the runner asks for smaller pages, and stops
+when one row a page is still too much); an id 500 characters, a token 8,192; a cursor and a mark 60,000. A cursor that
+would be longer drops all tokens of changes; after the walk it drops `held` instead when that is enough, and as well when
+the tokens are not. A mark is then, or when a folder has no token or it would be too long,
+`{ "v": 1, "none": true }`: **no start for changes is kept**, the notice `changes_not_kept` says so, and the next read of
+changes answers `cursor_expired` before any request.
+
+### Folders and people that move
+
+| What happens | What the read does |
+| --- | --- |
+| A folder is moved | it keeps its id (taken from memory), so the walk finds it and its token is used; if the id changed, it is as removed plus new |
+| A folder of the mark is removed, or answers 404 | the whole read of changes is `cursor_expired`: Microsoft names nobody who was in it |
+| A folder is renamed | the cell `folder` has the new name for people who changed; the others keep the old name until the next whole read |
+| A new folder | read whole, also in a read of changes |
+| A folder not in the mark disappears during a read | the notice `folder_gone`, once two 404 and the mailbox between them prove it; `cursor_expired` instead when people of it were already handed on |
+| A person is moved | removed in the old folder and a row in the new one; the lookup decides, so the person comes as a row |
+| The lost state of a token (410, or another 4xx except 401, 403, 408, 429 on a call with a token) | `cursor_expired` |
+
+### Groups
+
+The list of groups gives ids; each group is one page, asked for with its members (`$expand=members`). A group that
+answers 404, proven as above, is the notice `group_gone`; a list of members that goes on is not followed: notice
+`members_cut`. Groups are read whole each time and no read names a deleted group.
+
+### Cells
+
+Every cell is text or empty; both tables have the same columns on every page. Contacts: `id`, `parentFolderId`,
+`folder` (empty for the default folder, cut at 255 characters), the name parts, `email` (the first address that is not
+a path inside Exchange, `/o=`), `emailAddresses`, `phone` (mobile, else first business, else first home),
+`mobilePhone`, three addresses in five columns each, work and private fields, `categories`, `birthday`,
+`birthdayText`, `personalNotes`, the two times. `emailAddresses`, `businessPhones`, `homePhones`, `children` and
+`imAddresses` are JSON text; `categories` is the names joined with `|`. A birthday is a date (`2024-05-31`); without a
+year (years 2 to 1604) `birthdayText` holds `--MM-DD`; a year below 2 or from 4500 on is empty; a text that is no time
+stands in `birthdayText` as it came. Groups: `id`,
+`displayName`, `notes`, `categories`, `members` (JSON text: type, name, ids), the two times. A column the caller does
+not ask for is left out of the table; Graph is asked for every member all the same.
+
+### Notices
+
+| Notice | Object | What it means to a person |
+| --- | --- | --- |
+| `default_folder_unknown` | contacts | we could not tell which folder is the main one; subfolders of it may be missing |
+| `too_many_folders` (count) | contacts | more folders than we read; the counted ones, at least, are missing, and who moved into one stays as last read |
+| `changes_not_kept` | contacts | the next update cannot fetch changes only; everything is read again |
+| `folder_gone` | contacts | a folder was removed while we read; its contacts are not included |
+| `internal_address` (column `email`, count) | contacts | these contacts have an address that only works inside the company's own system; it is not used as the main address |
+| `groups_not_given` | contact_groups | the account does not give its distribution lists |
+| `group_gone` | contact_groups | a list was removed while we read |
+| `members_cut` | contact_groups | a list has more members than were read |
+
+### Codes, as a person meets them here
+
+The codes are TIMPV1's; here they mean:
+
+| Code | Meaning |
+| --- | --- |
+| `signed_out` | sign in to Microsoft again (401, a refused refresh, also when Conditional Access asks for a new sign-in) |
+| `not_allowed` | Microsoft does not let this account read (403: no licence, or a rule of the company) |
+| `not_found` | nothing to read: most likely the mailbox is not in Microsoft's cloud (from memory), so use a file |
+| `rate_limited`, `unavailable` | Microsoft asks to slow down or does not answer; the read goes on later by itself, and stops after a day of it |
+| `quota_spent` | Microsoft has asked to slow down for over an hour; it is tried every hour, and the read stops after a day of it (or a week of waiting in all) |
+| `cursor_expired` | the place in the read is lost; read again from the start |
+| `too_large`, `too_many_rows`, `too_many_bytes` | more than one read takes |
+| `bad_answer`, `refused` | Microsoft answered something we do not accept; report it |
+| `connection_off` | the connection or the feature is switched off |
+
+A screen takes the sentence of a notice from `connectors.importNotices.<code>` (`en` and `ar-XB`); the codes that end or
+delay a read have no text in any catalog yet. The labels of the two objects stand under
+`connectors.microsoft_contacts.objects`.
+
+### Who can reach it
+
+`intake.microsoft_contacts` is granted to no customer yet (`docs/HUMAN_TODO.md`, 12.TIMPVM-6). No workflow step can call
+an operation of the connector: the imports list `sources: ['import']`, and `current_user`, which gives the account's
+name and addresses, lists `['test']`. The threats of this track are in
+`docs/THREAT_MODEL.md`, "Data from a person's Outlook address book (track TIMPVM)".
+
+### Answers without content
+
+Microsoft ends every page of people with a link (the next page, or the token of the next read of changes). An answer to
+such a request without one is `bad_answer`, and so is every empty body, an empty 204 or 304 after a token of changes
+too: it never means that nothing changed. Lists of folders and groups end without a link by the rules of OData, so
+`value: []` alone is an empty list there, and an empty address book for `import_home`; an empty 204 or 304 is no list and
+is `bad_answer` there too. For one person, folder or group an answer without the member that is needed (every member of a
+person, the folder's `displayName`, the group's `id`) is `bad_answer`.
+
+Two exceptions. An empty 204 or 304 to the question for the default folder leaves that folder unknown until its people
+name it. And a mailbox whose first three answers in a whole read are all empty 204 or 304 (the default folder, its
+people, the top list of folders) is read as an empty one, since the kit's case `empty-body` asks for that. When the
+third has content, the read is `cursor_expired`, for the people of the default folder were passed over. When it is empty
+too, the read is `done` without a row, also if the mailbox answers again right after: only the notices
+`default_folder_unknown` and `changes_not_kept` tell it from an address book that is empty.
+
+### Members of a contact that are never read
+
+From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/microsoft-graph-types` 2.43.1 (v1.0):
+
+- **Not asked for:** `changeKey`; `photo`; `extensions`, `singleValueExtendedProperties` and
+  `multiValueExtendedProperties` (among them the fields a company or a program added itself). Not in those types but
+  named by the vendor note: `primaryEmailAddress`; from memory `secondaryEmailAddress` and `tertiaryEmailAddress` go
+  with it, and Microsoft's beta version, which is not read, also has `websites`, `weddingAnniversary`, `gender`,
+  `isFavorite`, `flag` and the kinds of phones, e-mail and postal addresses.
+- **Dropped from an answer:** `@odata.etag` and every member that was not asked for; in `emailAddresses` everything but
+  `name` and `address`; in the three postal addresses everything but `street`, `city`, `state`, `postalCode` and
+  `countryOrRegion`; the hour of `birthday` and a year below 2 or from 4500 on. Values of another kind than expected
+  (a number for a text) become empty cells.
+
+### Known limits
+
+- A person moved during a whole read can be a row twice (the later one is right) or be missing until the next read of
+  changes. A person moved into a folder made after the walk is `deleted` until the next read of changes.
+- While the default folder is unknown, a person moved to Deleted Items stays.
+- Two outages, one at each question for a person and none at the proof between them, still name that person as deleted (a
+  folder: passed over with `folder_gone`; a group: `group_gone`). So a mailbox that answers 404 now and then, at random,
+  for a long time can still give wrong deletions, which only the next whole read puts right.
+- A 404 at the first request, the top list of folders or the default folder of a whole read is `not_found` and stops at
+  once; one for a folder of the mark, or on a call with a token, is `cursor_expired`: read anew. Nobody is deleted by
+  either.
+- `value: []` for a list of folders that does have folders cannot be told from an empty one: folders of the mark are
+  missed (`cursor_expired`), new ones come with the next read of changes; until then a person who was moved into a new
+  one is named as deleted, and in a whole read the people of all such folders are missing without a notice.
+- `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
+- After a read with `too_many_folders` a person moved to Deleted Items while folders were left out stays, and so does one
+  who is deleted later in a folder that was left out: no read of changes names them. Only a whole read without that
+  notice shows who is there. When folders are left out and the default folder names more people who live elsewhere than
+  `held` takes, in every whole read, each of these ends as `cursor_expired`. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
+- The last look misses some who are deleted, and names nobody alive for it. Whoever was moved to Deleted Items and still
+  answers from there looks the same as one in a new folder. Whoever finds `held` full is not asked for, nor is anybody when
+  `held` had to go for the cursor to fit. In a whole read whose default folder is unknown, a lookup before the walk gives a
+  person as a row without knowing the folder, so nobody is held. Only a whole read shows these.
+- Whoever found `held` full was named as `deleted` by where they were before the walk. One who then moves back into the
+  default folder during that same whole read stays `deleted` until the next read of changes, which has them as a row.
+- Whoever is truly gone or in Deleted Items when asked for, and is restored later in the same read into a folder already
+  read, stays `deleted` until the next read of changes.
+- A group is stored under the id in its own answer.
+- No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
+  not reach a source.
+
+### For TIMPVW
+
+Of a row and a deletion of one id in one run **the later one counts** (the deletion was looked up after the row);
+Q40.340 of its spec says that the row wins, which would keep a person who was deleted during the read. The lists other
+than rows give no wait (`Paged` has no `waitMs`), so TIMPVW paces them itself. A cursor does not say whether it belongs
+to a whole read or to one of changes: keep `since` the same for one read. Do not remove people for good before the
+read is done. **The caller keeps the account's id (the answer of `account`) beside the mark and compares it before EVERY
+read**, not only at the start of a project: neither the source nor the kit can. A mark does not say whose mailbox it is,
+and a new sign-in on the same connection may choose another account; the default folder's id gives a second mailbox away
+only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
+`default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
+When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.
+
+## The builder screens for formulas, views and AI help (track TUI05)
+
+The logic of all three was already there (tracks T07D, T09B, T13E). This track built the screens,
+so the sentences of those sections that call them deferred or not built no longer hold. It adds no
+migration, no online step, no feature key, no variable and no new procedure.
+
+**Formulas.** The editor is the subpath `@erp/ui/formula-editor` (`FormulaEditor`); the builder loads
+it through `packages/builder/src/formulas/LazyFormulaEditor.tsx`, so none of it is in the first load.
+`FormulaToolsProvider` and `useFormulaTools` (`formulas/tools.tsx`) give the check, the function list
+and the state of stored calculations from the `formulas` procedures; `useFormulaTools`
+answers null without the feature `records.formulas`, without the grant `config.edit.data` or without
+`api.formulas` (both editors of the staff app). The field form
+(`schema-editor/FormulaSection.tsx`), `RulesEditor` and `forms/ExprWithFormula.tsx` use them. In the
+client, the blocks show computed values as BLOCKS.md says ("Computed values in blocks"), with
+`ComputedValue`.
+
+**Saved views.** The builder's section "Views" (`views-editor/`, feature `views.core`, grant
+`config.edit.pages`) is loaded when first opened. Its filter is the shared `ConditionEditor`
+(`condition/`, track TUI02). `ViewPreview` draws the view in the page runtime over the builder's
+preview client, whose writes are never sent (`readingApi`, `views-editor/preview-config.ts`).
+`lookupsOf` (`page-editor/lookups.ts`) gives the block settings the views and field modes;
+`BuilderProps.viewsNote` is the line the staff template editor shows under the pickers. How a block
+reads a view is in "Views in the configuration (track T09B)" and BLOCKS.md; `expandView` now also
+sends the view's `thenBy`.
+
+**AI help.** "Describe it" in the builder's header (`assist/entry.tsx`, `AssistPanel`) asks
+`aiBuilder.propose` (staff: `templates.aiPropose`); `ProposalView` lists what would change and its
+problems; `ProposedPage` shows the proposed pages, read-only. `resolveProposed` of `@erp/config`
+(`resolve.ts`) works out what this person would see of the proposal from the server's own preview
+answer (`assist/proposed-api.ts`). "Apply to the draft" (`assist/apply.tsx`) sends the operations
+through `builder.draftApply` (staff: `templates.draftApply`) in one call, only on the draft the
+proposal was made on, with each block it adds or changes raised to that block's current version
+(`raise-ops.ts`); publishing stays a separate act.
+
+**Server changes.** `formulas.check` and `workflows.check` judge a draft with `draftPolicy`
+(`packages/server/src/workflows/draft-policy.ts`, described above for `workflows.check`). The
+assistant's screens take version 1 of the four blocks with a view beside version 2
+(`assistant/screen-versions.ts`) and refuse `viewId` (`assistant/screen-refs.ts`).
+
+**Shell.** The builder's menu entry is registered by `registerShellEntries` in
+`procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
+(`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
+
+
+## The pure rules of the market (track TSHO18)
+
+`packages/market` (`@erp/market`) holds the rules of the market that need no database, server or screen. It adds no
+table, procedure, feature key or variable. A time is whole milliseconds in UTC given by the caller, an amount whole
+minor units of at most 1,000,000,000,000. The package has one entry and is at most 40,000 bytes bundled without `zod`.
+
+**Four documents.** `ListingDoc`, `WantedDoc`, `MarketProfile` and `DealTerms` are read from `unknown` by
+`parseListing`, `parseWanted`, `parseProfile` and `parseDealTerms`, which answer `Parsed`: the value, or at most 100
+`Issue`s of a path and an `IssueCode`, never a value. An unknown member at any depth is refused. Free text (a `Text`
+is a language map) is brought to one form by `cleanText`; codes must be exact. `bytesOf` is the one form of bytes of
+a document (members sorted, no space), at most 65,536 bytes; it writes any object, so hash only what a parser gave
+back. `shownProfile` gives the name, country and region alone. `normName` is the only maker of a searched name.
+
+**Free text.** `textIssues` answers each identifier given, telephone number, e-mail address, web address and given
+name, with its place in the text as given; `listingTextIssues` looks at every string of a listing and adds the path;
+`hiddenNames` gives the names of a profile to look for. It does not promise: a number in words, a number written
+directly behind a letter or a numero sign, a number behind a price that does not itself begin with `+` or `0`, a
+postal address, any other name, a lookalike letter of another script, an identifier spread over two members, or a
+name without its legal form. A long part number or a price of nine digits can be marked. A wanted list has no function of its own: run `textIssues` over its `words` and `text`.
+
+**Searching and matching.** `findOf` and `findOfWanted` make the columns searched, `matches` and `whyMatch` are the
+one rule. All that is named must fit; what a listing does not say leaves it out only for class, maker and model.
+`MATCH_CASES` is the table of cases as data: a server writing the rule in SQL runs the same table against it.
+
+**Auctions.** `checkAuctionPlan`, `nextBid`, `checkBid`, `auctionEnd`, `auctionResult`, `shownState` and `resumed`.
+A bid at the moment of the end is late; a bid in the last 120,000 ms moves the end, at most 60 times. `checkBid`
+takes a `planned` auction as not open (the caller opens it by its clock first) and knows no stop. `reached` is true
+only at or above a reserve that there is; no answer of `shownState` holds the amount of the reserve.
+
+**States.** `MARKET_MOVES` lists every move and who may make it, `canMove` asks it, `dealState` adds up what the two
+sides said. It is worked out anew each time and remembers nothing: the caller keeps the first `done` or `cancelled`.
+`canMove` knows nothing of the agreement as a whole, nor of auctions when it allows an offer to be taken back.
+
+**Fee, terms and lists.** `feeOf` computes a fee by a `FeeSchedule`; the only one in use is `FEE_NONE`, which answers
+0. `MARKET_TERMS` holds version 1 as a draft that says so in its first line; a lawyer has to confirm it before the
+market can be turned on. A published version is never changed; a later one is added with at least 30 days of grace.
+`termsBytes` is the text to hash. `MARKET_NEWS_KINDS`, `MARKET_REFUSALS` and `MARKET_WHY` are lists of codes, frozen
+by a test; a later track adds at the end.
+
+**Adding a member** to one of the four documents: add it to the schema and the type, then to the list in
+`packages/market/test/members.test.ts`, and have the change independently reviewed, since a document leaves the
+business and no member may carry a secret.
+
+**KPIs**, each a run of one file, and all of them with `pnpm test packages/market`:
+
+| KPI | Target | Command |
+| --- | --- | --- |
+| marked secrets accepted without an issue | 0 of 1,000 | `pnpm test packages/market/test/secrets.test.ts` |
+| auctions that differ from a second model | 0 of 10,000 | `pnpm test packages/market/test/auction-model.test.ts` |
+| honest texts with a false hit | at most 2 % of 300 | `pnpm test packages/market/test/text.test.ts` |
+| hostile values: throws, slowest parse | 0, 5 ms | `pnpm test packages/market/test/hostile.test.ts` |
+| `matches` over 100,000 pairs; `textIssues` on 4,000 characters | 200 ms; 5 ms | `pnpm test packages/market/test/speed.test.ts` |
+
+## The code reader (track TIP10)
+
+`@erp/ui/code-reader` reads bar and QR codes: typed or sent by a hand scanner, from the camera, or from a picture. It
+exports `CodeReader`, `SUPPORTED_FORMATS` (`qr`, `data_matrix`, `code_128`, `code_39`, `ean_13`, `ean_8`, `pdf417`) and
+the types of `types.ts`. No screen uses it yet. It holds no tenant data, calls no procedure and has no feature key: the
+screen that uses it looks the text up. All of it is in `packages/ui/src/components/code-reader/`.
+
+### The parts and who calls whom
+
+- `CodeReader.tsx`: the field (`CodeField.tsx`), *Scan with the camera*, *Choose a picture* (`PictureButton.tsx`), the
+  status sentence (`said.tsx`), the short sound (`sound.ts`) and the dialog.
+- `ScanDialog.tsx`: the dialog. It gives the video to `camera.ts`, each frame's codes to `counting.ts` (which wraps
+  `confirm.ts`) and `refused.ts`, and reads a chosen picture with `picture-reading.ts`.
+- `camera.ts`: opens the camera, takes one frame at a time (every 150 ms, only the part of the picture the page shows)
+  and hands it to the reader of `open-detector.ts`. It has no React.
+- `picture-reading.ts` and `picture.ts`: one picture at a time, through the same `open-detector.ts`.
+- `text.ts`: `acceptCode`, what a code may be (not empty, at most 2,000 UTF-16 units, no NUL, no lone surrogate).
+
+### The two ways of reading
+
+`open-detector.ts` tries them in this order:
+
+1. `native-detector.ts`: the browser's `BarcodeDetector`, only when it is there and supports every format asked for.
+2. `package/package-detector.ts`: `@zxing/library` 0.23.0 in a worker of its own (`package/worker.ts`, `work.ts`,
+   `decode.ts`, `turns.ts`). The page sends it a copy of the frame.
+
+A way that rejects, or does not answer in time (25 s to open, 4 s for a camera frame, 12 s for a picture), is closed and
+the next one is opened. A picture is then read again by the next way; a camera frame that was only slow is given up and
+the next way reads from the following frame. The package's side has its own shorter limits (20, 3 and 10 s) and the
+worker begins no further try after 400 ms for a camera frame and 3 s for a picture. When no way is left the reader says
+`readerFailed`. These times are chosen, not measured.
+
+A picture is checked before it is decoded: at most 20 MB, 64 million pixels and 16,384 per side, its size read from the
+first bytes of a PNG, GIF, BMP, WebP or JPEG (every other file is `wrongFile`); it is scaled down to 1,280 pixels on its
+longer side; reading the file and decoding it have 20 s each.
+
+### When a code counts
+
+- **Camera.** A QR code, Data Matrix or PDF417 counts at its first reading. A bar code of lines counts when the previous
+  frame that held a usable code had it too, at most 1.5 s before, or at its third reading within 1.5 s when another code
+  was read in between.
+  Frames without a usable code do not count in between. With several codes in view each has its own memory, and one
+  frame gives one code. A code that counted counts again only when it was not read for 1.5 s and 8 frames that looked for
+  its format were without it. After a picture that stood still (a muted track), readings from before confirm nothing.
+  A code that `acceptCode` refuses is passed over with its sentence (`tooLong`, `unusable`).
+- **The package** also takes a second look at every bar code of lines, the picture turned by 4 degrees, before it gives
+  it. In the package's way one attempt gives at most one code of each two-dimensional format and one bar code of lines,
+  so of two QR codes, or two bar codes of lines, the second may not count while the first is in view.
+- **Picture.** No confirmation: of the codes the reader gives, the first that `acceptCode` takes counts at once.
+- **Typed.** Enter or *Use this code*; white space at both ends is trimmed.
+
+Without `continuous` the first code that counts turns the camera off, closes the dialog and then reaches `onCode`. With
+it the dialog stays open and each counted code (also a typed one) starts the 60 s anew.
+
+### What ends the camera
+
+Each of these stops every track at once: a code that counts (without `continuous`); *Close*, Escape or a press beside
+the dialog; the reader being removed from the page; a press of *Choose a picture*; the page being hidden
+(`visibilitychange`, `pagehide`, or hidden already when the camera is asked for or arrives); 60 s by either clock (the
+one on the wall or `performance.now`); the track ending (unplugged, permission withdrawn) or the permission turning to
+`denied`; a track muted for 2 s; the video refusing to play; ten frames in a row that cannot be made; no way of
+reading left; an error of `getUserMedia` (not allowed, no camera, busy, other). A stream or frame that arrives after
+that is stopped or closed and changes nothing. *Change camera* lets the old stream go and opens the next one. Other
+`formats` from the caller open only the reader anew: the camera and its 60 s go on.
+
+### What the caller gets
+
+`onCode(text, format)`: `format` is one of the seven or `typed` (the field cannot tell a hand scanner from a person).
+The text of a camera or picture code is unchanged apart from the GS1 marks (see `docs/HOWTO.md`); it is foreign text,
+with U+001D where a GS1 code has a separator. Never put it into an address, HTML or a log; look it up through a
+procedure. An exception thrown in `onCode` goes to `reportError` and the camera goes on where it was on.
+
+### Where the package is, and why the start carries no JavaScript or CSS
+
+- A subpath export of its own (`@erp/ui/code-reader`), not in the index of `@erp/ui`: a screen loads it with `import()`.
+- The package is imported by the worker only (`new Worker(new URL('./worker.ts', ...))`), so a screen that loaded
+  the component runs the package only when the second way is opened. But the client's service worker fetches every file
+  of a build in the background (`apps/client/src/pwa/sw.ts`): as soon as a screen uses the reader, the worker's file
+  (about 83 kB gzip) is among them, for everybody, after the start and not in it.
+- `tools/bundle/report.mjs` (`readerInShell`) fails `pnpm bundle:report` when the component or the package is in the
+  client's start.
+- The folder uses no class name of its own, because the apps scan all of `packages/ui/src` for classes; the test
+  `apps/client/test/code-reader-bytes.test.ts` builds the stylesheet with and without it.
+- The texts are `common.codeReader` (27 of them) and add 507 bytes gzip to `en.json`, which the browser loads as a file
+  (KIP10, `autobuild/kpi.json`).
+
+### The header, and who else may use the camera
+
+`apps/client` sends `camera=(self)` in `Permissions-Policy`; `apps/admin` and `apps/portal` keep `camera=()`. The local
+servers send the same header (`tools/build/app-headers.mjs`). `tools/checks/deploy-config.mjs` and the F-07 test pin it.
+A frame of another origin gets no camera. A frame of our own address or with `srcdoc` that shows foreign content needs
+`sandbox` without `allow-same-origin`, or it has our origin and the camera (`docs/THREAT_MODEL.md`, "The camera of the
+client app", CAM-4).
+
+### What is not there, and what can be wrong
+
+- Safari and Firefox do not follow the header; there the browser's own question and the reader's own letting go protect.
+- No format of the brief is left out. No other format is read. The rules below about paper, holes and letters are those
+  of the package's way.
+- A Code 39 has no check sign: with a sign partly covered it can give another one. A Code 39 with a hole of half a sign
+  is refused.
+- A very small, very grainy picture can give a false EAN-8. The rule that guards this costs a part of the small, slightly
+  blurred EAN-8 and Code 39. An EAN with less than 5 modules of paper beside it is not read.
+- A PDF417 whose text is nothing but letters A (`A`, `AAAA`) is refused (it is what the package makes of one it saw
+  nothing of).
+- Letters of a QR code that does not name its set are guessed. A single half-width katakana is read as a Latin sign
+  (`ｱ 5` comes out as `± 5`); two Latin signs side by side, or two windows-1252 signs with one letter between them
+  (`“I’m`), can come out as katakana or kanji; GBK and cp1256 are mostly not read but can come out wrong; in real
+  Shift-JIS a lone kanji of one kind (also `A低`) is refused. Letters named or changed in the middle of a Data Matrix or
+  PDF417 are not understood.
+- In large photos, codes with bars under about 2.5 pixels after scaling to 1,280 are often not read.
+- A reader that needs more than 1.5 s a frame never confirms a bar code of lines.
+- With `continuous`, three or more codes in view that need different angles can count again although they stayed in view
+  (the package's way keeps two angles, `MOST_KEPT` in `package/turns.ts`).
+- A code of the camera that closes the dialog in the middle of a hand scan loses that scan as a whole.
+- What the browser's own reader gives for GS1 codes and old letter sets is not known.
+- `@zxing/library` is in maintenance mode and the deep import paths are not promised: the version is pinned.
+- Not tried: a real phone or light, a call, a real hand scanner, Safari, Firefox, a hosted answer of the header.
+
+## pnpm verify under its limit, second pass (track TVSP2)
+
+The goal of this track, a whole `pnpm verify` of at most 850 s on a 4-CPU machine, is not met, and neither is the 1,000 s limit: one whole local run took 5,691 s and one 5,912 s on 29 and 30 December 2026, for about 145,000 tests (34,822 when the track began). The gate that counts is GitHub's, on nine machines (`docs/KPI_LOG.md`, "Track TVSP2"). The section `## pnpm verify under its limit (track TVSP)` still describes the phases, the lanes, the count guard and the licence engine; the test layout is this one now.
+
+- **Projects** (`vitest.config.ts`). A file goes to the first kind it qualifies for; the config reads the test file and the local files it imports, never product code.
+
+  | Project | What a file shares with the files before it | Which files |
+  | --- | --- | --- |
+  | `node` | the worker's process, modules and connections | those that change nothing that outlives them, or put it back in a hook |
+  | `node-fresh` | the process and the packages of `node_modules` it loaded; its own modules are evaluated anew | those with an undo block for modules (mocks, seams, `process.env`, a clock) |
+  | `node-isolated` | nothing | the isolation, permission and security suites, frozen contracts, files that write a global or add process listeners, cases near their 5 s limit |
+  | `node-alone` | nothing, and no other file runs beside it | `ALONE_FILES` |
+  | `browser` | the process, the modules and the page | those that do not use the page |
+  | `browser-isolated` | nothing | those that use the page or keep module state |
+
+- **Undo blocks.** `closeConnections` and `restoreProcessEnv` of `packages/db/src/testing.ts` are what such a block calls. The first also switches off the `AsyncLocalStorage` objects of the file's modules and takes its listeners off Node's request channel; without that a shared worker got slower with every file. `insertRawRecords` of `packages/records/src/testing.ts` writes many raw rows in one statement.
+- **What the config finds in a file** is kept in `node_modules/.cache/erp-vitest-isolation.json`, by the file's size and time and the config's text.
+- **Compiled code** is kept between processes (`NODE_COMPILE_CACHE`, `node_modules/.cache/erp-compile`): about 0.3 s for each of some 600 processes.
+- **Shards.** `--shard` gives the files, longest first, each to the shard with the least time so far (`tools/test/shard-split.mjs`), by the committed seconds of `tools/test/shard-durations.json`. Every machine works out the same split.
+- **Setup of a run.** `tools/db/global-setup.mjs` also deletes rows of earlier runs that are over an hour old and have no tenant any more (`deleteOldTestRows` in `tools/db/prune-test-tenants.mjs`). A grown test database is made anew by `tools/db/rebuild-grown.mjs`, which took the place of this track's compaction. `tools/db/lib.mjs` calls PostgreSQL's own `psql`, not Debian's wrapper.
+- **Split mode** (`pnpm test:split`): the tests end their pools, so that idle connections no longer fill the server; the tests that assumed one database ask for theirs. Last measured before December's growth of the suite, not since.
+- **`tools/test/under-load.mjs`** takes `--limit-ms` for a test that declares its own limit. `tools/verify-run.mjs` differs in a comment only.
+- **Where the time of a local run goes** (measured, `autobuild/archive/TVSP2/reports/TVSP2-local-time.md`): two test workers, 11,386 s of a worker in a run of 5,691 s. Computing 47 %, waiting for PostgreSQL 26 %, for a child process 11 %, for timers or Vitest 8 %. No single cause is left that would change the order of it. PostgreSQL flushes nothing here, and 1.8 of 4 CPUs stand idle: the number of workers (`workersFor`) was the largest lever. Since 30 December 2026 it is all but one CPU outside GitHub: 4,243 s against 5,675 s, measured by one pair of runs ("All but one CPU on a session's machine" in `docs/DECISIONS.md`).
+
+## Versions of automations on the server (track TSI1)
+
+Where versions are kept, how a run picks one, what it records and how staff see and change them. The rules are `@erp/automations` (track TSI0, above); how to
+connect an automation is `docs/HOWTO.md`, "Make an automation improvable". One automation is connected, `knowledge.extract`. Nothing runs differently: the version
+in use is the one in the code until staff or a deployment brings another. No trial exists yet.
+
+**Tables** (migrations 4400 to 4402).
+
+| Table | Holds | Who writes |
+| --- | --- | --- |
+| `platform.automations` | per key the version in use, the one before, the base, `rev` | admin role: the fleet tick and staff's calls; no delete |
+| `platform.automation_versions` | numbered contents, unique by format and hash | admin role inserts; may update state, marks and times, never the content; no delete |
+| `platform.automation_events` | what happened; never names a tenant | admin role, insert only |
+| `platform.automation_switches` | `freeze` and `base` for all, one automation or one tenant | admin role; a deleted tenant's rows go |
+| `platform.automation_totals` | counts per tenant, version, trial, stage and day | the function below; sweeps and deletion remove |
+| `tenant.automation_units` | one row per case unit and version: runs, failures, touches, figures | the run and the results job, in the tenant; retention deletes |
+
+The client role has no privilege on the platform tables. It reaches them through three definer functions: `platform_api.automation_state(key, tenant)` (heads of
+the version in use and before, without content, the switches, the hashes of returned and set-aside versions, the database clock), `platform_api.automation_content(key,
+number)` and `platform_api.automation_totals_put(...)`, which sets a whole row, ignores an older `seq` and takes only counts and names, so no tenant text reaches the
+platform. `tenant.automation_units` is `keep` in a restore and is part of a customer's export.
+
+**One run** (`packages/server/src/automations/with-version.ts`, `note.ts`, `memory.ts`).
+1. `withVersion` reads the state (and contents it lacks), within 1 second together, and `choose` picks. Number 0 is the process's own base.
+2. The automation runs; `mayAct` judges each act with the limits of the code. No staff value is handed in yet (TSI2), so a limit that takes one passes.
+3. `noteRun` adds the run to the unit's row inside the automation's own change, in a savepoint made in the database, at most 2 seconds.
+4. After the run, what `noteRun` could not have stored (a refusal, a `VersionFailure`) is written by a change of its own (`automations.unit.failed`), then the day's totals
+   are computed from the rows and set on the platform. The run waits at most 4 seconds for this. Nothing is recorded for number 0.
+
+When the process is killed:
+
+| Where | What is left |
+| --- | --- |
+| while picking or asking the model | nothing; the job is tried again |
+| inside the automation's change | the act and the row are both undone |
+| after that commit, before the run's end | act and row stand; a touch or failure found after `noteRun` is lost; totals are not yet set |
+| before the totals are set | totals are old; set by the next run that records a unit of the same day, or by the results job |
+| after the platform answered | nothing is wrong: setting again changes nothing |
+
+The results job does this repair only for tenants with `automations.trials`. A touch is also lost when all three tries to write it fail.
+
+**When the state cannot be read**: the last state read for this automation and tenant, at most 5 minutes old, only its version in use; else the own base. Nothing is
+recorded, one log line. A fresh state whose content cannot be read falls to the version before, else the base. A returned or refused version does not run.
+
+**A deployment moves the pointer.** The part `automations` of the fleet tick (`packages/server-admin/src/automations/register.ts`) makes each build's base a version.
+The first one comes into use at once. Later the pointer follows a base only when every tick has seen it for 5 minutes, only away from a version that came from code,
+and never to a returned or set-aside text. A version staff wrote stays; with a higher `format` it is carried over by `upgrade`, else the base comes into use.
+While two builds are alive, a process whose text is not the version in use from code runs its own base.
+
+**Switches.** Any of four rows that says `freeze` or `base` holds (all, automation, tenant, tenant and automation). `base`: the next run uses the process's own base,
+and nothing is recorded. `freeze` stops trials only, of which there are none, and not the pointer from following the code. Staff change a row by compare on `rev`;
+a change of all or of one automation takes no lock on the automation, one of a tenant locks the tenant's row.
+
+**The job `automations.results`** (bulk; feature `automations.trials`, off unless granted; dropped for a shut account). It asks the automation's `results` for the
+figures whose hours are over (200 units per automation, 10 seconds to answer, a ratio cut at 10), then sets the totals of days with a unit written in the last 15 days.
+It is queued daily by schedule, and hourly by the fleet tick (`queue-results.ts`, 200 tenants a minute) for tenants with a due unit of a trial, so none today.
+So figures are computed only for tenants with that feature. Grades get values in TSI3.
+
+**Retention.** Units 180 days (`lifecycle.sweep`), totals 180 days (the tick's sweep), versions and events are kept. A deleted tenant loses its units, totals and switches.
+
+**Staff** (`automations.*`, `packages/server-admin/src/procedures/automations.ts`). With `automations.read`: `list`, `tenantSwitches`, `get`, `versions`,
+`differences`, `events`. With `automations.manage`: `write` (stores, does not use), `putBack` (a version used before, with a reason), `switch`. Only the role `owner`
+holds the two. Each change writes its event and a staff audit row; the content of a version is not in the audit row. Admin pages: `/automations` (list, switches,
+events) and `/automations/<key>/<number>` (parts, differences, versions, write, put back).
+
+**Off, and what comes.** `automations.trials` and `automations.replay` start off; nothing reads `automations.replay` yet. TSI2 adds the checks before a version acts
+(static, invented and past cases), the staff's limit values and the monthly amount for AI; TSI3 the growing share, the watching, the automatic return and replacing;
+TSI4 the improver.
+
+**For TSI2: facts of track TAB3 (part 43), which is not in this tree; look them up there.** The mode of an automation is read as `(await policyOf(kind)).mode`, not
+`modeOf(kind)`. Setting the mode of the family `family:automation` clears the modes its kinds had, so one automation's own setting wins only when it is set after the
+last "all". An automation with a complete list of limits and no saved mode answers `ai_applies`.
+
+**For TSI3: going back by itself.** The rule of design 5.4 stays: 3 tenants, or 5 % of those that used the automation in 24 hours if that is more (2 while fewer than 10
+use it), with the tick's own switch for the same version send the version back. It is not turned into a warning, because going back is the safe direction. Its
+cost (TSI0): with 10 to about 80 active tenants a good version goes back too often unless one tenant's own switch fires less than about once a year (20 tenants:
+1.5 % in 14 days at twice a year). "3 to 12 minutes" of design 5.4 is wrong for few tenants: 30.5 minutes with 2 tenants at a mean of 1. KSI 2 stays missed in 105 of
+484 cells. The automatic return and the tick's own switch are not built. TSI3 records each return with its cause and the tenants that counted, measures from that how
+often one tenant's own switch fires, shows it and tunes nothing from it. Also open for TSI3: `kept_facts` can credit a version with another's facts (runs on number 0
+leave no row; an earlier version that reads the page again after being put back), and `checkContent` accepts an empty tool description.
+
+**Picking.** A content is judged once per process, when it arrives; the kernel knows the very object `checkContent` made for that definition. A pick's p95 was 8 to 12
+ms before (target 10) and 4.4 to 4.6 ms after, on the builder's machine; 6.76 ms at acceptance. Writing `platform_api.automation_state` in `plpgsql` would save about
+another millisecond and is not done.
+
+**How it is proven** (readings of TSI1S13; all met). KSI 3, 500 of 500 units right after killed processes; KSI 5, a pick p95 6.76 ms (at most 10); KSI 9, 200 of 200
+recorded requests equal; KSI 11, 0 of 1,007 runs with an old version after a change; 100 of 100 runs finish with an unreadable state; the last build's base is in use
+after 5 minutes without swinging; browser tests 23.3 s (at most 60). `tools/kpi/automations-server.mjs --gate` measures KSI 3, 5 and 11. KSI 2 (TSI0) stays missed.
+
+## Industry packs: the format (track TIP1)
+
+`packages/industry-packs` (`@erp/industry-packs`) holds industry packs: JSON that gives a company its industry's
+words, classes of units, fields and states. Nothing imports it yet. The package is pure: no Node built-in, no input
+or output, no clock, no randomness; it imports `zod` and nothing else, and plain `node` loads it by type stripping.
+`test/imports.test.ts` holds the import rule. A pack is data and can never be code, a formula, a tax rate, a price
+in force, an address the server calls, a permission or a reference to records; it cannot switch on a module that
+needs a person's consent (`market`). Every lookup by a key that a pack or a text brings asks for an own member.
+
+The files of `src`: `index.ts` (the public names, each by name), `types.ts`, `lists.ts` (closed lists, limits,
+issue codes), `icons.ts`, `path.ts` (the place of an issue), `words/` (`define`, `unit`, `index`, `resolve`,
+`capital`), `sections/` (`define`, `helpers`, `refs`, `issues`, `address`, `schema-rules`, `index`, `suppliers`),
+`check/` (`plain`, `shape`, `rules`, `versions`, `index`), `condition.ts`, `objects.ts`, `pattern.ts`,
+`registry.ts`, `packs.ts`, and for tests only `testing.ts` and `attempts.ts`.
+
+**Words.** Ten words (unit, seller, buyer, owner, branch, identifier, intake, usage, price, equipment), each with a
+neutral form in English and Swedish and five forms (`one`, `many`, `a`, `the`, `theMany`); code makes five more with
+a capital first letter. `wordsFor(pack, language)` answers all ten forms of every word, form by form from the first
+of: the pack's in the language and in ever shorter tags (`sv-FI`, `sv`, compared without case), the neutral word
+along the same tags, the pack's English, the neutral English. A text names a form as `$t(words:<word>.<form>)`;
+`resolveWords` replaces the known ones in one pass, so a text is resolved once, and `wordsIn` lists every such place
+and says whether it is known.
+
+**Sections.** A section is the part of a pack that belongs to a module: `defineSection(key, module, schema,
+neutral)` and one entry in `sections/index.ts`; today `suppliers`. A schema gets the pack's `PackRefs`. An amount
+enters only through `startingAmount` (minor units with a currency, once per currency), a percentage only through
+`startingPercent` (a decimal text), both proposals and never a tax rate; a link a person opens only through
+`outsideLink` (`https`, a plain host, only the placeholders `{maker}`, `{model}`, `{variant}`, `{year}`); a part
+another package judges through `checkedBy`; a class, field or identifier only through `classRef`, `fieldRef` and
+`identifierRef`. `schemaRules` proves it for every section and refuses: an object that is not strict; a kind of
+schema outside its list; a number under a name that says rate, price, amount, fee, cost, percent, interest, tax or
+vat; a free text whose own name says so; a number under a free record key; a starting value under tax or vat; and
+a default that its schema or a helper never checked.
+
+**What reads as an address.** `looksLikeAddress` reads a text after NFKC, in lower case and without hidden signs:
+`://`, a scheme or `//`, `\\`, `www.`, `x@y.z`, an IPv4 address, `localhost`, and a dotted name that reads as a host
+(by the length of its labels and what follows), with a short list of abbreviations (`reg.nr`, `org.nr` and others). Every text and record key
+of a pack is read, except values in a closed form that is good (such as a role `unit.<key>`) and the `url` of an
+accepted link. Known and not seen (`docs/DECISIONS.md`, `TIP1S03` and `TIP1S11`): one-letter hosts with a
+two-letter ending without a path (`t.me`), other schemes without `//` (`sip:bob`), encoded dots, a scheme behind `/`, a
+host made of symbols, an identifier in the host of a link, personal data in the query of a link, code-like text in
+names and `ai.about`, and Unicode tag characters in `ai.about`. Numbers written with separators pass in a link.
+
+**The check.** `checkPack(input, before?, refs?)` answers every issue with its `path` and a stable code
+(`PACK_ISSUE_CODES`), sorted and frozen, and never throws. Stages: (1) a plain copy under a budget
+(`not_plain_data`, `too_large`, limits in `PACK_LIMITS`); if it fails, only its issues are answered; (2) `before`
+and `refs` are copied, and what cannot be read or compared is told at `@before` or `@refs`; (3) the form of every member,
+words and sections; (4) the rules between places (prefix, duplicates, what a class lists, sizes); (5) with `refs`
+(`ModuleRef` per module), `unknown_role`, `unknown_type` and `not_extensible`; (6) the walk for addresses;
+(7) what differs from `before`. At most 1,000 different issues are told. `packRefs(pack)` gives a section's refs.
+
+**Versions.** Fields are matched by `id`, everything else by `key`. A later version may add, retire and take a
+retirement back, change names, words, icons, order, group, `indexed`, patterns, checks, the lists of a class,
+`required` and `publicFields`, and drop a word, module, role set, section or state word. It may not drop a field,
+class, identifier, piece of equipment or option (`removed_*`), change the pack's key or prefix or a field's key
+(`key_changed`), or change a field's type or `on`, or a class's `measure` or `measureUnit` (`type_changed`).
+
+**Patterns.** An identifier's pattern has a small grammar (literals, classes such as `[A-Z0-9]`, `{n}` and
+`{n,m}`, always the whole value). `parsePattern` turns it into data and `matchesPattern` walks it without
+backtracking, so text of a pack never becomes a regular expression of the language: a hostile pattern cannot cost
+more than its length allows. `check` names a check digit (`iso3779`, `iso10087`); the arithmetic is not here.
+
+**Objects of a pack.** `packObjects(pack, modules)` answers one frozen `field` object (`rev` 1, the shape of
+`ConfigObject`) for each field whose type a module has and opens to fields, with a `showWhen` of the form
+`IN(<class field>, ...)` made by `condition.ts` from the class keys; at most 10 per type keep `indexed`. Left out:
+a field of an unknown or closed type. Retired fields and options stay in, because records hold their values;
+`group`, `unitOf`, the classes' `required` and every `retired` mark are not in the objects, so who shows a unit
+asks the pack. No formula is counted. `publicUnitFields(pack, class)` is the class's `publicFields` without retired fields.
+A field that no class lists, or whose type has no class field in its module, gets no `showWhen` and so is always shown.
+
+**Registry.** `createPackRegistry(packs)` checks each pack alone, then keys, prefixes and field ids against each
+other (`duplicate` at the later pack), keeps frozen copies and throws one `PackRegistryError` with every issue.
+`shippedPacks()` is the registry of `PACKS`, made at the first call. `PACKS` is the unchecked list of the files.
+
+**The three packs** (`packs/*.json`, listed in `packs/index.ts`): `vehicles` (prefix `veh`) and `boats` (`bt`),
+each with 4 classes and 20 fields, and `services` (`srv`), which has no units and no fields. What the first two say
+about identification numbers rests on `docs/research/dealership/pack-facts.md`.
+
+**neutral-words** (`tools/checks/neutral-words.mjs`, list beside it) fails when an industry's word stands in code,
+catalogs, templates, migrations or online steps, in text or in a name. `packs/` and `fixtures/` are outside its
+areas. An exception (`neutral-words-allow.json`) names a file, each word with its exact number of places and a
+reason.
+
+**Figures of the industry parts.** `tools/kpi/industry.mjs` runs `tools/kpi/industry/KIP<n>.mjs`, judges each
+figure against its target itself and writes the reading `<track>-KIP<n>` to `autobuild/kpi.json` and a row to
+`docs/KPI_LOG.md`.
+
+**How each is proven.** `test/words.test.ts`, `resolve.test.ts`, `sections.test.ts`, `helpers.test.ts` and
+`address.test.ts` (words, sections, `schemaRules`, addresses); `check*.test.ts` and `versions.test.ts` (every code
+has a case); `pattern*.test.ts` (with a second matcher over random patterns); `objects.test.ts`,
+`condition.test.ts`, `registry*.test.ts`; `attempts.test.ts` (40 attempts to be more than data);
+`shipped.test.ts` and `test/packs/` (the three packs); KIP1 and KIP2 for the whole. Work that must stay linear is
+counted or compared at n and 4n, never timed against a clock.
+
+## Channels, AI replies, knowledge and the website chat (track TUI18)
+
+### The pages
+
+| Page | Feature, grant | Entry | Where (`apps/client/src/views/settings/inbox-setup/`) |
+| --- | --- | --- | --- |
+| `/settings/channels` | `inbox.core`, `customize` | `channels`, order 92 | `channels-page.tsx`, `readiness.tsx`, `channel-list.tsx`, `mailbox/`, `test-channel/`, `meta/`, `templates/`, `website/` |
+| `/settings/ai-replies` | `inbox.ai.reply`, `customize` | `ai-replies`, order 94 | `ai/` |
+| `/settings/knowledge` | `knowledge.core`, `customize` | `knowledge`, order 96 | `knowledge/` (its website part only with `knowledge.crawl`) |
+
+The pages are settings entries of the shell (`procedures/inbox.ts`, `procedures/knowledge.ts`) and screens
+found by file (`apps/client/src/screens/settings.{channels,ai-replies,knowledge}.tsx`). `routes.ts` of the
+folder is the pages' own table (titles, their own check, the links between them);
+`packages/server/test/shell/setup-pages.test.ts` proves that it says what the entries say. A member without
+the feature or the grant gets the not-found page (`parts/page-frame.tsx`). Data comes only from the API's own
+procedures; an answer is written into the app's cache only through `ownCache`, and a call whose answer got
+lost is judged by reading again (`parts/use-send.ts`, `parts/error-text.ts`).
+
+### What is saved by which call, at which version
+
+| Change | Call | Version named |
+| --- | --- | --- |
+| Connect the inbox | `inbox.settings.bind` | none |
+| Pause, resume, switch off, AI mode of a channel | `inbox.channels.update`, never with `settings` | the channel's, of the row pressed |
+| Remove, test a channel | `inbox.channels.remove`, `.test` | remove: the channel's |
+| Mailbox, test channel, website chat: add, edit | `inbox.channels.create`, `.update` (an edit sends back the settings it does not show) | update: the channel's |
+| Proof of a mailbox | `inbox.channels.verify` | none |
+| End all running chats and renew the secret | `inbox.widget.rotateKey` | the channel's |
+| WhatsApp, Messenger, Instagram: add | `connections.create` or `.update`, then `inbox.channels.create` | the connection's, for an update |
+| Their name; a new token | `inbox.channels.update`; `connections.update` | the channel's; the connection's |
+| Templates | `inbox.whatsapp.templates.sync` (queues), then `.list` again | none |
+| Test console | `inbox.test.receive`, then `records.get` and `inbox.messages.list` | none |
+| AI settings, one "Save" for all of them | `inbox.ai.settings.set` (replaces every setting) | the settings', as loaded |
+| Facts | `knowledge.items.create`, `.update`, `.archive`, `.pin`; a move is several `.update` calls | the fact's, except `create` |
+| Website | `knowledge.sources.add`, `.crawl`, `.remove` | remove: the source's |
+
+**The Meta channels take two calls** (`meta/meta-flow.ts`, a state machine that keeps no token): the connection
+holds the ids and the token, the channel names it. When the second call is refused the connection is kept, a
+retry updates it and makes no second one, and a cancel removes it if this form made it; a connection that was
+chosen from the list is never removed. A lost answer is looked up in the lists before anything is sent again.
+
+**The form model of the AI settings** (`ai/form.ts`, no React): `EDITED_KEYS` are the dotted keys the tabs
+edit; `toForm` reads them from the answer of `inbox.ai.settings.get`, and `toSettings` writes them over the
+settings as loaded, so a key no tab shows goes back unchanged. After a conflict `merge` keeps what the person
+touched and marks a field the server changed too; after a lost answer the settings are read again and judged
+by version and values. `apps/client/test/inbox-setup/ai-keys.test.ts` compares the keys with the schema's.
+
+### The website chat
+
+**Package and build.** `packages/inbox-widget-chat` (what the visitor sees) depends only on
+`@erp/inbox-widget-client` ("Website chat client" above, which also lists its files). `bundleChat()` of
+`tools/build/widget.mjs` makes one script of both, with the styles and the light values of the design pack as
+constants of the build (`__CHAT_CSS__`, `__CHAT_COLORS__`); KW3 is at most 15,360 bytes gzipped. The client's
+limits are `src/wire.ts` (compared with the server's by `client-contract.test.ts`), its pauses `src/pace.ts`.
+
+**When which call is made** (`src/mount.ts`):
+
+| Moment | Calls |
+| --- | --- |
+| The page loads, nothing stored | none |
+| The page loads, a token stored | one `GET messages` (`peek`), for the unread mark |
+| The panel opens, a token stored | one `peek`; only when it says alive, `start()` (`POST session`) |
+| The visitor presses start | `POST session` with the form |
+| A conversation runs | `GET messages` every 3 s while the panel is open and the page visible, else every 30 s; the session is renewed every 12 hours |
+
+**The storage entry** is `localStorage`, key `vanyre-widget:<origin of the API>:<widget key>`, holding `v`, the
+token and at most `seen` (the list's opaque cursor up to which the visitor was shown the conversation). No
+name, address, phone or message is stored; where the storage throws, both live in memory.
+
+**`profile`.** The chat makes its client with `nameRequired`: where a new session would begin without a name
+(an ended one, after a reload) the status is `profile`, nothing is sent or listed, and the form asks again.
+
+**`sendFile`.** Type, size, emptiness and name are checked before any call; then hash, `uploadStart`, a `PUT`
+to the signed address without token or cookie, and the message with the `fileId`. A retry uses the same
+address until it expires, where `412` or `409` after an earlier `PUT` means stored. A message whose answer was
+lost is `unknown` and is never sent again. A session holds at most 3 unfinished uploads. A file listed after a
+reload has no name.
+(`unknown` is only for a message with a file: a text alone is `failed` then and can be sent again.)
+
+**The served script.** `/widget/v1/chat.js` is a static file of the client app (`tools/build/chat-plugin.mjs`),
+the same bytes on every host, with no route of the server. `apps/client/vercel.json` gives it
+`Content-Type: text/javascript; charset=utf-8`, `Cache-Control: public, max-age=3600`,
+`X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: cross-origin`, and keeps `/widget/` out of
+the rewrite to the app's page. `v1` is a promise to pages nobody here can edit: the name changes only when an
+embedded page would break. The service worker leaves `widget/` out (`apps/client/vite.config.ts`).
+
+**Development server.** `server.cors` is off (`tools/dev/vite-app.mjs`), so a preflight from another site
+reaches the API (`tools/dev/test/vite-app.test.ts`).
+
+### What an anonymous visitor can and cannot do
+
+The script adds nothing a visitor may call: there are the three calls of "The website chat", unchanged.
+
+| A visitor | Proven by (`packages/server/test/isolation/chat-script.test.ts`, one of K1's, unless named) |
+| --- | --- |
+| can start or resume a session on a listed site, write, send a file and read the own conversation | `packages/server/test/inbox/widget/client-contract.test.ts`, `e2e/website-chat.spec.ts` |
+| sends no cookie or other credential, also not to the signed upload address; only the API gets the token | "credentials" |
+| leaves nothing on the page but the one storage entry | "storage", "page" |
+| gets nothing of another workspace with its key or a copied or forged token, and cannot send there a file started here | "TINB2 attack 8", "files" |
+| on a site that is not listed gets the one refusal and the one text; an unknown key and a forged token look the same | "TINB2 attack 9", "attack 14" |
+| does not find the words of an ended session in the panel, and with a poisoned cursor sees only the own messages | "TINB2 attack 10", "attack 12", "attack 17" |
+| loads the same script on every workspace, with no secret or session name in it | `tools/build/test/chat-bytes.test.ts`, `chat-served.test.ts`, `e2e/pwa/widget-script.spec.ts` |
+
+"Allowed sites" binds browsers only, and the limits have gaps: the open findings of TUI18S23 in
+`autobuild/FINDINGS.md`.
+
+### Where a later part attaches on the knowledge page
+
+`knowledge/knowledge-page.tsx` draws the sections in this order: `WebsiteSource` (with `knowledge.crawl`),
+`TryQuestion`, the facts. In `knowledge/WebsiteSource.tsx` the form for a new website is the address field,
+its help text and the button `add-source`: one more control goes under the address, before the button. "Read
+the site now" stands in one row (`flex flex-wrap gap-2`) with "Remove", under the facts about the source.
+
+## Posts on channels: the wire for Facebook and Instagram (track TPO10)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Meta's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-meta.md`. Meta was never called.
+
+**What it is.** `packages/posts-wire-meta` (`@erp/posts-wire-meta`) exports exactly two objects, `facebook` and
+`instagram`, each a `PostWire` of `@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into
+requests to Meta's Graph API (`v27.0`, `src/constants.ts`) and read the answers. It opens no connection and holds no
+token. It imports types from `@erp/posts`, its values `rulesOf` and `NO_ACCOUNT_FACTS`, and `@noble/hashes` in
+`src/notice.ts`; no Node module, clock or chance (`test/pure.test.ts`). A request carries the token as
+`{{secret:oauthAccessToken}}` in the header `authorization` and the proof as `{{secret:appSecretProof}}`, the last
+member of the query; the gate that sends fills them in the address and the headers, never in a body. No app and no
+other package imports the wires yet.
+
+| Files in `src` | Hold |
+| --- | --- |
+| `index.ts`, `constants.ts` | the two wires; version and the two hosts (`graph.facebook.com`, `rupload.facebook.com` for the file of a Reel) |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids; JSON with long numbers kept; instants |
+| `errors.ts` | `errorOf`, `readAnswer`, the table of codes |
+| `accounts.ts`, `account-of.ts` | accounts, permissions, the limit of the day; `accountOfFacebook`, `accountOfInstagram` |
+| `notice.ts` | the two notices about comments and their signature |
+| `facebook/{wire,post,reel,look,change,comments,fields,figures}.ts` | the object `facebook` and its parts |
+| `instagram/{wire,post,look,change,comments,figures}.ts` | the object `instagram` and its parts |
+
+**What each form of a post asks of Meta**, call by call:
+
+- **Facebook, words with or without a link:** `POST /<page>/feed` with `message` and `link`. One call; no unseen step.
+- **Facebook, one to ten pictures** (JPEG, no link beside them): for each, `POST /<page>/photos` with `url`,
+  `published: false` and `alt_text_custom`; then `POST /<page>/feed` with `message` and `attached_media`. No mark for
+  AI is sent with a picture. The unpublished pictures are counted as kept for 24 hours.
+- **Facebook, a Reel:** `POST /<page>/video_reels` `upload_phase: start` (Meta names a video and an upload address);
+  `POST` to that address with `authorization` and `file_url`, so that Meta fetches the file itself;
+  `GET /<video>?fields=status` until the upload is seen complete; `POST /<page>/video_reels` `upload_phase: finish`
+  with `video_state: PUBLISHED`, `description` and, for a file made with AI, `is_ai_generated`. The answer to the
+  finish is `accepted`: a look says when it is public.
+- **Instagram:** `POST /<ig>/media` makes a container: one JPEG (`image_url`, `caption`, `alt_text`); a row of two to
+  ten, first one child for each (`is_carousel_item`, `alt_text`), then `media_type: CAROUSEL` with `children`; or a
+  Reel (`media_type: REELS`, `video_url`). `is_ai_generated` stands on the container, never on a child. Then
+  `GET /<container>?fields=status_code,status` and `GET /<ig>/content_publishing_limit` (50 a day is the ceiling
+  also when Meta says more), then `POST /<ig>/media_publish` with `creation_id`. A state older than a minute and a
+  limit older than 10 minutes are asked again. A `config_issue` beside an id is a published post.
+
+**The unseen first step and how a look asks for it.**
+
+| Form | What nobody sees | What a look asks |
+| --- | --- | --- |
+| Facebook words, link | nothing | the Page's feed (`fields`: time, text, `from`, `application`, addresses), 50 a page |
+| Facebook pictures | uploaded pictures | the Page's feed, as above; the pictures cannot be asked |
+| Facebook Reel | the upload that is not finished | the status of the video: `published`, `not_yet`, `not_public`, `refused` or `draft_gone` |
+| Instagram | the container | its `status_code`; after `PUBLISHED`, and without a container, `GET /<ig>/media` |
+
+The other calls: `edit` (Facebook only: `POST /<post>` with `message`, or `description` for a Reel) and `remove`
+(`DELETE` of the post); comments (lists of 50, one comment, answer, hide and show) and their notices (`feed` of a Page,
+`comments` of Instagram, signature `x-hub-signature-256`); figures, one post for each request (Facebook post:
+`post_media_view`, `post_total_media_view_unique`, `post_clicks`; Reel: `fb_reels_total_plays` alone; Instagram:
+`views`, `viewers`, `total_interactions`; what is not given is null); the webhook fields of a Page
+(`/<page>/subscribed_apps`, Facebook wire only); `GET /me/accounts`, `GET /me/permissions`, and `facts`.
+
+**The classes of an error.** `errorOf` is asked first by every reader, and no word of Meta goes into an error.
+
+| Class | When |
+| --- | --- |
+| `later` | a 429 with a readable body; codes 4, 17, 32, 613, 80001, 80002 (`rate`); 9/2207042 (`quota`, also when the limit read says the day is full); 9007/2207027 (`not_ready`) |
+| `sign_in` | 102, 190, 459, 463, 464, 467, 483 (but 492 is `refused`, `role_missing`, and 190/2069032 `wrong_token`) |
+| `not_found` | 803 and 100/33 (`gone_or_no_right`), -2/2207020 and a container or video that says it is gone (`draft_gone`). On a `DELETE` the three codes are `refused` |
+| `refused` | the other rows of the table in `errors.ts` (on a `DELETE` a missing right or role is `by_hand`); a 4xx of the upload host with `retriable: false` |
+| `unclear` | everything else: every 5xx, 408, 3xx, an unreadable body, a code in no row, `is_transient` (except with `later`) |
+
+`later` and `not_found` are so few because both let the caller send or make something again, or book a post as removed:
+a wrong one is a second post, or a post that stands there and nobody looks for.
+
+Two rows the table above does not show: 4/2207051 is `refused` (`blocked`), not `later`; and on a `DELETE` the codes of
+`not_supported` are `by_hand`, as those of a missing right or role are.
+
+**Whose account** (`accountOf`): read back from the address and the body, else from `account`; a `TypeError` when the
+two name different accounts; null, and nothing is sent, for a request this package does not write (the upload and the
+two lists of the person are sent all the same). Where an id names no account (a Reel's video, a container, a medium, a
+comment, a post that does not begin with the Page's id, the ids in `attached_media`, `video_id`, `children` and
+`creation_id`), **the token alone is the guard**: `accountOf` repeats the `account` handed in, also for a foreign
+object. The list by name is `TOKEN_ALONE` in `test/whole.test.ts`.
+
+To be exact about `accountOf`: an id of an account is read from the address alone (a body only tells which request it
+is). Where the address names the account (`/<page>/feed`, `/<page>/video_reels`, `/<ig>/media`, `/<ig>/media_publish`
+and the like), `accountOf` answers that one; the ids in the body of such a request are not looked at, so the token alone
+guards them. For a post `<a>_<b>`, an `account` that is set is the answer and no error is thrown when it differs from `a`.
+
+One request has another form than "What it is" says: the upload of a Reel (`uploadOf: 'reel'`) goes to the address Meta
+handed out, sign for sign, with `OAuth {{secret:oauthAccessToken}}` in `authorization` and **no proof**; its `secrets`
+names `oauthAccessToken` alone, and `accountOf` answers null for it.
+
+**What the caller must do himself.**
+
+- Do the second step again only after `not_public` at two looks 5 minutes apart, and run `prepare` until it is null
+  before it.
+- Begin anew only after `draft_gone`, or after `not_found` while preparing, and only so many times. After a sending
+  whose end is not known, at Instagram only when the list was read once more without a fit; one fitting post then is a
+  suggestion to a person. A Reel at Facebook that was never sent is begun anew also after its fifth wait.
+- Look after `already_public`.
+- Take a wait of a Reel once a sending has begun as "not yet", and after the fifth look for it instead of beginning
+  anew.
+- Use an id only when it is stored for this channel.
+- Ask `accountOf` before a placeholder is filled.
+- Sign and seal the addresses of files, and serve the files so that Meta may fetch them (`facebookexternalhit/1.1`
+  is not kept out by `robots.txt`, no sign-in).
+- Hand `sent` to `errorOf` for `edit`, `remove`, `hide` and `fields.write`.
+- Ask `comments.one` for a notice that carries no comment.
+- Use the Facebook wire, with the Page behind it, for the webhook fields of an Instagram account.
+- Look again after `refused`, `duplicate`.
+- Take an error in answer to a look for no word about the post.
+- Read on past the first old comment at Facebook: the order is not certain.
+- Stop after 100 pages of a list: cursors can go round.
+- At Facebook take only a candidate with `ours: true` for found.
+- Look once more before a person's *send it again*.
+- Clean and cut the names of `readAccounts` before they are stored or shown: they come as Meta gives them, of any
+  length and with control and direction signs.
+
+**Recorded answers.** For each of the 38 keys of `test/recorded/keys.ts` a folder of `test/recorded/` holds the
+request, the good answers and the errors (a notice: the good answers alone), each with `page`, `read` and `confirmed`;
+`test/recorded.test.ts` runs them. They are written from the pages, not recorded from Meta. Beside them
+`test/pretended.test.ts` runs the shared cases of `@erp/posts` against a small Graph (`test/graph/`), and
+`test/caller.test.ts` a caller that keeps the rules above, with faults at every call. How a fact or the version is
+changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
+
+**Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
+
+## The personal layer (track TUP5; docs/design/part-47.md)
+
+The base on which a member of a workspace may make their own version of their role's app: an order and hidden
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
+track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
+features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
+changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+
+### Whose rows
+
+The database separates tenants, not the users of one tenant. Between two colleagues the wall is code.
+
+- `PersonalUser` (`packages/db/src/personal.ts`) is the only thing that says whose rows are meant. `personalUser`
+  makes it; a copy of one is refused.
+- `ownRows(table, who, alias?)` builds the condition of a read, update or delete, `ownColumns(table, who)` the owner
+  of an insert. Both put the tenant and the user into `$1` and `$2`. The owner's column is a closed map: `user_id`,
+  and `owner_id` on `personal_page_shares`.
+- `packages/server/src/personal/makers.ts` alone (beside tests) may call `personalUser`:
+
+| Maker | Why it exists | Importer |
+| --- | --- | --- |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
+| `personalReader` | the answer of `config.resolved` | `load.ts` |
+| `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
+| `forgetUser` | a person who left or is erased | `forget.ts` |
+| `sharedPageOwner` | a shared page is its owner's | nobody yet (TUP4) |
+| `resetUser` | an admin sets a member's layout back | nobody yet (TUP1) |
+| `exportUser` | the staff side's export | nobody yet (TUP2) |
+
+Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
+(`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
+person, the test that a shared page exists).
+
+### The table and its marks
+
+`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
+with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
+first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
+`share` has no mark: a shared page is one of the user's pages.
+
+### Who may use what
+
+`personalCaller(ctx, kind, part)` is the first line of a handler; `personalReader(ctx)` is the loader's and never
+throws. `personalCaller` answers a `PersonalUser` or one of these errors, in this order:
+
+| Caller or state | Code |
+| --- | --- |
+| no signed-in member (an API key, a portal visitor, no session), or any preview | `FORBIDDEN` |
+| a `change` in a support session | `FORBIDDEN` |
+| the part is off: its feature, the stop for all, the workspace's setting, or the member is in `offFor` | `NOT_FOUND` |
+
+In a support session a read is answered for the member acted as. `personal.share` is judged by its own key, stop and
+setting; it does not ask for `personal.pages` (TUP4's procedures ask for both).
+
+### The answer
+
+`config.resolved` may carry `personal` beside `version` and `config` (`docs/contracts/configuration.md` §5.14;
+`personalSchema`). `config` and `version` are the same with and without it. `loadPersonal`
+(`packages/server/src/personal/load.ts`) builds `{ can, layouts, keep, fields, pages }` in one read transaction:
+the workspace's settings, the user's row by its key, then the parts of `PERSONAL_PARTS` whose mark stands and which
+are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the ids of
+`keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
+part `layout` gets them, for TUP1's change procedure.
+
+`personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
+`offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;
+the app opens). A member without a row gets `can` and `keep`, and nothing in the other three. The KUP4 reading of 30 December 2026: a warm call
+sends 20 statements with the features off, as before the track, and 28 with them on.
+
+### The switches
+
+- **The workspace's** are settings of the module `personal` in the settings registry, written by
+  `settings.module.set`: `layout`, `fields`, `pages` (default on), `share` (`off`, `users`, `users_and_teams`;
+  default off), `keepVisible` (menu items and blocks nobody may hide, stored as `keep_visible`, at most 200) and
+  `offFor` (members the layer is off for, stored as `off_for`, at most 400).
+- **The stop for all** is the one row of `platform.personal_switch` (migration 4701), four booleans with a reason,
+  set by staff with `jobs.manage` (`personalSwitch.get`, `.set`, audited). A process reads it through
+  `platform_api.personal_switch()` at most every 5 s with 4 s for one read, so a change is everywhere within 10 s.
+  When it cannot be read, the last values stand for less than 60 s, then all four are off.
+- A part is on when its feature, the stop, the setting and `offFor` all let it. Off means not answered and not
+  changeable; what users made is kept, and the sweep still cleans it.
+- A feature given or taken is seen within the 30 s for which a process keeps the features.
+
+### How an open browser follows
+
+`me.get` tells the features without what staff stopped (`toldFeatures`, `procedures/me.ts`), and the entries of the
+shell are judged by the same told list (`shellOf`), so a stopped part leaves no entry; the locks go on reading the
+context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
+`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
+the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
+feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. It asks `me` every 30 s, with the
+feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, with the feed within 345 s, and a
+setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
+for a moment, so whoever draws a part shows it only when `me.features` holds its key.
+
+A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
+personal page can be shared (TUP3, TUP4), the two together must be attacked.
+
+### The quiet log and the archive
+
+`hiddenFromTenant` (`packages/db/src/logs.ts`) is the one predicate of the rows a tenant's own readers do not get:
+the action `personal.changed`, and rows whose detail names a procedure `personal.*`, except
+`personal.admin.reset`, `personal.pages.share` and `personal.pages.unshare`. The two readers of `readAuditPage` are
+`tenant` (`audit.list` and the log's export; also staff acting as a member) and `staff` (every row). The filter is
+in the statement, so neither a page's length nor its cursor tells of hidden rows. `auditDetails` cuts a restore's
+row of what it counts of members' own things.
+
+**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says
+less): it holds no `personal_users`, no audit row that `hiddenFromTenant` names and no event `personal.*`, and it
+cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
+restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
+(`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
+other rows.
+
+### The sweep and forgetting
+
+`personal.sweep` (queue `bulk`, once a day per tenant, feature `core`, `account: 'records'`, so it goes on for an
+account that does not pay) is started by its schedule only: a job started by an event counts as done at its first
+commit and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most
+200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
+next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
+member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
+user whose access or part fails is left unstamped and the run throws at its end; one that goes on in a next run logs
+it only.
+
+`forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
+the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.
+`forgetPersonalIn(tx, who)` does the same inside the caller's transaction, without audit row or event, for erasures
+repeated during a restore. Both are exported by `@erp/server`; no code calls them for an erasure yet (track T12I).
+
+### The check and the screens
+
+`personal-tables` (`tools/checks/personal-tables.mjs`) fails a file outside the allowed places that names a personal
+table, a statement without `ownRows` or `ownColumns` of its table, another importer of a maker, a webhook topic
+`personal.` and access code that imports personal code. It reads text only, so it cannot see a name put together
+from pieces, a wrong user handed to `ownRows`, a condition that does not bind its statement, or a statement over a
+list of all tables; its head lists the rest.
+
+Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
+`procedures/settings.ts`; for whoever holds `customize`, with `settings.module` and one of `personal.layout`,
+`.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
+The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
+(`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.
+
+## Advertising funds (track TADY)
+
+A tenant pays a monthly advertising budget and our fee in advance, on one Stripe invoice with two lines. The money
+is kept as a ledger in the tenant's database, spending is booked against it, and what was not used goes back. All of
+it is behind the feature key `advertising.funds`, which is off unless granted. The code is
+`packages/server/src/advertising/funds/`. Advertising stops when the money runs out: a charge that fails is no debt,
+and a booking that would pass what is there is carried by us (`absorbed`). The customer never owes us money.
+
+Already described, in "Plans, trials and billing stages (track T06B)": the paragraphs "A closed workspace gets its
+advertising money back", "Deleting a tenant settles its advertising money first" (and the paragraph on many invoices
+below it), "Staff are told once of one invoice and one cause" and "How an alarm of the money reaches a person". The
+kept rows of a deleted tenant are in "Rows of tables the deletion keeps". In short: with T11F in main, the deletion
+calls this track from `lifecycle/open-funds.ts`, in the phase `check`; many invoices take several calls, and an invoice
+counts as read for 7 days (`READ_DAYS` of `deletion.ts`).
+
+### What is kept where
+
+| Where | What |
+| --- | --- |
+| `tenant.ads_funds` | the ledger. Both app roles may only insert and read. One row for each `source_key` and tenant. No balance is stored anywhere: every total is a sum (`ledgerOf`) |
+| `tenant.ads_charges` | one row for each charge: `first`, `renewal` or `raise`; state `draft`, `open`, `paid`, `failed` or `void`; the invoice's id and payment page; `tries`, `next_at`, `lease_until`, `synced_at`; `paid_at` (migration 4108), the moment the money was there, by the clock of the code |
+| `tenant.ads_funding` | one row for each tenant and the row every change locks (`lockFunding`): budget in force, budget asked for, the next month's budget, `renew`, `stopped_at`, `refund_after`, the tenant's own fee, what was agreed, `alarms` (4109) |
+| `tenant.ads_refunds` | our refunds, written before Stripe is called: `sending`, `waiting`, `done`, `failed` |
+| `platform.ads_fees` | the fee of each plan in basis points (4106); the client role reads one through `platform_api.ads_fee_of`. No row is "not set", which is not 0 |
+| `platform.ads_alarms` | the counts of alarms, platform `stripe` (4173) |
+| Stripe | invoices (`metadata.kind = 'advertising_funds'`, `tenantId`, `chargeId`; lines with `metadata.part` `advertising` and `fee`), payments, credit notes, refunds, disputes |
+
+The four tenant tables stay as they are in a restore. An export holds them without `ads_charges.payment_url` and
+`ads_funds.note`. Migrations: 4105, 4107, 4108, 4109 (tenant), 4106, 4172, 4173 (platform), all additive. Amounts are
+whole minor units with a currency; one tenant's ledger has one currency; months are UTC months; spending days are in
+the zone of the advertising account.
+
+### The way of a payment, from `setBudget` to the ledger
+
+1. `setBudget` (`set-budget.ts`) asks first: the key is on and the account may be charged (else `FundsError`
+   `feature_off` or `account_not_open`), the actor is a person of the tenant, the budget is a safe integer above 0.
+   It answers `{ ok: false }` with `currency`, `fee_not_set` or `no_customer`.
+2. One transaction under `lockFunding` voids every unpaid charge the call replaces, writes the agreement, the budget
+   asked for and `renew`, and inserts the new charge (`first`, or `raise` for the difference; `amounts.ts` rounds each
+   part up, and a charge under the currency's floor counts as 0). A lower budget holds at once and charges nothing.
+3. Stripe is told of the voids (`settleVoids`). Without an answer nothing is charged yet and the job goes on.
+4. `attemptCharge` claims the charge (a lease of 10 minutes), then `ensureInvoice` (a draft with
+   `auto_advance: false`, two invoice items, finalise) and `payInvoice` with the saved card. Each call to Stripe has
+   an idempotency key that holds the invoice or the try, and reads what is there first.
+5. `syncInvoice` reads the invoice and its payments from Stripe and, in one change under the lock, books `received`
+   once (`paid:<invoice>`), sets the charge `paid` with `paid_at` and puts the budget in force
+   (`advertising.funds.received`). Only an invoice that fits its charge and that real payments cover is booked.
+
+The webhook (`events.ts`, before main's own handling and its claim of the event) and the job call the same
+`syncInvoice`, so a lost, late or repeated event does no harm. No call to Stripe is inside a transaction. A failed
+try keeps its code (`card_declined`, `action_needed`, `no_card`, `tax_location`, `stripe`) and tells the admins. A
+first charge or a raise is tried again 1 and 3 days after it was made, a renewal 5, 3 and 1 days before its month and
+1 day after it began; after `action_needed` only the customer can go on.
+
+**The one seam of every charge** is `attemptCharge` in `attempt.ts`: its `mayTry` under the lock, and `pay` between
+`ensureInvoice` and `payInvoice`. `setBudget` and the job (retries and renewals) both pass it. There TADS's question
+`chargeRefusal` belongs once it is in main (board order 688). Until then a retry can charge a tenant that TADS alone
+stopped, and managed charging stays closed in code.
+
+### The ledger's rules
+
+| Kind | Media | Fee and tax | Booked by | Source key |
+| --- | --- | --- | --- | --- |
+| `received` | above 0 | above 0 or 0 | `syncInvoice` only | `paid:<invoice>` |
+| `spent` | below 0 or 0 | 0 | `bookSpend`, the first total of a day | `spent:<account>:<day>:<n>` |
+| `corrected` | below 0 when the spending rose, above when it fell | 0 | `bookSpend`, a later total | `spent:<account>:<day>:<n>` |
+| `refunded` | below 0; above 0 when money comes back | sign of the media | our refunds and `syncInvoice` | `refund:<ads_refunds.id>`, `refund_failed:<id>`; from outside `refund:<re>:<n>`, `credit:<cn>:<n>`, `refund_failed:<re>:<n>` |
+| `disputed` | below 0; above 0 when won or partly returned | sign of the media | `syncInvoice` | `dispute:<dp>:<n>`, `dispute_won:<dp>:<n>` |
+| `absorbed` | above 0; below 0 when taken back | 0 | follows another row | `absorbed:<key>` |
+| `adjusted` | either | 0 | staff (`funds.adjust`); rows of 0 as markers | `adjust:<request id>` |
+| `shared` | below 0 or 0 | 0 | lead finding (part 39), with no charge and no account | `finder:<day>:<n>` |
+
+- What is left is the sum of `media_minor` and never below 0. A `spent`, `corrected`, `refunded`, `disputed` or
+  `shared` row for more than is left is followed by `absorbed`: our loss. Money that comes back through `corrected`,
+  `refunded` or `disputed` takes that back first; a new payment never does.
+- `adjusted` below what is left is refused (`below_zero`). A loss above what the charge still holds, or a gain above
+  what was taken from it, is refused (`over_rest`). Another currency is refused. A source key that exists books nothing.
+- Rows of 0 that only remember something have the keys `share_open:`, `fee_missing:`, `key_off:` and `key_on:`
+  (`MARKERS` of `ledger.ts`). They change no total and bind no currency.
+- `ads_funding.alarms` keeps `invoice_mismatch` and `paid_without_money` that stand, so one invoice and one cause is
+  told of once.
+
+**Lock order:** `ads_settings`, `ads_months` (both of TADS), then `ads_funding`, then `finder_shares` (part 39, only
+inside its port). This track takes only `ads_funding`.
+
+### The two jobs
+
+| Job | Key, how often, account kind | What a run does |
+| --- | --- | --- |
+| `advertising.funds` | `advertising.funds`, every 900 s, `records` | finishes what is unfinished at Stripe; tries what is due (a `first` unpaid for 14 days ends collection); makes the renewal 5 days before its month; pays back what is due; reads paid invoices once a day. Nothing new is charged for a `restricted` or `shut` workspace |
+| `advertising.funds-closeout` | `core`, daily, `settles` | for a tenant without the key, and for a closed workspace: finishes, voids what can still be paid, pays back; never tries or renews |
+
+A run starts nothing new after 4 seconds and then goes on in another one. Paid invoices are read while they are young
+(150 days), for 90 days after a refund of ours, and for 300 days after the charge when it was disputed.
+
+**The feature key is taken away** (`key-off.ts`): the closing job notes it (`key_off:<time>`). Away for 7 days without
+a break, collection ends as after a stop (`windDown`), and what is left goes back 30 days later.
+
+### The renewal's `need`
+
+The renewal of month M charges `max(0, wanted - max(0, left - need))` as media; one made after the second day of its
+own month takes the share of `wanted` for the days left. `need` is what the budget in force can still cost up to the
+last day before M, less what is booked of those days: `ads(b)` for a budget `b`. Days count after the last settled day
+of the accounts (at the most 35 days back, and never before the money was there). While lead finding claims a share,
+`need = max(ads(inForce), ads(inForce - claimed) + open)`; with no account booked for 14 days under an older order it
+is `open` alone; a month that is paid already uses `ads(inForce)`. Example (budget 1,000.00, share 400.00, 27
+December, paid 1,000.00, advertising settled to 25 December at 500.00, lead finding used 100.00, `open` 300.00):
+`left` 400.00, `ads(1,000.00)` 193.56, `ads(600.00) + open` 416.16, so `need` 416.16, nothing is carried over and the
+charge is 1,000.00. Without the share it would be 793.56, and January 206.44 short.
+
+### Refunds and disputes
+
+- A stop (`stopFunds`) ends collection: no renewal, every unpaid charge void, and what is left due back after 30 days,
+  or 7 with `refundNow`. A dispute, an abandoned `first`, and a first charge or renewal that Stripe counts as paid
+  without money end it the same way, with 30 days.
+- Nothing goes back while spending may still be booked: for 7 days after the stop, then until each account is
+  booked up to `lastDayOfStop` (the UTC day 14 hours after the stop), at the most 35 days. Lead finding is asked to
+  settle (`settleShare`) before every refund, the deletion's too.
+- A refund is a credit note on the paid invoice; four are made at a time. A refund that failed is money in the ledger
+  again and waits for staff (`funds.refund`, "Try again"). Never more goes to the card than it paid.
+- Refunds and credit notes made outside, and disputes, are compared with what Stripe has taken, not counted: what is
+  missing is booked, what came back is booked back. A dispute takes the money out of the ledger; what was spent of it
+  already is `absorbed`, our loss, also when the dispute is lost.
+
+### The port, and what TADS and TADM must do with it
+
+`funds-port.ts` is the interface of `docs/design/part-41.md` 14.8 (`view`, `setBudget`, `summary`, `stop`,
+`bookSpend`); `startFundsPort` registers it, `fundsPort()` hands it out. Events (ids and codes only):
+`advertising.funds.received` `{ chargeId, purpose }`, `advertising.funds.failed` `{ chargeId, code }`,
+`advertising.funds.lowered` `{ cause: 'ended' | 'refund' | 'dispute' | 'adjusted' }`, `advertising.funds.updated`
+`{ what }`.
+
+TADS:
+
+- Call `setBudget` only after the terms are accepted: the call is the agreement. It takes no expected fee, so compare
+  the fee the page showed before calling.
+- What holds now is `budgetInForce(tx)`, not `paid` of `setBudget`. `receivedMinor` of `view` is already lowered by the
+  `shared` rows; subtract the share port's `openMinor` yourself, once.
+- **Book every day of every managed account up to and including `lastDayOfStop`, 0 included** (and 0 for the day
+  before an account's first day), else a refund waits up to 35 days. No job of TADS runs in a closed workspace, so the
+  last days before a closing have to be booked before it; what is booked after the money went back is our loss.
+- Run the watchdog on `advertising.funds.lowered` and `failed`.
+- Ask `chargeRefusal` at the seam named above.
+
+TADM:
+
+- Compare a platform's invoices with our ledger by `advertisingFunds.funds.compare`; this track only compares the
+  numbers it is given and moves no money to a platform.
+- `setFundsAlarm` sets the one listener of a process. `tellStaff` listens from the start; a listener set in its place
+  has to do its work too, or the fleet alerts and the counts stop. To react to alarms, read `platform.ads_alarms`.
+
+**Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
+`lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
+`registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
+staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
+refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
+after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
+to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
+stop and is taken as settled after 35. `paidDays(tx, month)` (`coverage.ts`) answers how many days of a month the money
+covers, from `paid_at` of the `first` and `renewal` charges of the present order; after a stop it is 0.
+
+### The staff page
+
+`/money` (fees per plan, find a workspace, compare with platform invoices) and `/money/<tenant id>` (alarms, budget
+and fee, totals, unfinished charges, waiting and failed refunds, ledger, correct, pay back, own fee), in
+`apps/admin/src/routes/money/`: `page.tsx`, `tenant.tsx`, `fees.tsx`, `compare.tsx`, `actions.tsx`, `queries.ts`.
+`advertising.read` shows them (`support` and `owner`), `advertising.money` acts (`owner`). The procedures are
+`advertisingFunds.fees.list`, `setPlan`, `setTenant` and `advertisingFunds.funds.get`, `list`, `adjust`, `refund`,
+`compare`.
+
+### Where this differs from the design, and what is not built
+
+The design is `docs/design/part-41.md`; the list of corrections, one line each, is in `docs/DECISIONS.md`, "Final
+build, track TADY". The main ones: a second job for tenants without the key and for closed workspaces; a table
+`ads_refunds` and more columns; the webhook looks at advertising invoices before it claims an event; a void charge
+that was paid makes its replacement cheaper; the end of collection is one function (`windDown`); a failed refund is
+tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
+`advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
+budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.
+
+## The AI chat on screen (track TUI16)
+
+The screens of sections 28 and 29 are one block, `chat`, and the page `/chat`. Threats: rows CS-1 to CS-13 of
+`docs/THREAT_MODEL.md`.
+
+**Files** (`packages/blocks/src/blocks/chat/`).
+
+| File | What it holds |
+| --- | --- |
+| `Component.tsx` | the block: heading, list, messages, input, the one live region |
+| `useConversation.ts`, `shown.ts` | the conversation shown; how answers and readings are merged by message number |
+| `ConversationList.tsx`, `useConversations.ts` | kept conversations: open, new, delete, "Load more" |
+| `Messages.tsx`, `AnswerText.tsx`, `markup.ts` | questions and answers; an answer's text as elements without an address |
+| `AnswerParts.tsx` | the one switch over the kinds of a part, with a boundary for each |
+| `parts/RecordChip.tsx`, `parts/PartTable.tsx`, `parts/PartChart.tsx`, `parts/chart-figures.ts`, `parts/PartFrame.tsx` | a record, a table, a chart and what the parts share |
+| `parts/PlainValue.tsx`, `parts/value-words.ts`, `parts/visible-text.tsx` | a value in words; characters nobody sees; long texts |
+| `parts/ProposalCard.tsx`, `proposal.ts` | the card: what Confirm would do, and whether it says all of it |
+| `decisions.ts`, `useDecisions.ts`, `parts/ProposalButtons.tsx` | a press, how the card stands after it, where the focus goes |
+| `conversation.ts`, `useSaid.ts`, `focus.ts` | error code to catalog key; what is announced; whether the focus was lost |
+
+**A conversation** is `open`, `full` (from 40 messages on, before the server refuses), `closed` (the person's access
+changed) or `gone` (deleted or expired). `closed` and `gone` show no message and no input, only "New conversation".
+The server's word always wins: nothing is kept on the device, and after a reload the chat starts a new conversation
+(the old ones are in the list). "Try again" sends the same `messageId`, so a question is never asked twice; it is not
+offered after a refusal that would be the same again. Without `ai.history`, and in a support session, the runtime gives
+no `converse` and the block asks with `ask` from the start; in a preview the first call answers `HISTORY_UNAVAILABLE`,
+and the block goes on with `ask`. Either way the conversation is held on screen only, and the block says so.
+
+**Parts.** `AnswerParts` draws `text`, `record`, `table`, `chart` and `proposal`; any other kind, and a part that
+throws, says "This part cannot be shown." A made screen of part 46 (TAS5, TAS7) is one more case there, drawn with
+`AnswerScreen` of the runtime; it is not built. A table reads its rows in one list query by id, with the person's
+rights; what does not come back, and every column the person does not have, is counted and never named. It shows 10
+rows before "Show all". A chart asks the server for totals and shows the same figures in a visible table (8 rows
+before "Show all"); it computes no total.
+
+**Values and records.** `useValueWords` (`parts/value-words.ts`) says a value of any field type, never an id; where
+it has no words it is "Not available". Its answer `exact` is false when the words do not say which value it is (a
+number of files, an unreadable record, "next Friday" as a date). An `orgUnit` value has no words yet, so a proposal that
+sets a unit has no Confirm. `useRecordTypes` gives the types and fields the person
+sees, also where no page is open. `useRecordOpener` opens a record at the page that shows its type: in the drawer
+beside the conversation, or in the modal window when the chat is itself in the drawer; the chip's address is the full
+page, for a ctrl-click. Where no page shows the type, the record is not a link. Values in the chat are never links.
+
+**The card.** Confirm is offered only when the workspace has `ai.actions`, the proposal is open, the record and the names
+are read, and the card says
+in words everything Confirm would write or start: every value `exact`, the record named, the workflow named. A
+proposed text longer than 300 characters (and a long workflow name) needs "Show all" first. Characters that are not
+seen or turn the direction are named by their code. A field that somebody else changed while the card was open is
+marked, and "Ask again" sends the question as a new one. The browser computes no right and sends the proposal's id
+only (`useDecisions.ts`); the server decides.
+
+**After a press** the answer is shown at once and the conversation is read again (`decisions.ts`, `standingOf`):
+
+| Answer of the server | The card |
+| --- | --- |
+| success | confirmed or dismissed; stays so whatever a later reading brings as "proposed" |
+| `CONFLICT`, `FORBIDDEN`, `VALIDATION`, `PROPOSAL_LIMIT` | failed, with the reason and "Ask again" |
+| `PROPOSAL_EXPIRED` | expired |
+| `QUOTA_EXCEEDED`, `TENANT_READ_ONLY`, `TENANT_LOCKED`, `UNAUTHENTICATED` | as before, the refusal beside it |
+| `NOT_FOUND`, `PROPOSAL_NOT_OPEN`, `PROPOSAL_WITHHELD`, `CONVERSATION_CLOSED`, a refusal at the proposal itself | a sentence in the place of the state, until it was read again |
+| `TENANT_MOVING`, or no answer | "It is not known whether this was done."; "Check again" (which only reads) when the reading fails too |
+| `HISTORY_UNAVAILABLE` | the cards go; one sentence without names stands in the place of each |
+
+A `begun` proposal can be confirmed again and not dismissed. When the hour of an open proposal has passed, the
+conversation is read once. While a press is on its way, its conversation cannot be deleted.
+
+**Announced once.** What happens in the conversation is said by one `role="status"` (`useSaid`): that a question is on its way, the answer (its text,
+then "with a table" and so on), the title of an opened conversation, and the result of a decision. No part is a live
+region, and the message list is `aria-live="off"`. Beside it, a question, a list or a deletion that failed and a
+conversation that ended are `role="alert"`, and the delete question has a status line of its own.
+
+**Where it is.** `/chat` is a route of `apps/client/src/router.tsx` with `apps/client/src/views/chat.tsx`, which holds
+the block under a heading; it is not a page of `screens/`, because those are given no block registry. Its entry "AI
+chat" is in the user menu (`registerShellEntries`, place `user`, `packages/server/src/procedures/ai.ts`), only with
+`ai.chat`. The "Ask" panel of TUI01 (`apps/client/src/views/ask-panel.tsx`) draws the same block; panel and page each
+hold their own open conversation. A screen may not hold a chat block (`docs/BLOCKS.md`, "What a screen may hold").
+
+**What is loaded.** None of the chat's code is in the first load. The block is loaded when a chat is drawn, the chart
+drawing (Recharts) with the first chart of a conversation. Its texts are in the catalog, which is one file per language
+that everybody loads.
+
+**Scripted answers.** `AI_STAND_IN_FILE` names a JSON file of fixtures that the stand-in of the model reads at each
+turn (`packages/server/src/adapters/model.ts`), only where `APP_ENV` is `development` or `test` and no live model is
+set. The browser suite uses it (`docs/HOWTO.md`, "Script an AI answer in a browser test").
+
+## Posts on channels: the wire for LinkedIn (track TPO11)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6, 7.2 and 7.8. What LinkedIn's pages say, each fact with page,
+day and `confirmed`, is in `docs/research/posting-linkedin.md`. LinkedIn's interface was never called.
+
+**What it is.** `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`) exports exactly `linkedin`, a `PostWire` of
+`@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into requests and read the answers. It
+imports types from `@erp/posts` and the two values `rulesOf` and `NO_ACCOUNT_FACTS`; `@erp/linkedin-restli` in
+`src/request.ts` alone; `@noble/hashes` in `src/notice.ts` alone; no Node module, clock or chance
+(`test/pure.test.ts`). It has `facts`, `edit`, `remove`, `comments` and `figures`; no `granted` (no page read shows a
+request for it), no `comments.hide` and no `comments.fields`. No app and no other package imports it yet.
+
+| File in `src` | Holds |
+| --- | --- |
+| `index.ts`, `wire.ts`, `constants.ts` | the object `linkedin`; `API_VERSION` `202611`, `HOST` `api.linkedin.com`, `UPLOAD_HOST` `www.linkedin.com` |
+| `request.ts`, `ids.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address of the API; the forms of the ids; JSON with long numbers kept; instants |
+| `errors.ts` | `errorOf`, `classify`, `readAnswer`, the closed list `CODES` |
+| `accounts.ts`, `account-of.ts` | `accounts`, `readAccounts`, `facts`, `readFacts`; `accountOf` |
+| `little.ts`, `picture.ts`, `video.ts`, `post.ts` | the `little` format; pictures; a video in parts; `prepare`, `readPrepare`, `publish`, `readPublish` |
+| `look.ts`, `change.ts` | `look`, `readLook`; `edit`, `remove` |
+| `comments.ts`, `notice.ts`, `names.ts` | the `CommentWire`; signature and reading of notices; names of authors |
+| `figures.ts` | `figures` |
+
+**Ids.** An account is the organisation's number (`externalId`, digits only). A post's id is its whole URN,
+`urn:li:share:<digits>` or `urn:li:ugcPost:<digits>`; a comment's `urn:li:comment:(urn:li:<activity|share|ugcPost>:<digits>,<digits>)`.
+In an address each value is percent-encoded whole, brackets and commas too.
+
+**Every request** of the API carries `authorization: Bearer {{secret:oauthAccessToken}}`,
+`x-restli-protocol-version: 2.0.0` and `linkedin-version` (not below `/v2/`). The wire fills no placeholder: the gate
+that sends does, and for LinkedIn it must do so in addresses and headers only, never in a body (a customer can write
+such a text into a post). An upload goes to an address that LinkedIn handed out; only `https://www.linkedin.com/dms-uploads/...`
+is taken.
+
+**What a post asks of LinkedIn, call by call.** `prepare` names one call at a time and depends on the plan and on what
+was done; `readPrepare` adds to `Prepared`. Nothing is public before the last call, `publish`.
+
+| Form | Calls |
+| --- | --- |
+| Words | `POST /rest/posts` (`commentary`, `visibility` `PUBLIC`, `MAIN_FEED`, `lifecycleState` `PUBLISHED`) |
+| Pictures (JPEG; 1 to 10) | for each in the order shown `POST /rest/images?action=initializeUpload`, then `PUT` of the bytes to the address given (with the token); then `GET /rest/images?ids=List(...)` until all are `AVAILABLE` (5 s, at most 24 times); then the post with `content.media` (one) or `content.multiImage.images` (several), each with its alternative text |
+| Link | the post with `content.article` (`source`, our `title`, which is required, and the uploaded picture as `thumbnail`); one picture at most, uploaded as above. LinkedIn is not asked to fetch anything from the link |
+| Video (MP4, alone, no link beside it) | `POST /rest/videos?action=initializeUpload` (the file's size); one `PUT` for each part of at most 4,194,304 bytes, **without the token**; `POST /rest/videos?action=finalizeUpload` (the parts' `etag`s); `GET /rest/videos/<urn>` until `AVAILABLE` (15 s, at most 40 times); then the post with `content.media` (`id`, `altText`, `title`) |
+
+Ten pictures are 22 calls. An upload is kept until the earliest end that LinkedIn told for it (`Prepared.keptUntil`), a
+day where none can be read.
+
+**Every post is `accepted` at its 201, never `published`** (its id stands in the header `x-restli-id`): LinkedIn's pages
+say that a post can wait and fail later. The look by the id settles it, for every form.
+
+**The words** (`toLittle`, `fromLittle`). LinkedIn's `little` format: every reserved sign `\ | { } @ [ ] ( ) < > # * _ ~`
+gets a backslash, also where it means nothing, so no mention or template comes out of a customer's words. Only a
+hashtag is written as a template, `{hashtag|\#|word}`. Nothing is counted or cut; a text that is too long is LinkedIn's
+refusal. What is read back is turned into plain words again, and a changed text is written the same way. An answer to a
+comment is plain text, not `little`.
+
+**How a lost post is looked for** (`look`, `readLook`). Known by id: `GET /rest/posts/<urn>?viewContext=AUTHOR`. Else
+the organisation's posts, newest made first (`q=author`, `sortBy=CREATED`, `viewContext=AUTHOR`, 50 asked for), page by
+page until an entry older than two minutes before the sending. `PUBLISHED` and `PUBLISHED_EDITED` are public, `PUBLISH_REQUESTED` and
+`PROCESSING` are `not_yet` (a candidate: `working`), `PUBLISH_FAILED` and `PROCESSING_FAILED` are `refused`
+(`not_published`) unless an earlier version may still stand. Anything that could hide the post looked for (a state
+nobody named, an entry that cannot be read, another author) makes the whole answer `unclear`, unless that entry is older
+than the sending. Advertisements without a place in the feed, reshares and drafts are left out. A candidate's `link` is
+read from the article or from the text (by `linkCode`), with no address opened, and its `ours` is null.
+
+**A change and a removal.** `edit`: `POST /rest/posts/<urn>` with `x-restli-method: PARTIAL_UPDATE`, `$set` of the whole
+`commentary`. `remove`: `DELETE`; a second removal is answered by 204 again. Both have no reader: `errorOf(r, sent)`
+takes 204 alone for done.
+
+**Comments, names and figures.**
+
+- **List** `GET /rest/socialActions/<post or comment urn>/comments` (50 asked for); **one**
+  `GET .../<thread urn>/comments/<number>`; **answer** `POST .../<comment urn>/comments` as the organisation, with the
+  answer as `message.text`. A comment comes without its author's name (`authorRef` is a URN). A readable 404 to the first
+  page of a post's comments is an empty list.
+- **Notices.** `hook.verify` checks `x-li-signature` (HMAC-SHA256 under the app's secret, constant time) and `hook.read`
+  turns a notice into changes; a notice never carries the comment. `notices` asks
+  `GET /rest/organizationalEntityNotifications` for those since an instant (LinkedIn keeps 60 days).
+- **Names** are asked for apart, at most 50 of each kind: organisations by `organizationsLookup`, persons by
+  `GET /v2/people`.
+- **Accounts** are read in two walks: all pages of `organizationAcls` (approved roles; an organisation once, a role that
+  may post winning), then the names by `organizationsLookup`. The list is whole only when read to `next` null. One that
+  cannot be used is listed with `blocked` (`role_missing`, `not_available`). `facts` says that the organisation stands at
+  LinkedIn, **not** that the person may still post for it: only `accounts` says that. `readFacts` is
+  `not_found` (`gone`) by LinkedIn's own 404 entry about that number alone.
+- **Figures** `GET /rest/organizationalEntityShareStatistics`, lifetime, at most 10 posts: shown, reached, clicks,
+  reactions, comments, shares. A post missing from a whole answer about one kind of id, with no row of a post nobody
+  asked for, is 0; missing from a cut or mixed
+  answer it is null.
+
+**Errors.** `errorOf` is asked first by every reader and never throws. A 4xx counts only when its body is JSON whose
+`status` is the HTTP status and whose `message` is a text; without that it is `unclear`, for it may be from something
+between us and LinkedIn. The classes (the whole table by request is in the research page, "Errors"):
+
+| Answer | Class, code |
+| --- | --- |
+| 400 | `refused`: `text`, `media` or `invalid` by the name LinkedIn gives; `not_found` `upload_gone` for an expired upload address of a video or a missing file |
+| 401 | `sign_in`, `signed_out`; `refused` `no_right` where the words speak of a missing right; `not_found` `upload_gone` for a part of a video, which carries no token |
+| 403 | `refused`, `no_right`; `unclear` for an upload |
+| 404 | by request: `unclear` `maybe_there` for a post, an answer to a comment, and the accounts (`readAccounts`, `readFacts`); `refused` for a change or removal (`gone_or_no_right`) and for the start of an upload (`no_right`); `not_found` for a look, a comment, a read (`gone`) and for a finish or file state (`upload_gone`); `unclear` else |
+| 405, 411 | `refused`, `invalid` |
+| 409 | `unclear`, `conflict` |
+| 413, 415 | `refused` `media` for an upload, else `unclear` |
+| 422 | `unclear` `maybe_there` for a post and an answer to a comment (a duplicate is answered so, and the first may be the sending whose answer was lost); `refused` else (`media` for an upload, `invalid`) |
+| 426 | `refused`, `version` |
+| 429 | `later`, `rate`; `retry-after` in whole seconds up to a day is taken |
+
+Everything else is `unclear`: 408, every 5xx, 1xx and 3xx, a 2xx that is not the one the page promises. A 409, and a 422
+or 404 in answer to a post, are `unclear` because the post may already stand there, and a `refused` there would lead a
+person to send it a second time. No word of LinkedIn's goes into an error, a code or a thrown text. Without `sent` an
+answer counts as one to a post, the most careful; so does a `sent` that `errorOf` cannot place and that is no `GET`.
+
+**Whose account** (`accountOf`). Read back from the address or body where they name the organisation (`author`, `owner`,
+`actor`, `organizationalEntity`, `organization`), else from `account`; a request that names two is a `TypeError`, a
+shape the package does not write is null, and the two lists of accounts name none. Where the id of a post, comment,
+picture or video stands in a request, **the token alone is the guard** (one person's token can serve several pages):
+`image.status`, `video.finish`, `video.status`, the posts with pictures, a link or a video, `look.one`, `edit`,
+`remove`, the three figures, `comments.list`, `comments.under`, `comments.one` and `comments.answer`
+(`TOKEN_ALONE` in `test/whole.test.ts`). `facts` and `names` also ask about numbers that nobody compares.
+
+**What the caller does himself.**
+
+- Seals `Prepared.addresses`: whoever has one can upload. Empties them when the target is final; logs none.
+- Sends a part of a video without the token: the request names no secret, and none may be added.
+- Hands `sent` to `errorOf` for `edit` and `remove`.
+- Answers LinkedIn's challenge (`challengeCode`) on the webhook, at registration and every two hours; the wire does not.
+- Asks `comments.one` for the comment of a notice. The same notice can come several times: once for each subscriber, and
+  again after a failed delivery.
+- Takes no comment for removed because `comments.one` answered `not_found` (`gone`) under an `urn:li:activity:` thread, which
+  is how a notice names it: only when `list` of the post (for an answer, `list` with the comment it answers as `under`), read
+  to its end, does not have the number at the end of its URN either. `postExternalId` of `one` can be an `activity` too.
+- Reads `list` to its end: no page of LinkedIn's promises the newest first, whatever `CommentWire` says of `list`.
+- Forgets names after 24 hours and texts of comments after 48 (`commentNameHours`, `commentTextHours` of the rule file).
+- Subscribes to notices. `CommentWire` has no place for it yet (it needs our application's id, the person's URN and the
+  webhook address; "Subscription to notices" of the research page), so **only `notices` (asking) works by itself**.
+- Asks figures of `share` and `ugcPost` ids apart, for posts not older than 365 days and not removed, and writes no 0 over
+  a number above 0.
+- Looks at every post after its 201, and again after an `unclear` with `maybe_there` to a `publish`: never offers to send
+  it anew first. A candidate that fits and is `working` is probably the post: nothing is sent anew while one is there.
+- Takes an error in answer to a look for no word about the post.
+- Takes a post's id only from a target of this very account (an id a person typed is looked at first).
+- Takes no look by the id for the proof of a change: reads the text in the list, or repeats the newest whole text.
+- Changes only a post that a look called `published`.
+- Sends no answer to a comment again before `list` with that comment as `under` was read to its end and a person decided.
+- Sets its own limit of pages for looks and comments: the wire has none.
+
+**Recorded answers.** `test/recorded/<key>/` holds, for each of the 30 keys of `test/recorded/keys.ts` (29 requests and
+the notice), `request.json`, `answer*.json` and `error*.json`, each with LinkedIn's page, the day and `confirmed`; ids,
+names and texts are invented. `test/recorded/run.ts` judges them (`test/recorded.test.ts`; KPI TPO11-K1,
+`pnpm test packages/posts-wire-linkedin`). Beside them a small LinkedIn (`test/rest/front.ts`) stands before the
+pretended network of `@erp/posts`, for the shared cases (`test/contract.test.ts`, two left out by name) and for
+histories with faults and kills (`test/pretended.test.ts`).
+
+**Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
+written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
+
+## Blocks first: the check and the names (track TBLK1)
+
+What the tracks TBLK2 to TBLK12 stand on (`docs/design/part-60.md`): a check that keeps the number of screens drawn by code
+falling, small parts that pages share, a package in which modules name their data and their acts, and the seam through which
+a block reaches them. **People using the app see nothing of it**: no module names anything yet, nothing gives `modules` to a
+block, and the feature `blocks.general` is off and in no plan.
+
+### 1. The check `blocks-first`
+
+`tools/checks/blocks-first.mjs`, part of `pnpm check`. It finds what is drawn by code, in four kinds: `route` (an address of
+`apps/client` or `apps/admin`, from `createRoute` and from the files of `apps/client/src/screens/`, that draws anything but
+`PageView` or `StandardPage`), `block` (a type without settings, or named after a module), `panel` (a `registerRecordPanel`
+whose `Component` is not `blockPanel(…)`) and `table` (a tenant table `…_settings`, `…_prefs`, `…_defaults`, `…_policy` or
+`…_options`, but not `module_settings`). What it cannot see stands in the head of the file.
+
+`tools/checks/blocks-first-allow.json` holds one line for each, sorted by kind and name:
+
+| Member | Meaning |
+| --- | --- |
+| `kind`, `name` | what is found, a route as `client /settings/members` |
+| `reason` | why it is drawn by code, at least 20 characters |
+| `track` or `stays: true` | who converts it, or that it stays code; one of the two |
+| `expected` | the track that had planned the screen before this check; the line may stand until that track is in `autobuild/archive/` without the screen |
+| `added` | the track that adds a line under the exception below |
+
+`ceiling` is, per kind, the number of lines that name a track; `alsoCounted` names block types the rule cannot see.
+
+- **Only down.** The file is compared with main's at the merge base of `HEAD` and `origin/main`
+  (`tools/checks/main-version.mjs`, git only, never the network). A new line with a `track`, or a higher ceiling, is refused.
+  The one exception, until `autobuild/archive/TBLK12` exists: `"track": "TBLK12"` with `"added": "<track id>"`. A new line that
+  `stays` passes with its reason; the review of its step judges the reason.
+- When main at the merge base has no such file, there is nothing to compare; when it cannot be read, the check says "not
+  compared with main" and passes. When the newest `origin/main` has a lower ceiling than this tree, it passes with a warning.
+- `--count` prints the figures and `--count --blocks` on how many pages each general block stands; neither judges.
+  `node autobuild/coord.mjs progress` prints the line "Hand-coded screens: … to convert, … stay" from main's file.
+
+### 2. Shared parts in `packages/ui`
+
+- `@erp/ui/problem`: `problemOf(error, map, fallback = 'generic')` gives `{ key, values?, path? }`. The map is asked for
+  `CODE:reason`, then `CODE:<issue code>` (the first issue that has a line), then `CODE`. Also `errorCode`, `issuesOf`,
+  `conflictReason`. Each settings page keeps its map (`MEMBER_PROBLEMS`, `EMAIL_PROBLEMS`, …) beside its texts.
+- `@erp/ui/page-parts`: `PageFrame`, `PageStateView`, `FormDrawer`, `useReturnFocus`, `usePhone`, `SELECT_CLASS`. Every text
+  is a required prop. Neither entry is exported from `@erp/ui`, so that the client's first load does not get them from there.
+
+### 3. The names: `packages/module-registry`
+
+| Entry | Holds |
+| --- | --- |
+| `@erp/module-registry` | `defineView`, `defineOperation`, `defineModuleParts`, `defineModuleList`, `MODULE_PARTS`, `PART_NAME_PATTERN`, `ModulePartError` and the types |
+| `@erp/module-registry/names` | `PART_NAME_PATTERN` alone; the file imports nothing |
+| `@erp/module-registry/catalogue` | the types of the catalogue (`CatalogueEntry`) and `catalogueProcedures`; loads no declaration |
+| `@erp/module-registry/catalogue.json` | the generated catalogue of the client |
+
+- A **view** is a named read and is always served by the procedure `views.<module>.<name>`. An **operation** is a named act
+  over a procedure it names. Params and args are `{ field, labelKey, helpKey? }` with a field of `f.*`
+  (`@erp/settings-registry`). A broken declaration throws a `ModulePartError` when the code loads.
+- Tenant modules are one file each in `packages/module-registry/src/modules/` and one entry of `MODULE_PARTS`. Those of the
+  staff app stand in `packages/api-contract-admin/src/modules/` (`STAFF_MODULE_PARTS`, entry `@erp/api-contract-admin/modules`),
+  so that no staff name reaches the client.
+- `pnpm modules:catalogue` (`tools/modules/catalogue.ts`) writes both `catalogue.json` files. Feature, scope, grant or staff
+  permission, and effect are read from the `meta` of the procedure, never from the declaration. What JSON cannot hold is said:
+  `toInput: true` means that the declaration has to be loaded to run the operation.
+- The check `module-catalogue` refuses a file that is not a fresh run, a procedure that does not exist, a view that does not
+  only read, an operation that does, a text that is missing in English, a `refresh` or `confirm.preview` that names no such
+  view, and a name that main has and this tree has not. A name is permanent: `retired: true` ends its use.
+- A tenant procedure without `effect` counts as `change`. **A staff procedure has no `effect` in its `meta` (`AdminMeta`) yet**,
+  so the first staff view or operation has to add it there.
+  The first staff part also needs `@erp/settings-registry` as a dependency of `packages/api-contract-admin` and its
+  line in `.dependency-cruiser.cjs`; neither is there yet.
+
+### 4. The seam in the browser
+
+- `packages/blocks/src/modules.ts` holds `ModulesAccess`, the optional member `modules` of `BlockRuntime`, and four hooks:
+  `useModuleRows`, `useModuleRow`, `useOperation`, `useModuleSettings`. Without the member, or for a name that is unknown,
+  retired or not for this person, they answer `unavailable` and call nothing. Blocks import no registry, so the types are written
+  out there; `packages/blocks/test/modules.test.tsx` ties them to those of the catalogue.
+- `RuntimeApi.call?(procedure, input)` (`packages/runtime/src/data/RuntimeDataProvider.tsx`) is given by the app:
+  `moduleCall` in `apps/client/src/module-call.ts`, put on `api` and on every client of `previewApiFor` by `withCall`, and
+  `moduleCall` in `apps/admin/src/module-call.ts`, which nothing calls yet. A bare oRPC client answers every property, so
+  ask `Object.hasOwn(api, 'call')`.
+- **`moduleCall` is the only place where a text becomes the path of a procedure.** It sends only what `catalogueProcedures` of
+  the app's own catalogue names, exactly as written there, and rejects everything else with `NOT_FOUND` before a request. The
+  catalogue is a file of its own, loaded with the first call and never with the shell.
+
+### How the four fit
+
+A module declares a part (3); the command writes its name with the rights of its procedure into the catalogue (3); the runtime
+will build `modules` from the catalogue and `call` (4); a block uses it by name, and says a refusal with `problemOf` (2). So a
+screen can be a page of blocks, its address leaves the list, and the ceiling falls (1).
+
+| Still missing | Track |
+| --- | --- |
+| `viewProcedure`, the `views` group, the makers on the server, `view`, `useRows` and `useOne` of `modules` | TBLK2 |
+| the action `runOperation`, `operation` and `run` of `modules`, the pattern in `@erp/config` | TBLK3 |
+| bound modules (kind `settings` in the catalogue, two procedures in `catalogueProcedures`), `settings`, `settingsHref` | TBLK4 |
+
+## Lead matching and qualification in the inbox (track TINB4)
+
+Track TINB4 scores the leads of the unified inbox from what their conversations say and joins two leads that are
+one person. Spec: `autobuild/SPEC.md` QINB.60 to QINB.71; design `docs/design/part-36.md` D3, D12, D15 and section
+13. It builds on "Unified inbox (track TINB)", "Meta, WhatsApp and website chat channels (track TINB2)" (who a lead
+joins) and "AI replies and takeover in the inbox (track TINB3)" (the model turn, the notices). The code is
+`packages/server/src/inbox/leads/`. The screens are not built (`docs/BUILD_REPORT.md`, "Screens still open").
+Everything about who a sender is, what an unproven email or a typed key may do, and how facts nobody confirmed are
+marked stands in "Who a lead joins, and what reaches across it" and "What an email's sender proves"; this part adds
+the rest.
+
+**Qualification fields and the lead map.** The CRM template's lead type gained `address`, `service`, `urgency`,
+`budget`, `score`, `qualified`, `status`, `reasons`, `missing`, `assessed_at` and `merged_into`. The inbox knows an
+assessment by its own keys (`LEAD_ASSESSMENT_KEYS` of `leads/binding.ts`, each with its field type);
+`templates/crm/inbox/lead-map.json` names the field of each key, the status field and which of its options mean
+qualified, not a fit, merged and closed. `inbox.settings.bindLeads` looks those field keys up once on the lead
+type the inbox is bound to and stores the ids in `tenant.inbox_settings.lead_binding`. `score`, `qualified`,
+`assessedAt` and `mergedInto` are required; a key left out is never written. A binding that no longer fits the
+type answers `inbox_leads_binding_stale`, and nothing is assessed until the map is bound again.
+
+**Settings.** `tenant.inbox_settings.leads` holds one JSON object checked by one zod schema (`leads/settings.ts`:
+required facts, services, service area by postal codes, or by a radius, which no rule can measure, so the place stays unverified, budget floor, weights, qualifying score), at
+most 16,384 bytes. Its version is the inbox settings row's, shared with the other settings of that row.
+
+**Matching** (`leads/match.ts`). Keys of an identity are channel keys or, when an assessment finds an address or a
+number in what the customer wrote, keys with `source = 'conversation'`. `resolveLead` reads channel keys only, so
+a conversation key never attaches an identity; it only suggests. A pair of leads is suggested once per pair and
+reason (`tenant.inbox_merge_suggestions`): `shared_channel_key`, `unverified_channel_key`, `conversation_key` or
+`member`. A suggestion holds the kind of the key, never its value. A key a visitor only typed, against one a
+channel proved, is treated as "Who a lead joins, and what reaches across it" says.
+
+**The scope of the AI.** A turn reads the conversations of one person (`leadScope` of `inbox/lead-scope.ts`), not of
+every conversation on the lead. A member's merge widens it: whom the member confirmed as one person is written to
+`tenant.inbox_identity_confirmations`; an automatic merge writes none. Whose words an assessment reads follows the
+same rules and the proof of an email's sender (`wordsThatCount` of `leads/job.ts`, `unheardMail`).
+
+**Merging** (`leads/merge.ts`, job `inbox.leads.merge`). `startMerge` sets the suggestion to `merging`, writes whom a
+member confirmed and queues the job; `mergeLeads` runs eight steps of `merge_cursor.step`: checks; identities,
+keys and bookings; conversations; the assessment row; unread state; the two lead records; nothing points at the
+merged lead any more, else again from the second; the suggestion `merged`, the other suggestions re-pointed and
+an assessment of the kept lead asked for. Each step is one transaction, or record writes whose command ids are in
+the cursor first, so a run cut off anywhere is resumed by the job's retry or the sweeper. No record is deleted:
+the merged lead stays with the status "merged" and a reference to the kept one.
+- A merge starts without a member only for `shared_channel_key`, while the two leads share a key verified on both
+  sides at that moment (`verifiedKeySql`), never of a lead that is won or lost and never of a pair a member
+  dismissed. A suggestion whose leads share no such key becomes `unverified_channel_key` and waits for a member.
+- Two leads are of strangers when each has a proven person and no key is verified on both sides
+  (`betweenStrangers`). That is asked of the people on the leads, so also of a pair without a suggestion: a member's
+  merge of strangers needs `strangersConfirmed` with the `peopleKey` of who is there.
+- **What a member needs for a merge** (`leads/merge-rights.ts`, F-TINB4-14), because the merge writes with the
+  inbox's system store: the update right on both leads; neither the lead's status field nor the field of
+  `mergedInto` hidden or locked; the read and update right on conversations with their `lead` field open; the read right
+  on all messages (a rule with a condition or a link rule is refused as it stands), with the text not hidden (`hidesText`); each conversation of the merged lead readable and theirs to
+  update; and each of the kept lead readable, because the AI answers in the conversations of one from what was
+  written in the other's once a member said they are one person. A conversation nobody owns counts as its lead's
+  owner's, so the role `sales`, which updates what it owns, still merges its leads. Each refusal is the same
+  `FORBIDDEN`. The conversations are asked in one statement a question, however many there are (`mayAllLinked` of
+  `@erp/records`, by their link rows). A field of a lead the member may not write is not filled on the kept lead:
+  when some are locked for them, `merge_cursor.fillable` names from the start the only fields the merge fills
+  besides those the inbox keeps of its messages, so one bound after the decision is not filled either. What was
+  left is in `notCarried` of step 6's audit row and stays on the merged lead. An automatic merge asks none of this.
+- A merge takes the bookings of the merged lead along, under the booking lock, so a kept lead may hold two; it
+  books no third while one of them is ahead, and the AI cancels neither ("Who a lead joins").
+- When a rule of the workspace refuses values the merged lead gives, the kept record stays as it is, the merge
+  ends and the audit row of step 6 names the fields (`notCarried`, ids, no value). When the merged lead's mark
+  itself is refused, the merge waits and the sweep resumes it.
+- A merge that meets an assessment write left open on the merged lead looks again every 30 seconds while that
+  write is younger than five minutes; after that it ends and the sweep resumes it once the write has ended.
+- The sweeper (`inbox/sweep.ts`) queues again a `merging` suggestion that was not updated for 5 minutes, and an
+  `open` one older than 5 minutes that merges without a member; one that cannot be merged now is asked again
+  after twice the time each round (at most a day).
+
+**The assessment.** The rules are pure functions in `leads/assess/*`: the facts and the settings give a score,
+"qualified" and the reasons, with no model, database or clock. The texts of reasons hold no value. The facts are
+read by one model turn (`extractLeadFacts` of `leads/fields.ts` through `inboxModelTurn`, task `inbox.leads`, the
+forced tool `record_lead_facts`) over the person's last 200 messages. The model gets the messages, who wrote each,
+when and on which platform, and the names of the services from the settings; no field of the lead record, no id and no name the inbox holds. A fact stays only with
+a quote that is in a message the customer wrote, and an address, a number or an amount only as that message has
+it. The reply turn's tool `update_lead_fields` only notes that facts were given; the assessment reads them itself.
+
+**The job `inbox.leads.assess`** (registered under `inbox.core`; its handler asks for `inbox.ai.leads` first). It runs on an inbound `inbox.message.stored` and on
+`job.inbox.leads.assess`, which a reply turn, a finished merge, a write that met too many conflicts, `assessNow`
+and the sweeper write. Requests are folded: at most one run a lead per 60 seconds, and one run answers all requests
+made before it began. A record write of an earlier run is finished first. A lead that is won, lost or merged is not
+assessed and no turn is spent. A value a member set or cleared is theirs from then on: the record history is read
+against `inbox_lead_assessments.written_values` (what the inbox wrote itself). One assessment is one record write
+through its stored command id, and it always carries the lead's status, so that a lead made won, lost or merged
+meanwhile is a conflict. A run that asked the model, that found no words to ask about, or that the AI limit stopped, leaves an `inbox_ai_turns` row
+(`assessed`, `limit` or `failed`); no text is stored.
+
+**The mark of not being a fit** (`not_a_fit_code`, F-TINB4-15). The reply turn's `mark_not_a_fit` is a judgement of the
+whole lead that lasts, so the assessment takes it only while the lead is one person's (`onePerson` of
+`wordsThatCount`): a proven one, a website visitor alone on it, or visitors a member's merge confirmed as one. Once
+visitors nobody confirmed are together on a lead nobody proved, a mark that is stored ends, whoever it was made of,
+and one that comes is not taken. On a lead with unproven emails only, a mark speaks for the conversation it was made
+in: it stays while that goes on, since the AI is paused for that address and marks nothing again, and ends with a
+message in a conversation no turn marked. A turn that marks has the code `marked_not_a_fit` in its `guard_codes`,
+also when its outcome is another (`handoff`). A mark that ends is `lifted` in the row until a run has set a status
+"not a fit" the inbox wrote back to that of a new lead; a member's status stays. When somebody joins the lead while a
+run works, its request stays open, so that their own message is assessed.
+
+**Tables.** `3630` (lead binding and settings, `inbox_lead_assessments`, `inbox_merge_suggestions`, the outcome
+`assessed`), `3631` (`source` of identity keys), `3632` (identity confirmations), `3633` (time of the last
+assessment), `3634` and `3635` (runs with unproven emails, facts nobody confirmed), `3636` (a message sent again),
+`3637` (another sender in an email thread), `3638` (which meetings a text of the AI names), `3639` (index of
+identity keys by lead), `3734` (limit of what the AI books for website visitors).
+
+**Jobs while the account is not open** (`account` of `defineJob`). `inbox.leads.assess` `drops`: nothing a customer
+wrote is lost, because the next assessment reads the whole history. `inbox.leads.merge` `records`: a merge goes
+on, asks no model and sends nothing.
+
+**Notices to staff.** The caps (website chats 5 an hour, the other channels together 30, marked and stranger
+messages 30 of their own), the marked message, the stranger's emergency and the handover rules are in "AI replies
+and takeover in the inbox". TINB4 adds: when the last reply run of a customer's message died, or could not write
+its failure, the sweeper tells staff once (`deadTurns` of `inbox/ai/reply/claim.ts`, `leftUnanswered` of
+`reply/job.ts`; a lease older than 10 minutes counts as dead). In a conversation longer than the messages a turn
+is given, the AI's next answer is not taken for its first.
+
+**What members with few rights are told.** `unconfirmed` of `assessment.get` is null ("not told") for a caller who
+may read no message or from whom their text is hidden. `lastInboundAt` of `inbox.leads.list` is null for a caller
+from whom `last_message_at` or the message text is hidden, and the cursor of the unread leads names no time to
+them.
+
+**Files from outside and the storage limit** (TINB4S08g, `inbox/storage.ts`). An attachment of a message and a
+website visitor's upload stop at the storage limit (`storageLeft`, the limits with the billing state applied). A
+message is still stored, assessed and answered without its file; no message or lead is refused for a full record
+limit.
+
+**Procedures.** Nine; the rows are in section 10. Grant `customize` marks an administrator's; the member ones take
+no grant, and the caller's own record store decides (a lead it does not return is `NOT_FOUND`).
+
+| Procedure | Feature | Grant | Effect | Input -> output |
+| --- | --- | --- | --- | --- |
+| `inbox.settings.bindLeads` | `inbox.core` | `customize` | change | `{ map }` -> `{ leadBinding }` |
+| `inbox.leads.settings.get` | `inbox.ai.leads` | `customize` | read | none -> `{ settings, version, issues }` |
+| `inbox.leads.settings.set` | `inbox.ai.leads` | `customize` | change | `{ expectedVersion, settings }` -> `{ settings, version }` |
+| `inbox.leads.assessment.get` | `inbox.ai.leads` | none | read | `{ leadId }` -> `{ leadId, values, unconfirmed, assessedAt, state }` |
+| `inbox.leads.assessNow` | `inbox.ai.leads` | none (update right on the lead) | spend | `{ leadId }` -> `{ queued }` |
+| `inbox.leads.suggestions.list` | `inbox.core` | none | read | `{ state?, cursor?, limit? <= 50 }` -> `{ items, nextCursor }` |
+| `inbox.leads.suggestions.accept` | `inbox.core` | none (update right on both, and the rights of a merge) | change | `{ id, keepId, strangersConfirmed?, peopleKey? }` -> `{ id, state }` |
+| `inbox.leads.suggestions.dismiss` | `inbox.core` | none (update right on both) | change | `{ id }` -> `{ id, state }` |
+| `inbox.leads.merge` | `inbox.core` | none (update right on both, and the rights of a merge) | change | `{ keepId, mergeId, strangersConfirmed?, peopleKey? }` -> `{ suggestionId, state }` |
+
+`issues` is in the answer of `inbox.leads.settings.get` alone: the row of section 10 names it for `get` and `set` together,
+but a `set` with an issue is refused (`VALIDATION`), so its answer has none.
+
+**What main had that was reused instead of ported.** The `docs/DECISIONS.md` lines that start `- TINB4 (`: the
+lead record type and `inbox_ai_turns` of TINB and TINB3, the binding by keys, the TINB3 settings pattern and prompt
+helpers, the US states and ZIP code of the country pack and `@erp/scheduling`, `resolveLead`, the record store and
+its history, the job worker and sweeper, `inboxModelTurn` on the AI SDK, the quote check of `@erp/knowledge`,
+`mayWrite`, `countDailyKey`, `scanReturned`, the proof of an email's sender, the
+storage limit and `notifyAll`.
+
+**Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
+model.
 
 ## Inbox evaluation set (track TEVL2)
 

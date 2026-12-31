@@ -14,7 +14,7 @@ import {
   ADS_PLATFORMS,
   type BuiltAdsPlatform,
 } from '../../../src/advertising/transport/platforms.ts';
-import { checkRequest } from '../../../src/advertising/transport/request.ts';
+import { checkRequest, LINKEDIN_HEADERS } from '../../../src/advertising/transport/request.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
 import { foreignId, SAMPLES, type Sample } from './requests.ts';
 
@@ -223,10 +223,6 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
     for (const s of SAMPLES[platform]) {
       const { ids, unreadable } = named(platform, s.request);
       expect(unreadable, label(s)).toBe(false);
-      if (s.request.url.includes('/dms-uploads/')) {
-        expect(ids, label(s)).toEqual([]);
-        continue;
-      }
       const seen = new Set(ids.map(({ id }) => id));
       for (const id of [...idsOf(s), ...(s.target ? [s.target] : [])])
         expect(seen, label(s)).toContain(id);
@@ -264,8 +260,9 @@ describe('without `objects`', () => {
     for (const s of only.filter((x) => idsOf(x).length > 0))
       expect(bare(s), label(s)).toBe('no_account');
     const upload = find('linkedin', 'uploadImage');
-    const empty = { ...upload, objects: [] };
-    expect(reason(atTenant(empty))).toBe('no_account');
+    // The picture stands in the address, so the ids the caller gives must hold it.
+    for (const objects of [[], ['544444444'], ['C5600FAKE0000000002']])
+      expect(reason(atTenant({ ...upload, objects }))).toBe('other_object');
   });
 
   it('only the fixed reads name nothing', () => {
@@ -515,7 +512,13 @@ describe('the door of discovery', () => {
   const get = (platform: BuiltAdsPlatform, address: string) =>
     at({
       platform,
-      request: { method: 'GET', url: `https://${address}`, headers: {}, secrets: [] },
+      request: {
+        method: 'GET',
+        url: `https://${address}`,
+        // Without them no request of LinkedIn gets as far as its account.
+        headers: platform === 'linkedin' ? LINKEDIN_HEADERS : {},
+        secrets: [],
+      },
     });
   const NEEDED = ['listAccounts', 'listIdentities', 'getAccount'];
   const needed = ALL.filter((s) => s.kind !== 'manager' && NEEDED.includes(s.operation));
@@ -628,10 +631,21 @@ describe('the door of discovery', () => {
       ['google', 'datamanager.googleapis.com/v1/x'],
       ['tiktok', 'business-api.tiktok.com/open_api/v1.2/bc/get/'],
       ['linkedin', 'api.linkedin.com/v2/adAccountsV2'],
-      ['linkedin', 'www.linkedin.com/dms-uploads/x'],
+      ['linkedin', 'www.linkedin.com/dms-uploads/C5600FAKE0000000001/uploaded-image/0'],
       ['microsoft', 'fakereports0001.blob.core.windows.net/x.zip'],
     ] as const)
       expect(get(platform, address), address).toBe('not_listed');
+  });
+
+  it('cannot read an upload address that names no picture, and neither can the other doors', () => {
+    const url = 'https://www.linkedin.com/dms-uploads/x';
+    expect(get('linkedin', 'www.linkedin.com/dms-uploads/x')).toBe('unreadable');
+    const upload = find('linkedin', 'uploadImage');
+    expect(reason(atTenant(upload))).toBe('ok');
+    const asked = { ...upload.request, url };
+    expect(at(upload, { url })).toBe('unreadable');
+    expect(reason(atTenant(upload, asked))).toBe('unreadable');
+    expect(reason(atManager(upload, asked))).toBe('unreadable');
   });
 
   it('takes Microsoft’s search of accounts by one user only', () => {

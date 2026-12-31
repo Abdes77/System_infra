@@ -8,9 +8,9 @@
 // for each other. Every role, staff user and tenant here is made by this file.
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
+import { closeConnections, setStaffChangeWaitForTests, withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
 import { saveStaffRole } from '../../src/procedures/staff-roles.ts';
@@ -22,6 +22,13 @@ import {
   STAFF_CHANGE_LOCK_KEY,
 } from '../../src/staff-rules.ts';
 import { adminTestApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KEY = STAFF_CHANGE_LOCK_KEY.toString();
 const sql = <R extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
@@ -193,7 +200,7 @@ describe('the staff lock in support.start', () => {
         await reached(locked.promise, changing, 'the change');
         const before = new Set(await waiters());
         const app = adminTestApp({ session: { ...contextOf(s.staffId, s.roleKey).staff } });
-        const starting = app.call('support.start', input());
+        const starting = app.call('support.start', { ...input(), staffId: s.staffId });
         let settled = false;
         void starting.finally(() => {
           settled = true;
@@ -323,7 +330,7 @@ describe('the staff lock in support.start', () => {
     try {
       await reached(locked.promise, holding, 'the holder');
       const app = adminTestApp({ session: { ...contextOf(s.staffId, s.roleKey).staff } });
-      const starting = app.call('support.start', input());
+      const starting = app.call('support.start', { ...input(), staffId: s.staffId });
       const late = new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error('the start still waits')), 5000).unref();
       });

@@ -20,7 +20,7 @@
     "inbox_leads_keep": "The lead to keep must be one of the two leads, and the same one while they are being merged.",
     "inbox_leads_merging": "One of these leads is being merged right now. Try again in a moment.",
     "inbox_leads_member": "Only a member can decide to merge these leads.",
-    "inbox_leads_strangers": "These leads may be two different people: only what somebody typed or wrote links them. Confirm that they are one person before you merge them.",
+    "inbox_leads_strangers": "These leads may be two different people: nothing proven links them. Confirm that they are one person before you merge them.",
     "inbox_leads_changed": "The two leads changed: somebody joined or left one of them since you looked. Look at them again before you merge them.",
     "inbox_leads_not_bound": "The inbox is not connected to the lead fields it writes an assessment to, or no longer fits them: connect the lead fields first.",
     "inbox_assess_limit": "This lead was assessed on request {max} times today. Try again tomorrow.",
@@ -83,13 +83,13 @@
       },
       "area": {
         "zipExcluded": "The ZIP code is one the business does not serve.",
-        "stateNotServed": "The job is in {state}, outside the states served.",
+        "stateNotServed": "The state is not one the business serves.",
         "zipServed": "The ZIP code is one the business serves.",
         "placeServed": "The place is one the business serves.",
         "noRestriction": "No service area is set: every location is accepted.",
         "stateUnknown": "The state could not be told from the location.",
-        "stateServed": "The job is in {state}, a state the business serves.",
-        "radius": "The location could not be checked against the {km} km service radius.",
+        "stateServed": "The state is one the business serves.",
+        "radius": "The location could not be checked against the service radius.",
         "zipNotServed": "The ZIP code is not one the business serves.",
         "zipMissing": "No ZIP code was given to check against the ZIP codes served.",
         "zipOnly": "Only a ZIP code was given; the business lists places it serves.",
@@ -99,7 +99,7 @@
       "outOfArea": "Outside the service area. {why}",
       "serviceNotOffered": "The service asked for is one the business does not take.",
       "serviceUnlisted": "The service is not clearly one of the services the business lists.",
-      "budgetBelowMinimum": "The budget ({amount}) is below the business's minimum ({minimum}).",
+      "budgetBelowMinimum": "The budget is below the business's minimum.",
       "notDecisionMaker": "The customer cannot approve the work.",
       "notALead": "Not a lead: {category}.",
       "declined": "Required detail not given: {detail}.",
@@ -179,7 +179,8 @@
       "meetingLiveAt": "You have a meeting with us on {when}.",
       "meetingLive": "You have a meeting with us: our team will confirm its time with you.",
       "memberMeetingAt": "The AI booked a meeting for this customer, and it stands: {when}.",
-      "memberMeeting": "The AI booked a meeting for this customer, and it stands. Its time is not known here."
+      "memberMeeting": "The AI booked a meeting for this customer, and it stands. Its time is not known here.",
+      "memberMeetingCancelledAt": "The cancelled meeting was on {when}."
     },
     "booking": {
       "title": "Meeting"

@@ -7,8 +7,8 @@
 // `verify: FAILED at "<label>"`; phases that fail within `settleMs` of the first failure are
 // named too, then every phase still running is stopped with its whole process tree and reported
 // as stopped, never as failed. `--only <phase>` runs ensure and that one phase the same way.
-// `--only test --shard <n>/<count>` runs one of `count` equal parts of the test files (Vitest's
-// own --shard): GitHub runs the parts on machines of their own (docs/HOWTO.md, "Keep pnpm verify
+// `--only test --shard <n>/<count>` runs one of `count` parts of the test files, of equal time
+// (tools/test/shard-split.mjs): GitHub runs the parts on machines of their own (docs/HOWTO.md, "Keep pnpm verify
 // under its limit"). Without arguments verify is always the whole gate.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -54,7 +54,7 @@ export function parseArgs(argv, names = PHASE_NAMES) {
 
 /**
  * The lanes for a machine of `cpus` CPUs. From three CPUs the tests run beside one lane of
- * typecheck, lint and check (the CPU the tests leave free takes it; TVSPS03). On two CPUs or fewer
+ * typecheck, lint and check (the CPUs the tests leave free take it; TVSPS03). On two CPUs or fewer
  * every CPU is taken by the tests and PostgreSQL, so the phases run one after another, the tests
  * last (docs/DECISIONS.md, "TVSP close").
  */

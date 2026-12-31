@@ -15,7 +15,11 @@
 //     the version of the lead it is based on;
 //   4 the record write, under that command id (records.md §6.14);
 //   5 one change confirms it: the number, what the inbox wrote and at which version.
-// A run that finds a stored write finishes that one first, so a retry writes once. An assessment that
+// A run that finds a stored write finishes that one first, so a retry writes once. Written is what the
+// history has under the command id, not what the store answers: after a restore of the tenant the
+// command of a write made since the restore point is still known, so the store answers it without
+// writing. Such a write counts as a conflict: it is dropped and made anew under a new id, which nobody
+// has used, so this happens once for a stored write and ends. An assessment that
 // would change nothing but its time writes no record when the last one is less than an hour old: else
 // every message would add a version that says nothing. `assessed_at` of the row is exact either way.
 //
@@ -96,6 +100,11 @@ export interface WriteAssessmentOptions {
    * assessments were made with emails nobody proved (`job.ts`). Members' values stay, as always.
    */
   anew?: boolean;
+  /**
+   * The mark that gave the lead the status "not a fit" says nothing of it any more (`job.ts`): where the
+   * inbox wrote that status and the assessment decides none, it becomes that of a new lead.
+   */
+  lifted?: boolean;
   /** The facts come from emails whose sender nobody proved: they are marked (`unconfirmed.ts`). */
   unproven?: boolean;
   /** Who the audit rows name; default the system. */
@@ -147,6 +156,7 @@ const NO_ROW: AssessmentRow = {
 interface WriteRun {
   db: TenantDb;
   store: InboxRecords['store'];
+  keeping: InboxRecords['keeping'];
   binding: LeadBinding;
   leadId: string;
   actor: Actor;
@@ -154,11 +164,13 @@ interface WriteRun {
   withoutContact: boolean;
   /** What the inbox wrote besides the facts and the assessment does not say goes (`anew`). */
   anew: boolean;
+  /** A status "not a fit" the inbox wrote goes (`WriteAssessmentOptions.lifted`). */
+  lifted: boolean;
   /** The facts are marked as not confirmed (`WriteAssessmentOptions.unproven`). */
   unproven: boolean;
   /** The fields of the facts. */
   facts: ReadonlySet<string>;
-  /** The fields the store refused a value of; they are left out. */
+  /** The fields the store refused a value of; they are left out, the status stays the lead's own. */
   refused: Set<string>;
   schema: () => Promise<SchemaView>;
 }
@@ -247,11 +259,13 @@ function writeRun(
   return {
     db,
     store: records.store,
+    keeping: records.keeping,
     binding,
     leadId,
     actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
     withoutContact: !options.contactFacts,
     anew: options.anew === true,
+    lifted: options.lifted === true,
     unproven: options.unproven === true,
     facts: new Set(Object.values(factFields(binding))),
     refused: new Set(),
@@ -328,6 +342,8 @@ function valuesOf(binding: LeadBinding, assessment: LeadAssessment, now: Date): 
 
 /** Whether a field is never written: a contact of somebody else's lead, or a refused value. */
 function isLeftOut(run: WriteRun, fieldId: string): boolean {
+  // The status always goes along: it is what makes a lead won, lost or merged meanwhile a conflict.
+  if (fieldId === run.binding.statusFieldId) return false;
   if (run.refused.has(fieldId)) return true;
   return run.withoutContact && CONTACT_FACTS.some((key) => run.binding.fields[key] === fieldId);
 }
@@ -378,16 +394,20 @@ async function valuesFor(
   for (const [fieldId, value] of Object.entries({ ...gone, ...wanted })) {
     if (!isLeftOut(run, fieldId) && isOurs(fieldId)) values[fieldId] = value;
   }
-  if (!isLeftOut(run, statusFieldId)) {
-    const current = lead.values[statusFieldId];
-    const ours = isOurs(statusFieldId);
-    if (status && ours) {
-      values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
-    } else if (run.anew && ours && !isEmpty(row.written[statusFieldId])) {
-      values[statusFieldId] = await newStatus(run, true);
-    } else if (!isEmpty(current)) values[statusFieldId] = current;
-    else values[statusFieldId] = await newStatus(run, ours);
-  }
+  const current = lead.values[statusFieldId];
+  const ours = isOurs(statusFieldId);
+  // One the store refused stays as it is (`save`).
+  const decides = ours && !run.refused.has(statusFieldId);
+  if (status && decides) {
+    values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
+  } else if (
+    decides &&
+    ((run.anew && !isEmpty(row.written[statusFieldId])) ||
+      (run.lifted && row.written[statusFieldId] === options.notAFit))
+  ) {
+    values[statusFieldId] = await newStatus(run, true);
+  } else if (!isEmpty(current)) values[statusFieldId] = current;
+  else values[statusFieldId] = await newStatus(run, ours);
   return values;
 }
 
@@ -716,7 +736,7 @@ async function save(
   shut: 'gone' | 'closed' | null,
 ): Promise<number | 'gone' | 'closed' | 'conflict' | 'refused' | 'again'> {
   if (!lead) return 'gone';
-  const { typeId } = run.binding;
+  const { typeId, statusFieldId } = run.binding;
   // The write of a run that was cut off: made already, perhaps with members' edits after it.
   const made = await versionOf(run, open, lead.version);
   if (made !== null) return made;
@@ -725,15 +745,22 @@ async function save(
   const values = Object.fromEntries(
     Object.entries(open.values).filter(([fieldId]) => !isLeftOut(run, fieldId)),
   ) as ValuesPatch;
+  // A status that is no option any more is carried all the same, unchanged.
+  const status = values[statusFieldId];
+  const store =
+    typeof status === 'string' && status === lead.values[statusFieldId]
+      ? run.keeping(typeId, statusFieldId, status)
+      : run.store;
   try {
-    const { version } = await run.store.update(typeId, run.leadId, {
+    const { version } = await store.update(typeId, run.leadId, {
       expectedVersion: open.baseVersion,
       values,
       commandId: open.commandId,
     });
-    // A repeated command answers the record as it is now, which others may have changed since.
+    // A repeated command answers the record as it is now, which others may have changed since. With no
+    // version that bears it, a restore took the write away: nothing was written now either.
     if (version === open.baseVersion + 1) return version;
-    return (await versionOf(run, open, version)) ?? version;
+    return (await versionOf(run, open, version)) ?? 'conflict';
   } catch (error) {
     if (error instanceof NotFoundError) return 'gone';
     if (error instanceof ConflictError) {
@@ -742,12 +769,17 @@ async function save(
     if (!(error instanceof ValidationError)) throw error;
     // An urgency that is no option, an email another lead holds: the other fields are written.
     const named = error.issues.map((issue) => issue.path).filter((path) => path in values);
+    // The lead's own status is refused too: there is no write that would notice another one.
+    if (named.includes(statusFieldId) && run.refused.has(statusFieldId)) return 'refused';
     for (const fieldId of named) run.refused.add(fieldId);
     return named.length > 0 ? 'again' : 'refused';
   }
 }
 
-/** The version the write `open` made, among those after its base up to `latest`; null: none. */
+/**
+ * The version the write `open` made, among those after its base up to `latest`; null: none. The store
+ * merges a save over at most `MERGED_VERSIONS_MAX` newer versions, so it is never a later one.
+ */
 async function versionOf(run: WriteRun, open: OpenWrite, latest: number): Promise<number | null> {
   const until = Math.min(latest, open.baseVersion + MERGED_VERSIONS_MAX + 1);
   for (let version = open.baseVersion + 1; version <= until; version++) {

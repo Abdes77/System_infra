@@ -291,7 +291,9 @@ export function defineLinkAction<I, V>(def: {
   feature: FeatureKey;               // the module's own key; checked at creation and at every request
   input: z.ZodType<I>;               // a union when the page offers more than one thing to do
   output: z.ZodType<V>;              // strict: a field not named here never leaves the server
-  files?: { most: number; kinds: 'pictures' | 'documents' };
+  files?: { most: number; kinds: 'pictures' | 'documents' };       // for uploads
+  downloads?: (view: V) => { fileId: string; name: string }[];      // A50-52-1: what the page may fetch, asked anew at each request
+  opened?(c: LinkChange, subject: Subject): Promise<void>;          // A50-52-2: called at `open`, at most once a minute
   maxDays: number;                   // 1 to 90
   maxUses?: number;                  // default 200, at most 2,000; a repeated command does not count
   title(ctx, subjects: Subject[]): Promise<Map<string, string>>;   // names for the company's list of links, with the reader's rights; a subject may be no record
@@ -300,8 +302,10 @@ export function defineLinkAction<I, V>(def: {
 }): LinkAction<I, V>;
 export function createActionLink(c, i: { action: LinkAction | string; subject: Subject; expiresAt: Date; language?: string; replaces?: boolean }): Promise<{ id: string; url: string }>;
 export function revokeActionLinks(c, i: { action: string; subject: Subject }): Promise<{ count: number }>;
-// LinkRead: { tx, tenantId, subject, linkId, language, now }.  LinkChange: LinkRead with a TenantWriteTx, the actor of the link, and files(ids): FileRef[]
+// LinkRead: { tx, tenantId, subject, linkId, language, now }.  LinkChange: LinkRead with a TenantWriteTx, the actor of the link, address: string | null, and files(ids): FileRef[]
 ```
+
+- **Asked by part 52 on 25 December 2026** (its 5.4), taken in. *A file to fetch* (A50-52-1): `POST /api/links/file` `{ fileId }` gives only an id that the action's own `downloads` names at that moment, clean after the scan, as a signed address of 60 seconds, counted per link. *Opened* (A50-52-2): `action_links` has `first_opened_at` and `last_opened_at`, written at `open` at most once a minute; the page calls `open` from a script without a button after the token was read, so a mail program that only fetches the address opens nothing. **TSAL11 builds these two** in this part's route module, with migration 5244 (S02) and an independent review on isolation; TPREP4 leaves the members out and nothing of it waits. *The address* (A50-52-3): `LinkChange.address` is the network address of who uses the link; an action may keep it in its own evidence, no list or log of ours does. TPREP4 builds this one. *A locked account, and more time* (A50-52-4): while the account is `restricted` or `shut` the page of a link says a kind sentence instead of 404 and takes no answer (this replaces "`shut` answers 404, `restricted` allows only `open`" of point 3 below for the page itself; the procedures stay refused); `extendActionLinks(c, { action, subject, by })` prolongs live links by the time the account was not open, past the 90 days if need be. **TSAL11 builds both** in this part's route module (5244), with the same review; TPREP4 leaves them out and nothing of it waits.
 
 - `subject` comes from the stored row, never from the request. `LinkRead` holds no record store: a module that must read records does so with `memberAccess` (6.4) or its own limited system store, and names each field in `output`. `view`, `run` and all they import must pass the test of the portal's bundle: nothing of `auth/`, `billing/`, `procedures/`. This holds for `saveChecklistAnswers`, `addChecklistPhotos` (TPREP1) and `applyStep` (TPREP2) too, each with that test from the start: whoever needs the live rights of another member asks in a job (`processes.notices`).
 - A link has one action and one subject. Several things to do are a union in `input`; several units are one subject of the owning module that holds a fixed list (TPREP7 does this for partners).

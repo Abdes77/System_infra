@@ -56,7 +56,7 @@ Cloudflare is chosen in decision 015 because of custom domains. It also serves t
                                           │
         ┌─────────────────────────────────▼──────────────────────────────────┐
         │  EDGE — Cloudflare                                                  │
-        │  TLS for app.vanyretechnologies.com, *.vanyreapp.com, custom domains│
+        │  TLS for app.vanyre.ai, *.vanyre.app, custom domains│
         │  firewall, rate limits · static app files                           │
         │  hostname or API key → tenant → region · signs what it forwards     │
         └───────┬───────────────────────┬────────────────────────┬───────────┘

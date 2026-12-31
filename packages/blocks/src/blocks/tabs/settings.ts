@@ -10,6 +10,11 @@ export const tabSettings = z.object({
   label: z
     .record(z.string(), z.string().max(200))
     .meta({ title: 'Label', 'x-label': 'records:tabs.settings.label' }),
+  feature: z
+    .string()
+    .max(100)
+    .optional()
+    .meta({ title: 'Feature', 'x-label': 'records:tabs.settings.feature' }),
 });
 
 export const tabsSettings = z

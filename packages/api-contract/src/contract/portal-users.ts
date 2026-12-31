@@ -136,6 +136,15 @@ export const portalUsers = {
   resendInvitation: procedure({ ...manage, effect: 'change' })
     .input(idInput)
     .output(z.object({ sent: z.literal(true) })),
+  /**
+   * Lets the user ask for sign-in codes again when those of the hour are used up (somebody else
+   * may have asked for them): as many as in a fresh hour, and the open codes stop working. The
+   * sessions stay. At most 3 times in 60 minutes for one user (else `VALIDATION`, path `id`, code
+   * `rate_limited`).
+   */
+  resetSignIn: procedure({ ...manage, effect: 'change' })
+    .input(idInput)
+    .output(z.object({ reset: z.literal(true) })),
   /** Ends every session of the user; `ended` counts them. */
   sessionsEnd: procedure({ ...manage, effect: 'change' })
     .input(idInput)

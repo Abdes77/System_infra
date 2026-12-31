@@ -1,9 +1,13 @@
 // The fact look-up of every automation (TKNW2S01; autobuild/SPEC.md Q37.20, Q37.25;
 // docs/design/part-37.md sections 4, 5): how facts of a business are shown in a prompt
 // (`factsBlock`) and the read-only AI SDK tool `look_up_facts` (`lookUpFactsTool`), which asks
-// `retrieveKnowledge` for the facts a question needs. The AI SDK runs the call like any other tool
-// of the run; there is no loop, model seam or second retriever here. A run without a model loop
-// calls `retrieveKnowledge` or `coreFacts` itself.
+// `readKnowledge` for the facts a question needs. The AI SDK runs the call like any other tool of
+// the run; there is no loop, model seam or second retriever here. A run without a model loop calls
+// `readKnowledge` itself.
+//
+// Who asks is a reader of `readers.ts`, a reply when the run names none (Q45.506). The result goes
+// to a model, so a reader that may not feed one (`searchReader` gets internal facts whatever
+// `ai.sends` says) is refused when the tool is built, as is an object that is no registered reader.
 //
 // The tenant is the run's, closed over when the tool is built, never the model's and never an
 // option. The input has one field, `question`, and `z.object` drops every other key, so a tenant id
@@ -11,11 +15,13 @@
 // The tool writes nothing: what it found is pushed to the run's `seen` list, which is what the run
 // may state as fact.
 // The line format of `factsBlock` is taken from the owner's repository (THIRD_PARTY.md).
+import { getTenantDb } from '@erp/db';
 import { type Tool, tool } from 'ai';
 import { z } from 'zod';
 import { scrubError } from '../adapters/scrub.ts';
 import { dataLine, dataText } from '../ai/prompt-data.ts';
-import { retrieveKnowledge } from './retrieve.ts';
+import { readKnowledge } from './read.ts';
+import { assertKnowledgeReader, type KnowledgeReader, replyReader } from './readers.ts';
 
 /** A fact as a prompt shows it: no id, origin or person. */
 export interface PromptFact {
@@ -70,7 +76,7 @@ const BAD_INPUT =
   'The input was not valid and nothing was read: question must be a text of 1 to 500 characters.';
 const READ_FAILED = 'The look-up failed and nothing was read. Do not guess.';
 
-/** How the knowledge base is asked: `retrieveKnowledge`'s shape. */
+/** How the knowledge base is asked; only the three fields of a `PromptFact` are used. */
 export type FactRetriever = (
   tenantId: string,
   question: string,
@@ -86,9 +92,14 @@ export interface LookUpFactsOptions {
   readonly limitReached?: string;
   /** The most look-ups of the run: a whole number from 1 to 10. */
   readonly maxCalls?: number;
-  /** The facts one look-up returns at most (`retrieveKnowledge` caps it at 20). */
+  /** The facts one look-up returns at most (`readKnowledge` caps it at 20). */
   readonly limit?: number;
-  /** Tests pass their own. */
+  /**
+   * Who asks: a constant of `readers.ts` with `toModel: true`; `replyReader` when absent. An
+   * advertisement names `advertisingReader`, the assistant of members `assistantReader`.
+   */
+  readonly reader?: KnowledgeReader;
+  /** Tests pass their own; the reader is checked all the same. */
   readonly retrieve?: FactRetriever;
 }
 
@@ -111,7 +122,9 @@ export function lookUpFactsResult(
  * that fails the schema, answers `status: rejected` and reads nothing. A read that fails answers
  * `status: rejected` too: the SDK would give the model the text of a thrown error, which can name
  * hosts and tables, so it goes to the log only. Build one per run: the calls are counted by the
- * tool. A `maxCalls` outside 1..10 is a `RangeError`.
+ * tool. Refused while it is built, not in the middle of a run: a `maxCalls` outside 1..10
+ * (`RangeError`), a reader that is not registered (`UnknownKnowledgeReaderError`) and one that may
+ * not feed a model (`TypeError`).
  */
 export function lookUpFactsTool(
   tenantId: string,
@@ -123,10 +136,16 @@ export function lookUpFactsTool(
     limitReached = LIMIT_REACHED,
     maxCalls = MAX_FACT_LOOKUPS,
     limit = LOOK_UP_FACTS_LIMIT,
-    retrieve = retrieveKnowledge,
+    reader = replyReader,
+    retrieve = async (tenant, query, { limit: most }) =>
+      (await readKnowledge(getTenantDb(tenant), reader, { query, limit: most })).facts,
   } = options;
   if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > HIGHEST_MAX_CALLS) {
     throw new RangeError(`maxCalls must be a whole number from 1 to ${HIGHEST_MAX_CALLS}`);
+  }
+  assertKnowledgeReader(reader);
+  if (reader.toModel !== true) {
+    throw new TypeError(`${LOOK_UP_FACTS}: the reader ${reader.key} may not feed a model`);
   }
   let calls = 0;
   return tool({

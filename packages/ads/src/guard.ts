@@ -146,6 +146,9 @@ export interface GuardVerdict {
   worstCase: WorstCase | null;
 }
 
+/** What a change does to spending; `spendEffect` says which. */
+export type SpendEffect = 'lowers' | 'raises' | 'neither';
+
 // ---------- what is counted while judging (Q41.119) ----------
 
 /** `next` counts as the dearest month (Q41.119); `nextAsItIs` is what the real next month can cost. */
@@ -1108,16 +1111,23 @@ type Answer = Pick<GuardVerdict, 'verdict' | 'reasons'>;
 const ALLOWED: Answer = { verdict: 'allowed', reasons: [] };
 const refused = (...reasons: GuardReason[]): Answer => ({ verdict: 'refused', reasons });
 
+/** The one definition of what lowers and what raises: `judge` and `spendEffect` both ask it. */
+function effectOf({ change: { action }, isRaising }: Weighed): SpendEffect {
+  if (isRaising) return 'raises';
+  const isPause =
+    action.kind === 'set_status' && (action.status === 'paused' || action.status === 'removed');
+  return isPause || action.kind === 'set_budget' || action.kind === 'set_end_day'
+    ? 'lowers'
+    : 'neither';
+}
+
 /** The rules of Q41.117, in order; the first that answers ends it. */
 function judge(ledger: Ledger, weighed: Weighed, sums: Sums): Answer {
   const { input } = ledger;
   const { change, target, isRaising } = weighed;
   const { accountId, action, basis, key } = change;
   const accounts = ledger.accounts.get(accountId) ?? [];
-  const isPause =
-    action.kind === 'set_status' && (action.status === 'paused' || action.status === 'removed');
-  const isLowering =
-    isPause || ((action.kind === 'set_budget' || action.kind === 'set_end_day') && !isRaising);
+  const isLowering = effectOf(weighed) === 'lowers';
 
   // 1
   if (basis.kind === 'safety') return isLowering ? ALLOWED : refused('not_lowering');
@@ -1190,6 +1200,34 @@ export function guardChanges(input: GuardInput): GuardVerdict[] {
     if (verdict.verdict === 'allowed') count(ledger, weighed);
     return verdict;
   });
+}
+
+/**
+ * What one change does to spending: the answer the guard itself acts on (Q41.120, Q41.1151). The change is
+ * judged beside `inFlight` alone, not beside other changes of a list; `changes` and `approved` are not read.
+ *
+ * - `set_status` `paused` or `removed`: `lowers`, also of an object nobody finds.
+ * - `set_status` `active`: `raises`, also when it is not found; `neither` for an item without cost (an ad,
+ *   a keyword).
+ * - `set_budget`, `set_end_day`: `raises` when the budget is over the lowest, or the end day later than the
+ *   earliest, that the item may have now (its own and each one in flight), when the item costs more after
+ *   it (also a cut that starts a week or a month anew), or when it is not found; else `lowers`.
+ * - `create_campaign`: `neither`; `raises` only when one that may be running already gets dearer by it.
+ * - `set_account_cap`, `set_bid`, `add_negative_keywords`, `create_ad_group`, `create_ad`,
+ *   `create_keywords`, `create_lead_form`: `neither`.
+ *
+ * `neither` is not raising: a bid, a keyword, a create or the start of an item without cost is not dearer in
+ * itself. It is not lowering either: a stop holds it, so it is not safe to send under one. Whether a cap
+ * raises the kernel cannot tell, because the input holds no cap in force: the caller says that.
+ *
+ * Never throws, like the guard, and on broken data gives the guard's own answer. For a budget and an end day,
+ * an amount or a day that is none, and an item or account that is not found, give `raises`; a pause is
+ * `lowers` whatever the data are. In an account that cannot be read (an unknown time zone, an item listed
+ * twice) a budget not above, or an end day not later than, the item's is still `lowers`, any other `raises`.
+ * So `lowers` never means that the data are sound.
+ */
+export function spendEffect(input: GuardInput, change: Change): SpendEffect {
+  return effectOf(weigh(openLedger(input), change));
 }
 
 /** The verdict on one change after those that are counted; it counts nothing. Internal. */

@@ -7,7 +7,7 @@
 import { type CountryPack, createRegistry, PACKS } from '@erp/country-packs';
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { LIMIT_KEY } from '../../../server-admin/src/procedures/limit-key.ts';
@@ -34,6 +34,15 @@ import {
   setEntityArchived,
 } from '../../src/money/entities.ts';
 import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VALID = 'DE123456788';
 const INVALID = 'DE123456789';

@@ -6,7 +6,7 @@
 import { format } from 'node:util';
 import { type Actor, platformApi, setTenantWorkLimit } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
+import { closeConnections, setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -45,6 +45,15 @@ import {
 } from './ads-fake.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import type { FakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DEF = adsConnector('tiktok_ads');
 const DIALECT = oauthDialect('tiktok_ads');

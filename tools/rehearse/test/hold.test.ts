@@ -1,8 +1,21 @@
 // The hold mode of `pnpm rehearse:upgrade` (T06BS07a, KPI K4): which migration files of the branch
 // `main` does not have are held back from step 1 and applied under load in step 4. `git` is a
 // stand-in here; the rehearsal itself runs in `pnpm kpi:k4`.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { heldMigrations, ledgerName } from '../upgrade.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BASE = '3f8d8bec353d4b35e1b6a3f5a8b194b32d8974c3';
 

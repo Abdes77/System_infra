@@ -1,6 +1,7 @@
 // Whether a workspace has room for more kept files, from the real sum and not the daily figure
 // (docs/design/part-40-settings.md 4.2, P23).
 import type { TenantDb } from '@erp/db';
+import { KEEPS_BYTES } from '../files/stored.ts';
 import {
   type QuotaContext,
   type QuotaRefusal,
@@ -18,7 +19,7 @@ async function storedBytes(db: TenantDb): Promise<number> {
   const [row] = await db.read((tx) =>
     tx.query<{ bytes: string | number }>(
       `select coalesce(sum(size), 0)::bigint as bytes from tenant.file_objects
-        where tenant_id = $1::uuid and deleted_at is null and status <> 'failed'
+        where tenant_id = $1::uuid and ${KEEPS_BYTES}
           and (status <> 'uploading' or kind = $2)`,
       [tx.tenantId, INTAKE_FILE_KIND],
     ),

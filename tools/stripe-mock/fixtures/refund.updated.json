@@ -1,0 +1,35 @@
+{
+  "id": "evt_1QmockRefundUpdated",
+  "object": "event",
+  "api_version": "2026-11-18.endive",
+  "created": 1764979195,
+  "data": {
+    "object": {
+      "id": "re_mockRefund",
+      "object": "refund",
+      "amount": 4500,
+      "application": null,
+      "balance_transaction": "txn_mockRefund",
+      "charge": "ch_mockCharge",
+      "created": 1764979195,
+      "currency": "eur",
+      "customer": "cus_mockCustomer",
+      "customer_account": null,
+      "metadata": {},
+      "payment_intent": "pi_mockIntent",
+      "payment_method": null,
+      "reason": "requested_by_customer",
+      "receipt_number": null,
+      "source_transfer_reversal": null,
+      "status": "succeeded",
+      "transfer_reversal": null
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "refund.updated"
+}

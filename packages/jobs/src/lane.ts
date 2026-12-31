@@ -21,13 +21,14 @@
 // its own when a run of it has failed for the last time.
 //
 // The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
-// the drain pass reads it: one job cursor of the platform per kind, `jobs.serves:<kind>`, which
+// the drain pass reads it: one job cursor of the platform per kind and region, `jobs.serves:<kind>`
+// (`regionCursor`: the workers of two regions never overwrite each other's), which
 // names the databases the worker serves, so the drain pass leaves them alone without asking them.
-import { type DbRole, touchDatabase, withoutTouch } from '@erp/db';
+import { type DbRole, regionCursor, touchDatabase, withoutTouch } from '@erp/db';
 import {
-  dispatchDatabaseIds,
   JobFailure,
   type JobFailureInfo,
+  localDispatchIds,
   MAX_CLAIM,
   openQueue,
   QUEUE_NAMES,
@@ -203,18 +204,20 @@ export function turns(most: number, limitMs: number): () => Turn {
 export type ServedDatabase = Pick<QueueDatabase, 'id' | 'kind'>;
 
 /**
- * The databases a test names (`databaseIds`): one of the environment as it is, without asking the
- * platform; another one when the registry lets a queue run on it. Throws `TypeError` for an id
- * neither knows; `caller` stands in its message.
+ * The databases a test names (`databaseIds`), whatever their region: one of the environment as it
+ * is, without asking the platform; another one when the registry lets a queue run on it. Throws
+ * `TypeError` for an id neither knows; `caller` stands in its message.
  */
 export async function namedDatabases(
   ids: readonly string[],
   caller: string,
 ): Promise<ServedDatabase[]> {
-  const configured = dispatchDatabaseIds();
+  const configured = await localDispatchIds(undefined, 'admin');
   const beyond = ids.some((id) => !configured.includes(id));
   const listed = new Map(
-    beyond ? (await queueDatabases()).map((database) => [database.id, database.kind]) : [],
+    beyond
+      ? (await queueDatabases({ role: 'admin' })).map((database) => [database.id, database.kind])
+      : [],
   );
   return ids.map((id) => {
     const kind = listed.get(id) ?? (configured.includes(id) ? 'shared' : undefined);
@@ -226,8 +229,11 @@ export async function namedDatabases(
 /** The kinds of worker that say on the platform which databases they serve. */
 export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
 
-/** The platform's job cursor that holds the last `ServesNote` of a worker of `kind`. */
-export const servesCursor = (kind: ServingKind): string => `jobs.serves:${kind}`;
+/**
+ * The platform's job cursor that holds the last `ServesNote` of a worker of `kind` in this
+ * deployment's region (finding TS6C-L2-4).
+ */
+export const servesCursor = (kind: ServingKind): string => regionCursor(`jobs.serves:${kind}`);
 
 /** What a worker says every `BEAT_MS` for all its databases at once (JSON in `servesCursor`). */
 export interface ServesNote {

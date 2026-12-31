@@ -8,6 +8,7 @@
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -17,6 +18,11 @@ import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { COMPANY } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const seedActor = { userId: null, staffId: null, requestId: 'workflows-preview-guard-seed' };
 const W = { approval: newId(), failing: newId() };

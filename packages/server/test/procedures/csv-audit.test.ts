@@ -5,7 +5,7 @@
 // truncated export says so. The truncation needs more than `EXPORT_MAX_ROWS` rows: a seam of the
 // record store answers pages of made-up rows for one export instead of seeding 50,001 records.
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as RecordsModule from '@erp/records';
 import type { ListQuery, RecordRow } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,13 @@ import { EXPORT_MAX_ROWS } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
 import { inTenant } from '../print/support.ts';
 import { answer, crmWorkspace, DEAL, type Member, NAME, STAGE, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the record store: with `rows` > 0, `list` of deals answers that many made-up rows. */
 const fake = vi.hoisted(() => ({ rows: 0 }));

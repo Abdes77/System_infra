@@ -5,7 +5,7 @@ import { type FigureSettings, figureSettings } from './settings.ts';
 
 export const figureBlock = defineBlock<FigureSettings>({
   type: 'figure',
-  version: 1,
+  version: 2,
   feature: 'core',
   audiences: ['members', 'portal'],
   settings: figureSettings,

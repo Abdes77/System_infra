@@ -6,6 +6,7 @@
 // same subjects, as a new provider of the company would.
 import { commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignedXml } from 'xml-crypto';
@@ -56,6 +57,14 @@ import {
   verifyDomain,
 } from './support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
 const actor = { userId: null, staffId: null, requestId: 'sso-harden-test' };
 const app = testApp();
 const domain = `${unique('corp')}.test`;
@@ -70,9 +79,14 @@ type Settings = Pick<SaveSsoConnection, 'oidc' | 'saml'>;
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
   name?: string;
 }
-const person = (email = `${unique('p')}@${domain}`): Person => ({ sub: unique('sub'), email });
+const person = (email = `${unique('p')}@${domain}`): Person => ({
+  sub: unique('sub'),
+  email,
+  emailVerified: true,
+});
 
 // ---------- the identity provider ----------
 
@@ -586,9 +600,9 @@ describe('who may come in, and who may open a way in', () => {
 
   it('T12E harden 10: a member an administrator removes has no invitation left to come back by', async () => {
     const who = person();
-    await invite(who.email);
-    // They came in by single sign-on, so the invitation was never used up.
     signedIn(await signIn(oidc, who));
+    // Invited once they are in (joining closes the open ones), so it was never used up.
+    await invite(who.email);
     const userId = (await userOf(who.email))?.id as string;
     expect(await invitedHere(a.tenantId, userId)).toBe(true);
     expect(await redeem(userId)).toBe(302);

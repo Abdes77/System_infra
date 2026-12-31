@@ -558,6 +558,65 @@ describe('connecting', () => {
   }
 });
 
+describe('once somebody else is signed in', () => {
+  const user = (id: string) => ({ ...everything(), user: { id }, tenant: { id: 't1' } });
+  const secondSignsIn = () => act(async () => void queryClient.setQueryData(['me'], user('u2')));
+  const cached = () =>
+    queryClient.getQueryData<{ calendly: { connected: boolean } }>(['schedule', 'settings']);
+  const late = () => {
+    let answer!: (value: unknown) => void;
+    let refuse!: (error: unknown) => void;
+    const promise = new Promise((resolve, reject) => {
+      [answer, refuse] = [resolve, reject];
+    });
+    return { promise, answer, refuse };
+  };
+
+  beforeEach(() => {
+    stub.me = user('u1') as never;
+  });
+
+  it('puts no late answer into the cache', async () => {
+    await render();
+    const answer = late();
+    stub.connect.mockReturnValueOnce(answer.promise);
+    await connect();
+    await secondSignsIn();
+    await settle();
+    answer.answer(connected());
+    await settle();
+    expect(cached()?.calendly.connected).toBe(false);
+  });
+
+  for (const code of ['NOT_FOUND', 'INTERNAL_SERVER_ERROR']) {
+    it(`reads nothing after a late refusal (${code})`, async () => {
+      await render();
+      const answer = late();
+      stub.connect.mockReturnValueOnce(answer.promise);
+      await connect();
+      await secondSignsIn();
+      await settle();
+      const asked = stub.requests.length;
+      answer.refuse(refusal(code));
+      await settle();
+      expect(stub.requests.slice(asked)).toEqual([]);
+    });
+  }
+
+  it('puts no late list of connections into the cache', async () => {
+    await render();
+    stub.connect.mockRejectedValueOnce(refusal('NOT_FOUND'));
+    const list = late();
+    stub.list.mockReturnValueOnce(list.promise);
+    await connect();
+    await secondSignsIn();
+    await settle();
+    list.answer({ items: [connection('of-the-first')] });
+    await settle();
+    expect(JSON.stringify(queryClient.getQueryData(['connections']))).not.toContain('of-the-first');
+  });
+});
+
 describe('a connected account', () => {
   it('shows the last check and the last error in words', async () => {
     const syncedAt = '2026-12-20T10:30:00.000Z';

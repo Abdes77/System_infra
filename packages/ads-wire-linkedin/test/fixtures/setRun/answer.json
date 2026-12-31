@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the page names 204 below the updates and the deletion together, and not beside this one.",
+  "ctx": {},
+  "input": {
+    "adGroupId": "140000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "startAgain": false
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "140000001"
+    }
+  }
+}

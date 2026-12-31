@@ -6,7 +6,8 @@
 // and its `unreadOnly` keyset page with unreadable leads dropped; one lead's timeline across two
 // channels, a conversation the member cannot read left out, paging stable on equal `sent_at`;
 // `markRead`; `send` by lead to the latest inbound conversation, by channel, `inbox_no_channel`,
-// another lead's conversation, the same command id twice; `retry` of a failed message.
+// another lead's conversation, the same command id twice; `retry` of a failed message, and by a member
+// who may only read it (`inbox-send-rights.test.ts` has every right a retry asks).
 //
 // The tenant is on the CRM template (roles admin, sales, viewer and the tenant's `limited`, which
 // has no right on the inbox types) with a role of its own, `x_inbox_email`, held by the mover: it
@@ -14,8 +15,9 @@
 // reads only email conversations, and reads and creates messages. Messages arrive the way the
 // product receives them: staged on a channel and stored by the ingest.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
@@ -32,6 +34,13 @@ import {
   testMessage,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -904,6 +913,14 @@ describe('inbox.messages.retry', () => {
       state: 'failed',
       errorCode: 'send_failed',
     });
+    expect(await sendEvents(sent.row.id)).toBe(1);
+    // To read it is not enough: a retry asks the rights of a send.
+    const reader = await call(
+      'inbox.messages.retry',
+      { messageId: sent.row.id },
+      ws.members.viewer,
+    );
+    expect(reader.status).toBe(403);
     expect(await sendEvents(sent.row.id)).toBe(1);
     expect(await ok('inbox.messages.retry', { messageId: sent.row.id })).toEqual({
       state: 'queued',

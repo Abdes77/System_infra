@@ -1,6 +1,6 @@
 // A page runtime for the list block's tests: records of one type served from memory, with every
 // query the block makes recorded.
-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import { act } from 'react';
 import { vi } from 'vitest';
@@ -91,7 +91,12 @@ export interface ListRuntime {
 }
 
 export function listRuntime(
-  options: { type?: ResolvedRecordType; page?: PageScope['scope']['page'] } = {},
+  options: {
+    type?: ResolvedRecordType;
+    page?: PageScope['scope']['page'];
+    /** The views the user is given; absent: a runtime without views. */
+    views?: readonly ResolvedView[];
+  } = {},
 ): ListRuntime {
   const unused = (): never => {
     throw new Error('not used by the list block');
@@ -141,6 +146,7 @@ export function listRuntime(
     useRecord: unused,
     useAction: unused,
     usePageScope: () => scope,
+    ...(options.views ? { views: options.views } : {}),
   };
   return out;
 }

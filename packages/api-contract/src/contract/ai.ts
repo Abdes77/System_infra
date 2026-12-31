@@ -25,7 +25,8 @@ export const askMessageSchema = z.object({
 export const ai = {
   /**
    * Answers the last (user) message from records the caller may read. `stopped` is `step_limit`
-   * when the model used all six steps without a final text (then `answer` is empty). A tenant
+   * when the model used all six steps without a final text, the time of the call is used or the
+   * question needs more data than the model takes (then `answer` is empty). A tenant
    * past its daily limit (`limits.aiRequests`, default 200) gets `VALIDATION` with the issue
    * `{ path: 'aiRequests', code: 'daily_limit' }`. A tenant whose AI tokens of the month reached
    * its quota `ai.tokens_month` gets `QUOTA_EXCEEDED` (when limits are enforced).
@@ -49,7 +50,8 @@ export const ai = {
    * `feature_off` (no `ai.chat`), `support_session`, `preview`, `conversation_closed`,
    * `conversation_full`, `daily_limit`; `AI_UNAVAILABLE`; `QUOTA_EXCEEDED` as for `ask`. A declined question is stored and
    * answered with `stopped: 'declined'` and no parts. A question without a final text after six
-   * model turns, or when the time of the call is used, is stored and answered with
+   * model turns, when the time of the call is used or when it needs more data than the model takes,
+   * is stored and answered with
    * `stopped: 'step_limit'` and no parts.
    */
   converse: procedure({ ...history, effect: 'spend', quota: 'ai.tokens_month' })

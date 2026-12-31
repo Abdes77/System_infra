@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status": {
+        "video_status": "processing",
+        "uploading_phase": {
+          "status": "complete"
+        },
+        "processing_phase": {
+          "status": "not_started",
+          "error": {
+            "message": "Resolution too low. Video must have a minimum resolution of 540p."
+          }
+        },
+        "publishing_phase": {
+          "status": "not_started"
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "media",
+    "retryAfterMs": null
+  }
+}

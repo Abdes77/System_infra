@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { call, settingsNames, signIn, tenantHost, unique } from './helpers';
 
 const ACME = tenantHost('acme');
 const root = join(import.meta.dirname, '..');
@@ -51,8 +51,11 @@ test('an administrator adds, tests, reads the calls of, clears and removes a con
 
   await signIn(page, 'admin@acme.test', ACME);
   await page.goto(`http://${ACME}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Connections' }).click();
+  // The whole way through the menu: the company's "Settings" group holds "All settings".
+  const menu = page.locator('[data-slot="sidebar"]');
+  await menu.getByRole('button', { name: 'Settings', exact: true }).click();
+  await menu.getByRole('link', { name: 'All settings' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Connections', exact: true }).click();
   await expect(page).toHaveURL(`http://${ACME}/settings/connections`);
   await expect(page.getByRole('heading', { name: 'Connections', level: 1 })).toBeVisible();
 
@@ -163,10 +166,7 @@ test('an administrator adds, tests, reads the calls of, clears and removes a con
 test('a sales user has no Connections entry and gets the not-found page', async ({ page }) => {
   await signIn(page, 'sales@acme.test', ACME);
   await page.goto(`http://${ACME}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Connections' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  expect(await settingsNames(page, ACME)).not.toContain('Connections');
   await page.goto(`http://${ACME}/settings/connections`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });

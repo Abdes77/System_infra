@@ -269,7 +269,17 @@ describe('pause and resume', () => {
       row?.pausedAt,
     );
 
-    const resumed = await call('emailOps.resume', { tenantId: a.tenantId, reason: 'fixed' });
+    // A reason another staff member typed in the same browser: refused, nothing written.
+    const others = { tenantId: a.tenantId, reason: 'typed by another', staffId: support.staffId };
+    const refused = await call('emailOps.resume', others);
+    expect([refused.status, JSON.stringify(refused.data)]).toEqual([
+      409,
+      expect.stringContaining('other_staff'),
+    ]);
+    expect((await pausedList()).map((p) => p.tenantId)).toContain(a.tenantId);
+
+    const own = { tenantId: a.tenantId, reason: 'fixed', staffId: owner.staffId };
+    const resumed = await call('emailOps.resume', own);
     expect(resumed.status, JSON.stringify(resumed.data)).toBe(200);
     expect((await pausedList()).map((p) => p.tenantId)).not.toContain(a.tenantId);
     expect((await sendExternal(a.tenantId)).status).toBe('sent');

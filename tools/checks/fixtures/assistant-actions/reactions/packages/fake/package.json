@@ -1,0 +1,1 @@
+{ "name": "@erp/fake", "exports": { ".": "./src/index.ts" } }

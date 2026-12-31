@@ -16,6 +16,7 @@ import type { ConfigObject } from '@erp/config';
 import { type JsonObject, platformApi, type SqlRunner, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { APICallError } from 'ai';
@@ -42,6 +43,7 @@ import { startRun, WORKFLOWS_STEP_JOB } from '../../src/workflows/runs.ts';
 import { LAST_ATTEMPT_MS } from '../../src/workflows/steps/ai.ts';
 import { runnerOf, type StepContext, WRITING_STEP_TYPES } from '../../src/workflows/steps/index.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
+import { billedBeyond, subscribe } from '../billing/subscribed.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   AMOUNT,
@@ -56,6 +58,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
@@ -778,6 +785,27 @@ describe('the AI step runs', () => {
       expect(asked).toHaveLength(2);
     }, 30_000);
 
+    // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+    it('a tenant billed beyond its allowance is asked for; without a subscription refused', async () => {
+      await spend(ws.tenantId, 500);
+      limited(billedBeyond(1));
+      const d = await deal(`Month-billed-${tag}`);
+      expect((await state(await run(W.simple, d.id))).run).toMatchObject({
+        status: 'failed',
+        error_code: 'ai_monthly_limit',
+      });
+      await subscribe(ws.tenantId);
+      try {
+        expect((await state(await run(W.simple, d.id))).run.status).toBe('done');
+        expect(asked).toHaveLength(1);
+        expect(metricsOf(usage[0] ?? [])).not.toHaveProperty('over.ai.tokens_month');
+      } finally {
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from auth.subscription where reference_id = $1::uuid', [ws.tenantId]),
+        );
+      }
+    }, 30_000);
+
     it('used up: refused on the last attempt as on any other', async () => {
       await spend(ws.tenantId, 1);
       const limits = { 'ai.tokens_month': 1, 'limits.enforce': 1 };
@@ -954,6 +982,18 @@ describe('the call’s abort signal', () => {
     expect(seen).not.toBe(controller.signal);
     expect(usage).toHaveLength(1);
     expect(metricsOf(usage[0] ?? [])).toEqual({ ai_requests: 1 });
+  });
+
+  it('counts a call the job cut off with an error of its own as unmetered', async () => {
+    const controller = new AbortController();
+    behaviour = async () => {
+      controller.abort(new Error('run limit'));
+      throw controller.signal.reason;
+    };
+    await expect(runnerOf('ai')?.(contextOf(controller.signal, false))).rejects.toThrow(
+      'run limit',
+    );
+    expect(metricsOf(usage[0] ?? [])).toEqual({ ai_requests: 1, ai_turns_unmetered: 1 });
   });
 });
 

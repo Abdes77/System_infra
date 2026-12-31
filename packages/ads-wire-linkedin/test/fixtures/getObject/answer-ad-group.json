@@ -1,0 +1,61 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The page's sample with our ids, without the targeting and the other members that are not read here. Its table: `dailyBudget` is there \"unless totalBudget is provided\", and `runSchedule.end` is optional.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "parentId": "610000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "associatedEntity": "urn:li:organization:2414183",
+      "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+      "costType": "CPC",
+      "totalBudget": {
+        "amount": "1800",
+        "currencyCode": "USD"
+      },
+      "id": 140000001,
+      "name": "Campaign Sponsored update B",
+      "test": false,
+      "runSchedule": {
+        "start": 1796083200000
+      },
+      "servingStatuses": ["ACCOUNT_SERVING_HOLD"],
+      "status": "PAUSED",
+      "type": "SPONSORED_UPDATES",
+      "unitCost": {
+        "amount": "15",
+        "currencyCode": "USD"
+      },
+      "version": {
+        "versionTag": "1"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "kind": "ad_group",
+      "id": "140000001",
+      "name": "Campaign Sponsored update B",
+      "sharedBudgetId": null,
+      "finalUrl": null,
+      "parentId": "610000001",
+      "status": "paused",
+      "review": "unknown",
+      "reviewReasons": ["ACCOUNT_SERVING_HOLD"],
+      "dailyMinor": null,
+      "lifetimeMinor": 180000,
+      "endDay": null
+    }
+  }
+}

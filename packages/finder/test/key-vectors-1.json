@@ -1,0 +1,157 @@
+{
+  "lists": "b276f5bd0f4737326403a69743b7ad47",
+  "vectors": [
+    [{}, []],
+    [{ "site": "https://www.Bageri-Exempel.se/om?x=1#y" }, ["1:d:bageri-exempel.se"]],
+    [{ "site": "bageri-exempel.se" }, ["1:d:bageri-exempel.se"]],
+    [{ "site": "http://boka.bageri-exempel.se:8080" }, ["1:d:bageri-exempel.se"]],
+    [{ "site": "bageri-exempel.se." }, ["1:d:bageri-exempel.se"]],
+    [{ "site": "shop.smith-example.co.uk" }, ["1:d:smith-example.co.uk"]],
+    [{ "site": "co.uk" }, []],
+    [{ "site": "https://räksmörgås.se/" }, ["1:d:xn--rksmrgs-5wao1o.se"]],
+    [{ "site": "XN--RKSMRGS-5WAO1O.SE" }, ["1:d:xn--rksmrgs-5wao1o.se"]],
+    [{ "site": "ｅｘｅｍｐｅｌ.ｓｅ" }, ["1:d:exempel.se"]],
+    [{ "site": "http://192.0.2.10/start" }, []],
+    [{ "site": "http://[2001:db8::1]/" }, []],
+    [{ "site": "localhost:3000" }, []],
+    [{ "site": "bageri.unknownzz" }, []],
+    [{ "site": "ingen webbplats" }, []],
+    [{ "site": "" }, []],
+    [{ "site": "https://exempel.wordpress.com/" }, []],
+    [{ "site": "wordpress.com" }, []],
+    [{ "site": "https://exempel.myshopify.com" }, []],
+    [{ "site": "https://www.facebook.com/exempel" }, []],
+    [{ "site": "https://instagram.com/exempel" }, []],
+    [{ "site": "https://linktr.ee/exempel" }, []],
+    [{ "site": "http://exemple.pagesperso-orange.fr/" }, []],
+    [{ "site": "https://maps.google.co.uk/x" }, []],
+    [{ "site": "https://maps.app.goo.gl/x" }, []],
+    [{ "site": "https://www.hitta.se/x" }, []],
+    [{ "site": "https://www.pagesjaunes.fr/x" }, []],
+    [{ "site": "smith-example.uk.com" }, []],
+    [
+      { "email": " Anna@Bageri-Exempel.SE " },
+      ["1:d:bageri-exempel.se", "1:e:anna@bageri-exempel.se"]
+    ],
+    [
+      { "email": "a.n.na+info@bageri-exempel.se" },
+      ["1:d:bageri-exempel.se", "1:e:a.n.na+info@bageri-exempel.se"]
+    ],
+    [
+      { "email": "info@räksmörgås.se" },
+      ["1:d:xn--rksmrgs-5wao1o.se", "1:e:info@xn--rksmrgs-5wao1o.se"]
+    ],
+    [
+      { "email": "info@post.smith-example.co.uk" },
+      ["1:d:smith-example.co.uk", "1:e:info@post.smith-example.co.uk"]
+    ],
+    [{ "email": "bageri.exempel@gmail.com" }, ["1:e:bageri.exempel@gmail.com"]],
+    [{ "email": "exempel@telia.com" }, ["1:e:exempel@telia.com"]],
+    [{ "email": "esimerkki@pp.inet.fi" }, ["1:e:esimerkki@pp.inet.fi"]],
+    [{ "email": "exemple@orange.fr" }, ["1:e:exemple@orange.fr"]],
+    [{ "email": "eksempel@online.no" }, ["1:e:eksempel@online.no"]],
+    [{ "email": "example@eircom.net" }, ["1:e:example@eircom.net"]],
+    [{ "email": "example@btinternet.com" }, ["1:e:example@btinternet.com"]],
+    [{ "email": "example@comcast.net" }, ["1:e:example@comcast.net"]],
+    [{ "email": "example@ns.sympatico.ca" }, ["1:e:example@ns.sympatico.ca"]],
+    [{ "email": "info@bageri.unknownzz" }, ["1:e:info@bageri.unknownzz"]],
+    [{ "email": "bageri-exempel.se" }, []],
+    [{ "email": "anna@localhost" }, []],
+    [{ "email": "anna@192.0.2.10" }, []],
+    [{ "email": "anna@@bageri-exempel.se" }, []],
+    [{ "email": "Anna <anna@bageri-exempel.se>" }, []],
+    [{ "email": "anna@bageri-exempel.se;" }, []],
+    [{ "email": "anna@bageri-exempel.se)" }, []],
+    [{ "email": "anna@bageri-exempel.se-" }, []],
+    [{ "email": "example@mchsi.com" }, ["1:e:example@mchsi.com"]],
+    [
+      { "site": "https://bageri-exempel.se", "email": "info@bageri-exempel.se" },
+      ["1:d:bageri-exempel.se", "1:e:info@bageri-exempel.se"]
+    ],
+    [
+      { "site": "https://bageri-exempel.se", "email": "anna@annan-exempel.fi" },
+      ["1:d:bageri-exempel.se", "1:d:annan-exempel.fi", "1:e:anna@annan-exempel.fi"]
+    ],
+    [
+      { "site": "https://facebook.com/exempel", "email": "anna@annan-exempel.fi" },
+      ["1:d:annan-exempel.fi", "1:e:anna@annan-exempel.fi"]
+    ],
+    [
+      { "site": "https://bageri-exempel.se", "email": "exempel@gmail.com" },
+      ["1:d:bageri-exempel.se", "1:e:exempel@gmail.com"]
+    ],
+    [{ "phone": "08-465 004 12", "country": "SE" }, ["1:p:+46846500412"]],
+    [{ "phone": "+46 (0)8 465 004 12" }, ["1:p:+46846500412"]],
+    [{ "phone": "0046 8 465 004 12" }, ["1:p:+46846500412"]],
+    [{ "phone": "0046 8 465 004 12", "country": "US" }, ["1:p:+46846500412"]],
+    [{ "phone": "Tel. (0046) 8 465 004 12" }, ["1:p:+46846500412"]],
+    [{ "phone": "＋４６ ８ ４６５ ００４ １２" }, ["1:p:+46846500412"]],
+    [{ "phone": "+46 8 465 004 12", "country": "FI" }, ["1:p:+46846500412"]],
+    [{ "phone": "09 000 0123", "country": "FI" }, ["1:p:+35890000123"]],
+    [{ "phone": "10 00 00 12", "country": "NO" }, ["1:p:+4710000012"]],
+    [{ "phone": "01 99 00 12 34", "country": "FR" }, ["1:p:+33199001234"]],
+    [{ "phone": "(01) 000 0123", "country": "IE" }, ["1:p:+35310000123"]],
+    [{ "phone": "020 7946 0123", "country": "GB" }, ["1:p:+442079460123"]],
+    [{ "phone": "(202) 555-0143", "country": "US" }, ["1:p:+12025550143"]],
+    [{ "phone": "416-555-0123", "country": "CA" }, ["1:p:+14165550123"]],
+    [{ "phone": "(202) 555-0143 ext. 12", "country": "US" }, ["1:p:+12025550143"]],
+    [{ "phone": "08-465 004 12" }, []],
+    [{ "phone": "08-465 004 12", "country": "XX" }, []],
+    [{ "phone": "555-0143", "country": "US" }, []],
+    [{ "phone": "112", "country": "SE" }, []],
+    [{ "phone": "ring oss", "country": "SE" }, []],
+    [{ "name": "Exempel Bageri AB", "postalCode": "111 22" }, ["1:n:11122|exempel bageri"]],
+    [{ "name": "AB Exempel  bageri", "postalCode": "11122" }, ["1:n:11122|exempel bageri"]],
+    [
+      { "name": "Exempel Bageri AB (publ)", "postalCode": "111 22", "country": "SE" },
+      ["1:n:11122|exempel bageri"]
+    ],
+    [{ "name": "Ab Esimerkki Oy", "postalCode": "00100" }, ["1:n:00100|esimerkki"]],
+    [{ "name": "Esimerkki Oy Ab", "postalCode": "00100" }, ["1:n:00100|esimerkki"]],
+    [{ "name": "T:mi Esimerkki", "postalCode": "00100" }, ["1:n:00100|esimerkki"]],
+    [{ "name": "Eksempel A/S", "postalCode": "0150" }, ["1:n:0150|eksempel"]],
+    [{ "name": "L’Exemple d´Été S.A.R.L.", "postalCode": "75001" }, ["1:n:75001|l exemple d été"]],
+    [{ "name": "SARL Exemple", "postalCode": "75001" }, ["1:n:75001|exemple"]],
+    [{ "name": "Example & Sons Ltd.", "postalCode": "d02 x285" }, ["1:n:D02X285|example sons"]],
+    [
+      { "name": "Example Public Limited Company", "postalCode": "SW1A 1AA" },
+      ["1:n:SW1A1AA|example"]
+    ],
+    [{ "name": "Example Co., Inc.", "postalCode": "10001-1234" }, ["1:n:100011234|example"]],
+    [{ "name": "Example, L.L.C.", "postalCode": "10001" }, ["1:n:10001|example"]],
+    [{ "name": "Example, L.L.L.P.", "postalCode": "10001" }, ["1:n:10001|example"]],
+    [{ "name": "ŉ Example", "postalCode": "10001" }, ["1:n:10001|n example"]],
+    [{ "name": "Exemple Ltée", "postalCode": "h2x 1y4" }, ["1:n:H2X1Y4|exemple"]],
+    [
+      { "name": "Ｅｘｅｍｐｅｌ　Ｂａｇｅｒｉ　ＡＢ", "postalCode": "１１１ ２２" },
+      ["1:n:11122|exempel bageri"]
+    ],
+    [{ "name": "Limited Edition Prints", "postalCode": "N1 9GU" }, ["1:n:N19GU|edition prints"]],
+    [{ "name": "The Limited Shop", "postalCode": "N1 9GU" }, ["1:n:N19GU|the limited shop"]],
+    [{ "name": "Fabian", "postalCode": "11122" }, ["1:n:11122|fabian"]],
+    [{ "name": "AB", "postalCode": "11122" }, ["1:n:11122|ab"]],
+    [{ "name": "AS Oy", "postalCode": "00100" }, ["1:n:00100|as"]],
+    [{ "name": "Limited Company", "postalCode": "10001" }, ["1:n:10001|limited company"]],
+    [{ "name": "Kafé 24/7", "postalCode": "0150" }, ["1:n:0150|kafé 24 7"]],
+    [{ "name": "!!!", "postalCode": "11122" }, []],
+    [{ "name": "Exempel Bageri AB" }, []],
+    [{ "name": "Exempel Bageri AB", "postalCode": " - " }, []],
+    [{ "postalCode": "111 22", "country": "SE" }, []],
+    [
+      {
+        "site": "exempel.wordpress.com",
+        "phone": "08-465 004 12",
+        "name": "Exempel Bageri",
+        "postalCode": "111 22",
+        "country": "SE",
+        "email": "info@bageri-exempel.se"
+      },
+      [
+        "1:d:bageri-exempel.se",
+        "1:e:info@bageri-exempel.se",
+        "1:p:+46846500412",
+        "1:n:11122|exempel bageri"
+      ]
+    ]
+  ]
+}

@@ -15,6 +15,11 @@
 // ids are in the cursor before the write (records.md §6.14), so a run cut off anywhere is resumed by
 // the next one (the job's retry, or the sweeper `../sweep.ts`) without writing anything twice.
 //
+// A restore of the tenant puts the cursor and the records back, but the store still knows every command
+// used since the restore point and answers it without writing. So after each record write the merge asks
+// the history for a version that bears the command (`updateOnce`); without one it puts a new command id
+// into the cursor and writes under that.
+//
 // One run at a time: a run writes its own id into the cursor first (`claimRun`), and every change of
 // the merge ends when another run has taken over since. Until then the two make the same record writes
 // under the same command ids, and the store answers the second of each without writing.
@@ -54,6 +59,7 @@ import {
   type RecordStore,
   type SchemaView,
   type ValuesPatch,
+  versionOfCommand,
 } from '@erp/records';
 import { moveCallerHolds } from '../../schedule/holds.ts';
 import { type InboxBindings, publishedSchema } from '../binding.ts';
@@ -77,8 +83,11 @@ import {
   autoMergeableSql,
   INBOX_LEADS_ASSESS_JOB,
   INBOX_LEADS_MERGE_JOB,
-  unprovenPairSql,
+  LEAD_WRITE_AFTER_SECONDS,
+  verifiedKeySql,
+  verifiedPairSql,
 } from './match.ts';
+import { OF_MESSAGES } from './merge-rights.ts';
 import { isEmpty, same } from './same.ts';
 import {
   clearUnconfirmed,
@@ -126,13 +135,19 @@ const provenLeadSql = (tenant: string, lead: string): string =>
 // ---------- deciding ----------
 
 /**
- * Which of the suggestions `ids` are between strangers: only a visitor's typed key, an email address
- * no email proved, or what one of them wrote, links two leads that each have a proven person, and no
- * key is verified on both sides (`unprovenPairSql`, whatever the suggestion was written with). The
- * two may be different people, so a member has to say that they are one before their leads are
- * joined. Said of the pair, by all its suggestions of any state, so every suggestion of a pair answers
- * the same, one a member asked for (`member`) too: what the list shows is what `startMerge` refuses.
- * Computed when it is read, in one statement, never stored.
+ * An SQL condition: the leads `lead` and `other` of `tenant` (SQL expressions) are of strangers. Each has
+ * a proven person, and no key is verified on both sides (`verifiedPairSql`): whatever else links the two,
+ * a visitor's typed key, an address no email proved, what one of them wrote, a member's own request or
+ * nothing at all, they may be different people. So a member has to say that they are one before their
+ * leads are joined. Judged by who is on the two leads now, not by the suggestions they have.
+ */
+const strangersSql = (tenant: string, lead: string, other: string): string =>
+  `(${provenLeadSql(tenant, lead)} and ${provenLeadSql(tenant, other)}
+    and not ${verifiedPairSql(tenant, lead, other)})`;
+
+/**
+ * Which of the suggestions `ids` are between strangers (`strangersSql`): what the list shows is what
+ * `startMerge` refuses. Computed when it is read, in one statement, never stored.
  */
 export async function betweenStrangers(
   tx: TenantReadTx | TenantWriteTx,
@@ -142,19 +157,7 @@ export async function betweenStrangers(
   const rows = await tx.query<{ id: string }>(
     `select m.id from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid and m.id = any($2::uuid[])
-        and exists (
-          select 1 from tenant.inbox_merge_suggestions said
-           where said.tenant_id = $1::uuid and said.lead_id = m.lead_id
-             and said.other_lead_id = m.other_lead_id
-             and (said.reason in ('unverified_channel_key', 'conversation_key')
-                  or said.reason = 'shared_channel_key' and ${unprovenPairSql('said')}))
-        and not exists (
-          select 1 from tenant.inbox_merge_suggestions known
-           where known.tenant_id = $1::uuid and known.lead_id = m.lead_id
-             and known.other_lead_id = m.other_lead_id and known.reason = 'shared_channel_key'
-             and not ${unprovenPairSql('known')})
-        and ${provenLeadSql('$1::uuid', 'm.lead_id')}
-        and ${provenLeadSql('$1::uuid', 'm.other_lead_id')}`,
+        and ${strangersSql('$1::uuid', 'm.lead_id', 'm.other_lead_id')}`,
     [tx.tenantId, [...ids]],
   );
   return new Set(rows.map((r) => r.id));
@@ -201,6 +204,12 @@ export interface StartMerge {
   decidedBy: string | null;
   /** The member says that the two proven people of the pair are one (`betweenStrangers`). */
   strangersConfirmed?: boolean;
+  /**
+   * The fields of a lead the member who decided may write, when some are locked for them: the merge fills
+   * no others on the kept lead (`merge-rights.ts`). Null, or left out by server code: all of them. Not
+   * read for an automatic merge.
+   */
+  fillable?: readonly string[] | null;
   /** Not taken here: `startMerge` would compare it with nothing (`startMemberMerge`). */
   peopleKey?: never;
 }
@@ -266,7 +275,7 @@ async function decide(
   await lockAll(tx, leadLocks(tx.tenantId, keepId, mergeId));
   const pair = await tx.query<PairRow>(
     `select m.id, m.state, m.keep_lead_id,
-            ${autoMergeableSql('m')} and not ${unprovenPairSql('m')} as automatic
+            ${autoMergeableSql('m')} and ${verifiedKeySql('m')} as automatic
        from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid
         and m.lead_id = least($2::uuid, $3::uuid) and m.other_lead_id = greatest($2::uuid, $3::uuid)
@@ -309,14 +318,15 @@ async function decide(
   } else {
     const [now] = await pairPeople(tx, [[keepId, mergeId]]);
     if (!now) throw new Error('startMerge: the pair has no people key');
-    const strangers = await betweenStrangers(
-      tx,
-      pair.map((r) => r.id),
+    const [judged] = await tx.query<{ strangers: boolean }>(
+      `select ${strangersSql('$1::uuid', '$2::uuid', '$3::uuid')} as strangers`,
+      [tx.tenantId, keepId, mergeId],
     );
-    if (strangers.size > 0 && input.strangersConfirmed !== true) {
+    const strangers = judged?.strangers !== false;
+    if (strangers && input.strangersConfirmed !== true) {
       throw refuse('strangersConfirmed', 'inbox_leads_strangers', now.key);
     }
-    const unseen = peopleKey === null ? strangers.size > 0 : peopleKey !== now.key;
+    const unseen = peopleKey === null ? strangers : peopleKey !== now.key;
     if (peopleKey !== UNCHECKED && unseen) {
       throw refuse('peopleKey', 'inbox_leads_changed', now.key);
     }
@@ -324,22 +334,24 @@ async function decide(
   }
 
   const suggestionId = row?.id ?? newId();
+  const fillable = decidedBy === null ? null : input.fillable;
+  const cursor = JSON.stringify(fillable ? { fillable: [...new Set(fillable)] } : {});
   if (row) {
     await tx.query(
       `update tenant.inbox_merge_suggestions
           set state = 'merging', keep_lead_id = $3::uuid, decided_by = $4::uuid, decided_at = now(),
-              merge_cursor = '{}', updated_at = now()
+              merge_cursor = $5::jsonb, updated_at = now()
         where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, suggestionId, keepId, decidedBy],
+      [tx.tenantId, suggestionId, keepId, decidedBy, cursor],
     );
   } else {
     await tx.query(
       `insert into tenant.inbox_merge_suggestions
          (tenant_id, id, type_id, lead_id, other_lead_id, reason, state, keep_lead_id, decided_by,
-          decided_at)
+          decided_at, merge_cursor)
        values ($1::uuid, $2::uuid, $3::uuid, least($4::uuid, $5::uuid), greatest($4::uuid, $5::uuid),
-               'member', 'merging', $4::uuid, $6::uuid, now())`,
-      [tx.tenantId, suggestionId, await boundLeadType(tx), keepId, mergeId, decidedBy],
+               'member', 'merging', $4::uuid, $6::uuid, now(), $7::jsonb)`,
+      [tx.tenantId, suggestionId, await boundLeadType(tx), keepId, mergeId, decidedBy, cursor],
     );
   }
   // A restore keeps the confirmations and not the suggestion: what counts is decided now.
@@ -441,7 +453,7 @@ export type MergeResult =
         | 'inbox_leads_gone';
     }
   /** Under way, but the lead binding is gone: the sweeper resumes it. */
-  | { state: 'merging'; code: 'inbox_leads_not_bound' }
+  | { state: 'merging'; code: 'inbox_leads_not_bound' | 'inbox_leads_write_open' }
   /** A member deleted a lead of the pair: there is nothing to merge any more. */
   | { state: 'dismissed'; code: 'inbox_leads_gone' }
   /** No such merge is under way, or another run took it over. */
@@ -458,8 +470,10 @@ export interface MergeOptions {
 
 type Side = 'keep' | 'merge';
 
-/** `inbox_merge_suggestions.merge_cursor`; `{}` is a merge that has not begun. */
+/** `inbox_merge_suggestions.merge_cursor`; one without a step is a merge that has not begun. */
 interface MergeCursor {
+  /** From the start: the only fields the merge may fill (`StartMerge.fillable`); all when absent. */
+  fillable?: string[];
   /** The next step. */
   step?: MergeStep;
   /** The run that works on it. */
@@ -823,11 +837,16 @@ async function moveConversations(
 ): Promise<MergeResult | undefined> {
   const { typeId, fields } = bindings.inbox_conversation;
   for (;;) {
-    const named = Object.entries(run.cursor.conversations ?? {});
-    for (const [conversationId, commandId] of named) {
+    const named = Object.keys(run.cursor.conversations ?? {});
+    for (const conversationId of named) {
       // One a member gave another lead, or deleted, stays as it is.
-      const wrote = await updateOnce(store, typeId, conversationId, commandId, (row) =>
-        row.values[fields.lead] === run.mergeId ? { [fields.lead]: run.keepId } : {},
+      const wrote = await updateOnce(
+        run,
+        store,
+        typeId,
+        conversationId,
+        { conversationId },
+        (row) => (row.values[fields.lead] === run.mergeId ? { [fields.lead]: run.keepId } : {}),
       );
       await mergeHooks.afterWrite?.(3, conversationId);
       // After a write only, so that every run gets further, however short its time.
@@ -865,31 +884,66 @@ async function conversationsOf(
   return page.rows.map((row) => row.id);
 }
 
+/** Which record write of the cursor: one of the two of step 6, or a conversation's of step 3. */
+type CursorWrite = 'fill' | 'mark' | { conversationId: string };
+
 /**
  * One record write of the merge: `patchOf` the record as it is now, under the command id the cursor
- * holds; nothing when the patch is empty (it was written before) or the record is gone. A
+ * holds for `write`; nothing when the patch is empty (it was written before) or the record is gone. A
  * conflicting save is read again, at most 5 times. Answers whether it was written.
+ *
+ * A command the store knows, and the history does not, was used before a restore of the tenant took its
+ * write away: the write is made under a new id then, once, because nobody has used that one.
  */
 async function updateOnce(
+  run: MergeRun,
   store: RecordStore,
   typeId: string,
   id: string,
-  commandId: string,
+  write: CursorWrite,
   patchOf: (row: RecordRow) => ValuesPatch | Promise<ValuesPatch>,
 ): Promise<boolean> {
-  for (let attempt = 0; ; attempt++) {
+  let conflicts = 0;
+  let renewed = false;
+  for (;;) {
     const row = await store.get(typeId, id);
     if (!row) return false;
     const values = await patchOf(row);
     if (Object.keys(values).length === 0) return false;
+    const { conversations, fill, mark } = run.cursor;
+    const commandId = (
+      typeof write === 'object' ? conversations?.[write.conversationId] : { fill, mark }[write]
+    ) as string;
     try {
       await store.update(typeId, id, { expectedVersion: row.version, values, commandId });
-      return true;
     } catch (error) {
       if (error instanceof NotFoundError) return false;
-      if (!(error instanceof ConflictError) || attempt >= 4) throw error;
+      conflicts += 1;
+      if (!(error instanceof ConflictError) || conflicts >= 5) throw error;
+      continue;
     }
+    // Any version: the write may be an earlier run's, with a member's change after it, which stays.
+    const versions = await run.db.read((tx) =>
+      versionOfCommand(tx, [{ commandId, typeId, recordId: id, userId: null }]),
+    );
+    if (versions.size > 0) return true;
+    if (renewed) throw new Error('inbox.leads.merge: a write under a new id left no version');
+    await renewCommand(run, write);
+    renewed = true;
   }
+}
+
+/** Puts a new command id for `write` into the cursor, before the write is made under it. */
+async function renewCommand(run: MergeRun, write: CursorWrite): Promise<void> {
+  await mergeChange(run, run.cursor.step ?? 1, async (tx) => {
+    await holdRun(tx, run);
+    return typeof write === 'object'
+      ? {
+          ...run.cursor,
+          conversations: { ...run.cursor.conversations, [write.conversationId]: newId() },
+        }
+      : { ...run.cursor, [write]: newId() };
+  });
 }
 
 // ---------- 4: the assessment ----------
@@ -906,6 +960,10 @@ async function updateOnce(
  *
  * The merged record keeps its facts, and members can still open it: its row is made anew with the marks
  * of those and nothing else.
+ *
+ * An open write is finished within seconds, so the run looks again soon. One whose run died is ended by
+ * the sweeper, which leaves it while the account is shut: then this run ends too, and writes nothing more
+ * until the write has ended and the sweeper resumes the merge.
  */
 async function dropAssessment(
   run: MergeRun,
@@ -915,36 +973,42 @@ async function dropAssessment(
     const { keep, merge } = await readLeads(run, records);
     const marks = merge ? await marksOf(run, records, merge) : new Set<string>();
     const unconfirmed = nameFields(records).filter((fieldId) => marks.has(fieldId));
-    const fills = unconfirmed.filter((fieldId) => keep && isNameless(keep.values[fieldId]));
+    const fills = unconfirmed.filter(
+      (fieldId) => keep && isNameless(keep.values[fieldId]) && mayFill(run, records, fieldId),
+    );
     const found = await dropAssessmentOf(run, merge, attempt < 2, {
       unconfirmed,
       fills,
       left: [...marks],
     });
     if (found === 'open') return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
+    if (found === 'left') return { state: 'merging', code: 'inbox_leads_write_open' };
     if (found === 'dropped') return;
   }
 }
 
 /**
  * The change of step 4, for the merged lead as it was read. Nothing is dropped while a record write of
- * the row is `open`, nor, with `mayBeStale`, when one ended after the lead was read (`stale`).
+ * the row is `open` (`left`: by a run that died), nor, with `mayBeStale`, when one ended after the lead
+ * was read (`stale`).
  */
 async function dropAssessmentOf(
   run: MergeRun,
   merge: RecordRow | undefined,
   mayBeStale: boolean,
   marks: { unconfirmed: string[]; fills: string[]; left: string[] },
-): Promise<'dropped' | 'open' | 'stale'> {
-  let found: 'dropped' | 'open' | 'stale' = 'dropped';
+): Promise<'dropped' | 'open' | 'left' | 'stale'> {
+  let found: 'dropped' | 'open' | 'left' | 'stale' = 'dropped';
   await mergeChange(run, 4, async (tx) => {
     await holdRun(tx, run);
-    const [row] = await tx.query<{ open: boolean; written_version: number | null }>(
-      `select writing_seq is not null as open, written_version from tenant.inbox_lead_assessments
+    const [row] = await tx.query<{ open: boolean; left: boolean; written_version: number | null }>(
+      `select writing_seq is not null as open, written_version,
+              updated_at <= now() - make_interval(secs => $3) as left
+         from tenant.inbox_lead_assessments
         where tenant_id = $1::uuid and lead_id = $2::uuid for update`,
-      [tx.tenantId, run.mergeId],
+      [tx.tenantId, run.mergeId, LEAD_WRITE_AFTER_SECONDS],
     );
-    if (row?.open) found = 'open';
+    if (row?.open) found = row.left ? 'left' : 'open';
     else if (mayBeStale && merge && Number(row?.written_version ?? 0) > merge.version)
       found = 'stale';
     if (found !== 'dropped') return run.cursor;
@@ -973,6 +1037,12 @@ async function dropAssessmentOf(
   });
   return found;
 }
+
+/** Whether the merge may fill the field: the member who decided may write it, or the inbox keeps it. */
+const mayFill = ({ cursor }: MergeRun, { bindings }: MergeRecords, fieldId: string): boolean =>
+  cursor.fillable === undefined ||
+  cursor.fillable.includes(fieldId) ||
+  OF_MESSAGES.some((key) => bindings.lead.fields[key] === fieldId);
 
 /** The bound name fields of a lead, of the inbox's binding and the lead binding. */
 const nameFields = ({ bindings, lead }: MergeRecords): string[] => [
@@ -1044,25 +1114,41 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
  * Fills the kept lead, then marks the merged one; each under its command id of the cursor. A kept
  * lead that is gone by now ends the merge: the other one must not leave the lists for it. A value the
  * store refuses there (a unique field: the merged lead still holds it; a rule of the workspace) stays
- * on the merged lead only, or the merge would stop here for good with everything moved already.
+ * on the merged lead only, or the merge would stop here for good with everything moved already. A rule
+ * that names none of the values, as one over several fields, or one the kept lead broke before, leaves
+ * the kept lead as it is. So does a value for a field the member who decided may not write
+ * (`mayFill`): the kept lead's own stays as it is, and the merged lead, which points to the
+ * kept one, still has the other. The audit row of the step names the fields of both (`notCarried`).
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
   const { typeId } = bindings.lead;
-  const { fill, mark } = run.cursor as Required<Pick<MergeCursor, 'fill' | 'mark'>>;
   let there = false;
   const refused = new Set<string>();
   /** The kept lead's fields that were marked and have a value now that is not. */
   const confirmed = new Set<string>();
+  /** What the merged lead had for fields the member who decided may not write. */
+  const kept = new Set<string>();
+  /** The store takes no change of the kept lead at all. */
+  let asItIs = false;
   for (;;) {
+    let given: string[] = [];
     let filled: string[] = [];
     try {
-      await updateOnce(store, typeId, run.keepId, fill, async (keep) => {
+      await updateOnce(run, store, typeId, run.keepId, 'fill', async (keep) => {
         there = true;
+        if (asItIs) return {};
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
         const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
-        filled = Object.keys(patch).filter((id) => patch[id] !== null && !refused.has(id));
+        for (const fieldId of [...Object.keys(patch), ...confirmed]) {
+          if (mayFill(run, records, fieldId)) continue;
+          confirmed.delete(fieldId);
+          if (!isEmpty(patch[fieldId])) kept.add(fieldId);
+          delete patch[fieldId];
+        }
+        given = Object.keys(patch);
+        filled = given.filter((id) => patch[id] !== null && !refused.has(id));
         return patch;
       });
       break;
@@ -1071,7 +1157,12 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
         error instanceof ValidationError
           ? error.issues.map((issue) => issue.path).filter((path) => filled.includes(path))
           : [];
-      if (named.length === 0) throw error;
+      if (named.length === 0) {
+        if (!(error instanceof ValidationError) || asItIs) throw error;
+        asItIs = true;
+        confirmed.clear();
+        for (const fieldId of given) refused.add(fieldId);
+      }
       for (const fieldId of named) refused.add(fieldId);
     }
   }
@@ -1080,7 +1171,7 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
     await endRun(run, 'dismissed');
     return { state: 'dismissed', code: 'inbox_leads_gone' };
   }
-  await updateOnce(store, typeId, run.mergeId, mark, (merge) => {
+  await updateOnce(run, store, typeId, run.mergeId, 'mark', (merge) => {
     const values: ValuesPatch = {};
     if (merge.values[lead.statusFieldId] !== lead.values.merged) {
       values[lead.statusFieldId] = lead.values.merged;
@@ -1091,11 +1182,19 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
     return values;
   });
   await mergeHooks.afterWrite?.(6, run.mergeId);
-  await mergeChange(run, 6, async (tx) => {
-    await holdRun(tx, run);
-    if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
-    return { ...run.cursor, step: 7 };
-  });
+  await mergeChange(
+    run,
+    6,
+    async (tx) => {
+      await holdRun(tx, run);
+      if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
+      return { ...run.cursor, step: 7 };
+    },
+    (): Record<string, string[]> => {
+      const notCarried = [...new Set([...refused, ...kept])];
+      return notCarried.length > 0 ? { notCarried } : {};
+    },
+  );
 }
 
 /**

@@ -2,14 +2,17 @@
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data; the ways to it are the download links of `lifecycle.exportLink` (the archive of
-// `tenants.export`) and `lifecycle.archiveLink` (a retained file of the audit log), both audited.
+// `tenants.export`) and `lifecycle.archiveLink` (a retained file: the audit log, or books kept by law), both audited.
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { advertisingFunds } from './advertising/funds.ts';
 import { advertisingManagers } from './advertising/managers.ts';
+import { automations } from './automations.ts';
 import { finder } from './finder.ts';
 import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
+import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
@@ -49,11 +52,31 @@ export const tenantSummarySchema = z.object({
     .optional(),
 });
 
+/**
+ * A workspace's subscription that is over (`ended`, since `at`), or that is cancelled and runs until `at`
+ * with nothing charged after it. Absent in an answer: it goes on, there never was one, or the server is
+ * an older one. The billing state says `active` for all of these.
+ */
+export const subscriptionEndSchema = z.object({
+  ended: z.boolean(),
+  at: z.string().nullable(),
+});
+export type SubscriptionEnd = z.infer<typeof subscriptionEndSchema>;
+
 /** What the tenant page shows: the summary plus plan, hostnames, billing state, members and template. */
 export const tenantDetailSchema = tenantSummarySchema.extend({
   planName: z.string(),
   createdAt: z.string(),
   closedAt: z.string().nullable(),
+  /** What `tenants.reopen` needs of a closed workspace; `null` for one that is open. */
+  reopen: z
+    .object({
+      /** A trial without a card: its new end must be given. */
+      needsUntil: z.boolean(),
+      /** A deletion has begun to remove its data: it can only be deleted. */
+      deletionStarted: z.boolean(),
+    })
+    .nullable(),
   /** The workspace address of each hostname, with its scheme and (locally) its port. */
   hostnames: z.array(
     z.object({ hostname: z.string(), kind: z.string(), status: z.string(), url: z.string() }),
@@ -64,6 +87,7 @@ export const tenantDetailSchema = tenantSummarySchema.extend({
     graceUntil: z.string().nullable(),
     locked: z.boolean(),
     billingUserId: z.string().nullable(),
+    subscription: subscriptionEndSchema.optional(),
   }),
   features: z.array(z.string()),
   limits: z.record(z.string(), z.number()),
@@ -101,6 +125,20 @@ export const settingPresetRowSchema = z.object({
 });
 export type SettingPresetRow = z.infer<typeof settingPresetRowSchema>;
 
+/** One declared setting as staff see it: what a form for a preset's value is drawn from. */
+export const settingDeclarationSchema = z.object({
+  key: z.string(),
+  /** Catalog keys. */
+  labelKey: z.string(),
+  helpKey: z.string().nullable(),
+  /** The field's description (kind, limits, options with their label keys), as JSON. */
+  field: schemas.jsonObjectSchema,
+  default: z.unknown(),
+  /** Where a value may be stored; `settingPresets.set` refuses a setting without `preset`. */
+  scopes: z.array(z.enum(['preset', 'tenant'])),
+});
+export type SettingDeclarationInfo = z.infer<typeof settingDeclarationSchema>;
+
 const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key: z.string() });
 
 /**
@@ -109,6 +147,17 @@ const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key:
  * `assign` gives one tenant instead of its plan's. Tenants only read the result.
  */
 const settingPresets = {
+  /**
+   * Every module that declares settings, in the order of the registry (by name), each with its
+   * settings in declaration order. Declarations only: no preset and no tenant's value is read.
+   */
+  modules: adminProcedure('tenants.read').output(
+    z.object({
+      modules: z.array(
+        z.object({ module: z.string(), settings: z.array(settingDeclarationSchema) }),
+      ),
+    }),
+  ),
   /** The rows of one preset by module and key, one page at a time, and every preset name in use. */
   list: adminProcedure('tenants.read')
     .input(
@@ -305,10 +354,30 @@ const tenants = {
         subdomain: z.string(),
         ownerEmail: z.string(),
         planKey: z.string(),
+        /** The region of the workspace's data, one of the open ones; `eu` when absent. */
+        region: z.string().optional(),
       }),
     )
     .output(tenantSummarySchema),
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
+  /**
+   * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
+   * `closedAt` of `tenants.get` the person saw. `until` (ISO, in the future): the new end of a trial
+   * without a card, `required` when `reopen.needsUntil` says so and `not_allowed` otherwise; a call
+   * with it needs `billing.override` as well (`FORBIDDEN`), as `trials.extend` does.
+   * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
+   * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
+   */
+  reopen: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        reason: z.string(),
+        expectedClosedAt: z.string().nullable(),
+        until: z.string().optional(),
+      }),
+    )
+    .output(tenantSummarySchema),
   /**
    * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
    * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
@@ -318,7 +387,38 @@ const tenants = {
     .input(tenantId)
     .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        confirmSubdomain: z.string(),
+        /**
+         * The number of posted financial documents staff read before they delete the tenant. Without it, or
+         * with another number than there are, a tenant that has any answers `CONFLICT`
+         * `posted_documents` with the number in `fields`; one whose database gives no answer
+         * `posted_unreadable`, whatever stands here.
+         */
+        confirmPostedDocuments: z.number().int().min(0).optional(),
+        /**
+         * Only when stored files of posted documents are lost for good: why, 10 to 500 characters, and how
+         * many, missing and altered together. Without it such a file ends the deletion with `CONFLICT`
+         * (`document_file_missing`, `document_file_altered`) and nothing is removed; `fields` then has the
+         * operation, how many are missing, how many altered, and of how many (the operation's progress has
+         * them too). More than `files` end it in the same way, with the new numbers; fewer do not. It is a number, not a list: it
+         * covers whichever files are lost when the deletion runs. A look that outlasts the request leaves the
+         * numbers in the progress alone. With it
+         * this one deletion goes on: a missing file is noted as missing, an altered one kept as
+         * it is with a note beside it, the certificate counts them (`lost`), and the reason stands in the staff
+         * audit row and in the notes. It covers no file storage that does not answer or is not set up
+         * (`no_file_store`) and no `documents_incomplete`, and no later request.
+         */
+        acceptLostFiles: z
+          .object({
+            reason: z.string().trim().min(10).max(500),
+            files: z.number().int().min(1),
+          })
+          .optional(),
+      }),
+    )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
@@ -413,6 +513,8 @@ export const mergeUnitSchema = z.object({
   status: z.enum(['tenant', 'both', 'gone']),
   /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
   take: z.enum(['tenant', 'template', 'drop']),
+  /** Staff chose otherwise, and the choice was set back to the tenant's (`/rules/<id>` answers it). */
+  setBack: z.literal(true).optional(),
   /** Its value in the current template version, the target and the tenant's body, where it has one. */
   base: z.unknown().optional(),
   template: z.unknown().optional(),
@@ -501,7 +603,9 @@ const upgrades = {
 /**
  * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
  * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
- * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
+ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API, and
+ * so is the refusal `feature_off` of `draftApply` and `rollback`: the feature keys of the tenant are
+ * asked of staff too, and the issue's `message` is the key to switch on (`overrides.setFeature`).
  */
 const tenantConfig = {
   draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
@@ -528,9 +632,15 @@ const tenantConfig = {
     )
     .output(opaque),
   versions: adminProcedure('config.edit').input(tenantId).output(opaque),
+  /** `expectedVersion`: the published version the caller saw, as in the tenant's `builder.rollback`. */
   rollback: adminProcedure('config.edit')
     .input(
-      z.object({ tenantId: z.string(), toVersion: z.number().int(), note: z.string().optional() }),
+      z.object({
+        tenantId: z.string(),
+        toVersion: z.number().int(),
+        expectedVersion: z.number().int().optional(),
+        note: z.string().optional(),
+      }),
     )
     .output(opaque),
 };
@@ -558,6 +668,8 @@ export const overridesSchema = z.object({
   tenantId: z.string(),
   planKey: z.string(),
   planName: z.string(),
+  /** The named settings preset of `staff.settingPresets.assign`; null: the plan's preset applies. */
+  settingPreset: z.string().nullable().optional(),
   /** Every tenant feature (never `admin.core`) with whether it is on and why. */
   features: z.array(
     z.object({
@@ -608,6 +720,7 @@ export const overridesSchema = z.object({
     billingState: z.enum(['trialing', 'active', 'past_due', 'restricted', 'shut', 'closed']),
     /** The end of a trial (a card-less trial's, or a trialing subscription's); null otherwise. */
     trialEndsAt: z.string().nullable(),
+    subscription: subscriptionEndSchema.optional(),
     /** The billing policy named in the tenant's overrides; null: the plan's (else `default`). */
     policy: z.string().nullable(),
     /** The policy the tenant follows: its override, else its plan's, else `default`. */
@@ -672,9 +785,21 @@ const overrides = {
 };
 
 const support = {
-  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  /**
+   * Opens a tenant's workspace as one of its users; the reason goes to the audit log. `staffId` is
+   * the staff member who typed it: when the session is another's by now (two people, one browser),
+   * the answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so
+   * that the contract stays additive: without it the answer is `VALIDATION` (`staffId`, `required`).
+   */
   start: adminProcedure('support.signin')
-    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        userId: z.string(),
+        reason: z.string(),
+        staffId: z.string().optional(),
+      }),
+    )
     .output(z.object({ url: z.string() })),
 };
 
@@ -737,11 +862,23 @@ export const usageDaySchema = z.object({
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
+/** What was reported to Stripe of a tenant's use of one metric in one UTC month. */
+export const usageMeterSchema = z.object({
+  metric: z.string(),
+  /** The first day of the month, `YYYY-MM-DD`. */
+  month: z.string(),
+  reported: z.number(),
+});
+export type UsageMeter = z.infer<typeof usageMeterSchema>;
+
 const usage = {
-  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  /**
+   * One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first;
+   * `meter`: what was reported to Stripe for each month the range touches, oldest first.
+   */
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
-    .output(z.object({ days: z.array(usageDaySchema) })),
+    .output(z.object({ days: z.array(usageDaySchema), meter: z.array(usageMeterSchema) })),
 };
 
 export const limitsRowSchema = z.object({
@@ -809,8 +946,9 @@ const emailOps = {
   pause: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), reason: z.string() }))
     .output(z.object({ ok: z.literal(true) })),
+  /** `staffId`: who typed the reason; another one's session answers `CONFLICT` `other_staff`. */
   resume: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .input(z.object({ tenantId: z.string(), reason: z.string(), staffId: z.string().optional() }))
     .output(z.object({ ok: z.literal(true) })),
 };
 
@@ -1045,13 +1183,17 @@ const credits = {
   setSchedule: adminProcedure('credits.manage')
     .input(z.object({ bands: z.array(creditBandSchema) }))
     .output(z.object({ bands: z.array(creditBandSchema) })),
-  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  /**
+   * Types the availability of a month that is over (0 to 100; note at most 500 characters).
+   * `staffId`: who typed it; another one's session answers `CONFLICT` `other_staff`.
+   */
   setUptime: adminProcedure('credits.manage')
     .input(
       z.object({
         month: z.string(),
         availabilityPct: z.number(),
         note: z.string().nullable().optional(),
+        staffId: z.string().optional(),
       }),
     )
     .output(creditMonthSchema),
@@ -1160,6 +1302,34 @@ const totalsRollups = {
     .output(z.object({ ok: z.literal(true) })),
 };
 
+// The reporting copies (docs/design/part-32.md 2.13 and 4, "Staff"; track TS9C): what this staff
+// process sees of the copy of each tenant database. Database ids, numbers, times and a fixed word
+// only: no URL, no host, no error text, nothing of a tenant.
+export const reportingStatusSchema = z.object({
+  /** One entry per tenant database of the platform, `main` first, then by id. */
+  databases: z.array(
+    z.object({
+      id: z.string(),
+      /** Whether this process has a reporting copy set for the database. */
+      configured: z.boolean(),
+      /** Whether reads of reports and exports may use the copy now. */
+      usable: z.boolean(),
+      /** Seconds the copy is behind the database itself; null when not known. */
+      lagSeconds: z.number().nullable(),
+      /** ISO time up to which the copy's data reaches; null when `lagSeconds` is null. */
+      asOf: z.string().nullable(),
+      /** Why the copy is not used; null when it is. */
+      reason: z.enum(['not_configured', 'lag', 'error']).nullable(),
+    }),
+  ),
+});
+export type ReportingStatus = z.infer<typeof reportingStatusSchema>;
+
+const reporting = {
+  /** Whether each tenant database has a reporting copy, how far it is behind and why it is not used. */
+  status: adminProcedure('jobs.read').output(reportingStatusSchema),
+};
+
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
 // (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
 // only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
@@ -1241,6 +1411,14 @@ const tenantRestore = {
         restoreRemovedAccess: z.boolean().optional(),
         /** Required when the dry run found sign-in access that changes. */
         confirmAccessChanges: z.boolean().optional(),
+        /**
+         * Records and comments deleted since the restore point that stay deleted: ids of the dry
+         * run's `deleted.ids` and `deleted.comments.ids`, or `all`. Those a person asked to have deleted belong here.
+         * What was deleted because of one of them stays deleted with it.
+         */
+        keepDeleted: z.union([z.literal('all'), z.array(z.string()).max(10_000)]).optional(),
+        /** Required when anything of `deleted` comes back (a file always does): the others may. */
+        confirmDeleted: z.boolean().optional(),
       }),
     )
     .output(restoreRunId),
@@ -1292,6 +1470,11 @@ export const planSchema = z.object({
   limits: z.record(z.string(), z.number()),
   /** The tenants on the plan, closed ones included. */
   tenantCount: z.number().int(),
+  /**
+   * Changes exactly when a field `plans.save` writes changes (not the features, limits or
+   * `tenantCount`); `plans.save` takes it back as `expectedVersion`.
+   */
+  version: z.string(),
 });
 export type Plan = z.infer<typeof planSchema>;
 
@@ -1305,6 +1488,12 @@ export const planSaveInputSchema = z.object({
   seatMax: z.number().int().nullable(),
   billingPolicy: z.string().nullable(),
   status: planStatusSchema,
+  /**
+   * `new` for a plan that must not exist yet (`CONFLICT`, reason `plan_exists`), else the `version`
+   * the plan was read with (`CONFLICT`, reason `stale`, when it was changed since). Omitted: the
+   * save overwrites whatever is there.
+   */
+  expectedVersion: z.string().optional(),
 });
 export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
 
@@ -1314,7 +1503,10 @@ const planKey = z.object({ key: z.string() });
 const plans = {
   list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
   get: adminProcedure('tenants.read').input(planKey).output(planSchema),
-  /** Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`). */
+  /**
+   * Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`).
+   * `expectedVersion` keeps two staff from overwriting each other.
+   */
   save: adminProcedure('plans.write').input(planSaveInputSchema).output(planSchema),
   /** `on` true gives the plan the feature, false takes it away; never `admin.core`. */
   setFeature: adminProcedure('plans.write')
@@ -1398,6 +1590,11 @@ export const trialOfferSchema = z.object({
   status: trialOfferStatusSchema,
   createdBy: z.string(),
   createdAt: z.string(),
+  /**
+   * Changes exactly when a field an edit writes changes (not `uses`); `trials.offers.save` takes
+   * it back as `expectedVersion`.
+   */
+  version: z.string(),
 });
 export type TrialOffer = z.infer<typeof trialOfferSchema>;
 
@@ -1410,13 +1607,23 @@ export const trialOfferSaveInputSchema = z.object({
   email: z.string().nullable().optional(),
   days: z.number().int(),
   cardRequired: z.boolean(),
-  /** Omitted: the column's default for a new offer, unchanged for an edit. */
+  /** Omitted: `TRIAL_DEFAULTS` (@erp/config) for a new offer, unchanged for an edit. */
   featuresOff: z.array(z.string()).optional(),
+  /**
+   * Omitted: the defaults for a new offer, unchanged for an edit. Given: all limits of the offer,
+   * but a guard of `TRIAL_DEFAULTS.limits` that is absent, here or in the edited offer, is stored
+   * with its default.
+   */
   limits: z.record(z.string(), z.number().int()).optional(),
   maxUses: z.number().int().nullable().optional(),
   validUntil: z.string().nullable().optional(),
   /** Omitted: `active` for a new offer, unchanged for an edit. */
   status: trialOfferStatusSchema.optional(),
+  /**
+   * Only with `id`: the `version` the offer was read with; an offer changed since is refused
+   * (`CONFLICT`, reason `stale`). Omitted: the save overwrites whatever is there.
+   */
+  expectedVersion: z.string().optional(),
 });
 export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
 
@@ -1448,9 +1655,9 @@ const trials = {
 
 // The fleet for staff (docs/design/part-11.md 4.4, track T11D): the figures of every active tenant,
 // one tenant's health, the alerts and the isolation checks. `fleet.read` reads them (owner,
-// support); `alerts.manage` acknowledges an alert and runs the isolation check now. Health holds
-// numbers, codes and dates; an alert's `title` and `body` come from the server's catalog, filled
-// with its parameters (ids, days, counts, codes), never a value of tenant data.
+// support); `alerts.manage` acknowledges or closes an alert and runs the isolation check now.
+// Health holds numbers, codes and dates; an alert's `title` and `body` come from the server's
+// catalog, filled with its parameters (ids, days, counts, codes), never a value of tenant data.
 /** One tenant's health snapshot (the row of `platform.tenant_health`), refreshed every 15 minutes. */
 export const tenantHealthSchema = z.object({
   tenantId: z.string(),
@@ -1484,7 +1691,10 @@ export const alertSchema = z.object({
   code: z.string(),
   subjectKind: z.enum(['platform', 'database', 'tenant', 'rollout', 'operation']),
   subjectId: z.string().nullable(),
-  /** Ids, days, months, times, counts and codes: what the rule declared, never free text. */
+  /**
+   * Ids, days, months, times, counts and codes: what the rule declared, never free text. An alert
+   * closed by hand (`alerts.resolve`) carries `resolvedBy: 'staff'` beside them.
+   */
   params: z.record(z.string(), z.union([z.number(), z.string()])),
   firstSeenAt: z.string(),
   lastSeenAt: z.string(),
@@ -1494,6 +1704,15 @@ export const alertSchema = z.object({
   notifiedAt: z.string().nullable(),
   title: z.string(),
   body: z.string(),
+  /** True when `alerts.resolve` closes it as it stands now; absent or false: it cannot. */
+  resolvable: z.boolean().optional(),
+  /**
+   * In `alerts.list` only: who closed the alert by hand (`alerts.resolve`) and the note, from the
+   * staff audit log, so only for a caller with `audit.read`. `name` null: that staff member is gone.
+   */
+  closedBy: z
+    .object({ staffId: z.string(), name: z.string().nullable(), note: z.string() })
+    .optional(),
 });
 export type AlertEntry = z.infer<typeof alertSchema>;
 
@@ -1557,6 +1776,10 @@ const fleet = {
     ),
 };
 
+/** The length of the note of `alerts.resolve`, in characters after trimming. */
+export const ALERT_NOTE_MIN = 3;
+export const ALERT_NOTE_MAX = 500;
+
 const alerts = {
   /**
    * Critical, warning, info, then the latest seen first; `state` default `open`; `tenantId` the
@@ -1576,6 +1799,16 @@ const alerts = {
   /** Acknowledges an open alert; an acknowledged one is returned unchanged, a resolved one is `CONFLICT`. */
   acknowledge: adminProcedure('alerts.manage')
     .input(z.object({ id: z.string() }))
+    .output(alertSchema),
+  /**
+   * Closes an alert that only a person can settle, with a note of what was done; answers it closed.
+   * `VALIDATION`: `id` `invalid_id`; `note` `required` (empty or blank), `too_short`, `too_long`
+   * (`ALERT_NOTE_MIN` to `ALERT_NOTE_MAX` characters after trimming). `NOT_FOUND`: no such alert.
+   * `CONFLICT`: `already_resolved`, or `not_allowed` when it is no alert a person closes
+   * (`resolvable`). The note is kept in the staff audit row alone.
+   */
+  resolve: adminProcedure('alerts.manage')
+    .input(z.object({ id: z.string(), note: z.string() }))
     .output(alertSchema),
 };
 
@@ -1605,6 +1838,78 @@ const design = {
   platformSet: adminProcedure('design.manage')
     .input(z.object({ pack: z.string().max(100) }))
     .output(platformDesignSchema),
+};
+
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
+  set: adminProcedure('jobs.manage')
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
+    .output(assistantSwitchSchema),
+};
+
+// The stop of the personal layer for every workspace (track TUP5, docs/design/part-47.md section
+// 8): false stops a part in every process within 10 s; what users made is kept.
+const personalSwitchParts = {
+  layout: z.boolean(),
+  fields: z.boolean(),
+  pages: z.boolean(),
+  share: z.boolean(),
+};
+
+/** The four parts and the last change, whose three values are null until staff made one. */
+export const personalSwitchSchema = z.object({
+  ...personalSwitchParts,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type PersonalSwitch = z.infer<typeof personalSwitchSchema>;
+
+export const personalSwitchInputSchema = z.object({
+  ...personalSwitchParts,
+  reason: z.string().trim().min(3).max(500),
+});
+export type PersonalSwitchInput = z.infer<typeof personalSwitchInputSchema>;
+
+const personalSwitch = {
+  get: adminProcedure('jobs.manage').output(personalSwitchSchema),
+  /**
+   * All four at once. One staff audit row per call, with the reason and the values before, also
+   * when nothing changed. `VALIDATION` `too_short`: a reason of under 3 characters once those the
+   * database cannot store are out.
+   */
+  set: adminProcedure('jobs.manage').input(personalSwitchInputSchema).output(personalSwitchSchema),
 };
 
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
@@ -1673,7 +1978,18 @@ export const deletionCertificateSchema = z.object({
   filesRemoved: z.number().int(),
   /** The retained files the deletion wrote. */
   retained: z.array(
-    z.object({ key: z.string(), rows: z.number(), bytes: z.number(), sha256: z.string() }),
+    z.object({
+      key: z.string(),
+      rows: z.number(),
+      bytes: z.number(),
+      sha256: z.string(),
+      /**
+       * How many of the stored files in it were lost or altered and given up by staff; absent: none. Of this
+       * bundle only: one that was written anew (`-pass2`) is listed beside the one it replaces, each with
+       * its own number, so the sum can be more than the files given up.
+       */
+      lost: z.number().optional(),
+    }),
   ),
   stripe: z.object({
     customerId: z.string().nullable().optional(),
@@ -1685,7 +2001,12 @@ export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
 /** A retained file of a tenant (`platform.retained_archives`), not its content. */
 export const retainedArchiveSchema = z.object({
   id: z.string(),
-  /** What the file holds: `audit`. */
+  /**
+   * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts its
+   * entries, a note about a lost or altered file among them), or our own books of the tenant's prepaid
+   * advertising money (`adsfunds`, `adscharges`, `adsrefunds`).
+   */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
   source: z.enum(['archive', 'deletion']),
@@ -2133,11 +2454,69 @@ export const experimentSwitchSchema = z.object({
   setBy: z.string(),
   at: z.string(),
 });
+const experimentVersionSchema = z.enum(['a', 'b', 'c', 'd']);
+/**
+ * What the figures of a test say now; of an ended test, what they said at its end. By version: `leads`
+ * over `a` as the winner goal measures (of an amount an average in minor units, so not a whole number),
+ * and `units`, those with a result for that goal. By goal: `missing`, the units whose result never came.
+ */
+export const experimentReportSchema = z.object({
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  verdict: z.enum(['too_early', 'winner', 'no_better', 'no_difference', 'undecided', 'broken']),
+  winner: experimentVersionSchema.nullable(),
+  /** Versions shown worse: by the winner goal (`goal` 0) or by the guard goal `goal` - 1. */
+  drop: z.array(z.object({ key: experimentVersionSchema, goal: z.number().int() })),
+  leads: z.record(
+    z.string(),
+    z.object({
+      units: z.number(),
+      lead: z.number(),
+      low: z.number(),
+      high: z.number(),
+      enough: z.boolean(),
+      uncutLead: z.number().nullable(),
+    }),
+  ),
+  /** The two leads of an amount say different things: staff decide. */
+  leadsDiffer: z.boolean(),
+  /** For an amount: the UTC day up to which every unit has its result. */
+  settledUntil: z.string().nullable(),
+  days: z.number(),
+  units: z.record(z.string(), z.number()),
+  missing: z.record(z.string(), z.number()),
+  waitingFor: z.enum(['units', 'days', 'results', 'staff']).nullable(),
+});
+/**
+ * A total of one goal, stage and version, summed over its sources. `goal` is the key of a goal,
+ * `<key>:uncut` for the second total of an amount, or `<key>:missing`. With a `currency` the `sum` is
+ * an amount in whole minor units.
+ */
+export const experimentFigureSchema = z.object({
+  goal: z.string(),
+  stage: z.number().int(),
+  version: experimentVersionSchema,
+  n: z.number(),
+  sum: z.number(),
+  squares: z.number(),
+  hits: z.number(),
+  currency: z.string().nullable(),
+});
+/** The days until a lead of 20 and of 50 percent of the baseline is proven; null: it cannot be said. */
+export const experimentForecastSchema = z.object({
+  daysFor20: z.number().nullable(),
+  daysFor50: z.number().nullable(),
+  codes: z.array(z.enum(['little_history'])),
+  at: z.string(),
+});
 export type ExperimentRow = z.infer<typeof experimentRowSchema>;
 export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
 export type ExperimentDetail = z.infer<typeof experimentSchema>;
 export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
 export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+export type ExperimentReport = z.infer<typeof experimentReportSchema>;
+export type ExperimentFigure = z.infer<typeof experimentFigureSchema>;
+export type ExperimentForecast = z.infer<typeof experimentForecastSchema>;
 
 const experimentPage = {
   cursor: z.string().optional(),
@@ -2177,6 +2556,29 @@ const experiments = {
     .input(experimentRef.extend(experimentPage))
     .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
   /**
+   * What the figures of a test say, with its totals. `currency`: of the leads, when the winner goal is an
+   * amount. `sources`: how many the totals come from.
+   */
+  report: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        report: experimentReportSchema,
+        currency: z.string().nullable(),
+        figures: z.array(experimentFigureSchema),
+        sources: z.number().int(),
+      }),
+    ),
+  /** How long a test needs: `stored` at its start, and of a draft `now` what a start would store. */
+  forecast: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        stored: experimentForecastSchema.nullable(),
+        now: experimentForecastSchema.nullable(),
+      }),
+    ),
+  /**
    * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
    * `key` that exists answers the test it already names.
    */
@@ -2213,6 +2615,58 @@ const experiments = {
     .output(experimentSwitchSchema),
 };
 
+/**
+ * A refund of a closed tenant's own payments that was asked for and not settled (track TWS9-F1). No
+ * person, no payer and no name: the amount, its age and the code are what staff decide by.
+ */
+export const openRefundSchema = z.object({
+  id: z.string(),
+  amountMinor: z.number().int(),
+  currency: z.string(),
+  askedAt: z.string(),
+  /** `refund_stuck`: unknown for 7 days; `account_closed`: nobody will ever know; null: under way. */
+  code: z.string().nullable(),
+});
+export type OpenRefund = z.infer<typeof openRefundSchema>;
+
+// The refunds a deletion waits for (track TWS9-F1; docs/ARCHITECTURE.md, "Tenant payments"). Both open
+// the tenant's database, so its own log gets a row; both only for a `closed` tenant, else `CONFLICT`
+// `not_closed`, and `CONFLICT` `deletion_running` while its deletion works (not while it waits).
+const payments = {
+  refunds: {
+    /** The oldest 100 and how many there are. */
+    open: adminProcedure('payments.refunds')
+      .input(tenantId)
+      .output(z.object({ refunds: z.array(openRefundSchema), total: z.number().int() })),
+    /**
+     * Cancels such a refund, with a `reason` of 1 to 500 characters (else `VALIDATION`) that stands in the
+     * staff audit log and in the tenant's own. `SIGNIN_REQUIRED` `fresh` for a sign-in older than 15
+     * minutes. The provider is asked first: a refund it has is settled as it stands there (`settled`),
+     * not cancelled, and so is one that was settled meanwhile. When it cannot be asked, or has the refund
+     * and an earlier deletion of the tenant keeps every job from storing that (`cannot_settle`), `CONFLICT`
+     * `provider_unasked` with the code in `fields`, and nothing is changed; `withoutProvider: true` then
+     * cancels all the same: only for staff who looked at the provider themselves.
+     */
+    cancel: adminProcedure('payments.refunds')
+      .input(
+        z.object({
+          tenantId: z.string(),
+          refundId: z.string(),
+          reason: z.string(),
+          withoutProvider: z.boolean().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          /** `settling`: the provider has it, and a job stores it within a minute. */
+          outcome: z.enum(['cancelled', 'settled', 'settling']),
+          state: z.enum(['asked', 'done', 'failed']),
+          code: z.string().nullable(),
+        }),
+      ),
+  },
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -2228,7 +2682,9 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  recordTypeMoves: recordTypeMovesContract,
   totalsRollups,
+  reporting,
   emailOps,
   connectorTypes,
   jobs,
@@ -2241,11 +2697,16 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  advertisingFunds,
+  assistantSwitch,
+  personalSwitch,
   lifecycle,
   rollouts,
   changeSets,
   experiments,
   finder,
   advertisingManagers,
+  payments,
+  automations,
 };
 export type AdminContract = typeof adminContract;

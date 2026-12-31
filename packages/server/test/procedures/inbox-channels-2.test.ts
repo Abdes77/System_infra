@@ -21,9 +21,9 @@
 //     "disconnects: no token left…" → `each kind is created, updated and removed with its route`.
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection, metaMessaging, whatsappCloud } from '../../src/connectors/index.ts';
 import { openChannelSecrets } from '../../src/inbox/channels/secrets.ts';
@@ -34,6 +34,13 @@ import { testApp } from '../../src/testing.ts';
 import { grantFeatures, uniqueGraphId } from '../inbox/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Issue {
   path: string;

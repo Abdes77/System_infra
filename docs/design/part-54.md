@@ -1,6 +1,6 @@
 # Part 54: service, work orders and staff time
 
-Design of 23 December 2026 (chain D), fitted on 24 December to the final design of part 48 (`d412a6926`), part 50 (`e724335c2`), parts 49, 53, 55 and 57 (`91442ed28`) and to the rule that a screen is built with its feature. What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-54.json`, their specs `autobuild/specs/TWRK<n>/SPEC.md`. Requirement ids are `Q54.<n>`, KPI ids `KWRK<n>`, migrations 5400 to 5499. Facts about code are of main `d156b873f`; code on a branch is named with its branch.
+Design of 23 December 2026 (chain D), fitted on 24 December to the final design of part 48 (`d412a6926`), part 50 (`e724335c2`), parts 49, 53, 55 and 57 (`91442ed28`), on 25 December to parts 52 and 56 (`docs/design/part-52.md` 5.4), and to the rule that a screen is built with its feature. What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-54.json`, their specs `autobuild/specs/TWRK<n>/SPEC.md`. Requirement ids are `Q54.<n>`, KPI ids `KWRK<n>`, migrations 5400 to 5499. Facts about code are of main `d156b873f`; code on a branch is named with its branch.
 
 ## 1. In plain words
 
@@ -66,7 +66,7 @@ Two companies as a test of every decision here: a **boat yard** that sells boats
 | D16 | **On an own unit this part books its own work and parts from stock, and nothing else.** Outside work, transport and fees reach the unit through the supplier's bill (TBUY5), the transport order (TPREP5) or by hand | Each cost has one owner, so it cannot be counted twice, by construction and not by an agreement about warnings. Part 53's TFIN12 books units in the ledger from supplier bills and proves its own balance; a second source on the same account would break that proof | Booking `outside` too and offering to replace it when the bill comes: three parts would have to find each other's entries |
 | D17 | **One entry per order and kind.** When the sum changes, the whole entry is taken back and a new one written, in one change. Only when its month is closed is the difference a second entry, dated today, and only when a person says so | `reverseUnitCost` copies the rate, so nothing is left in another currency (part 48, A48-54-5; part 50 does the same, its D30) | Booking every difference; an entry per hour worked |
 | D18 | **What follows from an order is remembered in rows and done by looking.** A row per order and follower says that something is to be done; the job reads the order as it is now and makes the world match (4.4) | Events may come late, twice or in another order; a job may be killed; the runner drops jobs of a feature that is off, and a restore drops waiting jobs. A row survives all of it, and a person can see what waits and why | One job per event with a key each: five ways to lose work, and each needs its own repair |
-| D19 | Reminders are planned when a job is finished, one row per unit and rule. A later visit replaces the row. By default staff are told; writing to customers is a setting and needs TSAL7 | One reminder per visit needs no search through history (B 13.09). Unwanted advertising is forbidden in many countries | A daily search over all jobs; sending at once |
+| D19 | Reminders are planned when a job is finished, one row per unit and rule. A later visit replaces the row. By default staff are told; writing to customers is a setting and needs TSAL15 | One reminder per visit needs no search through history (B 13.09). Unwanted advertising is forbidden in many countries | A daily search over all jobs; sending at once |
 | D20 | Messages have their own tables; they are not records | An admin can give themself any right on a record type. Then private messages would be open to every admin | A record type "conversation"; the customer inbox |
 | D21 | Messages are never rewound by a restore (`keep`) | They are not the company's records. A restore of last week's records must not take away what people wrote since, nor bring back what they removed or what was erased | `restore` with a replay of every removal |
 | D22 | **The stop for all companies is part 49's** (`platform.module_stops`, TBUY6): keys `work` and `messages` | One switch, not two. This part's own `platform.feature_stops` is dropped | Building the same thing twice |
@@ -104,7 +104,7 @@ Tenant tables start their primary key with `tenant_id`, are protected with `sele
 | 5470 | `tenant.rt_work_report` | typed, rows: system | order, version, state (`draft`, `signed`), checklist ids, file and SHA-256, signed by, at, how | restore | TWRK7 |
 | 5490 | `tenant.work_reminders` | own | rule, subject type and id, order, due on, state (`planned`, `told`, `sent`, `settled`, `replaced`, `refused`), next reading, `rule_version` | restore | TWRK10 |
 
-**19 tenant tables, no platform table** (and `tenant.redactions` of `privacy/`, if TWRK1 is the first to make it: number 5409). Numbers per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5454, TWRK11 5455 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489 (none used), TWRK10 5490 to 5499. No other design, spec or branch uses 54xx.
+**19 tenant tables, no platform table** (`tenant.redactions` of `privacy/` is TSAL0's, 5208, which TWRK1 needs; 5409 stays free). Numbers per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5454, TWRK11 5455 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489 (none used), TWRK10 5490 to 5499. No other design, spec or branch uses 54xx.
 
 Ordinary record types without a table of their own (JSON records): `work_job` (ready-made job) and `work_job_line`, `work_rate` (price per hour, with currency and branch), `work_day_off` (date, branch, name), `work_advice` (recommendation), `work_reminder_rule`. They are small and changed by ordinary editing.
 
@@ -158,7 +158,7 @@ So deleting a draft invoice frees the lines and leaves the order (B 13.03).
 
 ### 4.4 What follows from an order: `work_follow`
 
-A **follower** is a small piece of code that makes one thing outside the order match the order: `billing` (6.3), `links` (6.2), `own_costs` and `stage` (6.7), `reminders` (6.8). A module of this part registers it with `defineOrderFollower({ key, feature, catchUpDays, lock?: 'none', run(c, order) })` in `packages/server/src/work/follow.ts` (TWRK1S10a).
+A **follower** is a small piece of code that makes one thing outside the order match the order: `billing` (6.3), `links` (6.2), `own_costs` and `stage` (6.7), `reminders` (6.8). A module of this part registers it with `defineOrderFollower({ key, feature, catchUpDays, lock?: 'none', run(c, order) })` in `packages/server/src/work/follow.ts` (TWRK1S10a), which holds the registration only: the core (wanting, doing, sweep, trying again) is `packages/server/src/follow/`, made by TSAL0 (part 52, 4.4, A54-52-3). TWRK1 registers its table `work_follow` there and writes no core of its own: **TWRK1 needs TSAL0** (decided by the chain session of chain F on 25 December 2026), which is small, needs only TUI01 and comes first.
 
 - **Wanting.** Whoever changes something a follower looks at calls `wantFollow(c, orderId, key)` in the same change: `wanted = wanted + 1`, `state = 'waiting'`, `next_at` = now, `wanted_at` = now only when nothing was open, and one event `work.follow.wanted { orderId, follower }`. It takes **no lock on the order**, and `work_follow` has no foreign key to it (a foreign key would take one). So a change that already holds an invoice or a unit may call it. Several at once: sorted by order, then follower.
 - **Doing.** The job `work.follow` first asks for the follower's feature and the stop `work`; off or stopped: it ends and the row keeps waiting. Then, in one change: lock the order; read the row without locking it and keep its `wanted` as `seen`; `done` = `seen`: nothing to do; else run the follower on the order **as it is now**; last, `done = seen`, and `state = 'done'` **or `'stopped'`** only where `wanted` is still `seen`, else it stays `waiting`. A wish that arrives meanwhile is thus never swallowed. Eight copies of the job do the work once, and a killed one leaves the row waiting. **`links` has `lock: 'none'`**: a customer's answer holds the link and then takes the order, so this follower may never hold the order while it ends a link. It reads which versions are over and ends their links; ending twice does nothing. Without that lock two copies can end in the wrong order, so it writes `done = greatest(done, seen)`. Each run leaves one event `work.followed { orderId, follower, state }`, since a change must have one.
@@ -225,7 +225,7 @@ A notice or an e-mail is never made by catching up; only `work.reminders.due` se
 
 Whether a company must keep a signed report in spite of the wish is a question of law that T12I decides before it calls the erasers.
 
-`packages/server/src/privacy/erasers.ts` does not exist yet: whoever is first of TPREP1, TWRK1 and T12I makes it in part 50's form, and with it the list of A12-54-2.
+`packages/server/src/privacy/erasers.ts` does not exist yet: TSAL0, which TWRK1 needs, makes it in part 50's form unless TPREP1 or T12I was there before, and with it the list of A12-54-2.
 
 ### 4.6 What a restore does
 
@@ -308,7 +308,7 @@ We do not call `moveUnitState`: a job never writes a unit's state. We do not cal
 | 53 (TFIN12) | Books units in the ledger from supplier bills. We write no ledger entry (D16) | |
 | 49 (TBUY6) | `defineModuleStop({ key, title, features, reading: 'goes_on' })` for `work` and `messages`; `defineJob` with `stop`; the error `MODULE_STOPPED` | TWRK1S09, TWRK6S08 |
 | 52 (TSAL1) | `holdUnit(c, { unitId, purpose: 'job' \| 'loan', from, to, source })`, `releaseUnit(c, { source, at })`, inside our change; a second release does nothing | TWRK11 |
-| 52 (TSAL4, TSAL7) | `requestSignature(c, { file, signers, source })`, event `signature.completed { source, fileId, sha256 }`; `mayContact(ctx, subject, 'service_reminder')` | TWRK7S06, TWRK10S05 |
+| 52 (TSAL11, TSAL15) | `requestSignature(c, { file, signers, source })`, event `signature.completed { source, fileId, sha256 }`; `mayContact(ctx, subject, 'service_reminder')` and `recordContact(c, …)` in the change that sets `sent`, with the row's id as key: `mayContact` alone starts no interval and gives no `stopUrl` for the letter | TWRK7S06, TWRK10S05 |
 | 55 | TRNT5 uses `work.orders.open` and the event `work.order.moved`. TRNT4 calls `setPartPlaces(read)` with ids only | TWRK1, TWRK4 |
 | 57 (TFIG3) | `capacityTotals` (TWRK3S08a), `attendanceTotals`, `workTimeTotals`, `attendanceEntries`, `workTimeEntries` (TWRK8S07b), `billedTimeTotals` (TWRK2S10), `partsSalesTotals` (TWRK4S07), `openWork(ctx, { orgUnitId? })` (TWRK1S07). Totals take `{ from, to, by: 'user' \| 'orgUnit' \| 'day', orgUnitId? }` and answer minutes, split at midnight of the legal entity's day; `partsSalesTotals` takes `by: 'orgUnit' \| 'month'` and answers money. **In the form of TFIG3's Q57.63**: they use the policy and the store in the `ctx` they are given and do not ask again for a named action or a setting; for other persons TFIG3 passes what its own check allowed. Our own procedures ask for `people_figures` and `figures.people` themselves before they call them. There is **one** setting `figures.people`, part 57's (TFIG6); whichever of TWRK8 and TFIG6 is first makes it in part 57's form | |
 
@@ -331,8 +331,8 @@ We do not call `moveUnitState`: a job never writes a unit's state. We do not cal
 | A50-54-3 | TPREP2, TPREP4 (chain D) | "`finishStep`, `reopenStep`, `stepsOn` and `revokeActionLinks` can be called from a job without a person, as part 48 allows with `unitsJobChange`." | The followers `stage` and `links` act for a person (4.4) |
 | A50-54-4 | TPREP1 (chain D) | "`eraseChecklists` is a core that takes `tx` and the subject (or an id), with a thin function around it that takes `c`, so that a replay inside a restore can call it for a subject that is not on part 50's own list. The core takes no lock of its own (the thin function does), and it does not throw for a subject without checklists. Called again for a subject it emptied before, it changes nothing and does not throw." | The replay leaves such an order's checklists and writes an audit row with its id |
 | A52-54-1 | TSAL1 (chain C) | "`holdUnit(c, { unitId, purpose: 'job' \| 'loan', from: Date, to: Date \| null, source })` answers `{ held: true }` or `{ held: false, reason: 'unit_taken' }`, takes the unit's lock itself, in the caller's change; `to: null` holds until `releaseUnit(c, { source, at })`, which does nothing the second time." | TWRK11 waits |
-| A52-54-2 | TSAL4 (chain C) | "`requestSignature(c, { file: { id, sha256 }, signers, source })` and the event `signature.completed { source, fileId, sha256 }`; a request can be taken back with `cancelSignature(c, { source })`." | The report is signed on paper or on the screen. **TWRK7 no longer needs TSAL4**: its step S06 is built when TSAL4 is there, by whichever comes second |
-| A52-54-3 | TSAL7 (chain C) | "`mayContact(ctx, { typeId, id }, purpose: 'service_reminder'): Promise<boolean>`: refusal and shortest interval." | Reminders reach staff only. **TWRK10 no longer needs TSAL7**; a rule for customers cannot be switched on before |
+| A52-54-2 | TSAL11 (was TSAL4) | "`requestSignature(c, { file: { id, sha256 }, signers, source })` and the event `signature.completed { source, fileId, sha256 }`; a request can be taken back with `cancelSignature(c, { source })`." | The report is signed on paper or on the screen. **TWRK7 no longer needs it**: its step S06 is built when TSAL11 is there, by whichever comes second |
+| A52-54-3 | TSAL15 (was TSAL7) | "`mayContact(ctx, { typeId, id }, purpose: 'service_reminder'): Promise<boolean>`: refusal and shortest interval." | Reminders reach staff only. **TWRK10 needs no track of part 52**; a rule for customers cannot be switched on before |
 | A53-54-1 | TFIN9, TFIN13 (chain C) | "`claim` locks the orders by id and must be called **before** any lock on a unit or a stock balance. `moved`, `removed` and `release` of part 54 lock no order and change no line: they write down that the order is to be looked at again, and the lines are freed a moment later, or at once by the next `read` or `claim` of that order. So they may be called while units are locked, as at the posting of a credit note." | as worded |
 | A53-54-2 | TFIN9 (chain C) | "An order can be billed in more than one go. `read` gives `part` = `''` the first time and `'2'`, `'3'` … afterwards, so your unique link per job and part holds." | Later bills of one order go the ordinary way (`work.billing.create`) |
 | A57-54-1 | TFIG3 (chain C) | "Attendance and time are TWRK8's, capacity is TWRK3's, billed time is TWRK2's: parts sold are TWRK4's: TFIG3 needs TWRK8 and TWRK4 as well." | TFIG3's tracks file names both, or its figures from us stay behind stand-ins that say "not there yet" |
@@ -702,7 +702,7 @@ Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A
 | Track | Name | Needs | Steps | May start early |
 | --- | --- | --- | --- | --- |
 | TWRK6 | Messages between staff | TUI01 | 13 | S01 to S08 need nothing; held only by order 61 |
-| TWRK1 | Work orders | TIP2, T15D, TIP14, TUI01 | 24 | S06 (pure) at once; S01 to S03, S07 to S11 when T15D is in main |
+| TWRK1 | Work orders | TIP2, T15D, TIP14, TUI01, TSAL0 | 24 | S06 (pure) at once; S01 to S03, S07 to S11 when T15D is in main; S10a, S10b and S14a when TSAL0 is in main (the core of followers, erasers, redactions) |
 | TWRK2 | Ready-made jobs, estimates, billing | TWRK1, T15I, T15Q, TFIN13 | 17 | S01 to S06 without T15I, T15Q and TFIN13 |
 | TWRK3 | Planning, people, absence | TWRK1 | 15 | S01 (pure) at once |
 | TWRK8 | Time and clocking in | TWRK3 | 15 | S05 (pure) at once |
@@ -729,7 +729,9 @@ Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A
 | TIP7 | TWRK9S03 onwards |
 | TIP4 | nothing waits: the lines in the three packs are written in TWRK1S05 and join TIP4's packs when both are there |
 
-**Who else must know.** TFIG3 needs TWRK8 as well as TWRK2, TWRK3 and TWRK4. TFIN9 uses `claimBilling`. TSHO4 uses `work.orders.open` and `work.planning.suggest`. TRNT5 uses `work.orders.open`.
+**Who else must know.** TFIG3 needs TWRK8 as well as TWRK2, TWRK3 and TWRK4. TFIN9 uses `claimBilling`. TSHO11 (online booking) uses `work.orders.open` and `work.planning.suggest`, TSHO12 (requests of partners) `work.orders.open`. TRNT5 uses `work.orders.open`.
+
+**Merging two customers (part 52, A00-52-2).** Once `TSAL6` is in `main`, the tables of this part with a pair of type and record id get part 52's `registerRecordMerger` or a line why not (check `merge-tables`). `TSAL6` writes the lines for the tables that are in `main` that day; a later track writes its own.
 
 ## 16. Screens
 
@@ -789,13 +791,13 @@ Questions with their defaults are C54-1 to C54-6 in `docs/OPEN_QUESTIONS.md`; no
 
 ## 18. Not built
 
-Native apps; Swedish at once; booking by customers online (TSHO4); deposits (TFIN6) and one invoice for several jobs (TFIN9); storage places (TRNT4); mass mail to due customers (TSAL7); own work and parts of an own unit in the ledger (D16; part 53 leaves it out as well: the unit's margin has it, the books do not); payroll and holiday accounts (a balance of leave days is not kept); position of phones, fingerprints, faces; calls and video; end-to-end encryption of messages; messages to customers from here (the inbox); a workflow step that moves an order (a workflow can react to the events); a fixed list of public holidays; repair times of our own; photos on an order without a connection.
+Native apps; Swedish at once; booking by customers online (TSHO11); deposits (TFIN6) and one invoice for several jobs (TFIN9); storage places (TRNT4); mass mail to due customers (TSAL7); own work and parts of an own unit in the ledger (D16; part 53 leaves it out as well: the unit's margin has it, the books do not); payroll and holiday accounts (a balance of leave days is not kept); position of phones, fingerprints, faces; calls and video; end-to-end encryption of messages; messages to customers from here (the inbox); a workflow step that moves an order (a workflow can react to the events); a fixed list of public holidays; repair times of our own; photos on an order without a connection.
 
 ## 19. Corrections to the plan and to other parts
 
 - `autobuild/tracks/part-54.json` follows section 15.
 - Part 50 names TWRK1 for `openJobForStep` and TWRK2 for the panels; it is TWRK2 and TWRK1 (5.2).
-- TFIG3 (part 57): add TWRK8 to its needs. TSHO4 (part 56) needs TWRK2 and TWRK3 as before. Those files belong to their chains and are not changed here.
+- TFIG3 (part 57): add TWRK8 to its needs. TSHO11 (part 56, online booking; first planned as TSHO4) needs TWRK3, TSHO12 (requests of partners) its own needs in `autobuild/tracks/part-56.json`. Those files belong to their chains and are not changed here.
 - The numbers of the build report 13.06 and 13.07 go to TWRK8 and TWRK3; 13.08 to TWRK11; 13.09 to TWRK10; 14.02 to TWRK9; 14.05 to TWRK7.
 
 ## 20. Frozen clauses

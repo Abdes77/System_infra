@@ -1,7 +1,10 @@
 // `GET` or `POST /api/internal/cron`: the scheduled call. It needs the header `x-cron-secret` or
-// `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants in pages and runs every job for each tenant within a
-// time budget. The position is kept with `job_cursor_get` and `job_cursor_set`, so the next call
-// continues where this one stopped; a walk that reached the end starts again from the beginning.
+// `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants the deployment's region
+// serves in pages and runs every job for each tenant within a time budget. The position is kept,
+// one per region, with `job_cursor_get` and `job_cursor_set`, so the next call continues where
+// this one stopped; a walk that reached the end starts again from the beginning. A call that finds
+// no tenant (a region without an active one) runs the deployment's own jobs once (`perDeployment`):
+// the notice of a tenant that was just closed must still be handed on.
 // Before the sweep, while no worker host exists, the call does the worker's job in one bounded
 // pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
 // `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
@@ -9,7 +12,7 @@
 // After the sweep the queue `webhooks` has a pass of its own (T09ES01b): its jobs call customers'
 // receivers, and one that hangs must not use up the time of everybody's jobs. It runs only when
 // the first pass did and enough of the 20 seconds are left for a whole call and its result.
-import { platformApi } from '@erp/db';
+import { platformApi, regionCursor, sweepLocalTenants } from '@erp/db';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
   type DrainResult,
@@ -83,7 +86,8 @@ export interface CronRouteOptions {
   webhookDrain?: false | CronDrain;
   /**
    * The name of the sweep's cursor; default `cron.sweep`. Tests give each file its own, since the
-   * files run in parallel on one test database and a shared cursor would move under them.
+   * files run in parallel on one test database and a shared cursor would move under them. Every
+   * region keeps its own (`regionCursor`).
    */
   cursor?: string;
   /**
@@ -137,39 +141,45 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           }
         }
         const api = platformApi();
-        const cursorName = options.cursor ?? CRON_CURSOR;
+        const cursorName = regionCursor(options.cursor ?? CRON_CURSOR);
         let after = (await api.job_cursor_get(cursorName)) || null;
         let tenants = 0;
         let failures = 0;
         // The sweep's failures by job and code: one report per pair, with the first error.
         const failed = new Map<string, { name: string; code: string; error: unknown; n: number }>();
+        /** Runs `job` for a tenant, or (null) once for the deployment; a failure is counted. */
+        const runJob = async (job: CronJob, id: string | null): Promise<void> => {
+          try {
+            await job.run(id ?? '', budget);
+          } catch (error) {
+            failures++;
+            const code = codeOf(error);
+            const key = JSON.stringify([job.name, code]);
+            const seen = failed.get(key);
+            if (seen) seen.n++;
+            else failed.set(key, { name: job.name, code, error, n: 1 });
+            const whom = id === null ? 'the deployment' : `tenant ${id}`;
+            console.error(`cron: job ${job.name} failed for ${whom}`, scrubError(error));
+          }
+        };
         let done = false;
         try {
           // At least one tenant per call, so a tiny budget still makes progress.
           while (tenants === 0 || !budget.expired()) {
-            const ids = await api.sweep_tenants(after, PAGE);
+            const ids = await sweepLocalTenants(after, PAGE, { api });
             if (ids.length === 0) {
               done = true;
               break;
             }
             for (const id of ids) {
               if (tenants > 0 && budget.expired()) break;
-              for (const job of jobs) {
-                try {
-                  await job.run(id, budget);
-                } catch (error) {
-                  failures++;
-                  const code = codeOf(error);
-                  const key = JSON.stringify([job.name, code]);
-                  const seen = failed.get(key);
-                  if (seen) seen.n++;
-                  else failed.set(key, { name: job.name, code, error, n: 1 });
-                  console.error(`cron: job ${job.name} failed for tenant ${id}`, scrubError(error));
-                }
-              }
+              for (const job of jobs) await runJob(job, id);
               tenants++;
               after = id;
             }
+          }
+          if (tenants === 0) {
+            for (const job of jobs) if (job.perDeployment) await runJob(job, null);
           }
         } finally {
           await api.job_cursor_set(cursorName, done ? '' : (after ?? ''));
@@ -178,7 +188,10 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           throttledReport(
             report,
             `cron:${name}:${code}`,
-            reportableError(error, `cron job ${name} failed (${code}) for ${n} tenants`),
+            reportableError(
+              error,
+              `cron job ${name} failed (${code}) for ${tenants === 0 ? 'the deployment' : `${n} tenants`}`,
+            ),
             { requestId },
           );
         }

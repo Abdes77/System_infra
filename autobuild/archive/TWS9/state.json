@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T04:38:33Z",
+  "runner": "01LiNex29E9YYkSwm26X4Rtu",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TWS9S01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T05:20:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S01b": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live payments",
+          "missing": [
+            "STRIPE_CONNECT_SECRET_KEY",
+            "LIVE_STRIPE_CONNECT_ACCOUNT"
+          ]
+        }
+      ],
+      "done_at": "2026-12-23T05:58:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:34:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:09:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:46:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:25:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:15:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:10:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:25:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:16:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:36:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:36:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S10": {
+      "status": "done",
+      "attempts": 3,
+      "rescued": true,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 3/3"
+      ],
+      "done_at": "2026-12-25T03:25:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TWS9S10b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:39:52Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS9S11": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T14:59:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:17:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S13": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T18:17:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:07:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:25:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S16": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/tenant-payments packages/server/test/sites tools/kpi/test/payments.test.ts"
+      ],
+      "done_at": "2026-12-23T19:23:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS9S17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:41:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS9S18": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T01:02:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
+    }
+  },
+  "known": [
+    "TWS9S01",
+    "TWS9S01b",
+    "TWS9S02",
+    "TWS9S02b",
+    "TWS9S03",
+    "TWS9S04",
+    "TWS9S05",
+    "TWS9S06",
+    "TWS9S07",
+    "TWS9S08",
+    "TWS9S11",
+    "TWS9S12",
+    "TWS9S13",
+    "TWS9S16",
+    "TWS9S14",
+    "TWS9S15",
+    "TWS9S08b",
+    "TWS9S17",
+    "TWS9S09",
+    "TWS9S18",
+    "TWS9S10",
+    "TWS9S10b"
+  ],
+  "watchdog": "trig_0111kNixByECZZXbMopdWXBG",
+  "runner_started_at": "2026-12-23T04:38:35Z",
+  "taken_over_at": "2026-12-24T21:38:28Z",
+  "finished_at": "2026-12-25T03:40:00Z"
+}

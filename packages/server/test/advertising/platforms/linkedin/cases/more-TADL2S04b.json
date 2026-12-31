@@ -1,0 +1,82 @@
+{
+  "about": "What `say` of the speaker must bring about beside errors.json (Q41.1504): an object that is not there where one is asked for, and a refused end day of several LinkedIn campaigns, which LinkedIn answers for each of them. given.codes are the codes `say` takes; given.request is the build fixture of the wire whose request is answered, `build` where it is absent. expect is what the wire reads. The cases 1 to 6 (uploadImage) went into errors.json when the steps were joined.",
+  "cases": [
+    {
+      "id": "more-TADL2S04b-7",
+      "step": "TADL2S04b",
+      "from": "Q41.1504",
+      "title": "an object that is not there is an answer where one is asked for",
+      "given": {
+        "operations": ["getObject", "readState"],
+        "codes": ["NOT_FOUND"]
+      },
+      "expect": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "id": "more-TADL2S04b-8",
+      "step": "TADL2S04b",
+      "from": "Q41.1504",
+      "title": "a new end of several LinkedIn campaigns is refused: LinkedIn names each, and what stands is not known",
+      "given": {
+        "operation": "setEndDay",
+        "request": "build-several",
+        "codes": ["FIELD_VALUE_TOO_LOW"]
+      },
+      "expect": {
+        "ok": false,
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "unknown",
+          "retryAfterMs": null,
+          "field": "140000001"
+        }
+      }
+    },
+    {
+      "id": "more-TADL2S04b-9",
+      "step": "TADL2S04b",
+      "from": "Q41.1504",
+      "title": "one of several LinkedIn campaigns is gone when the new end is set",
+      "given": {
+        "operation": "setEndDay",
+        "request": "build-several",
+        "codes": ["NOT_FOUND"]
+      },
+      "expect": {
+        "ok": false,
+        "error": {
+          "class": "notFound",
+          "code": "NOT_FOUND",
+          "outcome": "unknown",
+          "retryAfterMs": null,
+          "field": "140000001"
+        }
+      }
+    },
+    {
+      "id": "more-TADL2S04b-10",
+      "step": "TADL2S04b",
+      "from": "Q41.1504",
+      "title": "a bad token at a new end of several LinkedIn campaigns is about the whole request",
+      "given": {
+        "operation": "setEndDay",
+        "request": "build-several",
+        "codes": ["INVALID_ACCESS_TOKEN"]
+      },
+      "expect": {
+        "ok": false,
+        "error": {
+          "class": "auth",
+          "code": "INVALID_ACCESS_TOKEN",
+          "outcome": "not_applied",
+          "retryAfterMs": null,
+          "field": null
+        }
+      }
+    }
+  ]
+}

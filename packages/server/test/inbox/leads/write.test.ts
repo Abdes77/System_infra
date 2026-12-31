@@ -10,7 +10,7 @@
 // After every test no row holds a pending value without a write (`writing_seq`).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Actor, commitChange, type Json } from '@erp/db';
+import { type Actor, claimCommand, commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -39,6 +39,7 @@ import { mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
 import { parseLeadSettings } from '../../../src/inbox/leads/settings.ts';
 import {
   CONFLICT_RERUNS,
+  settleWrite,
   type WriteAssessmentOptions,
   writeAssessment,
   writeHooks,
@@ -771,6 +772,59 @@ describe('a write that is cut off, or met by another', () => {
     // The next assessment still knows what is its own.
     await assess(a, leadId, assessment({ score: 11 }));
     expect((await valuesOf(a, leadId)).score).toBe(11);
+  });
+
+  it('a command used before a restore, whose version is gone, is no write: it is made under a new one', async () => {
+    // As the restore of a tenant leaves it: the write is stored, its command known, its version gone.
+    const usedUp = async () => {
+      const leadId = await newLead(a);
+      await cutOff('stored', a, leadId);
+      const commandId = (await rowOf(a, leadId))?.command_id as string;
+      await inChange(a.db, (tx) =>
+        claimCommand(tx, {
+          commandId,
+          actor: system,
+          action: 'record.update',
+          object: { kind: 'record', id: leadId },
+        }),
+      );
+      return { leadId, commandId };
+    };
+    const { leadId, commandId } = await usedUp();
+    expect(await assess(a, leadId)).toEqual({ state: 'written', version: 2 });
+    expect((await valuesOf(a, leadId)).score).toBe(80);
+    expect(await assessedVersions(a, leadId)).toHaveLength(1);
+    expect(await rowOf(a, leadId)).toMatchObject({
+      assessed_seq: 1,
+      writing_seq: null,
+      written_version: 2,
+      error_code: null,
+    });
+    const [written] = await rows<{ command_id: string }>(
+      a,
+      `select command_id from tenant.record_versions
+        where tenant_id = $1::uuid and record_id = $2::uuid and version = 2`,
+      [leadId],
+    );
+    expect(written?.command_id).not.toBe(commandId);
+    // Made at once: no other run is asked for.
+    expect(await jobsFor(a, leadId)).toEqual([]);
+
+    // The run that only finishes an earlier write says of none that it was made.
+    const other = await usedUp();
+    await settleWrite(a.db, await systemStore(a), a.lead, other.leadId, {
+      make: true,
+      contactFacts: true,
+      actor: system,
+    });
+    expect(await rowOf(a, other.leadId)).toMatchObject({
+      assessed_seq: 0,
+      writing_seq: null,
+      command_id: null,
+      written_values: {},
+      written_version: null,
+    });
+    expect(await assess(a, other.leadId)).toEqual({ state: 'written', version: 2 });
   });
 
   it('writes the newer assessment of the finishing run after the stored one', async () => {

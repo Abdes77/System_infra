@@ -8,6 +8,7 @@ import { QueryLimitError } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mapped } from '../../src/procedures/records.ts';
 import { testApp } from '../../src/testing.ts';
+import { withoutChance } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -431,7 +432,7 @@ describe('the guard on a large record type (records.md §6.13)', () => {
         typeId: DEAL,
         field: NAME,
       });
-      expect(JSON.stringify(res.data)).not.toMatch(/60[,.]?000/);
+      expect(withoutChance(JSON.stringify(res.data))).not.toMatch(/60[,.]?000/);
       answers.push(res.data);
     }
     for (const a of answers) expect(a).toEqual(answers[0]);

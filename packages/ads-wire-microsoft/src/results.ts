@@ -3,10 +3,10 @@
 import { createdId } from './create.ts';
 import { changeResult, unreadable } from './errors.ts';
 import { hashedEmail, hashedPhone, valueCutter } from './hash.ts';
-import { fromVendor, toVendor } from './money.ts';
+import { checkCurrency, currencyDoubt, toVendor } from './money.ts';
 import type { WireNote } from './note.ts';
 import { MAX_LIST_BYTES, readRows } from './objects.ts';
-import { campaignRequest, isDay, isObject, refusal, refuse } from './request.ts';
+import { campaignRequest, heldContext, isDay, isObject, refusal, refuse } from './request.ts';
 import type {
   SendResultsInput,
   WireContext,
@@ -78,7 +78,8 @@ export const listConversions: NonNullable<WireOperations['listConversions']> = {
 
 export const createConversion: NonNullable<WireOperations['createConversion']> = {
   effect: 'change',
-  build(ctx, { name, kind }) {
+  build(given, { name, kind }) {
+    const ctx = heldContext(given);
     const goal = {
       Type: 'OfflineConversion',
       Name: checkGoalName(name, 'name'),
@@ -108,8 +109,12 @@ export const createConversion: NonNullable<WireOperations['createConversion']> =
 
 // ---------- which results go ----------
 
-/** `YYYY-MM-DDTHH:MM:SS`, up to three decimals and `Z`, as milliseconds; null for no such instant. */
-function instant(text: string): number | null {
+/**
+ * `YYYY-MM-DDTHH:MM:SS`, up to three decimals and `Z`, as milliseconds; null for no such instant and
+ * for what is no text, which `exec` would turn into one or throw on.
+ */
+function instant(text: unknown): number | null {
+  if (typeof text !== 'string') return null;
   const match =
     /^([0-9-]{10})T((?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])(?:\.([0-9]{1,3}))?Z$/.exec(text);
   if (match === null) return null;
@@ -117,10 +122,16 @@ function instant(text: string): number | null {
   return isDay(day) ? Date.parse(`${day}T${time}.${decimals.padEnd(3, '0')}Z`) : null;
 }
 
-function refusedTime(ctx: WireContext, at: string): WireError | null {
+/** Why nothing can be said about any result of this context. */
+const NO_PRESENT = [
+  'bad_time',
+  'now',
+  'The present time is no instant like 2027-01-31T15:00:00Z.',
+] as const;
+
+function refusedTime(now: number, at: string): WireError | null {
   const time = instant(at);
-  const now = instant(ctx.now);
-  if (time === null || now === null) {
+  if (time === null) {
     return refusal('bad_time', 'at', 'The time is no instant like 2027-01-31T15:00:00Z.');
   }
   if (time < now - MAX_AGE_MS) {
@@ -138,10 +149,8 @@ function worthOf(ctx: WireContext, result: WireResult): { value: Value } | { err
   if (!Number.isSafeInteger(valueMinor) || valueMinor < 0) {
     return badValue('The value is a whole number of minor units, 0 or more.');
   }
-  // Only the digits of the account's own currency are known, and a guess would mislead the bidding.
-  const digitsKnown = CURRENCY.test(ctx.currency) && fromVendor(0, ctx.currencyDigits) !== null;
-  if (currency !== ctx.currency || !digitsKnown) {
-    const message = "The value is not in the account's currency, so its digits are not known.";
+  if (currency !== ctx.currency) {
+    const message = "The value is not in the account's currency.";
     return { error: refusal('currency_mismatch', 'currency', message) };
   }
   try {
@@ -154,7 +163,7 @@ function worthOf(ctx: WireContext, result: WireResult): { value: Value } | { err
 
 type Decision = { entry: Record<string, unknown> } | { error: WireError };
 
-function decide(ctx: WireContext, goal: string, result: WireResult): Decision {
+function decide(ctx: WireContext, now: number, goal: string, result: WireResult): Decision {
   if (result.consent !== 'granted') {
     return { error: refusal('no_consent', 'consent', 'There is no consent for this result.') };
   }
@@ -162,7 +171,7 @@ function decide(ctx: WireContext, goal: string, result: WireResult): Decision {
     const message = 'Only won and qualified customers are sent.';
     return { error: refusal('not_supported', 'kind', message) };
   }
-  const refused = refusedTime(ctx, result.at);
+  const refused = refusedTime(now, result.at);
   if (refused !== null) return { error: refused };
   const worth = worthOf(ctx, result);
   if ('error' in worth) return worth;
@@ -188,8 +197,8 @@ function decide(ctx: WireContext, goal: string, result: WireResult): Decision {
 }
 
 /** One decision per input, in order. `build` and `parse` both ask it, so an `Index` fits its entry. */
-const plan = (ctx: WireContext, input: SendResultsInput): Decision[] =>
-  input.results.map((result) => decide(ctx, input.conversionId, result));
+const plan = (ctx: WireContext, now: number, input: SendResultsInput): Decision[] =>
+  input.results.map((result) => decide(ctx, now, input.conversionId, result));
 
 /** An error of Microsoft's without the values and hashes of the customers. */
 function withoutValues(error: WireError, cut: ReturnType<typeof valueCutter>): WireError {
@@ -211,20 +220,30 @@ function withoutValues(error: WireError, cut: ReturnType<typeof valueCutter>): W
 
 export const sendResults: NonNullable<WireOperations['sendResults']> = {
   effect: 'change',
-  build(ctx, input) {
+  build(given, input) {
+    const ctx = heldContext(given);
+    // For results without a value too, so that one context is right or wrong for all of them.
+    checkCurrency(ctx);
     checkGoalName(input.conversionId, 'conversionId');
     if (input.results.length > MAX_RESULTS) {
       refuse('too_many', 'results', `At most ${MAX_RESULTS} results go in one request.`);
     }
-    if (instant(ctx.now) === null) {
-      refuse('bad_time', 'now', 'The present time is no instant like 2027-01-31T15:00:00Z.');
-    }
+    const now = instant(ctx.now) ?? refuse(...NO_PRESENT);
     return campaignRequest(ctx, 'POST', 'OfflineConversions/Apply', {
-      OfflineConversions: plan(ctx, input).flatMap((d) => ('entry' in d ? [d.entry] : [])),
+      OfflineConversions: plan(ctx, now, input).flatMap((d) => ('entry' in d ? [d.entry] : [])),
     });
   },
-  parse(ctx, input, response) {
-    const decisions = plan(ctx, input);
+  parse(given, input, response) {
+    const ctx = heldContext(given);
+    const now = instant(ctx.now);
+    // `plan` looks at the currency and the time. `build` refuses a context without them, so it changed
+    // in between, and nobody knows which entries were sent.
+    const doubt = currencyDoubt(ctx, 'change');
+    if (doubt !== null || now === null) {
+      const error: WireError = doubt ?? { ...refusal(...NO_PRESENT), outcome: 'unknown' };
+      return { ok: true, value: input.results.map(({ key }) => ({ key, error })) };
+    }
+    const decisions = plan(ctx, now, input);
     const sent = decisions.filter((decision) => 'entry' in decision).length;
     // For an empty list Microsoft's answer says nothing (it refuses one with 5600).
     const answer = changeResult(response, 'PartialErrors', sent);
@@ -293,7 +312,9 @@ export const RESULT_NOTES: Record<string, WireNote> = {
       'holds control or broken characters. ' +
       'The answer is always ok, with one entry for each input: the caller must look there also for an ' +
       'error of the whole request, class auth and rate included, which stands on every entry that was ' +
-      'sent. An error that names no entry stands there too, of several with the outcome unknown. Pass the same ctx (its now) to build and parse, else errors land on the wrong entry. ' +
+      'sent. An error that names no entry stands there too, of several with the outcome unknown. Pass the ' +
+      'same ctx (its now) to build and parse, its currency too: with another one that can be read errors ' +
+      'land on the wrong entry, and a result that was sent can look refused (not_applied). ' +
       'Refused by the wire, entry by entry, in this order: no_consent (Microsoft has no field for ' +
       'consent), not_supported (lost), bad_time (at is YYYY-MM-DDTHH:MM:SS with up to three decimals ' +
       'and Z), too_old (over 90 days), in_future, bad_value, currency_mismatch (a value in another ' +

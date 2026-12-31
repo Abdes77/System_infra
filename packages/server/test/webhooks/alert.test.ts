@@ -4,6 +4,7 @@
 // the path of the address, a secret or anything of a record.
 import { OUTBOX_SOURCE, type OutboxDelivery, type OutboxHandler } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { registerOutboxHandlers } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,14 @@ import {
   queueDelivery,
   runDirectly,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The send to these addresses fails once, as a provider that does not answer would.
 const failing = vi.hoisted(() => new Set<string>());

@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows no error; the form is that of the images and videos pages.",
+  "answer": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "message": "Not enough permissions to access: organizationalEntityShareStatistics.FINDER-organizationalEntity",
+      "status": 403
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "no_right",
+    "retryAfterMs": null
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "WAITING_UPLOAD, as in the page's batch sample.",
+  "ctx": {},
+  "input": {
+    "imageId": "C4E10AQFn10_iWtK-xVA"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "owner": "urn:li:organization:2414183",
+      "id": "urn:li:image:C4E10AQFn10_iWtK-xVA",
+      "status": "WAITING_UPLOAD",
+      "downloadUrl": "https://media.example.invalid/a",
+      "downloadUrlExpiresAt": 1679083200000
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "C4E10AQFn10_iWtK-xVA",
+      "state": "waiting"
+    }
+  }
+}

@@ -797,7 +797,7 @@ const TEXTS: [AdsPlatform, CampaignKind, Lines, number, number, number][] = [
   // One ad per variant at Meta, so one of each and not five.
   ['meta', 'feed', 'headlines', 1, 1, 255],
   ['meta', 'feed', 'descriptions', 0, 1, 255],
-  ['meta', 'feed', 'primaryTexts', 1, 1, 2200],
+  ['meta', 'feed', 'primaryTexts', 1, 1, 1024],
   ['meta', 'feed', 'longHeadlines', 0, 0, 0],
   ['meta', 'feed', 'paths', 0, 0, 0],
   ['microsoft', 'search', 'headlines', 3, 15, 30],
@@ -853,7 +853,7 @@ const BUSINESS_NAME: [AdsPlatform, CampaignKind, number][] = [
   ['meta', 'feed', 75],
   ['microsoft', 'search', 25],
   ['tiktok', 'feed', 40],
-  ['linkedin', 'feed', 25],
+  ['linkedin', 'feed', 100],
   ['amazon', 'product', 100],
 ];
 for (const [platform, kind, chars] of BUSINESS_NAME) {
@@ -1058,6 +1058,14 @@ for (const platform of PLATFORMS) {
 
 // ---------- url, url_domain ----------
 const address = (length: number) => 'https://example.com/'.padEnd(length, 'x');
+/** Refused, as a wire would not send it (Q41.1197): capitals in `https`, and a cut emoji. */
+const UNSENDABLE = [
+  ['the scheme in capitals', 'HTTPS://EXAMPLE.com'],
+  ['the scheme with a capital', 'Https://www.example.com/'],
+  ['a cut emoji in the path', 'https://www.example.com/\ud83c'],
+  ['a cut emoji in the query', 'https://www.example.com/?q=\udfe0'],
+  ['a cut emoji in the fragment', 'https://www.example.com/#\ud83c'],
+] as const;
 /** The longest address of an ad (Q41.105, F1 of the merge review). `landingUrl` adds up to 88 characters to it. */
 const LONGEST: Record<AdsPlatform, number> = {
   google: 1800,
@@ -1089,6 +1097,7 @@ for (const [what, url] of [
   ['a host in percent signs', 'https://%77ww.example.com/'],
   // 1,000 characters, but 1,820 once ä is written as %C3%A4.
   ['1,800 characters passed when encoded', `${address(836)}${'ä'.repeat(164)}`],
+  ...UNSENDABLE,
 ] as const) {
   broken('url', 'google', what, `${A}/finalUrl`, ({ ad }) => {
     ad.finalUrl = url;
@@ -1134,6 +1143,7 @@ for (const platform of ['google', 'meta', 'tiktok', 'linkedin'] as const) {
         plan.leadForms = [aLeadForm({ accountId: `acc-${platform}`, [member]: url })];
       });
     form('url', 'http', 'http://example.com/');
+    for (const [what, url] of UNSENDABLE) form('url', what, url);
     form('url', `${most + 1} characters`, address(most + 1));
     form('url_domain', 'the domain of another', 'https://example.org/');
   }
@@ -1362,7 +1372,12 @@ describe('valid plans', () => {
     [
       'google',
       'the domain itself, in capitals',
-      ({ ad }) => Object.assign(ad, { finalUrl: 'HTTPS://EXAMPLE.com' }),
+      ({ ad }) => Object.assign(ad, { finalUrl: 'https://EXAMPLE.com' }),
+    ],
+    [
+      'meta',
+      'a whole emoji in the path, the query and the fragment',
+      ({ ad }) => Object.assign(ad, { finalUrl: 'https://example.com/🏠?q=🏠#🏠' }),
     ],
     ['google', 'a phone beside visits', ({ ad }) => Object.assign(ad, { phone: '+12025550123' })],
     ['meta', 'a video with its still', ({ ad }) => ad.videos.push(file('9:16'))],

@@ -87,7 +87,8 @@ async function show(withCsv: boolean, type = itemType()) {
   );
   for (let i = 0; i < 100 && !q('[data-slot="list-block"]'); i++) await wait(10);
 }
-const q = (sel: string) => view.host.querySelector(sel);
+// The import dialog is rendered in a portal of the document, not inside the page.
+const q = (sel: string) => document.querySelector(sel);
 
 describe('list block: CSV entries', () => {
   it('shows neither entry without the feature', async () => {

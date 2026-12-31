@@ -13,7 +13,8 @@ import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
-import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
+import { configureJobs } from '@erp/jobs';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -41,6 +42,12 @@ import {
   TWIN_HOST,
 } from './site.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const sites: FixtureSite[] = [];
 

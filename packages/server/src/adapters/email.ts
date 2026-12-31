@@ -10,7 +10,12 @@ import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { sendTenantMail } from '../email/tenant-mail.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
-import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
+import {
+  type EmailAttachment,
+  type EmailKeyConflict,
+  EmailProviderError,
+  emailProvider,
+} from './email-provider.ts';
 import { scrubError } from './scrub.ts';
 
 export type { EmailAttachment };
@@ -42,6 +47,29 @@ export type EmailMessage = EmailContent & {
   idempotencyKey?: string;
   /** The tenant the message is counted for as `emails_sent`; never sent to the provider. */
   tenantId?: string;
+  /**
+   * Tenant mail only (platform mail has no id): the id of the message, a lower-case UUID, for its
+   * row, its `x-erp-message` header and its tag. A caller that may send again with the same
+   * `idempotencyKey` gives the same id each time; with a new one the payload differs and the
+   * provider answers 409 to the retry of an unchanged mail. A key that is itself a UUID wins, and
+   * without a key this id is the key.
+   */
+  messageId?: string;
+  /**
+   * Ends the provider call: a transient `EmailSendError` `network_error`, after which the
+   * provider may have the mail. Aborted before the call, no call is made. Once the provider
+   * accepted the mail an abort changes nothing: its row is written.
+   */
+  signal?: AbortSignal;
+  /**
+   * Tenant mail only: when the provider answers that the key was used with another payload, the
+   * message counts as sent (row `sent` with no provider id, counted, answered `sent`) instead of
+   * a transient failure. Only for a caller that knows that an earlier attempt of its own used
+   * this key and is dead: that attempt's mail is out and nobody else will write its row. Without
+   * a provider id later delivery events (a bounce, a complaint) cannot find the row, so it stays
+   * `sent`; and its sender is the one of this attempt.
+   */
+  keyTaken?: 'sent';
 } & ({ platform: true; tenant?: never } | { tenant: TenantMail; platform?: never });
 
 export type EmailResult =
@@ -52,16 +80,20 @@ export type EmailResult =
 /**
  * A send that failed. `transient` (the provider was not reached, or answered 429 or 5xx) means
  * "retry with the same idempotency key"; otherwise the provider refused the message for good.
+ * `keyConflict` says what the provider told of a key it already holds (`provider_409`), if it did.
  */
 export class EmailSendError extends Error {
+  readonly keyConflict?: EmailKeyConflict | undefined;
+
   constructor(
     message: string,
     readonly transient: boolean,
     readonly code: string,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; keyConflict?: EmailKeyConflict | undefined },
   ) {
     super(message, options);
     this.name = 'EmailSendError';
+    this.keyConflict = options?.keyConflict;
   }
 }
 
@@ -87,6 +119,19 @@ const DEFAULT_FROM = 'onboarding@resend.dev';
 /** The sender of platform mail: EMAIL_FROM (`Name <address>` or an address), else the default. */
 export function platformFrom(): string {
   return process.env.EMAIL_FROM || DEFAULT_FROM;
+}
+
+/**
+ * The settings `env` lacks to bring platform mail (a sign-in code) to anybody: the provider's key,
+ * without which a message only lands in a folder, and a sender of our own; the default one, on
+ * the provider's test domain, reaches nobody but the owner of the provider's account.
+ */
+export function missingMailSettings(env: NodeJS.ProcessEnv = process.env): string[] {
+  const out: string[] = [];
+  if ((env.RESEND_API_KEY ?? '').trim() === '') out.push('RESEND_API_KEY');
+  const from = (env.EMAIL_FROM ?? '').trim();
+  if (from === '' || /@resend\.dev>?$/i.test(from)) out.push('EMAIL_FROM');
+  return out;
 }
 
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
@@ -135,6 +180,7 @@ async function deliver(
   message: EmailMessage,
 ): Promise<{ providerId: string | null; repeated: boolean }> {
   try {
+    message.signal?.throwIfAborted();
     const { providerId, repeated } = await emailProvider().send({
       from: platformFrom(),
       to: message.to,
@@ -146,6 +192,7 @@ async function deliver(
       headers: {},
       idempotencyKey: message.idempotencyKey || newId(),
       tags: {},
+      signal: message.signal,
     });
     return { providerId, repeated: repeated === true };
   } catch (error) {
@@ -159,6 +206,7 @@ export function sendError(error: unknown): EmailSendError {
     const transient = error.status === 429 || error.status >= 500;
     return new EmailSendError(error.message, transient, `provider_${error.status}`, {
       cause: error,
+      keyConflict: error.keyConflict,
     });
   }
   return new EmailSendError('email: the provider was not reached', true, 'network_error', {

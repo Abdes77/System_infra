@@ -5,8 +5,8 @@
 //
 // The event names only a suggestion of the run's tenant; everything else is read again. A `merging`
 // one is resumed (`mergeLeads`). An `open` one is started without a member only when
-// `autoMergeableSql` says so and the key still counts on both sides (`unprovenPairSql`; else it is left
-// to a member, `toUnverified`), a lead binding is stored and neither lead is won, lost or merged;
+// `autoMergeableSql` says so and the two share a key verified on both sides now (`verifiedKeySql`; else it
+// is left to a member, `toUnverified`), a lead binding is stored and neither lead is won, lost or merged;
 // the start queues the job again, and that run merges. Anything else ends without a write, so an
 // event sent twice, or too early, changes nothing.
 //
@@ -16,6 +16,15 @@
 // `inbox.ai.leads`, which the handler asks for first, before it reads anything else. It is registered
 // under `inbox.core`, so that a stored message ends every job it starts as `done` (which the KPI
 // tests of the ingest hold), also for the tenants without the feature.
+//
+// For an account that is not open (`account.ts` of `@erp/jobs`): a merge goes on (`records`), because the
+// ingest does, and a merge that stopped half-way would leave a customer's messages on two leads; it asks no
+// model and sends nothing. An assessment is dropped (`drops`): it spends a model call, and it does not
+// wait, because it hangs on `inbox.message.stored`, which the ingest goes on writing for an account that
+// is shut. Each such event would stay open in the outbox as long as the account is, and one open row
+// keeps its day's part of the outbox for every tenant of the database (`../../jobs/accounts.ts`). Nothing
+// a customer wrote is lost by it: an assessment reads the whole history, so the next message, turn of the
+// AI or merge after the account opened makes up for the dropped ones, or a member's "assess now".
 import { commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName, onEvent } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
@@ -29,7 +38,7 @@ import {
   INBOX_LEADS_ASSESS_JOB,
   INBOX_LEADS_MERGE_JOB,
   toUnverified,
-  unprovenPairSql,
+  verifiedKeySql,
 } from './match.ts';
 import { type MergeOptions, mergeLeads, startMerge } from './merge.ts';
 
@@ -44,6 +53,7 @@ export function registerLeadJobs(): void {
       name: INBOX_LEADS_MERGE_JOB,
       queue: 'automation',
       feature: 'inbox.core',
+      account: 'records',
       handler: (ctx) => mergeSuggested(ctx),
     });
   }
@@ -52,6 +62,7 @@ export function registerLeadJobs(): void {
       name: INBOX_LEADS_ASSESS_JOB,
       queue: 'automation',
       feature: 'inbox.core',
+      account: 'drops',
       handler: (ctx) => assessAsked(ctx),
     });
     onEvent(INBOX_MESSAGE_STORED, assess);
@@ -72,7 +83,7 @@ interface Suggested extends Record<string, unknown> {
   other_lead_id: string;
   keep_lead_id: string | null;
   automatic: boolean;
-  unproven: boolean;
+  verified: boolean;
 }
 
 /**
@@ -88,7 +99,7 @@ export async function mergeSuggested(
   const [row] = await ctx.db.read((tx) =>
     tx.query<Suggested>(
       `select m.id, m.state, m.lead_id, m.other_lead_id, m.keep_lead_id,
-              ${autoMergeableSql('m')} as automatic, ${unprovenPairSql('m')} as unproven
+              ${autoMergeableSql('m')} as automatic, ${verifiedKeySql('m')} as verified
          from tenant.inbox_merge_suggestions m
         where m.tenant_id = $1::uuid and m.id = $2::uuid`,
       [tx.tenantId, suggestionId],
@@ -103,14 +114,14 @@ export async function mergeSuggested(
     return result.state === 'again' ? { again: { afterSeconds: result.afterSeconds } } : undefined;
   }
   if (!row?.automatic) return;
-  if (row.unproven) await leaveToMember(ctx, row.id);
-  else await startAutomatic(ctx, row, options);
+  if (row.verified) await startAutomatic(ctx, row, options);
+  else await leaveToMember(ctx, row.id);
 }
 
 /** Thrown inside a change that has nothing to write. */
 class NothingToChange extends Error {}
 
-/** An automatic suggestion whose key an email has yet to prove waits for a member from now on. */
+/** An automatic suggestion of two leads that share no verified key waits for a member from now on. */
 async function leaveToMember(ctx: JobContext, suggestionId: string): Promise<void> {
   try {
     await commitChange(ctx.db, {

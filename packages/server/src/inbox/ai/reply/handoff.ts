@@ -15,13 +15,15 @@
 // many conversations wait, brought up to date for an hour, and each one held back stays a row with no
 // channel on, which is what is counted. The caps never touch the `inbox.handoff` of a
 // handover, which is also how staff hear at once of an emergency the model named before its call broke
-// off (`tellEmergency` of `commit.ts`). Past the AI limit (day or month) no model runs, so nothing can tell an
+// off (`tellEmergency` of `commit.ts`). Past the day's or the month's AI limit no model runs, so nothing can tell an
 // emergency among those held back: the closing notice and the writer's safety notice cover them.
 // The notice of cause `marked` has a cap of its own of the same size: a forged From costs its sender
 // nothing and may name anybody, so without a cap one flood of them would be one email to staff each; and
 // counted with the others it would hold back the notice of every ordinary customer for as long as it
 // lasts. No model reads such a mail, so nothing is held back that is known to be an emergency. Both share
-// one closing notice.
+// one closing notice. The mails of strangers in a customer's thread (`other_sender`, TINB4S08f) count
+// with the forged ones: whoever sends one can send any number too. An emergency the model finds in one
+// is told past the cap, once an hour and conversation (`emergencyTold`).
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
@@ -104,14 +106,84 @@ export async function handoffRecipients(
 }
 
 /**
+ * Who is told what became of a customer's meeting: the recipients of a handover, and the member who
+ * holds the lead when they may read the conversation, because they may have written of the meeting.
+ */
+export async function meetingRecipients(
+  db: TenantDb,
+  records: InboxRecords,
+  conversationId: string,
+  requestId: string,
+): Promise<HandoffNotice> {
+  const notice = await handoffRecipients(db, records, conversationId, requestId);
+  const [thread] = await db.read((tx) =>
+    tx.query<{ by: string | null }>(
+      `select ai_paused_by::text as by from tenant.inbox_threads
+        where tenant_id = $1::uuid and conversation_id = $2::uuid
+          and ai_paused_reason = 'member' and ai_paused_until > now()`,
+      [tx.tenantId, conversationId],
+    ),
+  );
+  const by = userOf(thread?.by);
+  if (!by || notice.userIds.includes(by)) return notice;
+  const holder = await recipientAccess(db, db.tenantId, by, requestId);
+  if (!holder || !(await reads(holder, notice.typeId, conversationId))) return notice;
+  return { ...notice, userIds: [by, ...notice.userIds].slice(0, MAX_RECIPIENTS) };
+}
+
+/** A booking the customer was not told the truth of: it `stands`, or the AI `cancelled` it. */
+export interface MeetingNews {
+  bookingId: string;
+  state: 'stands' | 'cancelled';
+  /** Of one that stands: the meeting it took the place of, which the same text told was cancelled. */
+  was?: string;
+}
+/** The subject of its notice; a booking that is off is no live one, so it has a key of its own. */
+const newsOf = ({ bookingId, state }: Omit<MeetingNews, 'was'>): Record<string, string> =>
+  state === 'stands' ? { bookingId } : { cancelledBookingId: bookingId };
+
+/**
+ * `inbox.handoff` that says what became of a meeting, inside the caller's change, which holds the
+ * thread's row lock: once per booking and state. False when nobody was, or had been, told.
+ */
+export async function notifyMeeting(
+  tx: TenantWriteTx,
+  notice: HandoffNotice,
+  conversationId: string,
+  news: MeetingNews,
+): Promise<boolean> {
+  const subject = { conversationId, meeting: news.state, ...newsOf(news) };
+  const told = await tx.query(
+    `select 1 from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid and subject @> $4::jsonb
+      limit 1`,
+    [tx.tenantId, INBOX_HANDOFF.key, conversationId, JSON.stringify(subject)],
+  );
+  if (told.length > 0) return true;
+  if (notice.userIds.length === 0) return false;
+  const { created } = await notify(tx, {
+    kind: INBOX_HANDOFF.key,
+    userIds: notice.userIds,
+    typeId: notice.typeId,
+    recordId: conversationId,
+    subject: { ...subject, ...(news.was ? { cancelledBookingId: news.was } : {}) },
+  });
+  return created > 0;
+}
+
+/**
  * `inbox.handoff` for `notice`'s members, inside the caller's change; ids only. `emergencySeq`: told
- * at once, before the handover, of an emergency in the messages through that number.
+ * at once, before the handover, of an emergency in the messages through that number. `cause`
+ * (`other_sender`): the emergency is in what a stranger wrote into the conversation (`tellStranger` of
+ * `./commit.ts`). No handover follows that notice and the customer's own messages are answered on, so
+ * it stands for no notice about them: `staffTold` and `notToldYet` leave out a notice with a cause.
  */
 export async function notifyHandoff(
   tx: TenantWriteTx,
   notice: HandoffNotice,
   conversationId: string,
   emergencySeq: number | null = null,
+  cause: 'other_sender' | null = null,
 ): Promise<void> {
   if (notice.userIds.length === 0) return;
   await notify(tx, {
@@ -123,14 +195,29 @@ export async function notifyHandoff(
       conversationId,
       ...bookingOf(notice),
       ...(emergencySeq === null ? {} : { emergencySeq }),
+      ...(cause === null ? {} : { cause }),
     },
   });
+}
+
+/** Whether staff were told of an emergency in this conversation within the hour (`notifyHandoff`). */
+export async function emergencyTold(tx: TenantWriteTx, conversationId: string): Promise<boolean> {
+  const told = await tx.query(
+    `select 1 from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid
+        and created_at > clock_timestamp() - interval '1 hour' and subject ? 'emergencySeq'
+      limit 1`,
+    [tx.tenantId, INBOX_HANDOFF.key, conversationId],
+  );
+  return told.length > 0;
 }
 
 /**
  * `notice` without the members who were told at once, within the hour, of an emergency in messages
  * that still stand unanswered: the handover that follows is about the same messages, so it does not
- * tell them twice. Called before the caller's change marks the messages handled.
+ * tell them twice. Called before the caller's change marks the messages handled. An emergency in a
+ * stranger's mail (a notice with a `cause`) is about other messages: who heard of it is told of the
+ * handover too.
  */
 export async function notToldYet(
   tx: TenantWriteTx,
@@ -143,6 +230,7 @@ export async function notToldYet(
        join tenant.inbox_threads th on th.tenant_id = n.tenant_id and th.conversation_id = n.record_id
       where n.tenant_id = $1::uuid and n.kind = $2 and n.record_id = $3::uuid
         and n.created_at > clock_timestamp() - interval '1 hour'
+        and not n.subject ? 'cause'
         and (n.subject->>'emergencySeq')::bigint > th.handled_through_seq`,
     [tx.tenantId, INBOX_HANDOFF.key, conversationId],
   );
@@ -155,14 +243,19 @@ export async function notToldYet(
 /**
  * Why a customer's message stands unanswered, as staff are told. `marked`: a message its adapter
  * marked `automated` (a forged sender) waits in the conversation, so no turn starts there.
+ * `other_sender`: somebody else than the customer may have written it (`strangerMailSql`), so the AI
+ * does nothing at its word (TINB4S08f).
  */
-export type UnansweredCause = CannotAnswerCause | 'opted_out' | 'marked';
+export type UnansweredCause = CannotAnswerCause | 'opted_out' | 'marked' | 'other_sender';
+
+/** The causes of messages that are not known to be the customer's: they have a cap of their own. */
+const NOT_THE_CUSTOMER: readonly UnansweredCause[] = ['marked', 'other_sender'];
 
 /** The most notices of an `UnansweredCause` a tenant's website chats raise one by one within an hour. */
 export const CHAT_NOTICES_PER_HOUR = 5;
 /**
- * The same for the conversations of all other channels together: as many of the cause `marked`, and as
- * many of all other causes.
+ * The same for the conversations of all other channels together: as many of the causes `marked` and
+ * `other_sender`, and as many of all other causes.
  */
 export const MESSAGE_NOTICES_PER_HOUR = 30;
 
@@ -180,7 +273,9 @@ const NOTICE_CAPS: readonly NoticeCap[] = [
 /**
  * Whether staff were told of `cause` in this conversation within the hour, one held back by the cap
  * included: the closing notice stands for it. Told at once of an emergency (`tellEmergency`) stands
- * for `unreachable`, and for any cause while the messages it was in are unanswered.
+ * for `unreachable`, and for any cause while the messages it was in are unanswered. Told of an
+ * emergency in a stranger's mail (`tellStranger`) stands for `other_sender` alone: the customer's own
+ * mail the AI cannot answer within that hour is told as ever.
  */
 export async function staffTold(
   tx: TenantReadTx | TenantWriteTx,
@@ -192,7 +287,7 @@ export async function staffTold(
       where n.tenant_id = $1::uuid and n.record_id = $3::uuid
         and n.created_at > clock_timestamp() - interval '1 hour'
         and (n.kind in ($2, $5) and n.subject->>'cause' = $4
-             or n.kind = $5 and n.subject ? 'emergencySeq'
+             or n.kind = $5 and n.subject ? 'emergencySeq' and not n.subject ? 'cause'
                 and ($4 = 'unreachable'
                      or exists (select 1 from tenant.inbox_threads th
                                  where th.tenant_id = $1::uuid and th.conversation_id = $3::uuid
@@ -239,7 +334,7 @@ const websiteChatSql = (conversation: string): string =>
 
 /**
  * The cap of the conversation's channels when they raised all their notices of the hour, those of forged
- * mail (`marked`) and those of every other cause each counted without the other; else null. Two
+ * mail (`NOT_THE_CUSTOMER`) and those of every other cause each counted without the other; else null. Two
  * runs cannot both take the last one: from here to the end of the change this run holds the tenant's
  * lock, which others wait for after their thread's row lock.
  */
@@ -259,11 +354,18 @@ async function capReached(
     `select count(*)::int as n
        from (select distinct record_id, subject->>'cause' from tenant.notifications
               where tenant_id = $1::uuid and record_id is not null
-                and kind in ($2, $4) and (subject->>'cause' = 'marked') = $5::boolean
+                and kind in ($2, $4) and (subject->>'cause' = any($5::text[])) = $6::boolean
                 and created_at > clock_timestamp() - interval '1 hour'
                 and not subject ? 'window') told (conversation_id, cause)
       where ${websiteChatSql('told.conversation_id')} = $3::boolean`,
-    [tx.tenantId, INBOX_UNANSWERED.key, cap.website, INBOX_HANDOFF.key, cause === 'marked'],
+    [
+      tx.tenantId,
+      INBOX_UNANSWERED.key,
+      cap.website,
+      INBOX_HANDOFF.key,
+      NOT_THE_CUSTOMER,
+      NOT_THE_CUSTOMER.includes(cause),
+    ],
   );
   return Number(raised?.n ?? 0) >= cap.perHour ? cap : null;
 }

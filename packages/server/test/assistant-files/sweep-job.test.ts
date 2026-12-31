@@ -4,7 +4,7 @@
 // another tenant's rows are never touched.
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { jobByName, registeredSchedules } from '@erp/jobs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ObjectStore } from '../../src/adapters/object-store.ts';
@@ -16,6 +16,14 @@ import {
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { contextOf, type FileSpec, fileRow, inTenant } from '../files/jobs-support.ts';
 import { written } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HASH = 'a'.repeat(64);
 /** No bytes are stored in these tests. */

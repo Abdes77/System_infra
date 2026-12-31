@@ -10,11 +10,13 @@
 //      that counts is the one in force: an `active` endpoint gets a `queued` row with its job
 //      `webhooks.deliver`, a `paused` one a `held` row without a job. The unique key (endpoint,
 //      event) keeps it to one row however often the job runs; a run that adds none writes nothing.
-import type { Json, SqlRunner, TenantWriteTx } from '@erp/db';
+import type { Json, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { defineJob, enqueueJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { WEBHOOKS_FANOUT_JOB, webhookEvent, webhookEvents } from '../webhooks/events.ts';
+import { WANTS, type Wanted, wantedBy, webhooksReact } from '../webhooks/reaction.ts';
 
 export { WEBHOOKS_FANOUT_JOB };
 
@@ -29,20 +31,8 @@ export const fanoutJobHooks: { runtime: RuntimeReader | null } = { runtime: null
 
 const sharedRuntime = runtimeReader();
 
-/** What of the event selects its endpoints. */
-interface Wanted {
-  topic: string;
-  /** The type of the record the event is about; null: only endpoints of every type want it. */
-  typeId: string | null;
-}
-
-// $1 tenant, $2 topic, $3 record type.
-const WANTS = `from tenant.webhook_endpoints e
-  where e.tenant_id = $1::uuid and e.status in ('active', 'paused') and $2 = any(e.events)
-    and (e.type_ids is null or $3::uuid = any(e.type_ids))`;
-
-const wantedBy = async (tx: SqlRunner & { tenantId: string }, w: Wanted): Promise<boolean> =>
-  (await tx.query(`select 1 ${WANTS} limit 1`, [tx.tenantId, w.topic, w.typeId])).length > 0;
+// The assistant asks before a save that goes to an address outside the workspace.
+registerRecordReaction('webhooks', webhooksReact);
 
 /** The endpoints that want the event, locked `for share` until the transaction ends. */
 const lockEndpoints = (tx: TenantWriteTx, w: Wanted) =>

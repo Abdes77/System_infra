@@ -6,14 +6,15 @@
 // so a repeated job starts no second run; `feature_off`, `disabled` and the other refusals start
 // nothing), then the next time from now (a missed time is not made up), its job, `outbox_id` and
 // `last_fired_at`. A row that no longer matches (re-armed, removed, fired already): nothing.
-import type { JsonObject } from '@erp/db';
-import { defineJob, type JobContext, jobByName } from '@erp/jobs';
+import { commitChange, type JsonObject } from '@erp/db';
+import { defineJob, enqueueJob, type FailedContext, type JobContext, jobByName } from '@erp/jobs';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { clockNow } from '../workflows/clock.ts';
 import {
   type FireResult,
   fireSchedule,
   scheduleDue,
+  WORKFLOWS_ARM_JOB,
   WORKFLOWS_FIRE_JOB,
 } from '../workflows/schedules.ts';
 import { stepJobHooks } from './workflows-step.ts';
@@ -28,7 +29,7 @@ const sharedRuntime = runtimeReader();
 const runtimeOf = (): RuntimeReader => stepJobHooks.runtime ?? sharedRuntime;
 
 /** The payload's workflow id and time; null when either is missing or malformed. */
-function payloadOf(ctx: JobContext): { workflowId: string; at: Date } | null {
+function payloadOf(ctx: Pick<JobContext, 'event'>): { workflowId: string; at: Date } | null {
   const p = ctx.event?.payload as { workflowId?: unknown; at?: unknown } | null | undefined;
   if (typeof p !== 'object' || p === null) return null;
   const { workflowId, at } = p;
@@ -58,6 +59,27 @@ async function runFire(ctx: JobContext): Promise<void> {
   });
 }
 
+/**
+ * The firing failed for good (review G, G1): only a firing that succeeds arms the next one, so
+ * the schedule would stand still. `workflows.arm` is queued: it arms every row whose job is gone,
+ * done or failed for good from now (a missed time is not made up).
+ */
+async function fireFailed(ctx: FailedContext): Promise<void> {
+  const payload = payloadOf(ctx);
+  if (!payload) return;
+  const ids = { workflowId: payload.workflowId, at: payload.at.toISOString(), code: ctx.code };
+  await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'workflow.schedule.fire_failed',
+    object: { kind: 'workflow', id: payload.workflowId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => enqueueJob(tx, WORKFLOWS_ARM_JOB, {}),
+    audit: (): JsonObject => ids,
+    events: () => [{ topic: 'workflow.schedule.fire_failed', payload: ids }],
+  });
+}
+
 /** Defines the job `workflows.fire` once; a second call changes nothing. */
 export function registerWorkflowsFireJob(): void {
   if (jobByName(WORKFLOWS_FIRE_JOB)) return;
@@ -66,5 +88,6 @@ export function registerWorkflowsFireJob(): void {
     queue: 'automation',
     feature: 'core',
     handler: runFire,
+    failed: fireFailed,
   });
 }

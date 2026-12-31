@@ -1,18 +1,27 @@
 // @vitest-environment node
-// What keeps the checker quick: the time grows with the length of a line and not faster, shown with
+// What keeps the checker quick: the work grows with the length of a line and not faster, shown with
 // the slowest shapes of the timing test in `hardening.test.ts`; and the word lists hold what the
 // short cuts in `src/facts.ts` and `src/readings.ts` count on.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { type Room, WorkCounter } from '../../../tools/test/work.ts';
 import figureWords from '../src/data/figures.json' with { type: 'json' };
 import lookalikes from '../src/data/lookalikes.json' with { type: 'json' };
-import { type AdsPlatform, type AdText, checkAdText, type TextFacts } from '../src/index.ts';
+import {
+  type AdsPlatform,
+  type AdText,
+  type Category,
+  checkAdText,
+  type TextFacts,
+} from '../src/index.ts';
 import { frameText } from './examples.ts';
 
 const LENGTH = 100_000;
 const ROUNDS = 5;
-/** More rounds, each after a pause, for a machine that was busy in the first ones. */
-const MOST_ROUNDS = 15;
-const PAUSE_MS = 250;
+/**
+ * How many times the work of a line that of twice its length may be. Today 2.00 at most, and 1.93 to
+ * 2.03 of memory, of which a sample is taken.
+ */
+const MOST_GROWTH: Room = { code: 2.1, matching: 2.1, builtIn: 2.1, memory: 2.2 };
 /** What two fastest runs may differ by on a busy machine. */
 const SPARE_MS = 40;
 
@@ -22,20 +31,47 @@ const facts: TextFacts = {
   otherBrands: ['Coca-Cola', 'FitHarbor', 'aaaa bbbb'],
 };
 
-function timeOf(platform: AdsPlatform, change: Partial<AdText>): number {
+type Check = typeof checkAdText;
+type Run = (check: Check) => unknown;
+function checking(platform: AdsPlatform, change: Partial<AdText>): Run {
   const textKind = platform === 'google' ? 'search' : 'feed';
   const text = { ...frameText(platform, textKind, 'en'), ...change };
+  const categories: Category[] = ['credit', 'housing', 'employment'];
+  return (check) => check({ platform, textKind, language: 'en', categories, text, facts });
+}
+function timeOf(run: Run): number {
   const start = performance.now();
-  checkAdText({
-    platform,
-    textKind,
-    language: 'en',
-    categories: ['credit', 'housing', 'employment'],
-    text,
-    facts,
-  });
+  run(checkAdText);
   return performance.now() - start;
 }
+
+/** Far above the 70 million of the heaviest line here: work without end is stopped. */
+const MOST_STEPS = 200_000_000;
+const KINDS = ['code', 'matching', 'builtIn', 'memory'] as const;
+/** How many times the work of `once` that of `twice` is, for each kind of work. */
+async function growthOf(once: Run, twice: Run): Promise<Room> {
+  const counter = new WorkCounter();
+  counter.start();
+  try {
+    vi.resetModules();
+    const { checkAdText: counted } = await import('../src/index.ts');
+    const workOf = (run: Run): Room =>
+      counter.countLarge(
+        () => run(counted),
+        () => run(checkAdText),
+        MOST_STEPS,
+      );
+    const [short, long] = [workOf(once), workOf(twice)];
+    const ratios = KINDS.map((kind) => [kind, long[kind] / short[kind]]);
+    return Object.fromEntries(ratios) as Room;
+  } finally {
+    counter.stop();
+  }
+}
+const tooFast = (growth: Room): Partial<Room> =>
+  Object.fromEntries(
+    Object.entries(growth).filter(([kind, times]) => !(times <= MOST_GROWTH[kind as keyof Room])),
+  );
 
 const SHAPES: [string, string][] = [
   ['signs for letters', 'fr3€@'],
@@ -60,20 +96,38 @@ it.each(
   },
   async ({ piece, platform, put }) => {
     const line = piece.repeat(Math.ceil((2 * LENGTH) / piece.length)).slice(0, 2 * LENGTH);
-    const once = put(line.slice(0, LENGTH));
-    const twice = put(line);
+    const [once, twice] = [line.slice(0, LENGTH), line].map((one) =>
+      checking(platform, put(one)),
+    ) as [Run, Run];
     let [short, long] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-    for (let round = 0; round < MOST_ROUNDS; round++) {
-      if (round >= ROUNDS) {
-        if (long < 2 * short + SPARE_MS) break;
-        await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
-      }
-      short = Math.min(short, timeOf(platform, once));
-      long = Math.min(long, timeOf(platform, twice));
+    for (let round = 0; round < ROUNDS; round++) {
+      short = Math.min(short, timeOf(once));
+      long = Math.min(long, timeOf(twice));
     }
-    expect(long).toBeLessThan(2 * short + SPARE_MS);
+    // The clock may say yes, never no: on a busy machine the work decides, the same everywhere.
+    if (long < 2 * short + SPARE_MS) return;
+    expect(tooFast(await growthOf(once, twice))).toEqual({});
   },
 );
+
+// Counted at every run, so that the count is known to work on the day the clock says nothing. The time
+// limits leave room for the counting and decide nothing.
+const lineOf = (length: number) => 'fr3€@'.repeat(length).slice(0, length);
+it('the work for twice the length is twice the work', { timeout: 60_000 }, async () => {
+  const [once, twice] = [LENGTH / 4, LENGTH / 2].map((length) =>
+    checking('google', { descriptions: [lineOf(length)] }),
+  ) as [Run, Run];
+  expect(tooFast(await growthOf(once, twice))).toEqual({});
+});
+
+it('the count finds work that grows faster', { timeout: 60_000 }, async () => {
+  const [once, twice] = [2_000, 4_000].map((length): Run => {
+    const [line, run] = [lineOf(length), checking('google', { descriptions: [lineOf(length)] })];
+    // For every character once more over the line.
+    return (check) => [run(check), Array.from(line, (sign) => line.lastIndexOf(`${sign}!`)).length];
+  }) as [Run, Run];
+  expect(tooFast(await growthOf(once, twice))).toMatchObject({ builtIn: expect.any(Number) });
+});
 
 it('no word before a figure ends with a digit, and none behind it begins with one', () => {
   const { currencies, percents, discounts, scales, terms, units, each, credit } = figureWords;

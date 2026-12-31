@@ -1,5 +1,6 @@
 // Daily figures come in three requests: ask for a report, ask whether it is ready, fetch the file.
 import { faultOf, unreadable } from './errors.ts';
+import { withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { LEVEL_NAMES, type ReportInput, readReportFile, reportColumns } from './report-file.ts';
 import {
@@ -28,7 +29,7 @@ function daysOf({ level, from, to }: ReportInput) {
   return { start, end };
 }
 
-export const submitReport: NonNullable<WireOperations['submitReport']> = {
+export const submitReport: NonNullable<WireOperations['submitReport']> = withCurrency({
   effect: 'read',
   build(ctx, input) {
     const { start, end } = daysOf(input);
@@ -61,7 +62,7 @@ export const submitReport: NonNullable<WireOperations['submitReport']> = {
       ? { ok: true, value: { reportId: id } }
       : { ok: false, error: unreadable('ReportRequestId') };
   },
-};
+});
 
 export const pollReport: NonNullable<WireOperations['pollReport']> = {
   effect: 'read',
@@ -92,7 +93,7 @@ export const pollReport: NonNullable<WireOperations['pollReport']> = {
   },
 };
 
-export const downloadReport: NonNullable<WireOperations['downloadReport']> = {
+export const downloadReport: NonNullable<WireOperations['downloadReport']> = withCurrency({
   effect: 'read',
   build(_ctx, input) {
     daysOf(input);
@@ -102,7 +103,7 @@ export const downloadReport: NonNullable<WireOperations['downloadReport']> = {
     const error = storeError(response.status);
     return error === null ? readReportFile(response.body, ctx, input) : { ok: false, error };
   },
-};
+});
 
 // ---------- notes ----------
 

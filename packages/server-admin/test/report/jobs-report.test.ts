@@ -2,8 +2,8 @@
 // The Sentry stand-in is a recording `fetch`; the planted tenant value must reach no body.
 import { commitChange, getTenantDb, setDbRole, type TenantWriteTx, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { defineJob, enqueueJob } from '@erp/jobs';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { configureJobs, defineJob, enqueueJob } from '@erp/jobs';
 import {
   closeJobsHarness,
   resetJobs,
@@ -12,6 +12,16 @@ import {
 } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerStaffJobs } from '../../src/jobs/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  resetJobs();
+  configureJobs({});
+  setDbRole('client');
+  await closeConnections();
+  vi.resetModules();
+});
 
 const unique = () => newId().replaceAll('-', '');
 const URL_SENT = 'https://sentry.test/api/1/envelope/?sentry_key=k&sentry_version=7';

@@ -16,6 +16,7 @@ import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
 import { INBOX_REPLY_JOB, replyJob } from './ai/reply/job.ts';
 import { INBOX_EMAIL_POLL_JOB, POLL_EVERY_SECONDS, pollEmail } from './email/poll.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED, ingestStaged } from './ingest.ts';
+import { assessState } from './leads/job.ts';
 import { registerLeadJobs } from './leads/jobs.ts';
 import { fetchMedia, INBOX_MEDIA_FETCH_JOB } from './media.ts';
 import { INBOX_ROUTES_RECONCILE_JOB, RECONCILE_EVERY_SECONDS, reconcileRoutes } from './routes.ts';
@@ -77,12 +78,18 @@ export function registerInboxJobs(): void {
       name: INBOX_SWEEP_JOB,
       queue: 'automation',
       feature: 'inbox.core',
-      handler: (ctx) => sweepInbox(ctx, { featuresOf: tenantFeatures }),
+      handler: (ctx) =>
+        sweepInbox(ctx, { featuresOf: tenantFeatures, assessStateOf: (id) => assessState(id) }),
     });
     defineSchedule({
       name: INBOX_SWEEP_JOB,
       job: sweep,
       everySeconds: SWEEP_EVERY_SECONDS,
+      // Without it a run every five minutes would keep every dedicated database awake. But the sweep does
+      // not only repair crashes: it alone tells staff of a meeting whose message still waits (a draft, a
+      // paused channel; `ai/reply/unsent.ts`), and on a database that sleeps that could come two hours
+      // late. So before sleeping is switched on, that notice gets a job of its own with `runAt`, which
+      // wakes the database (finding TS6C-L2-2).
       mayWait: true,
     });
   }

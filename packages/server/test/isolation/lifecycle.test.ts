@@ -78,6 +78,8 @@ import {
   newTenant,
   operationRow,
   plantAudit,
+  plantDocument,
+  plantDocumentFile,
   retainedLines,
   runToEnd,
   setStatus,
@@ -90,7 +92,12 @@ import {
   readArchive,
   runExport,
 } from '../../../server-admin/test/lifecycle/export-support.ts';
-import { createS3Client, objectStore, signLinkToken } from '../../src/adapters/index.ts';
+import {
+  createLocalObjectStore,
+  createS3Client,
+  objectStore,
+  signLinkToken,
+} from '../../src/adapters/index.ts';
 
 // The database handles the lifecycle code opens, wrapped (not replaced): while `watch.on`, each
 // tenant handle and every row the tenant and platform handles answer are noted (case 8).
@@ -306,7 +313,11 @@ let A: Subject;
 let B: Subject;
 let kept: Subject;
 let ticked: Subject;
+let posted: Subject;
+/** One tenant for each case on the lifecycle procedures: each runs alone and does one long job. */
+let halted: Subject;
 let asked: Subject;
+let removed: Subject;
 let mainTables: TenantTable[] = [];
 /** What an export of A must not hold: B's id, name, addresses, marker and the ids of its rows. */
 let ofB: string[] = [];
@@ -479,22 +490,32 @@ function filesOf(t: Subject): Record<string, string> {
 }
 
 /** A retained file of the tenant with its marker, registered; answers its key and row id. */
-async function plantRetained(t: Subject, name: string): Promise<{ id: string; key: string }> {
+async function plantRetained(
+  t: Subject,
+  name: string,
+  kind = 'audit',
+): Promise<{ id: string; key: string }> {
   const id = newId();
-  const key = retainedKey(t.id, 'audit', name);
+  const key = retainedKey(t.id, kind, name);
   await store().put(key, gzipSync(`{"note":"retained ${t.marker}"}\n`));
-  await registerRetained(id, t.id, key);
+  await registerRetained(id, t.id, key, undefined, kind);
   return { id, key };
 }
 
-const registerRetained = (id: string, tenantId: string, key: string, expires = '2099-01-01') =>
+const registerRetained = (
+  id: string,
+  tenantId: string,
+  key: string,
+  expires = '2099-01-01',
+  kind = 'audit',
+) =>
   platform(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at)
-     values ($1::uuid, $2::uuid, 'audit', 'archive', $3, '2020-01-01T00:00:00Z',
+     values ($1::uuid, $2::uuid, $5, 'archive', $3, '2020-01-01T00:00:00Z',
              '2020-02-01T00:00:00Z', 1, 1, 'x', $4::timestamptz)`,
-    [id, tenantId, key, expires],
+    [id, tenantId, key, expires, kind],
   );
 
 /** An export file of the tenant with its marker; answers its key. */
@@ -523,12 +544,15 @@ beforeAll(async () => {
       marker: `zq${randomUUID().replaceAll('-', '').slice(0, 16)}`,
     };
   };
-  [A, B, kept, ticked, asked] = await Promise.all([
+  [A, B, kept, ticked, posted, halted, asked, removed] = await Promise.all([
     subject('k1la', 'active'),
     subject('k1lb', 'active'),
     subject('k1lk', 'closed'),
     subject('k1lt', 'closed'),
+    subject('k1lp', 'closed'),
+    subject('k1lh', 'active'),
     subject('k1lq', 'active'),
+    subject('k1ld', 'active'),
   ]);
   const both = newId();
   await platform(`insert into auth."user" (id, name, email) values ($1::uuid, 'Both', $2)`, [
@@ -539,7 +563,7 @@ beforeAll(async () => {
     await plantEveryTable('tenant', t.id);
     await plantPlatform(t, both);
   }
-  for (const t of [A, B, kept, ticked, asked]) await plantRecords(t);
+  for (const t of [A, B, kept, ticked, posted, halted, asked, removed]) await plantRecords(t);
   const idsIn = async (t: Subject) => new Set((await rowsOf(t)).join('\n').match(UUIDS) ?? []);
   const [inA, inB] = [await idsIn(A), await idsIn(B)];
   ofB = [B.subdomain, B.marker, ...[...inB].filter((id) => !inA.has(id))];
@@ -548,7 +572,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  const ids = [A, B, kept, ticked, asked].filter(Boolean).map((t) => t.id);
+  const ids = [A, B, kept, ticked, posted, halted, asked, removed].filter(Boolean).map((t) => t.id);
   for (const id of ids) await deleteTenant(id, undefined, { cancelSubscriptions: false });
   for (const table of ['tenant_operations', 'retained_archives', 'deletion_certificates']) {
     await platform(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
@@ -944,6 +968,59 @@ describe('K1, the files of a deleted tenant (T11F)', () => {
     expect(await rowsOf(B)).toEqual(theirs.rows);
     expect(await platformRowsOf(B)).toEqual(theirs.platform);
   });
+
+  it("lifecycle: a deletion that keeps posted documents, a lost file given up, writes nothing of B and leaves B's kept files of both kinds alone; erp_client reads neither kind", async () => {
+    const t = posted;
+    const objects = { objectsDir: folder, objects: createLocalObjectStore(folder) };
+    /** Two posted documents of a tenant with a file each that holds its marker; the paths of the files. */
+    const plant = async (of: Subject) => {
+      const paths: string[] = [];
+      for (const day of ['02', '03']) {
+        const id = await plantDocument(of.id, `2026-03-${day}T00:00:00Z`);
+        const file = [of.id, id, 'pdf', `%PDF ${of.marker}`] as const;
+        paths.push((await plantDocumentFile(objects, ...file)).path);
+      }
+      return paths;
+    };
+    const [lost = ''] = await plant(t);
+    rmSync(lost);
+    await plant(B);
+    for (const kind of ['documents', 'documentfiles']) await plantRetained(B, '2026-03-rt', kind);
+    const theirs = { files: filesOf(B), rows: await rowsOf(B), platform: await platformRowsOf(B) };
+
+    const op = await createOperation(t.id, 'delete', {
+      requestedBy: newId(),
+      acceptLostFiles: { reason: 'lost for good', files: 1, by: null },
+    });
+    const runner = createDeleteRunner({ cancelSubscriptions: false });
+    expect((await runToEnd(op.id, { runner })).state).toBe('done');
+
+    const ofBoth = Object.entries(filesOf(t)).filter(([key]) => /\/document(s|files)\//.test(key));
+    expect(ofBoth.map(([key]) => key.split('/')[2]).sort()).toEqual(['documentfiles', 'documents']);
+    const text = ofBoth.map(([, bytes]) => gunzipSync(Buffer.from(bytes, 'base64')).toString());
+    expect(text.join('\n')).toContain(t.marker);
+    expect(text.join('\n')).toContain('pdf.missing.json');
+    for (const theirOwn of [B.id, B.marker]) expect(text.join('\n')).not.toContain(theirOwn);
+
+    expect(filesOf(B)).toEqual(theirs.files);
+    expect(await rowsOf(B)).toEqual(theirs.rows);
+    expect(await platformRowsOf(B)).toEqual(theirs.platform);
+
+    const seen = await withConn('client', 'platform', async (conn) => {
+      await conn.query('begin');
+      const out: string[] = [];
+      for (const kind of ['documents', 'documentfiles']) {
+        for (const whose of [t, B]) {
+          const read =
+            'select 1 from platform.retained_archives where tenant_id = $1 and kind = $2';
+          out.push(await outcome(conn, read, [whose.id, kind]));
+        }
+      }
+      await conn.query('rollback');
+      return out.map((o) => o.split(' ')[0]);
+    });
+    expect(seen).toEqual([DENIED, DENIED, DENIED, DENIED]);
+  });
 });
 
 /** One tick for `tenantIds` with these parts only. */
@@ -1059,7 +1136,9 @@ describe('K1, the lifecycle procedures (T11F)', () => {
   let stopped: Awaited<ReturnType<typeof createOperation>>;
   beforeAll(async () => {
     // An export that stopped inside a table whose key is an address of the tenant.
-    stopped = await createOperation(asked.id, 'export');
+    // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own
+    // microseconds it would not be due yet when it is claimed within the same millisecond.
+    stopped = await createOperation(halted.id, 'export', { notBefore: new Date() });
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
     await runOperationInline(stopped.id, 60_000, {
       seams: {
@@ -1069,7 +1148,7 @@ describe('K1, the lifecycle procedures (T11F)', () => {
             entryRows: 1,
             afterAppend: async (_phase, _unit, id) => {
               const { after } = ((await operationRow(id))?.cursor ?? {}) as { after?: unknown };
-              if (JSON.stringify(after ?? null).includes(asked.marker)) throw new Error('stopped');
+              if (JSON.stringify(after ?? null).includes(halted.marker)) throw new Error('stopped');
             },
           }),
         },
@@ -1078,32 +1157,76 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     quiet.mockRestore();
   });
 
-  it('lifecycle: no lifecycle procedure answers a record value, also while an export stands on one; only the files behind the two links hold them', async () => {
-    const t = asked;
+  /** What each case below asks; each case proves that it asked its own list, no more and no less. */
+  const ASKED = {
+    halted: ['lifecycle.cancel', 'lifecycle.operations'],
+    exported: [
+      'lifecycle.archiveRuns',
+      'lifecycle.exportLink',
+      'lifecycle.operations',
+      'lifecycle.retention',
+      'lifecycle.setRetention',
+    ],
+    removed: [
+      'lifecycle.archiveLink',
+      'lifecycle.archives',
+      'lifecycle.cancel',
+      'lifecycle.certificate',
+      'lifecycle.operations',
+      'lifecycle.setRetention',
+    ],
+  };
+
+  /** Calls procedures about `t`: every answer is 200 and holds no value of `t`. */
+  const askingAbout = (t: Subject) => {
+    const answered = new Set<string>();
+    const before = written.length;
+    return {
+      call: async (name: string, input: unknown): Promise<unknown> => {
+        const res = await staff.call(name, input);
+        const text = JSON.stringify(res.data);
+        expect(res.status, `${name}: ${text}`).toBe(200);
+        expect(text, name).not.toContain(t.marker);
+        answered.add(name);
+        return res.data;
+      },
+      /** The procedures of the list all answered, and their staff audit rows hold no value either. */
+      done: (names: string[]) => {
+        expect([...answered].sort()).toEqual([...names].sort());
+        const rows = written.slice(before);
+        expect(rows.length).toBeGreaterThan(0);
+        expect(JSON.stringify(rows)).not.toContain(t.marker);
+      },
+    };
+  };
+  const fileBehind = async (link: unknown): Promise<string> => {
+    const res = await staff.get((link as { url: string }).url);
+    expect(res.status).toBe(200);
+    return gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
+  };
+
+  it('lifecycle: the three cases below ask every lifecycle procedure of the contract', () => {
     const names = procedurePaths(adminContract).filter((p) => p.startsWith('lifecycle.'));
     expect(names.length).toBeGreaterThan(5);
-    const answered = new Set<string>();
-    const call = async (name: string, input: unknown): Promise<unknown> => {
-      const res = await staff.call(name, input);
-      const text = JSON.stringify(res.data);
-      expect(res.status, `${name}: ${text}`).toBe(200);
-      expect(text, name).not.toContain(t.marker);
-      answered.add(name);
-      return res.data;
-    };
-    const fileBehind = async (link: unknown): Promise<string> => {
-      const res = await staff.get((link as { url: string }).url);
-      expect(res.status).toBe(200);
-      return gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8');
-    };
+    expect([...new Set(Object.values(ASKED).flat())].sort()).toEqual([...names].sort());
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value while an export stands on one, nor after its cancel', async () => {
+    const t = halted;
+    const { call, done } = askingAbout(t);
     const standing = await operationRow(stopped.id);
     expect(standing?.state).toBe('running');
     expect(JSON.stringify(standing?.cursor.after)).toContain(t.marker);
     await call('lifecycle.operations', { tenantId: t.id });
     await call('lifecycle.cancel', { operationId: stopped.id, reason: 'k1' });
     await tick(new Date(Date.now() + HOUR), { tenantIds: [t.id], perTick: [], hourly: {} });
+    await call('lifecycle.operations', { tenantId: t.id });
+    done(ASKED.halted);
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value of an exported tenant; only the file behind the link holds them', async () => {
+    const t = asked;
+    const { call, done } = askingAbout(t);
     const { operationId } = (await staff.call('tenants.export', { tenantId: t.id })).data as {
       operationId: string;
     };
@@ -1113,7 +1236,24 @@ describe('K1, the lifecycle procedures (T11F)', () => {
     await call('lifecycle.setRetention', { tenantId: t.id, auditKeepYears: 8, reason: 'k1' });
     await call('lifecycle.retention', { tenantId: t.id });
     await call('lifecycle.archiveRuns', {});
+    await call('lifecycle.operations', { tenantId: t.id });
+    done(ASKED.exported);
+  });
 
+  it('lifecycle: no lifecycle procedure answers a record value of a deleted tenant; only the files behind the links hold them', async () => {
+    const t = removed;
+    const { call, done } = askingAbout(t);
+    // Its operations outlive it: an export cancelled where the one of the first case stood (its
+    // position is written here, not reached), a whole export, and a longer retention.
+    const cancelled = await createOperation(t.id, 'export');
+    await platform(
+      'update platform.tenant_operations set cursor = $2::text::jsonb where id = $1::uuid',
+      [cancelled.id, JSON.stringify({ after: [`1.${t.marker}@example.test`] })],
+    );
+    await call('lifecycle.cancel', { operationId: cancelled.id, reason: 'k1' });
+    const exported = await staff.call('tenants.export', { tenantId: t.id });
+    expect(exported.status).toBe(200);
+    await call('lifecycle.setRetention', { tenantId: t.id, auditKeepYears: 8, reason: 'k1' });
     await setStatus(t.id, 'closed');
     const deleted = await staff.call('tenants.delete', {
       tenantId: t.id,
@@ -1131,10 +1271,6 @@ describe('K1, the lifecycle procedures (T11F)', () => {
       files.push(await fileBehind(await call('lifecycle.archiveLink', { archiveId: id })));
     }
     expect(files.join('\n')).toContain(t.marker);
-
-    // Every procedure of the contract answered, and their staff audit rows hold no value either.
-    expect([...answered].sort()).toEqual([...names].sort());
-    expect(written.length).toBeGreaterThan(0);
-    expect(JSON.stringify(written)).not.toContain(t.marker);
+    done(ASKED.removed);
   });
 });

@@ -12,7 +12,6 @@ import type { Actor } from '@erp/db';
 import { type AuthSession, type ClientAuth, createAuth, getSession } from '../auth/index.ts';
 import { networkRefuses } from '../network-policy.ts';
 import type { HostInfo, UserInfo } from './context.ts';
-import { runtimeReader } from './tenant-state.ts';
 
 export type SessionOutcome =
   | { ok: true; session: AuthSession; user: UserInfo; actor: Actor }
@@ -65,15 +64,12 @@ async function memberOf(
 
 /**
  * The session of a request for a host, and, on a tenant host, its membership of the tenant.
- * `features` are the tenant's features as the caller already read them, for the network
- * allow-list; a caller that gives none costs a read of the tenant's state, never the check.
  */
 export async function authenticate(
   request: Request,
   host: HostInfo,
   requestId: string,
   auth?: ClientAuth,
-  features?: readonly string[],
 ): Promise<SessionOutcome> {
   const instance = auth ?? createAuth();
   const session = await getSession(request, instance);
@@ -92,7 +88,6 @@ export async function authenticate(
     const tenantId = host.tenant.id;
     const refused = await networkRefuses({
       tenantId,
-      features: features ?? (await runtimeReader().get(tenantId))?.features ?? [],
       request,
       supportStaffId: session.supportStaffId,
     });

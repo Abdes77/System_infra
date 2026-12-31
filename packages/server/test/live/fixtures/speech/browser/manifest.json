@@ -1,0 +1,12 @@
+[
+  {
+    "file": "sv.webm",
+    "from": "common_voice_sv-SE_18711293.mp3",
+    "sha256": "4445b00c79db80128fd2f6af346b3050ddaef92c15fc99fb2a96bb7ed022d8c2"
+  },
+  {
+    "file": "sv.mp4",
+    "from": "common_voice_sv-SE_18711293.mp3",
+    "sha256": "4ccc0dacb086cae2d53ff14770a42e7278da0ede01bfa903f543ca7c03cda92a"
+  }
+]

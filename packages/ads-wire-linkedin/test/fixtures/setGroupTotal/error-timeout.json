@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "Status, code and message are the page's. After a timeout the total and the end may stand.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "totalMinor": 300000
+  },
+  "response": {
+    "status": 408,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Request Timeout",
+      "status": 408,
+      "code": "TIMEOUT"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "TIMEOUT",
+      "message": "Request Timeout",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

@@ -167,6 +167,10 @@ export interface OpenRouteLimit {
   maxKeys?: number;
   /** Counted per address and hostname (the route names its tenant by hostname). */
   keyByHost?: boolean;
+  /** Calls under the prefix that are not counted here, as exact `<METHOD> <path>`. */
+  except?: readonly string[];
+  /** The clock; default `Date.now`. */
+  now?: () => number;
 }
 
 /**
@@ -174,18 +178,32 @@ export interface OpenRouteLimit {
  * database is read, so they count per address across tenants (docs/DECISIONS.md, track TOBX);
  * `/api/hooks/*` and `/api/sso/*` name their tenant by hostname and count per hostname too. The widget rows are
  * the source's `EDGE_LIMITS`; message polling is not limited here (many visitors share one NAT
- * address; the session token and the database counters bound it). `/api/v1/*` bounds guessing at
- * API keys: it knows neither a raised `rate.tenant` nor `observe`. A later open route adds its row
- * here.
+ * address; the session token and the database counters bound it). `/api/pay/*` names its
+ * tenant by hostname; each opening may call the payment provider. `/api/v1/*` bounds guessing at
+ * API keys: it knows neither a raised `rate.tenant` nor `observe`. Two webhooks one sender posts to
+ * for every tenant are left out: Meta's counts refused signatures (`SIGNED_ROUTE_LIMITS`), that of the
+ * tenants' payments nothing (the reason stands there). A later open route adds its row here.
  */
 export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
-  { route: '/api/inbox/hooks/*', windowSeconds: 60, max: 600 },
+  {
+    route: '/api/inbox/hooks/*',
+    windowSeconds: 60,
+    max: 600,
+    except: ['POST /api/inbox/hooks/meta'],
+  },
   { route: '/api/schedule/hooks/*', windowSeconds: 60, max: 600 },
-  { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
+  {
+    route: '/api/hooks/*',
+    windowSeconds: 60,
+    max: 600,
+    keyByHost: true,
+    except: ['POST /api/hooks/payments'],
+  },
   { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
   { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
   { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },
   { route: '/api/sso/*', windowSeconds: 60, max: 60, keyByHost: true },
+  { route: '/api/pay/*', windowSeconds: 60, max: 60, keyByHost: true },
 ];
 
 /**
@@ -201,8 +219,10 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
     max: limit.max,
     windowSeconds: limit.windowSeconds,
     ...(limit.maxKeys === undefined ? {} : { maxKeys: limit.maxKeys }),
+    ...(limit.now ? { now: limit.now } : {}),
   });
   return async (c, next) => {
+    if (limit.except?.includes(`${c.req.method} ${c.req.path}`)) return next();
     const ip = clientIp(c.req.raw);
     if (ip === null) return next();
     const address = addressKey(ip);
@@ -216,31 +236,94 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
   };
 }
 
-/** The limit on the `401` answers of one address. */
+/** The limit on the refused proofs of one address. */
 export interface FailedAuthLimit {
-  /** `401` answers one address may get in a window on one hostname. */
+  /** Refusals one address may get in a window. */
   max: number;
   windowSeconds: number;
+  /** Counted per address and hostname. */
+  keyByHost: boolean;
+  /** The status that says the proof was refused; default `401`. */
+  refusedStatus?: number;
+  /** The clock; default `Date.now`. */
+  now?: () => number;
   /** The answer past the limit, in the shape of the route. */
   refuse: (c: Context<AppEnv>, retryAfterSeconds: number) => Response;
 }
 
 /**
- * The middleware that stops an address guessing credentials: it counts only the `401` answers behind
- * it, per address (`addressKey`) and hostname, and refuses every request of an address that has used
- * its `max` up, until the window ends. A request that signs in is never counted. Per hostname,
- * because a cloud directory calls for many workspaces from the same addresses. A request without an
- * address is not counted, as in `routeLimiter`.
+ * The middleware that stops an address guessing credentials: it counts only the refusals behind it
+ * (`refusedStatus`), per address (`addressKey`) and, with `keyByHost`, hostname, and refuses every
+ * request of an address that has used its `max` up, until the window ends. A request that is proven
+ * is never counted. SCIM counts per hostname, because a cloud directory calls for many workspaces
+ * from the same addresses. A request without an address is not counted, as in `routeLimiter`.
  */
 export function failedAuthLimiter(limit: FailedAuthLimit): MiddlewareHandler<AppEnv> {
-  const limiter = createMemoryRateLimiter({ max: limit.max, windowSeconds: limit.windowSeconds });
+  const limiter = createMemoryRateLimiter({
+    max: limit.max,
+    windowSeconds: limit.windowSeconds,
+    ...(limit.now ? { now: limit.now } : {}),
+  });
+  const refusedStatus = limit.refusedStatus ?? 401;
   return async (c, next) => {
     const ip = clientIp(c.req.raw);
     if (ip === null) return next();
-    const key = `${addressKey(ip)}|${hostnameOf(c.req.raw)}`;
+    const address = addressKey(ip);
+    const key = limit.keyByHost ? `${address}|${hostnameOf(c.req.raw)}` : address;
     const { allowed, retryAfterSeconds } = limiter.peek(key);
     if (!allowed) return limit.refuse(c, retryAfterSeconds);
     await next();
-    if (c.res.status === 401) limiter.hit(key);
+    if (c.res.status === refusedStatus) limiter.hit(key);
+  };
+}
+
+/** Refused signatures one address gets in a minute on a route of `SIGNED_ROUTE_LIMITS`. */
+export const SIGNATURE_FAILURES_PER_MINUTE = 60;
+
+/** The limit on the refused signatures of one webhook, by its exact method and path. */
+export interface SignedRouteLimit extends Omit<FailedAuthLimit, 'refuse'> {
+  /** `<METHOD> <path>`. */
+  call: string;
+  /** The status by which the route refuses a signature, and nothing that was signed. */
+  refusedStatus: number;
+}
+
+/**
+ * A webhook one sender posts to for every tenant, from few addresses, checks the signature before
+ * anything is read: a count of all calls would refuse signed events in a busy minute (finding
+ * TADY-F8), so only refused signatures are counted. Only for a provider that proves an address
+ * before it posts there, as Meta does with its handshake. Never for Stripe's two webhooks
+ * (`/api/auth/stripe/webhook`, `/api/hooks/payments`): anybody can enter our address in a Stripe
+ * account of their own, and Stripe then posts events signed with their secret from the addresses
+ * ours come from. Any count of those would refuse our own events.
+ */
+export const SIGNED_ROUTE_LIMITS: readonly SignedRouteLimit[] = [
+  {
+    call: 'POST /api/inbox/hooks/meta',
+    refusedStatus: 401,
+    max: SIGNATURE_FAILURES_PER_MINUTE,
+    windowSeconds: 60,
+    keyByHost: false,
+  },
+];
+
+/**
+ * The middleware of `SIGNED_ROUTE_LIMITS`, a limiter per row. It is mounted before the stage that
+ * limits the body, which reads a body sent without a length: an address past its limit is refused
+ * with nothing of its body read.
+ */
+export function signedRouteLimiter(): MiddlewareHandler<AppEnv> {
+  const limiters = new Map(
+    SIGNED_ROUTE_LIMITS.map((limit) => [
+      limit.call,
+      failedAuthLimiter({
+        ...limit,
+        refuse: (c, seconds) => tooManyRequests(c.get('requestId'), seconds),
+      }),
+    ]),
+  );
+  return (c, next) => {
+    const limiter = limiters.get(`${c.req.method} ${c.req.path}`);
+    return limiter ? limiter(c, next) : next();
   };
 }

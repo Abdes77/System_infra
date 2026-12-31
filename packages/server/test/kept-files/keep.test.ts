@@ -11,7 +11,7 @@ import {
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import {
@@ -28,6 +28,15 @@ import { MAX_UPLOADING_PER_USER } from '../../src/procedures/files.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { fileState, hasBytes, inTenant, writesOf } from '../files/jobs-support.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- the seams ----------
 

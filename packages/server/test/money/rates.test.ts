@@ -15,7 +15,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoneyCallContext } from '../../src/money/entities.ts';
 import { type RateInput, setRate } from '../../src/money/manual-rates.ts';
 import {
@@ -27,6 +27,11 @@ import {
   referenceRateCacheEntries,
 } from '../../src/money/rates.ts';
 import { type FakePlatform, fakePlatform } from './fakes.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.money.rate-source' };
 const tenants: TestTenant[] = [];

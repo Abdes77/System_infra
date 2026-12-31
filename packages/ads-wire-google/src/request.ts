@@ -16,6 +16,10 @@ export const IMAGE_BODY_BYTES = 6_291_456;
 /** For answers whose size Google fixes by rows. */
 export const BIG_ANSWER_BYTES = 8_388_608;
 
+/** The credential of every request, and the type of every body. */
+export const AUTHORIZATION = 'Bearer {{secret:oauthAccessToken}}';
+export const JSON_TYPE = 'application/json';
+
 /** `/googleAds:search` or `:createCustomerClient`: no dot, query, or second number. */
 const PATH = /^(?:\/[A-Za-z]+)?:[A-Za-z]+$/;
 
@@ -39,10 +43,8 @@ function request(
   limits: Pick<WireRequest, 'maxRequestBytes' | 'maxResponseBytes'> = {},
 ): WireRequest {
   const { maxRequestBytes, maxResponseBytes } = limits;
-  const headers: Record<string, string> = {
-    Authorization: 'Bearer {{secret:oauthAccessToken}}',
-  };
-  if (body !== null) headers['Content-Type'] = 'application/json';
+  const headers: Record<string, string> = { Authorization: AUTHORIZATION };
+  if (body !== null) headers['Content-Type'] = JSON_TYPE;
   if (login !== null) headers['login-customer-id'] = digits(login, 'login');
   const made: WireRequest = {
     method: body === null ? 'GET' : 'POST',

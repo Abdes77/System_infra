@@ -78,6 +78,14 @@ describe('accountOf on Google Ads', () => {
     'customers%2f5',
     ' customers/5 ',
     'customers/5\n',
+    // The transport takes each of these for a name of another account too.
+    'customers/5 stars',
+    'customers/24h support',
+    'customers/7:x',
+    ' customers/5x',
+    'customers/%35/campaigns/1',
+    `customers/${ACCOUNT}:x`,
+    `customers/${ACCOUNT} `,
   ])('does not let the spelling %j through', (name) => {
     expect(() => accountOf(sent({ a: name }))).toThrow(TypeError);
   });
@@ -87,7 +95,7 @@ describe('accountOf on Google Ads', () => {
     'https://example.com/?to=customers/5/x',
     'See customers/5/x',
     'customers/five/x',
-    'customers/5 stars',
+    'customers / 5 stars',
     'mycustomers/5/x',
     "SELECT campaign.id FROM campaign WHERE campaign.name = 'customers/5/x'",
   ])('does not count the text %j', (text) => {

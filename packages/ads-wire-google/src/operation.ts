@@ -2,13 +2,15 @@
 // way. `parse` works a refusal out from context and input again, never from the answer (Q41.606).
 import { errorOf, unknownError } from './errors.ts';
 import { type JsonObject, member, parseJson, Unreadable } from './read.ts';
-import { type Refusal, refusalError, refusalRequest } from './refuse.ts';
+import { type Refusal, refusalError, refusalRequest, textRefusal } from './refuse.ts';
 import type { WireAnswer, WireContext, WireError, WireOperation, WireRequest } from './wire.ts';
 
 export interface OperationParts<I, O> {
   effect: 'read' | 'change';
   /** An operation of our manager account: also the read of a refusal logs in as the manager. */
   manager?: boolean;
+  /** It looks at each text of a list by itself, so one that cannot be sent does not refuse all. */
+  textsApart?: boolean;
   /** Throws `TypeError` for an input that breaks the contract. */
   check?(ctx: WireContext, input: I): void;
   /** What is not possible or not safe; null when nothing is refused. */
@@ -30,7 +32,8 @@ const UNREADABLE = 'The answer of Google cannot be read';
 export function operation<I, O>(parts: OperationParts<I, O>): WireOperation<I, O> {
   const refused = (ctx: WireContext, input: I): Refusal | null => {
     parts.check?.(ctx, input);
-    return parts.refuse?.(ctx, input) ?? null;
+    const refusal = parts.refuse?.(ctx, input) ?? null;
+    return refusal ?? (parts.textsApart === true ? null : textRefusal(input));
   };
   return {
     effect: parts.effect,

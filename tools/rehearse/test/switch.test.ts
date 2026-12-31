@@ -7,12 +7,24 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { shutdown } from '../../../apps/client/server/index.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { hostRequest, keepAliveAgent } from '../lib.mjs';
 import { createLoad, MIX, percentiles } from '../load.mjs';
 import { cacheControl, createSwitchProxy, fileOf } from '../proxy.mjs';
 import { nextBuildId } from '../upgrade.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -87,6 +99,19 @@ describe('switch proxy', () => {
     expect((await hostRequest(port, host, '/')).text).toBe('<html>B</html>');
     const answers = await Promise.all(open);
     expect(answers.map((r) => `${r.status} ${r.text}`)).toEqual(['200 A', '200 A', '200 A']);
+    expect(proxy.inFlight('A')).toBe(0);
+  });
+
+  it('names the build in a 502 and counts the failed request as over', async () => {
+    const { proxy, port } = await proxyOn();
+    const gone = createServer();
+    const apiPort = await listen(gone);
+    await new Promise((r) => gone.close(r));
+    proxy.use({ name: 'A', dir: buildDir('A'), apiPort });
+    const answer = await hostRequest(port, `acme.localhost:${port}`, '/api/x');
+    expect(answer.status).toBe(502);
+    expect(answer.text).toContain('proxy: A failed:');
+    expect(answer.headers['x-rehearsal-build']).toBe('A');
     expect(proxy.inFlight('A')).toBe(0);
   });
 

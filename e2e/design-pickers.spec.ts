@@ -7,7 +7,7 @@
 import { expect, test } from '@playwright/test';
 import { scanBoth } from './a11y/scan';
 import { ADMIN as STAFF_HOST, signInStaff } from './admin/helpers';
-import { apiSignIn, call, signIn, tenantHost } from './helpers';
+import { apiSignIn, call, openSettings, signIn, tenantHost } from './helpers';
 
 const GALLERY = tenantHost('gallery');
 const ADMIN = 'admin@gallery.test';
@@ -72,9 +72,7 @@ test('Settings, Design: a pack and a mode for the workspace, applied at once', a
   expect((await admin.call('me.get')).data.features).toContain(FEATURE);
   try {
     await signIn(page, ADMIN, GALLERY);
-    await page.goto(`http://${GALLERY}/`);
-    await page.locator('[data-slot="user-menu"]').click();
-    await page.getByRole('menuitem', { name: 'Design' }).click();
+    await openSettings(page, GALLERY, 'Design');
     await expect(page).toHaveURL(`http://${GALLERY}/settings/design`);
     await expect(page.getByRole('heading', { name: 'Design', level: 1 })).toBeVisible();
     await expect(page.locator('[data-choice="platform"]')).toHaveAttribute('data-checked', 'true');

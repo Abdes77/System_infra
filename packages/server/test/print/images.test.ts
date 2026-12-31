@@ -149,7 +149,7 @@ beforeAll(async () => {
 /** The local object store in the folder of `beforeAll`: the bytes written there stay readable. */
 function sameStore(): void {
   vi.stubEnv('FILES_S3_BUCKET', '');
-  vi.stubEnv('FILES_SCAN', '');
+  vi.stubEnv('FILES_SCAN', 'eicar');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', dir);

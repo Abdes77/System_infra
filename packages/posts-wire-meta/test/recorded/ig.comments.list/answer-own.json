@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows neither fields nor paging on this edge: its sample with node fields put in.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "17870000000000003",
+          "timestamp": "2026-12-24T09:05:00+0000",
+          "username": "example.shop",
+          "user": {
+            "id": "17841400000000001"
+          }
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "17870000000000003",
+        "postExternalId": "17920238422000001",
+        "parentExternalId": null,
+        "authorRef": null,
+        "authorName": "example.shop",
+        "text": "",
+        "at": "2026-12-24T09:05:00.000Z",
+        "own": true,
+        "hidden": null
+      }
+    ],
+    "next": null
+  }
+}

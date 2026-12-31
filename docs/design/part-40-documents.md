@@ -168,16 +168,24 @@ property that has no effect where it stands; white text with an outline or a sha
 rules are more work than the reader does (30 million comparisons, 50,000 selectors). In Word: white
 letters with an outline, a shadow or a glow, text in an element Word does not know whose contents
 stay (`ProcessContent`), a note under a mark that is not seen. In a PDF: a glyph with more letters
-than it seems to have room for, letters too small in the drawing to be looked at, white or covered
-text of a page that cannot be drawn, and all text not hidden for certain on a page so dense that
-telling it takes more than 0.3 of the page's time (`detail`: `page too dense to check for hidden
-text`).
+than it seems to have room for, letters too small in the drawing to be looked at, a word or number of
+which only a part is seen, and all text not hidden for certain of a page on which that stays open
+for one letter. `detail` says why the page is doubtful: `page too dense to check for hidden text`
+(telling it takes more than 0.3 of the page's time), `too many letters over each other to tell which
+are seen`, `the page cannot be drawn to check for hidden text`, `the pictures of the page are too large
+to check for hidden text`, or `it cannot be told whether all letters of the page are seen`.
+
+*And it is not sent* (ruling of 25 December 2026, TIMPU2S08C). A marked line never reaches the model:
+hidden text is where the author of a file speaks to it. The line is left out whole, in every role,
+and the person who reviews is told how much was left out and on which page. The cost: honest text
+under such a mark is not read by the model either; how often that happens in real files is not
+measured. The lines stay in the document as read, so a screen can show them as plain text. It does
+not bind the picture of a page (TIMPU3), which shows what a person sees.
 
 *Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
 of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
 for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
-its text says, and much larger letters can lie over a text, or under it in its own colour; telling either
-needs the drawn page (track TIMPU).
+its text says; telling that needs the drawn page to be read (track TIMPU).
 
 **D9. The answer is structured output, with no tool at all.** `askModel`'s `output` takes the
 schema. A forced tool does not work (section 11, point 6), and a tool would suggest an effect where
@@ -261,6 +269,10 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
   process can take about 4 MB more. Highest seen (TIMPU1S15): 492 MB while nothing held the caller on
   purpose, 566 MB while it was held for 20 ms at a time, 645 MB for 50 ms. Nobody looks when the caller
   is gone. Nothing in Node 22 was found that bounds it from inside.
+- The pictures of a page: when it is drawn to tell which letters are seen, they may have 24 million
+  pixels together (`src/pdf/visible.ts`). That is not to be raised without measuring again: a picture
+  in colours with a `/Decode` near this size took 462 MB (S01C), only 9 MB under the mark. The same
+  file took 460 MB before pages were drawn with fewer pixels.
 - The end of the caller: when it exits, it kills the process. When it is killed, the process sees its
   input close and ends itself; one that is busy sees nothing, but it counts the clocks itself
   (`src/process/clock.ts`: the `timeout` of `node:vm`, which Node counts beside the busy thread) and
@@ -654,6 +666,15 @@ readPieces(input: { state; pages; lines; tables; bytes?; route; tenantId; signal
 toBundle(state, rows, found: FoundTable[]): SourceBundle      // kind 'document'
 estimateReading(document, setting): Estimate
 ```
+
+`visible.ts` alone decides which lines the model may see (D8). Its caller gives the document as read,
+all its lines, in every call of `planPieces`, `estimateReading` and `readPieces`. In a request, a piece
+and the state a line has its own number less the marked lines before it, so a request is byte for byte
+that of the file without them; rows, `unused` and `unread` have the document's own numbers. `readPieces`
+also takes the document's `notices` and gives `hidden`: for each asked page the lines and characters
+left out, the count and `detail` of `hidden_unsure`, and `bodiesDiffer`. When the asked pages hold
+marked lines and no other text or table, it ends `hidden_only` and nothing is sent. `Estimate` has
+`hiddenLines`. A run needs both `intake.documents` and `intake.ai`.
 
 Answers of the model (all fields required):
 
