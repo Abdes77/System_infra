@@ -37,8 +37,12 @@ import {
 } from './turn.ts';
 import { verifyAndRepair } from './verify.ts';
 
-/** So many connections to each side check the tables. */
-export const WINDOW_LANES = 4;
+/**
+ * So many connections to each side check the tables. One, as in the online pass: hashing keeps a processor
+ * busy for each, and with four on both sides the API, beside them on four processors, fell behind, and the
+ * requests of all tenants waited until the check was over. The window is longer for it.
+ */
+export const WINDOW_LANES = 1;
 /** Nobody was told of a time later than this after the announced one. */
 const LATE = 60 * MINUTE;
 const COPY_BEHIND = MINUTE;
@@ -212,7 +216,7 @@ export async function openWindowAgain(
 async function closeWindow(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
   const { limits, deps, signal } = move;
   const { tenantId } = move.row;
-  // The tenant waits: nothing is held back for its neighbours.
+  // The tenant waits: no row is held back for its neighbours. What protects them is `WINDOW_LANES`.
   const throttle: Throttle = {
     ...deps.throttle,
     rowsPerSecond: 100_000,

@@ -56,7 +56,7 @@ export interface ScheduleMoveInput {
 export interface ScheduleMoveDeps {
   /** Milliseconds since 1970; default the clock of this process. */
   clock?: () => number;
-  /** `tenantHasFiles` of the tenant; it counts only when the two regions differ. */
+  /** `tenantHasFiles` of the tenant; it counts only where `filesDecideMove` says so. */
   hasFiles: boolean;
   /** Whether a worker serves the target; left out by a caller that cannot look there. */
   served?: boolean;
@@ -201,7 +201,7 @@ export async function moveProblems(
   }
   const { fromRegion, toRegion } = facts;
   if (fromRegion !== null && toRegion !== null) {
-    // Whether a hook takes the files along, only the runner knows; here a move is refused.
+    // Whether a hook takes the tenant to another region, only the runner knows; here it is refused.
     const regions = { from: fromRegion, to: toRegion };
     problems.push(crossRegionRefusal({ ...regions, hasFiles, handled: false }));
   }

@@ -34,6 +34,7 @@ import {
   addMove,
   addRows,
   FAST,
+  inRegions,
   moveOf,
   newRow,
   plantReady,
@@ -117,6 +118,13 @@ function register(columns: Record<string, string> = {}): string {
      select '${id}', ${Object.values(all).join(', ')} from platform.databases where id = 'main'`,
   );
   return id;
+}
+
+/** Until the case ends, `main` and `b` are in `na`, and this process is the deployment of `na`. */
+function inNorthAmerica(): void {
+  inRegions(multi, { main: 'na', b: 'na' });
+  onTestFinished(() => void vi.stubEnv('APP_REGION', ''));
+  vi.stubEnv('APP_REGION', 'na');
 }
 
 const valid = (tenantId: string, more: Record<string, unknown> = {}) => ({
@@ -399,7 +407,20 @@ describe('moves.schedule', () => {
     ]);
   });
 
+  it('cross_region to another deployment, with or without files: nobody looks into the tenant', async () => {
+    const tenantId = await tenantIn();
+    // A look would write its row first and fail here.
+    setStaffTenantAccessForTests({ write: () => Promise.reject(new Error('no look (test)')) });
+    for (const region of ['na', 'ca']) {
+      const abroad = register({ region: `'${region}'` });
+      await only('cross_region', 'to', tenantId, { to: abroad });
+    }
+    setStaffTenantAccessForTests(null);
+    expect(await looksInto(tenantId)).toEqual([]);
+  });
+
   it('looks for files only for another region, notes the look first, and refuses with files', async () => {
+    inNorthAmerica();
     const abroad = register({ region: `'ca'` });
     const without = await tenantIn();
     await scheduled(without, { to: abroad });
@@ -428,6 +449,7 @@ describe('moves.schedule', () => {
   });
 
   it('beside a deletion: a conflict for another region, else operation_open', async () => {
+    inNorthAmerica();
     const abroad = register({ region: `'ca'` });
     const tenantId = await tenantIn();
     const operation = (state: string, cursor: object) =>

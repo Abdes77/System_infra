@@ -20,6 +20,8 @@ import { commandEnv, type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { JSON_TYPES } from '../../src/json-types.ts';
 import { quoteIdent } from '../../src/migrate.ts';
+import { servingRegion } from '../../src/regions.ts';
+import { resetRegistryCaches } from '../../src/registry.ts';
 import { tenantDbFor } from '../../src/tenant-db.ts';
 import { LOCAL_SUPERUSER, pollUntil, withConn } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
@@ -119,6 +121,41 @@ export function scratchMulti(name: string): ScratchMulti {
     Object.assign(multi, { env, platform, main, b });
   }, SCRATCH_TIMEOUT_MS);
   return multi;
+}
+
+/** The region of each database of a test. */
+export type Regions = Record<'main' | 'b', string>;
+
+/**
+ * Sets the regions of `main` and `b` past the trigger that fixes them, and drops what this process
+ * remembers of them, which it keeps for good.
+ */
+export function setRegions({ platform }: ScratchMulti, { main, b }: Regions): void {
+  platform.psql(
+    `set session_replication_role = replica;
+     update platform.databases set region = case id when 'main' then '${main}' else '${b}' end
+      where id in ('main', 'b')`,
+  );
+  resetRegistryCaches();
+}
+
+/**
+ * Until the running test ends, `main` and `b` are in these regions and the process of `multi.env` is
+ * the deployment that serves `main`: a client opens no database of another deployment's region.
+ */
+export function inRegions(multi: ScratchMulti, regions: Regions): void {
+  const { env, platform } = multi;
+  const region = (id: keyof Regions): string =>
+    platform.psql(`select region from platform.databases where id = '${id}'`);
+  const before = { main: region('main'), b: region('b') };
+  const appRegion = env.APP_REGION;
+  onTestFinished(() => {
+    if (appRegion === undefined) delete env.APP_REGION;
+    else env.APP_REGION = appRegion;
+    setRegions(multi, before);
+  });
+  env.APP_REGION = servingRegion(regions.main);
+  setRegions(multi, regions);
 }
 
 /** The tenant database `b` beside the databases the environment names. */

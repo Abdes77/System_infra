@@ -215,8 +215,8 @@ describe('a window', () => {
       expect(await run).toMatchObject(switched);
       expect(refused).toBeInstanceOf(TenantMovingError);
       expect(equal).toBe(true);
-      // Four lanes; `withConn` of the case itself has ended.
-      expect(Number(connections)).toBe(4);
+      // One lane, so that the check leaves the other tenants their processors.
+      expect(Number(connections)).toBe(1);
       expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
       expect(multi.platform.psql(ONLINE_FREE)).toBe('t');
     },

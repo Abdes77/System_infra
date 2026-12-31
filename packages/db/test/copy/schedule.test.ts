@@ -17,7 +17,7 @@ import {
 import { endTenantPools } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
 import { createMultiTenant } from '../multi.ts';
-import { moveOf, plantMove, scratchMulti, seeWorker, setMove } from './kit.ts';
+import { inRegions, moveOf, plantMove, scratchMulti, seeWorker, setMove } from './kit.ts';
 
 const multi = scratchMulti('schedule');
 const HOUR = 60 * 60_000;
@@ -175,15 +175,34 @@ describe('scheduleTenantMove', () => {
     expect(codesOf(await schedule(tenantId, {}, { served: true }))).toEqual([]);
   });
 
-  it('cross_region: with files, between two regions', async () => {
+  it('cross_region: with files, between two regions of one deployment', async () => {
+    inRegions(multi, { main: 'na', b: 'ca' });
+    const near = register('shared');
+    for (const [from, to] of [
+      ['main', 'b'],
+      ['b', 'main'],
+    ] as const) {
+      const tenantId = await tenantIn(from);
+      const files = await schedule(tenantId, { toDatabaseId: to }, { hasFiles: true });
+      expect(codesOf(files), from).toEqual(['cross_region']);
+      expect(movesOf(tenantId)).toEqual([]);
+      idOf(await schedule(tenantId, { toDatabaseId: to }));
+    }
+    // In one region the files stay reachable.
+    idOf(await schedule(await tenantIn(), { toDatabaseId: near }, { hasFiles: true }));
+    multi.platform.psql(`delete from platform.tenant_moves where to_database_id = '${near}'`);
+  });
+
+  it('cross_region: with and without files, to a region that another deployment serves', async () => {
     const tenantId = await tenantIn();
-    const abroad = register('shared', { region: `'ca'` });
-    expect(codesOf(await schedule(tenantId, {}, { hasFiles: true }))).toEqual([]);
-    await setMove(multi.env, (await openOf(tenantId)) as string, `state = 'aborted'`);
-    const files = await schedule(tenantId, { toDatabaseId: abroad }, { hasFiles: true });
-    expect(codesOf(files)).toEqual(['cross_region']);
-    expect(codesOf(await schedule(tenantId, { toDatabaseId: abroad }))).toEqual([]);
-    multi.platform.psql(`delete from platform.tenant_moves where to_database_id = '${abroad}'`);
+    for (const region of ['na', 'ca']) {
+      const toDatabaseId = register('shared', { region: `'${region}'` });
+      for (const hasFiles of [false, true]) {
+        const answer = await schedule(tenantId, { toDatabaseId }, { hasFiles });
+        expect(codesOf(answer), region).toEqual(['cross_region']);
+      }
+    }
+    expect(movesOf(tenantId)).toEqual([]);
   });
 
   it('too_soon: a window nearer than its notice', async () => {

@@ -3,10 +3,11 @@
 // (`packages/db/src/move-schedule.ts`); the copy itself is run by that command, and nothing of
 // `@erp/db/copy` is imported here.
 //   list        (`databases.read`) newest first (`created_at`, `id`).
-//   schedule    (`databases.move`) the runner adds the expected minutes later. For another region it is
+//   schedule    (`databases.move`) the runner adds the expected minutes later. To a region that another
+//               deployment serves no tenant moves. For another region of the same deployment it is
 //               asked first whether the tenant has stored files: the one look into a tenant, noted in
 //               its own log before (`staff_access.move`), and made while no platform row is locked.
-//               Whether a hook would take the files along is not known here, so such a move is refused.
+//               Whether a hook would take the tenant along is not known here, so both are refused.
 //   reschedule  (`databases.move`) another window; the tenant is told again.
 //   cancel      (`databases.move`) `scheduled` ends at once; of `copying` and `ready` the runner is asked
 //               to end it, by the key `abort_requested` in the cursor. Never past `ready`.
@@ -14,6 +15,7 @@
 // `tenant-lock.ts`: the tenant, the target database, the move.
 import {
   authDb,
+  filesDecideMove,
   lockMoveDatabases,
   type MoveProblem,
   type MoveProblemCode,
@@ -202,23 +204,24 @@ const standOf = ({ state, aborting }: Move): string[] => [
 ];
 
 /**
- * Whether the tenant has files that would stay in another region. It is looked at only when the two
- * regions differ; otherwise the answer is yes, which counts for nothing unless they differ by then.
+ * Whether the tenant has files that would stay in another region. It is looked at only where that
+ * decides: between two regions of one deployment. Otherwise no tenant is opened and the answer is yes:
+ * in one region it counts for nothing, and between two deployments the move is refused either way.
  */
 async function mayLeaveFiles(
   context: AdminContext,
   tenantId: string,
   to: string,
 ): Promise<boolean> {
-  const [place] = await authDb('admin').query<{ apart: boolean }>(
-    `select f.region <> d.region as apart
+  const [place] = await authDb('admin').query<{ from: string; to: string }>(
+    `select f.region as "from", d.region as "to"
        from platform.tenants t
        join platform.databases f on f.id = t.database_id
        join platform.databases d on d.id = $2
       where t.id = $1::uuid`,
     [tenantId, to],
   );
-  if (place?.apart !== true) return true;
+  if (!place || !filesDecideMove(place.from, place.to)) return true;
   const db = await staffTenantDb(context, tenantId, 'move', 'admin');
   return db.read(tenantHasFiles);
 }

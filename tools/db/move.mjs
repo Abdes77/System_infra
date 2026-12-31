@@ -29,7 +29,11 @@ import {
 } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { platformRunner } from '../../packages/db/src/move-guard.ts';
-import { tenantHasFiles } from '../../packages/db/src/move-rules.ts';
+import {
+  crossRegionRefusal,
+  filesDecideMove,
+  tenantHasFiles,
+} from '../../packages/db/src/move-rules.ts';
 import {
   lockMoveDatabases,
   moveProblems,
@@ -269,6 +273,13 @@ async function requireRoles(ctx, move) {
 
 // ---------- schedule and drain ----------
 
+/**
+ * The refusal of every move between these regions, whatever the tenant holds; null when there is none,
+ * and for a target that is not registered.
+ */
+const otherDeployment = ({ fromRegion: from, toRegion: to }) =>
+  from && to ? crossRegionRefusal({ from, to, hasFiles: false, handled: false }) : null;
+
 /** Schedules one move: the rules first, then the measuring, which may take minutes. */
 async function scheduleOne(ctx, input) {
   const { tenantId, toDatabaseId: to } = input;
@@ -281,8 +292,10 @@ async function scheduleOne(ctx, input) {
     [tenantId, to],
   );
   const deps = { hasFiles: false, clock: ctx.clock };
-  if (place && place.from !== to && place.state === 'active') {
-    if (place.fromRegion !== place.toRegion) {
+  // Refused whatever the tenant and the target hold: neither is opened.
+  const apart = place && otherDeployment(place);
+  if (place && place.from !== to && place.state === 'active' && !apart) {
+    if (filesDecideMove(place.fromRegion, place.toRegion)) {
       deps.hasFiles = await onDatabase(ctx, place.from, ({ lanes: [lane] }) =>
         readTenant(lane, tenantId, tenantHasFiles),
       );
@@ -330,6 +343,17 @@ async function drain(ctx, { from, to, startAt, perHour, reason }) {
     throw new MoveCommandError(
       `--start is less than ${NOTICE_HOURS} hours from now, so nobody could be told in time`,
     );
+  }
+  // Every tenant would be refused: `from` stays open to new ones.
+  const [regions] = await ctx.platform.query(
+    `select f.region as "fromRegion", t.region as "toRegion"
+       from platform.databases f join platform.databases t on t.id = $2 where f.id = $1`,
+    [from, to],
+  );
+  const refused = regions && otherDeployment(regions);
+  if (refused) {
+    ctx.fail(`${refused.code}: ${refused.message}; nothing was changed`);
+    return 1;
   }
   // First, so that no new tenant is placed there meanwhile.
   await setDatabase(ctx.sql, { id: from, acceptsNew: false });

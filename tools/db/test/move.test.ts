@@ -32,6 +32,7 @@ import {
   cutAtSwitch,
   FAST,
   hostedAt,
+  inRegions,
   moveOf,
   newRow,
   plantMove,
@@ -441,6 +442,35 @@ describe('the command line', () => {
     const ended = await Promise.all(both);
     expect(ended.map(({ code }) => code).sort()).toEqual([0, 1]);
     expect(ended.find(({ code }) => code === 1)?.text).toContain('target_not_empty: ');
+  });
+
+  it('to a region of another deployment: schedule, drain and run each refuse, without files too', async () => {
+    inRegions(multi, { main: 'eu', b: 'na' });
+    const tenantId = await tenantIn();
+    const seen = () =>
+      multi.platform.psql(
+        `select accepts_new from platform.databases where id = 'main'
+         union all select id::text from platform.tenant_moves where tenant_id = '${tenantId}'`,
+      );
+    expect(seen()).toBe('t');
+    const window = ['--window', iso(3 * DAY), '--reason', 'a test'];
+    const made = await inProcess(['schedule', '--tenant', tenantId, '--to', 'b', ...window]);
+    expect(made.code).toBe(1);
+    expect(made.text).toContain('cross_region: ');
+    const start = ['--start', iso(3 * DAY), '--per-hour', '1', '--reason', 'a test'];
+    const drained = await inProcess(['drain', '--from', 'main', '--to', 'b', ...start]);
+    expect(drained.code).toBe(1);
+    expect(drained.text).toMatch(/^[^\n]*cross_region: [^\n]+; nothing was changed\n$/);
+    expect(seen()).toBe('t');
+
+    // Planted as if it had been scheduled before the rule.
+    const id = await addMove(multi.env, tenantId);
+    await setMove(multi.env, id, 'notice_hours = 0');
+    const { code, text } = await inProcess(['run', '--id', id, '--now']);
+    expect(code).toBe(1);
+    expect(text).toContain('cross_region');
+    expect(await move(id)).toMatchObject({ state: 'failed', error: 'cross_region' });
+    expect(await hostedAt(multi.env, tenantId)).toEqual(['active', null]);
   });
 
   it('but a tenant that cannot save is helped without them', async () => {

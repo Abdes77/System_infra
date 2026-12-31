@@ -111,6 +111,8 @@ const ENTRY_FUNCTIONS = [
   'failEvent',
   // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
   'fieldColumn',
+  // TS6DS14 (part 30, 2.21): a pure comparison of two regions (`REGIONS`); it reaches no database.
+  'filesDecideMove',
   'generatedTableName',
   'getTenantDb',
   // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what

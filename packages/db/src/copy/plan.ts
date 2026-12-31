@@ -11,7 +11,7 @@ import {
   WHOLE_MAX_ROWS,
 } from './policies.ts';
 import { type CopySide, readTenant } from './session.ts';
-import { bucketCount, bucketSql, rowHashSql } from './verify.ts';
+import { bucketCount, bucketSql, NO_WORKERS, rowHashSql } from './verify.ts';
 
 /** At most this many rows of a table are weighed; the rest is reckoned from them. */
 const WEIGHED_ROWS = 10_000;
@@ -21,8 +21,6 @@ const BUCKETS = bucketCount(Number.POSITIVE_INFINITY);
 export const SAMPLED_BUCKETS = Math.round(BUCKETS / 100);
 /** The tables, by bytes, that are timed; the others are reckoned by the rate of these. */
 export const SAMPLED_TABLES = 8;
-/** The tables `verifyTenant` checks at once. */
-const LANES = 4;
 /** How often each of the two passes of a sample is timed. */
 export const TIMED_PASSES = 3;
 /** Added for the last round of changes and the switch. */
@@ -139,6 +137,7 @@ async function timedSample(
       await tx.query(text, [tenantId]);
       return (clock() - started) / 1_000;
     };
+    await tx.query(NO_WORKERS);
     // Untimed, so that the first timed pass does not pay alone for reading the rows from disk.
     await tx.query(counting, [tenantId]);
     // In turn, and the quickest of each: the difference is a hundredth of the hashing, so what else
@@ -153,20 +152,11 @@ async function timedSample(
   });
 }
 
-/** When the last lane ends, if each takes the next table, in this order, as soon as it is free. */
-function spread(seconds: readonly number[]): number {
-  const lanes = new Array<number>(LANES).fill(0);
-  for (const next of seconds) {
-    const free = lanes.indexOf(Math.min(...lanes));
-    lanes[free] = (lanes[free] as number) + next;
-  }
-  return Math.max(...lanes);
-}
-
 /**
  * How long the tenant will be read-only: the time `verifyTenant` will need, if the target is as
- * fast as the source, plus a last round. The largest tables are timed on a sample of 1 % of their
- * buckets; the others are reckoned by their bytes. The sample uses one lane of the source.
+ * fast as the source, one table after the other (`WINDOW_LANES`), plus a last round. The largest tables
+ * are timed on a sample of 1 % of their buckets; the others are reckoned by their bytes. The sample uses
+ * one lane of the source.
  */
 export async function estimateWindow(options: EstimateWindowOptions): Promise<WindowEstimate> {
   const { source, tenantId, signal, clock = () => performance.now() } = options;
@@ -189,6 +179,6 @@ export async function estimateWindow(options: EstimateWindowOptions): Promise<Wi
     sampledSeconds += took;
     sampledBytes += bytes;
   }
-  const total = spread(seconds) + WINDOW_FLOOR_SECONDS;
+  const total = seconds.reduce((sum, next) => sum + next, 0) + WINDOW_FLOOR_SECONDS;
   return { seconds: total, minutes: Math.max(1, Math.ceil(total / 60)) };
 }

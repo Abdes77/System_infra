@@ -396,6 +396,25 @@ describe('verifyTenant', () => {
     );
   });
 
+  it('reads each side without parallel workers, which would take the processors of others', async () => {
+    const tenantId = newTenantId();
+    const settings: unknown[] = [];
+    const asked = (side: CopySide): CopySide => ({
+      ...side,
+      lanes: side.lanes.map((lane) => ({
+        async query(text, params) {
+          if (text.includes('hashtextextended')) {
+            const [row] = await lane.query('show max_parallel_workers_per_gather');
+            settings.push(row?.max_parallel_workers_per_gather);
+          }
+          return lane.query(text, params);
+        },
+      })),
+    });
+    await verifyTenant({ source: asked(pair.source), target: asked(pair.target), tenantId });
+    expect(settings).toEqual(new Array(2 * COPIED_TABLES.length).fill('0'));
+  });
+
   it('rejects at a lost lane or a signal, and leaves every lane free', async () => {
     const tenantId = newTenantId();
     const lost = new Error('lost');

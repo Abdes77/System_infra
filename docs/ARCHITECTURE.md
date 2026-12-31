@@ -809,9 +809,12 @@ issue with its code. Each change is one transaction with its staff audit row, an
 the target's in `platform.databases`, then the move, as the switch does; so of two tenants scheduled to one target at the same
 moment the second is judged after the first (`lockMoveDatabases`, in the command too). `cancel` ends a `scheduled` move
 itself and stores `abort_requested` for one that is `copying` or `ready`; the runner ends that. Nobody is told that a move
-was cancelled. The staff API does not import `@erp/db/copy`, so it knows no hook that takes files along and refuses a move
-of a tenant with files to another region; it looks for them in the tenant's database, after the row
-`staff_access.move` in the tenant's log. A new time counts until the moment the window opens: the runner makes the
+was cancelled. No tenant moves to a region that another deployment serves (`servingRegion` in `packages/db/src/regions.ts`), with or
+without files: refusal `cross_region` of the schedule, of every start of a run and of the window (`crossRegionRefusal` in
+`packages/db/src/move-rules.ts`), and `pnpm db:move drain` stops with it before it closes the source to new tenants. Between
+two regions of one deployment (`na` and `ca`) only a tenant with stored files is refused. A move hook with `crossRegion` lifts
+both in the run. The staff API does not import `@erp/db/copy`, so it knows no hook and refuses both; it looks for files in the
+tenant's database only where they decide, after the row `staff_access.move` in the tenant's log. A new time counts until the moment the window opens: the runner makes the
 move `read_only` in one update that also asks that its window is no later than the one it found due (`setState` with
 `still`), and else goes on with rounds (`db.move_window_changed`), as it does not open a window once
 `abort_requested` is stored.
@@ -4270,7 +4273,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
-| `move` | `moves.schedule` to a database in another region (whether the tenant has stored files) |
+| `move` | `moves.schedule` to a database in another region of the same deployment (whether the tenant has stored files) |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:

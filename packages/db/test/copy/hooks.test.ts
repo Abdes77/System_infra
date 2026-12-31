@@ -1,22 +1,26 @@
-// The hooks of a move and the region rule (`copy/hooks.ts`, `move-rules.ts`, TS6DS09). On three
-// databases of this file, where `b` is in another region than `main`.
+// The hooks of a move and the region rule (`copy/hooks.ts`, `move-rules.ts`, TS6DS09, TS6DS14). On
+// three databases of this file, where `b` is in a region that another deployment serves than the one of
+// `main`. A case in which the tenant's files decide sets two regions of one deployment (`inRegions`).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { type MoveHook, moveHooks, registerMoveHook } from '../../src/copy/index.ts';
 import { type MoveLimits, type MoveRun, runMove } from '../../src/copy/move.ts';
 import { writeTenant } from '../../src/copy/session.ts';
 import type { MovePoint } from '../../src/copy/window.ts';
-import { crossRegionRefusal, tenantHasFiles } from '../../src/index.ts';
+import { crossRegionRefusal, filesDecideMove, tenantHasFiles } from '../../src/index.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { withConn } from '../../src/testing.ts';
 import {
   FAST,
   hostedAt,
+  inRegions,
   insertRow,
   moveOf,
   newRow,
   plantMove,
   plantReady,
   scratchMulti,
+  setHosted,
+  setRegions,
 } from './kit.ts';
 
 const multi = scratchMulti('hooks');
@@ -100,17 +104,111 @@ describe('the list of hooks', () => {
 });
 
 describe('the region rule', () => {
-  it('refuses only stored files that would stay behind', () => {
-    const input = { from: 'eu', to: 'ca', hasFiles: true, handled: false };
-    expect(crossRegionRefusal(input)).toMatchObject({ code: 'cross_region' });
-    expect(crossRegionRefusal({ ...input, to: 'eu' })).toBeNull();
-    expect(crossRegionRefusal({ ...input, hasFiles: false })).toBeNull();
-    expect(crossRegionRefusal({ ...input, handled: true })).toBeNull();
+  it.each([
+    // The same region, and two that one deployment serves: only stored files stay behind.
+    ['eu', 'eu', false, false],
+    ['na', 'na', false, false],
+    ['na', 'ca', false, true],
+    ['ca', 'na', false, true],
+    // Another deployment: nobody hands the workspace over to it.
+    ['eu', 'na', true, true],
+    ['eu', 'ca', true, true],
+    ['na', 'eu', true, true],
+    ['ca', 'eu', true, true],
+    // A region the code does not know serves itself.
+    ['eu', 'elsewhere', true, true],
+  ])('from %s to %s: refused without files %s, with files %s', (from, to, without, withFiles) => {
+    const answer = (hasFiles: boolean, handled = false) =>
+      crossRegionRefusal({ from, to, hasFiles, handled })?.code ?? null;
+    expect(answer(false)).toBe(without ? 'cross_region' : null);
+    expect(answer(true)).toBe(withFiles ? 'cross_region' : null);
+    expect([answer(false, true), answer(true, true)]).toEqual([null, null]);
+    expect(filesDecideMove(from, to)).toBe(without !== withFiles);
+  });
+
+  it.each(['na', 'ca'])(
+    'refuses a tenant without files on its way to %s, before anything is written there',
+    async (region) => {
+      inRegions(multi, { main: 'eu', b: region });
+      const { moveId, tenantId } = await plantMove(multi.env);
+      // Nobody looks for files where they decide nothing: such a look would wait here.
+      const result = await withConn(
+        'migrator',
+        'tenant',
+        async (holder) => {
+          await holder.query('begin');
+          await holder.query('lock table tenant.files, tenant.file_objects in access exclusive mode');
+          try {
+            return await run(moveId);
+          } finally {
+            await holder.query('rollback');
+          }
+        },
+        multi.env,
+      );
+      expect(result).toMatchObject({
+        state: 'failed',
+        error: 'cross_region',
+        refusals: [refused],
+      });
+      expect(await hostedAt(multi.env, tenantId)).toEqual(['active', null]);
+      expect(routeOf(tenantId)).toBe('main eu');
+    },
+  );
+
+  it.each(['copying', 'ready'] as const)(
+    'a move from before the rule, found %s, copies and switches nothing',
+    async (state) => {
+      const { moveId, tenantId } = await plantReady(multi.env, state);
+      const before = await moveOf(multi.env, moveId);
+      const points: MovePoint[] = [];
+      const at = async (point: MovePoint) => void points.push(point);
+      expect(await run(moveId, { at })).toMatchObject({
+        state,
+        error: 'cross_region',
+        refusals: [refused],
+      });
+      expect(points).toEqual([]);
+      expect((await moveOf(multi.env, moveId)).cursor).toEqual(before.cursor);
+      expect(await hostedAt(multi.env, tenantId)).toEqual(['active', 'incoming']);
+      expect(routeOf(tenantId)).toBe(`main ${regionOfMain()}`);
+    },
+  );
+
+  it('one found in its window is given up, and the tenant works on its source', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env, 'read_only');
+    await setHosted(multi.env, tenantId, 'read_only');
+    expect(await run(moveId)).toMatchObject({ error: 'cross_region', refusals: [refused] });
+    expect(await moveOf(multi.env, moveId)).toMatchObject({ state: 'ready', switchedAt: null });
+    expect(await hostedAt(multi.env, tenantId)).toEqual(['active', 'incoming']);
+    expect(routeOf(tenantId)).toBe(`main ${regionOfMain()}`);
+  });
+
+  it('gives up the window when the target is another deployment’s by then', async () => {
+    inRegions(multi, { main: 'eu', b: 'eu' });
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const points: MovePoint[] = [];
+    const target: unknown[] = [];
+    const result = await run(moveId, {
+      async at(point) {
+        points.push(point);
+        target.push((await hostedAt(multi.env, tenantId))[1]);
+        if (point === 'source read_only') setRegions(multi, { main: 'eu', b: 'na' });
+      },
+    });
+    expect(points).toContain('hooks beforeSwitch');
+    expect(points).not.toContain('state switching');
+    expect(new Set(target)).toEqual(new Set(['incoming']));
+    expect(result).toMatchObject({ error: 'cross_region', refusals: [refused] });
+    expect(await moveOf(multi.env, moveId)).toMatchObject({ state: 'ready', switchedAt: null });
+    expect(await hostedAt(multi.env, tenantId)).toEqual(['active', 'incoming']);
+    expect(routeOf(tenantId)).toBe('main eu');
   });
 
   it.each(['tenant.file_objects', 'tenant.files'] as const)(
     'refuses the move of a tenant with a row in %s',
     async (table) => {
+      inRegions(multi, { main: 'na', b: 'ca' });
       const { moveId, tenantId } = await plantMove(multi.env);
       const hasFiles = () => tenantDbFor(tenantId, 'admin', multi.env).read(tenantHasFiles);
       expect(await hasFiles()).toBe(false);
@@ -126,6 +224,7 @@ describe('the region rule', () => {
   );
 
   it('gives up the window for a file that arrived after the preflight', async () => {
+    inRegions(multi, { main: 'na', b: 'ca' });
     const { moveId, tenantId } = await plantReady(multi.env);
     const points: MovePoint[] = [];
     const result = await run(moveId, {
@@ -142,7 +241,7 @@ describe('the region rule', () => {
     expect(routeOf(tenantId)).toBe(`main ${regionOfMain()}`);
   });
 
-  it('lets a tenant with files move when a hook takes them along', async () => {
+  it('lets a tenant with files move to another deployment when a hook takes care of it', async () => {
     const called: string[] = [];
     register({
       name: 'files',
@@ -160,14 +259,15 @@ describe('the region rule', () => {
   });
 
   it('moves a tenant without files, whose region becomes the target’s, calling the hooks in order', async () => {
+    inRegions(multi, { main: 'na', b: 'ca' });
     const called: string[] = [];
     for (const name of ['one', 'two']) {
       register({ name, beforeSwitch: () => void called.push(name) });
     }
     const { moveId, tenantId } = await plantReady(multi.env);
-    expect(regionOfMain()).not.toBe(OTHER_REGION);
+    expect(routeOf(tenantId)).toBe('main na');
     expect(await run(moveId)).toMatchObject({ state: 'switched', error: null });
     expect(called).toEqual(['one', 'two']);
-    expect(routeOf(tenantId)).toBe(`b ${OTHER_REGION}`);
+    expect(routeOf(tenantId)).toBe('b ca');
   });
 });

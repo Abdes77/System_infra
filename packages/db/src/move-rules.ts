@@ -2,10 +2,22 @@
 // engine (its built-in hook) and for whoever schedules a move. The staff API may not import
 // `@erp/db/copy`, so this file imports nothing of `copy/` and is exported from `@erp/db`.
 import type { SqlRunner } from './contract.ts';
+import { servingRegion } from './regions.ts';
 
 /**
- * Why a tenant may not move from the region `from` to the region `to`, or null. `handled`: a move
- * hook takes the stored files along (`crossRegion` of `registerMoveHook`).
+ * Whether the tenant's stored files decide about a move between these regions: two regions that one
+ * deployment serves. Else the answer of `crossRegionRefusal` is the same with and without files, and
+ * nobody needs to look into the tenant for it.
+ */
+export const filesDecideMove = (from: string, to: string): boolean =>
+  from !== to && servingRegion(from) === servingRegion(to);
+
+/**
+ * Why a tenant may not move from the region `from` to the region `to`, or null. Between two regions
+ * that different deployments serve no tenant moves, with or without files: nothing hands the workspace
+ * over to the other deployment, which would answer 404 for it, and the first one could then not end the
+ * move, nor delete, export or restore the tenant. `handled`: a move hook takes care of both
+ * (`crossRegion` of `registerMoveHook`).
  */
 export function crossRegionRefusal({
   from,
@@ -18,7 +30,16 @@ export function crossRegionRefusal({
   hasFiles: boolean;
   handled: boolean;
 }): { code: 'cross_region'; message: string } | null {
-  if (from === to || !hasFiles || handled) return null;
+  if (from === to || handled) return null;
+  if (!filesDecideMove(from, to)) {
+    return {
+      code: 'cross_region',
+      message:
+        `region "${to}" is served by another deployment than region "${from}", ` +
+        'and no tenant can be handed over from one to the other yet',
+    };
+  }
+  if (!hasFiles) return null;
   return {
     code: 'cross_region',
     message: `the tenant has stored files, which would stay in region "${from}", not "${to}"`,

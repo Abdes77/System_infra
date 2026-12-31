@@ -237,8 +237,41 @@ export function kdb6Reading({ records, measuredAt, window, copiedAgain }) {
   return { value: tenths(seconds), pass, detail };
 }
 
-/** KDB7. `answers`: `judgeAnswers`; `during`: how many requests of the others the move itself saw. */
-export function kdb7Reading({ records, measuredAt, answers, during }) {
+/**
+ * How long the answers of the tenants that stay took, in whole milliseconds: `inside`, those under way at
+ * some moment of the window, and `outside`, all others, each `{ median, slowest, count }` or null
+ * without an answer. A request that was made in the window and answered after it is the one that
+ * waited, so it is inside; so is one that the window found under way.
+ */
+export function waitsOf(answers, { moving, window }) {
+  const took = { inside: [], outside: [] };
+  for (const { tenant, at, end } of answers) {
+    if (tenant === moving) continue;
+    took[end >= window.from && at <= window.to ? 'inside' : 'outside'].push(end - at);
+  }
+  const describe = (list) => {
+    if (list.length === 0) return null;
+    list.sort((a, b) => a - b);
+    return {
+      median: Math.round(list[Math.ceil(list.length / 2) - 1]),
+      slowest: Math.round(list[list.length - 1]),
+      count: list.length,
+    };
+  };
+  return { inside: describe(took.inside), outside: describe(took.outside) };
+}
+
+const waited = (where, waits) =>
+  `other tenants ${where} the window: ` +
+  (waits
+    ? `median ${waits.median} ms, slowest ${waits.slowest} ms of ${waits.count} answers`
+    : 'no answer to time');
+
+/**
+ * KDB7. `answers`: `judgeAnswers`; `during`: how many requests of the others the move itself saw; `waits`:
+ * `waitsOf`, and `rate`, the requests a second of the load, are shown and not judged.
+ */
+export function kdb7Reading({ records, measuredAt, answers, during, waits, rate }) {
   const { others, movingReads, movingWrites } = answers;
   if (movingReads.total === 0 || movingWrites.total === 0) {
     throw new Error('the load made no reads or no writes for the tenant that moves');
@@ -254,7 +287,8 @@ export function kdb7Reading({ records, measuredAt, answers, during }) {
     `other tenants (at least ${MIN_REQUESTS} wanted), ${during} of them while the move ran and ` +
     `${others.total - during} before or after it; moving tenant: ` +
     `${movingReads.failed} failed of ${movingReads.total} reads, ${movingWrites.failed} failed of ` +
-    `${movingWrites.total} writes, ${movingWrites.refused} refused in the window`;
+    `${movingWrites.total} writes, ${movingWrites.refused} refused in the window; ` +
+    `${waited('inside', waits.inside)}; ${waited('outside', waits.outside)}; ${rate} requests a second`;
   return { value, pass, detail };
 }
 
@@ -730,7 +764,13 @@ async function measure({ records }) {
   return {
     KDB5: kdb5Reading({ ...all, moved, stayed, ledger: judged.ledger }),
     KDB6: kdb6Reading({ ...all, window, copiedAgain: parts.copiedAgain }),
-    KDB7: kdb7Reading({ ...all, answers: judged.answers, during }),
+    KDB7: kdb7Reading({
+      ...all,
+      answers: judged.answers,
+      during,
+      waits: waitsOf(answers, { moving: MOVING, window }),
+      rate: RATE,
+    }),
   };
 }
 
