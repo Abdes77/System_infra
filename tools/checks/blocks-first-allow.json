@@ -55,9 +55,8 @@
     {
       "kind": "route",
       "name": "admin /alerts",
-      "reason": "The alerts of the platform and their state, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "The alerts of the platform and their state; a list with operations replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -80,9 +79,8 @@
     {
       "kind": "route",
       "name": "admin /catalogue",
-      "reason": "The catalogue of kinds of business for advertising, planned before blocks came first; lists with operations replace it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "The catalogue of kinds of business for advertising; lists with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -252,16 +250,14 @@
     {
       "kind": "route",
       "name": "admin /upgrades/change-sets",
-      "reason": "The sets of changes for many customers, planned before blocks came first; a list replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "The sets of changes for many customers; a list replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
       "name": "admin /upgrades/change-sets/$changeSetId",
-      "reason": "One set of changes, planned before blocks came first; a summary and a list with operations replace it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "One set of changes; a summary and a list with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -272,16 +268,14 @@
     {
       "kind": "route",
       "name": "admin /upgrades/waves",
-      "reason": "The waves of an upgrade, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "The waves of an upgrade; a list with operations replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
       "name": "admin /upgrades/waves/$rolloutId",
-      "reason": "One upgrade in waves, planned before blocks came first; a summary and a list with operations replace it.",
-      "track": "TBLK11",
-      "expected": "TUI19"
+      "reason": "One upgrade in waves; a summary and a list with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -325,8 +319,7 @@
       "kind": "route",
       "name": "client /chat",
       "reason": "The assistant and its chat: a conversation that streams its answers, no list and no form.",
-      "stays": true,
-      "expected": "TUI16"
+      "stays": true
     },
     {
       "kind": "route",

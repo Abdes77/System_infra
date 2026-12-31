@@ -34,10 +34,9 @@ import {
 } from 'react';
 import { errorCode, issuesOf, meQuery } from '../api';
 import { EmptyState } from './shell';
+import { TOUCH } from './touch';
 
-/** Every button, input and select in a part is at least 44 px high on a phone. */
-export const TOUCH =
-  'max-md:[&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11 max-md:[&_a[data-slot=button]]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_select]:min-h-11';
+export { TOUCH };
 
 /** A button of a page: its text (already translated) and what it does. */
 export type PageAction = { label: string; onSelect: () => void };
@@ -142,18 +141,21 @@ export function EmptyBox({ title, text, action }: Empty) {
  * The states of one query: `loading` in words, `failed` in words with "Try again", `empty(data)`
  * when it answers an empty state, else the children with the data. Data that is there stays drawn
  * when a later refresh fails, and the page says so; a refusal (`FORBIDDEN`) takes it away.
+ * `ownNotice`: the children say that themselves, with the time of the answer that they draw.
  */
 export function PageState<T>({
   query,
   loading,
   failed,
   empty,
+  ownNotice = false,
   children,
 }: {
   query: { data: T | undefined; error: unknown; isError: boolean; refetch: () => unknown };
   loading: string;
   failed: string;
   empty?: (data: T) => Empty | null;
+  ownNotice?: boolean;
   children: (data: T) => ReactNode;
 }) {
   const { t } = useTranslation('admin');
@@ -179,7 +181,7 @@ export function PageState<T>({
         <NotAllowed />
       ) : query.data !== undefined ? (
         <>
-          {query.isError ? (
+          {query.isError && (none || !ownNotice) ? (
             <div
               role="alert"
               data-slot="refresh-failed"
@@ -330,7 +332,7 @@ function useReturnFocus() {
 }
 
 /** What a page's handler returns; one that does something before its call returns its promise. */
-type Send = ReturnType<() => void> | Promise<unknown>;
+export type Send = ReturnType<() => void> | Promise<unknown>;
 
 /**
  * Lets an answer through once. `busy` of a query is drawn a turn after the call, so a second click
