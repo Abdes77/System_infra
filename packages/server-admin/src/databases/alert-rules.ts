@@ -73,6 +73,7 @@ export const MOVE_ERROR_CODES: readonly string[] = Object.freeze([
   'window_lock',
   'copy_too_old',
   'verify_failed',
+  'target_restored',
   'database_not_active',
   'database_in_use',
   'move_state_changed',

@@ -481,6 +481,22 @@ describe('add, list and set', () => {
     const r = await cmd(['list']);
     expect(r.out.find((l) => l.startsWith(`${A} `))).toMatch(/state=retired .*\(retired\)$/);
   });
+
+  it('shows beside the state that a database was given up as lost, and when', async () => {
+    const lost = id('lost');
+    await cmd(['add', '--id', lost, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    await cmd(['set', '--id', lost, '--state', 'disabled']);
+    const line = async () =>
+      (await cmd(['list'])).out.find((l) => l.startsWith(`${lost} `))?.split(' accepting=')[0];
+    expect(await line()).toBe(`${lost} kind=shared host=local region=eu state=disabled`);
+    await sql().unsafe(
+      `update platform.databases set lost_at = '2027-01-01T10:00:00Z' where id = $1`,
+      [lost],
+    );
+    expect(await line()).toBe(
+      `${lost} kind=shared host=local region=eu state=disabled lost=2027-01-01T10:00:00.000Z`,
+    );
+  });
 });
 
 describe('the gate of --accepts-new true and --state active', () => {

@@ -1,6 +1,7 @@
 // The end of a move whose database is lost for good (`copy/lost.ts`, `pnpm db:move end-lost`, finding
 // TS6D-F5; migration 3033). In every case of the command the lost database is `disabled` and its
-// address leads nowhere, as far as the command goes; the cases look into it themselves. What must
+// address leads nowhere, as far as the command goes, or it is given up although it answers; the cases
+// look into it themselves. What must
 // hold: nothing of it is emptied, the tenant works on the other side, it is never open in two databases
 // of which both may serve it, and the lost one never comes back into service, whoever asks for that. On
 // databases of this file, as switch.test.ts, with a third one, `c`, for a second move.
@@ -165,10 +166,13 @@ const turn = (moveId: string, deps: MoveDeps = {}, limits: MoveLimits = {}): Pro
     },
     watched(moveId, limits),
   );
+type LostDeps = NonNullable<Parameters<typeof endLostMove>[2]>;
+/** For a case in which the lost database answers and the question whether it does is not the matter. */
+const ANYWAY: LostDeps = { althoughItAnswers: true };
 const endLost = (
   moveId: string,
   databaseId: string,
-  deps: MoveDeps = {},
+  deps: LostDeps = {},
   limits: MoveLimits = {},
 ): Promise<MoveRun> =>
   endLostMove(
@@ -398,6 +402,39 @@ describe('a target that is lost in the switch', () => {
     await worksOn('main', tenantId, role);
     await staysLost('b', tenantId);
   });
+
+  it('a target that comes back as it was before the window is compared again before the tenant goes there', async () => {
+    const { moveId, tenantId, role } = await plantKilled('route');
+    expect(await hosted(tenantId)).toEqual(['read_only', 'active']);
+    expect(rowsIn('b', tenantId)).toBe(role);
+    // As a restore to a moment before the window leaves it: not open yet, and without the last rows.
+    await setHosted(env, tenantId, undefined, 'incoming');
+    multi.b.psql(`delete from tenant.user_roles where tenant_id = '${tenantId}'`);
+    const run = await turn(moveId);
+    // The window is given up, or the switch is made with every row: never a switch without them.
+    if (run.state === 'switched') expect(rowsIn('b', tenantId)).toBe(role);
+    else {
+      expect(run).toMatchObject({ state: 'ready' });
+      expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+      expect(routeOf(tenantId)).toBe('main');
+    }
+    expect(rowsIn('main', tenantId)).toBe(role);
+  });
+
+  it('a target that comes back as it was before the copy: the tenant works on its source, and a later window takes every row', async () => {
+    const { moveId, tenantId, role } = await plantKilled('route');
+    await setHosted(env, tenantId, undefined, null);
+    multi.b.psql(`delete from tenant.user_roles where tenant_id = '${tenantId}'`);
+    const run = await turn(moveId);
+    expect(run).toMatchObject({ state: 'ready', next: 'window', error: 'target_restored' });
+    expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+    await worksOn('main', tenantId, role);
+    const rows = rowsIn('main', tenantId);
+    expect(rows.split(' ')).toHaveLength(2);
+    expect(rowsIn('b', tenantId)).toBe('');
+    expect(await turn(moveId)).toMatchObject({ state: 'switched', error: null });
+    expect([rowsIn('b', tenantId), routeOf(tenantId)]).toEqual([rows, 'b']);
+  });
 });
 
 // ---------- after the switch ----------
@@ -466,7 +503,7 @@ describe('a source that is lost after the switch', () => {
 
 describe('is refused, and nothing is changed', () => {
   /** Calls it, and compares everything it could have written. */
-  async function refused(moveId: string, databaseId: string, limits?: MoveLimits): Promise<string> {
+  async function refused(moveId: string, databaseId: string, deps = ANYWAY): Promise<string> {
     const tenantId = await tenantOfMove(env, moveId);
     const everything = async () => [
       await move(moveId),
@@ -475,7 +512,7 @@ describe('is refused, and nothing is changed', () => {
       audited(moveId),
     ];
     const before = await everything();
-    const code = await refusal(endLost(moveId, databaseId, {}, limits));
+    const code = await refusal(endLost(moveId, databaseId, deps));
     expect(await everything()).toEqual(before);
     return code;
   }
@@ -539,6 +576,36 @@ describe('is refused, and nothing is changed', () => {
     expect((await move(moveId)).state).toBe('switching');
   });
 
+  it.each<[Db, MovePoint]>([
+    ['b', 'route'],
+    ['main', 'hooks afterSwitch'],
+  ])('%s, when it answers or cannot be asked, unless told to', async (id, point) => {
+    const { moveId, tenantId, role } = await plantKilled(point);
+    await lose(id);
+    expect(await refused(moveId, id, {})).toBe('answers');
+    // Whoever has no address of it, or is answered by an error, does not know that it is lost.
+    const { [ADDRESS[id]]: address = '', ...without } = env;
+    const other = new URL(address);
+    other.pathname = '/erp_none_of_that_name';
+    const elsewhere = { env: { ...env, [ADDRESS[id]]: other.href } };
+    expect(await refused(moveId, id, elsewhere)).toBe('not_asked');
+    if (id === 'b') expect(await refused(moveId, id, { env: without })).toBe('not_asked');
+
+    expect(await endLost(moveId, id, ANYWAY)).toMatchObject(id === 'b' ? aborted : done);
+    await worksOn(id === 'b' ? 'main' : 'b', tenantId, role);
+    await staysLost(id, tenantId);
+  });
+
+  it('but a database that is marked already is asked nothing: a call that was cut off is ended', async () => {
+    const { moveId } = await plantKilled('route');
+    const away = await lose('b');
+    const dying = dyingAt(away, moveId, 'state aborted');
+    await endLost(moveId, 'b', { env: dying.env }, { at: dying.at });
+    expect(registered('b')).toBe('disabled, lost');
+    // It answers by now.
+    expect(await endLost(moveId, 'b')).toMatchObject(aborted);
+  });
+
   /** Between the look and the statement that writes: the proof stands in the statement. */
   it.each([
     ['the database is enabled', `update platform.databases set state = 'active' where id = 'b'`],
@@ -551,7 +618,7 @@ describe('is refused, and nothing is changed', () => {
     const { moveId, tenantId } = await plantKilled('route');
     await lose('b');
     const act = () => force(text.replace('$', tenantId));
-    const going = endLost(moveId, 'b', {}, once('database lost', act));
+    const going = endLost(moveId, 'b', ANYWAY, once('database lost', act));
     expect(await refusal(going)).toBe('route_differs');
     expect(registered('b')).not.toContain('lost');
     expect(await hosted(tenantId)).toEqual(['read_only', 'active']);
@@ -563,7 +630,7 @@ describe('is refused, and nothing is changed', () => {
     await lose('b');
     const act = () =>
       force(`update platform.tenants set database_id = 'b' where id = '${tenantId}'`);
-    const going = endLost(moveId, 'b', {}, once('state aborted', act));
+    const going = endLost(moveId, 'b', ANYWAY, once('state aborted', act));
     expect(await refusal(going)).toBe('route_differs');
     expect((await move(moveId)).state).toBe('switching');
     expect(audited(moveId).map(({ target }) => target)).toEqual(['database:b']);

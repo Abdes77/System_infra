@@ -137,6 +137,42 @@ function setTarget(set: string): void {
   change(set);
 }
 
+/**
+ * The last `set_state` of a run that was cut off: it has seen its lock, and its commit is on the way.
+ * `commit` lets it arrive once somebody waits for it.
+ */
+async function lateState(db: 'main' | 'b', tenantId: string, state: HostingState) {
+  let commit = (): void => {};
+  const committing = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  onTestFinished(() => commit());
+  let done: Promise<unknown> = Promise.resolve();
+  await new Promise<void>((ready) => {
+    done = multi[db].connect().begin(async (tx) => {
+      await tx.unsafe(
+        `select pg_advisory_xact_lock(hashtextextended('erp:hosting:${tenantId}', 0))`,
+      );
+      await tx.unsafe(`select hosting.set_state('${tenantId}', '${state}', null)`);
+      ready();
+      await committing;
+    });
+  });
+  return {
+    async commit(): Promise<void> {
+      await pollUntil(
+        () =>
+          multi[db].psql(
+            `select count(*) from pg_stat_activity
+              where datname = current_database() and wait_event = 'advisory'`,
+          ) === '1',
+      );
+      commit();
+      await done;
+    },
+  };
+}
+
 // ---------- the whole of it ----------
 
 describe('the switch', () => {
@@ -674,6 +710,75 @@ describe('a target that is away in the switch', () => {
   });
 });
 
+// ---------- the target answers, and is shut ----------
+
+/** What was compared before is not trusted: packages/db/test/copy/lost.test.ts has the lost rows. */
+describe('a target that is found shut in the switch', () => {
+  /** As a run leaves it that was killed before it asked the target to open. */
+  async function plantShut() {
+    const planted = await plantReady(multi.env, 'switching');
+    await setHosted(multi.env, planted.tenantId, 'read_only');
+    return planted;
+  }
+  const refusing: MoveHook = {
+    name: 'no',
+    beforeSwitch() {
+      throw Object.assign(new Error('no'), { code: 'no_says' });
+    },
+  };
+
+  it('is compared again before it opens', async () => {
+    const { moveId, tenantId } = await plantShut();
+    const role = newRow('tenant.user_roles', tenantId);
+    await withConn(
+      'migrator',
+      'tenant',
+      (c) => writeTenant(c, tenantId, (tx) => insertRow(tx, 'tenant.user_roles', role)),
+      multi.env,
+    );
+    expect(await turn(moveId)).toMatchObject(switched);
+    expect(eventsOf('db.move_verified')).toHaveLength(1);
+    await onTarget(moveId, tenantId, [String(role.role_id)]);
+  });
+
+  it('and is not open yet when the window fails then: the tenant works on its source', async () => {
+    const { moveId, tenantId } = await plantShut();
+    const run = await turn(moveId, { hooks: [refusing] });
+    expect(run).toMatchObject({ state: 'ready', next: 'window', error: 'no_says' });
+    await onSource(moveId, tenantId, 'no_says');
+  });
+
+  it('and out of service: the window is given up', async () => {
+    const { moveId, tenantId } = await plantShut();
+    setTarget(`state = 'draining'`);
+    expect(await turn(moveId)).toMatchObject({ state: 'ready', error: 'database_not_active' });
+    await onSource(moveId, tenantId, 'database_not_active');
+  });
+
+  it.each<Hosted>(['incoming', null])(
+    'and says %s of a tenant that was sent elsewhere by hand: nothing is changed',
+    async (target) => {
+      const { moveId, tenantId } = await plantShut();
+      await setHosted(multi.env, tenantId, undefined, target);
+      multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${tenantId}'`);
+      const run = await turn(moveId);
+      expect(run).toMatchObject({ state: 'switching', error: 'route_differs' });
+      expect(await hosted(tenantId)).toEqual(['read_only', target]);
+    },
+  );
+
+  it('is waited for while a run that was cut off still opens it', async () => {
+    const { moveId, tenantId } = await plantShut();
+    const late = await lateState('b', tenantId, 'active');
+    const limits = { windowLock: { lockMs: 2_000, pauseMs: 50, totalMs: 4_000 } };
+    // Taken for shut, it would be open beside the source when this hook gives the window up.
+    const run = turn(moveId, { hooks: [refusing] }, limits);
+    await late.commit();
+    expect(await run).toMatchObject(switched);
+    await onTarget(moveId, tenantId, []);
+  });
+});
+
 // ---------- after the switch ----------
 
 describe('the queue and the hooks', () => {
@@ -824,6 +929,9 @@ describe('what a run does with what it finds', () => {
     ['switching', 'read_only', 'incoming', 'switched'],
     ['switching', 'read_only', 'active', 'switched'],
     ['switching', 'active', 'incoming', 'ready', 'interrupted'],
+    // As the target was before the copy began: it came back from a backup of then.
+    ['switching', 'read_only', null, 'ready', 'target_restored'],
+    ['switching', 'read_only', 'moved', 'ready', 'target_restored'],
   ];
 
   it.each(rows)('%s with %s and %s: %s', async (state, source, target, after, error = null) => {
@@ -870,13 +978,14 @@ describe('what a run does with what it finds', () => {
     ['incoming', 'incoming'],
     ['moved', 'incoming'],
     ['read_only', 'restored'],
-    ['read_only', null],
   ];
+  /** In `switching` the table above has it: a move there cannot be aborted by hand. */
+  const NO_ROW: [Hosted, Hosted] = ['read_only', null];
   it.each<MoveState>(['copying', 'ready', 'read_only', 'verifying', 'switching', 'switched'])(
     '%s with any other pair: not_hosted, and nothing is changed',
     async (state) => {
       const { moveId, tenantId } = await plantReady(multi.env, state);
-      for (const [source, target] of WRONG) {
+      for (const [source, target] of state === 'switching' ? WRONG : [...WRONG, NO_ROW]) {
         expect(fitsHosting(state, source, target)).toBe(false);
         await setHosted(multi.env, tenantId, source, target);
         // Not through `turn`: a tenant that is open on both sides is what this case plants.
@@ -899,35 +1008,10 @@ describe('what a run does with what it finds', () => {
   it('waits for a run that was cut off while it opened the source again', async () => {
     const { moveId, tenantId } = await plantReady(multi.env, 'switching');
     await setHosted(multi.env, tenantId, 'read_only');
-    // The last transaction of that run: it has seen its lock, and its commit is on the way.
-    const late = multi.main.connect();
-    let commit = (): void => {};
-    const committing = new Promise<void>((resolve) => {
-      commit = resolve;
-    });
-    onTestFinished(() => commit());
-    let done: Promise<unknown> = Promise.resolve();
-    await new Promise<void>((ready) => {
-      done = late.begin(async (tx) => {
-        await tx.unsafe(
-          `select pg_advisory_xact_lock(hashtextextended('erp:hosting:${tenantId}', 0))`,
-        );
-        await tx.unsafe(`select hosting.set_state('${tenantId}', 'active', null)`);
-        ready();
-        await committing;
-      });
-    });
+    const late = await lateState('main', tenantId, 'active');
     const limits = { windowLock: { lockMs: 2_000, pauseMs: 50, totalMs: 4_000 } };
     const run = turn(moveId, {}, limits);
-    await pollUntil(
-      () =>
-        multi.main.psql(
-          `select count(*) from pg_stat_activity
-            where datname = current_database() and wait_event = 'advisory'`,
-        ) === '1',
-    );
-    commit();
-    await done;
+    await late.commit();
     expect(await run).toMatchObject({ state: 'ready', error: 'interrupted' });
     await onSource(moveId, tenantId, 'interrupted');
   });

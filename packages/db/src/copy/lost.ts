@@ -1,7 +1,8 @@
 // The end of a move whose database is lost for good (finding TS6D-F5; `pnpm db:move end-lost`; runbook
 // "A database is lost while a workspace moves"). An abort and a cleaning empty a database before they
 // end, and one that never answers again keeps them, and with them the move, open for ever. Here the
-// operator gives his word that it is lost, and nothing of it is asked or emptied.
+// operator gives his word that it is lost, and nothing of it is emptied. It is asked one thing, once:
+// whether it answers, for then it is not lost (`refuseIfItAnswers`).
 //
 // What may stand in it stays there: rows of the tenant, and the hosting row `active` when it was lost in
 // the middle of the switch. So it is marked on the platform first (`lost_at`, migration 3033), which
@@ -14,13 +15,13 @@
 // written for (`PROOF`), and all of them run on the connection that holds the lock of the move's runner.
 // `changeRoute` (switch.ts) writes the route and `switched` in one transaction on such a connection: with
 // the lock held and the route on the source, no switch was committed and none is on its way.
-import type { SqlRunner } from '../contract.ts';
+import { type SqlRunner, UnknownDatabaseError } from '../contract.ts';
 import { newId } from '../id.ts';
 import { type HostingState, readHosting, readSettledHosting } from './hosting.ts';
 import type { Move } from './move.ts';
 import { ABORT, MoveBusyError } from './rows.ts';
 import { finish, isFinished } from './switch.ts';
-import type { Turn } from './turn.ts';
+import { codeOf, isLost, type Turn } from './turn.ts';
 import { keepsOut, letWrite } from './window.ts';
 
 /**
@@ -40,6 +41,8 @@ export class LostMoveError extends Error {
     | 'wrong_database'
     | 'not_given_up'
     | 'not_disabled'
+    | 'answers'
+    | 'not_asked'
     | 'route_differs'
     | 'not_hosted';
   constructor(code: LostMoveError['code'], message: string) {
@@ -132,10 +135,14 @@ function refuseUnfit({ row }: Move, lostId: string): void {
   );
 }
 
-/** The same that `PROOF` asks, for a sentence that says which part of it does not hold. */
-async function refuseUnlessLost({ platform, row }: Move, lostId: string): Promise<void> {
-  const [now] = await platform.query<{ state: string; route: string | null }>(
-    `select d.state, (select database_id from platform.tenants where id = $2::uuid) as route
+/**
+ * The same that `PROOF` asks, for a sentence that says which part of it does not hold. Answers whether
+ * the database is marked already, by a call that was cut off or for another move.
+ */
+async function refuseUnlessLost({ platform, row }: Move, lostId: string): Promise<boolean> {
+  const [now] = await platform.query<{ state: string; isMarked: boolean; route: string | null }>(
+    `select d.state, d.lost_at is not null as "isMarked",
+            (select database_id from platform.tenants where id = $2::uuid) as route
        from platform.databases d where d.id = $1`,
     [lostId, row.tenantId],
   );
@@ -147,11 +154,40 @@ async function refuseUnlessLost({ platform, row }: Move, lostId: string): Promis
     );
   }
   const home = isSwitched(row) ? row.toDatabaseId : row.fromDatabaseId;
-  if (now.route === home) return;
+  if (now.route === home) return now.isMarked;
   throw new LostMoveError(
     'route_differs',
     `the workspace is sent to ${now.route ?? 'no database'}, not to ${home} as a move in state ` +
       `${row.state} leaves it; nothing was changed`,
+  );
+}
+
+/**
+ * One connection, for the operator who gives up a database in a hurry that only had to wait for
+ * something. Any other failure than that of a connection is not the silence of a lost database: a login
+ * that is refused, nor a server that is full or starts (53300, 57P03), which `isLost` takes for a moment.
+ */
+async function refuseIfItAnswers(move: Move, lostId: string): Promise<void> {
+  const ask = lostId === move.row.toDatabaseId ? move.onTarget : move.onSource;
+  const anyway = 'when it is given up all the same, say so with --although-it-answers';
+  try {
+    await ask((lane) => lane.query('select 1'));
+  } catch (error) {
+    if (move.lost()) throw error;
+    if (isLost(error) && !codeOf(error)?.startsWith('5')) return;
+    const why =
+      error instanceof UnknownDatabaseError
+        ? 'this environment has no address of it'
+        : (codeOf(error) ?? 'unexpected');
+    throw new LostMoveError(
+      'not_asked',
+      `whether database ${lostId} still answers could not be seen (${why}); ${anyway}`,
+    );
+  }
+  throw new LostMoveError(
+    'answers',
+    `database ${lostId} answers, so it is not lost: "pnpm db:move run" ends an abort or a cleaning ` +
+      `that only had to wait; ${anyway}`,
   );
 }
 
@@ -252,7 +288,9 @@ async function afterSwitch(move: Move, lostId: string): Promise<Turn> {
   // As a cleaning asks it: where the target does not serve the tenant, the old copy may be the only one.
   const there = await move.onTarget((lane) => readHosting(lane, tenantId));
   if (there?.state !== 'active') throw notHosted(to, there?.state ?? null, 'active');
-  // What no run comes to, because the source has to be told first: the waiting jobs of the tenant.
+  // What no run comes to, because the source has to be told first: the waiting jobs of the tenant. A
+  // hook that a run left `waiting` is done here as well: once one has an `afterSwitch`, the command has
+  // to be given the hooks a run is given (`deps.hooks`), or it answers `hook_missing` each time.
   if (state === 'switched' && !isFinished(move)) {
     const turn = await finish(move, { sourceLost: true });
     if (turn.next !== null) return turn;
@@ -267,9 +305,17 @@ async function afterSwitch(move: Move, lostId: string): Promise<Turn> {
 /**
  * Ends the move although its database `lostId` can not be emptied; the caller holds the lock of the
  * move's runner. Answers a turn with refusals when what follows a switch could not be done yet.
+ * `althoughItAnswers`: the operator gives it up without the question whether it answers, as one that
+ * somebody else can reach.
  */
-export async function endLost(move: Move, lostId: string): Promise<Turn> {
+export async function endLost(
+  move: Move,
+  lostId: string,
+  { althoughItAnswers = false }: { althoughItAnswers?: boolean } = {},
+): Promise<Turn> {
   refuseUnfit(move, lostId);
-  await refuseUnlessLost(move, lostId);
+  const isMarked = await refuseUnlessLost(move, lostId);
+  // A mark is the word that was given before: nothing takes it back.
+  if (!isMarked && !althoughItAnswers) await refuseIfItAnswers(move, lostId);
   return isSwitched(move.row) ? afterSwitch(move, lostId) : beforeSwitch(move, lostId);
 }

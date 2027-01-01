@@ -75,11 +75,15 @@ export class DatabasesError extends Error {
   }
 }
 
-/** Every registry row, retired ones included, with the role names of its credentials. */
+/**
+ * Every registry row, retired ones included, with the role names of its credentials. `lost_at` by its
+ * name in the row, for a platform database that does not have the column yet (migration 3033).
+ */
 export async function listDatabaseRows(sql: Queryable) {
   const rows = await sql.unsafe(
     `select d.id, d.kind, d.host, d.region, d.state, d.accepts_new,
             d.max_tenants::text as max_tenants, d.max_bytes::text as max_bytes,
+            to_jsonb(d) ->> 'lost_at' as lost_at,
             coalesce((select string_agg(c.role, ',' order by c.role)
                         from platform.database_credentials c where c.database_id = d.id), '') as roles
        from platform.databases d
@@ -91,6 +95,8 @@ export async function listDatabaseRows(sql: Queryable) {
     host: String(r.host),
     region: String(r.region),
     state: String(r.state),
+    /** When it was given up as lost for good (`pnpm db:move end-lost`). */
+    lostAt: r.lost_at === null ? null : new Date(String(r.lost_at)),
     acceptsNew: r.accepts_new === true,
     maxTenants: String(r.max_tenants),
     maxBytes: String(r.max_bytes),

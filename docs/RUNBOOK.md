@@ -19,6 +19,10 @@ changes the database structure uses the direct one.
 Use this when data was lost or damaged. You never overwrite the live database: you restore
 into a new branch, look at it, and only then switch to it.
 
+Look for open moves first: `pnpm db:move list --open`. When one names the database you restore, stop its
+run (`pnpm db:move run`, with `--watch` too) before you begin, and read "The new database comes back from a
+backup" under "A database is lost while a workspace moves" before you start it again.
+
 1. Open the Neon console, choose the project, then Branches. Choose Restore, or Create branch.
 2. Pick "From a point in time" and give the date and time (UTC), a minute before the damage,
    or pick the last good backup. Name the branch `restore-YYYYMMDD`. Create it.
@@ -366,6 +370,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
    5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
    is refused with "refresh required" for everyone. The track has no migration and no new variable.
+12. (track TS6D) No move of a workspace is in `switching` while this version goes out: stop `pnpm db:move run`
+   (`--watch` too) before the release, see with `pnpm db:move list --open` that none says so, and start it again
+   from the new version. An older version leaves no mark of whether it had asked the new database to open.
 
 ## Roll a release back
 
@@ -4275,7 +4282,9 @@ For a database that will not come back, or that somebody else can reach, while a
 3. Only when it did not answer and will not come back: `pnpm db:move end-lost` (below).
 4. Change or withdraw the passwords of the database at its host. Not before step 2 when it still answers, because the copy is removed with them.
 
-**While `state` is `switching`** (seconds, as a rule) a move cannot be given up by hand. When the new database is lost at that moment, the run opens the old one again by itself and the move is `ready`, as long as it had not asked the new one to open yet; then go on as above. Once it had, nobody can tell whether the new database is open: the workspace stays read-only and the run tries until the database answers (`pnpm db:move list --open` keeps saying `switching`, `error=connection_lost`). When it will not answer again, do step 1 and then `pnpm db:move end-lost` (below); it opens the old database.
+**While `state` is `switching`** (seconds, as a rule) a move cannot be given up by hand. When the new database is lost at that moment, the run opens the old one again by itself and the move is `ready`, as long as it had not asked the new one to open yet; then go on as above. Once it had, nobody can tell whether the new database is open: the workspace stays read-only and the run tries until the database answers (`pnpm db:move list --open` keeps saying `switching`, `error=connection_lost`). A database that answers and is not open yet is compared again before the workspace goes there. When it will not answer again, do step 1 and then `pnpm db:move end-lost` (below); it opens the old database.
+
+**The new database comes back from a backup.** It is not the one that went away, even with the same address: what was copied or compared since that moment is not in it. Before the switch, and in `switching`, nothing has to be done for that: `pnpm db:move run --id <move>` copies the last changes and compares every row again before the workspace goes there, which takes longer than the announced minutes when much is missing, or it gives the window up. With `error=target_restored` it came back from before the copy began: the workspace works on its old database, `--watch` leaves the move alone, and the right thing is `pnpm db:move abort --id <move>` and a new schedule, so that the copy is made while people work. After the switch it is the workspace's own database (below).
 
 **The old database is lost after the switch, before the cleaning** (`state` is `switched` or `cleaning`). The workspace lives in the new database, and only its old copy is lost; there is nothing to give up. Set the old database `disabled` as in step 1, then `pnpm db:move end-lost`. The old, shared database usually holds other workspaces: then it cannot be `disabled` (`DATABASE_IN_USE`), its loss is an incident of its own, and this move waits until they live elsewhere. When it was lost within minutes of the switch and the move stays open for now, run `pnpm jobs:rebuild --tenant <workspace id>` and the same with `--staff`, so that waiting background work is found in the new database; twice does no harm. `end-lost` does it by itself when no run has done it.
 
@@ -4287,11 +4296,13 @@ For a database that will not come back, or that somebody else can reach, while a
 pnpm db:move end-lost --id <move> --database <lost database> --confirm <lost database>
 ```
 
+The command connects to the lost database once. One that answers is refused, because an abort that only had to wait (`copy_running`, `archive_run_open`) ends by itself with `pnpm db:move run --id <move>`. Add `--although-it-answers` when it is given up all the same: one that somebody else can reach. The same option is needed when it could not be asked, because this environment has no address of it (its variables were taken out) or because it answered with an error, a refused login for example.
+
 Stop every run of this move first, `pnpm db:move run --watch` too; start the watch again afterwards. While one is at work the command answers that another runner has the move. What it does:
 
 - Before the switch, and in `switching`: the workspace works on its old database, and the move is `aborted`. That database has to answer.
-- After the switch: the move is `done`. The new database has to answer and serve the workspace.
-- Nothing of the lost database is asked or emptied. It is marked as lost (`lost_at`), and from then on nobody brings it back into service, whatever it answers one day: it stays `disabled` or becomes `retired`. On the staff page it says that the database is not ready.
+- After the switch: the move is `done`. The new database has to answer and serve the workspace. When the waiting background work was not written there yet, the command needs the addresses of the client and the admin too, as `pnpm db:move run` does, and names the one that is missing.
+- Nothing of the lost database is read or emptied. It is marked as lost (`lost_at`), and from then on nobody brings it back into service, whatever it answers one day: it stays `disabled` or becomes `retired`. `pnpm db:databases list` shows `lost=<time>` beside its state; the staff page says that the database is not ready.
 - The staff audit gets a line for the database and one for the move (`db:move:end-lost`).
 
 It is refused, with a sentence that says why, for a database that is not `disabled`; for the one the workspace lives in; for a move that is over; before the switch for one that is not given up (step 2); and when the registry sends the workspace elsewhere than the state of the move says. A command that was cut off is simply run again.

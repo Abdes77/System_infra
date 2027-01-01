@@ -58,11 +58,13 @@ const IN_WINDOW = new Set(['read_only', 'verifying', 'switching']);
 
 /**
  * The codes in `error` that nothing but a person ends (design 2.21): the check found a difference it
- * could not repair, the tenant is not where the move says, a cleaning would have deleted live rows,
- * or the announced time is gone. A new time clears the code; `run --id` tries again.
+ * could not repair, the target came back from a backup of before the copy, the tenant is not where the
+ * move says, a cleaning would have deleted live rows, or the announced time is gone. A new time clears
+ * the code; `run --id` tries again.
  */
 const NEEDS_PERSON = new Set([
   'verify_failed',
+  'target_restored',
   'route_differs',
   'not_hosted',
   'window_missed',

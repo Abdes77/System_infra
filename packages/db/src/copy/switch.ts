@@ -2,7 +2,8 @@
 // rows and the tenant is read-only. Each part may be done twice, so a run that ended anywhere is followed
 // by one that begins again with part 1. Until the target is asked to open, which the platform is told
 // first (`markOpening`), whatever fails gives the window up, as before: the target is shut for certain.
-// From that mark on the move goes forward. The platform update of part 4 is the switch itself. Only the
+// From that mark on the move goes forward; but a target that a later turn finds shut is compared again
+// before it opens (`goOn`, move.ts). The platform update of part 4 is the switch itself. Only the
 // platform's own refusal of it leads back; any other error there may have come after the commit, and only
 // a new connection can tell.
 import type { SqlRunner } from '../contract.ts';
@@ -128,12 +129,29 @@ function routeDiffers(move: Move): Promise<Turn> {
   return later(move, 'route_differs');
 }
 
-/** Gives up a switch whose target is away and was never asked to open (`mayBeOpen` is false). */
-export async function goBack(move: Move, cause: unknown): Promise<Turn> {
+/**
+ * Ends the switch when the platform does not allow it any more; undefined while it does. `targetToo` as
+ * for `giveUp`.
+ */
+export async function refusedByPlatform(
+  move: Move,
+  options?: { targetToo?: boolean },
+): Promise<Turn | undefined> {
   const { route, state } = await askPlatform(move);
   if (route !== move.row.fromDatabaseId) return routeDiffers(move);
-  return giveUp(move, state === 'active' ? cause : new WindowError(TARGET_NOT_ACTIVE));
+  if (state === 'active') return undefined;
+  return giveUp(move, new WindowError(TARGET_NOT_ACTIVE), options);
 }
+
+/**
+ * Gives up a switch whose target is not open: it is away and was never asked to open (`mayBeOpen` is
+ * false), or it was seen; with `targetToo` it is made `incoming` first.
+ */
+export const goBack = async (
+  move: Move,
+  cause: unknown,
+  options?: { targetToo?: boolean },
+): Promise<Turn> => (await refusedByPlatform(move, options)) ?? giveUp(move, cause, options);
 
 // ---------- the switch itself ----------
 
@@ -185,19 +203,16 @@ async function changeRoute(move: Move): Promise<string | undefined> {
 /** Parts 1 to 4, then 5 and 6. The state is `switching`; the target may be `active` already. */
 export async function switchOver(move: Move): Promise<Turn> {
   const { row, limits } = move;
-  const { tenantId, fromDatabaseId } = row;
+  const { tenantId } = row;
   // A run found `switching` has to take it again. No online step begins in this state, so it is free
   // soon.
   if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
 
   await move.at('sequences');
-  const now = await askPlatform(move);
-  if (now.route !== fromDatabaseId) return routeDiffers(move);
   const targetToo = mayBeOpen(row);
   // Before a lane is opened: a target that was taken out of service may not answer any more.
-  if (now.state !== 'active') {
-    return giveUp(move, new WindowError(TARGET_NOT_ACTIVE), { targetToo });
-  }
+  const stopped = await refusedByPlatform(move, { targetToo });
+  if (stopped) return stopped;
   let target: CopySide;
   try {
     const sides = await move.sides();

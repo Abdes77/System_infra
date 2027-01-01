@@ -1,7 +1,7 @@
 STATUS: BLOCKED
 
 The end of a move whose database is lost for good (finding TS6D-F5), on top of 1f05fa8f7e (the merge of main 20ffb91152 and its repairs), on 1 January 2027 (UTC). It answers R1, R2, S2 and N5 to N9 of the
-independent reading of that commit.
+independent reading of that commit, and, in a second commit on top of f3ac2768c4, R3 and N1 to N5 of the independent reading of that one (approved, no MUST).
 
 **Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI. Only the syntax of the changed files was parsed by Node. Where this report says
 that something holds, it was read, not measured. The status becomes DONE when the run list below has passed and the cases have been seen red as named. It changes tenant isolation, so it also needs its own
@@ -39,6 +39,30 @@ lanes. A target that is found `active` without a mark is marked at once.
 - N5: 5 s for each of the two rows (`rows.ts`, ARCHITECTURE, DECISIONS). N6: `clean.ts` and runbook. N7: `DATABASE_IN_USE`, runbook. N8: the cleaning asks the new database before `cleaning` is stored.
 - N9: alert and erasure in "What stays"; the sentence of "Retire and remove a database" stands after TS6B's own again. TS6D-F5 is closed in `autobuild/FINDINGS.md` with what stays.
 
+### R3: a target that comes back from a backup in the middle of the switch
+
+A move found in `switching` whose target is shut is not taken forward on trust any more. `goOn` (`packages/db/src/copy/move.ts`) sends it the way of `read_only` and `verifying`: `openWindowAgain`, so the
+checks, the last round, the comparison of every row with its repair, then the switch.
+
+Why again and not given up: it is one branch less, it proves every row before the target opens, and a run that was only killed still ends its switch. Never open on both sides, because the target's hosting row
+is now read under the lock of its writer (`readSettledHosting`), as the source's was: a last `active` of a run that was cut off is waited for and seen. From there the target is `incoming` for certain, and each
+failure opens the source beside it. The route and the state of the target are looked at first (`refusedByPlatform`), so a workspace that was sent elsewhere by hand is still left as it is.
+
+One case gives the window up at once: a target without a hosting row of the workspace, or with `moved`, which came back from before the copy (`target_restored`). It said `not_hosted` until now, and the workspace
+stayed read-only, for nobody can abort in `switching`. It is made `incoming`, then the source opens. `--watch` leaves such a move alone, and the alert's text and the runbook say: abort, schedule again.
+
+### N1 to N5
+
+- N1: `end-lost` connects to the lost database once (`refuseIfItAnswers`). It refuses one that answers, and one that could not be asked for another reason than a failed connection, unless
+  `--although-it-answers` is given. A database that is marked already is not asked, so a call that was cut off can always be ended.
+- N2: `pnpm db:databases list` shows `lost=<time>` beside the state; lines of other databases are unchanged. A platform database without 3033 is listed as before.
+- N3: after a switch whose queue is not rebuilt, `end-lost` looks for the addresses of both roles first and names the missing variable. `pnpm db:move run` uses the same sentence.
+- N4: `docs/RUNBOOK.md`, "Release a new build and require clients to refresh", point 12, and the line below.
+- N5: the comment in `afterSwitch` (`lost.ts`).
+
+Deploy: platform migration 3033 (additive), no new variable, no online step. No move may be in `switching` while this version goes out: stop `pnpm db:move run`, look with `pnpm db:move list --open`, start it
+again from the new version.
+
 ## Changed expectations, and why
 
 | Case | Before | Now | Why |
@@ -47,6 +71,9 @@ lanes. A target that is found `active` without a mark is marked at once.
 | `away.test.ts`, row `switching` with the target away | `switched` | `ready`, `connection_lost` | the same; the marked case is in `switch.test.ts` |
 | `tools/db/test/move.test.ts`, "lets go of a switch whose target is away" | no mark planted | plants the mark; every assertion as it was | the case is about a switch that waits |
 | `clean.test.ts`, "stops when the target is not open" | state `cleaning` | state `switched`; the other two rows unchanged | N8 |
+| `switch.test.ts`, "switching with any other pair: not_hosted", the pair `read_only` and no row | `not_hosted`, nothing changed | for `switching` only: `ready`, `target_restored`, in the table above it; the other five states as they were | R3 |
+| `lost.test.ts`, "is refused, and nothing is changed" and "in the last moment" | the lost database answered and nobody asked | the same assertions with `althoughItAnswers` | N1; each case is about another refusal |
+| `switch.test.ts`, "waits for a run that was cut off while it opened the source again" | its transaction written in the case | the same transaction from `lateState`, which the new case for the target uses too | no assertion changed |
 
 ## Guard to take out, and the case that must go red
 
@@ -75,6 +102,18 @@ lanes. A target that is found `active` without a mark is marked at once.
 | `markOpening` in `goOn` | "a target that is found open without a mark is shut before the source opens" |
 | `look()` in `beating`, or `askIfGivenUp` back in `look` | `target-in-service.test.ts`: "ends a run that waits for its window, at the next beat" |
 | the look at the target back behind `advance(move, 'cleaning')` | `clean.test.ts`: "is not begun while the target does not answer", "stops when the target is not open" |
+| `there === 'active'` around the way forward in `goOn` (so that a shut target goes forward as before) | `lost.test.ts`: "a target that comes back as it was before the window ..."; `switch.test.ts`: "is compared again before it opens", "and is not open yet when the window fails then" |
+| the branch of `target_restored` | `lost.test.ts`: "a target that comes back as it was before the copy ..."; the two new rows of the table in `switch.test.ts` |
+| `readSettledHosting` for the target (back to `readHosting`) | `switch.test.ts`: "is waited for while a run that was cut off still opens it" |
+| `refusedByPlatform` in `goOn` | "and says incoming of a tenant that was sent elsewhere by hand", "and out of service" |
+| the look at the route in `refusedByPlatform` | the same with `incoming` and `null`, and "with a tenant that was sent elsewhere by hand" |
+| `refuseIfItAnswers` | `lost.test.ts`: "b (main), when it answers or cannot be asked, unless told to"; `tools/db/test/move.test.ts`: "end-lost ends the move of a lost database ..." |
+| `isLost(error)` there (every error taken for silence) | the same case, `not_asked` |
+| `isMarked` in `endLost` | "but a database that is marked already is asked nothing" |
+| `requireRoleUrls` in `endLost` of `move.mjs` | "end-lost after a switch names the address that the rebuild of the queue misses" |
+| `target_restored` in `MOVE_ERROR_CODES` | `packages/server-admin/test/databases/alert-rules.test.ts`, "knows the codes of the checks ..." |
+
+The reading of f3ac2768c4 has its own list of reds ("To be seen green, and red"); it is part of the run list.
 
 Asked for and covered: two runners (a waiting run, and a second command at each point); a process killed between any two statements of the switch (`SWITCH_POINTS`: the next run with the target there, the next
 run with it away, and `end-lost` after each), and between any two of the command; a target that returns; a second move of the same tenant, to a third database and never to the lost one.
@@ -82,16 +121,17 @@ run with it away, and `end-lost` after each), and between any two of the command
 ## Run list, when the machine is free
 
 1. `pnpm db:setup`, then the tests by path, one Vitest at a time (`pnpm test <path>`):
-   - `packages/db/test/copy` (new: `lost.test.ts`)
+   - `packages/db/test/copy/lost.test.ts` first, whole; then `switch.test.ts`, `away.test.ts`, `clean.test.ts`, `window.test.ts`, `rows.test.ts`, `target-in-service.test.ts`; then the rest of `packages/db/test/copy`
    - `packages/db/test/registry` (`functions.test.ts` compares the drizzle schema with the catalog: `lost_at` is in both), `packages/db/test/migrate`
    - `tools/db/test/move.test.ts`, `tools/db/databases.test.ts`
-   - `packages/server-admin/test/databases.test.ts` and the staff tests of `moves`
+   - `packages/server-admin/test/databases.test.ts`, `packages/server-admin/test/databases/alert-rules.test.ts` and the staff tests of `moves`
    - `packages/server/test/isolation/hosting-move.test.ts`
    - with `ERP_SLOW_TESTS=1`: `packages/db/test/hosts/remove.slow.test.ts`, `packages/db/test/hosts/create.slow.test.ts`, `packages/db/test/migrate/versions.slow.test.ts`
 2. `pnpm typecheck`; `pnpm lint` (everything was formatted by hand, so the formatter may move lines); `pnpm check` (migrations, findings, frozen, claude-md); `node tools/checks/frozen.mjs --reviewed`.
 3. K1, for isolation changed; `pnpm kpi:move` with its gate and log, for `packages/db/src/copy/**` changed (one small update more in the switch).
 4. `pnpm verify`.
-5. The red runs of the table above.
+5. The red runs of the table above, and those the reading of f3ac2768c4 names.
+6. An independent reading of the second commit: it changes tenant isolation too (`goOn`, `endLost`).
 
 ## Deviations
 
@@ -99,10 +139,14 @@ run with it away, and `end-lost` after each), and between any two of the command
 - The command does the rest of a switch first when no run had done it (queue, hooks). Not asked for; without it `done` would hide jobs that nobody finds.
 - Before the mark every failure gives the window up, not only a target that does not answer, as in `verifying`. Otherwise a failure of another kind would keep the workspace read-only without need.
 - `docs/RUNBOOK.md` keeps the sentence about `pnpm jobs:rebuild` only for a move that stays open.
+- R3 asked for the case `incoming`; a target without a row or with `moved` is repaired as well, because a restore to before the copy leaves exactly that. `read_only` and `verifying` keep `not_hosted` there:
+  an abort helps.
+- N1: `not_asked` was not asked for. Without it a wrong password or a missing address would count as the silence of a lost database.
 
 ## For TS6DS16 (sentences of `docs/design/part-30.md` 2.21 that are not true any more)
 
 - Step 4, "Switch, in this order": before the target's `set_state(tenant, 'active')` the platform gets `stats.targetOpening`; a target that is away before that gives the window up.
+- "A run found in the window": a `switching` move whose target is shut is compared again like a `verifying` one, and one whose target has no row gives the window up (`target_restored`).
 - "Abort": "After the switch there is no abort" and the abort itself need the sentence that `pnpm db:move end-lost` ends a move whose database is lost.
 - "Cleaning": the target is asked before the state `cleaning` is stored.
 - 2.13 and 3.5: `platform.databases.lost_at` and `databases_lost_guard` (3033).
@@ -113,6 +157,8 @@ run with it away, and `end-lost` after each), and between any two of the command
 - The rows of a workspace in a lost database can only be erased at its host; the runbook says so.
 - A lost database that answers again is not dropped by `pnpm db:create --remove` while its own rows name a workspace; its project is deleted by hand, then `--project-gone`. The look of the removal was left
   as strict as it is.
+- A target that is found open in `switching` still goes forward without another comparison. It is open only after the comparison of this window, unless it came back from a moment of an earlier stay of the
+  workspace there, or of the seconds of an earlier switch that was given up. Seen while building R3; for the keeper to weigh.
 - A move that an engine from before this commit left in `switching` has no mark. No move ran on a production platform.
 
 Searched (rule 14): nothing generic in this piece; no package and no foreign file was used. No screen: the brief asks for none.
