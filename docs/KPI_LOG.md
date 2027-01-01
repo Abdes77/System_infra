@@ -3698,3 +3698,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | T15I merge 16 | K2 | 27957 of 27957 | target met; main 2efc83bb8f with the track |
 | 2026-12-31 | T15I merge 16 | K6 | navigation p95 89.3 ms; shell 343.56 kB gzip | target met; visited p95 83 ms, hovered p95 89.3 ms; main 2efc83bb8f alone, same machine: 342.58 kB, p95 79.2 ms |
 | 2027-01-01 | S081 | K6 | navigation p95 87.7 ms; shell 349.1 kB gzip | target met; visited p95 87.7 ms, hovered p95 82.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | S081 | K6 | navigation p95 75.7 ms; shell 349.26 kB gzip | target met; visited p95 75.7 ms, hovered p95 72.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 83 ms, p95 4884 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |

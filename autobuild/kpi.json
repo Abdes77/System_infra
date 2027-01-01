@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1441, B 3670; latency p50 3966 ms, p95 9683 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1321 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows; migrations held to step 4 and applied under load: platform/3010_database_versions.sql, platform/3011_database_checks.sql, platform/3012_database_service_guards.sql, platform/3013_database_admin_columns.sql, platform/3014_database_checks_end.sql, platform/3016_database_removed_ref.sql, platform/3115_databases_id_check.sql, tenant/3011_queue_figures.sql (release before: main at 833fdb67bbf2)"
+    "detail": "0 failed of 5104 requests (60/s over 85 s; A 1093, B 4011; latency p50 83 ms, p95 4884 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1260 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/5990_workspace_end.sql, platform/5991_workspace_end_sweep.sql, platform/5992_checkout_closed_workspace.sql, platform/5993_paid_invoice.sql, platform/5994_end_refused.sql, platform/5995_end_follows.sql, platform/5996_closed_paid_days.sql, platform/5997_closing_end.sql, platform/5997_closing_end_idx.sql (release before: main at a2562ec47dcb)"
   },
   "K5": {
     "value": 8.08,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 87.7,
-      "shellKb": 349.1
+      "navP95Ms": 75.7,
+      "shellKb": 349.26
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 87.7 ms (visited 87.7 ms over 60, hovered 82.4 ms over 20, 10 pages); shell 349.1 kB gzip (production build)"
+    "detail": "navigation p95 75.7 ms (visited 75.7 ms over 60, hovered 72.7 ms over 20, 10 pages); shell 349.26 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
