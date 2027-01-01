@@ -11154,7 +11154,7 @@ First half of part 42: a signup says what it gives before anybody confirms, and 
 | TOF1S04 | `e2e/signup-trial.spec.ts`: a trial without a card in the browser, with no object at the payment service |
 | TOF1S05 | Acceptance and documents |
 
-Reports and reviews: `autobuild/reports/TOF1S*.md`.
+Reports and reviews: `autobuild/archive/TOF1A/reports/`.
 
 **Measurements** (on this branch with main 4321c84b0e, 1 January 2027):
 
