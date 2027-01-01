@@ -1366,6 +1366,70 @@ export const siteStates = platformSchema.table(
 );
 
 /**
+ * What visitors report of a website (migration 4565), for staff alone: erp_client writes it through
+ * `platform_api.site_report_put` and can read none. Nothing of the sender but what was typed.
+ */
+export const siteReports = platformSchema.table(
+  'site_reports',
+  {
+    id: uuid('id').primaryKey(),
+    /** `command` of the door's ticket. */
+    commandId: uuid('command_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site and its version in the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    private: boolean('private').notNull(),
+    /** The key of the page, never an address. */
+    page: text('page').notNull(),
+    reason: text('reason', {
+      enum: [
+        'false_identity',
+        'asks_for_secrets',
+        'fraud',
+        'illegal',
+        'harmful',
+        'copied',
+        'other',
+      ],
+    }).notNull(),
+    text: text('text').notNull(),
+    email: text('email'),
+    suspect: boolean('suspect').notNull(),
+    newSender: boolean('new_sender').notNull(),
+    state: text('state', { enum: ['open', 'done'] })
+      .notNull()
+      .default('open'),
+    at: at('at').notNull().defaultNow(),
+    doneAt: at('done_at'),
+    doneBy: uuid('done_by'),
+    note: text('note'),
+  },
+  (t) => [
+    unique('site_reports_command_key').on(t.commandId),
+    check('site_reports_page_check', sql`${t.page} ~ '^[A-Za-z0-9._-]{1,80}$'`),
+    check(
+      'site_reports_reason_check',
+      sql`${t.reason} in (
+        'false_identity', 'asks_for_secrets', 'fraud', 'illegal', 'harmful', 'copied', 'other'
+      )`,
+    ),
+    check('site_reports_text_check', sql`char_length(${t.text}) between 1 and 2000`),
+    check('site_reports_email_check', sql`char_length(${t.email}) between 3 and 254`),
+    check('site_reports_state_check', sql`${t.state} in ('open', 'done')`),
+    check(
+      'site_reports_done_check',
+      sql`(${t.state} = 'done') = (${t.doneAt} is not null) and (${t.doneAt} is null) = (${t.doneBy} is null)`,
+    ),
+    check('site_reports_note_check', sql`${t.note} is null or ${t.state} = 'done'`),
+    index('site_reports_state_idx').on(t.state, t.at.desc(), t.id),
+    index('site_reports_site_idx').on(t.tenantId, t.siteId, t.at.desc(), t.id),
+  ],
+);
+
+/**
  * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
  * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
  */

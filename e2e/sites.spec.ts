@@ -5,10 +5,11 @@
 // (the site's row 10 s, the features 20 s), so each switch is waited for with that time, never by a
 // pause. Before the yes the browser does all that needs none, while that first time runs.
 import { createHash } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { emptyPicture } from './camera';
-import { removeSite, setFeatureOverride } from './db';
+import { removeSite, setFeatureOverride, siteReports } from './db';
 import { type ApiSession, api, apiSignIn, siteHost, tenantHost, unique } from './helpers';
 
 const TENANT = 'fjord';
@@ -160,6 +161,44 @@ async function walk(page: Page, front: string, seen: ReturnType<typeof watch>): 
   expect([...seen.files].sort()).toEqual(['document', 'font', 'image', 'script', 'stylesheet']);
 }
 
+/** On a phone: each page is read by axe and never scrolls sideways. */
+async function readable(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
+  const over = await page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return scrollWidth - clientWidth;
+  });
+  expect(over).toBeLessThanOrEqual(0);
+}
+
+/** "Report this site" from the footer of a page to the thanks, with something forgotten first. */
+async function report(page: Page, front: string, text: string): Promise<void> {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(front);
+  await page.getByRole('link', { name: 'Report this site' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Report this website');
+  await readable(page);
+  await page.getByRole('radio', { name: 'It is a fraud' }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('Describe what you saw')).toBeFocused();
+  await readable(page);
+  await page.getByLabel('Describe what you saw').fill(text);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is this right?');
+  await expect(page.getByText(text)).toBeVisible();
+  await readable(page);
+  // Pressed at once, the door asks once more; then it is sent.
+  const send = page.getByRole('button', { name: 'Send the report' });
+  await expect(async () => {
+    await send.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Thank you/, {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000, intervals: [2_100] });
+  await readable(page);
+}
+
 test('a website from its first version to the feature taken away', async ({ page, context }) => {
   // The kept times of the switches after each other, and the scan of the picture.
   test.setTimeout(180_000);
@@ -210,6 +249,11 @@ test('a website from its first version to the feature taken away', async ({ page
   await becomes(200, SITE_MS, 'the yes puts it online');
   await walk(page, `http://${host}/`, seen);
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+
+  await report(page, `http://${host}/`, `Made-up report of ${name}`);
+  expect(await siteReports(TENANT, siteId)).toEqual([
+    { versionId, private: false, page: 'home', reason: 'fraud', text: `Made-up report of ${name}` },
+  ]);
 
   expect((await ask(admin, 'sites.pause', { siteId })).status).toBe('paused');
   await becomes(404, SITE_MS, 'a pause takes it off');

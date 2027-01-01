@@ -6,7 +6,15 @@ import type { DoorRule } from './counters.ts';
 import type { DoorDeps } from './table.ts';
 
 /** One line an endpoint, in the order of the name. */
-export const DOOR_RULES: readonly DoorRule[] = [];
+export const DOOR_RULES: readonly DoorRule[] = [
+  {
+    name: 'report',
+    perAddress: { window: 3600, max: 10 },
+    perSite: { window: 3600, max: 500 },
+    proofAfter: 30,
+    usedBy: 'door',
+  },
+];
 
 /** For each rule `usedBy: 'caller'` the tenant table that keeps `ticket.command`, unique. */
 export const CALLER_KEEPS: Readonly<Record<string, string>> = {

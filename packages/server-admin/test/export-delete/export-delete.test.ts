@@ -1211,6 +1211,52 @@ describe('tenant export and deletion', () => {
     expect(await copiesOfB()).toEqual(before);
   });
 
+  it('deletes what visitors reported of the websites of the tenant (TWS12S07a), exports none of it, and keeps B’s', async () => {
+    const subdomain = unique('xr');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('r')}@example.test`],
+    });
+    const mark = unique('reported');
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_reports
+             (id, command_id, tenant_id, site_id, version_id, private, page, reason, text, email,
+              suspect, new_sender)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, false, 'home', 'fraud', $6, $7,
+                   false, true)`,
+          [newId(), newId(), owner, newId(), newId(), mark, `${mark}@visitor.example.test`],
+        ),
+      );
+    }
+    const reportsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select x::text as r from platform.site_reports x where x.tenant_id = $1::uuid and x.text = $2',
+          [b.tenantId, mark],
+        ),
+      );
+    const before = await reportsOfB();
+    expect(before).toHaveLength(1);
+
+    // The archive goes to the company, which is not told of a report.
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_reports');
+      expect(bytes.includes(mark) || bytes.includes('site_reports'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_reports where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await reportsOfB()).toEqual(before);
+  });
+
   it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),

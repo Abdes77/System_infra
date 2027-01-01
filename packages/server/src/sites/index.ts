@@ -74,6 +74,7 @@ export {
   previewUrl,
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
+export { REPORT_ROUTES } from './report.ts';
 export { type RiskFinding, riskFindings, type ShownPage, shownPages } from './risk.ts';
 export { LOOK_UNFINISHED, siteHosts } from './risk-look.ts';
 export { BASE_SITE_ROUTES } from './routes.ts';

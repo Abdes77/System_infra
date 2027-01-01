@@ -820,6 +820,24 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 1 },
     ],
   },
+  // What a visitor reports of a website (TWS12S07a, migration 4565): a tenant and a site that are not
+  // one another's are refused, whichever of the two is B's; the command and the version are labels.
+  site_report_put: {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'uuid', value: () => newId() },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.siteId, id: 'siteId', swap: ['siteId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => 'home' },
+      { type: 'text', value: () => 'fraud' },
+      { type: 'text', value: () => 'A made-up report' },
+      { type: 'text', value: () => null },
+      { type: 'boolean', value: () => false },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   // The switch of every website (migration 4501): takes no argument and names no tenant.
   site_switch: { args: [] },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read

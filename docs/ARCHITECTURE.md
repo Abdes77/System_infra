@@ -3392,6 +3392,20 @@ so an online device re-checks within one feed poll.
 
 Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, header `Retry-After`) is answered by the client, staff and portal API for connection failures to the database only, never for a failure inside a started transaction (`isDbUnavailable` of `@erp/db`).
 
+**"Report this site" (track TWS12, step S07a; `packages/server/src/sites/report.ts`, `report-page.tsx`).** Two public routes of the site app, `REPORT_ROUTES` in `apps/site/server/routes/index.ts`; no procedure and no script.
+
+| Route | What it does |
+| --- | --- |
+| `GET /_s/report?lang=<language>` | the form, in the site's style and the page's language; the page that is reported comes from a `Referer` of the same host, else it is the front page |
+| `POST /_s/report` | through the door (`{ name: 'report' }`: 10 an hour for an address, 500 for a site, a check above 30), asks once more, then stores |
+
+- The link stands in the footer of every page (`makePage` fills `footerSlot`). Behind a private link it carries `&version=<id>`, never the token.
+- Both ask the tenant's database itself which site answers: a live one always; another that is not stopped only for a version with a private link that has not run out; else the plain 404. The version, page and section of the ticket must be of that site.
+- States and statuses: form, question and thanks 200; a wrong field 422; refused 400, 403 or 413; too many 429; the door closed, the counters or the database away 503. What was typed stays in all but the refused ones, with the used ticket, so pressing again is the same sending.
+- At most 200 reports an hour are stored for a site (`countDoor`); above it the answer is 429, never "sent".
+- A report is a row of `platform.site_reports` (migration `4565`), unique by `ticket.command`, written by `platform_api.site_report_put`; `erp_client` can read none. Kept of the sender: the text, the optional e-mail address, and `new_sender` (this address, or the /56 of an IPv6 one, was not counted at this site that day). No address, no hash of one, no user agent, and no audit row or event of the company, whose export leaves the table out.
+- The page carries its style inside, allowed by its hash: a site that is not live serves no style sheet.
+
 ## 11. Sign-in, sessions, hand-off
 
 - Client instance (`packages/server/src/auth`): Better Auth with the email-code,
@@ -13436,7 +13450,7 @@ than 10 s is not asked for again.
 
 ## The public door and safe pictures (track TWS18)
 
-Two guards for what strangers and foreign websites send. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`, and no route calls either yet. One platform table with four functions (migrations 4578 and 4579) and the job `door-clean`; no tenant table, API procedure or feature key. How to use them: docs/HOWTO.md, "Add a public endpoint to sites" and "Make a foreign picture safe".
+Two guards for what strangers and foreign websites send. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`, and the first route that calls the door is "Report this site" (section 10). One platform table with four functions (migrations 4578 and 4579) and the job `door-clean`; no tenant table, API procedure or feature key. How to use them: docs/HOWTO.md, "Add a public endpoint to sites" and "Make a foreign picture safe".
 
 **The door** (`packages/server/src/sites/door/`). Each endpoint has a line in `DOOR_RULES` (`rules.ts`), and a `usedBy: 'caller'` one a line in `CALLER_KEEPS`. A rule or `SiteRef` that cannot be meant is a `TypeError`. `openDoor` then checks in this order, and the first failure answers:
 
