@@ -4,15 +4,7 @@
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhSD6LR4oup8rzJ2zT",
   "lean": false,
-  "current": {
-    "id": "TUI01S22",
-    "phase": "build",
-    "attempt": 2,
-    "base": "7aaa044085da9a63009365273897437e59fef957",
-    "issued": true,
-    "issued_at": "2027-01-01T01:28:51Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -119,13 +111,17 @@
       "review": "applied"
     },
     "TUI01S22": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "merge_settled_protected": [
         "e2e/admin/tenants.spec.ts",
         "apps/client/src/api.ts",
         "apps/client/test/shared-sign-in.test.tsx"
-      ]
+      ],
+      "done_at": "2027-01-01T01:54:52Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TUI01S23": {
       "status": "todo",
@@ -170,13 +166,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2027-01-01T01:28:49Z",
-  "last_failure": {
-    "id": "TUI01S22",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: apps/client/src/views/settings/sign-in/Fields.tsx, apps/client/src/views/settings/sign-in/Form.tsx, apps/client/src/views/settings/sign-in/Kept.tsx, apps/client/src/views/settings/sign-in/model.ts, apps/client/test/module-call.test.ts, e2e/a11y/scan.spec.ts, e2e/a11y/watch.ts, packages/db/test/platform/finder-import-role.test.ts, packages/db/test/platform/finder-removals.test.ts, packages/runtime/test/modules/cost.test.tsx, tools/checks/blocks-first-allow.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 5941fad0c1a1acd889f6443af019a5b47b22b5e7 (git show 5941fad0c1a1acd889f6443af019a5b47b22b5e7:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-01T01:28:05Z"
-  }
+  "taken_over_at": "2027-01-01T01:28:49Z"
 }
