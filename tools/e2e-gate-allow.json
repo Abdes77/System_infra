@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "file": "e2e/site-report.ts",
+    "test": "everyState",
+    "form": "axe",
+    "reason": "The options leave nothing out: every rule axe runs by itself stays on, and they turn on seven more that it has but does not run, as tools/kpi/sites/kws2.mjs reads the other pages of a website.",
+    "review": "autobuild/reports/TWS12S11.review.md"
+  }
+]

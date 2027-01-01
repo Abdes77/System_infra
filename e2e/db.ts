@@ -9,6 +9,7 @@ import postgres from 'postgres';
 import { baseSha256, contentSha256 } from '../packages/server/src/automations/hash';
 import { KNOWLEDGE_EXTRACT } from '../packages/server/src/knowledge/automation';
 import { canonicalSite } from '../packages/site/src/canonical';
+import type { SiteDoc } from '../packages/site/src/doc';
 import { EXAMPLE_SITES } from '../packages/site/src/examples/index';
 
 type Sql = ReturnType<typeof postgres>;
@@ -857,7 +858,26 @@ export async function seedHeldSite(subdomain: string, name: string): Promise<Hel
     n === 0 ? { ...page, sections: [...page.sections, asks] } : page,
   );
   const held = { ...shown, pages };
-  const hashOf = (doc: typeof shown) =>
+  const address = `${subdomain}.${sitesDomain()}`;
+  const siteId = await putSite(tenantId, name, address, [shown, held]);
+  return { siteId, address, says, link };
+}
+
+/** The domain of the free addresses, without a port. */
+const sitesDomain = (): string =>
+  (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[0] as string;
+
+/**
+ * A website at `address` as rows: the first document is online, the second, when there is one, is a
+ * newer version that the look holds for staff.
+ */
+async function putSite(
+  tenantId: string,
+  name: string,
+  address: string,
+  [shown, held]: readonly [SiteDoc, SiteDoc?],
+): Promise<string> {
+  const hashOf = (doc: SiteDoc) =>
     createHash('sha256').update(canonicalSite(doc), 'utf8').digest('hex');
   const [siteId, live, yes] = [randomUUID(), randomUUID(), randomUUID()];
   await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
@@ -871,6 +891,7 @@ export async function seedHeldSite(subdomain: string, name: string): Promise<Hel
         [live, 1, shown],
         [waits, 2, held],
       ] as const) {
+        if (!doc) continue;
         await tx`
           insert into tenant.site_versions (tenant_id, id, site_id, number, origin, doc, sha256)
           values (${tenantId}::uuid, ${id}::uuid, ${siteId}::uuid, ${number}, 'person',
@@ -884,14 +905,13 @@ export async function seedHeldSite(subdomain: string, name: string): Promise<Hel
       await tx`
         update tenant.sites set status = 'live', live_approval_id = ${yes}::uuid
          where tenant_id = ${tenantId}::uuid and id = ${siteId}::uuid`;
+      if (!held) return;
       await tx`
         insert into tenant.site_flags (tenant_id, id, site_id, version_id, codes, source)
         values (${tenantId}::uuid, ${randomUUID()}::uuid, ${siteId}::uuid, ${waits}::uuid,
                 array['asks_for_secrets_0000000a'], 'saved')`;
     }),
   );
-  const domain = (process.env.SITES_DOMAIN || 'sites.localhost:3103').split(':')[0];
-  const address = `${subdomain}.${domain}`;
   await asMigrator(async (sql) => {
     await sql`
       insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
@@ -899,9 +919,20 @@ export async function seedHeldSite(subdomain: string, name: string): Promise<Hel
     // As the worker writes it after an event; rows make none.
     await sql`
       insert into platform.site_states (tenant_id, site_id, status, flagged, live_at, read_at)
-      values (${tenantId}::uuid, ${siteId}::uuid, 'live', true, now(), now())`;
+      values (${tenantId}::uuid, ${siteId}::uuid, 'live', ${held !== undefined}, now(), now())`;
   });
-  return { siteId, address, says, link };
+  return siteId;
+}
+
+/** Gives the workspace the example website `restaurant`, online and called `name`. */
+export async function seedSite(
+  subdomain: string,
+  name: string,
+): Promise<{ siteId: string; address: string }> {
+  const doc = EXAMPLE_SITES.find(({ key }) => key === 'restaurant')?.doc;
+  if (!doc) throw new Error('e2e/db.ts: there is no example "restaurant"');
+  const address = `r${randomUUID().slice(-12)}.${sitesDomain()}`;
+  return { siteId: await putSite(await tenantIdOf(subdomain), name, address, [doc]), address };
 }
 
 /** Whether the websites of all companies are on. */
@@ -981,7 +1012,7 @@ export async function siteReports(subdomain: string, siteId: string): Promise<un
   const tenantId = await tenantIdOf(subdomain);
   return asMigrator(async (sql) => [
     ...(await sql`
-        select version_id::text as "versionId", private, page, reason, text
+        select version_id::text as "versionId", private, page, reason, text, email
           from platform.site_reports
          where tenant_id = ${tenantId}::uuid and site_id = ${siteId}::uuid`),
   ]);

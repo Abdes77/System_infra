@@ -3,19 +3,26 @@
 // paused, shown again, and gone with the feature. The administrator acts through the API: this track
 // builds no screen of the app. The site app is another process than the API and keeps what it read
 // (the site's row 10 s, the features 20 s), so each switch is waited for with that time, never by a
-// pause. Before the yes the browser does all that needs none, while that first time runs.
+// pause. Before the yes the browser does all that needs none, while that first time runs. In the same
+// waits a second window reads the page "Report this site" in all its states (`site-report.ts`), on a
+// website of another workspace whose door the test holds.
+import type { ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { EXAMPLE_SITES } from '../packages/site/src/examples/index.ts';
 import { emptyPicture } from './camera';
-import { removeSite, setFeatureOverride, siteReports } from './db';
+import { removeSite, seedSite, setFeatureOverride, siteReports } from './db';
 import { type ApiSession, api, apiSignIn, siteHost, tenantHost, unique } from './helpers';
+import { byKeyboard, everyState, startReportServer } from './site-report';
 
 const TENANT = 'fjord';
 const HOST = tenantHost(TENANT);
 /** The two of the websites, and the uploads a picture comes from. */
 const FEATURES = ['sites.core', 'sites.edit', 'files.attachments'] as const;
+
+/** The workspace of the website whose page "Report this site" is read in every state. */
+const REPORTED = 'globex';
 
 /** The longest each change takes to be seen, with five seconds for a slow machine. */
 const SITE_MS = 15_000;
@@ -26,16 +33,46 @@ const WORKER_MS = 60_000;
 
 const name = unique('Website');
 const upload = `${name}.png`;
+const reported = unique('Reported');
+let reportServer: ChildProcess | undefined;
 
 test.beforeAll(async () => {
   for (const key of FEATURES) await setFeatureOverride(TENANT, key, true);
+  await setFeatureOverride(REPORTED, 'sites.core', true);
 });
 
 // From Node, also when the test failed or ran out of time.
 test.afterAll(async () => {
   for (const key of FEATURES) await setFeatureOverride(TENANT, key, false);
   await removeSite(TENANT, name, upload);
+  reportServer?.kill();
+  await setFeatureOverride(REPORTED, 'sites.core', false);
+  await removeSite(REPORTED, reported, '');
 });
+
+/** The page "Report this site" in every state, in English and in Arabic, and by keyboard alone. */
+async function everyReportPage(browser: Browser): Promise<void> {
+  const [{ siteId, address }, started] = await Promise.all([
+    seedSite(REPORTED, reported),
+    startReportServer(),
+  ]);
+  reportServer = started.server;
+  const origin = `http://${address}:${started.port}`;
+  for (const language of ['en', 'ar']) {
+    await test.step(`the page of a report: ${language}`, () =>
+      everyState(browser, origin, language));
+  }
+  const text = 'They asked for my code.';
+  await test.step('the page of a report: by keyboard', () => byKeyboard(browser, origin, text));
+  const stored = await siteReports(REPORTED, siteId);
+  expect(stored).toHaveLength(3);
+  expect(stored).toContainEqual(
+    expect.objectContaining({
+      ...{ reason: 'asks_for_secrets', text, page: 'home' },
+      email: 'alva@visitor.example.test',
+    }),
+  );
+}
 
 /** What a procedure answers; anything but 200 is an error. */
 async function ask(admin: ApiSession, procedure: string, input: unknown) {
@@ -199,9 +236,16 @@ async function report(page: Page, front: string, text: string): Promise<void> {
   await readable(page);
 }
 
-test('a website from its first version to the feature taken away', async ({ page, context }) => {
+test('a website from its first version to the feature taken away', async ({
+  page,
+  context,
+  browser,
+}) => {
   // The kept times of the switches after each other, and the scan of the picture.
   test.setTimeout(180_000);
+  const states = everyReportPage(browser);
+  // It is awaited below; should the journey fail before, its own failure is the one that is told.
+  states.catch(() => {});
   const admin = await apiSignIn(`admin@${TENANT}.test`, HOST);
   await expect
     .poll(async () => (await admin.call('me.get')).data.features, {
@@ -252,7 +296,10 @@ test('a website from its first version to the feature taken away', async ({ page
 
   await report(page, `http://${host}/`, `Made-up report of ${name}`);
   expect(await siteReports(TENANT, siteId)).toEqual([
-    { versionId, private: false, page: 'home', reason: 'fraud', text: `Made-up report of ${name}` },
+    {
+      ...{ versionId, private: false, page: 'home', reason: 'fraud', email: null },
+      text: `Made-up report of ${name}`,
+    },
   ]);
 
   expect((await ask(admin, 'sites.pause', { siteId })).status).toBe('paused');
@@ -263,4 +310,5 @@ test('a website from its first version to the feature taken away', async ({ page
   await setFeatureOverride(TENANT, 'sites.core', false);
   await becomes(404, FEATURE_MS, 'without the feature there is no website');
   expect(await context.cookies()).toEqual([]);
+  await states;
 });
