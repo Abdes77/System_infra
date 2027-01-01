@@ -4,13 +4,20 @@
 // own, a copy of the run's scratch template made in `beforeAll` and dropped in `afterAll` (these
 // cases change registry rows other files read). Keys, passwords and ids are made at run time.
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { Readable } from 'node:stream';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
-import { credentialAad, loadSecretKeys, openSecret } from '../../packages/db/src/seal.ts';
+import {
+  credentialAad,
+  loadRoleKeys,
+  loadSecretKeys,
+  openSecret,
+  type RingKey,
+  sealSecret,
+} from '../../packages/db/src/seal.ts';
 import {
   createScratch,
   dropScratch,
@@ -37,6 +44,9 @@ let env: Env = {};
 let owner: Sql | undefined;
 const K1 = ring('k1');
 const K2 = ring('k2');
+/** The ring of the queue's credential (TS6BS14d); its key is called like the other ring's. */
+const Q1 = ring('k1');
+const QUEUE = 'DATABASE_DISPATCH_SECRET_KEYS';
 
 const sql = (): Sql => {
   if (!owner) throw new Error('the scratch database is not ready');
@@ -49,8 +59,11 @@ interface Ran {
   err: string[];
 }
 
-/** Runs the command in-process with `stdin` as its standard input and `keys` as the key ring. */
-async function cmd(argv: string[], stdin = '', keys = K1): Promise<Ran> {
+/**
+ * Runs the command in-process with `stdin` as its standard input, `keys` as the key ring and
+ * `queue` as that of the `dispatch` credentials.
+ */
+async function cmd(argv: string[], stdin = '', keys = K1, queue?: string): Promise<Ran> {
   const out: string[] = [];
   const err: string[] = [];
   const code = await main(
@@ -60,7 +73,7 @@ async function cmd(argv: string[], stdin = '', keys = K1): Promise<Ran> {
       stdout: { write: (t: string) => void out.push(t.trimEnd()) },
       stderr: { write: (t: string) => void err.push(t.trimEnd()) },
     },
-    { ...env, DATABASE_SECRET_KEYS: keys },
+    { ...env, DATABASE_SECRET_KEYS: keys, [QUEUE]: queue },
   );
   return { code, out, err };
 }
@@ -82,6 +95,17 @@ const plan = async (): Promise<string> => {
   );
   return id('plan');
 };
+
+/** A closed region of this file's own database that serves itself: `first` and seven letters. */
+async function madeUpRegion(first: string): Promise<string> {
+  const letters = Array.from({ length: 7 }, () => String.fromCharCode(97 + randomInt(26)));
+  const region = `${first}${letters.join('')}`;
+  await sql().unsafe(
+    'insert into platform.regions (id, serving_region, open) values ($1, $1, false)',
+    [region],
+  );
+  return region;
+}
 
 const row = async (databaseId: string) =>
   (
@@ -275,6 +299,31 @@ describe('the command line', () => {
       }
     }
   });
+
+  it('refuses a --note that holds a user and a password without a scheme, and takes a mail address', () => {
+    const marker = `marker${randomBytes(6).toString('hex')}`;
+    const note = (text: string) =>
+      `add --id b --kind shared --region eu --host local --note`.split(' ').concat(text);
+    for (const text of [
+      `erp_client:${marker}@db.example.test/x`,
+      `moved from erp_client:${marker}@db.example.test:5432/x today`,
+      `erp_client:a"${marker}/b@db.example.test`,
+      `:${marker}@db.example.test`,
+      `erp_client:@${marker}@db.example.test/x`,
+    ]) {
+      expect(refusal(note(text)), text).toBe(
+        'a database URL was given as an argument; set-credential reads it from standard input',
+      );
+      expect(refusal([...note('x').slice(0, -2), `--note=${text}`])).toMatch(/standard input/);
+    }
+    for (const text of [
+      'ask anna@example.test',
+      'for acme; contact: anna@example.test, from 10:30 on',
+      'Anna <anna@example.test>: https://example.test/a',
+    ]) {
+      expect(parseDatabasesArgs(note(text))).toMatchObject({ note: text });
+    }
+  });
 });
 
 describe('add, list and set', () => {
@@ -340,7 +389,7 @@ describe('add, list and set', () => {
   });
 
   it('never places a tenant on a preparing database', async () => {
-    const region = `z${randomBytes(4).toString('hex')}`;
+    const region = await madeUpRegion('z');
     const own = id('r');
     expect(
       (await cmd(['add', '--id', own, '--kind', 'shared', '--region', region, '--host', 'local']))
@@ -356,6 +405,8 @@ describe('add, list and set', () => {
   });
 
   it('changes limits, host and provider reference and sets updated_at', async () => {
+    // In use already: closing it to new tenants needs no gate, while coming into service does.
+    await sql().unsafe(`update platform.databases set state = 'active' where id = $1`, [A]);
     const before = (
       await sql().unsafe(
         `select extract(epoch from updated_at)::float8 as t from platform.databases where id = $1`,
@@ -401,7 +452,7 @@ describe('add, list and set', () => {
 
   it('reports DATABASE_IN_USE as a plain sentence', async () => {
     const used = id('u');
-    const region = `y${randomBytes(4).toString('hex')}`;
+    const region = await madeUpRegion('y');
     await cmd(['add', '--id', used, '--kind', 'shared', '--region', region, '--host', 'local']);
     // Opened by the owner (the gate of `set` needs a migrated database), so the placement trigger
     // puts the tenant there.
@@ -606,6 +657,18 @@ describe('set-credential', () => {
         `postgres://erp_client:${marker}@db.example.test/x extra`,
         'standard input does not hold a postgres:// or postgresql:// URL',
       ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x`,
+        'the URL must have sslmode=verify-full, because its server is not this machine',
+      ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full&sslmode=require`,
+        'the URL must have sslmode=verify-full, because its server is not this machine',
+      ],
+      [
+        `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full&user=erp_admin`,
+        'the URL may have no parameter but sslmode, channel_binding and connect_timeout, each once',
+      ],
       [`${marker}`, 'standard input does not hold a postgres:// or postgresql:// URL'],
       ['  \n', 'standard input is empty; pipe the URL in'],
     ] as const) {
@@ -615,7 +678,7 @@ describe('set-credential', () => {
     }
     const missing = await cmd(
       ['set-credential', '--id', id('nope'), '--role', 'client'],
-      `postgres://erp_client:${marker}@db.example.test/x`,
+      `postgres://erp_client:${marker}@db.example.test/x?sslmode=verify-full`,
     );
     expect(missing.err).toEqual([`db:databases: no database ${id('nope')} in the registry`]);
     const noKeys = await cmd(['set-credential', '--id', C, '--role', 'client'], clientUrl(), '');
@@ -623,10 +686,195 @@ describe('set-credential', () => {
   });
 });
 
+describe('set-credential --role dispatch', () => {
+  const HOST = 'ep-made-up-a1b2c3d4.eu-central-1.aws.neon.tech';
+  const PASSWORD = 'hidden-dispatch-SECRET';
+  const hosted = `postgres://erp_dispatch:${PASSWORD}@${HOST}/erp?sslmode=verify-full`;
+  const D = id('disp');
+  const argv = ['set-credential', '--id', D, '--role', 'dispatch'];
+
+  afterAll(() => sql()`delete from platform.database_credentials where database_id = ${D}`);
+
+  it('stores the URL of a hosted server under the ring of the queue, and nothing without that ring', async () => {
+    await cmd(['add', '--id', D, '--kind', 'dedicated', '--region', 'eu', '--host', 'neon']);
+    for (const state of ['preparing', 'disabled', 'active']) {
+      await sql()`update platform.databases set state = ${state} where id = ${D}`;
+      const ran = await cmd(argv, hosted);
+      expect(ran).toEqual({ code: 1, out: [], err: [`db:databases: ${QUEUE} is not set`] });
+      expect(await sealedOf(D, 'dispatch')).toBeUndefined();
+    }
+    await sql()`update platform.databases set state = 'preparing' where id = ${D}`;
+    // The other ring is not asked for; neither is the new one for another role (every case above).
+    expect(await cmd(argv, hosted, '', Q1)).toEqual({
+      code: 0,
+      out: [`credential of ${D} for role dispatch sealed with key k1`],
+      err: [],
+    });
+    const { sealed = '' } = (await sealedOf(D, 'dispatch')) ?? {};
+    const aad = credentialAad(D, 'dispatch');
+    expect(openSecret(sealed, aad, loadRoleKeys('dispatch', { [QUEUE]: Q1 }))).toBe(hosted);
+    expect(() => openSecret(sealed, aad, loadSecretKeys({ DATABASE_SECRET_KEYS: K1 }))).toThrow();
+  });
+
+  it('refuses a malformed ring, and in every command a key that stands in both', async () => {
+    const before = await sealedOf(D, 'dispatch');
+    expect((await cmd(argv, hosted, K1, 'k1:broken')).err).toEqual([
+      `db:databases: ${QUEUE} entry 1 is not the base64 of exactly 32 bytes`,
+    ]);
+    // Under another name, and behind a key of its own.
+    const shared = `${Q1},k5:${K1.slice(3)}`;
+    for (const args of [
+      argv,
+      ['set-credential', '--id', D, '--role', 'client'],
+      ['reseal'],
+      ['set', '--id', D, '--state', 'active'],
+    ]) {
+      const ran = await cmd(args, hosted, K1, shared);
+      expect(ran).toEqual({
+        code: 1,
+        out: [],
+        err: [
+          `db:databases: a key stands in both DATABASE_SECRET_KEYS and ${QUEUE}; make a new one for ${QUEUE}`,
+        ],
+      });
+    }
+    expect(await sealedOf(D, 'dispatch')).toEqual(before);
+  });
+});
+
+describe('reseal of both rings', () => {
+  const [R, S] = [id('ra'), id('rb')];
+  const dispatchUrl = 'postgres://erp_dispatch:hidden-SECRET@localhost/none';
+  /** Rows of the case alone: the others' are put aside. */
+  const seal = async (db: string, role: string, ring: RingKey[], url = dispatchUrl) =>
+    sql().unsafe(
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ($1, $2, $3, $4)
+       on conflict (database_id, role) do update
+         set sealed = excluded.sealed, key_id = excluded.key_id`,
+      [db, role, sealSecret(url, credentialAad(db, role), ring), ring[0]?.kid ?? ''],
+    );
+  const shared = (text: string) => loadSecretKeys({ DATABASE_SECRET_KEYS: text });
+  const own = (text: string) => loadRoleKeys('dispatch', { [QUEUE]: text });
+  const opens = async (db: string, role: string, ring: RingKey[]): Promise<boolean> => {
+    try {
+      openSecret((await sealedOf(db, role))?.sealed ?? '', credentialAad(db, role), ring);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let aside: Record<string, unknown>[] = [];
+
+  beforeAll(async () => {
+    aside = await sql()`delete from platform.database_credentials returning *`;
+    await sql()`insert into platform.databases (id, region, kind, host, state)
+                select unnest(${[R, S]}::text[]), 'eu', 'shared', 'local', 'disabled'`;
+  });
+  beforeEach(async () => {
+    await sql()`delete from platform.database_credentials`;
+    await seal(R, 'client', shared(K1));
+  });
+  afterAll(async () => {
+    await sql()`delete from platform.database_credentials`;
+    await sql()`delete from platform.databases where id = any(${[R, S]})`;
+    for (const { database_id, role, sealed, key_id } of aside) {
+      await sql()`insert into platform.database_credentials (database_id, role, sealed, key_id)
+                  values (${String(database_id)}, ${String(role)}, ${String(sealed)}, ${String(key_id)})`;
+    }
+  });
+  /** The lines without the one about creations under way. */
+  const reseal = async (keys: string, queue?: string): Promise<Ran> => {
+    const ran = await cmd(['reseal'], '', keys, queue);
+    return { ...ran, out: ran.out.filter((line) => !line.startsWith('still being created')) };
+  };
+
+  it('moves a row from before there were two rings, also when both start with a key called k1', async () => {
+    await seal(R, 'dispatch', shared(K1));
+    await seal(S, 'dispatch', own(Q1));
+    expect(await opens(R, 'dispatch', own(Q1))).toBe(false);
+    expect(await reseal(K1, Q1)).toEqual({
+      code: 0,
+      out: [
+        'already under key k1: 1 row(s)',
+        'dispatch: resealed from key k1 of DATABASE_SECRET_KEYS: 1 row(s)',
+        `dispatch: already under key k1 of ${QUEUE}: 1 row(s)`,
+      ],
+      err: [],
+    });
+    expect(await opens(R, 'dispatch', own(Q1))).toBe(true);
+    expect(await opens(R, 'dispatch', shared(K1))).toBe(false);
+    expect(await opens(R, 'client', shared(K1))).toBe(true);
+    expect((await reseal(K1, Q1)).out).toEqual([
+      'already under key k1: 1 row(s)',
+      `dispatch: already under key k1 of ${QUEUE}: 2 row(s)`,
+    ]);
+  });
+
+  it('rotates each ring alone', async () => {
+    await seal(R, 'dispatch', own(Q1));
+    const next = ring('k2');
+    expect((await reseal(K1, `${next},${Q1}`)).out).toEqual([
+      'already under key k1: 1 row(s)',
+      `dispatch: resealed from key k1 of ${QUEUE}: 1 row(s)`,
+      `dispatch: already under key k2 of ${QUEUE}: 0 row(s)`,
+    ]);
+    expect(await sealedOf(R, 'dispatch')).toMatchObject({ key_id: 'k2' });
+    expect(await opens(R, 'dispatch', own(next))).toBe(true);
+    expect((await reseal(`${K2},${K1}`, next)).out).toEqual([
+      'resealed from key k1: 1 row(s)',
+      'already under key k2: 0 row(s)',
+      `dispatch: already under key k2 of ${QUEUE}: 1 row(s)`,
+    ]);
+  });
+
+  it('does the other roles without the ring of the queue, or with a dispatch row that opens with neither', async () => {
+    await seal(R, 'dispatch', shared(K1));
+    await seal(S, 'dispatch', own(ring('k1')));
+    const rows = async () => [await sealedOf(R, 'dispatch'), await sealedOf(S, 'dispatch')];
+    const before = await rows();
+    for (const [queue, message] of [
+      [undefined, `${QUEUE} is not set; the dispatch credentials of ${R}, ${S} stay as they are`],
+      ['k1:broken', `${QUEUE} entry 1 is not the base64 of exactly 32 bytes`],
+      [
+        Q1,
+        `the dispatch credentials of ${S} open neither with ${QUEUE} nor with DATABASE_SECRET_KEYS; no dispatch credential was changed`,
+      ],
+    ] as const) {
+      await seal(R, 'client', shared(K1));
+      expect(await reseal(`${K2},${K1}`, queue)).toEqual({
+        code: 1,
+        out: ['resealed from key k1: 1 row(s)', 'already under key k2: 0 row(s)'],
+        err: [`db:databases: ${message}`],
+      });
+      expect(await opens(R, 'client', shared(K2))).toBe(true);
+      expect(await rows()).toEqual(before);
+    }
+  });
+
+  it('does the queue’s ring also when a row of the other one does not open', async () => {
+    await seal(R, 'client', shared(ring('k1')));
+    await seal(R, 'dispatch', shared(K1));
+    const ran = await reseal(K1, Q1);
+    // Its key has the name of the first one, and still it is not called done.
+    expect(ran.err).toEqual([
+      `db:databases: the credential of ${R} for role client does not open with the keys; nothing was changed`,
+    ]);
+    expect(ran.code).toBe(1);
+    expect(await opens(R, 'dispatch', own(Q1))).toBe(true);
+  });
+});
+
 describe('reseal', () => {
   const X = id('x');
   const Y = id('y');
   const both = `${K2},${K1}`;
+  const preparingLine = async (): Promise<string> => {
+    const rows =
+      await sql()`select id from platform.databases where state = 'preparing' order by id`;
+    const ids = rows.map((r) => String(r.id)).join(', ');
+    return `still being created: ${ids}; a creation that is running stores its credentials under the key it began with, so run reseal again before the old key goes out`;
+  };
 
   it('re-encrypts with the first key, counts by key id and leaves the rest alone', async () => {
     for (const db of [X, Y]) {
@@ -645,11 +893,13 @@ describe('reseal', () => {
     const old = kids.filter((k) => k === 'k1').length;
     const current = kids.filter((k) => k === 'k2').length;
     expect(old).toBeGreaterThanOrEqual(2);
+    const underWay = await preparingLine();
     const r = await cmd(['reseal'], '', both);
     expect(r.code).toBe(0);
     expect(r.out).toEqual([
       `resealed from key k1: ${old} row(s)`,
       `already under key k2: ${current} row(s)`,
+      underWay,
     ]);
     const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: K2 });
     for (const [db, role] of [
@@ -663,8 +913,28 @@ describe('reseal', () => {
     }
     // A second run changes nothing.
     const again = await cmd(['reseal'], '', both);
-    expect(again.out).toEqual([`already under key k2: ${old + current} row(s)`]);
+    expect(again.out).toEqual([`already under key k2: ${old + current} row(s)`, underWay]);
     expect(again.err).toEqual([]);
+  });
+
+  it('names the databases whose creation is under way, and says to run it again', async () => {
+    const line = await preparingLine();
+    expect(line).toMatch(new RegExp(`\\b${X}, ${Y}\\b`));
+    expect((await cmd(['reseal'], '', both)).out.at(-1)).toBe(line);
+    // Without one there is nothing to say.
+    const preparing = await sql()`select id from platform.databases where state = 'preparing'`;
+    await sql()`update platform.databases set state = 'disabled' where state = 'preparing'`;
+    try {
+      const { code, out } = await cmd(['reseal'], '', both);
+      expect([code, out.length, out[0]?.startsWith('already under key k2: ')]).toEqual([
+        0,
+        1,
+        true,
+      ]);
+    } finally {
+      await sql()`update platform.databases set state = 'preparing'
+                   where id = any(${preparing.map((r) => String(r.id))})`;
+    }
   });
 
   it('is all or nothing: a value that does not open stops it with every row as it was', async () => {

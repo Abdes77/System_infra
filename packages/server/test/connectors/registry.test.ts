@@ -3,6 +3,7 @@
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
+import { workflowBodySchema } from '@erp/workflow';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConnectorDef,
@@ -235,6 +236,34 @@ describe('registry', () => {
         expect(has(key), key).toBe(true);
       }
     }
+  });
+
+  it('a workflow step can name every operation and every input of every connector', () => {
+    const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const refused = connectorTypes().flatMap((def) =>
+      def.operations.flatMap((o) => {
+        const parsed = workflowBodySchema.safeParse({
+          name: { en: 'W' },
+          enabled: true,
+          trigger: { kind: 'button' },
+          runAs: { kind: 'trigger' },
+          start: uuid(1),
+          steps: [
+            {
+              id: uuid(1),
+              type: 'callConnector',
+              connectionId: uuid(2),
+              operation: o.key,
+              input: Object.fromEntries(o.input.map((f) => [f.name, { formula: '"x"' }])),
+            },
+          ],
+        });
+        return (parsed.error?.issues ?? []).map(
+          (i) => `${def.key}.${o.key}: ${i.path.slice(2).join('.')}`,
+        );
+      }),
+    );
+    expect(refused).toEqual([]);
   });
 
   it('hostOf and policyFor: the fixed host or the host of baseUrl, port 443 only', () => {

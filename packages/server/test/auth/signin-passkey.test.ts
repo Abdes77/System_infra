@@ -337,7 +337,13 @@ describe('Q5.10 with a real passkey (API level)', () => {
     const asked = await call({ tenantId: t.tenantId, host: t.host, next: '/welcome' });
     expect([asked.status, (asked.data as { data?: unknown }).data]).toEqual([
       403,
-      { reason: 'policy', methods: ['passkey'], secondFactor: false },
+      // `from`: the sign-in the workspace's own sign-in page joins (SR-6).
+      {
+        reason: 'policy',
+        methods: ['passkey'],
+        secondFactor: false,
+        from: expect.any(String),
+      },
     ]);
 
     // A real passkey: the registering session gains `passkey`.

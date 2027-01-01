@@ -159,6 +159,8 @@ function workflow(key: keyof typeof W, extra: Record<string, unknown> = {}): Con
 
 const app = testApp();
 const seedActor = { userId: null, staffId: null, requestId: 'hooks-test-seed' };
+/** Who may have a secret is asked by the procedures (hook-rights.test.ts), not here. */
+const anyone = async () => {};
 const REQUEST_ID = 'hooks-test-request';
 let ws: Workspace;
 /** The endpoints made in `beforeAll`, with their secrets. */
@@ -174,7 +176,7 @@ beforeAll(async () => {
   await overrideFeatures(ws.tenantId, { 'workflows.core': true, 'workflows.incoming': true });
   setHookRuntime(runtimeReader());
   const made = async (name: string, workflowId: string) => {
-    const hook = await createHook(ws.db, seedActor, { id: newId(), workflowId });
+    const hook = await createHook(ws.db, seedActor, { id: newId(), workflowId }, anyone);
     hooks[name] = { id: hook.id, secret: hook.secret };
   };
   await made('main', W.main);
@@ -293,18 +295,20 @@ describe('the endpoints', () => {
     expect(audit.map((a) => a.action)).toContain('workflow.hook.remove');
     expect(JSON.stringify(audit)).not.toContain('whsec_');
     await expect(
-      createHook(ws.db, seedActor, { id: hook.id, workflowId: W.main }),
+      createHook(ws.db, seedActor, { id: hook.id, workflowId: W.main }, anyone),
     ).rejects.toMatchObject({
       issues: [{ path: 'id', code: 'id_taken' }],
     });
-    await expect(rotateHook(ws.db, seedActor, hookOf('removed').id)).rejects.toThrow();
+    await expect(
+      rotateHook(ws.db, seedActor, { ...hookOf('removed'), workflowId: W.main }, anyone),
+    ).rejects.toThrow();
     await expect(removeHook(ws.db, seedActor, hookOf('removed').id)).rejects.toThrow();
   });
 
   it('a rotated secret is the only one accepted', async () => {
-    const made = await createHook(ws.db, seedActor, { id: newId(), workflowId: W.main });
+    const made = await createHook(ws.db, seedActor, { id: newId(), workflowId: W.main }, anyone);
     hooks.rotating = { id: made.id, secret: made.secret };
-    const rotated = await rotateHook(ws.db, seedActor, made.id);
+    const rotated = await rotateHook(ws.db, seedActor, made, anyone);
     expect(rotated.secret).not.toBe(made.secret);
     const old = await send(signed('rotating', '{"title":"old"}'));
     expect(old.status).toBe(404);

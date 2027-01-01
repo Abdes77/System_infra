@@ -27,13 +27,7 @@ import {
   saveSsoConnection,
 } from '../../src/sso/connections.ts';
 import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH, SAML_MAX_TAGS } from '../../src/sso/saml.ts';
-import {
-  encodeSsoState,
-  readSsoState,
-  SSO_SAML_COOKIE,
-  SSO_STATE_COOKIE,
-  type SsoState,
-} from '../../src/sso/state.ts';
+import { encodeSsoState, readSsoState, type SsoState, ssoCookie } from '../../src/sso/state.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
@@ -226,9 +220,9 @@ describe('signing in', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
 
     expect(setCookie.split('; ').slice(1).sort()).toEqual(
-      ['HttpOnly', 'Max-Age=600', 'Path=/api/sso/saml', 'SameSite=None', 'Secure'].sort(),
+      ['HttpOnly', 'Max-Age=600', 'Path=/', 'SameSite=None', 'Secure'].sort(),
     );
-    expect(setCookieOf(res, SSO_STATE_COOKIE)).toEqual([]);
+    expect(setCookieOf(res, ssoCookie('oidc').name)).toEqual([]);
     expect(state).toEqual({
       connectionId: acme.id,
       version: acme.version,
@@ -240,7 +234,9 @@ describe('signing in', () => {
     });
     expect(Math.abs(state.exp - Date.now() / 1000 - 600)).toBeLessThan(20);
     // Neither cookie reads as the other.
-    expect(readSsoState(cookie.replace(SSO_SAML_COOKIE, SSO_STATE_COOKIE), a.host)).toBeNull();
+    expect(
+      readSsoState(cookie.replace(ssoCookie('saml').name, ssoCookie('oidc').name), a.host),
+    ).toBeNull();
     // Every start has values of its own.
     const again = await start();
     expect(again.state.requestId).not.toBe(state.requestId);
@@ -250,7 +246,7 @@ describe('signing in', () => {
   it('on a plain-http local stack the cookie is neither Secure nor SameSite=None', async () => {
     vi.stubEnv('APP_DOMAIN', 'localhost');
     const res = await get(a.host, `/api/sso/start?connection=${acme.id}`);
-    const [setCookie = ''] = setCookieOf(res, SSO_SAML_COOKIE);
+    const [setCookie = ''] = setCookieOf(res, ssoCookie('saml').name);
     expect(setCookie.split('; ').slice(1).sort()).toEqual(
       ['HttpOnly', 'Max-Age=600', 'Path=/api/sso/saml'].sort(),
     );
@@ -262,9 +258,9 @@ describe('signing in', () => {
     expect(res.status).toBe(302);
     expect(location(res)).toBe('/deals?view=open');
     expect(res.headers.get('cache-control')).toBe('no-store');
-    const [cleared = ''] = setCookieOf(res, SSO_SAML_COOKIE);
-    expect(cleared).toMatch(/^erp\.sso_saml=;.*Max-Age=0/);
-    expect(cleared).toContain('Path=/api/sso/saml');
+    const [cleared = ''] = setCookieOf(res, ssoCookie('saml').name);
+    expect(cleared).toMatch(/^__Host-erp\.sso_saml=;.*Max-Age=0/);
+    expect(cleared).toContain('Path=/');
 
     const user = await userOf(who.nameId);
     if (!user) throw new Error('no person was made');
@@ -522,7 +518,7 @@ describe('the cookie', () => {
     const who = person();
     const form = await authorize(who, url);
     const as = (over: Partial<SsoState>, protocol: 'oidc' | 'saml' = 'saml') =>
-      `${SSO_SAML_COOKIE}=${encodeSsoState({ ...state, ...over }, protocol)}`;
+      `${ssoCookie('saml').name}=${encodeSsoState({ ...state, ...over }, protocol)}`;
     const [version, , signature] = cookie.split('=')[1]?.split('.') ?? [];
     const forged = Buffer.from(JSON.stringify({ ...state, next: '/x' })).toString('base64url');
     const other = await connect(a, { name: 'Other' });
@@ -537,7 +533,11 @@ describe('the cookie', () => {
     const theirs = await connect(b);
     const cases: [string, string, string][] = [
       ['missing', 'saml_unsolicited', ''],
-      ['altered', 'saml_unsolicited', `${SSO_SAML_COOKIE}=${version}.${forged}.${signature}`],
+      [
+        'altered',
+        'saml_unsolicited',
+        `${ssoCookie('saml').name}=${version}.${forged}.${signature}`,
+      ],
       ['expired', 'saml_unsolicited', as({ exp: Math.floor(Date.now() / 1000) - 1 })],
       ['another host', 'saml_unsolicited', as({ host: b.host })],
       ['signed as the OpenID Connect cookie', 'saml_unsolicited', as({}, 'oidc')],

@@ -31,11 +31,28 @@ defineRules('builder', {
     words: ['configuration', 'release', 'go live', 'apply'],
     repeat: 'safe',
   },
+  // Without the version the user saw, a Confirm would replace one that a colleague published after the
+  // proposal, unseen.
   rollback: {
     class: 'always',
-    about: 'Makes an earlier published version the current setup again, for everybody.',
+    about:
+      'Makes an earlier published version the current setup again, for everybody. expectedVersion: the newest one of builder.versions.',
     words: ['configuration', 'restore', 'revert', 'undo'],
     repeat: 'once',
+    needs: { expectedVersion: 'the newest version that builder.versions lists' },
+    card: async (_ctx, input) => {
+      const { toVersion, expectedVersion } = input as Record<string, unknown>;
+      if (typeof toVersion !== 'number' || typeof expectedVersion !== 'number') {
+        return { rows: [], used: [] };
+      }
+      return {
+        rows: [
+          { labelKey: 'assistant:card.toVersion', value: toVersion },
+          { labelKey: 'assistant:card.replacesVersion', value: expectedVersion },
+        ],
+        used: ['toVersion', 'expectedVersion'],
+      };
+    },
   },
   draftGet: {
     class: 'never',

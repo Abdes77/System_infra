@@ -31,6 +31,7 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../src/fleet/rollouts/index.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_control_${SUFFIX}`;
@@ -50,6 +51,9 @@ let templateId = '';
 const tenants: string[] = [];
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
+  await addRolloutStaff(other.staffId);
+  await addRolloutStaff(third.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (
       await createTemplate(conn, staff, { key: `t11e_control_${SUFFIX}`, name: 'Control' })

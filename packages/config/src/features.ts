@@ -114,7 +114,7 @@ export const FEATURES = [
   {
     key: 'access.rules',
     description:
-      'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
+      'Rules by unit, colleague or link: scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
   },
   {
     key: 'workflows.core',
@@ -526,6 +526,11 @@ export const FEATURES = [
     description:
       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
   },
+  {
+    key: 'invoicing.core',
+    description:
+      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
+  },
   { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
   {
     key: 'intake.monday',
@@ -596,6 +601,11 @@ export const FEATURES = [
     key: 'inbox.ai.leads',
     description:
       'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
+  },
+  {
+    key: 'access.tags',
+    description:
+      'Tags and tag rules: tags on fields, and the rules of roles that name a tag, in the builder; what is published applies whatever the key; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

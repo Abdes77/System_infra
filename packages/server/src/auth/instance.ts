@@ -15,7 +15,7 @@
 // step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import { authDb, countLeavingAnew, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
@@ -32,7 +32,7 @@ import {
   sayRefused,
   WebhookError,
 } from '../billing/webhook.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
   passwordCodeLook,
@@ -40,6 +40,7 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+import { hostCookie } from '../middleware/host-cookie.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -66,7 +67,10 @@ import {
   withClientAddress,
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from './sign-out.ts';
+import { browserAfter } from './signin-browser.ts';
 import {
+  authenticatorNotice,
   gateSession,
   guardBodies,
   guardPasskey,
@@ -94,9 +98,9 @@ import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // exports only inside functions, never while the modules load.
 import { oauthProviders } from './signin-providers.ts';
-import { widenTwoFactorAfter } from './two-factor.ts';
+import { settlingTwoFactor, widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
-import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
+import { noting, notingAuthDb, notingWrite, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 /**
@@ -153,6 +157,22 @@ interface VerificationReader {
 }
 
 const appDomain = (): string => domainOf('localhost');
+
+/**
+ * Records a membership the library has written. In the same transaction the person's own things are
+ * no longer counted as those of somebody who left, so their 30 days begin anew when they leave again,
+ * also when no run of the sweep meets them before (../personal/sweep.ts). Every way in that goes
+ * through the library comes here; a restore writes memberships itself and does the same.
+ */
+function recordJoining(
+  member: { id: string; organizationId: string; userId: string },
+  actor: RequestActor,
+): Promise<void> {
+  const { id, organizationId, userId } = member;
+  return recordChange(organizationId, actor, 'member.add', id, { userId }, (tx) =>
+    countLeavingAnew(tx, userId),
+  );
+}
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
 export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
@@ -351,6 +371,7 @@ function secondFactorPlugin(
               sendNotice,
               tenantOf,
             );
+            await noting(() => browserAfter(ctx));
           }),
         },
       ],
@@ -429,10 +450,16 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     delegation: Delegation,
     invitation: { organizationId: string; inviterId: string; role?: string | null },
     held: readonly string[],
+    tx: Parameters<typeof placesIn>[0],
+    joined: string | null,
   ): Promise<boolean> {
     const { organizationId, inviterId } = invitation;
-    const after = roleIdsOf(invitation.role);
-    if (delegation.uncovered(held, { before: [], after }).length > 0) return false;
+    const change = { before: [], after: roleIdsOf(invitation.role) };
+    // Who is not a member yet is in no unit or group: what an earlier membership left goes first.
+    // Once they are one (`joined`) somebody may have placed them, before their roles are written.
+    const who = { actorId: inviterId, userId: joined };
+    const places = await placesIn(tx, delegation, who, change, { lock: joined !== null });
+    if (delegation.uncovered(held, change, 'members', places).length > 0) return false;
     return hasMember({ organizationId, userId: inviterId });
   }
 
@@ -594,6 +621,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
         [STRIPE_WEBHOOK_PATH]: false,
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -607,6 +635,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
         handoffId: { type: 'string', required: false, input: false },
+        /** The session this sign-in began with in the browser (platform migration 1291). */
+        browserId: { type: 'string', required: false, input: false },
         // The normalised hostname the session was created on (design 2.7): deactivating a custom
         // domain ends the sessions of that name. Set by the hook below only.
         host: { type: 'string', required: false, input: false },
@@ -621,8 +651,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       },
     },
     advanced: {
-      cookiePrefix: 'erp',
-      useSecureCookies: secureCookies(),
+      // `__Host-` and not the library's `__Secure-`, which any name of the domain may set
+      // (../middleware/host-cookie.ts). The library would put its own in front, so it is told of none.
+      cookiePrefix: hostCookie('erp', secureCookies()),
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: secureCookies() },
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
@@ -673,6 +706,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx, (token) =>
+          notingWrite(() => platformApi().signin_sign_out(token)),
+        );
         guardBodies(ctx);
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
@@ -840,13 +876,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             });
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            await recordJoining(member, await currentActor(user.id));
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -913,7 +943,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               if (roleIds.length > 0) {
                 const held = await getUserRoleIds(db, invitation.inviterId);
                 const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
+                if (
+                  !(await db.read((tx) => inviterCovers(delegation, invitation, held, tx, null)))
+                ) {
                   await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
                     const { adapter } = (await self.instance?.$context) ?? {};
                     const where = [
@@ -950,9 +982,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
-            await recordChange(member.organizationId, actor, 'member.add', member.id, {
-              userId: member.userId,
-            });
+            await recordJoining(member, actor);
             // The invitation named tenant roles: the new member gets them, and the library's
             // own role of the member goes back to a name it knows. Only while this membership
             // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
@@ -973,7 +1003,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                       throw new NoMember();
                     }
                     const held = await change.roleIdsOf(invitation.inviterId);
-                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
+                    if (!(await inviterCovers(delegation, invitation, held, change.tx, user.id))) {
+                      throw new NoMember();
+                    }
                     return { keepHeld: [], issues: [] };
                   },
                 }),
@@ -993,7 +1025,21 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       }),
       billingPlugin(deps.billing),
       // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
-      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Its mark on the person follows the authenticator whatever fails (`settlingTwoFactor`).
+      settlingTwoFactor(
+        widenTwoFactorAfter(
+          twoFactor({ issuer: 'ERP', allowPasswordless: true }),
+          SIGN_IN_CODE_PATH,
+        ),
+        (ctx: SecondFactorHookContext) =>
+          authenticatorNotice(
+            ctx,
+            ctx.context?.session?.user?.email,
+            'authenticator-removed',
+            sendNotice,
+            tenantOf,
+          ),
+      ),
       // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
       // instance answers any host (library fact L2), and user verification is required at
       // registration and sign-in (L3), so a passkey counts as both factors. The column

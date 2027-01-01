@@ -18,7 +18,13 @@ const NS = 'reopen';
 type Opened = Pick<TenantDetail, 'id' | 'name' | 'closedAt'> & {
   needsUntil: boolean;
   overdue: boolean;
+  subscription: TenantDetail['billing']['subscription'];
 };
+/** What became of its subscription; undefined when it had none, or no answer said it. */
+type Subscription = Answer['subscription'];
+type Answer = Awaited<ReturnType<typeof api.tenants.reopen>>;
+/** What the page says after it: also whether access had ended, so that nobody can use it yet. */
+type Saved = (subscription: Subscription, shut: boolean) => void;
 
 export function ReopenTenant({
   tenant,
@@ -28,7 +34,7 @@ export function ReopenTenant({
   tenant: TenantDetail;
   /** `billing.override`: without it a trial that needs a new end cannot be opened, and it says so. */
   canSetTrialEnd: boolean;
-  onSaved: () => void;
+  onSaved: Saved;
 }) {
   const { t } = useTranslation('admin');
   const when = useMoment();
@@ -45,6 +51,7 @@ export function ReopenTenant({
         closedAt: tenant.closedAt,
         needsUntil: reopen?.needsUntil ?? false,
         overdue: tenant.billing.pastDueSince !== null,
+        subscription: tenant.billing.subscription,
       },
     }));
   const close = () => setAsked((last) => (last ? { ...last, open: false } : last));
@@ -74,9 +81,9 @@ export function ReopenTenant({
           open={asked.open}
           seen={asked.seen}
           onClose={close}
-          onSaved={() => {
+          onSaved={(...saved) => {
             close();
-            onSaved();
+            onSaved(...saved);
           }}
         />
       ) : null}
@@ -93,9 +100,10 @@ function ReopenDialog({
   open: boolean;
   seen: Opened;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: Saved;
 }) {
   const { t } = useTranslation('admin');
+  const when = useMoment();
   const client = useQueryClient();
   const sameStaff = useSameStaff(open);
   const [typed, setTyped] = useState('');
@@ -108,9 +116,10 @@ function ReopenDialog({
   const refresh = () => client.invalidateQueries({ queryKey: ['tenants'] });
 
   const send = async (reason: string) => {
+    let opened: Answer | undefined;
     try {
       await sameStaff();
-      await api.tenants.reopen({
+      opened = await api.tenants.reopen({
         tenantId: seen.id,
         reason,
         expectedClosedAt: seen.closedAt,
@@ -133,7 +142,7 @@ function ReopenDialog({
       }
     }
     await refresh();
-    onSaved();
+    onSaved(opened?.subscription, opened?.shut === true);
   };
   const confirm = (reason: string) => {
     setBusy(true);
@@ -155,6 +164,14 @@ function ReopenDialog({
       onConfirm={confirm}
       onClose={onClose}
     >
+      {seen.subscription ? (
+        <p className="m-0 text-sm" data-slot="reopen-payment">
+          {/* (Without a day it is over too, and a debt decides.) */}
+          {seen.subscription.ended || !seen.subscription.at
+            ? t('reopen.payment.ended')
+            : t('reopen.payment.ends', { when: when(seen.subscription.at) })}
+        </p>
+      ) : null}
       {seen.needsUntil ? (
         <Field
           id="reopen-until"

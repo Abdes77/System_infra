@@ -26,6 +26,74 @@ const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   }
 };
 
+/** As seeded, with a plan that needs a field: what a proposal of the set-up is made for. */
+const planned = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  const plan = {
+    version: 1,
+    objects: [
+      {
+        source: t.intakeObjectKey,
+        target: { typeKey: 'x_item' },
+        match: { by: 'link' },
+        fields: [
+          {
+            to: { newField: { key: 'x_nick', type: 'text', label: `${t.subdomain} nick` } },
+            from: { column: 'Name' },
+            transform: { kind: 'text' },
+            onError: 'skip_value',
+          },
+        ],
+      },
+    ],
+  };
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_projects set plan = $2::jsonb where id = $1::uuid',
+    [t.intakeProjectId, JSON.stringify(plan)],
+  );
+};
+
+/** A proposal of A for that plan, with a revision the input can name. */
+const proposed = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await planned(call, t);
+  const { status } = await call('intake.setup.propose', {
+    projectId: t.intakeProjectId,
+    planVersion: 0,
+  });
+  if (status !== 200) throw new Error(`intake.setup.propose was answered ${status}`);
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_setup set revision = project_id where project_id = $1::uuid',
+    [t.intakeProjectId],
+  );
+};
+
+/** The same with its one item left out: it needs nothing published, so it can be settled. */
+const leftOut = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await proposed(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_setup set items = jsonb_set(items, '{0,choice}', '"leave"') where project_id = $1::uuid`,
+    [t.intakeProjectId],
+  );
+};
+
+/** The same settled: nothing was made, so nothing stands in the way of taking it back. */
+const settledOnce = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await leftOut(call, t);
+  const { status } = await call('intake.setup.settle', {
+    projectId: t.intakeProjectId,
+    expectedRevision: t.intakeProjectId,
+  });
+  if (status !== 200) throw new Error(`intake.setup.settle was answered ${status}`);
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_setup set revision = project_id where project_id = $1::uuid',
+    [t.intakeProjectId],
+  );
+};
+
 /** The plan of the seeded table. */
 const PLAN = (t: TenantIds) => ({
   version: 1,
@@ -165,6 +233,45 @@ export const procedures: ProcedureInputs = {
     }),
     PROJECT,
   ),
+  // The seeded project has a set-up already.
+  'intake.setup.get': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
+  'intake.setup.propose': {
+    ...entry((t) => ({ projectId: t.intakeProjectId, planVersion: 0 }), PROJECT),
+    prepare: planned,
+  },
+  'intake.setup.save': {
+    ...entry(
+      (t) => ({
+        projectId: t.intakeProjectId,
+        expectedRevision: t.intakeProjectId,
+        choices: [],
+        look: { appName: `${t.subdomain} shown` },
+      }),
+      PROJECT,
+    ),
+    prepare: proposed,
+  },
+  'intake.setup.ops': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: proposed,
+  },
+  'intake.setup.settle': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: leftOut,
+  },
+  'intake.setup.revert': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: settledOnce,
+  },
   'intake.preview.start': {
     ...entry((t) => ({ projectId: t.intakeProjectId, planVersion: 1 }), PROJECT),
     prepare: withPlan,

@@ -5,8 +5,8 @@
 //   only `packages/server/src/personal/makers.ts` and tests may import that function.
 // - `ownRows` builds the condition of every read, update and delete, `ownColumns` the owner of
 //   every insert. Both take a `PersonalUser` alone, so no statement gets an id from an input.
-// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal` alone sends a
-// statement, in the transaction it is given.
+// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal`,
+// `countLeavingAnew` and `markNameLater` alone send a statement, in the transaction they are given.
 
 import type { TenantWriteTx } from './contract.ts';
 
@@ -128,8 +128,10 @@ const PART_COLUMN: Readonly<Record<PersonalPart, string>> = Object.freeze({
 
 /**
  * Says in `tenant.personal_users` whether `who` has rows of `part`, in the change of the part. It
- * sets that one mark, never the others, `gone_since` or `swept_at`; a row whose three marks are
- * false stays (the sweep and `forgetPersonal` handle rows).
+ * sets that one mark, never the others or `swept_at`, and takes `gone_since` off: whoever changes
+ * something is a member, so when they are removed again their days are counted anew, although no run
+ * of the sweep saw them in between (TUP5-F6). A row whose three marks are false stays (the sweep and
+ * `forgetPersonal` handle rows).
  *
  * EVERY change that writes a row of a part calls this, AS ITS FIRST WRITE, also when the mark
  * stands already: the upsert takes the lock of the user's row that `forgetPersonal` waits on. A
@@ -152,8 +154,46 @@ export async function markPersonal(
   await tx.query(
     `insert into tenant.personal_users as mine (${own.columns}, ${mark})
      values (${own.values}, $3::boolean)
-     on conflict (${own.columns}) do update set ${mark} = excluded.${mark}
+     on conflict (${own.columns}) do update set ${mark} = excluded.${mark}, gone_since = null
       where ${ownRows('personal_users', who, 'mine').text}`,
     [...own.params, on],
+  );
+}
+
+/**
+ * Takes the note `gone_since` off the row of `userId` in the transaction's tenant, so that their 30
+ * days are counted from when they leave next (TUP5-F6). For the changes that make somebody a member,
+ * and for a restore, which says anew who is one: no run of the sweep need have seen them in between.
+ * Answers whether there was a note.
+ *
+ * It takes a user id and no `PersonalUser`, as those changes hold no more, and it gives nothing of
+ * the user's away: it reads none of their rows, sets no mark, leaves `swept_at`, and makes no row for
+ * somebody who has none. Without a note it changes nothing and waits for nobody; with one it waits
+ * for the lock of that row, which a forgetting holds for its last, short transaction. It takes no
+ * other lock of the personal tables, so the two never wait on each other.
+ */
+export async function countLeavingAnew(tx: TenantWriteTx, userId: string): Promise<boolean> {
+  const own = ownRows('personal_users', personalUser(tx.tenantId, userId));
+  const noted = await tx.query(
+    `update tenant.personal_users set gone_since = null
+      where ${own.text} and gone_since is not null returning 1 as noted`,
+    [...own.params],
+  );
+  return noted.length > 0;
+}
+
+/**
+ * Says in `tenant.personal_users` that `who` was asked for their own name in this workspace and
+ * said "Later" (migration 5941). It is no part of the layer: no rows stand behind it, so it is the
+ * whole change. It is never taken back; the row goes when the person leaves or is erased.
+ */
+export async function markNameLater(tx: TenantWriteTx, who: PersonalUser): Promise<void> {
+  const own = ownColumns('personal_users', who);
+  await tx.query(
+    `insert into tenant.personal_users as mine (${own.columns}, name_later)
+     values (${own.values}, true)
+     on conflict (${own.columns}) do update set name_later = true
+      where ${ownRows('personal_users', who, 'mine').text}`,
+    [...own.params],
   );
 }

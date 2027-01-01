@@ -6,6 +6,10 @@
 // `approved` or `rejected` through `advanceRun`, which queues the next step. Mode `any`: the first
 // decision decides. Mode `all`: every assignee (escalation assignees too) approves, or the first
 // rejection rejects. Only an assignee decides: anyone else, and an unknown id, is `NotFoundError`.
+// Somebody who leaves the workspace loses their open tasks with their roles (../auth/left-roles.ts);
+// `settleLeft` then decides each of those approvals by who is left: approved when all of them had
+// approved, rejected with the reason `no_approvers` when nobody is left, which the workflow's owner is
+// told, else still open.
 // The reads (`listApprovals`, `getApproval`, `openApprovalCount`) see only the caller's own
 // assignments; the procedures `approvals.*` (T08ES19) are built on them.
 import type { LocalizedText } from '@erp/config';
@@ -19,9 +23,10 @@ import {
 } from '@erp/db';
 import { cancelJob } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
-import { archiveNotifications } from '../notifications/notify.ts';
+import { archiveNotifications, notifyAll } from '../notifications/notify.ts';
 import { advanceRun, StaleStepError } from './advance.ts';
 import {
+  APPROVAL_ENDED_KIND,
   APPROVAL_ESCALATED_KIND,
   APPROVAL_KIND,
   RUN_COLUMNS,
@@ -29,6 +34,9 @@ import {
   STEP_RUN_COLUMNS,
   stepRunRowOf,
 } from './runs.ts';
+
+/** Why an approval was rejected that nobody decided: everybody who was asked has left. */
+export const NO_APPROVERS_LEFT = 'no_approvers';
 
 /** The states of an approval. */
 export const APPROVAL_STATES = ['open', 'approved', 'rejected', 'cancelled'] as const;
@@ -81,6 +89,35 @@ interface LockedApproval {
   mode: 'any' | 'all';
   state: ApprovalState;
   escalate_outbox_id: string | null;
+  type_id: string | null;
+  record_id: string | null;
+}
+
+/**
+ * The approval `id` and its run, both locked; null for an unknown id. The run is locked before the
+ * task, in the order `cancelRun` and the step job lock (run, then its step runs and tasks): locking
+ * the task first and the run later (in `advanceRun`) would deadlock against a cancel of the same run.
+ */
+async function lockApproval(tx: TenantWriteTx, id: string): Promise<LockedApproval | null> {
+  const [owner] = await tx.query<{ run_id: string }>(
+    `select run_id::text as run_id from tenant.workflow_approvals
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, id],
+  );
+  if (!owner) return null;
+  await tx.query(
+    `select 1 from tenant.workflow_runs where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, owner.run_id],
+  );
+  const [approval] = await tx.query<LockedApproval>(
+    `select id::text as id, run_id::text as run_id, step_run_id::text as step_run_id, mode, state,
+            escalate_outbox_id::text as escalate_outbox_id, type_id::text as type_id,
+            record_id::text as record_id
+       from tenant.workflow_approvals
+      where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, id],
+  );
+  return approval ?? null;
 }
 
 function checkInput(input: DecideApprovalInput): void {
@@ -124,6 +161,7 @@ async function finish(
   tx: TenantWriteTx,
   approval: LockedApproval,
   state: 'approved' | 'rejected',
+  reason?: typeof NO_APPROVERS_LEFT,
 ): Promise<string | null> {
   await tx.query(
     `update tenant.workflow_approvals set state = $3, decided_at = now()
@@ -149,7 +187,7 @@ async function finish(
     const result = await advanceRun(tx, runRowOf(runRow), stepRun, {
       kind: 'done',
       branch: state,
-      output: { ...stepRun.output, decision: state },
+      output: { ...stepRun.output, decision: state, ...(reason ? { reason } : {}) },
     });
     return result.nextStepRunId;
   } catch (error) {
@@ -192,27 +230,7 @@ export async function decideApproval(
     authorize: async () => {},
     validate: async () => checkInput(input),
     async apply(tx) {
-      // The run is locked before the task, in the order `cancelRun` and the step job lock
-      // (run, then its step runs and tasks): locking the task first and the run later (in
-      // `advanceRun`) would deadlock against a cancel of the same run.
-      const [owner] = await tx.query<{ run_id: string }>(
-        `select run_id::text as run_id from tenant.workflow_approvals
-          where tenant_id = $1::uuid and id = $2::uuid`,
-        [tx.tenantId, id],
-      );
-      if (!owner) throw new NotFoundError('unknown approval');
-      await tx.query(
-        `select 1 from tenant.workflow_runs where tenant_id = $1::uuid and id = $2::uuid
-            for update`,
-        [tx.tenantId, owner.run_id],
-      );
-      const [approval] = await tx.query<LockedApproval>(
-        `select id::text as id, run_id::text as run_id, step_run_id::text as step_run_id, mode,
-                state, escalate_outbox_id::text as escalate_outbox_id
-           from tenant.workflow_approvals
-          where tenant_id = $1::uuid and id = $2::uuid for update`,
-        [tx.tenantId, id],
-      );
+      const approval = await lockApproval(tx, id);
       if (!approval) throw new NotFoundError('unknown approval');
       const [mine] = await tx.query<{ decision: ApprovalDecision | null }>(
         `select decision from tenant.workflow_approval_assignees
@@ -268,6 +286,101 @@ export async function decideApproval(
   return { id: result.id, state: result.state };
 }
 
+/** Nothing has to be decided or taken back: rolls back. */
+class NothingToSettle extends Error {}
+
+/** The members, one of whom must be left to decide and to whom a notice can go, and the workspace's administrators. */
+export interface Told {
+  members: ReadonlySet<string>;
+  admins: readonly string[];
+}
+
+/**
+ * Who is told that a run's workflow ended an approval without anybody: its owner, who is the person
+ * that published the configuration the run started from; the administrators when that was nobody of
+ * the workspace (staff, a seed, or somebody who has left too).
+ */
+async function ownersOf(tx: TenantWriteTx, runId: string, told: Told): Promise<string[]> {
+  const [row] = await tx.query<{ id: string | null }>(
+    `select v.created_by::text as id from tenant.workflow_runs r
+       join tenant.config_versions v on v.tenant_id = r.tenant_id and v.version = r.config_version
+      where r.tenant_id = $1::uuid and r.id = $2::uuid`,
+    [tx.tenantId, runId],
+  );
+  const id = row?.id;
+  return id && told.members.has(id) ? [id] : [...told.admins];
+}
+
+/**
+ * Decides approval `approvalId` by who is left once `userId`, who was asked, has left the workspace
+ * (their open task is gone already; null when only the approval is known), in one change (audit action and event `approval.settle`,
+ * identifiers only). Resolves to its state; null when there was nothing to do. Safe to repeat.
+ */
+export async function settleLeft(
+  db: TenantDb,
+  actor: Actor,
+  { approvalId, userId }: { approvalId: string; userId: string | null },
+  told: Told,
+): Promise<ApprovalState | null> {
+  try {
+    const result = await commitChange(db, {
+      actor,
+      action: 'approval.settle',
+      object: { kind: 'workflow_approval', id: approvalId },
+      authorize: async () => {},
+      validate: async () => {},
+      async apply(tx) {
+        const approval = await lockApproval(tx, approvalId);
+        if (approval?.state !== 'open') throw new NothingToSettle();
+        const left = await tx.query<{ user_id: string; decision: ApprovalDecision | null }>(
+          `select user_id::text as user_id, decision from tenant.workflow_approval_assignees
+            where tenant_id = $1::uuid and approval_id = $2::uuid`,
+          [tx.tenantId, approvalId],
+        );
+        let archived = 0;
+        if (userId !== null && !left.some((a) => a.user_id === userId)) {
+          for (const kind of [APPROVAL_KIND, APPROVAL_ESCALATED_KIND]) {
+            const theirs = { kind, dedupeKey: approvalId, userIds: [userId] };
+            archived += await archiveNotifications(tx, theirs);
+          }
+        }
+        const ids = { approvalId, runId: approval.run_id };
+        // A task that waits keeps it open: that of somebody who has left is closed by their removal.
+        if (left.some((a) => a.decision !== 'approve')) {
+          if (archived === 0) throw new NothingToSettle();
+          return { ...ids, state: 'open' as const };
+        }
+        // Somebody who approved and then left is no longer there to answer for it alone.
+        if (left.some((a) => told.members.has(a.user_id))) {
+          await finish(tx, approval, 'approved');
+          return { ...ids, state: 'approved' as const };
+        }
+        await finish(tx, approval, 'rejected', NO_APPROVERS_LEFT);
+        const record =
+          approval.type_id !== null && approval.record_id !== null
+            ? { typeId: approval.type_id, recordId: approval.record_id }
+            : {};
+        await notifyAll(tx, {
+          kind: APPROVAL_ENDED_KIND,
+          userIds: await ownersOf(tx, approval.run_id, told),
+          actorUserId: null,
+          ...record,
+          subject: ids,
+          // Another key than the approval's own notices, which one of them may have had.
+          dedupeKey: `ended:${approvalId}`,
+        });
+        return { ...ids, state: 'rejected' as const, reason: NO_APPROVERS_LEFT };
+      },
+      audit: (r) => r,
+      events: (r) => [{ topic: 'approval.settle', payload: r }],
+    });
+    return result.state;
+  } catch (error) {
+    if (error instanceof NothingToSettle) return null;
+    throw error;
+  }
+}
+
 /** An approval as one of its assignees sees it in a list. */
 export interface ApprovalSummary {
   id: string;
@@ -294,6 +407,8 @@ export interface ApprovalDetail extends ApprovalSummary {
     addedBy: 'step' | 'escalation';
     decision: ApprovalDecision | null;
     decidedAt: Date | null;
+    /** What they wrote with the decision; kept on this row only, never in the audit or outbox. */
+    comment: string | null;
   }[];
 }
 
@@ -455,8 +570,9 @@ export async function getApproval(
       added_by: 'step' | 'escalation';
       decision: ApprovalDecision | null;
       decided_at: string | Date | null;
+      comment: string | null;
     }>(
-      `select user_id::text as user_id, added_by, decision, decided_at
+      `select user_id::text as user_id, added_by, decision, decided_at, comment
          from tenant.workflow_approval_assignees
         where tenant_id = $1::uuid and approval_id = $2::uuid
         order by added_by desc, user_id`,
@@ -469,6 +585,7 @@ export async function getApproval(
         addedBy: p.added_by,
         decision: p.decision ?? null,
         decidedAt: time(p.decided_at),
+        comment: p.comment ?? null,
       })),
     };
   });

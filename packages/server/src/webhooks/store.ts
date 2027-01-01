@@ -27,6 +27,7 @@ import {
   SecretsUnavailableError,
   sealSecrets,
 } from '../connectors/secret-box.ts';
+import type { RightsCheck } from '../workflows/caller-holder.ts';
 import {
   clockOf,
   type LockedEndpoint,
@@ -75,11 +76,8 @@ function withSecrets<T>(fn: () => T): T {
 
 const noCheck = async (): Promise<void> => {};
 
-/**
- * Throws when the caller may not have an endpoint act as its role. Asked in the transaction that
- * writes, so that neither the role nor the caller's rights change in between.
- */
-export type RoleCheck = (tx: TenantWriteTx) => Promise<void>;
+/** Throws when the caller may not have an endpoint act as its role, or may not write one. */
+export type RoleCheck = RightsCheck;
 
 /** One change of an endpoint or its deliveries: its audit row, and its event `{ endpointId }`. */
 function commitWebhook<T>(
@@ -321,14 +319,15 @@ async function expireWaiting(tx: TenantWriteTx, endpointId: string): Promise<num
 /**
  * Changes the endpoint (`webhook.update`) when it is still at `expectedVersion`. A new address
  * starts `url_since` anew; enabling a disabled endpoint clears its failures and counts it against
- * `limit`; disabling ends what waits for it. `mayActAs`: absent for a change that sends nothing else.
+ * `limit`; disabling ends what waits for it. `mayWrite`: for a change that sends nothing else, without
+ * the role's rights.
  */
 export async function updateEndpoint(
   db: TenantDb,
   actor: Actor,
   input: { id: string; expectedVersion: number; roleId: string; change: EndpointChange },
   limit: number,
-  mayActAs: RoleCheck | undefined,
+  mayWrite: RoleCheck,
 ): Promise<{ version: number }> {
   const { id, expectedVersion, roleId, change } = input;
   const { name, address, events, typeIds, status } = change;
@@ -383,7 +382,7 @@ export async function updateEndpoint(
       ...(status ? { status } : {}),
       ...(status === 'disabled' ? { expired } : {}),
     }),
-    mayActAs,
+    mayWrite,
   );
   return { version };
 }
@@ -395,11 +394,13 @@ export async function updateEndpoint(
 export async function rotateEndpointSecret(
   db: TenantDb,
   actor: Actor,
-  id: string,
+  input: { id: string; roleId: string },
+  mayActAs: RoleCheck,
 ): Promise<{ secret: string }> {
+  const { id, roleId } = input;
   const secret = newWebhookSecret();
-  await commitWebhook(db, actor, 'webhook.rotate', id, async (tx) => {
-    const { secret_box } = await lockForChange(tx, id);
+  const apply = async (tx: TenantWriteTx) => {
+    const { secret_box } = await lockForChange(tx, id, roleId);
     const box = withSecrets(() => {
       const { current } = openSecrets(tx.tenantId, id, secret_box);
       if (current === undefined) throw new SecretsUnavailableError();
@@ -412,7 +413,8 @@ export async function rotateEndpointSecret(
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, id, JSON.stringify(box), WEBHOOK_SECRET_OVERLAP, actor.userId],
     );
-  });
+  };
+  await commitWebhook(db, actor, 'webhook.rotate', id, apply, undefined, mayActAs);
   return { secret };
 }
 

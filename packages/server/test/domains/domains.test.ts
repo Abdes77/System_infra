@@ -301,9 +301,13 @@ describe('remove', () => {
       'domain.activate',
       'domain.remove',
     ]);
-    // The name is free again, for another tenant too.
-    expect((await request(b, name)).status).toBe(200);
-    await call(b, 'domains.remove', { hostname: name });
+    // The name is free again: for this tenant as before, for another one with a proof of its own
+    // (./names-change-hands.test.ts).
+    const other = await request(b, name);
+    expect(other.status).toBe(409);
+    expect(other.data).toMatchObject({ data: { reason: 'hostname_proof' } });
+    expect((await request(a, name)).status).toBe(200);
+    await call(a, 'domains.remove', { hostname: name });
   });
 
   it('removes a pending domain too', async () => {

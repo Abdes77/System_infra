@@ -16,15 +16,18 @@
 // provider step is never a first factor a two-factor challenge may follow, so it opens nothing but
 // the choice, which only selects a limit of the session.
 import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import { cookieValues, hostCookie } from '../middleware/host-cookie.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 // A cycle (./instance.ts reaches this file through ./signin-hooks.ts): this file reads
 // `authSecret` and `secureCookies` only inside functions, never while the modules load.
 import { authSecret, secureCookies } from './instance.ts';
 
 export const STEP_COOKIE = 'erp.signin_step';
+/** Its name here (../middleware/host-cookie.ts). */
+export const stepCookie = (): string => hostCookie(STEP_COOKIE, secureCookies());
 /** How long the second step may follow the first (the library's own challenge lasts as long). */
 export const STEP_SECONDS = 600;
-/** The cookie is sent only to the sign-in routes. */
+/** The path of the cookie where its name has no prefix; `__Host-` asks for `/`. */
 export const STEP_PATH = AUTH_BASE_PATH;
 
 /** The version prefix of the value; another prefix reads as no cookie. */
@@ -109,22 +112,9 @@ export function decodeStep(
   return { method: m, remember: r, address: a, expiresAt };
 }
 
-/** The values of the cookie `name` in a `Cookie` request header, in order. */
-export function cookieValues(header: string | null | undefined, name: string): string[] {
-  if (!header) return [];
-  const out: string[] = [];
-  for (const part of header.split(';')) {
-    const at = part.indexOf('=');
-    if (at < 0) continue;
-    if (part.slice(0, at).trim() !== name) continue;
-    out.push(part.slice(at + 1).trim());
-  }
-  return out;
-}
-
 /** True when the request header carries a step cookie at all (valid or not). */
 export function hasStepCookie(cookieHeader: string | null | undefined): boolean {
-  return cookieValues(cookieHeader, STEP_COOKIE).length > 0;
+  return cookieValues(cookieHeader, stepCookie()).length > 0;
 }
 
 /** The step of a request's `Cookie` header: the first value that is sound and unexpired, or null. */
@@ -132,7 +122,7 @@ export function readStep(
   cookieHeader: string | null | undefined,
   now: Date = new Date(),
 ): SigninStep | null {
-  for (const value of cookieValues(cookieHeader, STEP_COOKIE)) {
+  for (const value of cookieValues(cookieHeader, stepCookie())) {
     const step = decodeStep(value, now);
     if (step) return step;
   }
@@ -175,7 +165,7 @@ export interface CookieWriter {
 
 const attributes = (maxAge: number) => ({
   maxAge,
-  path: STEP_PATH,
+  path: secureCookies() ? '/' : STEP_PATH,
   httpOnly: true,
   secure: secureCookies(),
   sameSite: 'lax' as const,
@@ -193,7 +183,7 @@ export function writeStep(
     address: addressDigest(input.email),
     expiresAt: new Date(now.getTime() + STEP_SECONDS * 1000),
   };
-  ctx.setCookie(STEP_COOKIE, encodeStep(step), attributes(STEP_SECONDS));
+  ctx.setCookie(stepCookie(), encodeStep(step), attributes(STEP_SECONDS));
   return step;
 }
 
@@ -208,5 +198,5 @@ export function writeProviderStep(
 
 /** Expires the step cookie on the answer. */
 export function clearStep(ctx: CookieWriter): void {
-  ctx.setCookie(STEP_COOKIE, '', attributes(0));
+  ctx.setCookie(stepCookie(), '', attributes(0));
 }

@@ -15,7 +15,7 @@
 // bucket (`rate.perLink`) is charged once the row is read and `rate.portal` never, and every reason
 // why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`, before
 // anything about the link is read.
-import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
+import { type PortalProcedureMeta, portalContract, procedureMetas } from '@erp/api-contract';
 import { getTenantDb } from '@erp/db';
 import { implement, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -44,12 +44,7 @@ export const PORTAL_RPC_PREFIX = '/api/rpc';
 export const portalImpl = implement(portalContract).$context<PortalContext>();
 
 /** The meta of every portal procedure by its path (`portal/me`). */
-const METAS: ReadonlyMap<string, PortalProcedureMeta> = new Map(
-  contractToJson(portalContract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as PortalProcedureMeta,
-  ]),
-);
+const METAS = procedureMetas<PortalProcedureMeta>(portalContract);
 
 /** The procedure path of a request: `/api/rpc/portal/me` is `portal/me`. */
 function procedurePath(request: Request): string {
@@ -140,6 +135,14 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     // Every procedure whose `access` is not `none` has a portal user or a link here, and so an access.
     const acting = link ? await withLinkAccess(context, link) : await withPortalAccess(context);
     if (acting === null) return notFound();
+    // A procedure answers `POST` only, its reads too (`procedureMethodStage` of the member API says why).
+    // Here, and not before the host, because a request refused for its method is charged like any other.
+    if (c.req.method !== 'POST') {
+      return new Response(null, {
+        status: 405,
+        headers: { allow: 'POST', 'x-request-id': requestId },
+      });
+    }
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
       context: acting,

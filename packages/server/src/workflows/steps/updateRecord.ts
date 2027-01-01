@@ -5,13 +5,15 @@
 // equals the stored one nothing is written (`skipped`); otherwise the fields that differ are
 // written with the version read and the step run's `command_id`: a job repeated after the write
 // replays it and writes no second version, and a write since the read is a `CONFLICT`, which is
-// transient (the job is retried and reads again).
+// transient (the job is retried and reads again). A step that a person retried writes nothing when an
+// earlier try of it did (./tries.ts).
 import type { FieldValue, ValuesPatch } from '@erp/records';
 import { type Step, scopeAt } from '@erp/workflow';
 import { RunFailure } from '../errors.ts';
 import { refusedValues, storeFailure, valuesOf } from './createRecord.ts';
 import type { StepContext } from './index.ts';
 import { defineStepRunner } from './registry.ts';
+import { recordCommand, writtenBefore } from './tries.ts';
 
 type UpdateRecordStep = Extract<Step, { type: 'updateRecord' }>;
 
@@ -70,6 +72,8 @@ function same(stored: FieldValue | undefined, value: FieldValue | null): boolean
 defineStepRunner('updateRecord', async (ctx) => {
   const step = ctx.step as UpdateRecordStep;
   try {
+    const before = await writtenBefore(ctx);
+    if (before !== null) return { kind: 'done', output: { recordId: before } };
     const target = await targetOf(ctx, step);
     if (!target) return { kind: 'fail', code: 'not_found' };
     const store = ctx.principal.store;
@@ -84,10 +88,11 @@ defineStepRunner('updateRecord', async (ctx) => {
     if (Object.keys(patch).length === 0) {
       return { kind: 'done', output: { recordId: row.id, skipped: true } };
     }
+    ctx.job.signal.throwIfAborted();
     const written = await store.update(target.typeId, target.id, {
       expectedVersion: row.version,
       values: patch,
-      commandId: ctx.stepRun.commandId,
+      commandId: recordCommand(ctx),
     });
     return { kind: 'done', output: { recordId: written.id } };
   } catch (error) {

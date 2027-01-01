@@ -30,6 +30,7 @@ import {
   useNewestPage,
 } from '../live/newest-page.ts';
 import type { ScheduleApi } from '../meetings.ts';
+import { askFor } from '../own.ts';
 
 type MeetingsMembers = Omit<MeetingsAccess, 'timeZoneOfMember' | 'mayCustomize'> & {
   /** Reads the coming meetings and the zone ahead of their drawing; never rejects. */
@@ -124,6 +125,8 @@ export function createMeetingsMembers(
   input: AheadInput & { schedule: ScheduleApi; cache: OwnCache },
 ): MeetingsMembers {
   const { api, client, cache, tenantId, userId, schedule } = input;
+  /** What a press asks for: for this member, and for nobody after them. */
+  const ask = askFor(cache);
   const memory = memoryOf(client, tenantId, userId);
 
   /** As the hook drawn last found it: a write is no hook and cannot ask the page. */
@@ -263,7 +266,7 @@ export function createMeetingsMembers(
     for (let again = false; ; again = true) {
       try {
         const row = await repeated(
-          () => schedule.book({ ...meeting, commandId }) as Promise<RecordRow>,
+          () => ask(() => schedule.book({ ...meeting, commandId }) as Promise<RecordRow>),
           () => {
             unsure = true;
             // Signed out meanwhile: nothing of the member before is booked under the next one.
@@ -278,6 +281,8 @@ export function createMeetingsMembers(
         return { result: 'booked', row };
       } catch (error) {
         const refusal = error as Refusal;
+        // Given up for the member before: whether it was booked is not known here.
+        if (!cache.mine()) return { result: 'unknown' };
         // The time may be taken by this very booking, stored by the call before while this one
         // looked: asked once more, the server finds it.
         const maybeOwn = unsure && refusal.refusal === 'schedule_slot_unavailable';
@@ -473,7 +478,7 @@ export function createMeetingsMembers(
     cancel: (bookingId) =>
       once(client, `cancel ${tenantId} ${userId} ${bookingId}`, async () => {
         try {
-          const row = (await asked(() => schedule.cancel({ bookingId }))) as RecordRow;
+          const row = (await asked(() => ask(() => schedule.cancel({ bookingId })))) as RecordRow;
           changed(row.typeId);
           return row;
         } catch (error) {

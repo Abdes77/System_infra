@@ -141,6 +141,28 @@ export const WORKFLOW_APPROVAL_ESCALATED = defineNotificationKind({
   link: approvalLink,
 });
 
+/** Where the notice of an ended approval leads: the run it was part of. */
+const runLink = (n: NotificationLinkInput): string | null => {
+  const id = (n.subject as { runId?: unknown } | null)?.runId;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)
+    ? `/settings/workflows/runs?run=${id}`
+    : null;
+};
+
+/**
+ * An approval counts as rejected because everybody who was asked has left the workspace: raised by
+ * `settleLeft` (`workflows/approvals.ts`) in the change that rejects it, for the workflow's owner (who
+ * published it, else the administrators). The subject holds the ids of the approval and the run only.
+ */
+export const WORKFLOW_APPROVAL_ENDED = defineNotificationKind({
+  key: 'workflow.approval_ended',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'workflow.approval_ended.title',
+  bodyKey: 'workflow.approval_ended.body',
+  link: runLink,
+});
+
 /**
  * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
  * sign-in or its server could not be reached. Raised for the tenant's administrators by the
@@ -232,6 +254,7 @@ export const INBOX_HANDOFF = defineNotificationKind({
 const UNANSWERED_CAUSES = [
   'limit',
   'unreachable',
+  'account',
   'opted_out',
   'other_sender',
   'more',
@@ -246,7 +269,7 @@ const unansweredCause = (subject: unknown): string | undefined => {
 
 /**
  * A customer's message stands unanswered and why (TINB4S06d): the tenant's AI limit (day or month)
- * is used up, the AI could not be reached to the reply job's last attempt, the writer opted out of the
+ * is used up, the AI could not be reached to the reply job's last attempt, the account does not pay, the writer opted out of the
  * AI's answers, or somebody else than the customer wrote into their thread (TINB4S08f). Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
  * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of

@@ -506,6 +506,72 @@
     "closedBy": "packages/server/test/assistant-files/attacks.test.ts"
   },
   {
+    "id": "F-TAS1-01",
+    "title": "The assistant could not propose a file on a saved record",
+    "severity": "low",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/server/src/assistant/names.ts, packages/server/src/assistant/rules/records.ts",
+    "fix": "The card of a change looks the name of a file up through `files.info`, which needs the id of the field; it was asked without one, so the card was hidden and the change was refused. It failed safe: nothing was shown or saved. Closed by TAS1S13: the card passes the id of the field, and the change is proposed as any other.",
+    "test": "packages/server/test/assistant/turn-yes.test.ts (F-TAS1-01: a file put on a saved record is proposed, and waits for the button)",
+    "step": "TAS1S13",
+    "closedBy": "packages/server/test/assistant/turn-yes.test.ts"
+  },
+  {
+    "id": "F-TAS1-02",
+    "title": "A stop during the last look before an unasked save was not seen",
+    "severity": "medium",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/server/src/assistant/turns/autosave.ts",
+    "fix": "Before a save without a question everything is asked once more. The turn and the user's own switch were read first, and several reads came after them, so a user who pressed stop, or switched \"ask before saving\" on, in that time still got the save. Closed by TAS1S13: both are read again as the last thing, and the change is an open card then.",
+    "test": "packages/server/test/assistant/turn-autosave.test.ts (F-TAS1-02: %s during the last read before the save: an open card)",
+    "step": "TAS1S13",
+    "closedBy": "packages/server/test/assistant/turn-autosave.test.ts"
+  },
+  {
+    "id": "F-TAS1-03",
+    "title": "The audit could say \"saved without a question\" of a change the user had confirmed",
+    "severity": "low",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/server/src/ai/proposals.ts",
+    "fix": "When a press took over a change while the call of the switch was still saving it, the row of that call named the action `ai.action_auto` beside `decidedBy: user`: the action came from the row as it was read, the person from the row as it was then. Closed by TAS1S13: both come from the locked row. One that was opened again meanwhile names nobody, and is told as saved by the switch that came with it.",
+    "test": "packages/server/test/assistant/turn-autosave.test.ts (F-TAS1-03: a press took it over while the switch was saving: the audit names the user; opened again while the switch was saving: the audit names no user)",
+    "step": "TAS1S13",
+    "closedBy": "packages/server/test/assistant/turn-autosave.test.ts"
+  },
+  {
+    "id": "F-TAS1-04",
+    "title": "An unasked change whose call was killed could be confirmed and not turned down",
+    "severity": "low",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/server/src/ai/actions.ts",
+    "fix": "A call killed between the start of an unasked save and the save left the change begun. Its card could be confirmed and never put away, though the user had never said yes to it. Closed by TAS1S13: once that call must be over (40 seconds, as for a press) turning it down opens it again and dismisses it; one that was saved after all is told as saved.",
+    "test": "packages/server/test/assistant/turn-autosave.test.ts (F-TAS1-04: left alone, it can be put away once its call must be over, and only then)",
+    "step": "TAS1S13",
+    "closedBy": "packages/server/test/assistant/turn-autosave.test.ts"
+  },
+  {
+    "id": "F-TAS1-05",
+    "title": "A change that a press had taken over could be opened again under it",
+    "severity": "low",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/server/src/ai/proposals.ts, packages/server/src/ai/actions.ts",
+    "fix": "Opening a begun change again looked only at whether it was begun, not at who had begun it. When the user pressed Confirm on a change the switch had begun, while another call of the turn (which had read it before) opened it again, the card was open while the press was saving it, and could be turned down although it was saved. Nothing was saved twice: the command id is one. Closed by TAS1S13: who holds the change is compared under the lock, and the switch leaves one that a press has taken over.",
+    "test": "packages/server/test/assistant/turn-autosave.test.ts (F-TAS1-05: what a press took over is not opened under it, by a dismiss or by the turn)",
+    "step": "TAS1S13",
+    "closedBy": "packages/server/test/assistant/turn-autosave.test.ts"
+  },
+  {
+    "id": "F-TAS1-06",
+    "title": "A spoken yes could count a sentence as heard that was played in another conversation",
+    "severity": "low",
+    "boundary": "The assistant's turns (track TAS1)",
+    "where": "packages/runtime/src/assistant/runner.ts",
+    "fix": "The runner in the browser kept one conversation for each number of an answer, though the numbers count inside one conversation. With two conversations at the same number, the end of the sentence of the first marked the sentence of the second as heard, so a spoken yes there could confirm what the user had read but not heard. No screen uses it yet. Closed by TAS1S13: the caller may name the conversation, and a number that two conversations have answered counts as heard in neither without it.",
+    "test": "packages/runtime/test/assistant/runner.test.ts (F-TAS1-06: the same seq of another conversation, answered meanwhile, was not heard)",
+    "step": "TAS1S13",
+    "closedBy": "packages/runtime/test/assistant/runner.test.ts"
+  },
+  {
     "id": "F-TAS10-1",
     "title": "A field only the policy hides was taken for visible in a screen of the assistant",
     "severity": "low",
@@ -1424,8 +1490,8 @@
     "severity": "medium",
     "boundary": "Members of one company, field rights in the inbox (track TINB4)",
     "where": "packages/server/src/inbox/leads.ts",
-    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member gets a cursor that names the lead alone, whose time the server reads again, and one that names a time is refused.",
-    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page)",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member is refused the unread leads as the list of every lead refuses them, whatever the cursor.",
+    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a member from whom that time is hidden is refused the unread leads as every lead)",
     "step": "TINB4S09",
     "closedBy": "packages/server/test/procedures/inbox-unread-cursor.test.ts"
   },

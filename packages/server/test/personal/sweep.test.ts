@@ -2,7 +2,7 @@
 // days forgotten, the parts clean up for the members, an error never counts as "gone", and a run
 // killed anywhere is repeated without harm. Runs go through a real queue and the real runner, sent
 // as a schedule sends them; the parts are the test's own (sweep-support.ts).
-import { commitChange, TenantBusyError, type TenantDb } from '@erp/db';
+import { commitChange, personalUser, TenantBusyError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import { withConn } from '@erp/db/testing';
@@ -18,9 +18,12 @@ import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { PERSONAL_SWEEP_JOB, registerPersonalSweepJob } from '../../src/jobs/personal-sweep.ts';
+import { NAVIGATION, readLayouts, writeLayout } from '../../src/personal/layouts.ts';
+import { layoutPart } from '../../src/personal/parts/layout.ts';
 import type { PersonalPartEntry, PersonalSweepInput } from '../../src/personal/parts.ts';
 import { SWEEP_BUDGET_MS, sweepRun } from '../../src/personal/sweep.ts';
 import { closeTenant, seedPlan } from '../request-path/support.ts';
+import { ownChange } from './support.ts';
 import {
   addMembers,
   auditOf,
@@ -162,6 +165,36 @@ describe('who is no member any more', () => {
     expect(await stateOf(t)).toEqual({
       [t.member]: { goneSince: null, sweptAt: AT, things: ['a', 'b'] },
     });
+  });
+});
+
+describe('back, and gone again', () => {
+  it('back 1: removed and noted, back and arranges something, removed again: the 30 days begin anew', async () => {
+    const t = await sweepTenant();
+    const [user] = (await addMembers(t, 1)) as [string];
+    const who = personalUser(t.tenantId, user);
+    const arrange = (id: string) =>
+      ownChange(t.db, user, (tx) =>
+        writeLayout(tx, who, NAVIGATION, { root: { order: [id], hidden: [] } }),
+      );
+    /** What a run `days` after the first leaves, while the user is no member. */
+    const removed = async (days: number) => {
+      const now = later(days * 24 * HOUR);
+      const memberOf = async () => null;
+      expect((await runSweep(t, { parts: [layoutPart], now, memberOf })).outcome).toBe('done');
+      const rows = await t.db.read((tx) => readLayouts(tx, who));
+      return { goneSince: (await stateOf(t))[user]?.goneSince, layouts: rows.length };
+    };
+    const noted = (days: number) => later(days * 24 * HOUR).toISOString();
+    await arrange('a');
+    expect(await removed(0)).toEqual({ goneSince: noted(0), layouts: 1 });
+    // Back: no run sees them as a member, and they arrange something.
+    await arrange('b');
+    expect((await stateOf(t))[user]?.goneSince).toBeNull();
+    // Removed again. By the first date they would be forgotten now; by the second in 30 days.
+    expect(await removed(31)).toEqual({ goneSince: noted(31), layouts: 1 });
+    expect(await removed(60)).toEqual({ goneSince: noted(31), layouts: 1 });
+    expect(await removed(62)).toEqual({ goneSince: undefined, layouts: 0 });
   });
 });
 

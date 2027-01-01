@@ -243,6 +243,13 @@ describe('a card-less trial', () => {
     // session on the workspace.
     const url = new URL(handoffUrl);
     const token = url.searchParams.get('token') ?? '';
+    // It names the founder's sign-in, so a sign-out of the new workspace ends the one they signed up in.
+    const [origin] = (await withConn('migrator', 'platform', (c) =>
+      c.query('select browser_id from platform.handoffs where token_hash = $1', [
+        createHash('sha256').update(token).digest('hex'),
+      ]),
+    )) as { browser_id: string | null }[];
+    expect(origin?.browser_id).toEqual(expect.any(String));
     const [ticket] = (await withConn('migrator', 'platform', (c) =>
       c.query('select methods from platform.handoffs where token_hash = $1', [
         createHash('sha256').update(token).digest('hex'),

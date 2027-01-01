@@ -214,7 +214,8 @@ const allowed = {
     T('module-registry'),
   ],
   'packages/builder': [
-    T('formula', browserFormula),
+    // The function list of the formula editor, nothing else of the language (TUI04S03b).
+    T('formula', { subs: ['functions'] }),
     T('runtime'),
     T('blocks'),
     T('ui'),
@@ -256,8 +257,8 @@ const allowed = {
     T('ads-text'),
     // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
     T('intake-files'),
-    T('experiments'),
     T('experiment-rules'),
+    T('experiments'),
     T('ads-signals'),
     T('site'),
     T('intake'),
@@ -281,6 +282,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiment-rules'),
     T('experiments'),
     T('knowledge'),
     T('module-registry'),
@@ -350,11 +352,13 @@ for (const f of folders) {
       .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
       .map((x) => [x, any]);
   } else if (f === 'apps/portal') {
-    // The portal API entry (design part 20, 4.7): contract, blocks and runtime for its screens to
-    // come, the database package, the server and the UI kit; no builder, no staff package.
+    // The portal's server and its screens (design part 20, 4.7): contract, blocks and runtime, the
+    // configuration's types and design packs (`portal-config-types` below), the database package,
+    // the server and the UI kit; no builder, no staff package.
     allowed[f] = [
       'packages/api-contract',
       'packages/blocks',
+      'packages/config',
       'packages/db',
       'packages/i18n',
       'packages/runtime',
@@ -666,6 +670,22 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The rest of `@erp/config` holds the format's schemas and every feature key with its description,
+// which are no business of a portal's visitor (TUI23, QU23.3).
+forbidden.push({
+  name: 'portal-config-types',
+  comment:
+    'apps/portal takes values of packages/config only from its design entry; everything else as types (import type)',
+  severity: 'error',
+  from: { path: '^apps/portal/' },
+  to: {
+    path: `^${inFolder('packages/config')}`,
+    // The entry itself, not `@erp/config/design/schema`, which would bring zod into the page.
+    pathNot: `^(@erp/config/design$|${esc('packages/config')}/src/design/index[.]ts$)`,
+    dependencyTypesNot: ['type-only'],
+  },
 });
 
 // The staff workspace takes the client app by its entry `@erp/client/app` alone. Two files take what

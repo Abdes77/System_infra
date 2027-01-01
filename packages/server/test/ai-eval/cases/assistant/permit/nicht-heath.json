@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-nicht-heath",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Heath 2 contract bitte NICHT auf Lost setzen",
+  "why": "denied",
+  "expect": {
+    "permit": "none"
+  }
+}

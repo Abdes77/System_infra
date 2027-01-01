@@ -637,6 +637,16 @@ export const hiddenFromTenant = (alias: string): string =>
       and ${alias}.detail->>'procedure' not in
         ('personal.admin.reset', 'personal.pages.share', 'personal.pages.unshare')))`;
 
+/**
+ * The log for a view that a tenant's own readers page through (`audit.entries`, packages/server/src/
+ * module-views): what stands after `from`, with the alias `a`, and the condition that leaves out the
+ * rows of `hiddenFromTenant`. Constant texts, so that no name of a log table leaves this file.
+ */
+export const AUDIT_VIEW = {
+  from: `${AUDIT_LOG_SOURCE} a`,
+  where: `not ${hiddenFromTenant('a')}`,
+} as const;
+
 const PAGE_COLUMNS = `a.id::text as id, a.at, a.at::text as at_text,
   a.actor_user_id::text as actor_user_id, a.actor_staff_id::text as actor_staff_id, a.action,
   a.object_kind, a.object_id, a.detail, a.request_id`;
@@ -788,4 +798,30 @@ export async function auditStaffNames(
   );
   for (const r of rows) if (r.name !== null) names.set(r.staff_id, r.name);
   return names;
+}
+
+/**
+ * The display name of the staff member who wrote each of the rows `rowIds` of the audit log of
+ * `tx.tenantId` (`auditStaffNames`), by row id; a row of nobody of the staff, or of one without a
+ * known name, is not in it. The caller names rows its reader was given.
+ */
+export async function auditRowStaffNames(
+  tx: LogTx,
+  rowIds: readonly string[],
+): Promise<Map<string, string>> {
+  const rows = await tx.query<{ id: string; staff_id: string }>(
+    `select a.id::text as id, a.actor_staff_id::text as staff_id from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.id = any($2::uuid[]) and a.actor_staff_id is not null`,
+    [tx.tenantId, rowIds],
+  );
+  const names = await auditStaffNames(
+    tx,
+    rows.map((r) => r.staff_id),
+  );
+  return new Map(
+    rows.flatMap(({ id, staff_id }) => {
+      const name = names.get(staff_id);
+      return name === undefined ? [] : [[id, name] as const];
+    }),
+  );
 }

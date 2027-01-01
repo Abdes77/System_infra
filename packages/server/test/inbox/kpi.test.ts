@@ -98,6 +98,7 @@ async function hookTenant(index: number): Promise<HookTenant> {
     'inbox.ai.reply',
     'webhooks.core',
     'totals.rollups',
+    'invoicing.core',
   ];
   await grantFeatures(t.tenantId, features);
   const mark = `kinb${index}x${newId().replaceAll('-', '').slice(-8)}`;

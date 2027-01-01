@@ -27,7 +27,7 @@
 import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
@@ -47,6 +47,7 @@ import {
   serviceUnavailable,
   tenantBusyResponse,
 } from '../middleware/errors.ts';
+import { cookieNamesStage } from '../middleware/host-cookie.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
@@ -67,8 +68,10 @@ import {
   PORTAL_SIGNOUT_PATH,
   PORTAL_SIGNOUTS_PER_MINUTE,
   portalLeaveStage,
+  portalSignOutLimit,
 } from './routes/signin.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
+import { isLocalPlainHttp, PORTAL_COOKIE } from './session.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
 import { portalSettingsReader, portalShutStage, portalStateStage } from './state.ts';
 import { portalUsageStage } from './usage.ts';
@@ -157,6 +160,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // The shared stages are written for the member app's variables, which the portal's extend.
   const shared = app as unknown as Hono<AppEnv>;
 
+  // 0. cookies whose name only looks like one of ours (../middleware/host-cookie.ts).
+  // On a plain-http local stack the name of before is the name still.
+  const [renamed, asBefore] = [cookieNamesStage([PORTAL_COOKIE]), cookieNamesStage([])];
+  shared.use('*', (c, next) => (isLocalPlainHttp(c.req.url) ? asBefore : renamed)(c, next));
   // 1. request id (never the sent one), headers, origin, body limit, settings refusal.
   shared.use(
     '*',
@@ -196,13 +203,15 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // The sign-out's own limit per address, before anything is read.
   shared.use(
     PORTAL_SIGNOUT_PATH,
-    routeLimiter({
-      route: PORTAL_SIGNOUT_PATH,
-      windowSeconds: 60,
-      max: PORTAL_SIGNOUTS_PER_MINUTE,
-      keyByHost: true,
-      ...(deps.now ? { now: deps.now } : {}),
-    }),
+    portalSignOutLimit(
+      routeLimiter({
+        route: PORTAL_SIGNOUT_PATH,
+        windowSeconds: 60,
+        max: PORTAL_SIGNOUTS_PER_MINUTE,
+        keyByHost: true,
+        ...(deps.now ? { now: deps.now } : {}),
+      }) as unknown as MiddlewareHandler<PortalEnv>,
+    ),
   );
 
   // 2. build check.

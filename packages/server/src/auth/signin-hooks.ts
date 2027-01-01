@@ -118,13 +118,6 @@ export interface SessionHookContext {
   context?: {
     session?: { session?: SessionRowLike | null } | null;
     internalAdapter?: SessionAdapter;
-    /** The library's adapter, to read the person's authenticator (model `twoFactor`). */
-    adapter?: {
-      findOne<T>(input: {
-        model: string;
-        where: { field: string; value: string }[];
-      }): Promise<T | null>;
-    };
   };
 }
 
@@ -133,8 +126,6 @@ export interface SessionAdapter {
   /** The user row; `twoFactorEnabled` is the two-factor plugin's field. */
   findUserById(userId: string): Promise<object | null>;
   deleteSession(token: string): Promise<unknown>;
-  /** Used to take back an enrolment whose session is refused. */
-  updateUser?(userId: string, data: { twoFactorEnabled: boolean }): Promise<unknown>;
 }
 
 /** The hostname of the request a hook runs for, or null for a call from server code. */
@@ -184,6 +175,7 @@ interface Given extends SessionRowLike {
 interface OldSession extends SessionRowLike {
   tenantId?: string | null;
   host?: string | null;
+  browserId?: string | null;
 }
 
 /** The step-up of design 2.7 for the routes that change the authenticator (15 minutes). */
@@ -196,18 +188,6 @@ interface Seen {
   /** The person, when the session holds no `sso`: the after hook asks `mustUseSso` again. */
   withoutSso: PolicyUser | null;
   at: number;
-}
-
-/** Whether the person's authenticator is confirmed by now (its first code was right). */
-async function authenticatorConfirmed(
-  ctx: SessionHookContext | null | undefined,
-  userId: string,
-): Promise<boolean> {
-  const found = await ctx?.context?.adapter?.findOne<{ verified?: boolean | null }>({
-    model: 'twoFactor',
-    where: [{ field: 'userId', value: userId }],
-  });
-  return found?.verified === true;
 }
 
 /** A before hook whose insert failed never reaches the after hook: its entry goes after a minute. */
@@ -338,18 +318,6 @@ export function sessionCreateHooks(
     if (route !== undefined && tenantId !== null) {
       const request = { headers: ctx?.request?.headers ?? ctx?.headers ?? new Headers() };
       if (await noting(() => networkRefuses({ tenantId, request }))) {
-        // At the first enrolment code the library marks the person as having an authenticator
-        // before it asks for the new session, and confirms the authenticator after it. Refused in
-        // between, the mark alone would stay: the old session would count as absent (R-A) and no
-        // code could complete a sign-in. So it is taken back, unless the same enrolment was
-        // confirmed from inside meanwhile: then the mark is that one's and stays.
-        if (
-          replacing &&
-          route === VERIFY_TOTP_ROUTE &&
-          !(await authenticatorConfirmed(ctx, given.userId))
-        ) {
-          await (await adapter(ctx)).updateUser?.(given.userId, { twoFactorEnabled: false });
-        }
         throw refuse('NETWORK_NOT_ALLOWED', ERRORS.NETWORK_NOT_ALLOWED.message);
       }
     }
@@ -410,6 +378,8 @@ export function sessionCreateHooks(
           ...base,
           handoffId: null,
           supportStaffId: null,
+          // Still the same sign-in in this browser: signing out ends all of it.
+          browserId: replacing.browserId ?? undefined,
           methods,
           authenticatedAt: kept.authenticatedAt,
           remember: kept.remember,
@@ -1033,6 +1003,31 @@ const succeeded = (returned: unknown): boolean =>
   returned !== undefined && returned !== null && !(returned instanceof Error);
 
 /**
+ * Tells the person about their authenticator, in the name of the request's tenant. A failed send is
+ * logged without the address and undoes nothing.
+ */
+export async function authenticatorNotice(
+  ctx: RequestHookContext,
+  email: string | undefined,
+  notice: SecurityNotice,
+  send: (message: {
+    email: string;
+    notice: SecurityNotice;
+    tenantId: string | null;
+  }) => Promise<void>,
+  tenantOf: (host: string) => Promise<string | null> = tenantOfHost,
+): Promise<void> {
+  if (typeof email !== 'string' || email === '') return;
+  const host = hostOf(ctx);
+  try {
+    const tenantId = host ? await tenantOf(host) : null;
+    await send({ email: email.trim().toLowerCase(), notice, tenantId });
+  } catch (error) {
+    console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);
+  }
+}
+
+/**
  * The after hook of the second factor (design 4.3). It must run after the two-factor plugin's own
  * after hook, which turns a first factor's session into the challenge (./instance.ts registers it
  * as the last plugin):
@@ -1043,7 +1038,8 @@ const succeeded = (returned: unknown): boolean =>
  * - after the first correct enrolment code (`/two-factor/verify-totp` inside a session, the
  *   person's authenticator now on): `signin_sessions_end_weak` ends the person's other sessions
  *   without a second factor, and the person is told "authenticator added";
- * - after `/two-factor/disable`: "authenticator removed".
+ * - after `/two-factor/disable`: "authenticator removed" (when the route failed after the
+ *   authenticator was gone, `settlingTwoFactor` of ./two-factor.ts sends it).
  *
  * A failed notice is logged without the address and undoes nothing.
  */
@@ -1073,16 +1069,8 @@ export async function secondFactorAfter(
   if (created && hasStepCookie(headerOf(ctx, 'cookie'))) clearStep(ctx);
   if (!succeeded(returned)) return;
 
-  const notify = async (email: string | undefined, notice: SecurityNotice): Promise<void> => {
-    if (typeof email !== 'string' || email === '') return;
-    const host = hostOf(ctx);
-    try {
-      const tenantId = host ? await tenantOf(host) : null;
-      await send({ email: email.trim().toLowerCase(), notice, tenantId });
-    } catch (error) {
-      console.error(`[auth] security notice ${notice} not sent: ${scrubError(error)}`);
-    }
-  };
+  const notify = (email: string | undefined, notice: SecurityNotice): Promise<void> =>
+    authenticatorNotice(ctx, email, notice, send, tenantOf);
 
   const before = ctx.context?.session ?? null;
   if (

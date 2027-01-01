@@ -180,8 +180,8 @@ describe('the list of job accounts', () => {
         .filter((job) => job.queue !== 'staff' && namedAccountOf(job) === account)
         .map((job) => job.name)
         .sort();
-    // A waiting event stays open in the outbox as long as the account is shut: only these two.
-    expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
+    // A waiting event stays open in the outbox as long as the account is shut: only these three.
+    expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl', 'workflows.leave']);
     expect(of('drops')).toEqual([
       'automations.results',
       'comments.notify',

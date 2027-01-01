@@ -15,6 +15,7 @@ import { dueTenantTests, measureTenantSlice } from './tenant-measure.ts';
 import { keepTenantVerdict, openTenantForVerdict, tenantReportOf } from './tenant-report.ts';
 import { mustBeAllowed, readTenantTest } from './tenant-store.ts';
 import type { TenantTickStep } from './tenant-tick.ts';
+import { watchTenantTest } from './tenant-watch.ts';
 
 type Commit = typeof commitChange;
 
@@ -96,7 +97,6 @@ async function judge(
     return;
   }
   const { reading } = await keepTenantVerdict(db, commit, actor, test.id, now);
-  // The watch of track TAB3 comes here, after the verdict of this test.
   if (reading?.tooManyMissing && isOpen(test.state)) tellMissing(db.tenantId, test, now);
 }
 
@@ -211,8 +211,30 @@ export const tenantFiguresStep: TenantTickStep = figuresStep();
 // ---- one test ----
 
 /**
- * One test, now: due slices while the time lasts, then its verdict and its report. A kind may call it after it
- * handed in totals. A kind that fails to measure is reported, and the verdict is that of the figures there are. The
+ * The look of the watch at a test the engine watches, after its verdict. A kind that watches itself moves its tests
+ * itself, and what staff ask for would count as a move of theirs. A look that fails is reported: nothing of the
+ * figures is lost, and the hourly job looks again.
+ */
+async function watch(
+  db: TenantDb,
+  commit: Commit,
+  actor: Actor,
+  testId: string,
+  now: Date,
+): Promise<void> {
+  const test = await readTenantTest(db, testId);
+  if (actor.staffId !== null || !test || !isOpen(test.state) || test.watchedBy !== 'engine') return;
+  if (!testKind(test.kind)) return;
+  try {
+    await watchTenantTest(db, actor, test.id, now, (change) => commit(db, change));
+  } catch (error) {
+    reportFailure(error);
+  }
+}
+
+/**
+ * One test, now: due slices while the time lasts, then its verdict, the next move of the watch, and its report. A
+ * kind may call it after it handed in totals. A kind that fails to measure is reported, and the verdict is that of the figures there are. The
  * caller checks the feature `experiments.core`.
  *
  * `opts.commit` is `commitChange`, or in a job `(_db, change) => ctx.commit(change)`.
@@ -242,5 +264,6 @@ export async function tickTenantTest(
     }
   }
   await judge(db, commit, actor, testId, now);
+  if (!signal?.aborted) await watch(db, commit, actor, testId, now);
   return tenantReportOf(db, testId, now);
 }

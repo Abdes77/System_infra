@@ -391,6 +391,11 @@ async function keptRows(tenant: RestoreTestTenant): Promise<() => Promise<void>>
         [rows],
       );
     }
+    // The deletion ended the tenant's writes in its database for good; the operator opens it again
+    // (docs/RUNBOOK.md, "A deleted workspace put back").
+    await onTenant(tenant.tenantId, (q) =>
+      q(`select hosting.set_state($1::uuid, null, null)`, [tenant.tenantId]),
+    );
     await onTenant(tenant.tenantId, (q) =>
       q(
         `insert into ${own} select * from jsonb_populate_record(null::${own}, $1::text::jsonb)

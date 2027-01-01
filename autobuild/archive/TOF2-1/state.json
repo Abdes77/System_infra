@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-31T19:20:25Z",
+  "runner": "016RdqYmGiSjSknDHa4QihG6",
+  "lean": true,
+  "current": {
+    "id": "TOF2S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "dbbe9a04939f7c2006b6f7b68488a02e76d9f798",
+    "issued": true,
+    "issued_at": "2026-12-31T20:51:46Z",
+    "idle": 0,
+    "review_try": 1,
+    "built": "895c4ab47dd80d711ae5babbb31a7549af110820"
+  },
+  "steps": {
+    "TOF2S01": {
+      "status": "todo",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 4/8"
+      ]
+    }
+  },
+  "known": [
+    "TOF2S01"
+  ],
+  "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
+  "runner_started_at": "2026-12-31T19:20:27Z"
+}

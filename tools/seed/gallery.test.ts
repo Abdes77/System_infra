@@ -81,6 +81,25 @@ describe('seed gallery', () => {
   });
 });
 
+describe('seed gallery e-mail template', () => {
+  it('has a page of its own key beside the field x_email, about items', () => {
+    const { ops, typeId } = run();
+    const added = ops
+      .filter((o: { op: string }) => o.op === 'add')
+      .map(
+        (o: { object: { id: string; key: string; kind: string; body: Record<string, unknown> } }) =>
+          o.object,
+      );
+    const page = added.find((o: { key: string }) => o.key === 'x_page_email');
+    expect(page?.kind).toBe('page');
+    expect(page?.body.root).toMatchObject({ type: 'email.document', settings: { typeId } });
+    expect(added.filter((o: { key: string }) => o.key === 'x_email').map((o) => o.kind)).toEqual([
+      'field',
+    ]);
+    expect(new Set(added.map((o: { id: string }) => o.id)).size).toBe(added.length);
+  });
+});
+
 describe('seed gallery features', () => {
   it('switches on exactly these features, each one a key of the registry', () => {
     expect([...GALLERY_FEATURES].sort()).toEqual([
@@ -90,11 +109,19 @@ describe('seed gallery features', () => {
       'datasources.core',
       'design.packs',
       'email.domains',
+      'files.attachments',
       'imports.scheduled',
       'money.currencies',
       'money.entities',
       'money.packs',
+      'notifications.inbox',
+      'print.emails',
+      'print.templates',
+      'records.comments',
       'records.csv',
+      'records.history',
+      'reports.export',
+      'reports.pages',
       'settings.module',
     ]);
     expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
@@ -146,5 +173,32 @@ describe('seed values', () => {
         expect(v).toBeNull();
       } else expect(v).not.toBeNull();
     }
+  });
+});
+
+describe('seed gallery documents', () => {
+  it('has the features its pages need, each a real key', () => {
+    expect(GALLERY_FEATURES.filter((key: string) => !isFeatureKey(key))).toEqual([]);
+    const features = readPageFiles()
+      .map((p: { body: { feature?: string } }) => p.body.feature)
+      .filter((key: string | undefined) => key !== undefined);
+    expect(features).toContain('print.templates');
+    for (const key of features) expect(GALLERY_FEATURES).toContain(key);
+    // No page names these, but `navigation.spec.ts`, `design-pickers.spec.ts` and the calendar need them.
+    for (const key of ['calendar.view', 'settings.module', 'design.packs']) {
+      expect(GALLERY_FEATURES).toContain(key);
+    }
+  });
+
+  it('has a print template of items that opens without a record too', () => {
+    const { ops, typeId } = run();
+    const page = ops
+      .filter((o: { op: string }) => o.op === 'add')
+      .map((o: { object: { key: string; body: Record<string, unknown> } }) => o.object)
+      .find((o: { key: string }) => o.key === 'x_document');
+    expect(page.body.params).toEqual([{ name: 'id', type: 'id' }]);
+    expect(page.body.root.type).toBe('print.document');
+    expect(page.body.root.settings.typeId).toBe(typeId);
+    expect(Object.keys(page.body.root.slots)).toEqual(['header', 'body', 'footer']);
   });
 });

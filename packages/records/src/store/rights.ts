@@ -39,6 +39,7 @@ import {
   dropSystem,
   firstSent,
   parentIn,
+  parentStates,
   refusePosted,
   refuseSystemRows,
   withoutSystemFields,
@@ -184,7 +185,17 @@ export async function holdReadable(
 /** A create or an update as the store would be asked for it. */
 export type DryWrite =
   | { action: 'create'; typeId: string; values: ValuesPatch }
-  | { action: 'update'; typeId: string; id: string; values: ValuesPatch };
+  | {
+      action: 'update';
+      typeId: string;
+      id: string;
+      values: ValuesPatch;
+      /**
+       * The version the write will send. With one that is not the stored one, `document_posted` is
+       * left to the write, which judges the version first (records.md §6.9); the caller compares it.
+       */
+      expectedVersion?: number | undefined;
+    };
 
 /** The sent values without those the store drops: locked, numbered, computed and system ones. */
 const freeValues = <T>(type: RecordTypeDef, access: WriteAccess, values: T) =>
@@ -196,30 +207,33 @@ const freeValues = <T>(type: RecordTypeDef, access: WriteAccess, values: T) =>
 /**
  * Refuses an update of the stored row `id` as `update` does before it looks at the values
  * (records.md §6.9): a document that is not a draft, a line of one, and a line moved into a
- * document that is no draft the caller may read. Nothing is locked, so the write decides again. A
- * type on no table of documents sends no statement.
+ * document that is no draft the caller may read. With an `expectedVersion` that is not the stored
+ * one only `document_parent` is refused: the write judges the version before it tells the state.
+ * Nothing is locked, so the write decides again. A type on no table of documents sends no statement.
  */
 async function refuseFixedRow(
   ctx: StoreContext,
   type: RecordTypeDef,
   id: string,
   access: WriteAccess,
-  values: unknown,
+  { values, expectedVersion }: { values: unknown; expectedVersion?: number | undefined },
 ): Promise<void> {
   const state = stateColumns(type);
   if (state === '') return;
   const path = firstSent(values);
   await ctx.db.read(async (tx) => {
-    const [row] = await tx.query<Pick<LockedRow, 'doc_status' | 'doc_parent'>>(
-      `select r.id${state} from ${tableOf(type)} r
+    const [row] = await tx.query<Pick<LockedRow, 'version' | 'doc_status' | 'doc_parent'>>(
+      `select r.version${state} from ${tableOf(type)} r
         where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null`,
       [type.id, id],
     );
     if (!row) throw new NotFoundError('record not found');
-    if (row.doc_parent === undefined) return refusePosted(row.doc_status, path);
     const to = parentIn(type, freeValues(type, access, values));
     const parents = [row.doc_parent, ...(typeof to === 'string' ? [to] : [])];
-    await checkParents(ctx, tx, type, parents, path);
+    const states =
+      row.doc_parent === undefined ? [row.doc_status] : await parentStates(ctx, tx, type, parents);
+    if (expectedVersion !== undefined && expectedVersion !== Number(row.version)) return;
+    for (const status of states) refusePosted(status, path);
   });
 }
 
@@ -258,6 +272,9 @@ function settable(type: RecordTypeDef, access: WriteAccess, values: Record<strin
  * `required` `legalEntity` field sent without a value holds the tenant's default entity of now, as
  * the store fills it: a `null` says that the record gets no value.
  * `row`: the stored record of an update, as the caller sees it; `null` for a create.
+ *
+ * An update with an `expectedVersion` that is not the stored one is not refused for the state of its
+ * document: the caller compares the version, or the write does.
  *
  * What is decided on the written row stays with the real write: the create condition, the update
  * condition on the new row, the rules of the type, unique values, files and the version.
@@ -305,7 +322,7 @@ export async function checkWrite(
   }
 
   const given: unknown = write.values;
-  if (write.action === 'update') await refuseFixedRow(ctx, type, write.id, access, given);
+  if (write.action === 'update') await refuseFixedRow(ctx, type, write.id, access, write);
   if (given === null || typeof given !== 'object' || Array.isArray(given)) {
     throw new ValidationError([{ path: 'values', code: 'invalid_type' }]);
   }

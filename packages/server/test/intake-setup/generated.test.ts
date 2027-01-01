@@ -160,6 +160,8 @@ function wouldFit(made: FieldBody, wished: readonly string[], field: FieldBody):
   const have = field.options ?? [];
   const labels = new Set(have.flatMap((o) => Object.values(o.label)).map(tidy));
   const missing = new Set(wished.map(tidy).filter((l) => !labels.has(l)));
+  // The table of such a field refuses a record with an option the template did not give it.
+  if (field.column !== undefined) return missing.size === 0;
   return have.length + missing.size <= 200;
 }
 
@@ -192,7 +194,10 @@ function doubledNames(before: readonly LiveObject[], after: readonly LiveObject[
   return faults;
 }
 
-/** Rule 4: what was there is there and equal; only what a set-up may add is more. */
+/**
+ * Rule 4: what was there is there and equal; only what a set-up may add is more: nothing to the options
+ * of a field in a column of a table.
+ */
 function lostThings(
   w: Wishes,
   before: readonly LiveObject[],
@@ -207,7 +212,9 @@ function lostThings(
     const body: Record<string, unknown> = { ...is.body };
     if (o.kind === 'field' && is.kind === 'field') {
       const had = new Set(o.body.options?.map((x) => x.id));
-      body.options = is.body.options?.filter((x) => had.has(x.id));
+      if (o.body.column === undefined) {
+        body.options = is.body.options?.filter((x) => had.has(x.id));
+      }
     } else if (o.kind === 'record_type' && was.labelFieldId === undefined) {
       const label = now.get(String(body.labelFieldId));
       if (label?.kind === 'field' && label.body.typeId === o.id) delete body.labelFieldId;

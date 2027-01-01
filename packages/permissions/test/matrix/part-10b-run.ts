@@ -42,11 +42,13 @@ import {
   BLOCKS,
   type Block,
   blockSettings,
+  blockTitle,
   type Facts,
   FIELD_KEY,
   fieldOf,
   fixtureOf,
   type Group,
+  keyOf,
   type Part10bCase,
   PERSONS,
   type Person,
@@ -114,10 +116,14 @@ const PAGE_IDS = Object.fromEntries(
   STORAGES.map((s) => [s, Object.fromEntries(BLOCKS.map((b) => [b, newId()]))]),
 ) as Record<Storage, Record<Block, string>>;
 
+/** The title of a page: no word of its block's title. */
+const pageTitle = (storage: Storage, b: Block) => `Page ${BLOCKS.indexOf(b)} ${storage}`;
+
 const pageObjects = (storage: Storage): ConfigObject[] =>
   BLOCKS.map((b, i) =>
-    reportPage(PAGE_IDS[storage][b], `x_p10b_${storage}_${i}`, `${b} ${storage}`, [
+    reportPage(PAGE_IDS[storage][b], `x_p10b_${storage}_${i}`, pageTitle(storage, b), [
       block(b, blockSettings(typeIn(SCHEMA, storage), b)),
+      block('report.export', { formats: ['pdf', 'xlsx'] }),
     ]),
   );
 
@@ -477,6 +483,14 @@ function factsOfSheet(b: Block, sheet: ReadSheet): Facts {
   return { rows, cols: [...cols].sort(), values };
 }
 
+/** The heading of a column in the file: a field's name (its key here) or a measure's text. */
+const headingText = (heading: string): string =>
+  heading === 'count'
+    ? 'Count'
+    : heading === 'sum'
+      ? `Sum of ${keyOf(FIELD_KEY.measure)}`
+      : keyOf(heading);
+
 // ---------- a case ----------
 
 /** Sends the queries of a screen case and holds each answer to the oracle's; the answers as sent. */
@@ -525,14 +539,28 @@ export async function sheetOf(c: Part10bCase): Promise<MadeSheet> {
 export function expectSheet(c: Part10bCase, { sheet, notices }: MadeSheet): void {
   const file = c.file;
   if (!file) throw new Error(`${c.title}: no file outcome`);
-  if (c.block === 'report.compare') expect(sheet.name).toBe('Figures');
-  expect(factsOfSheet(c.block, sheet), c.title).toEqual(file.facts);
-  const hidden = notices.find((n) => n.key === 'reports:notice.hidden');
-  if (file.hiddenNotice !== null) {
-    expect(hidden?.count ?? 0, `${c.title}: reports:notice.hidden`).toBe(file.hiddenNotice);
-  }
   const cells = [...sheet.rows.values()].flatMap((r) => [...r.values()]);
+  if (file.sheet) {
+    const title = blockTitle(c.block, c.storage);
+    expect(sheet.name).toBe(c.block === 'report.compare' ? 'Figures' : title);
+    expect(factsOfSheet(c.block, sheet), c.title).toEqual(file.facts);
+    if (file.headings !== null) {
+      const header = [...(sheet.rows.get(1) ?? new Map<string, ReadCell>()).entries()];
+      expect(
+        header.sort(([a], [b]) => byColumn(a, b)).map(([, x]) => x.v),
+        `${c.title}: headings`,
+      ).toEqual(file.headings.map(headingText));
+    }
+  } else {
+    // The block is not there: an empty sheet with the page's title, no heading, no row.
+    expect(sheet.name).toBe(pageTitle(c.storage, c.block));
+    expect(cells, c.title).toEqual([]);
+    expect(file.facts).toEqual({ rows: [], cols: [], values: {} });
+  }
+  // Nothing is said of what is hidden: no notice of any kind, no name, no title of a gone block.
+  expect(notices, `${c.title}: notices`).toEqual([]);
   const text = [sheet.name, ...cells.map((x) => x.v)].join('\n');
+  for (const word of file.untold) expect(text, `${c.title}: ${word}`).not.toContain(word);
   const numbers = cells.filter((x) => x.t === 'n').map((x) => Number(x.v));
   expectAbsent(c.absent, text, numbers, c.title);
 }

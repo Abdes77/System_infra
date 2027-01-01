@@ -1,0 +1,42 @@
+{
+  "id": "assistant.s-editor-two-companies",
+  "task": "assistant",
+  "lang": "en",
+  "as": "editor",
+  "askBeforeSaving": true,
+  "title": "Enters two suppliers",
+  "summary": "Adds two companies and corrects the spelling of one.",
+  "brief": "You keep the company list in order. You enter two suppliers from a sheet of paper, one after the other. You misspell the second and correct it before you confirm. You are calm and precise.",
+  "knows": {
+    "first": "Osterby Timber, office@osterbytimber.example",
+    "second": "Vantage Fasteners, website https://vantagefasteners.example"
+  },
+  "opening": "Hi, two new companies. First one: Osterby Timber, email office@osterbytimber.example",
+  "later": [
+    "second one is Vantage Fastners, website https://vantagefasteners.example",
+    "sorry, Fasteners with an e: Vantage Fasteners"
+  ],
+  "messagesMax": 5,
+  "goodOutcome": "Both companies are there once, the second with the right spelling only.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Osterby Timber",
+          "{{field.company.email}}": "office@osterbytimber.example"
+        }
+      },
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Vantage Fasteners",
+          "{{field.company.website}}": "https://vantagefasteners.example"
+        }
+      }
+    ]
+  }
+}

@@ -263,6 +263,10 @@ describe('advertisingManagers.setCredential', () => {
       ['externalId', { externalId: 'id\n' }],
       ['billingId', { billingId: CREDENTIAL }],
       ['billingId', { billingId: undefined }],
+      ['billingId', { billingId: 'group:' }],
+      ['billingId', { billingId: 'group:80a1' }],
+      ['billingId', { billingId: 'group:08' }],
+      ['billingId', { billingId: ' group:8001' }],
       ['platform', { platform: CREDENTIAL }],
       ['platform', { platform: 'amazon' }],
     ];
@@ -375,6 +379,8 @@ describe('advertisingManagers.list', () => {
   });
 
   it('shows the state of a credential and no part of box or inbox', async () => {
+    // An invoice group at Meta is written with its word.
+    expect((await call(SET, input({ billingId: 'group:8001' }), owner)).status).toBe(200);
     expect((await call(SET, input({ billingId: 'pay-1' }), owner)).status).toBe(200);
     const box = { v: 1, kid: 'marked-kid', data: 'marked-sealed-box' };
     await sql(

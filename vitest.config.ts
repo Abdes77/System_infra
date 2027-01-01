@@ -65,6 +65,8 @@ const env = {
     process.env.NODE_COMPILE_CACHE ?? join(root, 'node_modules', '.cache', 'erp-compile'),
 };
 const globalSetup = ['tools/db/global-setup.mjs'];
+/** With every file that has a page: its messages end before the page does. */
+const pageSetup = ['packages/ui/test/toasts-end.ts'];
 
 const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `tools/${testFile}`];
 
@@ -219,9 +221,10 @@ export const MODULE_STATE_SEAMS: Record<string, 'resets' | 'no state' | RegExp[]
   // packages/ads-signals/test/cases-run.ts: test cases, as REGISTERS_TESTS
   registerCaseFiles: 'no state',
   registerFile: 'no state',
-  // packages/blocks/src/standard.ts, packages/print/src/blocks/index.ts: they fill the registry
-  // they are given
+  // packages/blocks/src/{standard,portal}.ts, packages/print/src/blocks/index.ts: they fill the
+  // registry they are given
   registerStandardBlocks: 'no state',
+  registerPortalBlocks: 'no state',
   registerPrintBlocks: 'no state',
   registerReportBlocks: 'no state',
 
@@ -1134,6 +1137,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: [`packages/*/${testFile}`, `apps/**/${testFile}`],
           exclude: [
             ...exclude,
@@ -1148,6 +1152,7 @@ export default defineConfig({
         test: {
           name: 'browser-isolated',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: isolatedBrowserGlobs,
           exclude,
           env,

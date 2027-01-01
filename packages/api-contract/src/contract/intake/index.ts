@@ -9,6 +9,18 @@ import { plan } from './plan.ts';
 import { preview } from './preview.ts';
 import { projects, runs } from './projects.ts';
 import { report } from './report.ts';
+import { setup } from './setup.ts';
 import { tables } from './tables.ts';
 
-export const intake = { projects, runs, files, collect, tables, plan, preview, load, report };
+export const intake = {
+  projects,
+  runs,
+  files,
+  collect,
+  tables,
+  plan,
+  setup,
+  preview,
+  load,
+  report,
+};

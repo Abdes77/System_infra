@@ -320,7 +320,10 @@ export const AUTO_DELETE_FEATURE: FeatureKey = 'lifecycle.auto_delete';
 
 // The codes a deletion ends or waits with when its time or its switch says no. They are no hold of
 // staff (`NO_HOLD` of `auto.ts`).
-/** The cancel code of a waiting automatic deletion moved by `lifecycle.setRetention`: no hold. */
+/**
+ * The cancel code of a waiting automatic deletion whose day moved by more than 7 days, by
+ * `lifecycle.setRetention` or because the tenant is kept longer than it was made for: no hold.
+ */
 export const EXTENDED = 'extended';
 /** The cancel code of an operation whose tenant is no longer (or again) closed: no hold. */
 export const NOT_CLOSED = 'not_closed';
@@ -334,10 +337,20 @@ export const NOT_DUE = 'not_due';
  */
 export const POSTED_DOCUMENTS = 'posted_documents';
 
-/** Days a closed tenant is kept when it has no retention row (owner B4). */
-export const DEFAULT_CLOSED_KEEP_DAYS = 30;
-/** `deleteAt` of tenant row `t` joined with its retention row `r`, in SQL. */
-export const DELETE_AT_SQL = `(t.closed_at + make_interval(days => coalesce(r.closed_keep_days, ${DEFAULT_CLOSED_KEEP_DAYS})))`;
+// The days a tenant's data is kept are counted by `platform_api.workspace_end` (5990, its body 5996) and
+// nowhere else: 90, 30 for a trial that never paid, more where somebody chose more. It raises for a tenant
+// without a row, so both parts are null, and false, where the join found none. It reads several tables for
+// each tenant: ask what is cheap first, in a `case` (`whenAutoDeletedSql`), for the planner may turn an
+// `and` around.
+/** `deleteAt` of tenant row `t`, in SQL: null while it is not gone, and without a row. */
+export const DELETE_AT_SQL = `(case when t.id is not null
+  then (select e.delete_at from platform_api.workspace_end(t.id) e) end)`;
+/**
+ * Whether tenant row `t` is gone, in SQL, never null: closed, or shut because its subscription ended. Not
+ * one that owes: a debt never counts days.
+ */
+export const GONE_SQL = `(case when t.id is not null
+  then (select e.gone_at is not null from platform_api.workspace_end(t.id) e) else false end)`;
 
 /**
  * Whether the tenant (an SQL expression of its id) has the key by an override of its own. A plan that
@@ -348,6 +361,14 @@ export const autoDeleteOnSql = (tenantId: string): string =>
   `exists (select 1 from platform.tenant_overrides ov
             where ov.tenant_id = ${tenantId}
               and ov.features -> '${AUTO_DELETE_FEATURE}' = 'true'::jsonb)`;
+
+/**
+ * `condition` on `DELETE_AT_SQL` for tenant row `t`, asked only of a closed one with the key of its own:
+ * the days of no other are computed.
+ */
+export const whenAutoDeletedSql = (condition: string): string =>
+  `(case when t.status = 'closed' and t.closed_at is not null and ${autoDeleteOnSql('t.id')}
+         then ${condition} else false end)`;
 
 /**
  * The SQL condition, never null, that the key of the tenant of operation `alias` is off, or was
@@ -395,6 +416,19 @@ export const switchedOffSql = (alias: string): string =>
 export const removalBegunSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'removalStartedAt' is not null
+         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${alias}.cursor->>'filesRemoved' is not null), false)`;
+
+/**
+ * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that closed the
+ * tenant's database itself: its cursor says so (`sealedAt`), or it went on to remove, which only comes
+ * after the closing. The mark of the line alone is no proof: the closing comes after it, and may fail.
+ * It says that a deletion did, not that the database is closed by it now: it still holds after the owner
+ * opened the database again. So it rests on a move refusing a tenant while `removalBegunSql` holds.
+ */
+export const removalSealedSql = (alias: string): string =>
+  `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
+    and (${alias}.cursor->>'sealedAt' is not null
          or ${alias}.cursor->>'phase' in ('purge', 'platform')
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 

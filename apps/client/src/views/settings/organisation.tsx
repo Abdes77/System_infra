@@ -63,6 +63,7 @@ export const ORGANISATION_PROBLEMS = {
   'VALIDATION:out_of_range': 'errors.out_of_range',
   'VALIDATION:invalid_code': 'errors.invalid_code',
   'VALIDATION:invalid_name': 'errors.invalid_name',
+  'VALIDATION:exceeds_own_rights': 'errors.exceeds_own_rights',
 } as const;
 
 /** The units as rows: parents before their children, siblings by name, each with its depth. */

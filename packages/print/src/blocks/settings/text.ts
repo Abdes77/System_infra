@@ -1,13 +1,8 @@
 // Settings of `print.text`: a language map of at most 4,000 characters, each language with at
 // most 20 segments `{= <formula> }` (design part 10, section 4.2 and decision 2.16).
 import { z } from 'zod';
-import {
-  alignSchema,
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-} from './common.ts';
+import { labeller, localizedText, type PrintSettingsDef, parseWith } from './common.ts';
+import { alignSchema } from './parts.ts';
 import { TEXT_SEGMENTS_MAX, textFormulas } from './segments.ts';
 
 const label = labeller('print.text');
