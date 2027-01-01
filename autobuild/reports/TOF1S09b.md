@@ -33,7 +33,16 @@ RUNS_TABLE
 6. **What a read-only workspace keeps:** the same features as before, and `billing.offers`.
 7. **`next-offer.test.ts`:** present and absent as said; the mails with it, and without it letter for letter as before. `packages/db/test/platform/next-offer.test.ts` asks both functions in every case.
 
-TESTS_CHANGED
+## Tests of before that changed, and why
+
+- `packages/db/test/platform/offer-state.test.ts` (TOF1S09a): cut in two. Six of its small cases went over 5 seconds beside other files. They waited for no lock: the first case writes and rolls back 11,520 companies, whose dead rows stay in the tables until a vacuum, and every later case of the file read past them (0.1 s alone, up to 2.2 s after it with nothing else running). The comparisons over all combinations now have a file and a database of their own, `offer-state-all.test.ts`, in one part for each kind of offer, about 4 s each; the same combinations and the same expectations. No limit was raised (120 s became 30 s).
+- `packages/api-contract/test/contract.test.ts`, `isolation/client-functions.test.ts`, `write-path/exports.test.ts`, `client-role.extras.json`: the lists, each with the new entry.
+- `isolation/billing.test.ts`: `billing.takeOffer` among the procedures of the billing user.
+- Added to: `isolation/platform-api.test.ts`, `connection-failure.test.ts`, the isolation inputs.
+
+## Found by the tests of before
+
+When the connection to the database was lost while somebody without a number of users joined, the answer had become 500 in place of 503 ("try again"), because that row is now always written in a transaction (`sso/entry.test.ts`, three cases). Repaired in `auth/adapter-functions.ts`: that transaction is one write, and when the connection goes before its commit begins nothing of it stands, so the error is again one after which one may try again (`markUndone`, `@erp/db`). The same now holds where there is a number, which answered 500 before.
 
 Whole run: owed until TOF1S09c
 

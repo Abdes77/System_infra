@@ -399,7 +399,9 @@ describe('beside what else happens at that moment', () => {
         }
       });
       // Seven places and five people: the offer is taken, two invitations fit, and nobody more.
-      expect(answers.map((a) => a.status)).toEqual(statuses);
+      // Which of the calls after it gets the last place is not said.
+      expect(answers[0]?.status).toBe(200);
+      expect(answers.map((a) => a.status).sort()).toEqual(statuses);
       expect(await people()).toBe(7);
     },
     TIMEOUT,

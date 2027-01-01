@@ -1119,6 +1119,21 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it("platform functions of 4203: with B's ids learn nothing, for B pays and never went on with an offer, and write nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        for (const fn of ['tenant_next_offer', 'tenant_offer_change']) {
+          const ask = `select platform_api.${fn}($1::uuid) as r`;
+          expect(await c.query(ask, [w.b.ids.tenantId]), fn).toEqual([{ r: null }]);
+        }
+        expect(
+          await tryCall(c, 'select platform_api.tenant_next_offer($1::uuid)', [w.b.ids.signupId]),
+        ).toEqual({ rows: [], code: 'TENANT_NOT_FOUND' });
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
+      await bUnchanged();
+    });
+
     it("platform function signup_set_offer: with B's started signup and an offer of its plan learns B's signup row (as signup_get does) and writes only that signup's offer", async () => {
       const offerId = newId();
       await withConn('migrator', 'platform', (c) =>
