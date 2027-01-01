@@ -3487,6 +3487,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
   `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
   `200`, `@erp/ui/sign-out`).
+- Cookie names: on https every cookie of ours has the prefix `__Host-` and `Path=/`, which a browser takes
+  from the host itself alone (`middleware/host-cookie.ts`; the library gets it as its cookie prefix). This
+  document names them without it, as a plain-http local stack does (`erp.signin_step`, `erp.browser`,
+  `erp.sso_state`, `erp.sso_saml`, `erp_portal`). `cookieNamesStage`, first in each app, drops a name that
+  only looks like one of them.
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in

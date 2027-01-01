@@ -32,8 +32,8 @@ import {
   decodeStep,
   encodeStep,
   readStep,
-  STEP_COOKIE,
   STEP_SECONDS,
+  stepCookie,
   stepIsFor,
 } from '../../src/auth/signin-step.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
@@ -63,7 +63,7 @@ afterEach(() => {
 
 /** The `Set-Cookie` line of the step cookie in an answer, or undefined. */
 const stepLine = (res: Response): string | undefined =>
-  res.headers.getSetCookie().find((line) => line.startsWith(`${STEP_COOKIE}=`));
+  res.headers.getSetCookie().find((line) => line.startsWith(`${stepCookie()}=`));
 
 describe('the build', () => {
   it("BUILT_METHODS holds 'totp': switched on, its routes open", () => {
@@ -141,10 +141,10 @@ describe('the step cookie (signin-step.ts)', () => {
 
   it('readStep takes the first sound value of the Cookie header', () => {
     const good = encodeStep(step());
-    expect(readStep(`a=1; ${STEP_COOKIE}=garbage; ${STEP_COOKIE}=${good}`)?.method).toBe(
+    expect(readStep(`a=1; ${stepCookie()}=garbage; ${stepCookie()}=${good}`)?.method).toBe(
       'email-code',
     );
-    expect(readStep(`a=1; other_${STEP_COOKIE}=${good}`)).toBeNull();
+    expect(readStep(`a=1; other_${stepCookie()}=${good}`)).toBeNull();
     expect(readStep(null)).toBeNull();
   });
 });
@@ -316,10 +316,10 @@ describe('the challenge', () => {
     const attrs = line.split(';').map((a) => a.trim().toLowerCase());
     expect(attrs).toContain('httponly');
     expect(attrs).toContain('samesite=lax');
-    expect(attrs).toContain('path=/api/auth');
+    expect(attrs).toContain('path=/');
     expect(attrs).toContain(`max-age=${STEP_SECONDS}`);
     expect(attrs.some((a) => a.startsWith('domain='))).toBe(false);
-    const step = readStep(`${STEP_COOKIE}=${jar.cookies.get(STEP_COOKIE)}`);
+    const step = readStep(`${stepCookie()}=${jar.cookies.get(stepCookie())}`);
     expect(step).toMatchObject({ method: 'email-code', remember: true });
     expect(stepIsFor(step as NonNullable<typeof step>, email)).toBe(true);
 
@@ -333,7 +333,7 @@ describe('the challenge', () => {
     expect(rows[0]?.remember).toBe(true);
     // The step cookie is cleared with the session.
     expect(stepLine(verified)).toMatch(/max-age=0/i);
-    expect(jar.cookies.has(STEP_COOKIE)).toBe(false);
+    expect(jar.cookies.has(stepCookie())).toBe(false);
     const session = await s.sessionOf(jar);
     expect(session?.methods).toEqual(['email-code', 'totp']);
     expect(session?.remember).toBe(true);
@@ -357,7 +357,7 @@ describe('the challenge', () => {
     expect(challenged.status).toBe(200);
     expect(await challenged.clone().json()).toMatchObject({ twoFactorRedirect: true });
     expect(await sessionRows(userId)).toEqual([]);
-    const step = readStep(`${STEP_COOKIE}=${jar.cookies.get(STEP_COOKIE)}`);
+    const step = readStep(`${stepCookie()}=${jar.cookies.get(stepCookie())}`);
     expect(step).toMatchObject({ method: 'password', remember: false });
 
     const verified = await s.send(jar, '/two-factor/verify-backup-code', {
@@ -368,7 +368,7 @@ describe('the challenge', () => {
     expect(rows.map((r) => r.methods)).toEqual([['password', 'backup-code']]);
     expect(rows[0]?.remember).toBe(false);
     expect((await s.sessionOf(jar))?.methods).toEqual(['password', 'backup-code']);
-    expect(jar.cookies.has(STEP_COOKIE)).toBe(false);
+    expect(jar.cookies.has(stepCookie())).toBe(false);
   });
 
   it('a person without an authenticator gets no challenge and no step cookie', async () => {
@@ -544,15 +544,15 @@ describe('the session hook where the library replaces a session', () => {
     // provider): each means "sign in again".
     for (const cookie of [
       '',
-      `${STEP_COOKIE}=${value('someone-else@example.test')}`,
-      `${STEP_COOKIE}=${value(email)}x`,
-      `${STEP_COOKIE}=${value(email, 'google')}`,
+      `${stepCookie()}=${value('someone-else@example.test')}`,
+      `${stepCookie()}=${value(email)}x`,
+      `${stepCookie()}=${value(email, 'google')}`,
     ]) {
       await expect(hooks.before(data, at(cookie)), cookie).rejects.toMatchObject({
         body: { code: 'sign_in_again' },
       });
     }
-    const made = await hooks.before(data, at(`${STEP_COOKIE}=${value(email.toUpperCase())}`));
+    const made = await hooks.before(data, at(`${stepCookie()}=${value(email.toUpperCase())}`));
     expect(made.data.methods).toEqual(['email-code', 'totp']);
   });
 });

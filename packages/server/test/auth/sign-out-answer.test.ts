@@ -140,7 +140,7 @@ it('a sign-in that cannot join the one of its browser leaves no session behind (
   );
   database.join = new Error('not now');
   const body = { email, otp: box.codes.get(email) };
-  const cookie = `erp.browser=${crypto.randomUUID()}`;
+  const cookie = `__Host-erp.browser=${crypto.randomUUID()}`;
   const res = await router.fetch(post(appHost(), '/sign-in/email-otp', body, cookie));
   expect(res.status).toBe(500);
   expect(res.headers.getSetCookie().join()).not.toMatch(/session_token=[^;]/);

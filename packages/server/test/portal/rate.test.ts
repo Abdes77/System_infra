@@ -27,11 +27,11 @@ import {
 import {
   BOOTSTRAP_PATH,
   dropPortalSettings,
-  PORTAL_COOKIE,
   PORTAL_LOGO_PATH,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   PORTAL_SIGNOUT_PATH,
+  portalCookieName,
   portalDomain,
   portalHostFor,
   portalRateSubject,
@@ -242,7 +242,7 @@ describe("the tenant's bucket", () => {
     batches.length = 0;
     const since = Date.now();
     const { cookie, email } = first(t);
-    const forged = `${PORTAL_COOKIE}=${'A'.repeat(43)}`;
+    const forged = `${portalCookieName('https://portal.test/')}=${'A'.repeat(43)}`;
     const refused: [string, Request][] = [
       ['bootstrap', portalRequest(t.host, BOOTSTRAP_PATH)],
       ['start, known', portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: { email } })],
@@ -295,7 +295,11 @@ describe("the tenant's bucket", () => {
       ['no session', portalCall(t.host, 'portal.me'), 401],
       [
         'a forged session',
-        portalCall(t.host, 'portal.me', `${PORTAL_COOKIE}=${'A'.repeat(43)}`),
+        portalCall(
+          t.host,
+          'portal.me',
+          `${portalCookieName('https://portal.test/')}=${'A'.repeat(43)}`,
+        ),
         401,
       ],
       // The valid session is ended here; the next request comes with an ended one.
@@ -702,9 +706,14 @@ describe('attacks of a stranger', () => {
     expect(store.size()).toBe(2);
 
     const forged = () =>
-      `${PORTAL_COOKIE}=${`${newId()}${newId()}`.replaceAll('-', '').slice(0, 43)}`;
+      `${portalCookieName('https://portal.test/')}=${`${newId()}${newId()}`.replaceAll('-', '').slice(0, 43)}`;
     for (let i = 0; i < 5; i += 1) {
-      for (const cookie of [undefined, forged(), gone.cookie, `${PORTAL_COOKIE}=u:${visitor.id}`]) {
+      for (const cookie of [
+        undefined,
+        forged(),
+        gone.cookie,
+        `${portalCookieName('https://portal.test/')}=u:${visitor.id}`,
+      ]) {
         expect((await me(cookie)).status).toBe(401);
       }
       const unknown = `nobody-${newId().slice(-10)}`;

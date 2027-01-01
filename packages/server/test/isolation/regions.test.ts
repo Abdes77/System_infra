@@ -73,7 +73,7 @@ import { createScimToken } from '../../src/scim/tokens.ts';
 import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
 import { SAML_ACS_PATH, SAML_METADATA_PATH } from '../../src/sso/saml.ts';
-import { encodeSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { encodeSsoState, ssoCookie } from '../../src/sso/state.ts';
 import { STANDIN_CONNECT_WEBHOOK_SECRET } from '../../src/tenant-payments/config.ts';
 import {
   portalApp,
@@ -1072,8 +1072,8 @@ describe('a request that reaches the deployment of another region', () => {
       const ways = (host: string, sso: Side['sso']): Request[] => {
         const state = stateOf(side.host, sso);
         const cookie = [
-          `${SSO_STATE_COOKIE}=${encodeSsoState(state)}`,
-          `${SSO_SAML_COOKIE}=${encodeSsoState(state, 'saml')}`,
+          `${ssoCookie('oidc').name}=${encodeSsoState(state)}`,
+          `${ssoCookie('saml').name}=${encodeSsoState(state, 'saml')}`,
         ].join('; ');
         return [
           requestTo(`GET ${SSO_START_PATH}?connection=${sso.id}`, host),

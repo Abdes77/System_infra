@@ -2674,6 +2674,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
 - **A browser cookie from before the release** (30 days) is not set again now that renewal is off
   and ends 30 days after the library last set it; the session rows are kept. Say so if someone
   asks why they were asked to sign in after a month.
+- **Cookies named `__Host-…`** (keeper repairs 16): the release that brings them signs everybody out once
+  (members, staff, portal visitors), and so does a rollback to a build from before. Say so beforehand.
 - **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every

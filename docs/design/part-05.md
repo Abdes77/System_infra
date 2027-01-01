@@ -1068,8 +1068,8 @@ is not one. T06B decides which plans hold the two keys.
 - **Split.** One track is right. The steps share the session rule and two frozen files; two
   tracks would collide there.
 - **Roadmap, F11:** "confirm library quality first, E1" is step T05S01. Decision 014's
-  `__Host-` cookie prefix (also in decision 015) is not adopted: the build uses the prefix
-  `erp`, and a rename signs everyone out. Decision 014's "passkey required for staff" is not
+  `__Host-` cookie prefix (also in decision 015) was not adopted here and is since 1 January 2027
+  (`__Host-erp`, keeper repairs 16); everybody signed in once more at that release. Decision 014's "passkey required for staff" is not
   adopted (section 2.14). Decision 014's "two-factor for chosen roles" and "fresh credentials"
   stay out (section 1).
 - **`autobuild/audit/code-facts-and-contracts.md`** says F11 changes tenancy §7.1, §1.3 and §6
