@@ -1,5 +1,7 @@
 # TWS8 to chain E: hand-over (1 January 2027, order 1420)
 
+**Superseded at 13:00 UTC (orders 1473, 1479): the track stays with chain F and goes on here.** Main with TWS1 is merged (2b0ea2c34f); the rest below still tells where things stand. The review over the whole range runs on Opus, and the Fable review is owed.
+
 Forms on a website whose entries become leads (part 45, go-live list 2). Read this, then `NOTES.md` (every ruling, with its time), `NOTES-B.md` (the second machine's), `DIFFERENCES.md` (specification against code, lines in other tracks' files), `FACTS.md`. The rules of the run: `autobuild/ORCHESTRATOR.md`; of the track's end: `autobuild/CHAIN.md`, step 6.
 
 ## Where it stands

@@ -421,6 +421,10 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 600
     },

@@ -47,3 +47,4 @@ How it is built (track session): the row of a notification holds identifiers onl
 - S04 shows entries whose search for a lead has not finished (`lead_search`) among those that wait.
 - 07:15 UTC, for S05: the check entry by an independent reviewer (done, b4f3424fcb); `leadKeys` allowed, with its tests; the ticket of packages/site/src/client/ticket.ts on a 429 is ours, built in S02m. All written into the briefs. S05 was replanned under its own id.
 - 1 January 2027, 08:39 UTC, order 1420: chain E takes the track over. Everything for it: HANDOVER.md.
+- 13:00 UTC, orders 1473 and 1479: the track stays with chain F. Main 5a021f0f7d merged (2b0ea2c34f), the short gate of order 1454 taken (59ac544988). Order of worth if the account gets tight: S02m, S04, S06, then the rest. Unfinished work is pushed every hour. No Fable here.

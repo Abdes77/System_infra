@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Somebody who built none of it has attacked the whole track, each hole is closed at its cause with a case that failed before, and the one required review on Fable (COORDINATION section 13) has read the whole range.
+Somebody who built none of it has attacked the whole track, each hole is closed at its cause with a case that failed before, and the one required review (COORDINATION section 13; on Opus, Fable owed) has read the whole range.
 
 ## Needs
 
@@ -46,7 +46,7 @@ Answer each question **by trying, with a case**; keep the cases that hold.
 
 ## For the reviewer
 
-You did not see the work and try to break it. **You are the required review, on Fable at high, over the WHOLE range of the track, not over this step's change.** Read at least: packages/server/src/sites/entries/**, apps/site/server/routes/form.ts, packages/site/src/parts/form/**, packages/db/migrations/tenant/451*, packages/api-contract/src/contract/site-entries.ts, packages/server/src/procedures/site-entries.ts, the lines in register.ts, settings.ts, the change in serve.ts, notifications/kinds.ts and procedures/notifications.ts, fleet/site-rules.ts, door/rules.ts, assistant/rules/siteEntries.ts, export-columns.ts, tenant-tables.ts, and the frozen files docs/contracts/permissions.md and packages/permissions/test/contract/system-importers.*. Take questions 2, 3, 5 and 6 before you read the builder's table; then compare. **List every changed frozen file by its full path** with the word whether you agree. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
+You did not see the work and try to break it. **You are the required review, on Opus at high (the Fable review is owed), over the WHOLE range of the track, not over this step's change.** Read at least: packages/server/src/sites/entries/**, apps/site/server/routes/form.ts, packages/site/src/parts/form/**, packages/db/migrations/tenant/451*, packages/api-contract/src/contract/site-entries.ts, packages/server/src/procedures/site-entries.ts, the lines in register.ts, settings.ts, the change in serve.ts, notifications/kinds.ts and procedures/notifications.ts, fleet/site-rules.ts, door/rules.ts, assistant/rules/siteEntries.ts, export-columns.ts, tenant-tables.ts, and the frozen files docs/contracts/permissions.md and packages/permissions/test/contract/system-importers.*. Take questions 2, 3, 5 and 6 before you read the builder's table; then compare. **List every changed frozen file by its full path** with the word whether you agree. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
 
 ## Proving it
 
@@ -67,3 +67,4 @@ New functions; the documents (S08); files of other tracks.
 
 - The reviewer is told of: the frozen clause (docs/contracts/permissions.md 6.1, 6.2, records.ts), the check entry of clean-job.ts (b4f3424fcb), and the tests of TWS7 and TWS1 that were changed by ruling (the list at the end of autobuild/handoff/TWS8/NOTES-B.md).
 - The list of questions a form may not ask (packages/site/src/parts/form/forbidden.ts) is widened: bank account numbers and IBAN, passphrases, codes of a sign-in, tax and licence numbers, pictures of documents. It also reads title, intro, button and thanks. Harmless wordings near to them stay allowed, in every language of the sites; the tests have both sides.
+- **No Fable on this account** (chain session, 1 January 2027, 13:00 UTC): the review over the whole range runs on Opus, by somebody who saw nothing of the work, and the track session writes the owed Fable review as a row into autobuild/FABLE_OWED.md.

@@ -48,3 +48,6 @@ Reading, notices, accepting and discarding (S04); KWS8 and the browser test (S06
 - A database that does not answer (`NoAnswerError` of @erp/db, with TWS1 and main): the person is told to try again, never that it was sent. A case for it.
 - `packages/server/test/sites/entries/store.test.ts`, "refuses to erp_admin another visitor, a consent after a withdrawal and a landing that is not cut", ran into the 5 s of a test once in a gate under load and passed on the repeat. Divide it or make it do less at a time, with every expectation kept and no limit raised.
 - The run files and the reports of both halves are in the branch: reports TWS8S01b and TWS8S02 are the second machine's; NOTES-B.md ends with its hand-over.
+- **Two merges to read**, both made by the track session before this step: bac5a776a5 (the two halves) and 2b0ea2c34f (main 5a021f0f7d with TWS1). Read `git show --cc` of each and the files both sides changed; what does not fit is repaired here. docs/contracts/permissions.md 6.1 and 6.2 join main's twelve importers and ours.
+- The reviewer begins with the isolation of tenants and the privacy of visitors: no answer, log, audit row, event or error holds another tenant's or another visitor's words, and what a stranger sends names no tenant by itself.
+- The gate has K2 too.
