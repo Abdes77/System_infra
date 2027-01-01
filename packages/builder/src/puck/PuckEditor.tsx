@@ -167,7 +167,7 @@ function Canvas({ pageId }: { pageId: string }) {
             {notice}
           </p>
         ) : null}
-        <VisualEnvProvider value={{ lookups, registry }}>
+        <VisualEnvProvider value={{ lookups, registry, page: body, features }}>
           <DesignRuntime
             features={features}
             pageId={pageId}

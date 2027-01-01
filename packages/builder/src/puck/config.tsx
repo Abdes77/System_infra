@@ -14,21 +14,20 @@ import {
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, InlineActions } from '@erp/ui';
-import type { Config } from '@puckeditor/core';
+import { type Config, createUsePuck } from '@puckeditor/core';
 import { type ReactNode, useMemo } from 'react';
-import {
-  ActionEditor,
-  emptySettings,
-  FormLookupsProvider,
-  newAction,
-  SettingsForm,
-} from '../forms/index.ts';
+import { EventScopeProvider } from '../forms/context.tsx';
+import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
+import { addedAction } from '../page-editor/BlockPanel.tsx';
 import { offeredIn } from '../print/registry.ts';
+import { eventScopeOf } from '../workflow-editor/block-types.ts';
 import { CHILDREN_PROP, SLOT_PREFIX, slotOfProp, slotProp, slotsByType } from './convert.ts';
 import { useVisualEnv } from './env.tsx';
 
 type Props = Record<string, unknown> & { id: string };
 type SlotRender = (props?: Record<string, unknown>) => ReactNode;
+
+const usePuckSelector = createUsePuck();
 
 /** One string per set of slots a type has in the page: a change of it needs a new Puck config. */
 export function slotSignature(page: PageBody, registry: BlockRegistry): string {
@@ -131,6 +130,18 @@ function SettingsField({
   );
 }
 
+/** What an event of the block chosen in Puck can hand on; another block starts its editors anew. */
+function ChosenBlockScope({ event, children }: { event: string; children: ReactNode }) {
+  const { page, features = [] } = useVisualEnv();
+  const item = usePuckSelector((s) => s.selectedItem);
+  const node = (item?.props ?? {}) as Props;
+  return (
+    <EventScopeProvider key={node.id} value={eventScopeOf(page, node, event, features)}>
+      {children}
+    </EventScopeProvider>
+  );
+}
+
 function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
   const { t } = useTranslation('builder');
   const { lookups } = useVisualEnv();
@@ -151,11 +162,13 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
             <div key={event} className="flex flex-col gap-2">
               {action ? (
                 <>
-                  <ActionEditor
-                    label={t('pages.event', { name: event })}
-                    value={action}
-                    onChange={(next) => set(event, next)}
-                  />
+                  <ChosenBlockScope event={event}>
+                    <ActionEditor
+                      label={t('pages.event', { name: event })}
+                      value={action}
+                      onChange={(next) => set(event, next)}
+                    />
+                  </ChosenBlockScope>
                   <Button
                     type="button"
                     size="sm"
@@ -171,7 +184,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => set(event, newAction('openPage'))}
+                  onClick={() => set(event, addedAction(lookups))}
                 >
                   {t('pages.addAction')}: {t('pages.event', { name: event })}
                 </Button>

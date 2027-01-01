@@ -9,6 +9,9 @@
     "filesOther": "{{count}} files",
     "unknownEntity": "Unknown company"
   },
+  "files": {
+    "document": "Document"
+  },
   "reports": {
     "screen": {
       "notPart": "A part of the screen is not in this copy: {type}",
@@ -22,7 +25,7 @@
       "moreGroups": "There may be more groups than the chart shows"
     },
     "other": "Other",
-    "total": "Total",
+    "grandTotal": "Total",
     "notAvailable": "Not available",
     "asOf": "Figures as of {time}",
     "dataAsOf": "Data as of",

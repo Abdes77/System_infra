@@ -331,16 +331,14 @@
     {
       "kind": "route",
       "name": "client /approvals",
-      "reason": "What waits for the approval of a person, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "What waits for a person's approval and what was decided: a block can neither read approvals nor count them; a list with operations replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
       "name": "client /approvals/$id",
-      "reason": "One request for approval, planned before blocks came first; a summary with two actions replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "One request for approval with approve and reject: a block has no such operation; a summary with two actions replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -376,6 +374,12 @@
       "kind": "route",
       "name": "client /module/$key",
       "reason": "What the shell shows in the place of a module the company does not have; the page of a locked module cannot be read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /my/$pageId",
+      "reason": "A page a person made for themselves: made of blocks, but cut by the server to their rights at each opening, so it is no page of the configuration.",
       "stays": true
     },
     {
@@ -608,16 +612,14 @@
     {
       "kind": "route",
       "name": "client /settings/workflows",
-      "reason": "The workflows and their switches, planned before blocks came first; a list replaces it, only the editor stays code.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "The published workflows with their use, \"cancel all\" and incoming addresses with a secret shown once: module data and operations; a list replaces it, only the editor stays code.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
       "name": "client /settings/workflows/runs",
-      "reason": "The runs of the workflows, planned before blocks came first; a list on a view replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "The runs of the workflows, one of them in a drawer with cancel and try again: module data and operations; a list on a view replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",

@@ -361,6 +361,7 @@ export function PageEditor() {
                     node={selected}
                     def={defOf(selected.type)}
                     lookups={lookups}
+                    page={body}
                     onSettings={(value, valid) => setSettings(selected, value, valid)}
                     onAction={(event, action) => setAction(selected, event, action)}
                     roles={roles}

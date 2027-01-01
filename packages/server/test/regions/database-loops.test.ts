@@ -8,6 +8,7 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { defineJob, type JobDef, jobEvent } from '@erp/jobs';
+import { resetDrainLists } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { recorded, resetRecorded } from '../../../db/test/regions/recording.ts';
@@ -16,7 +17,6 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
-import { resetDrainLists } from '../../../jobs/src/drain.ts';
 import { gatherReadinessFacts } from '../../src/health/facts.ts';
 import { NOTHING, runCron, touched } from './cron-run.ts';
 
@@ -202,6 +202,8 @@ describe('the scheduled call of each region', () => {
     expect(ran).toEqual([euTenant, `webhooks ${euTenant}`]);
     expect(touched(db, 'na')).toEqual(NOTHING);
     expect(touched(db, 'eu')).toMatchObject({ queues: PASSES });
+    // The recorder knows a tenant pool of `eu`: without this, `NOTHING` of `eu` would prove nothing.
+    expect(touched(db, 'eu').asked).toBeGreaterThan(0);
     expect(expired()).toEqual([db.euDatabase]);
     expect(credentials()).toEqual([]);
     const own = await cursors();
@@ -232,24 +234,30 @@ describe('the scheduled call of each region', () => {
   });
 
   it('the readiness facts read the queues of its region only', async () => {
-    for (const [region, id] of [
-      ['eu', 'main'],
-      ['na', 'na1'],
+    for (const [region, database] of [
+      ['eu', () => db.euDatabase],
+      ['na', () => db.naDatabase],
     ] as const) {
       deploy(region);
       resetRecorded();
       const facts = await gatherReadinessFacts();
       expect(facts).toMatchObject({ database: 'ok', queueLagSeconds: expect.any(Number) });
-      expect(recorded.queues).toEqual([id]);
+      // Read as `erp_client`, never through the dispatcher (TS6BS14c).
+      expect(recorded.queues).toEqual([]);
+      const read = recorded.asked.filter((s) => s.tenant && s.text === 'begin');
+      expect(read.map((s) => [s.database, s.login])).toEqual([[database(), 'erp_client']]);
       expect(touched(db, region === 'eu' ? 'na' : 'eu')).toEqual(NOTHING);
     }
   });
 
   it('a list that cannot be read is logged: the eu run works on main, the na run opens nothing', async () => {
-    const list = 'platform_api.databases_list()';
+    const now = 'databases_list';
+    const later = 'databases_list_later';
+    const rename = (from: string, to: string) =>
+      db.sql('platform', `alter function platform_api.${from}() rename to ${to}`);
     // Processes that never read a list: a drain goes on with the last one it read (TS6CS08).
     resetDrainLists();
-    await db.sql('platform', `alter function ${list} rename to databases_list_later`);
+    await rename(now, later);
     try {
       const eu = await cron('eu', db.stub('eu'));
       expect(eu.done).toBe(true);
@@ -263,24 +271,33 @@ describe('the scheduled call of each region', () => {
       // Nothing tells a North American process whose the database is that its environment names for
       // the dispatcher: no queue is drained and no feed is expired until the list is back.
       lines.length = 0;
+      resetDrainLists();
       const na = await cron('na', db.stub('na'));
       expect(na.drain.ran).toBe(false);
       expect(recorded.queues).toEqual([]);
       expect(expired()).toEqual([]);
       expect(touched(db, 'eu')).toEqual(NOTHING);
+      // One line of the sweeps, and the drain's own (TS6C); its pass for `webhooks` is left out.
       expect(lineOf('regions.list_failed')).toHaveLength(1);
       expect(lineOf('drain.error')).toEqual([
         expect.stringContaining('"step":"databases","code":"42883"'),
       ]);
     } finally {
-      await db.sql(
-        'platform',
-        'alter function platform_api.databases_list_later() rename to databases_list',
-      );
+      await rename(later, now);
     }
     // The drain asks at each call: the next one works.
     expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
     expect(recorded.queues).toEqual(Array(PASSES).fill('na1'));
+    // From here on it knows its own: a list that fails later stops neither, and adds no other.
+    resetRegistryCaches();
+    await rename(now, later);
+    try {
+      expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
+      expect(recorded.queues).toEqual(Array(PASSES).fill('na1'));
+      expect(touched(db, 'eu')).toEqual(NOTHING);
+    } finally {
+      await rename(later, now);
+    }
   });
 
   it('a credential of na1 that does not open leaves the eu run whole, and is a line of the na run', async () => {

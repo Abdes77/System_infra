@@ -287,7 +287,7 @@ export function printTable(
     const values = model.foot;
     table.foot = [
       [
-        ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : '')),
+        ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:grandTotal') : '')),
         ...model.measures.map((m, i) => (values ? measureText(ctx, m, values[i]) : '')),
         ...model.calculated.map((c, i) =>
           values ? calculatedText(ctx, c, model.footCalc[i] ?? null) : '',
