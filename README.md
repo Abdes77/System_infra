@@ -1374,8 +1374,8 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Lane into main
 
-1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 372, Chain E's bundle 3: repairs 14, 15, 17, 18, 20 and TIMPU3, chain e. Deploy: no migration of its own; client side (with portal and chat files) and staff side together
+1. Pull request 372, Chain E's bundle 3: repairs 14, 15, 17, 18, 20 and TIMPU3, chain e. Deploy: no migration of its own; client side (with portal and chat files) and staff side together
+2. Pull request 331, TIMPUR, chain d. Deploy: nothing
 
 ## Who builds what
 
