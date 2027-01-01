@@ -19482,3 +19482,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S06a: a flag of the night holds only the codes that are new for the version, so that what waits is what staff have not seen.
 - TWS12S06a: staff read only a version that was ever flagged (`not_flagged` else): no text of a company without a cause.
 - TWS12S06a: the time test of the look (`risk.test.ts`, 250 ms) judges the fastest of ten readings and no longer the median of five: on a busy machine the median failed by chance (274 and 282 ms), which the brief of S05 forbids. The bound is unchanged, and the 100 ms are still measured alone.
+- TWS12S06a: the nightly look also covers every version behind a private link that is still open (review): such a link shows a version on the web without a yes, and can be made again and again.

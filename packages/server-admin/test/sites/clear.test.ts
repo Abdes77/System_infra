@@ -427,6 +427,18 @@ describe('the alarms', () => {
     expect(await alarms(siteId)).toEqual([]);
   });
 
+  // The review of TWS12S06a: what the critical alarm says is true for each version it can be about.
+  it('the version before the live one waits: critical too, and its words name that case', async () => {
+    const siteId = await liveSite(t, 2);
+    const { previous } = await readSite(db(), siteId);
+    await flag(previous?.versionId as string);
+    await settle();
+    expect(await alarms(siteId)).toEqual(['sites_flagged_live']);
+    const { body } = alertText('sites_flagged_live', { tenantId: t.tenantId, siteId });
+    expect(body).toMatch(/the version visitors see, or another one/);
+    expect(body).toMatch(/the one before it/);
+  });
+
   it('a clean version over a flagged one ends it without the nightly job', async () => {
     const v = await waiting();
     await settle();

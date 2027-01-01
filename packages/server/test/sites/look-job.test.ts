@@ -16,6 +16,7 @@ import {
   createSiteGate,
   goBack,
   makePreview,
+  openPreview,
   pauseSite,
   readSite,
   resumeSite,
@@ -294,6 +295,35 @@ describe('a list that changed overnight', () => {
       lookAfter: null,
       lookFailed: 0,
     });
+  });
+  // The review of TWS12S06a: a private link is on the web too, and nobody says yes to it.
+  it('a version behind a private link that is still open is looked at, and the link then opens nothing; an expired link asks no look', async () => {
+    const one = await tenant();
+    const siteId = await emptySite(one);
+    const site = { tenantId: one.tenantId, siteId };
+    const [linked, expired, draft] = [
+      await save(siteId, one),
+      await save(siteId, one),
+      await save(siteId, one),
+    ];
+    const { token } = await makePreview(db(one), person(), { siteId, versionId: linked.versionId });
+    await makePreview(db(one), person(), { siteId, versionId: expired.versionId });
+    await tenantSql(one, 'migrator', [
+      [
+        `update tenant.site_previews set expires_at = now() - interval '1 second'
+          where tenant_id = $1::uuid and version_id = $2::uuid`,
+        [one.tenantId, expired.versionId],
+      ],
+    ]);
+    expect((await openPreview(site, token))?.versionId).toBe(linked.versionId);
+    for (const { name } of [linked, expired, draft]) today.finds[name] = ['bad_link_dddddddd'];
+    today.ran = [];
+    await night(one);
+    expect(today.ran).toEqual([linked.name]);
+    expect(await flagsOf(linked, one)).toEqual([
+      { codes: ['bad_link_dddddddd'], source: 'nightly' },
+    ]);
+    expect(await openPreview(site, token)).toBeNull();
   });
 });
 
