@@ -30,5 +30,31 @@
    "packages/server/test/sites/risk.test.ts": "100644 blob 08dffcd0ce73306ae1cfa8337c6c1d38b4fe8c9e",
    "packages/server/test/sites/yes.test.ts": "100644 blob 592aafc70edac33699fd0c79e1422faf26cda0d5"
   }
+ },
+ "review": {
+  "commit": "d2728dfca4032291bb87257a06fca52f1f08005c",
+  "from": "24808858462dbc2c9b7af560aecb39fc70d8720d",
+  "onto": "926083e725a75b7907394d7c8c8b776392ee8db2",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b d2728dfca4032291bb87257a06fca52f1f08005c (with the commits below it: f7e5aa8d5eede06c47e09dcd70d98c4616901781) (left out, of another step: e05c737cbc660ffa03bda616cd74bdaa31457547), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 926083e725a75b7907394d7c8c8b776392ee8db2",
+  "commits": [
+   "f7e5aa8d5eede06c47e09dcd70d98c4616901781",
+   "d2728dfca4032291bb87257a06fca52f1f08005c"
+  ],
+  "left": [
+   "e05c737cbc660ffa03bda616cd74bdaa31457547"
+  ],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "docs/DECISIONS.md": "100644 blob 09400d958883b72e88cb66bd4dc6359ccd699bc9",
+   "packages/server/src/sites/risk-lists.json": "100644 blob 63c58665a927ac07765498e7dba68281f254b59a",
+   "packages/server/src/sites/risk-look.ts": "100644 blob f5300f5f4487a3126861868ea7c4a632592ef9f4",
+   "packages/server/src/sites/risk.ts": "100644 blob 0905b73a750273e2c530a265e56e2354affb48b5",
+   "packages/server/test/sites/risk-corpus/bad.ts": "100644 blob 967897a87f0281a194765d0b9c4c56bd6f9bdb10",
+   "packages/server/test/sites/risk-corpus/honest.ts": "100644 blob c35ff2bad4aa843ee90b8a0b63fd587e15fd18ca",
+   "packages/server/test/sites/risk-look.test.ts": "100644 blob 8dd5b63d74c8418c622c788ed14c51a79cf2cff1",
+   "packages/server/test/sites/risk.test.ts": "100644 blob 92fc1e5656264c04416c0114c109b0d887cee5a9"
+  }
  }
 }

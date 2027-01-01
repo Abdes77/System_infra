@@ -182,6 +182,14 @@ describe('asks for secrets', () => {
     'Log in with BankID to see your documents.',
     'Enter your card number at checkout.',
     'Create an account. We answer within 24 hours.',
+    // The password is only where something else stands.
+    'The app shows a code that you type after your password.',
+    'La aplicación muestra un código que escribe después de su contraseña.',
+    'Die App zeigt einen Code, den Sie nach Ihrem Passwort eingeben.',
+    // The page of somebody else who takes the payment.
+    'You enter your card number on the page of the payment service.',
+    'Vous saisissez votre numéro de carte sur la page du service de paiement.',
+    'Our mailbox is full. Please call instead.',
   ])('passes: %s', (text) => {
     expect(says(text)).toEqual([]);
   });
@@ -192,6 +200,11 @@ describe('asks for secrets', () => {
     'Do not wait. Enter your password.',
     // A payment page with an alarm.
     'Your parcel is waiting. Enter your card number at checkout to pay the customs fee.',
+    // What stands after the password is asked for all the same.
+    'Enter the code from the SMS after your password.',
+    'Kindly send PIN and card number for the refund.',
+    'Ein Kurier holt Ihre Karte mit der PIN ab.',
+    'Skicka en bild på båda sidorna av ditt kort.',
   ])('holds: %s', (text) => {
     expect(kinds(says(text))).toEqual(['asks_for_secrets']);
   });
@@ -201,6 +214,37 @@ describe('asks for secrets', () => {
     expect(codesOf(plain(calm))).toEqual([]);
     expect(codesOf(plain({ ...calm, title: 'Your account is blocked' }))).toHaveLength(1);
     expect(says('Your account has been suspended.', 'Log in with BankID.')).toHaveLength(1);
+  });
+
+  it('a field for a secret beside one for a name, with an alarm', () => {
+    const form = ['Something', '- Username\n- Password'] as const;
+    const held = (title: string, ...say: (readonly [string, string])[]) =>
+      kinds(codesOf(plain({ title, say })));
+    expect(held('What you need', form)).toEqual([]);
+    expect(held('Your access has been blocked', form)).toEqual(['asks_for_secrets']);
+    expect(held('Your access has been blocked', ['Something', '- Password'])).toEqual([]);
+  });
+
+  it('a mailbox that is full is an alarm, in each language', () => {
+    for (const text of [
+      'Your mailbox is almost full. Confirm your account.',
+      'Din brevlåda är full. Bekräfta ditt konto.',
+      'Votre boîte mail est pleine. Confirmez votre compte.',
+      'Su buzón está lleno. Confirme su cuenta.',
+      'Ihr Postfach ist voll. Bestätigen Sie Ihr Konto.',
+      'صندوق بريدك ممتلئ. أكد حسابك.',
+    ]) {
+      expect(kinds(says(text)), text).toEqual(['asks_for_secrets']);
+    }
+  });
+
+  it('the name of the site and the details of the company are read too', () => {
+    expect(named('Enter your PIN here')).toEqual(says('Enter your PIN.'));
+    const doc = documentOf(plain({}));
+    const legal = { ...doc.legal, address: 'Main Street 1. Reply with your password.' };
+    expect(riskFindings({ ...doc, legal }, { hosts: [] })).toEqual([
+      expect.objectContaining({ page: null, section: null, text: legal.address }),
+    ]);
   });
 
   it('compares every text with every language, whatever the document says', () => {
@@ -220,6 +264,9 @@ describe('brands and hosts', () => {
     ];
     for (const title of titles) expect(codesOf(plain({ title }))).toEqual([]);
     expect(kinds(codesOf(plain({ title: 'Nordea | Log in' })))).toEqual(['brand']);
+    // A line break or a full stop in a title is not its end.
+    expect(kinds(codesOf(plain({ title: 'Nordea | Log\nin' })))).toEqual(['brand']);
+    expect(kinds(codesOf(plain({ title: 'Wells. Fargo | Log in' })))).toEqual(['brand']);
     expect(kinds(codesOf(plain({ company: 'Nordea Bank Abp' })))).toEqual(['brand']);
     expect(says('We are Microsoft partners.')).toEqual([]);
     expect(kinds(says('Welcome to Swedbank.'))).toEqual(['brand']);
@@ -333,6 +380,12 @@ describe('any document', () => {
     'nordeaxa#N ',
     '$a ',
     '.',
+    // Found by the review.
+    '1 t\n# - we re ei$½ ',
+    '- tan\n',
+    `[x](https://${'a.'.repeat(100)}#N.grabify.link) `,
+    '[x](https://pаypal-#N.se)',
+    '[x](https://ä#N.se)',
   ])('the largest document of %j takes at most 250 ms', (unit) => {
     const doc = full(unit);
     expect(Buffer.byteLength(JSON.stringify(doc))).toBeGreaterThan(380_000);
@@ -342,6 +395,26 @@ describe('any document', () => {
       return performance.now() - from;
     }).sort((a, b) => a - b);
     expect(times[2]).toBeLessThan(250);
+  });
+
+  it('links to more than 2,000 hosts are a finding of their own, each of fewer is looked at', () => {
+    const links = (n: number) => {
+      const all = Array.from({ length: n }, (_, i) => `[x](https://a${i}.example.test)`);
+      const say = Array.from(
+        { length: Math.ceil(n / 100) },
+        (_, i) => ['Something', all.slice(i * 100, i * 100 + 100).join(' ')] as const,
+      );
+      return findingsOf(plain({ say }));
+    };
+    // With the address of the company.
+    expect(links(1_999)).toEqual([]);
+    expect(links(2_000)).toEqual([
+      expect.objectContaining({
+        code: expect.stringMatching(/^bad_link_/),
+        page: null,
+        text: '2001 × company.example.test',
+      }),
+    ]);
   });
 
   it('one that is larger than a website may be is an error', () => {

@@ -26,6 +26,16 @@ export type SiteLook = (
   site: { hosts: readonly string[] },
 ) => readonly string[] | Promise<readonly string[]>;
 
+/**
+ * An id as the database writes it. It takes others for the same one: capital letters, braces, other
+ * hyphens or none. Each would have places of its own here, and the names of no site.
+ */
+const oneSpelling = (id: string): string =>
+  id
+    .toLowerCase()
+    .replace(/[{}-]/g, '')
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+
 /** The names of a site, in one order. */
 async function hostsOf(tenantId: string, siteId: string): Promise<string[]> {
   const names = await platformApi().site_domain_list(tenantId);
@@ -76,9 +86,8 @@ export function lookWithinOf(
   }
 
   return async (doc, site) => {
-    // One id has several spellings, and each would have places of its own.
-    const tenantId = site.tenantId.toLowerCase();
-    const siteId = site.siteId.toLowerCase();
+    const tenantId = oneSpelling(site.tenantId);
+    const siteId = oneSpelling(site.siteId);
     const text = canonicalSite(doc);
     if (Buffer.byteLength(text) > SITE_LIMITS.docBytes) {
       throw new RangeError('lookWithin: the document is too large');

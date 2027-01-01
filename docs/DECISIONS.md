@@ -19471,3 +19471,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S05: the lists of the look (`sites/risk-lists.json`) are a file of the repository and change with a release; no service is asked.
 - TWS12S05: every text is compared with the words of all six languages, because the language a document names is the writer's word.
 - TWS12S05: bank details, an account, an identity and BankID are asked for by honest companies too, so they count only beside an alarm (a blocked account, a parcel that waits, a prize); a password, a PIN and a one-time code count always, unless the sentence warns of it. A time alone ("within 24 hours") is no alarm.
+- TWS12S05: links to more than 2,000 different hosts are one finding of the look ("too many hosts") and the hosts are not judged one by one: each costs time, and no honest website comes near it.

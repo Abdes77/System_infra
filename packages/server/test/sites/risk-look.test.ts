@@ -297,7 +297,21 @@ describe('the limit of an hour', () => {
     expect(await askNew(check, siteId, 0, 60)).toBe(0);
     expect(await askNew(check, siteId.toUpperCase(), 100, 2)).toBe(2);
     expect(await askNew(check, siteId, 200, 2, t.tenantId.toUpperCase())).toBe(2);
+    expect(await askNew(check, `{${siteId}}`, 300, 2)).toBe(2);
+    expect(await askNew(check, siteId.replaceAll('-', ''), 400, 2)).toBe(2);
     expect(ran).toHaveLength(60);
+    // And it has the names of the site.
+    const named = await emptySite(t);
+    await nameSite(t.tenantId, named, `risk-${newId().slice(-12)}.example.test`);
+    const hosts: number[] = [];
+    const names = lookWithinOf((_, site) => {
+      hosts.push(site.hosts.length);
+      return [];
+    });
+    for (const [i, id] of [named, named.replaceAll('-', '')].entries()) {
+      await names(docOf(`names ${i}`), { tenantId: t.tenantId, siteId: id });
+    }
+    expect(hosts).toEqual([1, 1]);
   });
 });
 
