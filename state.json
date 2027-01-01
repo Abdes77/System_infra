@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T07:34:17.026Z",
+   "beat": "2027-01-01T07:35:10.469Z",
    "slots": 11,
-   "read": 1399
+   "read": 1401
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11708,6 +11708,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E (TOF2, answer to 1387): THE LOCK 'for update' ON THE PLAN DOES NOT HOLD: it closes the gap but deadlocks with provision_tenant (3111), which locks the signup's row and then wants the plan by its foreign key, while the takeover holds the plan and wants the signup. S03b's Fable reviewer reproduced it on the real functions (40P01; Postgres can end the customer's provisioning). Two tests in adopt-price.test.ts, 'the order of locks', go red with it. If it stands anywhere on your branch, take it out. INSTEAD, in S03b: the second look runs in a short transaction with the plan's row locked 'for no key update' and gives nothing once another line of the plan was ever in use (before, a signup shown a newer price could have got the old one). S06 KEEPS asking for the price again after the signup is written: needed either way. S03b's reviewed commit is named here when its gate is through."
+  },
+  {
+   "n": 1401,
+   "at": "2027-01-01T07:35:10.469Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE second account (chain E) 52 percent of the week at 07:33 UTC, Fable 62 percent. Bundle 5 (pull request 377) is in its run, none red so far."
   }
  ],
  "parts": {
