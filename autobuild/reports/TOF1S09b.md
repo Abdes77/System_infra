@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 # TOF1S09b · Going on with the next offer, on the server
 
@@ -21,7 +21,22 @@ Existing code: none was searched for; offers, seats and the audit row are this p
 
 ## Runs
 
-RUNS_TABLE
+**The gate**, whole, on the pushed commit `9a61901f956ae84a463541542cf3fa1fc6b000ad`; every part exit 0. After it only `autobuild/reports` changed (`git diff --name-only 9a61901f95`), and `main` was not merged in between (order 1454).
+
+| Part | Test files | Tests |
+|---|---|---|
+| `tof1-gate.mjs 1/6` | 351 passed, 7 skipped (358) | 9444 passed, 23 skipped (9467) |
+| `tof1-gate.mjs 2/6` | 358 passed, 7 skipped (365) | 9015 passed, 14 skipped (9029) |
+| `tof1-gate.mjs 3/6` | 359 passed, 5 skipped (364) | 9536 passed, 6 skipped (9542) |
+| `tof1-gate.mjs 4/6` | 358 passed, 7 skipped (365) | 9195 passed, 12 skipped (9207) |
+| `tof1-gate.mjs 5/6` | 358 passed, 8 skipped (366) | 11712 passed, 16 skipped (11728) |
+| `tof1-gate.mjs 6/6` | 360 passed, 6 skipped (366) | 8202 passed, 9 skipped (8211) |
+| `pnpm test packages/jobs/ packages/config/ packages/permissions/ packages/runtime/ apps/ tools/seed/` | 621 passed, 1 skipped (622) | 37551 passed, 3 skipped (37554) |
+
+An earlier gate was stopped before its end, because the review asked for changes to the code; nothing of it is counted here.
+
+- **Typecheck, lint and the checks** (`node tools/verify.mjs --only typecheck`, `lint`, `check`): exit 0 each, run again after the gate with the reports as they are now.
+- **On the way:** the sets for offers, seats, billing, members and sign-in, 82 files with 2,619 tests, after the repairs of the first look; the offers and the start values, 92 tests, after those of the second. The gate holds all of them.
 
 ## Done when
 
@@ -60,7 +75,10 @@ For TOF1S09c: the contract is `offer` and `nextOffer` of `billing.status`, `bill
 
 ## Not done
 
-NOT_DONE
+- The whole `pnpm verify` and the whole run on GitHub were not run here; the run on GitHub is owed until TOF1S09c (above).
+- No browser test: this step has no screen. TOF1S09c has it.
+- The races are run in pairs (an invitation, a joining, a payment, each beside the offer), not all at once over a long time.
+- Left from the review, each with its reason in `TOF1S09b.review.md`: an open invitation can for a moment be one too many, and then cannot be accepted; a mail tried again after staff changed the next offer is refused by the mail service, as the first is out; without an answer of the payment service a company that once opened a payment page gets an error and nothing is written; for at most 30 seconds another server can tell the name of the offer before.
 
 ## Closing block
 
