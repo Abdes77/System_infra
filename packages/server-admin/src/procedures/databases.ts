@@ -14,6 +14,8 @@ import { conflict, refuse } from './plans.ts';
 
 /** What `platform.databases_state_guard` raises for a database a tenant row points at. */
 const IN_USE = 'DATABASE_IN_USE';
+/** What `platform.databases_lost_guard` (3033) raises for a database that was lost for good in a move. */
+const LOST = 'DATABASE_LOST';
 
 /**
  * The staff bundle has no migration files, so a schema is judged against the row that has the most
@@ -217,7 +219,10 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
       });
     });
   } catch (error) {
-    if ((error as { message?: unknown } | null)?.message === IN_USE) conflict(errors, IN_USE);
+    const refused = (error as { message?: unknown } | null)?.message;
+    if (refused === IN_USE) conflict(errors, IN_USE);
+    // No command opens it again either.
+    if (refused === LOST) conflict(errors, 'DATABASE_NOT_READY');
     throw error;
   }
   return { ok: true as const };

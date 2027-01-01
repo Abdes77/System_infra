@@ -800,10 +800,27 @@ describe('the cleaning', () => {
     await cleaned(moveId, tenantId);
   });
 
-  it.each<[string, string, (tenantId: string, broken: boolean) => unknown]>([
+  it('is not begun while the target does not answer: the state says that the old copy is whole', async () => {
+    const { moveId, tenantId } = ahead;
+    const env: Env = {
+      ...multi.env,
+      MIGRATOR_TENANT_DATABASE_URL_B: 'postgres://nobody@127.0.0.1:1/none',
+    };
+    await keeping(tenantId, ['main', 'b'], async () => {
+      await expect(turn(moveId, { ...later(8), env })).rejects.toThrow();
+      expect((await move(moveId)).state).toBe('switched');
+      expect(eventsOf('db.move_cleaning')).toEqual([]);
+    });
+    expect(await turn(moveId, later(8))).toMatchObject(done);
+    await cleaned(moveId, tenantId);
+  });
+
+  // The target is asked before `cleaning` is stored, the source with each batch.
+  it.each<[string, string, MoveState, (tenantId: string, broken: boolean) => unknown]>([
     [
       'the tenant lives in the source again',
       'lives_here',
+      'cleaning',
       (id, broken) =>
         multi.platform.psql(
           `update platform.tenants set database_id = '${broken ? 'main' : 'b'}' where id = '${id}'`,
@@ -812,19 +829,21 @@ describe('the cleaning', () => {
     [
       'the source is open again',
       'state_differs',
+      'cleaning',
       (id, broken) => setHosted(multi.env, id, broken ? 'read_only' : 'moved'),
     ],
     [
       'the target is not open',
       'not_hosted',
+      'switched',
       (id, broken) => setHosted(multi.env, id, undefined, broken ? 'incoming' : 'active'),
     ],
-  ])('stops when %s, deletes nothing and is not tried again', async (_what, code, set) => {
+  ])('stops when %s, deletes nothing and is not tried again', async (_what, code, state, set) => {
     const { moveId, tenantId } = ahead;
     await keeping(tenantId, ['main', 'b'], async () => {
       await set(tenantId, true);
       const run = await turn(moveId, { ...later(8), wait: true });
-      expect(run).toMatchObject({ state: 'cleaning', next: null, error: code, ended: null });
+      expect(run).toMatchObject({ state, next: null, error: code, ended: null });
       expect(run.refusals).toMatchObject([{ code }]);
       expect((await move(moveId)).error).toBe(code);
       expect(eventsOf('db.move_purge_refused')).toMatchObject([{ error: code }]);

@@ -1911,7 +1911,8 @@ const databases = {
    * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
    * a database that is `preparing` or `retired`, but for giving a creation up: `preparing` to
    * `disabled`; or bringing one into service that never passed the gate of the operator's command, or
-   * whose credentials changed since: `pnpm db:databases set --state active` runs it) or
+   * whose credentials changed since: `pnpm db:databases set --state active` runs it; or one that was
+   * lost for good while a tenant moved, which never comes back into service) or
    * `DATABASE_BEHIND` (bringing one into service, or letting it take new tenants, while its schema is
    * not `ok`). Closing a database is refused for its tenants only.
    */

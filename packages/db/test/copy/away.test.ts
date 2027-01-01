@@ -129,9 +129,9 @@ describe('a database that is away when a run finds the move', () => {
     // The target is not open yet, so the tenant need not wait for it.
     ['read_only', TARGET, 'ready', 'connection_lost', back],
     ['verifying', TARGET, 'ready', 'connection_lost', back],
-    // Nobody can tell whether the target is open: neither side is touched until it can be asked.
     ['switching', SOURCE, 'switched', null, over],
-    ['switching', TARGET, 'switched', null, over],
+    // Nor here: the platform has no mark that the target was asked to open. With it: switch.test.ts.
+    ['switching', TARGET, 'ready', 'connection_lost', back],
     ['switched', SOURCE, 'switched', null, over],
     ['switched', TARGET, 'switched', null, over],
   ])('%s, %j away: ends %s, error %s', async (state, [, name], after, error, sides) => {

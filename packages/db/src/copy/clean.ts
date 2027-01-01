@@ -72,8 +72,10 @@ export async function askIfGivenUp(platform: SqlRunner, id: string): Promise<boo
 
 /**
  * Why a run is to stop in the middle of a step: `abort_requested` as `isGivenUp`, or, while it copies,
- * `database_not_active`: the target was taken out of service since the run looked (finding TS6B-F45),
- * and nothing more is copied into it. The window has its own look, in the change into `switching`.
+ * `database_not_active`: the target was taken out of service since the run looked (finding TS6B-F45).
+ * A batch that is on its way then is still committed, one for each lane, and nothing is copied after it.
+ * A window that is open goes on to its end, and writes the target in its last round and its repair: it
+ * has its own look, in the change into `switching`.
  */
 export async function askWhyToStop(
   platform: SqlRunner,
@@ -330,6 +332,14 @@ export async function clean(move: Move): Promise<Turn> {
   if (await isArchiving(move, fromDatabaseId)) {
     return later(move, ARCHIVE_RUN_OPEN, [], { next: CLEAN_STEP });
   }
+  await move.closeSides();
+  // Where the tenant is not served from the target, the old copy may be the only good one. Asked before
+  // `cleaning` is stored too, which a target that does not answer would leave behind for nothing.
+  const there = stateOf(await move.onTarget((lane) => readHosting(lane, tenantId)));
+  if (there !== 'active') {
+    const here = stateOf(await move.onSource((lane) => readHosting(lane, tenantId)));
+    return notHosted(move, here, there);
+  }
   if (move.row.state !== 'cleaning') {
     await move.at('state cleaning');
     await advance(move, 'cleaning', { error: null });
@@ -337,13 +347,6 @@ export async function clean(move: Move): Promise<Turn> {
   } else if (move.row.error !== null) {
     // It goes on: what the last run ended with is over, or is stored again.
     await saveError(move.platform, move.id, null);
-  }
-  await move.closeSides();
-  // Where the tenant is not served from the target, the old copy may be the only good one.
-  const there = stateOf(await move.onTarget((lane) => readHosting(lane, tenantId)));
-  if (there !== 'active') {
-    const here = stateOf(await move.onSource((lane) => readHosting(lane, tenantId)));
-    return notHosted(move, here, there);
   }
   await move.at('source emptied');
   const kept = await empty(move, { databaseId: fromDatabaseId, expect: 'moved' }, CLEAN_STEP);

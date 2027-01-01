@@ -11,6 +11,7 @@ import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
 import { callHooks } from './hooks.ts';
 import { setHosting, WindowLockError } from './hosting.ts';
+import type { LostPoint } from './lost.ts';
 import type { Move, MoveRefusal } from './move.ts';
 import { runningTypeMoves } from './preflight.ts';
 import { reportingCopySees } from './reporting-copy.ts';
@@ -66,6 +67,7 @@ export const GIVE_UP_POINTS = ['target incoming', 'source active', 'state ready'
 export const SWITCH_POINTS = [
   'sequences',
   'epoch',
+  'mark targetOpening',
   'target active',
   'route',
   'source moved',
@@ -78,7 +80,8 @@ export type MovePoint =
   | (typeof WINDOW_POINTS)[number]
   | (typeof GIVE_UP_POINTS)[number]
   | (typeof SWITCH_POINTS)[number]
-  | CleanPoint;
+  | CleanPoint
+  | LostPoint;
 
 /** The states in which the tenant cannot save. */
 export const keepsOut = (state: MoveState): boolean =>

@@ -778,9 +778,13 @@ then `done`, `aborted` or `failed`; a partial unique index allows one open move 
 `tenant_moves_due_notices`, `tenant_moves_due_notices_region` (`3031`) and
 `tenant_move_notice_sent` (tenancy.md §3). A move fills only a database that is `active` and that no
 removal has marked: the schedule's insert and each change into `copying`, `read_only` and `switching`
-test the target's row in their own statement and lock it (`takesTenantSql`, `move-rules.ts`; 5 s at
-most, then `row_locked`). A copy that runs looks at each commit on the target and ends with
-`database_not_active` when that was closed. `deleteTenant` deletes
+test the target's row in their own statement and lock it (`takesTenantSql`, `move-rules.ts`; 5 s for
+each of the two rows, the move's and the target's, then `row_locked`). A copy that runs looks at each
+commit on the target and ends with `database_not_active` when that was closed. In the switch the
+platform is told before the target is asked to open (`stats.targetOpening`, the time its window began):
+without that mark a target that is away gives the window up, with it the run waits for the target.
+`pnpm db:move end-lost` ends a move whose database is lost for good (`packages/db/src/copy/lost.ts`) and
+marks that database in the registry (`lost_at`, `3033`). `deleteTenant` deletes
 the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
 between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
@@ -851,7 +855,9 @@ gets signups only when it is in that region and `main` is not accepting. The tri
 `platform.databases_state_guard` refuses `disabled` and `retired` while a tenant row points at
 the database (`DATABASE_IN_USE`), and `platform.databases_state_move_guard` (`3032`) refuses
 `retired` and `preparing` while an open move has it as its source or target (`DATABASE_IN_MOVE`);
-`disabled` stays free there, so that a lost database can leave the work;
+`disabled` stays free there, so that a lost database can leave the work.
+`platform.databases_lost_guard` (`3033`) keeps one that was given up as lost (`lost_at`, which only a
+`disabled` one can get and only the migrator writes) from every state but `retired` (`DATABASE_LOST`);
 `platform.tenants_route_guard` refuses repointing a tenant at
 a database that is not `active` (`DATABASE_NOT_ACTIVE`) or at an occupied dedicated one
 (`DATABASE_IN_USE`).

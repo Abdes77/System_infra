@@ -103,8 +103,9 @@ export class MoveBusyError extends Error {
 }
 
 /**
- * How long the changes that lock the target's row wait for it. Into `switching` the tenant cannot save
- * meanwhile, and a transaction that somebody left open on that row would keep it so without an end.
+ * How long the changes that lock the target's row wait for each lock: that one, and before it the one of
+ * the move's own row. Into `switching` the tenant cannot save meanwhile, and a transaction that
+ * somebody left open on such a row would keep it so without an end.
  */
 const ROW_LOCK = '5s';
 const LOCK_NOT_AVAILABLE = '55P03';
@@ -131,7 +132,8 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
  * `read_only` and `switching` when staff asked to stop it, and with `still` when staff gave it a
  * later window meanwhile (`window_changed`). Into `copying`, `read_only` and `switching` also when the
  * target is not in service (`database_not_active`): the update looks at its row and locks it, so a
- * change of it that is not committed yet is waited for, 5 s at most (`MoveBusyError`, `row_locked`).
+ * change of it that is not committed yet is waited for, 5 s for each of the two rows, the move's and the
+ * target's (`MoveBusyError`, `row_locked`).
  * After a lost connection the update may have been written: the caller loads the move again, and never
  * repeats the call unseen.
  *

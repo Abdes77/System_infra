@@ -284,6 +284,23 @@ describe('a run whose target is closed after its checks', () => {
     expect(routeOf(tenantId)).toBe('main');
   }, 60_000);
 
+  it('ends a run that waits for its window, at the next beat', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    await setMove(multi.env, moveId, `window_at = now() + interval '2 days'`);
+    let pauses = 0;
+    const sleep = async (): Promise<void> => {
+      pauses += 1;
+      if (pauses > 1) throw new Error('the run went on after its target was disabled');
+      setB(`state = 'disabled'`);
+      // Long enough for two beats.
+      await new Promise((done) => setTimeout(done, 400));
+    };
+    const run = await turn(moveId, { wait: true, sleep }, { beatMs: 100 });
+    expect(run).toMatchObject({ state: 'ready', next: 'round', error, ended: null });
+    expect(pauses).toBe(1);
+    expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
+  });
+
   it('opens no window: the workspace was never read-only', async () => {
     const { moveId, tenantId } = await plantReady(multi.env);
     const run = await turn(

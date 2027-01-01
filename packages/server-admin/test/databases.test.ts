@@ -464,6 +464,19 @@ describe('databases.update', () => {
     await refused('mark2', { state: 'disabled' }, 'DATABASE_NOT_READY');
   });
 
+  it('never opens a database again that was lost for good in a move, whatever else speaks for it', async () => {
+    await addDatabase('lost', { state: 'disabled' });
+    await addVersion('lost', MOST, `${run}-most`);
+    await addCheck('lost');
+    await sql('update platform.databases set lost_at = now() where id = $1', [id('lost')]);
+    for (const state of ['active', 'draining']) {
+      await refused('lost', { state }, 'DATABASE_NOT_READY');
+    }
+    await refused('lost', { acceptsNew: true }, 'DATABASE_NOT_READY');
+    await accepted('lost', { note: 'Lost in January' });
+    expect((await stored('lost'))?.state).toBe('disabled');
+  });
+
   it('judges the row as it is once its lock is free, not as it was before', async () => {
     await addDatabase('race');
     const res = await withConn('migrator', 'platform', async (c) => {
