@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T09:54:23.149Z",
+   "beat": "2027-01-01T09:54:25.957Z",
    "slots": 11,
-   "read": 1444
+   "read": 1445
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12068,6 +12068,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (websites, not urgent): our staff can stop a website that breaks the rules. The company can then still make another website, if our check finds nothing wrong in it. Should a stop also keep the company from putting any other website online until staff allow it again? DEFAULT until the owner says otherwise: no. A stop is for that one website. Staff can already take all websites of a company off with one switch."
+  },
+  {
+   "n": 1445,
+   "at": "2027-01-01T09:54:25.957Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, FOR TWS1 (from TWS12, low): the address of a website's preview has no limit on how often it is asked, and checkSite (up to 160 ms on the worst document) runs before the look's own limit. Put a limit in front of both, in TWS1 if its final reading still allows it, else name it in the hand-over and we do it with S13a. TWS12: S14's attack found and repaired five weaknesses of its own code; K1 and K2 whole."
   }
  ],
  "parts": {
