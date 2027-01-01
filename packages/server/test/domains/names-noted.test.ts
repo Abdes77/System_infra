@@ -84,8 +84,8 @@ describe('the job domain-notes', () => {
       expect(await held(w.asked)).toEqual([]);
       expect(await held(w.portalAsked)).toEqual([]);
       expect(await held(w.siteAsked)).toEqual([]);
-      // Our own address: nobody else can connect it.
-      expect(await held(w.siteFree)).toEqual([]);
+      // The free address too: who asks for it later gets another.
+      expect(await held(w.siteFree)).toEqual([w.tenantId]);
     }
     // Another workspace that asks for it is asked for the proof.
     const { tenantId: other } = await createTestTenant();
@@ -214,11 +214,11 @@ describe('the job domain-notes', () => {
       ids.includes(n.tenantId),
     );
     expect([...new Set(found.map((n) => n.tenantId))]).toEqual(ids);
-    // Of each the workspace's, the portal's and the website's.
-    expect(found).toHaveLength(6);
+    // Of each the workspace's, the portal's and the website's two.
+    expect(found).toHaveLength(8);
     // The limit counts workspaces: the cursor goes on after the last one.
     const first = await platformApi().hostnames_connected('eu', before, 1);
-    expect(first.map((n) => n.tenantId)).toEqual([ids[0], ids[0], ids[0]]);
+    expect(first.map((n) => n.tenantId)).toEqual(Array(4).fill(ids[0]));
     await expect(platformApi().hostnames_connected('eu', null, 0)).rejects.toMatchObject({
       code: 'INVALID_LIMIT',
     });

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   approveVersion,
   DECISIONS_PER_HOUR,
+  passEveryLook,
   type RiskCheck,
   saveVersion,
   setRiskCheck,
@@ -81,6 +82,15 @@ const save = (siteId: string, n: number | string, tenant = t) =>
     { siteId, doc: docOf(n), origin: 'person', basedOn: null },
     [],
   );
+/** Saves with the stand-in, which keeps nothing and takes no place; nobody looks afterwards. */
+async function savedBefore<T>(saving: () => Promise<T>): Promise<T> {
+  passEveryLook();
+  try {
+    return await saving();
+  } finally {
+    setRiskCheck(null);
+  }
+}
 /**
  * Saves `n` documents of one site, more than `SAVE_LIMIT` takes in a minute: this process's clock goes
  * on a minute before each further lot. The limit under test counts by the clock of the database.
@@ -144,7 +154,7 @@ async function askNew(
 describe('a result is kept', () => {
   it('the same yes a thousand times runs the look once', async () => {
     const siteId = await emptySite(t);
-    const v = await save(siteId, 1);
+    const v = await savedBefore(() => save(siteId, 1));
     const { ran, check } = counting();
     setRiskCheck(check);
     await yes(siteId, v, 1);
@@ -235,7 +245,7 @@ describe('a result is kept', () => {
 describe('the limit of an hour', () => {
   it('the 61st new document runs nothing and writes nothing; a saved version still goes online', async () => {
     const siteId = await emptySite(t);
-    const before = await save(siteId, 'before');
+    const before = await savedBefore(() => save(siteId, 'before'));
     const { ran, check } = counting();
     setRiskCheck(check);
     await saveMany(siteId, LOOKS_PER_HOUR, (i) => `n${i}`);
@@ -254,7 +264,7 @@ describe('the limit of an hour', () => {
 
   it('of 200 yeses to versions no process has kept, 60 run the look', async () => {
     const siteId = await emptySite(t);
-    const all = await saveMany(siteId, 200, (i) => `old ${i}`);
+    const all = await savedBefore(() => saveMany(siteId, 200, (i) => `old ${i}`));
     const { ran, check } = counting();
     setRiskCheck(check);
     let rev = 1;
@@ -337,7 +347,7 @@ describe('the limit of an hour', () => {
 describe('when nobody can count', () => {
   it('nothing runs, nothing is saved and the yes is refused', async () => {
     const siteId = await emptySite(t);
-    const v = await save(siteId, 'saved');
+    const v = await savedBefore(() => save(siteId, 'saved'));
     const { ran, check } = counting();
     setRiskCheck(check);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -356,7 +366,7 @@ describe('when nobody can count', () => {
     '%s of the platform does not answer: the same',
     async (name) => {
       const siteId = await emptySite(t);
-      const v = await save(siteId, 'saved');
+      const v = await savedBefore(() => save(siteId, 'saved'));
       const { ran, check } = counting();
       setRiskCheck(check);
       vi.spyOn(console, 'error').mockImplementation(() => {});

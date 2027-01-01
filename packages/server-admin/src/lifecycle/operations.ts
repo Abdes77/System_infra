@@ -352,7 +352,7 @@ export const NOT_DUE = 'not_due';
  */
 export const POSTED_DOCUMENTS = 'posted_documents';
 
-// The days a tenant's data is kept are counted by `platform_api.workspace_end` (5990, its body 5999) and
+// The days a tenant's data is kept are counted by `platform_api.workspace_end` (5990, its body 6009) and
 // nowhere else: 90, 30 for a trial that never paid, more where somebody chose more. It raises for a tenant
 // without a row, so both parts are null, and false, where the join found none. It reads several tables for
 // each tenant: ask what is cheap first, in a `case` (`whenAutoDeletedSql`), for the planner may turn an

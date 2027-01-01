@@ -6,7 +6,7 @@
 // the same time, so it is never changed here: `platformApi` is wrapped, and its answer replaced. The
 // same wrapper counts what is asked and lets a part of the database "not answer". Everything else is
 // real. Tenants of this file only.
-import { TenantBusyError, tenantWorkInUse } from '@erp/db';
+import { getTenantDb, TenantBusyError, tenantWorkInUse } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   closeConnections,
@@ -57,11 +57,15 @@ const db = vi.hoisted(() => ({
   /** The parts of the database that do not answer. */
   down: new Set<string>(),
   asked: [] as string[],
+  /** What happens while a part is asked, and what a reading of the site waits for. */
+  slow: null as null | ((part: string) => void),
+  wait: null as null | Promise<void>,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const original = await importOriginal<typeof import('@erp/db')>();
   const ask = (part: Part): void => {
     db.asked.push(part);
+    db.slow?.(part);
     if (db.down.has(part)) throw new Error(`no answer: ${part}`);
   };
   return {
@@ -91,6 +95,7 @@ vi.mock('@erp/db', async (importOriginal) => {
         ...tenant,
         read: async (...read: Parameters<typeof tenant.read>) => {
           ask('site');
+          await db.wait;
           return tenant.read(...read);
         },
       };
@@ -134,6 +139,8 @@ afterAll(async () => {
 afterEach(() => {
   db.switchedOff = false;
   db.down.clear();
+  db.slow = null;
+  db.wait = null;
   db.asked.length = 0;
   setTenantWorkWaitMs(null);
 });
@@ -269,6 +276,95 @@ describe('the order', () => {
       },
     });
     expect(await gate.open('x.example.test')).toEqual(off('closed'));
+  });
+});
+
+describe('requests that come together', () => {
+  const MANY = 40;
+  const askedFor = (part: Part) => db.asked.filter((each) => each === part).length;
+  const together = (ask: () => Promise<unknown>) =>
+    Promise.allSettled(Array.from({ length: MANY }, ask));
+
+  it('read the name, the switch and the row of the site once, and again once when these ran out', async () => {
+    const m = await live();
+    const { gate, clock } = gateOn();
+    await gate.live(m.free);
+    for (const [after, hosts] of [
+      [SITE_POINTER_TTL_MS, 0],
+      [SITE_HOST_TTL_MS, 1],
+    ] as const) {
+      clock.now += after;
+      db.asked.length = 0;
+      const all = await together(() => gate.live(m.free));
+      for (const one of all) {
+        expect(one).toMatchObject({ status: 'fulfilled', value: { answer: 'open' } });
+      }
+      expect([askedFor('host'), askedFor('switch'), askedFor('site')]).toEqual([hosts, 1, 1]);
+    }
+  });
+
+  it('each site its own row', async () => {
+    const [one, two] = [await live(), await live()];
+    const { gate } = gateOn();
+    const got = await Promise.all([one, two, one, two].map((m) => gate.live(m.free)));
+    expect(got.map((g) => g.answer === 'open' && g.site.siteId)).toEqual([
+      one.siteId,
+      two.siteId,
+      one.siteId,
+      two.siteId,
+    ]);
+    expect(askedFor('site')).toBe(2);
+  });
+
+  it('a reading that fails fails those who waited, and is not kept', async () => {
+    const m = await live();
+    for (const part of ['switch', 'site'] as const) {
+      const { gate, clock } = gateOn();
+      await gate.live(m.free);
+      clock.now += SITE_POINTER_TTL_MS;
+      db.asked.length = 0;
+      db.down.add(part);
+      const all = await together(() => gate.live(m.free));
+      expect(all.every((one) => one.status === 'rejected')).toBe(true);
+      expect(askedFor(part)).toBe(1);
+      db.down.clear();
+      expect((await gate.live(m.free)).answer).toBe('open');
+      expect(askedFor(part)).toBe(2);
+    }
+  });
+
+  it('what a slow reading found is kept from its question on', async () => {
+    const m = await live();
+    for (const part of ['switch', 'site'] as const) {
+      const { gate, clock } = gateOn();
+      db.slow = (each) => {
+        if (each === part) clock.now += 4_000;
+      };
+      await gate.live(m.free);
+      db.slow = null;
+      db.asked.length = 0;
+      clock.now += SITE_POINTER_TTL_MS - 4_000;
+      await gate.live(m.free);
+      expect(askedFor(part), part).toBe(1);
+    }
+  });
+
+  it('a question inside an open transaction reads the row for itself', async () => {
+    const m = await live();
+    const { gate } = gateOn();
+    await getTenantDb(m.t.tenantId).read(async (tx) => {
+      db.asked.length = 0;
+      let goOn: () => void = () => {};
+      db.wait = new Promise((resolve) => {
+        goOn = resolve;
+      });
+      const outside = gate.live(m.free);
+      await vi.waitFor(() => expect(askedFor('site')).toBe(1));
+      // While the other one waits, perhaps for the connection this transaction holds.
+      expect((await gate.live(m.free, tx)).answer).toBe('open');
+      goOn();
+      expect((await outside).answer).toBe('open');
+    });
   });
 });
 

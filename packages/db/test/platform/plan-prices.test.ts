@@ -45,6 +45,17 @@ async function outcome(c: SqlRunner, text: string, params: unknown[] = []): Prom
   }
 }
 
+/**
+ * As `outcome`, for a statement that locks whole tables every file of this database uses: when it was
+ * ended for a deadlock with one of them it said nothing yet and is asked again. The fifth 40P01 is the answer.
+ */
+async function outcomePastDeadlocks(c: SqlRunner, text: string): Promise<string> {
+  for (let attempt = 1; ; attempt += 1) {
+    const said = await outcome(c, text);
+    if (said !== '40P01' || attempt === 5) return said;
+  }
+}
+
 interface Line {
   id?: string;
   plan?: string;
@@ -197,8 +208,8 @@ describe('a line is a record (4220)', () => {
         const gone = 'delete from platform.plan_prices where id = $1::uuid';
         expect(await outcome(c, gone, [id])).toBe('23001');
       }
-      expect(await outcome(c, 'truncate platform.plan_prices cascade')).toBe('23001');
-      expect(await outcome(c, 'truncate platform.sellers cascade')).toBe('23001');
+      expect(await outcomePastDeadlocks(c, 'truncate platform.plan_prices cascade')).toBe('23001');
+      expect(await outcomePastDeadlocks(c, 'truncate platform.sellers cascade')).toBe('23001');
       for (const text of [
         'delete from platform.plans where key = $1',
         `update platform.plans set key = key || 'x' where key = $1`,

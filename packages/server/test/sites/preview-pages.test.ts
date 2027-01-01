@@ -10,7 +10,7 @@ import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from
 import { canonicalSite, type SiteDoc } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
-import { flagVersion } from '../../src/sites/index.ts';
+import { flagVersion, passEveryLook, setRiskCheck } from '../../src/sites/index.ts';
 import { registerSiteLoader } from '../../src/sites/loaders.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
@@ -52,6 +52,9 @@ afterAll(async () => {
 const profile = { fails: false };
 let t: TestTenant;
 let other: TestTenant;
+// A private link is made after the look.
+beforeAll(passEveryLook);
+afterAll(() => setRiskCheck(null));
 beforeAll(async () => {
   vi.stubEnv('SITES_DOMAIN', SITES);
   useLocalStore();
