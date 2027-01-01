@@ -4055,3 +4055,4 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
 | 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
 | 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 86.4 ms; shell 327.83 kB gzip | target met; visited p95 86.4 ms, hovered p95 78.6 ms; browser test e2e/perf/navigation.spec.ts |
