@@ -41,7 +41,7 @@ On a customer's billing tab staff read which price the company holds and why, an
 - **Made of** `FormDrawer`, `Field`, `ChoiceRow`, `ConfirmDialog`, `Badge`, `formatMoney`. `NOT FROM BLOCKS: a customer's page, /billing: they exist as hand-coded pages, for staff over all companies and for a closed workspace; this step adds a section and a line.`
 - **Staff:** "Price": amount, interval, tax, and where it comes from in words (its subscription, given by staff, its offer, its signup, the plan's price in use). An open price: the new amount, from when, told or not yet, by whom and why. Earlier ones behind "Earlier prices".
 - **"Give another price"**: the finished lines of the plan the server offers (`choices`), the reason (required), then a question that says the old amount, the new one, the number of users, and "from the next bill" or "from the first period that begins after <day>", and that the company is told by mail. Giving the price it holds is offered as "Take back" while one is open. `stale`: the drawer keeps the reason and reads anew.
-- A company on a price at Stripe that is not on our list: said so; "Give another price" works.
+- A company on a price at Stripe that is not on our list: said so; "Give another price" works, and "Take back" sends `priceId` null (`held.id`).
 - **`/billing`:** `billing.status` gets the optional `nextPrice?: { unitAmount, currency, interval, tax, from }`, for the billing user only, from the mail on. One line under the price: "From <day> you pay <amount> per user." Another member sees no amount, as TOF2 decided. An older client ignores the field.
 - The client's line stands in the page's own part; the report says `First load: <kB before> to <kB after>`, and the two are equal to within 0.05 kB.
 

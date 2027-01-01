@@ -386,7 +386,7 @@ export type TenantPriceLine = z.infer<typeof tenantPriceLineSchema>;
 export const tenantPriceGivenSchema = z.object({
   id: z.string(),
   line: tenantPriceLineSchema,
-  /** The plan of the line: a row that is open counts only while the company is on it. */
+  /** The plan of the line. One that is open is over (`plan_changed`) as soon as the company is on another. */
   planKey: z.string(),
   /**
    * True: given for the subscription it has, whose price stays what it is until this one is put on it.
@@ -434,7 +434,8 @@ export const tenantPriceSchema = z.object({
   past: z.array(tenantPriceGivenSchema),
   /**
    * What `give` can take: finished prices of the plan in this mode, for a subscription of its currency and
-   * interval. The price it holds is one of them only while one is open: to give it takes that one back.
+   * interval. The price it holds is one of them only while one is open: to give it takes that one back. One
+   * that is no line of ours is not among them: `give` takes null for it.
    */
   choices: z.array(tenantPriceLineSchema),
 });
@@ -579,17 +580,19 @@ const tenants = {
      * It needs `plans.write` as well (`FORBIDDEN`), so the role `support` reads a price and gives none.
      * Without a subscription it is shown this price and would pay it from now on. With one nothing is
      * charged differently yet: it is kept as `open`, with the day from which it may count. An open one
-     * before it ends as `replaced`. The price the company holds already: the open one ends as `taken_back`.
+     * before it ends as `replaced`. The price the company holds already (`held.id`, which is null for one that
+     * is no line of ours): the open one ends as `taken_back`, also when that price is archived at Stripe.
      * `VALIDATION`, `priceId`: as `trials.offers.save` refuses a price (`invalid_id` to `not_answered`), and
      * `other_currency`, `other_interval` (than its subscription), `same_price` (it holds it, and none is
-     * open); `reason`: `required`, `too_long`. `CONFLICT`, `stale`: another `version` by now. `NOT_FOUND`:
-     * also a closed company.
+     * open); null while it holds a line of ours is `unknown_price`. `reason`: `required`, `too_long`.
+     * `CONFLICT`, `stale`: another `version` by now. `NOT_FOUND`: also a closed company.
      */
     give: adminProcedure('billing.override')
       .input(
         z.object({
           tenantId: z.string(),
-          priceId: z.string(),
+          /** Null: the price it holds, which is no line of ours; so the open one is taken back. */
+          priceId: z.string().nullable(),
           reason: z.string(),
           /** The `version` of the answer the decision was made on. */
           expectedVersion: z.string(),

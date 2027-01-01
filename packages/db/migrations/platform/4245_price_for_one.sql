@@ -18,11 +18,15 @@
 -- A row ends as
 --   replaced            staff gave another price
 --   taken_back          staff gave the price the company holds anyway
---   plan_changed        the company pays for another plan
+--   plan_changed        the company left the plan of the line: by a purchase, by an offer it went on with, or
+--                       by staff. Noted by the change itself (`tenant_prices_plan_left`), so that a company
+--                       that comes back to the plan gets the price of now and is never due for this one
 --   subscription_over   the subscription it was given for is over
 --
 -- No amount is stored here: a row names a line of 4220, whose amount never changes. Locks: the company's
--- row, then this table, then `tenant_billing` (packages/server-admin/src/tenant-lock.ts).
+-- row, then this table, then `tenant_billing` (packages/server-admin/src/tenant-lock.ts). Whoever writes a
+-- row of this table holds the company's row, so the change of a plan, which comes to this table last of all,
+-- never waits here.
 -- Every function: `pg_temp` last in its search_path, every table and type named with its schema, executable
 -- by name only. Those of schema `platform` run with the rights of their caller; erp_client may call none.
 
@@ -215,6 +219,29 @@ $fn$;
 create trigger tenant_prices_guard before update on platform.tenant_prices
   for each row execute function platform.tenant_prices_guard();
 
+-- The company is on another plan than the line of its open row: the row is over, in the same transaction and
+-- whoever changed the plan. One whose subscription is over was over before.
+create function platform.tenant_prices_plan_left()
+returns pg_catalog.trigger
+language plpgsql
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+begin
+  update platform.tenant_prices p
+     set ended_at = now(),
+         ended_why = case when platform.tenant_price_over(new.id, p.stripe_subscription_id)
+                          then 'subscription_over' else 'plan_changed' end
+   where p.tenant_id = new.id and p.applied_at is null and p.ended_at is null
+     and not exists (select 1 from platform.plan_prices l
+                      where l.id = p.price_id and l.plan_key = new.plan_key);
+  return null;
+end
+$fn$;
+
+create trigger tenant_prices_plan_left after update of plan_key on platform.tenants
+  for each row when (old.plan_key is distinct from new.plan_key)
+  execute function platform.tenant_prices_plan_left();
+
 -- A row goes only with its company: looked at when the transaction ends, by when the deletion of a company
 -- has removed it too. A truncate is right only when it took the companies as well.
 create function platform.tenant_prices_kept()
@@ -324,7 +351,7 @@ $fn$;
 -- Body of 4220, and before it what the price a company now pays means for the open row. It is called after a
 -- subscription that runs was saved. Under the lock on the company, so that staff who give a price at that
 -- moment are seen before or after. The row
---   ends       when its subscription is over, or the company is on another plan than its line;
+--   ends       when its subscription is over (a change of the plan ended it before: `tenant_prices_plan_left`);
 --   applies    when this is its own price and the subscription it was given for runs, or any does for a row
 --              given without one;
 --   stays, and is from now on given for the subscription that runs, when it was given without one and the
@@ -340,13 +367,11 @@ security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
-  v_plan_key pg_catalog.text;
   v_paid platform.plan_prices;
   v_given platform.tenant_prices;
   v_runs pg_catalog.text;
 begin
-  select t.plan_key into v_plan_key from platform.tenants t
-   where t.id = p_tenant_id for no key update;
+  perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
   if not found then
     raise exception 'TENANT_NOT_FOUND';
   end if;
@@ -363,10 +388,6 @@ begin
     v_runs := platform.tenant_subscription_now(p_tenant_id);
     if platform.tenant_price_over(p_tenant_id, v_given.stripe_subscription_id) then
       update platform.tenant_prices p set ended_at = now(), ended_why = 'subscription_over'
-       where p.id = v_given.id;
-    elsif v_plan_key is distinct from
-            (select l.plan_key from platform.plan_prices l where l.id = v_given.price_id) then
-      update platform.tenant_prices p set ended_at = now(), ended_why = 'plan_changed'
        where p.id = v_given.id;
     elsif v_runs is null or v_runs <> coalesce(v_given.stripe_subscription_id, v_runs) then
       null;
@@ -399,6 +420,7 @@ revoke all on function platform.tenant_price_over(pg_catalog.uuid, pg_catalog.te
 revoke all on function platform.tenant_held_line(pg_catalog.uuid, pg_catalog.bool) from public;
 revoke all on function platform.tenant_prices_new() from public;
 revoke all on function platform.tenant_prices_guard() from public;
+revoke all on function platform.tenant_prices_plan_left() from public;
 revoke all on function platform.tenant_prices_kept() from public;
 revoke all on function platform_api.tenant_held_price(pg_catalog.uuid, pg_catalog.bool) from public;
 revoke all on function platform_api.tenant_price_note(pg_catalog.uuid, pg_catalog.uuid) from public;

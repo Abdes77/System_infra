@@ -1,8 +1,9 @@
 // `tenants.price.*` (TOF3S06, Q42.304; docs/design/part-42.md 3.2 and section 8): staff read which price of
 // its plan a company holds and where it comes from (`tenants.read`), and give it another one with a reason
 // (`billing.override` and `plans.write`, both). The rows are `platform.tenant_prices`, and what they mean
-// is the head of migration 4245: without a subscription the company holds the price from that moment; with one nothing is charged
-// differently here. What is put on a subscription, when, and after which mail is not decided in this file.
+// is the head of migration 4245: without a subscription the company holds the price from that moment; with one
+// nothing is charged differently here. What is put on a subscription, when, and after which mail is not
+// decided in this file.
 //
 // What a company holds is what `priceFor` answers, the function every payment page asks, here with the
 // staff's connection. It is never worked out a second time; `tenant_held_line` only says where it comes from.
@@ -207,11 +208,16 @@ const keyOf = ({ choice, by }: Held): string => {
   return `${by}:${choice?.by === 'line' ? choice.line.id : (choice?.by ?? 'none')}`;
 };
 
-/** True when this line is the price held. */
-const isHeld = ({ choice }: Held, line: Pick<PlanPrice, 'id' | 'stripePriceId'>): boolean =>
-  choice?.by === 'subscription'
+/** True when this line is the price held; null: when the price held is no line of ours. */
+const isHeld = (
+  { choice }: Held,
+  line: Pick<PlanPrice, 'id' | 'stripePriceId'> | null,
+): boolean => {
+  if (!line) return choice?.by === 'lookup' || (choice?.by === 'subscription' && !choice.line);
+  return choice?.by === 'subscription'
     ? choice.price.id === line.stripePriceId
     : choice?.by === 'line' && choice.line.id === line.id;
+};
 
 /** The price held as it is shown. Stripe is asked only for one that is sold by its lookup key. */
 async function lineOf({ choice }: Held): Promise<TenantPriceLine | null> {
@@ -357,11 +363,11 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
     // A price is the plan's as well as the company's: who may not change a plan gives none.
     if (!context.permissions.includes('plans.write')) throw errors.FORBIDDEN();
     const { tenantId, expectedVersion } = input;
-    const priceId = input.priceId.toLowerCase();
+    const priceId = input.priceId?.toLowerCase() ?? null;
     refuse(errors, [
       ...reasonIssues(input.reason),
       ...idIssues('tenantId', tenantId),
-      ...idIssues('priceId', priceId),
+      ...(priceId === null ? [] : idIssues('priceId', priceId)),
     ]);
     const reason = cleanReason(input.reason);
     const refusePrice = (codes: string[]) =>
@@ -372,11 +378,20 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
 
     const before = await stored(authDb('admin'), tenantId);
     if (!before || before.closed) throw errors.NOT_FOUND();
-    const problem = await offerPriceProblem(before.planKey, priceId);
-    if (problem) refusePrice([problem]);
-    const line = (await platformApi('admin').plan_price_get(priceId)) as PlanPrice;
+    const outside = platformApi('admin');
+    const problem = priceId === null ? null : await offerPriceProblem(before.planKey, priceId);
+    const line = priceId === null ? null : await outside.plan_price_get(priceId);
     const paying = await payingOf(tenantId, before.subscription);
-    refusePrice(paying.unread ? ['not_answered'] : otherTerms(paying.price, line));
+    // To name the price it holds gives nothing, it takes the open one back. So that price may be archived at
+    // Stripe, or be no line of ours.
+    const keeps =
+      (priceId === null || line !== null) &&
+      isHeld(await heldNow(authDb('admin'), outside, tenantId, before.planKey, paying), line);
+    if (!keeps) {
+      if (problem) refusePrice([problem]);
+      if (paying.unread) refusePrice(['not_answered']);
+      refusePrice(line ? otherTerms(paying.price, line) : ['unknown_price']);
+    }
 
     await authDb('admin').transaction(async (tx) => {
       await lockTenant(tx, tenantId, 'no key update');
@@ -407,6 +422,8 @@ export const tenantsPriceGive = impl.tenants.price.give.handler(
           },
         });
       }
+      // It was held when Stripe was asked and is not any more: whether it can be given was not looked at.
+      if (keeps || !line) return conflict(errors, 'stale');
       // One whose subscription is over was not replaced, though nobody had noted its end yet.
       await tx.query(
         `update platform.tenant_prices set ended_at = now(), ended_why = 'subscription_over'

@@ -775,8 +775,8 @@ export interface PlatformApi {
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
   /**
    * Keeps the price a company now pays for staff's lists, and settles the price staff gave it (migration
-   * 4245): applied when it is its own, over when its plan or its subscription is, else still due. Called
-   * after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   * 4245): applied when it is its own, over when its subscription is, else still due (a change of the plan
+   * ends it by itself). Called after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
    */
   tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
   /**

@@ -6902,7 +6902,8 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 - A company **without a subscription** is shown the new price at once and pays it when it buys.
 - A company **with a subscription** is charged nothing else by this. The price is kept as `open`, with `notBefore` when it is higher. Until the next step of the track (TOF3S07, the mail and the change at Stripe) is online nothing puts it on the subscription: **tell no customer of a date before that.**
-- **Take it back:** give the price the company holds (`held`). The open one ends as `taken_back`.
+- **Take it back:** give the price the company holds (`priceId` is `held.id`, and null when that is null: a price at Stripe that is not on our list). The open one ends as `taken_back`, also when the price held is archived at Stripe.
+- **When the company changes its plan,** the open one ends by itself (`plan_changed`), also when staff change the plan, and does not come back with the old plan. Give one of the new plan if it was promised.
 - A refusal stands at `priceId` with the codes of the table above, and `other_currency`, `other_interval` (the subscription has another one; the company changes that itself by changing its plan), `same_price` (it holds this price and none is open). `stale`: somebody changed something since; read again.
 
 ## The key `intake.core` (imports)
@@ -6986,8 +6987,8 @@ Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY`
 
 A price is a line of our own. Its amount never changes, no line is removed, and who holds a price keeps it:
 a company that pays keeps the price on its subscription, also when it adds a user; one that began its trial
-keeps the price its signup was shown. Only the companies that come after a change get the new price. Moving a
-company to another price is not built.
+keeps the price its signup was shown. Only the companies that come after a change get the new price. Another
+price for one company is given by itself ("Another price for one company", above).
 
 **Before the first change of a plan**
 - The release that carries TOF2 is out, with migration `4220` run before the code. Nobody puts a second

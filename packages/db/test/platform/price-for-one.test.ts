@@ -449,8 +449,9 @@ describe('the price a company without a subscription holds', () => {
     expect(await held(tenantId, true)).toBe(lines.live);
     await onPlan(tenantId, OTHER);
     expect([await held(tenantId), await held(tenantId, true)]).toEqual([null, null]);
+    // Back on the plan it holds what it held before staff gave it a price: that one is over.
     await onPlan(tenantId, PLAN);
-    expect(await held(tenantId, true)).toBe(lines.live);
+    expect([await held(tenantId), await held(tenantId, true)]).toEqual([lines.mid, null]);
   });
 
   it('a former customer holds the one given and nothing else', async () => {
@@ -483,6 +484,52 @@ describe('the price a company without a subscription holds', () => {
   });
 });
 
+describe('the company leaves the plan of the price given', () => {
+  it('the row ends in that moment, whoever changes the plan, and not by the same plan written again', async () => {
+    for (const role of ['admin', 'migrator'] as const) {
+      const [tenantId, other] = [await company(), await company()];
+      const [id, beside] = [await give(tenantId, lines.low), await give(other, lines.low)];
+      const change = (plan: string) =>
+        as(role, 'update platform.tenants set plan_key = $2 where id = $1::uuid', [tenantId, plan]);
+      await change(PLAN);
+      expect(await stateOf(id)).toBe('open');
+      await change(OTHER);
+      expect([await stateOf(id), await stateOf(beside)]).toEqual(['plan_changed', 'open']);
+      // Another one can be given at once, of the plan it is on now.
+      await give(tenantId, lines.foreign);
+      expect(await held(tenantId)).toBe(lines.foreign);
+    }
+  });
+
+  it('one given for a subscription that is over was over before', async () => {
+    const tenantId = await company();
+    const first = await subscribe(tenantId);
+    const id = await give(tenantId, lines.low, { subscription: first });
+    await statusOf(first, 'canceled');
+    await onPlan(tenantId, OTHER);
+    expect(await stateOf(id)).toBe('subscription_over');
+  });
+
+  it('one that was applied stays as it is', async () => {
+    const tenantId = await company();
+    const id = await give(tenantId, lines.low);
+    await subscribe(tenantId);
+    await note(tenantId, lines.low);
+    await onPlan(tenantId, OTHER);
+    expect(await stateOf(id)).toBe('applied');
+  });
+
+  it('the plan is bought again at the price of now: nothing that was given before is due for it', async () => {
+    const tenantId = await company({ signup: lines.mid });
+    const id = await give(tenantId, lines.high);
+    await onPlan(tenantId, OTHER);
+    await onPlan(tenantId, PLAN);
+    await subscribe(tenantId);
+    await note(tenantId, lines.mid);
+    expect(await rowOf(id)).toMatchObject({ subscription: null, why: 'plan_changed' });
+  });
+});
+
 describe('when the price a company pays is noted', () => {
   it('its own price: applied, once; a second note and an older one change nothing of it', async () => {
     for (const before of [true, false]) {
@@ -507,6 +554,18 @@ describe('when the price a company pays is noted', () => {
     const id = await give(tenantId, lines.low, { subscription: await subscribe(tenantId) });
     for (const price of [lines.mid, null, lines.mid]) await note(tenantId, price);
     expect(await stateOf(id)).toBe('open');
+  });
+
+  it('another subscription runs beside the one it was given for: a price that may be of that one applies nothing', async () => {
+    const tenantId = await company();
+    const first = await subscribe(tenantId, 'active', 3);
+    const id = await give(tenantId, lines.low, { subscription: first });
+    const beside = await subscribe(tenantId, 'active', 1);
+    await note(tenantId, lines.low);
+    expect(await rowOf(id)).toMatchObject({ subscription: first, applied: false, why: null });
+    await statusOf(beside, 'canceled');
+    await note(tenantId, lines.low);
+    expect(await stateOf(id)).toBe('applied');
   });
 
   it('bought at another price: the row counts for that subscription from then on, and whoever was told is told again', async () => {

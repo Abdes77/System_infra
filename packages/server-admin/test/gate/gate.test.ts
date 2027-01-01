@@ -18,6 +18,7 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+import { SECOND_RIGHT } from './second-right.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -135,17 +136,22 @@ describe('the gate', () => {
     for (const p of procedures) expect((await app.call(p.path, p.input)).status, p.path).toBe(403);
   });
 
-  it('lets a role that holds exactly the permission through the gate', async () => {
+  it('lets a role that holds exactly the permission through the gate, and the second one where it takes two', async () => {
+    const paths = procedures.map((p) => p.path);
+    for (const path of Object.keys(SECOND_RIGHT)) expect(paths).toContain(path);
     for (const p of procedures) {
       const { only } = rolesAround(p.permission);
+      const second = SECOND_RIGHT[p.path];
       // A write that succeeds here (`isolation.run`, through the seam) leaves its row in memory:
       // the fake staff id is no uuid of `platform.staff_audit`.
-      const app = adminTestApp({
-        session: session('one'),
-        rolePermissions: () => only,
-        audit: async () => undefined,
-      });
-      const res = await app.call(p.path, p.input);
+      const as = (permissions: readonly string[]) =>
+        adminTestApp({
+          session: session('one'),
+          rolePermissions: () => permissions,
+          audit: async () => undefined,
+        });
+      if (second) expect((await as(only).call(p.path, p.input)).status, p.path).toBe(403);
+      const res = await as(second ? [...only, second] : only).call(p.path, p.input);
       expect(res.status, p.path).not.toBe(401);
       expect(res.status, p.path).not.toBe(403);
       expect(res.status, p.path).not.toBe(404);
@@ -433,7 +439,9 @@ describe('the seeded roles', () => {
       (STAFF_ROLES.support as readonly string[]).includes(x.permission),
     )) {
       const status = (await app.call(p.path, p.input)).status;
-      expect([200, 422, 501], p.path).toContain(status);
+      const second = SECOND_RIGHT[p.path];
+      const refused = second && !(STAFF_ROLES.support as readonly string[]).includes(second);
+      expect(refused ? [403] : [200, 422, 501], p.path).toContain(status);
     }
   });
 

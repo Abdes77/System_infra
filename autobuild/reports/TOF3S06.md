@@ -29,15 +29,17 @@ Red first: packages/db/test/platform/price-for-one.test.ts: 27 of 27, `relation 
 - **To give the price held takes the open one back,** also without a subscription, where the price held is the given one.
 - **Files beyond "Owns":** `packages/server/src/index.ts` (one export, `currentSubscription`), `plan-prices.ts` (`inTime` exported), `audit.ts` (one line), `auth/plan-tenants.ts`, `billing/prices.ts` (a comment; its rules are untouched), and rows in tests.
 
+- **After the review** (`TOF3S06.review.md`): a change of the plan ends the open price itself, by a trigger on `platform.tenants`, and not when a price is noted; the price held can be named to take the open one back also when it is archived at Stripe or no line of ours (`priceId` null).
+
 NOT FROM BLOCKS: none. No screen.
 
 ## Mutations
 
 41 of 41 red. 30 in the functions of 4245, each alone, on `price-for-one.test.ts`: the 14 days and each part of "higher" (5), when a row is over with its subscription (3), what a new row may be (5), what never changes (4) and that it goes only with its company, the order, plan, mode, kind and state of the price held (6), and the note: its lock, when it applies, ends, passes to a subscription and has the company told again (6). 11 in `tenant-price.ts` on `price.test.ts`, several in one run, each red at a case of its own: the version, the price asked about, the terms of the subscription, an unread price, a company closed meanwhile, `same_price`, `not_before` without a subscription and of a rounded amount, `subscription_over` before `replaced`, where the price comes from, the choices.
 
-Deploy: `pnpm db:migrate` before the servers. 4245 replaces two functions that the running servers call, with the same arguments and answers, so an older server works on it: without a row both do what they did. A step back to an older server leaves the rows: the client goes on showing and charging a given price, because that is decided in the database. Until S07 is online nothing puts a price on a subscription.
+Deploy: `pnpm db:migrate` before the servers. 4245 replaces two functions that the running servers call, with the same arguments and answers, so an older server works on it: without a row both do what they did. A step back to an older server leaves the rows: the client goes on showing and charging a given price, because that is decided in the database. An older staff server does not know the table: it cannot finish the deletion of a company that has such a row, which is then asked for again once the new one runs. Until S07 is online nothing puts a price on a subscription.
 
-Runs: `packages/db/test/platform` 894 passed; `packages/db/test/contract` and `test/regions` 1,746; `packages/api-contract-admin` 183; `packages/server/test/isolation` 5,751; `packages/server-admin/test/` `tenants`, `trials`, `prices`, `plans` 439, with one case added afterwards (`price.test.ts` alone: 20); `gate`, `overrides`, `export-delete` and `coverage.test.ts` 158; `packages/server/test/billing` 1,473 passed and two files not started, because they waited 100 s for a lock of the tests (`advance-notices`, `ended-sweep`; alone 9 and 25 passed); `lifecycle` and `restore` 948 passed and three files not started, because the small database server had no shared memory for their copy (`dry-run`, `kept-again`, `layouts`; alone 13, 9 and 2 passed). `plan-prices-migrate.slow.test.ts`, which now covers 4245 too: a new database from nothing and one that has 59xx already end alike. Typecheck, lint, check and `frozen.mjs` exit 0.
+Runs: `packages/db/test/platform` 894 passed; `packages/db/test/contract` and `test/regions` 1,746; `packages/api-contract-admin` 183; `packages/server/test/isolation` 5,751; `packages/server-admin/test/` `tenants`, `trials`, `prices`, `plans` 439, with one case added afterwards (`price.test.ts` alone: 20); `gate`, `overrides`, `export-delete` and `coverage.test.ts` 158 (before `give` asked for the second right, which three of them then refused; the review mended that and ran them again); `packages/server/test/billing` 1,473 passed and two files not started, because they waited 100 s for a lock of the tests (`advance-notices`, `ended-sweep`; alone 9 and 25 passed); `lifecycle` and `restore` 948 passed and three files not started, because the small database server had no shared memory for their copy (`dry-run`, `kept-again`, `layouts`; alone 13, 9 and 2 passed). `plan-prices-migrate.slow.test.ts`, which now covers 4245 too: a new database from nothing and one that has 59xx already end alike. Typecheck, lint, check and `frozen.mjs` exit 0.
 
 Whole run: owed, the track session has GitHub run it
 
@@ -47,12 +49,14 @@ Not verified: Stripe itself (the stand-in only); two servers on two machines; no
 
 ```ts
 tenants.price.get  { tenantId } -> TenantPrice                                       // tenants.read
-tenants.price.give { tenantId, priceId, reason, expectedVersion } -> TenantPrice     // billing.override and plans.write
+tenants.price.give { tenantId, priceId | null, reason, expectedVersion } -> TenantPrice // billing.override and plans.write
+  priceId null: the price held, which is no line of ours (held.id is null): takes the open one back
 TenantPrice { version, mode, plan, held, heldBy, unread, open, past, choices }
 TenantPriceGiven { id, line, planKey, forSubscription, reason, by, byName, at, notBefore, toldAt, appliedAt, endedAt, endedWhy }
 VALIDATION priceId: those of offerPriceProblem, other_currency, other_interval, same_price · CONFLICT stale · NOT_FOUND
 platform.tenant_prices: open = applied_at is null and ended_at is null (tenant_prices_open_key)
-  S07 may write: told_at (once), not_before (while open), applied_at or ended_at + ended_why (once)
+  S07 may write: told_at (once), not_before (while open), applied_at or ended_at + ended_why (once),
+  each only while it holds the company's row (head of 4245)
 platform.tenant_price_notice(), tenant_price_not_before(line, amount, currency, interval, tax)
 platform.tenant_subscription_now(tenant), tenant_price_over(tenant, subscription), tenant_held_line(tenant, livemode)
 ```
