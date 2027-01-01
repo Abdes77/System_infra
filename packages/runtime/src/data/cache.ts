@@ -34,6 +34,8 @@ export const POLL_MS = 30_000;
 export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
+/** Period of the lists the feed does not name (the inbox, the meetings, a module's views) with it. */
+export const NEWEST_FEED_MS = 60_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
 export const FRESH_MS = 5_000;
 

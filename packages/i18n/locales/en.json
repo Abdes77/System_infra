@@ -9886,6 +9886,19 @@
           "update": "Change a page of your own",
           "remove": "Delete a page of your own"
         }
+      },
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
+        }
       }
     },
     "card": {
@@ -10517,6 +10530,19 @@
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
       "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
       "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    },
+    "leads": {
+      "label": "Leads of the inbox",
+      "columns": {
+        "name": "Name",
+        "channels": "Channels",
+        "lastChannel": "Last channel",
+        "lastMessagePreview": "Last message",
+        "lastMessageAt": "Last message at",
+        "assignee": "Assigned to",
+        "unreadCount": "Unread messages",
+        "lastInboundAt": "Customer last wrote"
+      }
     }
   },
   "meetings": {
@@ -14131,6 +14157,76 @@
         "goneOrNotSetUp": "This name is not there any more, or own addresses are not set up on this platform yet.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again."
+      }
+    }
+  },
+  "audit": {
+    "entries": {
+      "label": "Audit log",
+      "columns": {
+        "at": "Time",
+        "actorUserId": "Person",
+        "staffName": "Support staff member",
+        "action": "Action",
+        "objectKind": "Kind of object",
+        "objectId": "Object",
+        "requestId": "Request"
+      },
+      "params": {
+        "staffOnly": "Only what support staff did",
+        "everyone": "Everybody"
+      }
+    }
+  },
+  "members": {
+    "all": {
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "email": "Email",
+        "roles": "Roles",
+        "joinedAt": "Joined",
+        "directoryManaged": "Managed by the company directory"
+      }
+    },
+    "invitations": {
+      "label": "Open invitations",
+      "columns": {
+        "email": "Email",
+        "roles": "Roles",
+        "createdAt": "Sent",
+        "expiresAt": "Valid until"
+      }
+    },
+    "seats": {
+      "label": "Seats",
+      "columns": {
+        "used": "Seats in use",
+        "limit": "Seat limit"
+      }
+    }
+  },
+  "people": {
+    "all": {
+      "label": "Colleagues",
+      "columns": {
+        "name": "Name"
+      },
+      "params": {
+        "query": "Name starts with",
+        "noQuery": "Any name",
+        "ids": "Only these people",
+        "noIds": "Everybody"
+      }
+    }
+  },
+  "roles": {
+    "all": {
+      "label": "Roles",
+      "columns": {
+        "name": "Name",
+        "key": "Key",
+        "portal": "For the customer portal"
       }
     }
   }

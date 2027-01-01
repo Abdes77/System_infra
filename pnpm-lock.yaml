@@ -1047,6 +1047,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -1923,6 +1926,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/print':
         specifier: workspace:*
         version: link:../print
@@ -2088,6 +2094,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/money':
         specifier: workspace:*
         version: link:../money
@@ -2287,6 +2296,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

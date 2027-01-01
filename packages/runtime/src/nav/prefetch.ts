@@ -7,7 +7,8 @@
 // The needs of a block see the user's record types and the browser's time zone, as the block does;
 // those in a module of their own (`BlockDefinition.lazyData`) are loaded first.
 // A block that names a view gets the user's views and declares the view's queries, or nothing when
-// the user is not given that view.
+// the user is not given that view. A view of a module (`source: 'module'`) is read the same way once
+// the catalogue of the views is loaded (`viewAhead`).
 // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
 import {
@@ -19,9 +20,10 @@ import {
   migrateNode,
 } from '@erp/blocks';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
-import { readAhead } from '../data/ahead.ts';
+import { PREFETCH_STALE_MS, readAhead } from '../data/ahead.ts';
 import { ownCache, queryOf, refusedWithin } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
+import { viewAhead } from '../data/modules.ts';
 import { browserTimeZone } from '../data/print.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
 import { isVisible } from '../render/BlockTree.tsx';
@@ -31,8 +33,7 @@ import { initialVars } from '../render/OpenPageProvider.tsx';
 import { loadRecordHead, openablePage } from '../render/PageView.tsx';
 import { awaitsPeriods, loadPeriods } from '../render/periods.ts';
 
-/** An answer this fresh is not asked for again by a prefetch. */
-export const PREFETCH_STALE_MS = 10_000;
+export { PREFETCH_STALE_MS };
 
 /** The nodes of a block tree that `draws`, parents first; one that does not hides those inside it. */
 function nodesOf(
@@ -56,6 +57,25 @@ export interface PrefetchMe {
   tenant: { id: string };
   user: { id: string };
   features: string[];
+  /** Without them a view of a module that needs one is left to its block. */
+  grants?: Partial<Record<string, boolean>>;
+}
+
+/**
+ * Runs `read` of the query `queryKey` and gives what a page must await, as `prefetchNeed` says.
+ * It never rejects.
+ */
+function startRead(
+  client: QueryClient,
+  queryKey: QueryKey,
+  read: (staleTime: number) => Promise<void>,
+): Promise<void> | undefined {
+  const had = client.getQueryData(queryKey) !== undefined;
+  // A refusal is as fresh as an answer: not asked again at every hover.
+  const known = queryOf(client, queryKey);
+  if (known && refusedWithin(known, PREFETCH_STALE_MS)) return undefined;
+  const reading = read(PREFETCH_STALE_MS).catch(() => {});
+  return had ? undefined : reading;
 }
 
 /**
@@ -66,10 +86,16 @@ export interface PrefetchMe {
 function prefetchNeed(
   rt: PageSource,
   client: QueryClient,
-  tenantId: string,
+  { tenant: { id: tenantId }, features, grants }: PrefetchMe,
   need: DataNeed,
-  features: readonly string[],
 ): Promise<void> | undefined {
+  if (need.source === 'module') {
+    return viewAhead({ api: rt.api, client, tenantId, features, grants }, need).then(
+      (ahead) => ahead && startRead(client, ahead.queryKey, ahead.read),
+      // The block says that a part could not be loaded.
+      () => {},
+    ) as Promise<void>;
+  }
   let options: { queryKey: QueryKey };
   if (need.kind === 'list') {
     const { source: _s, kind: _k, ...declared } = need;
@@ -83,20 +109,14 @@ function prefetchNeed(
     const { source: _s, kind: _k, ...query } = need;
     options = totalsOptions(rt.api, tenantId, query, features);
   }
-  const had = client.getQueryData(options.queryKey) !== undefined;
-  const staleTime = PREFETCH_STALE_MS;
-  // A refusal is as fresh as an answer: not asked again at every hover.
-  const known = queryOf(client, options.queryKey);
-  if (known && refusedWithin(known, staleTime)) return undefined;
-  const read = (
+  return startRead(client, options.queryKey, (staleTime) =>
     need.kind === 'list'
       ? client.prefetchInfiniteQuery({
           ...(options as ReturnType<typeof listOptions>),
           staleTime,
         })
-      : client.prefetchQuery({ ...(options as FetchQueryOptions), staleTime })
-  ).catch(() => {});
-  return had ? undefined : read;
+      : client.prefetchQuery({ ...(options as FetchQueryOptions), staleTime }),
+  );
 }
 
 /**
@@ -156,7 +176,7 @@ function startPage(
     };
     if (page.params.length > 0) work.push(loadRecordHead());
     const view = { features: me.features, recordTypes: rt.config.recordTypes };
-    const start = (need: DataNeed) => prefetchNeed(rt, client, me.tenant.id, need, me.features);
+    const start = (need: DataNeed) => prefetchNeed(rt, client, me, need);
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
       return (

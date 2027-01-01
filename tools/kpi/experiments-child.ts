@@ -1214,6 +1214,8 @@ async function pages(o: {
       const def = registry.get(node.type);
       if (!def) throw new Error(`no block ${node.type}`);
       for (const need of def.data?.(p.migrateNode(def, node).settings, scope) ?? []) {
+        // A view of a module is no list of records.
+        if (need.source !== 'records') continue;
         const { source: _, kind, ...input } = need;
         needs.push({ procedure: `records.${kind === 'list' ? 'list' : 'totals'}`, input });
       }
