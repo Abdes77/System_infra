@@ -4,6 +4,8 @@ STATUS: DONE
 
 The last of three parts of S04. Staff name a price of the plan in an offer; the signup sells it since part b.
 
+Red first: packages/server-admin/test/trials/trials.test.ts: the exact answer of an offer had no `price` and `priceId`. The new file was written beside the code, so what its conditions are worth is shown by the mutations below.
+
 ## What was added
 
 - Contract: `priceId` in `trials.offers.save`; `priceId` and `price` in every answer with an offer.
@@ -25,7 +27,9 @@ The last of three parts of S04. Staff name a price of the plan in an offer; the 
 
 Deploy: no migration of its own; 4240 first. An older staff page sends no `priceId` and so keeps it.
 
-Not verified: the page (S09).
+Mutations: 17 of 17 red in `offer-price.test.ts`; `everInUse` only after a case was added for it.
+
+Not verified: the page (S05).
 
 ## Closing block
 

@@ -145,10 +145,9 @@ describe('the price of an offer', () => {
       { id: none.id, price: null, offered: true },
     ]);
     const detailOf = async (id: string) =>
-      (await staffAuditRows(owner.staffId, `trial_offer:${id}`)).at(-1)?.detail as Record<
-        string,
-        unknown
-      >;
+      JSON.parse(
+        String((await staffAuditRows(owner.staffId, `trial_offer:${id}`)).at(-1)?.detail),
+      ) as Record<string, unknown>;
     expect(await detailOf(second.id)).toMatchObject({
       changed: { priceId: { from: own.id, to: now.id } },
       price: { from: { amountMinor: 500 }, to: { amountMinor: 900 } },
@@ -213,6 +212,9 @@ describe('a price that an offer may not name', () => {
     expect(await refusedFor(campaign(p.key, { priceId: own.id }))).toEqual(
       PRICE('take_over_first'),
     );
+    // Once a line was in use the key says nothing any more, though Stripe still has it.
+    await p.sell({ amountMinor: 900 });
+    await saved(campaign(p.key, { priceId: own.id }));
     // A plan that is sold at nothing so far has nothing to take over.
     const bare = await plan();
     const only = await bare.ready({ amountMinor: 500 });
@@ -221,7 +223,7 @@ describe('a price that an offer may not name', () => {
 
   it('without a key of Stripe where one is needed: said, and nothing is written', async () => {
     const { p, own } = await priced();
-    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('APP_ENV', 'staging');
     expect(await refusedFor(campaign(p.key, { priceId: own.id }))).toEqual(
       PRICE('payments_not_set_up'),
     );

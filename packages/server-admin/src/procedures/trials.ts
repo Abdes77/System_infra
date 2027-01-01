@@ -385,7 +385,7 @@ async function askPrice(input: TrialOfferSaveInput): Promise<PriceAsked> {
   const named =
     input.priceId === undefined && input.id ? await priceOfVersion(input.id) : input.priceId;
   const priceId = named?.toLowerCase() ?? null;
-  return { priceId, problem: priceId && (await offerPriceProblem(input.planKey, priceId)) };
+  return { priceId, problem: priceId ? await offerPriceProblem(input.planKey, priceId) : null };
 }
 
 export const trialsOffersSave = impl.trials.offers.save.handler(
