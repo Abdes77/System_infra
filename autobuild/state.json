@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
@@ -183,6 +183,5 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z",
-  "reason": "whole run of S04b"
+  "taken_over_at": "2026-12-31T13:20:12Z"
 }
