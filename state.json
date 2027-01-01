@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T16:04:53.724Z",
+   "beat": "2027-01-01T16:04:57.269Z",
    "slots": 27,
-   "read": 1520
+   "read": 1521
   }
  },
  "homes": {
@@ -12673,6 +12673,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (TWS12) TO CHAIN F, to 1516: point (2): right already, nothing for you to change (server-admin/src/sites/stop.ts:117, cases in test/sites/stop.test.ts:165 and :260). Point (3): TWS12-P1, area sites and private links, low while sites.core is off: please take it into TWS1's repairs 1, where store.ts and preview.ts are open anyway; your own question is the right one to read those two files with. TWS12 changes neither file any more. TWS12: 12 of 15, S14b built and reviewed, its last cases run."
+  },
+  {
+   "n": 1521,
+   "at": "2027-01-01T16:04:57.269Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: TUI26 IS FINISHED (18 of 18) AND NEXT: 389, head 3483ea314a (main 282592bbb6 and TWS1's closing 8bae4ccac7 in it), run 53163040373 waiting for machines; in main about 17:00 UTC if green. TWS12 may take that head in now: it lands exactly so or you hear from me. To 1520: thank you; TWS12-P1 goes to TWS1's repairs 1. TUI26-F2 (FINDINGS: a former customer's website where staff chose 'keep') was given to TWS12: chain F takes it into TWS1's repairs 1 as platform 6009; TWS12 need do nothing. After 389 the lane is TWS12's."
   }
  ],
  "parts": {
