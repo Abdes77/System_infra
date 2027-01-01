@@ -1,0 +1,107 @@
+// The look at suspicious websites as the store asks for it, and how often it may run (track TWS12,
+// autobuild/SPEC.md Q45.1204 "The look and its limit"). `lookWithin` is what is registered with
+// `setRiskCheck`, so the limit holds for whoever saves a version or says yes, in every process.
+//
+// A result is kept in the process for the content, the site's own names and the lists. What is not
+// kept takes a place before the look: 60 an hour for the documents of a site that are not saved yet,
+// and 60 apart from them for its saved versions, so that saving never uses up the way online. The
+// places are counted in the table of the door, which all processes share. When it cannot be asked,
+// nothing runs and the error goes on: the store then saves nothing and puts nothing online.
+import { createHash } from 'node:crypto';
+import { getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { canonicalSite, SITE_LIMITS, type SiteDoc } from '@erp/site';
+import { countDoor } from './door/table.ts';
+import { RISK_LISTS_VERSION, siteRisk } from './risk.ts';
+import type { RiskCheck } from './store.ts';
+
+/** How many looks a site has in an hour: for new documents, and apart from them for saved ones. */
+export const LOOKS_PER_HOUR = 60;
+const HOUR_SECONDS = 3_600;
+/** How many results a process keeps. */
+export const KEPT_LOOKS = 2_000;
+
+/** What looks: the codes of a document, given the site's own names. */
+export type SiteLook = (
+  doc: SiteDoc,
+  site: { hosts: readonly string[] },
+) => readonly string[] | Promise<readonly string[]>;
+
+/** The names of a site, in one order. */
+async function hostsOf(tenantId: string, siteId: string): Promise<string[]> {
+  const names = await platformApi().site_domain_list(tenantId);
+  return names
+    .filter((name) => name.siteId === siteId)
+    .map(({ hostname }) => hostname)
+    .sort();
+}
+
+const isSaved = (tenantId: string, siteId: string, sha256: string): Promise<boolean> =>
+  getTenantDb(tenantId).read(async (tx) => {
+    const rows = await tx.query(
+      `select 1 from tenant.site_versions
+        where tenant_id = $1::uuid and site_id = $2::uuid and sha256 = $3 limit 1`,
+      [tx.tenantId, siteId, sha256],
+    );
+    return rows.length > 0;
+  });
+
+/** `look` within the limit, with kept results of its own. `version` is that of the lists. */
+export function lookWithinOf(
+  look: SiteLook,
+  version: () => string = () => RISK_LISTS_VERSION,
+): RiskCheck {
+  /** The least used first. */
+  const kept = new Map<string, readonly string[]>();
+  const running = new Map<string, Promise<readonly string[]>>();
+
+  async function lookNow(
+    key: string,
+    doc: SiteDoc,
+    site: { tenantId: string; siteId: string; sha256: string; hosts: readonly string[] },
+  ): Promise<readonly string[]> {
+    const { tenantId, siteId, sha256, hosts } = site;
+    const which = (await isSaved(tenantId, siteId, sha256)) ? 'saved' : 'new';
+    const { allowed } = await countDoor(`site-look-${which}:${tenantId}:${siteId}`, {
+      window: HOUR_SECONDS,
+      max: LOOKS_PER_HOUR,
+    });
+    if (!allowed) throw new ValidationError([{ path: '', code: 'rate_limited' }]);
+    const codes = [...(await look(doc, { hosts }))];
+    kept.set(key, codes);
+    for (const oldest of kept.keys()) {
+      if (kept.size <= KEPT_LOOKS) break;
+      kept.delete(oldest);
+    }
+    return codes;
+  }
+
+  return async (doc, site) => {
+    // One id has several spellings, and each would have places of its own.
+    const tenantId = site.tenantId.toLowerCase();
+    const siteId = site.siteId.toLowerCase();
+    const text = canonicalSite(doc);
+    if (Buffer.byteLength(text) > SITE_LIMITS.docBytes) {
+      throw new RangeError('lookWithin: the document is too large');
+    }
+    const sha256 = createHash('sha256').update(text, 'utf8').digest('hex');
+    const hosts = await hostsOf(tenantId, siteId);
+    const key = JSON.stringify([tenantId, siteId, sha256, version(), hosts]);
+    const known = kept.get(key);
+    if (known) {
+      kept.delete(key);
+      kept.set(key, known);
+      return [...known];
+    }
+    let now = running.get(key);
+    if (!now) {
+      now = lookNow(key, doc, { tenantId, siteId, sha256, hosts }).finally(() => {
+        running.delete(key);
+      });
+      running.set(key, now);
+    }
+    return [...(await now)];
+  };
+}
+
+/** The look of every product process. */
+export const lookWithin: RiskCheck = lookWithinOf(siteRisk);
