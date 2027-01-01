@@ -126,6 +126,8 @@ export interface FoldRun {
 export interface Turn {
   tenant: string;
   queued: number;
+  /** Its first run; until then it waited for the queue. */
+  start: number;
   end: number;
   /** The time its runs took, without the waiting between them. */
   worked: number;
@@ -145,6 +147,7 @@ export function turnsOf(runs: readonly FoldRun[]): { turns: Turn[]; open: string
     const turn = under.get(run.tenant) ?? {
       tenant: run.tenant,
       queued: run.queued,
+      start: run.start,
       end: run.start,
       worked: 0,
       runs: 0,

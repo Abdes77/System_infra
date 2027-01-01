@@ -61,9 +61,9 @@ describe('a company and tick', () => {
     ]);
     expect(open).toEqual([]);
     expect(turns).toEqual([
-      { tenant: 'b', queued: 50, end: 130, worked: 10, runs: 1, killed: false },
-      { tenant: 'a', queued: 0, end: 600, worked: 240, runs: 3, killed: true },
-      { tenant: 'a', queued: 1_000, end: 1_150, worked: 50, runs: 1, killed: false },
+      { tenant: 'b', queued: 50, start: 120, end: 130, worked: 10, runs: 1, killed: false },
+      { tenant: 'a', queued: 0, start: 100, end: 600, worked: 240, runs: 3, killed: true },
+      { tenant: 'a', queued: 1_000, start: 1_100, end: 1_150, worked: 50, runs: 1, killed: false },
     ]);
   });
 
@@ -85,7 +85,7 @@ describe('the verdict', () => {
   const times = (p95: number | null) => ({ n: 1, p50: p95, p95, max: p95 });
   const measured = (waited = 5_000, worked = 5_000, beside: number | null = 900) => ({
     turns: {
-      all: { waited: times(waited), worked: times(worked) },
+      all: { waited: times(waited), worked: times(worked), began: times(1) },
       steady: { waited: times(1) },
       besideFlood: { waited: times(1) },
       othersSteady: times(1),
@@ -98,6 +98,8 @@ describe('the verdict', () => {
     changes: times(1),
     asked: { beside: times(1) },
     hourly: { runs: times(1) },
+    jobsPerSecond: { storm: 4 },
+    busy: { storm: 20 },
     seconds: { storm: 1, all: 2 },
   });
 

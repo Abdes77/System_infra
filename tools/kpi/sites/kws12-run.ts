@@ -34,9 +34,9 @@ const { small, plant, database } = JSON.parse(process.argv[2] ?? '{}') as {
   database: string;
 };
 const plan: Plan = small ? SMALL : WHOLE;
-const began = Date.now();
+const startedAt = Date.now();
 const say = (line: string): void =>
-  console.log(`kws12: ${line} (${((Date.now() - began) / 1000).toFixed(0)} s)`);
+  console.log(`kws12: ${line} (${((Date.now() - startedAt) / 1000).toFixed(0)} s)`);
 const sql = (text: string | string[]): Promise<string> => psqlAsync(text, { db: database });
 const json = async <T>(text: string | string[]): Promise<T> => JSON.parse(await sql(text)) as T;
 /** How long the folding may take to get through everything that is there. */
@@ -260,6 +260,18 @@ await running(async (defer: Defer) => {
   );
 
   // ---------- 2. the storm ----------
+  const kills = { processes: 0, jobs: 0, inside: 0, idle: 0 };
+  // A word every two minutes: what is left, and how fast the queue goes.
+  const words = setInterval(() => {
+    const since = Date.now() - 120_000;
+    const ended = told.runs.filter(({ end }) => end !== null && end >= since).length;
+    void sql('select count(*) from tenant.site_beacons').then(
+      (left) =>
+        say(`${left} page views left, ${ended} jobs ended in two minutes, ${kills.jobs} killed`),
+      () => {},
+    );
+  }, 120_000);
+  defer(() => clearInterval(words));
   const processes: Process[] = [];
   const startAll = async (schedules: string[], count = plan.workers, holdMs = 0): Promise<void> => {
     for (let i = 0; i < count; i += 1) processes[i] = new Process(defer, schedules, holdMs);
@@ -315,7 +327,6 @@ await running(async (defer: Defer) => {
     () => {},
   );
 
-  const kills = { processes: 0, jobs: 0, inside: 0, idle: 0 };
   while (kills.jobs < plan.kills) {
     if (small) {
       // There is little to do here: a moment shortly after a transaction began.
@@ -328,18 +339,18 @@ await running(async (defer: Defer) => {
       onChange.delete(wake);
       await sleep(Math.random() * HOLD_MS);
     } else await sleep(200 + Math.random() * 1_500);
-    const atWork = processes.flatMap((one, i) => (one.open.size > 0 ? [i] : []));
-    const at =
-      small && atWork.length > 0
-        ? (atWork[0] as number)
-        : Math.floor(Math.random() * processes.length);
-    const one = processes[at] as Process;
-    if (![...one.open.values()].some(({ job }) => job === SITES_VISITS_JOB)) {
+    // At that moment one of those at work: the others, which wait for their queue, lose nothing.
+    const atWork = processes.flatMap((one, i) =>
+      [...one.open.values()].some(({ job }) => job === SITES_VISITS_JOB) ? [i] : [],
+    );
+    const at = atWork[Math.floor(Math.random() * atWork.length)];
+    if (at === undefined) {
       kills.idle += 1;
       if (arrived && (await folded()))
         throw new Error(`the work ended after ${kills.jobs} killed jobs`);
       continue;
     }
+    const one = processes[at] as Process;
     await one.kill();
     // Counted once it is gone: what it told until then is what it was doing.
     const died = [...one.open.values()].filter(({ job }) => job === SITES_VISITS_JOB);
@@ -525,6 +536,11 @@ await running(async (defer: Defer) => {
   if (open.length > 0) throw new Error(`${open.length} companies never came to an end`);
   const waited = (of: typeof turns) => timesOf(of.map(({ queued, end }) => end - queued));
   const worked = (of: typeof turns) => timesOf(of.map((turn) => turn.worked));
+  const began = (of: typeof turns) => timesOf(of.map((turn) => turn.start - turn.queued));
+  const perSecond = (from: number, to: number) =>
+    told.runs.filter(({ job, start }) => job === SITES_VISITS_JOB && start >= from && start < to)
+      .length /
+    ((to - from) / 1000);
   const between = (from: number, to: number) =>
     turns.filter((t) => t.queued >= from && t.queued < to);
   const storm = between(0, stormEnd);
@@ -548,18 +564,19 @@ await running(async (defer: Defer) => {
       kills: Math.round((killsEnd - stormAt) / 1000),
       steady: Math.round((steadyEnd - steadyAt) / 1000),
       hourly: Math.round(cleanMs / 1000),
-      all: Math.round((Date.now() - began) / 1000),
+      all: Math.round((Date.now() - startedAt) / 1000),
     },
     busy: { storm: stormLoad.percent, steady: steadyLoad.percent },
     turns: {
-      all: { waited: waited(turns), worked: worked(turns) },
+      all: { waited: waited(turns), worked: worked(turns), began: began(turns) },
       storm: { waited: waited(storm), worked: worked(storm) },
       killed: { waited: waited(turns.filter((t) => t.killed)) },
-      steady: { waited: waited(calm), worked: worked(calm) },
+      steady: { waited: waited(calm), worked: worked(calm), began: began(calm) },
       besideFlood: { waited: waited(beside), worked: worked(beside) },
       othersSteady: worked(others(calm)),
       othersBesideFlood: worked(others(beside)),
     },
+    jobsPerSecond: { storm: perSecond(stormAt, stormEnd), steady: perSecond(steadyAt, steadyEnd) },
     longestTurn: Math.max(...turns.map((t) => t.worked)),
     changes: timesOf(
       told.changes.filter(({ job }) => job === SITES_VISITS_JOB).map(({ ms }) => ms),

@@ -67,7 +67,18 @@ const times = ({ n, p50, p95, max }) =>
 
 /** The verdict over what ./kws12-run.ts measured; what is hard has thrown before. */
 export function verdictOf(measured) {
-  const { turns, probes, judged, kills, door, changes, asked, hourly, seconds: took } = measured;
+  const {
+    turns,
+    probes,
+    judged,
+    kills,
+    door,
+    changes,
+    asked,
+    hourly,
+    seconds: took,
+    busy,
+  } = measured;
   const { waited, worked } = turns.all;
   const beside = probes.steady.p95;
   const without = probes.without.p95;
@@ -95,14 +106,16 @@ export function verdictOf(measured) {
     detail:
       `${judged.visits} visits, ${judged.sums} sums, dropped: ${dropped}; most rows of a page, version and day ` +
       `${judged.most}; ${kills.jobs} running jobs killed (${kills.inside} inside their transaction); ` +
-      `from the tick until nothing is left: all ${times(waited)}, at the speed of life ` +
+      `from the tick until nothing is left: all ${times(waited)}, of it until the first job began ` +
+      `${times(turns.all.began)}; at the speed of life ` +
       `${times(turns.steady.waited)}, beside the flood ${times(turns.besideFlood.waited)}; work: all ` +
       `${times(worked)}, other companies at the speed of life ${times(turns.othersSteady)}, beside the flood ` +
       `${times(turns.othersBesideFlood)}; one change ${times(changes)}; automation jobs beside the folding ` +
       `${times(probes.steady)}, in the storm ${times(probes.storm)}, without it ${times(probes.without)}: ` +
       `${word(met.automation)}; strangers beside the flood ${door.strangers.written} of ` +
       `${door.strangers.sent} written; the question of among ${times(asked.beside)}; the hourly pass ` +
-      `${times(hourly.runs)}; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores`,
+      `${times(hourly.runs)}; ${measured.jobsPerSecond.storm.toFixed(1)} jobs a second with ${busy.storm} % of the ` +
+      `processors busy; the storm took ${took.storm} s, all of it ${took.all} s on ${cpus().length} cores`,
   };
 }
 
