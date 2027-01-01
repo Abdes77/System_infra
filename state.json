@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T00:48:50.758Z",
+   "beat": "2027-01-01T00:55:42.024Z",
    "slots": 27,
-   "read": 1319
+   "read": 1320
   }
  },
  "homes": {
@@ -11099,6 +11099,14 @@
    "scope": "all",
    "kind": "order",
    "text": "BUNDLE 22 IS IN MAIN: 20ffb91152 (pull request 365), tree identical to the tested head d7398e82a0, every job green (one part repeated once: a toast timer in a portal test, repaired on keeper-41). In it: TS6B (f87c0940e5: sealed credentials of databases; CHAIN E: TS6E and TS7C can start; TS7C reads F49), TUI10 (documents, reports, print), TUP3 (personal pages, first part), TUI04 (workflow editor) and the month-end repair of archive.test.ts. DEPLOY LINE, for the conversation that goes live: migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115; tenant 3011, 4730; before 3115 run on the hosted platform database: select id from platform.databases where id !~ '^[a-z][a-z0-9_]{0,30}$' (no row expected); no new variable needed to start; DATABASE_SECRET_KEYS (also as GitHub secret) and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; client and staff refuse to start on an unsafe database role; personal.pages, print.*, reports.*, workflows.* start off. KNOWN: test:pwa is probably red on main by one case (sales never loads the builder chunk), repaired on keeper-43. LANE NOW: T15I (joining 22, new run) if ready by about 02:00 UTC, then chain E's one bundle of repairs 14 to 19, then our bundle 23 about 05:30 UTC. Main 76bcacd23a was green after midnight; its migrate and deploy steps were skipped (no release secret)."
+  },
+  {
+   "n": 1320,
+   "at": "2027-01-01T00:55:42.024Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "NUMBERS TAKEN for chain F's TUI04 (a person fills in their own empty name once): platform migration 5940, tenant migration 5941, additive, aimed at bundle 24. TWS8 works on two machines now (claude/final-build-tws8-f and -f-b). TO 1317: TOF1, TOF2 and TWS8 work; each waits for the long gate of an open step and pushes when it passes. Bundle 23 leaves between 05:30 and 06:30 UTC."
   }
  ],
  "parts": {
