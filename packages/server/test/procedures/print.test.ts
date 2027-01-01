@@ -4,11 +4,12 @@
 // - preview: the document as the caller may see it, `NOT_FOUND` for a page that is no template,
 //   one the caller's roles do not reach or whose feature the tenant lacks, a record of another
 //   type or none; `lang` falls back to English, a `timeZone` that is no IANA name is refused;
-//   `strictProblems` of a `legal` template;
+//   `strictProblems` of a `legal` template, only for a holder of `config.edit.pages`;
 // - render: the row, its audit and event and the job; a `commandId` replayed; the limit of 10,
 //   also with eleven calls at once; `print_preview` under an honoured preview header;
 //   `print_unavailable` without a renderer or a file store;
-// - outputGet, outputList: the caller's own rows only, paged by an opaque cursor;
+// - outputGet, outputList: the caller's own rows only, paged by an opaque cursor, without the
+//   notice of hidden fields, also of a row stored before;
 // - outputDownload: `print_not_ready` before the job and after expiry, a 60-second download link
 //   named from the title and the label, `print_stale` after a role change, after a publish and
 //   after the record became unreadable;
@@ -67,6 +68,7 @@ import {
   COMPANY,
   crmWorkspace,
   DEAL,
+  LIMITED_ROLE,
   type Member,
   NAME,
   objectOf,
@@ -113,6 +115,8 @@ const LEGAL = newId();
 const LACKING = newId();
 /** An e-mail template: the subject holds the name and the amount, the body the amount. */
 const MAIL = newId();
+/** An e-mail template whose subject holds the day in the time zone it is built in. */
+const DAY_MAIL = newId();
 /** An e-mail template for the role `admin` only. */
 const ADMIN_MAIL = newId();
 /** An e-mail template whose `feature` no plan of the workspace holds. */
@@ -123,6 +127,8 @@ const COND_ROLE = newId();
 const READONLY_ROLE = newId();
 /** Reads and updates the deals of stage `lead` only. */
 const COND_WRITE_ROLE = newId();
+/** Edits pages (`config.edit.pages`) and reads every deal, never its amount. */
+const EDITOR_ROLE = newId();
 /** The condition of the deals of stage `lead`. */
 const leadsOnly = { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } };
 
@@ -177,6 +183,7 @@ function extras(): ConfigObject[] {
   return [
     pageWithRoot(SHEET, 'x_print_sheet', sheet, 'Logo sheet'),
     pageWithRoot(MAIL, 'x_print_mail', mailOf('Deal {= name } [{= amount }]'), 'Deal mail'),
+    pageWithRoot(DAY_MAIL, 'x_print_day_mail', mailOf('Day {= TODAY() }'), 'Day mail'),
     adminMail,
     lackingMail,
     pageWithRoot(LEGAL, 'x_print_legal', legal, 'Legal sheet'),
@@ -213,6 +220,17 @@ function extras(): ConfigObject[] {
             update: { allow: true, when: leadsOnly },
           },
         },
+      },
+    } as ConfigObject,
+    {
+      id: EDITOR_ROLE,
+      kind: 'role',
+      key: 'x_print_editor',
+      rev: 1,
+      body: {
+        name: { en: 'Page editor' },
+        grants: { 'config.edit.pages': true },
+        rules: { [DEAL]: { read: { allow: true }, fields: { [AMOUNT]: 'hidden' } } },
       },
     } as ConfigObject,
     {
@@ -358,6 +376,8 @@ beforeAll(async () => {
   resetJobs();
   registerServerJobs();
   ws = await printWorkspace(extras());
+  // A preview as roles, for the case of `strictProblems`.
+  await grantFeatures(ws.tenantId, ['builder.role_preview']);
   const as = await accessOf(ws, ws.members.admin.userId);
   deal = await as.store.create(DEAL, {
     values: {
@@ -484,12 +504,37 @@ describe('print.preview', () => {
     }
   });
 
-  it('lists the hidden fields of a legal template in strictProblems', async () => {
+  it('names the hidden fields of a legal template in strictProblems only to a holder of config.edit.pages', async () => {
     const input = { pageId: LEGAL, recordId: deal.id };
-    const limited = await call<Preview>(ws.members.limited, 'print.preview', input);
-    expect(limited.status, JSON.stringify(limited.data)).toBe(200);
-    expect(limited.data.strictProblems).toEqual([AMOUNT]);
-    expect(limited.data.html).not.toContain('1,234');
+    const preview = async (m: Member, headers?: Record<string, string>, pageId = LEGAL) => {
+      const res = await call<Preview>(m, 'print.preview', { ...input, pageId }, headers);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data.html).not.toContain('1,234');
+      return res.data;
+    };
+    // Without the right: nothing is said, in no part of the answer, also under a preview header
+    // (which is ignored for them).
+    for (const headers of [{}, PREVIEW, { 'x-config-preview': 'live' }]) {
+      const doc = await preview(ws.members.limited, headers);
+      expect(doc.strictProblems).toEqual([]);
+      expect(doc.notices.filter((n) => n.key.includes('hidden'))).toEqual([]);
+      expect(JSON.stringify(doc)).not.toContain(AMOUNT);
+    }
+    // With it, on their own published grants: the field hidden from them, with and without the
+    // header; a template that is not legal has none.
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [EDITOR_ROLE]);
+    try {
+      for (const headers of [{}, PREVIEW]) {
+        expect((await preview(ws.mover, headers)).strictProblems).toEqual([AMOUNT]);
+      }
+      expect((await preview(ws.mover, {}, SHEET)).strictProblems).toEqual([]);
+    } finally {
+      await setUserRoles(ws.db, seedActor, ws.mover.userId, [ROLE_IDS.viewer]);
+    }
+    // An admin who previews as a role without the right still holds it: what is hidden from that
+    // role is named to them.
+    const asLimited = { ...PREVIEW, 'x-config-preview-roles': LIMITED_ROLE };
+    expect((await preview(ws.members.admin, asLimited)).strictProblems).toEqual([AMOUNT]);
     const admin = await call<Preview>(ws.members.admin, 'print.preview', input);
     expect(admin.data.strictProblems).toEqual([]);
     expect(admin.data.html).toContain('1,234');
@@ -582,6 +627,51 @@ describe('print.emailPreview', () => {
     const bad = await email(ws.members.admin, MAIL, deal.id, { 'accept-language': '<x>' });
     expect(bad.status).toBe(200);
     expect(bad.data.html).toMatch(/<html[^>]* lang="en"/);
+  });
+
+  it('is in the language asked for, whatever the request accepts; one of no catalog is English', async () => {
+    const { admin } = ws.members;
+    const accepts = { 'accept-language': 'fr-FR,fr;q=0.9' };
+    const ask = (lang: string) =>
+      call<EmailPreview>(
+        admin,
+        'print.emailPreview',
+        { pageId: MAIL, recordId: deal.id, lang },
+        accepts,
+      );
+    const rtl = await ask('ar-XB');
+    expect(rtl.status, JSON.stringify(rtl.data)).toBe(200);
+    expect(rtl.data.html).toMatch(/<html[^>]* lang="ar-XB"/);
+    expect(rtl.data.html).toMatch(/<html[^>]* dir="rtl"/);
+    for (const lang of ['fr', '<x>', '']) {
+      const other = await ask(lang);
+      expect(other.status, lang).toBe(200);
+      expect(other.data.html, lang).toMatch(/<html[^>]* lang="en"/);
+    }
+  });
+
+  it('is in the time zone asked for, UTC without one, and refuses one that is no IANA name', async () => {
+    const day = async (timeZone?: string) => {
+      const res = await call<EmailPreview>(ws.members.admin, 'print.emailPreview', {
+        pageId: DAY_MAIL,
+        recordId: deal.id,
+        ...(timeZone === undefined ? {} : { timeZone }),
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data.subject).toMatch(/^Day .*\d/);
+      return res.data.subject;
+    };
+    // 25 hours apart: never the same day.
+    expect(await day('Pacific/Kiritimati')).not.toBe(await day('Pacific/Pago_Pago'));
+    // Asked before and after, so a midnight between the calls does not matter.
+    const before = await day('UTC');
+    const without = await day();
+    expect([before, await day('UTC')]).toContain(without);
+    for (const timeZone of ['Mars/Olympus', 'not a zone', '+01:00', '../etc', '']) {
+      const input = { pageId: DAY_MAIL, recordId: deal.id, timeZone };
+      const bad = await call(ws.members.admin, 'print.emailPreview', input);
+      expect(issuesOf(bad), timeZone).toEqual([{ path: 'timeZone', code: 'invalid' }]);
+    }
   });
 
   it('is NOT_FOUND for a print template, a page out of reach or of a missing feature, and for a record the caller cannot read', async () => {
@@ -918,6 +1008,32 @@ describe('print.outputGet and print.outputList', () => {
     expect(done.data.state).toBe('done');
     expect(done.data.size).toBeGreaterThan(0);
     expect(done.data.finishedAt).not.toBeNull();
+  });
+});
+
+describe('the notice of hidden fields', () => {
+  it('is left out of outputGet and outputList, also for a row stored with it; the others stay', async () => {
+    const sales = ws.members.sales;
+    const id = await render(sales);
+    await run();
+    const others = [
+      { key: 'print:notice.truncated', count: 1 },
+      { key: 'reports:notice.firstRows', count: 2 },
+    ];
+    const stored = [others[0], { key: 'reports:notice.hidden', count: 3 }, others[1]];
+    await inTenant(
+      ws.tenantId,
+      `update tenant.print_outputs set notices = $3::text::jsonb
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [ws.tenantId, id, JSON.stringify(stored)],
+    );
+    expect((await readOutput(ws.db, id))?.notices).toEqual(stored);
+    const got = await call<Output>(sales, 'print.outputGet', { outputId: id });
+    expect(got.status, JSON.stringify(got.data)).toBe(200);
+    expect(got.data.notices).toEqual(others);
+    const list = await call<{ items: Output[] }>(sales, 'print.outputList', {});
+    expect(list.data.items.find((i) => i.id === id)?.notices).toEqual(others);
+    expect(JSON.stringify([got.data, list.data])).not.toContain('hidden');
   });
 });
 

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "project": "erp-final-tof2-first",
+  "branch": "claude/final-build-tof2-f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYmGiSjSknDHa4QihG6",
+  "requirements": {
+    "Q42.207": "Seats keep the price (the part of S01): a company that changes its number of users on its own plan keeps the price it holds"
+  },
+  "kpis": [
+    {
+      "id": "KTOF2-1",
+      "name": "A change of seats at another price than the held one",
+      "target": "0 in every case of seats-keep-price.test.ts (preview, charge, subscription)",
+      "how": "pnpm test packages/server/test/billing/seats-keep-price.test.ts",
+      "step": "TOF2S01"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "A change of seats keeps the price: the first pull request, S01 alone"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TOF2S01",
+      "title": "A change of seats keeps the company's price",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Money: a wrong rule charges a paying company another price than the one it holds, or sells a plan at another plan's price.",
+      "depends_on": [],
+      "covers": [
+        "Q42.207"
+      ],
+      "checks": [
+        {
+          "cmd": "test -s packages/server/test/billing/seats-keep-price.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TOF2S01.md; for l in '^Deploy: nothing' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q 'TOF2S02' docs/HUMAN_TODO.md && grep -qE '^- TOF2S01: ' docs/DECISIONS.md && grep -q '^## Final build, track TOF2, first part' docs/BUILD_REPORT.md && grep -q 'TOF2S01' docs/ARCHITECTURE.md || { echo 'a document lacks its part'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 1/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 2/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 3/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 4/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 5/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 6/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 7/8",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 8/8",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/e2e-gate-allow.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/config/src/features.ts",
+        "templates",
+        "tools/accept/suites.json",
+        "apps",
+        "e2e",
+        "tools/seed",
+        "packages/db",
+        "packages/api-contract",
+        "packages/server/src/procedures",
+        "packages/server/src/billing/sale.ts",
+        "packages/server/src/billing/events.ts",
+        "packages/server/src/billing/checkout.ts",
+        "tools/stripe-mock"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

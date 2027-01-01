@@ -198,7 +198,7 @@ describe('view reads in the provider', () => {
     expect(seen.totals?.error).toMatchObject(failure);
     const before = seen.records?.error;
     seen.records?.loadMore();
-    seen.records?.refetch();
+    void seen.records?.refetch();
     await tick(POLL_MS * 3);
     expect(fake.list).not.toHaveBeenCalled();
     expect(fake.totals).not.toHaveBeenCalled();

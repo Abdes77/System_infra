@@ -1,10 +1,11 @@
 // Verifies that each staff-only package has src/marker.ts with its marker string, re-exported
 // from its entry file, and that apps/workspace/src holds nothing but its three files; builds
-// apps/client, then apps/workspace, and reads every file of both. A `STAFF_ONLY::` mark may be in
-// neither, a `STAFF_WORKSPACE::` mark not in the client; the workspace app must hold both of its
-// own, else finding none in the client would prove nothing. Creates nothing but the two builds.
-// Fixtures pass `--no-build` and `--dist=<folder>`, the client's build; the workspace app's stands
-// beside it in `workspace-dist`.
+// apps/client, apps/portal and apps/workspace, and reads every file of the three. A `STAFF_ONLY::`
+// mark may be in none, a `STAFF_WORKSPACE::` mark not in the client nor the portal; the workspace app
+// must hold both of its own, else finding none elsewhere would prove nothing. Creates nothing but
+// the three builds. Fixtures pass `--no-build` and `--dist=<folder>`, the client's build; the
+// workspace app's stands beside it in `workspace-dist`, and the portal's, when it is there, in
+// `portal-dist`.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -102,6 +103,12 @@ const client = readBuild('client', distArg ?? 'apps/client/dist', [
   'STAFF_ONLY::',
   'STAFF_WORKSPACE::',
 ]);
+// Only a fixture may leave the portal's folder out.
+const portalDist = distArg ? 'portal-dist' : 'apps/portal/dist';
+const portal =
+  distArg && !existsSync(join(root, portalDist))
+    ? { files: 0 }
+    : readBuild('portal', portalDist, ['STAFF_ONLY::', 'STAFF_WORKSPACE::']);
 const workspaceDist = distArg ? 'workspace-dist' : 'apps/workspace/dist';
 const workspace = readBuild('workspace', workspaceDist, ['STAFF_ONLY::']);
 for (const mark of workspaceMarks) {
@@ -114,5 +121,5 @@ for (const mark of workspaceMarks) {
 finish(
   'markers',
   errors,
-  `${staff.length + workspaceMarks.length} markers, ${client.files} client files and ${workspace.files} workspace files clean`,
+  `${staff.length + workspaceMarks.length} markers, ${client.files} client files, ${portal.files} portal files and ${workspace.files} workspace files clean`,
 );
