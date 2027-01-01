@@ -1507,6 +1507,23 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => false },
     ],
   },
+  // Ids of another kind name no hand-off; the token is the caller's own.
+  signin_handoff_from: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+    ],
+  },
+  signin_sign_out: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  // Ids of another kind name no sign-in of the caller's.
+  signin_browser_join: {
+    args: [
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // An id of another kind, A's or B's, names no hand-off and answers nothing.
   signin_handoff_proof: {
     args: [

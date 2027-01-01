@@ -113,6 +113,7 @@ interface HookLibrary {
       token: string,
     ): Promise<{ session: { id: string; userId: string; expiresAt: Date } } | null>;
     findUserById(userId: string): Promise<object | null>;
+    deleteSession(token: string): Promise<unknown>;
     findVerificationValue(identifier: string): Promise<{ value: string; expiresAt: Date } | null>;
     createVerificationValue(input: {
       identifier: string;
@@ -261,7 +262,9 @@ function build(deps: StaffAuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        await endOwnSession(ctx);
+        await endOwnSession(ctx, (token) =>
+          (ctx.context as unknown as HookLibrary).internalAdapter.deleteSession(token),
+        );
         // At most five sign-in codes an hour for one address, from any client address.
         if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
         await limitCodeRequests(ctx, db, 'staff');
