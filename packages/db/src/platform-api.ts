@@ -94,6 +94,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_LIMIT',
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
+  'NOT_THE_OWNER',
+  'MORE_THAN_ONE_OWNER',
+  'SITE_NOT_FOUND',
   'TOO_MANY_DOMAINS',
   'INVALID_DOMAIN',
   'DOMAIN_TAKEN',
@@ -2163,6 +2166,23 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
           hostname,
         ]),
       );
+    },
+    async site_domain_give_main(tenantId, siteId, domain, on) {
+      return changingHosts(async () => {
+        try {
+          const r = await first(
+            'select platform_api.site_domain_give_main($1::uuid, $2::uuid, $3::text, $4::boolean) as changed',
+            [tenantId, siteId, domain, on],
+          );
+          return r?.changed === true;
+        } catch (error) {
+          // The key refuses a second row for one name, should the locks ever be bypassed.
+          if ((error as { code?: unknown } | null)?.code === '23505') {
+            throw new PlatformApiError('HOSTNAME_TAKEN');
+          }
+          throw error;
+        }
+      });
     },
     async site_domain_due(tenantId) {
       const result = await rows('select * from platform_api.site_domain_due($1::uuid)', [tenantId]);

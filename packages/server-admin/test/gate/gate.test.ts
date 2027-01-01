@@ -61,7 +61,13 @@ const handled = (tree: Record<string, unknown>, path: string[] = []): string[] =
   );
 const withHandler = new Set(handled(implemented));
 
-const session = (roleKey: string) => ({ staffId: 'staff-1', roleKey, secondFactor: true as const });
+/** Signed in just now: a procedure that wants a fresh sign-in answers 403 to an older one. */
+const session = (roleKey: string) => ({
+  staffId: 'staff-1',
+  roleKey,
+  secondFactor: true as const,
+  signedInAt: new Date(),
+});
 
 /** A role that holds every permission except one, and one that holds only that one. */
 const rolesAround = (permission: string) => ({
@@ -293,6 +299,7 @@ describe('the gate', () => {
       'staff.sites.endStop',
       'staff.sites.get',
       'staff.sites.getSwitch',
+      'staff.sites.giveMainDomain',
       'staff.sites.list',
       'staff.sites.stop',
       'staff.sites.switch',

@@ -22,7 +22,7 @@ const fieldsOf = (schema: unknown): string[] => {
 };
 
 describe('staff.sites', () => {
-  it('reads with sites.read, stops with sites.manage, and the switch has a permission of its own', () => {
+  it('reads with sites.read, stops with sites.manage, and the switch and the main domain have permissions of their own', () => {
     expect(
       Object.fromEntries(
         own.map((p) => [p.path, (p.meta as unknown as { permission: string }).permission]),
@@ -32,18 +32,20 @@ describe('staff.sites', () => {
       'staff.sites.get': 'sites.read',
       'staff.sites.stop': 'sites.manage',
       'staff.sites.endStop': 'sites.manage',
+      'staff.sites.giveMainDomain': 'sites.mainDomain',
       'staff.sites.getSwitch': 'sites.read',
       'staff.sites.switch': 'sites.switch',
     });
     expect(STAFF_ROLES.support).toContain('sites.read');
     expect(STAFF_ROLES.support).not.toContain('sites.manage');
     expect(STAFF_ROLES.support).not.toContain('sites.switch');
+    expect(STAFF_ROLES.support).not.toContain('sites.mainDomain');
   });
 
   it('names a website by its tenant and its id, never by the id alone', () => {
     const tenantId = '0190f200-0000-7000-8000-00000000c076';
-    const more = { code: 'fraud', expectedRev: 1, reason: 'why' };
-    for (const procedure of [sites.get, sites.stop, sites.endStop]) {
+    const more = { code: 'fraud', expectedRev: 1, on: true, reason: 'why' };
+    for (const procedure of [sites.get, sites.stop, sites.endStop, sites.giveMainDomain]) {
       const input = inputOf(procedure);
       expect(input.safeParse({ siteId: tenantId, ...more }).success).toBe(false);
       expect(input.safeParse({ tenantId, ...more }).success).toBe(false);
@@ -56,6 +58,19 @@ describe('staff.sites', () => {
     const named = { tenantId: 't', siteId: 's', reason: 'why' };
     expect(inputOf(sites.stop).safeParse({ ...named, code: 'fake_bank' }).success).toBe(false);
     expect(inputOf(sites.switch).safeParse({ on: false, reason: 'why' }).success).toBe(false);
+  });
+
+  it('the main domain is given or taken: no input names a domain, and one that is sent is dropped', () => {
+    const input = inputOf(sites.giveMainDomain);
+    const given = { tenantId: 't', siteId: 's', on: true, reason: 'why' };
+    expect(fieldsOf(own.find((p) => p.path.endsWith('.giveMainDomain'))?.input).sort()).toEqual(
+      Object.keys(given).sort(),
+    );
+    const more = { domain: 'app.example.test', hostname: 'app.example.test', hostnames: ['x'] };
+    expect(input.parse({ ...given, ...more })).toEqual(given);
+    for (const on of [undefined, null, 'true', 1]) {
+      expect(input.safeParse({ ...given, on }).success, String(on)).toBe(false);
+    }
   });
 
   it('no answer has a field for a person, a visitor, a record or a page somebody came to', () => {

@@ -141,6 +141,7 @@ describe('no record data in a staff answer', () => {
       'staff.sites.get': { tenantId, siteId: newId() },
       'staff.sites.stop': { tenantId, siteId: newId(), code: 'other', reason: 'sentinel test' },
       'staff.sites.endStop': { tenantId, siteId: newId(), expectedRev: 1, reason: 'sentinel test' },
+      'staff.sites.giveMainDomain': { tenantId, siteId: newId(), on: false, reason: 'sentinel' },
       'staff.sites.getSwitch': undefined,
       'staff.sites.switch': { on: false, expected: false, reason: 'sentinel test' },
       // Refused without a write: owner is fixed, and no role has this key.

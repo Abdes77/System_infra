@@ -1,5 +1,6 @@
 // `staff.sites.*` (docs/design/part-45.md section 13; autobuild/SPEC.md Q45.1201 to Q45.1203): the
-// websites of every tenant as staff see them, stopping one and ending the stop, and the switch for all.
+// websites of every tenant as staff see them, stopping one and ending the stop, the main domain for the
+// owner's own (Q45.1209), and the switch for all.
 //
 // A website is named by its tenant AND its id: two tenants may have a site of one id. A pair that does
 // not belong together is `NOT_FOUND`, the same as one that does not exist.
@@ -176,6 +177,21 @@ export const sites = {
    */
   endStop: adminProcedure('sites.manage')
     .input(z.object({ ...named, expectedRev: count, reason: z.string() }))
+    .output(staffSiteDetailSchema),
+  /**
+   * Gives the platform's own domain and `www.` before it to this website, or with `on` false takes both
+   * away: two names of its own like any other, beside those it has. The names are the deployment's and
+   * no part of the input. `SIGNIN_REQUIRED` `fresh` for a sign-in older than 15 minutes, before anything
+   * else is looked at. `CONFLICT` when they are given: `hosting_unavailable` (no hosting project for
+   * websites is configured), `not_connected` (that project does not say that both names are connected
+   * and verified; connecting them is done by hand), `not_the_owner` (the company is not active or has
+   * no entitlement `staff`), `more_than_one_owner` (another active company has it too) and
+   * `hostname_taken` (something else has one of the names). Nothing is changed then. Taking them away
+   * asks none of this. What is so already stays so and is no error. `CONFLICT` `deletion_running` or
+   * `deletion_begun` can follow the taking: they are off then, and only the website is not answered.
+   */
+  giveMainDomain: adminProcedure('sites.mainDomain')
+    .input(z.object({ ...named, on: z.boolean(), reason: z.string() }))
     .output(staffSiteDetailSchema),
   getSwitch: adminProcedure('sites.read').output(siteSwitchSchema),
   /**

@@ -598,8 +598,8 @@ describe('the client role’s function surface (CF-1)', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
-    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
-    // nobody may call.
+    // what companies paid (migration 4312), the one that gives the main domain (4567), and the
+    // function the triggers of 0670 run, which nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -615,6 +615,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'revenue_of',
       'revenue_workspaces_of',
       'signup_create_staff',
+      'site_domain_give_main',
     ]);
   });
 

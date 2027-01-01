@@ -6,10 +6,10 @@
 // gets one row of a cancel, with the reason and what became of the refund.
 import type { OpenRefund } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
-import { STAFF_PASSKEY_FRESH_SECONDS } from '../auth/allow-list.ts';
 import { cancelRefund, ProviderUnaskedError } from '../payments/cancel-refund.ts';
 import { staffTenantDb } from '../tenant-access.ts';
-import { type AdminContext, impl } from './base.ts';
+import { impl } from './base.ts';
+import { assertFresh } from './fresh.ts';
 import { cleanReason, reasonIssues } from './overrides.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,13 +33,6 @@ async function closedTenant(tenantId: string, errors: unknown): Promise<string> 
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_closed' } });
   }
   return id;
-}
-
-/** Refuses a session signed in more than 15 minutes ago, and one that does not say when it was. */
-function assertFresh({ staff }: AdminContext, errors: unknown): void {
-  const age = Date.now() - (staff.signedInAt?.getTime() ?? Number.NaN);
-  if (age <= STAFF_PASSKEY_FRESH_SECONDS * 1000) return;
-  throw (errors as Raise).SIGNIN_REQUIRED?.({ data: { reason: 'fresh' } });
 }
 
 export const paymentsRefundsOpen = impl.payments.refunds.open.handler(

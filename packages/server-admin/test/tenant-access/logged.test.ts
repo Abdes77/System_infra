@@ -1113,6 +1113,19 @@ const CASES: Case[] = [
       reason: 'a logged end',
     }),
   },
+  // Given to a company that may not have the names it is refused before its database is opened
+  // (../sites/main-domain.test.ts); taken, as here, the company's log has its row.
+  {
+    procedure: 'staff.sites.giveMainDomain',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      on: false,
+      reason: 'a logged taking',
+    }),
+  },
   {
     procedure: 'totalsRollups.setEnabled',
     access: 'totals_write',

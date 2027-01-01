@@ -1,6 +1,6 @@
 // `staff.sites.*` (track TWS12; docs/design/part-45.md section 13; autobuild/SPEC.md Q45.1201 to
-// Q45.1203): here the input is checked and each refusal becomes an error of the contract; the rules are
-// those of `../sites`. What a call opens of a tenant goes through `staffTenantDb`, once a call.
+// Q45.1203, Q45.1209): here the input is checked and each refusal becomes an error of the contract; the
+// rules are those of `../sites`. What a call opens of a tenant goes through `staffTenantDb`, once a call.
 //
 // Staff's own reason stands in `platform.staff_audit` alone. The name of a site, which is the tenant's
 // own text, is only ever answered.
@@ -12,7 +12,10 @@ import {
   decodeSitesCursor,
   EndStopError,
   endStaffStop,
+  giveMainDomain,
   listStaffSites,
+  logMainDomain,
+  MainDomainError,
   readStaffSite,
   SiteSwitchChangedError,
   stopStaffSite,
@@ -21,6 +24,7 @@ import {
 } from '../sites/index.ts';
 import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
+import { assertFresh } from './fresh.ts';
 import { cleanReason, reasonIssues } from './overrides.ts';
 
 type Issue = { path: string; code: string };
@@ -59,6 +63,24 @@ interface Opened extends Named {
   tenantName: string;
 }
 
+/** The refusals of `../sites` as errors of the contract. */
+function refusalOf(errors: unknown, error: unknown): unknown {
+  if (error instanceof NotFoundError) return (errors as Raise).NOT_FOUND?.();
+  if (error instanceof EndStopError || error instanceof MainDomainError) {
+    return conflict(errors, error.reason);
+  }
+  return error;
+}
+
+async function tenantNameOf(errors: unknown, tenantId: string): Promise<string> {
+  const [tenant] = await authDb('admin').query<{ name: string }>(
+    'select name from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+  return tenant.name;
+}
+
 /**
  * Runs `work` on the tenant's database, opened and logged once. A tenant that does not exist and a
  * site the tenant does not have are `NOT_FOUND` alike.
@@ -72,18 +94,12 @@ async function onSite<T>(
 ): Promise<T> {
   const tenantId = named.tenantId.toLowerCase();
   const siteId = named.siteId.toLowerCase();
-  const [tenant] = await authDb('admin').query<{ name: string }>(
-    'select name from platform.tenants where id = $1::uuid',
-    [tenantId],
-  );
-  if (!tenant) throw (errors as Raise).NOT_FOUND?.();
+  const tenantName = await tenantNameOf(errors, tenantId);
   const db = await staffTenantDb(context, tenantId, access, 'admin');
   try {
-    return await work({ tenantId, siteId, db, tenantName: tenant.name });
+    return await work({ tenantId, siteId, db, tenantName });
   } catch (error) {
-    if (error instanceof NotFoundError) throw (errors as Raise).NOT_FOUND?.();
-    if (error instanceof EndStopError) throw conflict(errors, error.reason);
-    throw error;
+    throw refusalOf(errors, error);
   }
 }
 
@@ -139,6 +155,33 @@ export const sitesEndStop = impl.staff.sites.endStop.handler(async ({ input, con
     return shown(site);
   });
 });
+
+// The names come first and the company's database after them, unlike above: a company that may not have
+// them is refused without a trace in its log, and they can be taken from one whose database takes no
+// writes any more (its deletion began). Such a call takes them and then answers that conflict.
+export const sitesGiveMainDomain = impl.staff.sites.giveMainDomain.handler(
+  async ({ input, context, errors }) => {
+    assertFresh(context, errors);
+    const { on } = input;
+    const { reason, issues } = reasonOf(input.reason);
+    refuse(errors, [...idIssues({ tenantId: input.tenantId, siteId: input.siteId }), ...issues]);
+    const named = { tenantId: input.tenantId.toLowerCase(), siteId: input.siteId.toLowerCase() };
+    await tenantNameOf(errors, named.tenantId);
+    const changed = await giveMainDomain({ ...named, on }).catch((error: unknown) => {
+      throw refusalOf(errors, error);
+    });
+    const note = () => record(context, named, { on, reason, changed });
+    if (changed) await note();
+    return onSite(context, errors, named, 'sites_write', async (site) => {
+      const { staffId } = context.staff;
+      const actor = { userId: null, staffId, requestId: context.requestId };
+      if (changed) await logMainDomain(site.db, actor, { siteId: site.siteId, on });
+      const answer = await shown(site);
+      if (!changed) await note();
+      return answer;
+    });
+  },
+);
 
 export const sitesGetSwitch = impl.staff.sites.getSwitch.handler(() => storedSiteSwitch());
 

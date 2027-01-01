@@ -71,6 +71,8 @@ const fakeSession = (roleKey: string) => ({
   staffId: '0190f200-0000-7000-8000-00000000c612',
   roleKey,
   secondFactor: true as const,
+  // Signed in just now: a procedure that wants a fresh sign-in answers 403 to an older one.
+  signedInAt: new Date(),
 });
 
 const signedUp: string[] = [];
