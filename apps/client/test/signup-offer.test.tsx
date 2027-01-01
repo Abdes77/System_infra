@@ -32,6 +32,9 @@ vi.mock('../src/api', () => ({
   signInWithCode: stub.signInWithCode,
   emitAppEvent: stub.emitAppEvent,
   signOut: stub.signOut,
+  forgetFetched: () => {},
+  // The other tabs: none here (signup-accounts.test.tsx has them).
+  sessionSignal: async () => ({ onSession: () => () => {} }),
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
   needsSecondFactor: (error: unknown) => {
     const { code, data } = (error ?? {}) as { code?: string; data?: { reason?: string } };
@@ -39,19 +42,18 @@ vi.mock('../src/api', () => ({
   },
 }));
 const app = vi.hoisted(() => ({ env: 'production', redeemable: true }));
-vi.mock('../src/views/login', () => ({
+vi.mock('../src/views/show-switch', () => ({
   get showSwitch() {
     return app.env;
   },
 }));
-vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
 vi.mock('../src/host', () => ({
   isAppHost: () => true,
   redeemUrl: (url: string) => (app.redeemable ? url : null),
 }));
 const replace = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => {
-  const router = { history: { replace } };
+  const router = { history: { replace, location: { state: {} } } };
   return {
     useRouter: () => router,
     Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
@@ -241,6 +243,13 @@ async function send() {
   await type('workspace-name', 'Acme Ltd');
   await click(goOn());
 }
+
+/** `signup.status` was asked once, when the form opened, and never about the signup itself. */
+const askedOnlyWhetherItIsOn = () => {
+  expect(stub.status.mock.calls).toEqual([
+    [{ signupId: expect.stringMatching(/^[0-9a-f-]{36}$/) }],
+  ]);
+};
 
 /** Tab to `el`, then Enter on it or in it, as a browser does. */
 async function byKeyboard(el: HTMLElement) {
@@ -549,7 +558,7 @@ describe('the code of a trial without a card', () => {
     await type('trial-code', '123456');
     await click(tx('startTrial'));
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(stub.status).not.toHaveBeenCalled();
+    askedOnlyWhetherItIsOn();
     expect(verified).not.toHaveBeenCalled();
   });
 
@@ -564,7 +573,7 @@ describe('the code of a trial without a card', () => {
       await type('trial-code', '123456');
       await click(tx('startTrial'));
       expect(alerts()).toEqual([tx(key)]);
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
       await click(tx('changeEntries'));
       expect(input('offer').value).toBe('spring');
@@ -636,7 +645,7 @@ describe('the code of a trial without a card', () => {
       stub.verify.mockResolvedValue({ ok: false });
       await type('trial-code', '123456');
       await click(tx('startTrial'));
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
     });
   });
@@ -1762,13 +1771,13 @@ describe('states of /signup', () => {
     expect(alerts()).toEqual([tx('loadFailed')]);
   });
 
-  it('read-only: with self-signup off the fields are disabled with the reason', async () => {
+  it('with self-signup off the reason stands in the place of the fields', async () => {
     stub.start.mockRejectedValue(refused('signup', 'self_signup_off'));
     await open();
     await send();
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(input('workspace-name').matches('fieldset:disabled *')).toBe(true);
-    expect(button(goOn()).disabled).toBe(true);
+    expect(host.querySelector('form, input')).toBeNull();
+    expect(text()).not.toContain(tx('continueToPayment'));
   });
 });
 

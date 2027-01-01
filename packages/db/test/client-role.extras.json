@@ -334,6 +334,7 @@
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_layouts",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_pages",
   "EXECUTE on platform_api.personal_switch",
   "EXECUTE on platform_api.plan_prices_in_use",

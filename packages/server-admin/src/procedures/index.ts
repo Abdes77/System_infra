@@ -127,6 +127,13 @@ import {
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
+import {
+  plansPriceAdopt,
+  plansPriceMake,
+  plansPriceStop,
+  plansPrices,
+  plansPriceUse,
+} from './plan-prices.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -205,6 +212,7 @@ import {
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
+import { views } from './views/index.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -345,6 +353,11 @@ export const implemented: Tree = {
     save: plansSave,
     setFeature: plansSetFeature,
     setLimit: plansSetLimit,
+    prices: plansPrices,
+    priceMake: plansPriceMake,
+    priceAdopt: plansPriceAdopt,
+    priceUse: plansPriceUse,
+    priceStop: plansPriceStop,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {
@@ -442,6 +455,7 @@ export const implemented: Tree = {
     putBack: automationsPutBack,
     switch: automationsSwitch,
   },
+  views,
 };
 
 type Implementer = {

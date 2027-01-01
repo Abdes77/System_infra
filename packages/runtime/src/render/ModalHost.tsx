@@ -5,6 +5,7 @@
 // open and gives it back to the element that opened it.
 import { text, useTranslation } from '@erp/i18n';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, InlineActions } from '@erp/ui';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
 import { MODAL_PARAM, MODAL_PARAM_PREFIX, modalHref, readParams } from './location.ts';
@@ -14,6 +15,7 @@ import { openablePage } from './PageView.tsx';
 
 export function ModalHost() {
   const rt = useRuntime('ModalHost');
+  const { personalRoot } = usePersonal();
   const { t, i18n } = useTranslation();
   const page = openablePage(rt, rt.location.query.get(MODAL_PARAM));
   const isOpen = page !== undefined;
@@ -45,7 +47,7 @@ export function ModalHost() {
           >
             <div data-slot="modal-page" className="flex flex-col gap-4">
               <InlineActions>
-                <BlockTree node={page.root} />
+                <BlockTree node={personalRoot(page)} />
               </InlineActions>
             </div>
           </OpenPageProvider>

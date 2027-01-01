@@ -48,6 +48,8 @@ const NEVER: Readonly<Record<string, string>> = {
   'offline:': 'offline use needs a device grant, which only a member has',
   'shell:modules.': "entries of the modules (`me.shell`) are a member's",
   'shell:settings.': "entries of the settings (`me.shell`) are a member's",
+  'records:pdf.':
+    'the PDF of a page needs `records.pdf`, a key no portal is told of (`portalFeaturesOf`)',
   'limits:quota.': "the import of a file, which says it, is a member's",
   'formula:fn.': 'the names of the functions are for who writes a formula',
 };

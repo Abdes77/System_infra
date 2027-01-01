@@ -260,6 +260,11 @@ describe('the gate', () => {
       'personalSwitch.set',
       'plans.get',
       'plans.list',
+      'plans.priceAdopt',
+      'plans.priceMake',
+      'plans.priceStop',
+      'plans.priceUse',
+      'plans.prices',
       'plans.save',
       'plans.setFeature',
       'plans.setLimit',
@@ -349,6 +354,8 @@ describe('the gate', () => {
       'upgrades.plan',
       'upgrades.rollback',
       'usage.daily',
+      'views.plans.all',
+      'views.tenants.all',
     ]);
     for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
       const res = await app.call(p.path, p.input);

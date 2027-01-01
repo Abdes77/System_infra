@@ -9,10 +9,11 @@
 // and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
 // computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
 // meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
-// (`files.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the view's ordinary
-// query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
-// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
-// handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+// (`files.ts`); with `call` of its own the views of the modules (`modules.ts`). A read that names a
+// view of the configuration (`viewId`) is expanded by `views.ts` to the view's ordinary query first
+// (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is handed
+// every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 // With the option `offline` (docs/design/part-21.md 2.13, 2.14) the four reads are answered by
@@ -141,7 +142,9 @@ import {
   typeKey,
 } from './keys.ts';
 import { later } from './live/later.ts';
+import { whenAwake } from './live/rest.ts';
 import { createMeetingsAccess } from './meetings.ts';
+import { createModulesAccess, useModuleCatalogue } from './modules.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -479,6 +482,10 @@ function historyMembers(
   ai: HistoryApi,
   ask: Ask,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  // The chat reads by itself too (on opening, after an answer, when the hour of a proposal is over),
+  // and not through a query: both reads wait between the two factors of a sign-in, as queries do.
+  // One that waited is not made for the next person.
+  const read = <T,>(call: () => Promise<T>) => whenAwake(() => ask(call));
   return {
     converse: async (input) => {
       const { conversationId, title, message } = await ask(() => ai.converse(input));
@@ -492,8 +499,8 @@ function historyMembers(
         answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
       };
     },
-    list: (cursor) => ask(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
-    get: (id) => ask(() => ai.conversationGet({ id })),
+    list: (cursor) => read(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => read(() => ai.conversationGet({ id })),
     remove: async (id) => {
       await ask(() => ai.conversationRemove({ id }));
     },
@@ -741,7 +748,8 @@ function useRecordsImpl(
   };
 }
 
-function useRecordImpl(typeId: string, id: string | null): RecordState {
+/** `asks` false: what a block's read of this record holds, followed without a request (`useHeldRecord`). */
+function useRecordImpl(typeId: string, id: string | null, asks = true): RecordState {
   const { api, tenantId, view } = useData();
   const client = useQueryClient();
   const pending = view?.pending;
@@ -752,7 +760,7 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
   const q = useQuery({
     ...recordOptions(api, tenantId, typeId, id ?? '', view?.offline),
     ...(select ? { select } : {}),
-    enabled: id !== null,
+    enabled: asks && id !== null,
   });
   const shown = shownOf(q, client, recordKey(tenantId, typeId, id ?? ''), view);
   return {
@@ -762,6 +770,13 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
     refetch: () => void q.refetch(),
   };
 }
+
+/**
+ * The record as the block that reads it shows it, for the head of the page around that block: it
+ * never asks the server, and is `pending` until the block's read has answered.
+ */
+export const useHeldRecord = (typeId: string, id: string): RecordState =>
+  useRecordImpl(typeId, id, false);
 
 function useTotalsImpl(
   query: TotalsQuery | ViewTotalsQuery,
@@ -1229,7 +1244,7 @@ export function useRecordChanges(): RecordChanges {
     const cancel = () => cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     let answer: SubmitAnswer;
     try {
-      answer = await via.writes.submit(change);
+      answer = await askFor(cache)(() => via.writes.submit(change));
     } catch (error) {
       // Refused on this device: nothing was queued or sent.
       if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {
@@ -1836,6 +1851,27 @@ function MeGate({
     );
     return { useFiles: hook('useFiles'), open: call('open') };
   }, [api, cache, ask, tenantId, userId, features]);
+  // The modules' views are there, or not, for as long as this runtime lives. An oRPC client answers
+  // every name, so only a `call` of its own counts. What a person may not use is null in them.
+  const [hasModules] = useState(() => Object.hasOwn(api, 'call'));
+  const catalogue = useModuleCatalogue();
+  const grants = me.data?.grants;
+  const modules = useMemo(
+    () =>
+      hasModules && tenantId && userId && features && grants
+        ? createModulesAccess({
+            call: (procedure, input) => (api as Required<RuntimeApi>).call(procedure, input),
+            tenantId,
+            userId,
+            features,
+            grants,
+            client,
+            cache,
+            catalogue,
+          })
+        : undefined,
+    [hasModules, api, tenantId, userId, features, grants, client, cache, catalogue],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1861,6 +1897,7 @@ function MeGate({
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
             ...(building ? { building } : {}),
+            ...(modules ? { modules } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1921,6 +1958,7 @@ function MeGate({
       inbox,
       meetings,
       building,
+      modules,
     ],
   );
 

@@ -25,6 +25,7 @@ import { withoutUnpublished } from './data/unpublished.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
 import type { OfflineRuntime } from './offline-app/runtime.ts';
+import { type PersonalLayer, personalOf, useDrawnLayer } from './personal/usePersonal.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared, useRuntime } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
 import { drawerHref, modalHref, pageHref, parseHref } from './render/location.ts';
@@ -35,6 +36,11 @@ import { type RecordPage, recordPageOf } from './render/record-page.ts';
 
 export interface AppRuntimeProps {
   config: ResolvedConfig;
+  /**
+   * What the user made of the app for themselves (`personalLayer`): laid over the menu and the pages
+   * as they are drawn, never over `config`. Without it the role's app is drawn.
+   */
+  personal?: PersonalLayer;
   registry: BlockRegistry;
   api: RuntimeApi;
   /**
@@ -44,7 +50,10 @@ export interface AppRuntimeProps {
   location?: string;
   /** Goes to a path with its query string; required together with `location`. */
   navigate?: (href: string) => void;
-  /** What is shown inside the runtime; by default the `PageView` of the address. */
+  /**
+   * What is shown inside the runtime: the app passes its own content. Without it the page of the
+   * address stands there as it is made, with its own title also over a record: the builder's preview.
+   */
   children?: ReactNode;
   /** Shown until the runtime knows the user (`me.get`). */
   fallback?: ReactNode;
@@ -158,6 +167,7 @@ function Warm() {
 
 export function AppRuntime({
   config,
+  personal: layer,
   registry,
   api: given,
   location,
@@ -179,9 +189,18 @@ export function AppRuntime({
   // A preview: no record call names a field only the draft has. Otherwise the client as given.
   const api = useMemo(() => withoutUnpublished(given, recordTypes), [given, recordTypes]);
   const dependentsOf = useMemo(() => dependentsFromTypes(recordTypes), [recordTypes]);
+  const { personal, waits } = useDrawnLayer(layer);
   const shared = useMemo<RuntimeShared>(
-    () => ({ config, registry, api, location: parsed, navigate: go, openable }),
-    [config, registry, api, parsed, go, openable],
+    () => ({
+      config,
+      registry,
+      api,
+      location: parsed,
+      navigate: go,
+      openable,
+      ...(personal ? { personal, rootOf: personalOf(personal).personalRoot } : {}),
+    }),
+    [config, registry, api, parsed, go, openable, personal],
   );
   return (
     <RuntimeCtx.Provider value={shared}>
@@ -198,10 +217,16 @@ export function AppRuntime({
         {...(device ? { device } : {})}
         {...(offline ? { offline } : {})}
       >
-        {device ? <Warm /> : null}
-        {children ?? <PageView />}
-        <DrawerHost />
-        <ModalHost />
+        {waits ? (
+          fallback
+        ) : (
+          <>
+            {device ? <Warm /> : null}
+            {children ?? <PageView ownTitle />}
+            <DrawerHost />
+            <ModalHost />
+          </>
+        )}
       </RuntimeDataProvider>
     </RuntimeCtx.Provider>
   );

@@ -25,7 +25,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments, automations and views', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingFunds',
@@ -69,6 +69,7 @@ describe('staff contract', () => {
         'trials',
         'upgrades',
         'usage',
+        'views',
       ].sort(),
     );
     expect(procedurePaths(adminContract)).toContain('staff.me');
@@ -91,7 +92,13 @@ describe('staff contract', () => {
     expect(json.format).toBe(1);
     expect(json.procedures.length).toBe(procedurePaths(adminContract).length);
     for (const p of json.procedures) {
-      expect(p.meta).toEqual({ feature: 'admin.core', permission: expect.any(String) });
+      // Only a view says what it does; test/views.test.ts holds the others to what they were.
+      const effect = p.path.startsWith('views.') && { effect: 'read' };
+      expect(p.meta).toEqual({
+        feature: 'admin.core',
+        permission: expect.any(String),
+        ...effect,
+      });
     }
     expect(JSON.stringify(contractToJson(adminContract))).toBe(JSON.stringify(json));
   });
@@ -122,6 +129,11 @@ describe('staff contract', () => {
       'plans.save': 'plans.write',
       'plans.setFeature': 'plans.write',
       'plans.setLimit': 'plans.write',
+      'plans.prices': 'tenants.read',
+      'plans.priceMake': 'plans.write',
+      'plans.priceAdopt': 'plans.write',
+      'plans.priceUse': 'plans.write',
+      'plans.priceStop': 'plans.write',
       'billingPolicies.list': 'tenants.read',
       'billingPolicies.save': 'plans.write',
     });
@@ -325,6 +337,21 @@ describe('the declarations, the preset and the versions (TUI08S02)', () => {
       });
       expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
       expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('every write of a price names the version it was decided on', () => {
+    const move = { key: 'pro', id: 'x', expectedVersion: 'v' };
+    const seen = { amountMinor: 900, currency: 'EUR', interval: 'month' };
+    for (const [procedure, input] of [
+      [adminContract.plans.priceMake, { ...move, ...seen, tax: 'exclusive' }],
+      [adminContract.plans.priceAdopt, { key: 'pro', seen, expectedVersion: 'v' }],
+      [adminContract.plans.priceUse, move],
+      [adminContract.plans.priceStop, move],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.safeParse({ ...input, expectedVersion: undefined }).success).toBe(false);
     }
   });
 

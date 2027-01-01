@@ -84,6 +84,10 @@ beforeAll(async () => {
   await import('../../src/data/invoicing.ts');
 });
 let mounted: Mounted | undefined;
+// The runtime loads this layer on first use (loaded-later.test.tsx); here it is there already.
+beforeAll(async () => {
+  await import('../../src/data/invoicing.ts');
+});
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
   await mounted?.unmount();

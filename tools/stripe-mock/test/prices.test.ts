@@ -123,6 +123,19 @@ describe('prices', () => {
     });
   });
 
+  it('the answer to a price that is made has them only when they are asked for, too', async () => {
+    const options = { usd: { unit_amount: 1100 } };
+    mock.prices.makeUnlike({ currency_options: options });
+    const plain = await stripe.prices.create(params(await product()));
+    expect(plain).not.toHaveProperty('currency_options');
+    mock.prices.makeUnlike({ currency_options: options });
+    const whole = await stripe.prices.create({
+      ...params(await product()),
+      expand: ['currency_options'],
+    });
+    expect(whole.currency_options).toEqual(options);
+  });
+
   it('without a tax behaviour it is unspecified; the control route leaves it out unless it is given', async () => {
     const made = await stripe.prices.create(params(await product()));
     expect(made.tax_behavior).toBe('unspecified');

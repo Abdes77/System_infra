@@ -10,6 +10,7 @@ import {
   type AuditPageFilter,
   auditDateOf,
   auditListQuery,
+  auditRowStaffNames,
   auditStaffNames,
   decodeAuditCursor,
   getTenantDb,
@@ -313,6 +314,25 @@ describe('auditStaffNames', () => {
       });
     }
     const none = await getTenantDb(a.tenantId).read((tx) => auditStaffNames(tx, []));
+    expect(none.size).toBe(0);
+  });
+
+  it('names the writer of each row by the id of the row, and of no row of another tenant', async () => {
+    const ids = await seed(a, [
+      { table: 'tenant.audit_log', staff },
+      { table: 'tenant.audit_log_v2', staff: fallbackStaff },
+      { table: 'tenant.audit_log_v2', staff: namelessStaff },
+      { table: 'tenant.audit_log_v2', user },
+    ]);
+    const [ofB] = await seed(b, [{ table: 'tenant.audit_log_v2', staff }]);
+    const names = await getTenantDb(a.tenantId).read((tx) =>
+      auditRowStaffNames(tx, [...ids, ofB as string, newId()]),
+    );
+    expect(Object.fromEntries(names)).toEqual({
+      [ids[0] as string]: 'Kim Newer',
+      [ids[1] as string]: 'Lee Newest',
+    });
+    const none = await getTenantDb(a.tenantId).read((tx) => auditRowStaffNames(tx, []));
     expect(none.size).toBe(0);
   });
 });

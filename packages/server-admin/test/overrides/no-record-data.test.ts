@@ -264,6 +264,23 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'plans.prices': { key: 'standard' },
+      'plans.priceMake': {
+        key: 'nr-no-such-plan',
+        id: newId(),
+        currency: 'EUR',
+        amountMinor: 900,
+        interval: 'month',
+        tax: 'exclusive',
+        expectedVersion: 'x',
+      },
+      'plans.priceAdopt': {
+        key: 'nr-no-such-plan',
+        seen: { amountMinor: 900, currency: 'EUR', interval: 'month' },
+        expectedVersion: 'x',
+      },
+      'plans.priceUse': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
+      'plans.priceStop': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
       'trials.offers.list': {},
       'trials.offers.save': {
         scope: 'campaign',
@@ -457,6 +474,9 @@ describe('no record data in a staff answer', () => {
       'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
       'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
       'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
+      // The platform's own tables; neither opens a workspace.
+      'views.tenants.all': { limit: 100 },
+      'views.plans.all': {},
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -511,6 +531,12 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('key', 'unknown_plan'),
     });
+    for (const name of ['priceMake', 'priceAdopt', 'priceUse', 'priceStop']) {
+      expect(refusal(`plans.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('key', 'unknown_plan'),
+      });
+    }
     expect(refusal('overrides.setStage')).toMatchObject({
       status: 422,
       data: issue('policy', 'required'),

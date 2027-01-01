@@ -49,12 +49,21 @@ export {
   prefetchPage,
 } from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { detailHref } from './nav/record-href.ts';
 export { type ShellText, type ShellTexts, useShellTexts } from './nav/texts.ts';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
 export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
+export {
+  loadPersonalCode,
+  ownPagesOf,
+  type PersonalLayer,
+  personalLayer,
+  personalOf,
+  withPersonalLayout,
+} from './personal/usePersonal.ts';
 export * from './print/index.ts';
 /** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
 export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));
