@@ -73,6 +73,7 @@ export function offerContent(offer: OfferContent): Record<keyof OfferContent, un
     perPerson: offer.perPerson ?? 1,
     title: offer.title ?? null,
     description: offer.description ?? null,
+    priceId: offer.priceId ?? null,
   };
 }
 

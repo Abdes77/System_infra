@@ -1841,6 +1841,22 @@ export const trialOfferSchema = z.object({
   title: z.record(z.string(), z.string()).nullable().optional(),
   /** Its text for a visitor, by language; null: none. */
   description: z.record(z.string(), z.string()).nullable().optional(),
+  /** The line of the plan's prices this version is sold at; null: the plan's price in use. */
+  priceId: z.string().nullable().optional(),
+  /** That line, as a page says it; `inUse`: new customers of the plan get it too. Null without `priceId`. */
+  price: z
+    .object({
+      id: z.string(),
+      /** Per user and interval, in the minor units of `@erp/money`. */
+      amountMinor: z.number().int(),
+      /** Three capital letters. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: z.enum(['exclusive', 'inclusive']),
+      inUse: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   /**
    * Changes exactly when a field an edit writes changes (not `uses`); `trials.offers.save` takes
    * it back as `expectedVersion`.
@@ -1853,7 +1869,7 @@ export const trialOfferSaveInputSchema = z.object({
   /**
    * Absent: a new offer. Of a draft: the draft is changed. Of a published version: with the same
    * content `status`, `maxUses` and `validUntil` are written for the whole offer; with other content
-   * (`days` to `featuresOff`, `limits`, and `recordTypes` to `description`) a new version is made, is
+   * (`days` to `featuresOff`, `limits`, and `recordTypes` to `priceId`) a new version is made, is
    * offered from now on and is the answer. `scope`, `code`, `email` and `planKey` are then fixed
    * (`VALIDATION`, `immutable`).
    */
@@ -1892,6 +1908,14 @@ export const trialOfferSaveInputSchema = z.object({
   title: z.record(z.string(), z.string()).nullable().optional(),
   /** At most 600 characters a language. */
   description: z.record(z.string(), z.string()).nullable().optional(),
+  /**
+   * A price of the plan (`plans.prices`), in use or not; null: the plan's price in use. Omitted: none for a
+   * new offer, unchanged for an edit. Refused (`VALIDATION`, `priceId`): `invalid_id`, `unknown_price`,
+   * `other_plan`, `payments_not_set_up`, `other_mode`, `not_ready`, `price_differs` (not what the line says
+   * at Stripe), `take_over_first` (the plan is still sold by its lookup key) and `not_answered` (Stripe is
+   * silent: the same again can end well). A published version that gives what it gave is not asked about.
+   */
+  priceId: z.string().nullable().optional(),
   /**
    * Only with `id`: the `version` the offer was read with; an offer changed since, or a version that
    * is not the offered one any more, is refused (`CONFLICT`, reason `stale`). Omitted: the save
