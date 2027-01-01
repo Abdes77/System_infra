@@ -898,6 +898,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     filesOne: t('print:filesOne'),
     filesOther: t('print:filesOther'),
     unknownEntity: t('print:unknownEntity'),
+    unknownPerson: t('reports:notAvailable'),
   };
   const label = (typeId: string, id: string): string | undefined => {
     const found = labels.get(typeId);

@@ -1074,3 +1074,29 @@ describe('the page left open for the next user of the browser', () => {
     },
   );
 });
+
+describe('the members with a navigation of their own', () => {
+  const openNavigation = async () => {
+    const choice = (user: string) => ({ user, desktop: 'side', mobile: null });
+    server.settings = {
+      'navigation.members': { value: [MIA, OMAR, GONE].map(choice), version: 1 },
+    };
+    server.members = [{ ...member(OMAR, 'Omar'), name: '' }, member(MIA, 'Mia')];
+    const { host } = await open('/settings/navigation');
+    return () =>
+      [...host.querySelectorAll('[data-navigation-member]')].map(
+        (row) => row.querySelector('td')?.textContent,
+      );
+  };
+
+  it('are named, by the address without a name, and never by an id', async () => {
+    const shown = await openNavigation();
+    await until(() => expect(shown()).toEqual(['Mia', 'omar@acme.test', TEXT.former]));
+  });
+
+  it('are not called former members while their names are unknown', async () => {
+    server.refuse['members/list'] = 'INTERNAL_SERVER_ERROR';
+    const shown = await openNavigation();
+    await until(() => expect(shown()).toEqual([1, 2, 3].map((n) => `Name not available (${n})`)));
+  });
+});

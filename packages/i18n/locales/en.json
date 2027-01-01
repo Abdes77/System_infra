@@ -143,6 +143,18 @@
   },
   "shell": {
     "ask": "Ask",
+    "ownName": {
+      "label": "What is your name?",
+      "help": "So that your colleagues know who you are. It applies in all your workspaces, and you cannot change it here afterwards. If you choose Later, you are not asked again in this workspace.",
+      "later": "Later",
+      "saved": "Your name is saved.",
+      "already": "Your account has a name already.",
+      "required": "Enter your name.",
+      "tooLong": "The name is too long: it takes at most 80 characters.",
+      "characters": "The name holds characters that cannot be shown. Type it again.",
+      "address": "Enter your name, not an email or web address.",
+      "failed": "This could not be saved. Try again."
+    },
     "settings": {
       "menu": "Settings",
       "all": "All settings",
@@ -655,7 +667,9 @@
       "noMatches": "No people match",
       "loading": "Loading…",
       "unknown": "Former member",
-      "unnamed": "A member without a name"
+      "unnamed": "A member without a name",
+      "unavailable": "Name not available",
+      "numbered": "{{name}} ({{n}})"
     },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
@@ -11508,9 +11522,7 @@
       "searchFailed": "The search did not work.",
       "namesFailed": "Some names could not be loaded.",
       "again": "Try again",
-      "person": "Person {{id}}",
       "gone": "No longer a member",
-      "goneNamed": "No longer a member ({{id}})",
       "inside": "People can be chosen inside the workspace.",
       "remove": "Remove {{name}}",
       "removeShort": "Remove",

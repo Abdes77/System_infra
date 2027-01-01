@@ -202,7 +202,9 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+export type RuntimeApi = {
+  /** Who is signed in; what members say of themselves (`me.setName`) is the app's own business. */
+  me: Pick<ContractRouterClient<TenantContract>['me'], 'get'>;
   records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the

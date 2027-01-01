@@ -4769,6 +4769,7 @@ export const personalUsers = tenantSchema.table(
     hasLayout: boolean('has_layout').notNull().default(false),
     hasFields: boolean('has_fields').notNull().default(false),
     hasPages: boolean('has_pages').notNull().default(false),
+    nameLater: boolean('name_later').notNull().default(false),
     goneSince: at('gone_since'),
     sweptAt: at('swept_at'),
   },

@@ -18,7 +18,7 @@ import {
 } from '@erp/config/server';
 import { type Change, getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   type AttributeCache,
   createAttributeCache,
@@ -324,6 +324,13 @@ describe('a tenant without a variable role pays nothing', () => {
   let ws: Workspace;
   beforeAll(async () => {
     ws = await crmWorkspace();
+    // A member with a name, as most are: one without is asked for it once, which reads one row more
+    // in `me.get` (test/personal/own-name.test.ts).
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`update auth."user" set name = 'Sales' where id = $1::uuid`, [
+        ws.members.sales.userId,
+      ]),
+    );
   }, 120_000);
 
   it('the configuration has no role with a variable', async () => {
