@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1499. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): a check of a VAT number holds the name of a sole trader. Should it go when that person is erased? DEFAULT until the owner says otherwise: no. It stays as proof for the tax office.
 1498. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): notes and tasks that colleagues wrote about an erased customer: should they always be emptied? DEFAULT until the owner says otherwise: no. The admin is asked each time which of them to empty.
 1497. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): a colleague who left is erased. What happens to the comments they wrote on customers and orders? DEFAULT until the owner says otherwise: the text stays, because it belongs to the company's work, and the author is shown as 'Erased person'. The other choice: empty the text too.
 1496. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): a customer is erased. What happens to the texts of their conversations with the company? People often write their name, address or illness into a message. DEFAULT until the owner says otherwise: the texts are emptied, and only the fact and the dates of the conversation stay. The other choice: keep the texts without name and address.
@@ -1579,12 +1580,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1498; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1498; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1498; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1498; 14 places
-- e: last heard from 2027-01-01T14:00Z, orders read 1491 of 1498; 10 places
-- f: last heard from 2027-01-01T14:22Z, orders read 1498 of 1498; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1499; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1499; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1499; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1499; 14 places
+- e: last heard from 2027-01-01T14:00Z, orders read 1491 of 1499; 10 places
+- f: last heard from 2027-01-01T14:22Z, orders read 1499 of 1499; 27 places
 
 ## Held by the owner
 
