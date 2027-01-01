@@ -11183,7 +11183,23 @@ K1 and K2 are read by the step's gate.
 - A live call at the payment service: only the stand-in was used.
 - `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
 
-**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
+### Second half: offers of any kind
+
+TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/specs/TOF1/SPEC.md`). How it works: `docs/ARCHITECTURE.md`, "Offers: versions, kinds, no end (track TOF1)". **A customer notices nothing until staff publish an offer.**
+
+| Step | What it built |
+| --- | --- |
+| TOF1S06aa | Versions of an offer in the database (migration `4201`), who may take which, the order of locks |
+| TOF1S06b | The staff API for versions, drafts and offering an earlier version again (`4202`) |
+| TOF1S07a | An offer for some kinds of record: reading, exporting and deleting the others goes on, adding and changing does not |
+| TOF1S07b | Amounts that hold for one company, and the exact number of records at a small limit |
+| TOF1S08a | The staff page that makes any offer |
+| TOF1S08b | The free version as a draft of the start values; the check `offer-names`; offers side by side in the browser |
+| TOF1S09a | A signup on an offer without an end (`5998`) |
+| TOF1S09ab | Staff publish such an offer; open pages follow the kinds; an offer with a card never allows more users than it sells |
+| TOF1S09b | The person who pays goes on with the next offer (`4203`, feature `billing.offers`) |
+| TOF1S09c | The same on `/billing`, with making room first |
+| TOF1S10 | Acceptance, the third offer in the browser, the documents and the required review |
 
 ## Final build, track TUI02, second part
 
