@@ -1,0 +1,2165 @@
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index 6989066a3..c4a509283 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -959,3 +959,7 @@ that touches the code named, which repairs the cause with a test and never loose
+ - TWS1-F1, 2026-12-25 (track TWS1, seen while the step TWS1S08a3 was planned; read in the code, not run; weight low to medium): the public address of a website's picture, `/_s/i/<id>/<width>.webp` (`fileRoutes` in `packages/server/src/sites/routes.ts`, `siteImage` in `images.ts`), answers for every picture of a live site, also for one that only a version without a yes names, or no version at all. The address below a private link holds the same id, so whoever once had the link still gets the picture at the public address after the link's 7 days, and after its version was flagged. To guess an id is out of reach (62 random bits) and no public answer names one. To repeat: a live site; add a picture, save a second version that names it, give no yes; `GET /_s/i/<id>/480.webp` at the site's address is 200 with `max-age=60` for the network; it should be the plain 404. Pages, the style and the preview are not affected: they ask for the yes or the link. Given to: TWS1S08c.
+ - TWS1-F2, 2026-12-25 (track TWS1, seen at the merge of main 9d38f8b310; read in the code, not run; weight low): after a restore of a tenant the private links of websites keep working until their 7 days end: the swap does not touch `tenant.site_previews`, while the comment in `packages/db/src/tenant-tables.ts` and the decision of TWS1S02 say that old links are gone after a restore. Either the links end with the restore or the text is made true. Given to: TWS1S12.
+ - TWS1-F3, 2026-12-31 (track TWS1, seen in the first full verify of the step TWS1S09; weight medium; open): `packages/server/test/sites/images.test.ts` was red once in its `beforeAll`: `safePicture` answered `picture_broken` for its own good PNG of 2000 x 100, the whole file over after 226 ms, so no time limit; alone it is green. NOT repeated, in about 8 minutes of trying: 1,482 of the same picture in 12 processes at once with 9 GB of memory written over and over beside them; the files of `test/images` before it in one worker; all of `test/sites`, `test/images` and neighbours in three workers beside a busy CPU and 6 GB; the 27 files that ended last before it in the red run (without `tools/test/shards.test.ts`) and it, the same way. What made it red is not known, because `packages/server/src/images/safe.ts` keeps no cause. PROVEN beside it: a thread that cannot start is answered as `picture_broken`, so a good picture is refused as broken when the server is short of something. To repeat: a process with `ulimit -n 256` that makes a good PNG, opens `/dev/null` until none is left, and makes the same PNG again: `picture_broken` in 2 ms (the thread says `ERR_WORKER_INIT_FAILED`, `EMFILE`); close them and it is made again. Whether the red run was this is not shown. Repair suggested in `autobuild/reports/TWS1S09.md`, "For the chain session:". Test, limits and `safe.ts` untouched. Given to: the chain session, for whoever next changes `packages/server/src/images/` (track TWS18, merged).
++- **TWS12-F1**, 2027-01-01 (track TWS12, step TWS12S14, by trying; weight low; open): a row of `platform.site_states` whose `read_at` lies in the future is never written again: `site_state_put` (migration 4566) keeps the later reading, so neither the event job nor the nightly comparison puts it right. It takes a tenant database whose clock was ahead and was set back. Harm: a website is wrong in the list of staff, and its alerts stay shut, until the clock is past that time; its own page is right. Wanted, with the next migration of the track: a reading more than some minutes ahead of the platform's clock counts as none.
++- **TWS12-F2**, 2027-01-01 (track TWS12, step TWS12S14; weight medium for the owner's rule "our staff nothing", low for safety; open): a clearing holds for one version, so an honest company that is held for its own name (`Hermes AB`, `Freja AB`) or for its own address waits for staff each time it saves a new version. Wanted: a decision whether what staff cleared about the name and the hosts of a website may hold for its later versions; the same words in a text may not.
++- **TWS12-F3**, 2027-01-01 (track TWS12, step TWS12S14, measured; weight low; open): 200 `[` before a text of 5,000 characters make `parseMarkdown` (`packages/config/src/markdown.ts`) search to the end of the text from each of them; a document of 400,000 bytes made so takes 160 ms in `checkSite` and 200 to 280 ms in the look, whose target is 100. The limit of 200 is TWS7's (`markdownBrackets`). Wanted: a parser that looks once for the end of a link, or a smaller limit.
++- **TWS12-F4**, 2027-01-01 (track TWS12, step TWS12S14, read and computed; weight low; open): `sites.look` looks at every version with an open private link, and nothing limits how many a website has but the 60 new documents an hour: three websites that save at that rate for a week have a night of some 50 minutes of one processor. Wanted: a limit of open private links for a website (TWS1), or one look for versions of the same content.
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index d6f629485..b612ea374 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "5115 cases, 0 failed; tenant tables covered 171 of 171; tenant procedures covered 378 of 378; tenant jobs covered 87 of 87"
++    "detail": "5151 cases, 0 failed; tenant tables covered 171 of 171; tenant procedures covered 378 of 378; tenant jobs covered 89 of 89"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/autobuild/reports/TWS12S14.md b/autobuild/reports/TWS12S14.md
+new file mode 100644
+index 000000000..7d4a3bef0
+--- /dev/null
++++ b/autobuild/reports/TWS12S14.md
+@@ -0,0 +1,87 @@
++STATUS: DONE
++
++# TWS12S14 · Independent review as an attacker, and repair
++
++Built ahead of its turn on 5600bac64, in a worktree of its own, by an agent that built none of the track. Every command below ran under the lock of the shared machine. S11 is not in this tree: `tools/kpi/test/site-report-page.test.ts` and section 10 of docs/ARCHITECTURE.md are left alone. Nothing is committed.
++
++## Found and repaired
++
++| | Area | Weight | What | Repaired in |
++| --- | --- | --- | --- | --- |
++| R1 | the look (6) | **medium** | **A bad page that passed.** A company asked for the address of a bank (`sbab.se`) as its own domain and never proved it. The pending name made it "the bank at its own address", and a page named after the bank was saved without a flag, free to go online at the yes | `risk-look.ts` (`siteHosts`), `risk.ts` (`isOwnOfABrand`): such a name counts once it is active |
++| R2 | the look (6, 7) | medium | **One company held up another.** 120 large documents saved at once: another company's small save waited 3.9 s and went through only at the second try, and 21 saves of the first were refused as `look_unfinished`. The saves stood in one line for the counter's two turns, each behind a look of 90 ms | `risk-look.ts`: a company's looks one after the other in a process. Now 136 ms, and all 120 go through |
++| R3 | reports (5) | low to medium | **A flood read the whole document for every request**, also for those answered 429 or 404: up to 400,000 bytes from the company's database each time, without an end. This is what "the two routes name no `limit`" had cost | `report.ts`: who has used up the 60 of a minute, or got the 404 as often, is answered without asking |
++| R4 | the look (6) | low | **Honest names held at each version**: `Teemu Virtanen` (Temu), `La Tela`, `Studio 731a` (Telia), domains with `vinter` (Vinted) or `traders` (Tradera) | `risk-lists.json`, five words in `notBrands`. 15 names and 8 domains that write those brands in other ways are still found |
++| R5 | the look (6) | low | "Welcome to Nordea" in the description of a page, which search engines show, was not read for brands | `risk.ts` |
++
++Each has a case that failed on the code before, run by putting the old files back: 5 cases red, the others green.
++
++## The nine questions
++
++Cases: **S** = packages/server/test/sites/staff-attacks.test.ts (25), **A** = packages/server-admin/test/sites/attacks.test.ts (22). The `describe`s carry the numbers.
++
++| Question | Tried | Found |
++| --- | --- | --- |
++| 1 What staff see | A: marks in a visitor, a yes, a record, an entry, a feedback and a report; every procedure called, allowed and refused; answers, log lines, alerts, mails and both logs searched. The row of access made impossible to write, for all seven procedures that open a company. A role changed in the console between two calls of a real session | nothing. Without the row nothing is read or changed. The changed role is refused at the next call |
++| 2 Who may | A: 12 procedures with every staff permission alone; nobody, one step only, no role, a role called `constructor`; `GET`, `HEAD`, a form, four foreign origins; sign-ins too old or without a time; each change sent twice at once | nothing. A role with `sites.manage` but not `sites.read` is answered the website it acted on: see "Open" |
++| 3 A stop that ends by itself | S: every procedure about websites in the contract, for an admin and for support staff in a session; ten statements as `erp_client`; a job, staff and a person through the store; the name taken off, given back, and a new one; the platform's copy turned around. A: stop, end, yes and resume at once, 15 rounds; what a restore does with each table | no way back for the website. The company can make another one: see "Open". A copy dated in the future is never repaired: TWS12-F1 |
++| 4 The main domain | A: 25 spellings on three surfaces for two companies, before and after it is given; rows written past us; `staff` for a moment; pairs that do not belong together; a stopped holder | nothing |
++| 5 A report | S: floods by `GET` and `POST`, with and without a version; the bytes of every 404; the 24 hours of `new_sender`. A: hostile words in text and address, the alert and its mail; foreign ids | R3 |
++| 6 The look | S: R1, R2, R4, R5; a look that fails in the middle of a line; a document of the last byte; a version from before the check, and one in a test. A: 200 steps of flags and clearings against a model; what is added after staff looked | R1, R2, R4, R5; TWS12-F2, F3 |
++| 7 The jobs | S: `sites.look`, `sites.state`, `sites.states` and `sites.tell` ended before and after each step outside their memory, then run again; a company closed while its night runs | nothing; TWS12-F4 |
++| 8 The measures | S: one website in four spellings and 300 made-up hosts around the real app; a write that hangs or throws | nothing |
++| 9 The pages | S: seven hostile words in every field and state of the report page, read by a parser. A: six hostile names of a company and a website in every answer; each thing `get` offers is done. Read: every component of apps/admin/src/routes/sites (no raw HTML, no address made of foreign words) | nothing |
++
++## The points named beside the questions
++
++- **The report's own limit**: R3.
++- **`new_sender` around midnight is no hole.** S07b's review took the day for the date. The counter's window starts with the first report and lasts 24 hours, so one address is not new twice within a day of the alarm. Case in S.
++- **Nothing ends a look by time.** The worst text I could make (a search over 325 shapes, and some by hand) takes 200 ms in the middle and 266 ms at p95, not 97: 200 `[` before a long text, which the Markdown parser of packages/config searches to the end from each. `checkSite` needs 160 ms for the same. Harm between companies was there and is repaired (R2): one company holds another up by one look at a time. What is left is processor time: 120 looks an hour for a website. Nothing else was changed.
++- **`731a`**: of all 65,536 groups of four hexadecimal digits five were a brand, now two (`5b4b`, `5bab`, which are SBAB written in digits). `53B` as a whole name still reads as SEB: an exact repair would let `53B` through as SEB.
++- **An error of the look** at a save and at a yes: nothing is saved, nothing goes online, nobody is called suspicious; one that fails lets the next of its company through.
++- **`keptSiteHost`**: asks nothing, answers for a name of the last 30 s in any spelling, and nothing after a name was dropped.
++- **`staff.sites.stop` without `sites.read`**: see "Open".
++
++## Open
++
++- **TWS12-F1**, low: a copy in `platform.site_states` with a reading in the future is never written again. It takes a database whose clock was wrong. The repair is a migration (4569); this worktree may not migrate the shared test databases, and nothing but the list and its alerts reads the copy.
++- **TWS12-F2**, medium for "our staff nothing": a clearing holds for one version, so an honest `Hermes AB` waits for staff at every new version. A decision, not a repair.
++- **TWS12-F3**, low: the Markdown parser, above. packages/config is not this track's.
++- **TWS12-F4**, low: a company that saves and links 60 documents an hour for a week has a night of some 50 minutes of one processor (computed, not run).
++- **The stop is of one website.** With a second one the company is back at the same address with the same words, if the look finds nothing. Switching `sites.core` off takes all of them off (case in S). docs/THREAT_MODEL.md says so to staff; another rule would be new behaviour.
++- **A further domain for a website that is online** is first looked at in the next night, as its look-alike name would be.
++- **A role that may act but not read** is answered what it acted on. Left: the contract's answer is the website, two cases of S02 rest on it, and the company's log has the row. Whoever makes such a role should add `sites.read`.
++
++## Done when
++
++1. and 2. `bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server-admin/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/procedures/sites.test.ts packages/db/test/security tools/kpi/test/site-report-page.test.ts` on the final code → `Test Files 64 passed (64)`, `Tests 1359 passed (1359)`; `side: typecheck exit 0`, `lint exit 0`, `check exit 0`, `side: tests exit 0, static exit 0`. It holds the files of both items; the last one was added because it calls the changed routes. Each of the nine questions has a case. An earlier run of the same files was red on three cases of the new S file: one took over 5 s on the busy machine and left the next two with its planned end. It has a company of its own now, and 60 s.
++3. `pnpm kpi:k1 --gate` → exit 0, `K1: 0 leaks (5151 cases, 0 failed; tenant tables covered 171 of 171; tenant procedures covered 378 of 378; tenant jobs covered 89 of 89)`. Then `pnpm kpi:k2 --gate` → exit 0, `K2: 100% (26275 of 26275 matrix cases pass, 0 fail)`. Each once, alone, on the final code.
++4. KWS23: not run. Stopping, the switch and the list are not changed.
++5. The table: above.
++6. typecheck, lint, check: item 1. docs/DECISIONS.md has eight lines. docs/THREAT_MODEL.md has the section "The staff side of websites, attacked", the CF-8 row of S01's three functions, and the new controls and residual risks.
++
++Frozen files changed: none.
++
++## Deviations:
++
++- Built before S11; this tree holds none of its changes.
++- No migration 4569 (TWS12-F1, above).
++- The restore is judged by what the lists say of each table, not by a whole restore run.
++- "Moving the tenant to another database" was not run. Read only: a copy keeps the website's rows, and the trigger comes with the schema.
++- During the work the index of this worktree was emptied once with `git reset -q` after an intent to add; nothing was staged or lost.
++
++## Skipped:
++
++Nothing that needs an account.
++
++## Used:
++
++`createMemoryRateLimiter` (`peek`, `hit`); `site_domain_list`; `notBrands` and `brandSaid` of the look; `twoRegions`, `member`, `signInStaff` and the helpers of the track's tests; `htmlparser2` for reading our page. No new package, no copied file, no search: nothing generic was written.
++
++## For the chain session:
++
++- autobuild/FINDINGS.md: TWS12-F1 to F4. F2 needs the owner's rule read once more: may what staff cleared about a website's name and hosts hold for its later versions?
++- TWS1: `/_s/preview/<token>` asks the company's database for every made-up token and has no limit (200 requests, 200 readings). Small readings by an index, but without an end.
++- TWS1: `checkSite` runs before the limit of the look, 160 ms for the worst document, for every save however often.
++- TWS4: `staff.sites.build` sent twice starts two builds; the builder should know a request by `requestId` or refuse a second one under way.
++- RISK_LISTS_VERSION is another one now: kept results of running processes are asked anew, within the limits.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index fe400c9af..2d6e8df93 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19521,3 +19521,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TWS12S10: sites-list.test.tsx said that a row has no link of its own yet; the row now leads to the website's page and the case says so.
+ - TWS12S10: (review) at a console whose host does not begin with `admin.` (test hosting, a preview) neither "Put on" nor "Take off the main domain" is offered and the page says why: the name of the domain is not known there, and a question that names another domain than the one the server gives would be false.
+ - TWS12S10: (review) an address that is not connected yet, or whose DNS entry is wrong, is no link on the page of a website: it does not lead to that website.
++- TWS12S14: the looks of one company run one after the other in a process, and only the one that runs asks the door's counter: forty saves at once had made another company wait for all of them (3.9 s with 120), and the counter gives up after 1.5 s. Companies do not wait for each other.
++- TWS12S14: who has used up the 60 requests of a minute at `/_s/report` is refused before the company's database is asked, and who got the plain 404 as often gets it again without asking: each asking read the whole document. An address that was told 404 sixty times gets it for the rest of that minute also where the website would answer.
++- TWS12S14: `teemu`, `tela`, `trader`, `traders` and `vinter` are no brands in the lists of the look: a first name and ordinary words were held as Temu, Telia, Tradera and Vinted at every new version. Every way to write the brands themselves is still found.
++- TWS12S14: the title and the description of a page are read for "we are" and "welcome to" a brand as its sections are: search engines show the description.
++- TWS12S14: a stop stays one of a website: that a company makes another one with the same words is answered with the feature `sites.core` or the closing of the company, not with a new rule.
++- TWS12S14: no migration 4569: a copy in `platform.site_states` with a reading dated in the future is not put right by the nightly comparison, which needs a database whose clock was wrong; nothing but the list and the alerts reads it (autobuild/FINDINGS.md, TWS12-F1).
++- TWS12S14: what staff cleared holds for one version, as S06a decided: an honest company whose name holds a brand waits for staff at each new version (autobuild/FINDINGS.md, TWS12-F2, for the owner's rule that staff do nothing).
++- TWS12S14: the address of a protected brand counts as a website's own only once it is active: a company that merely asked for `sbab.se` was taken for the bank, and its page with the bank's name passed the look. Every other pending name is looked at as before.
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index 61c51fe1d..073f2fd21 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -280,6 +280,7 @@ is named after its row.
+ | CF-8 (TIMPL1S03) | the shelf of learned import profiles of track TIMPL1 (migration `4030`; `pg_temp` last): `intake_profile_offer` (stores a workspace's offer: signatures, the body of column headers and field keys, unfamiliar headers), `intake_profile_offers_of` (a tenant's offers, the text only while an offer is open), `intake_profile_withdraw` (deletes an offer's text and the profile made from it unless another tenant offered the same text; remembers an id that is not there yet) and `intake_profiles_by_signature` (the published profiles that share a signature; takes no id, `ACROSS_TENANTS`) | admitted: the first three are keyed by the tenant id passed, and with one tenant's id none reaches an offer of another; a profile holds no tenant, no time and no count reach a caller, and no function of the client role publishes, reads the tables or takes the shelf's lock (`platform.intake_profiles_lock`, 42501); a refused offer is told by a code alone, never by a row; at most 50 open offers and 200 remembered withdrawals a tenant | with a tenant id, such SQL lists that tenant's open offers (headers and field keys, no contents of a file), offers in its name (staff review every offer before anybody reads it) and withdraws its offers, also a published one with its profile. An offer id is a random UUID: a caller who holds one of another tenant learns at most that it is taken. An offer that goes back from `published` to `offered` by itself tells its workspace that another one was behind the profile and withdrew or was deleted (L9 against L7 of the design); it does not say who | `client-functions.test.ts` (SURFACE, the CF-1 cases), `packages/server/test/isolation/platform-api.test.ts` (the swaps, the own case of `intake_profiles_by_signature`), `packages/server/test/isolation/intake-profiles.test.ts` (cases 18, 20, 22, 25, 26, 37), `packages/db/test/intake-profiles-tables.test.ts` |
+ | CF-8 (TIMPL1S06) | the same shelf after its independent review (migrations `4031`, `4032`) | admitted, with two bounds more: a workspace makes at most 1,000 offers in all (`TOO_MANY_OFFERS`), and a withdrawal finds the offers behind a profile by an index while it holds the shelf's lock. A header or a name that holds letters nobody sees is refused; so is a header with more than four digits of any script, and a name with a phone number in plain digits (a name may hold years and versions) | open, in plain words. (1) A signature is 64 hexadecimal characters that staff cannot check, and the order and the repeats of the entries of a body are free too: a workspace's server that is made to lie could hide a text there, and confirming headers does not show it. A good server puts a hash of all column names there; who guesses all of them can prove the guess. (2) A header of ordinary words (a person's name, an address without its number, a number in words or in Chinese characters, look-alike letters of another script) passes the format; only the staff member who confirms it stops it. (3) A workspace that reads a published profile and offers the very same text keeps it published after the first one withdraws (L9). (4) `erp_client` may not call `platform.intake_profiles_lock`, but SQL as `erp_client` can take the same advisory lock by its number, as every advisory lock of the platform: it holds up withdrawals and publishing until its transaction ends and reads nothing. (5) A page of 50 offers with bodies of 64 KB, sent on purpose, keeps the staff server busy for some seconds. (6) A workspace that offered a profile itself can tell that some other workspace offered the same system, never which one or how many: the profile is still answered after its own withdrawal, or comes with another text or a higher version than its own offer had (L9 against L7). The id of a profile holds, as every id of `newId()`, the time it was first published by staff, not the time of an offer. (7) A name is typed by staff and is not read for a phone number in digits of another script | `packages/server-admin/test/intake-profiles/review.test.ts`, `packages/server-admin/test/intake-profiles/procedures.test.ts` (`case 38:`), `packages/server/test/intake/learned/format.test.ts` (`header:`, `case 38:`), `packages/db/test/intake-profiles-tables.test.ts` (the 1,001st offer, the index) |
+ | CF-8 (TIMPL1R1) | the same shelf after its second independent reading (migrations `4033`, `4034`; the helper `platform.intake_profiles_lock_tenant` runs as its caller and the client role may not call it) | admitted: `intake_profile_withdraw` waits 5 seconds at most for each holder of the row of its tenant, before it asks for the lock of the shelf, then answers `SHELF_BUSY` with nothing changed; `intake_profiles_by_signature` finds nothing when it is asked with more than 20 signatures or with one that is no signature. The deletion of a workspace withdraws its published offers by the same function, so a deleted customer's text does not stay published | with a tenant id, such SQL can still make its withdrawals fail by holding the row of that tenant, as it could make them wait before; the withdrawal is sent again. What outlives a withdrawal and a deletion is the profile's row without its text: the signatures and the name staff gave it. Point (4) of the row above stays: the advisory lock itself can be taken by its number and has no limit in a withdrawal, which holds the row of its tenant meanwhile, so whoever keeps that lock also holds up the staff changes, the offers and the deletion of that tenant; a deletion gives up after 1 second and is tried again | `packages/server-admin/test/intake-profiles/locks.test.ts`, `packages/server-admin/test/intake-profiles/leaving.test.ts`, `packages/db/test/intake-profiles-tables.test.ts` (a search by signature) |
++| CF-8 (TWS12S01) | what staff see of every website in their list (track TWS12, migration `4566`; `pg_temp` last): `site_state_put` (writes the copy of one website's state), `site_states_of` (the copies of a tenant's websites) and `site_look_note` (how far the nightly look of a website has come) | admitted: each is keyed by the tenant id passed, and the key of the table begins with it, so one tenant's call reaches no row of another; a later reading is never replaced by an older one; the client role holds nothing on `platform.site_states` (42501 for every verb). Nothing that decides whether a website is shown, stopped or flagged reads the table | SQL run as `erp_client` with a tenant id reads that tenant's copies (states, codes of a stop, times; no name, no text, no person) and can write a wrong copy for it: a website is then missing from, or wrong in, the list of staff and its alerts stay shut, and with a reading dated in the future until staff look at the website itself; or the nightly look of that tenant is told that it is done for a day, or for every day up to one in the future. The website, its flags and the end of a stop stay as they are | `packages/db/test/site-states.test.ts`, `client-functions.test.ts` (SURFACE, the valid calls), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/server/test/sites/staff-attacks.test.ts` (a wrong copy shows and hides nothing) |
+ | CF-8 (TWS12S07a) | the reports of visitors about a website (track TWS12, migration `4565`; `pg_temp` last): `site_report_put` (stores one report for a tenant and a site; true when its command is new) | admitted: it only adds, once for each command, and refuses a pair of tenant and site without a name in `platform.site_domains`; the client role holds nothing on `platform.site_reports` (42501 for every verb), and no function of its reads, changes or counts reports | SQL run as `erp_client` can add made-up reports about any website whose tenant and site id it knows, and by storing a command first make the real report with that command count as stored (a command is a random id inside a signed ticket); staff read reports, nothing acts on one by itself | `packages/db/test/site-reports.test.ts`, `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps) |
+ | CF-8 (TWS12S07b) | the numbers of the websites by the hour (track TWS12, migration `4568`; `pg_temp` last): `site_measures_add` (adds a list of counts) | admitted: it only adds, at most 500 rows and 999,999,999 a count in a call, for an hour of the last day and a pair of tenant and site that has a name in `platform.site_domains`; the client role holds nothing on `platform.site_measures` (42501 for every verb) and no function of its reads a count | SQL run as `erp_client` can raise the numbers of any website whose tenant and site id it knows, and so open the three alarms about all websites or hide a share of errors among made-up requests; nothing but those alarms and a page of staff reads them | `packages/db/test/site-measures.test.ts`, `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps) |
+ | CF-8 (TWS18S09) | the table of the public sites' door (migration `4578`; `pg_temp` last; executable by `erp_client` only): `door_count` (counts one more under a hashed key and answers the count and the end of its window), `door_use` (notes a ticket id as used, true the first time) and `door_clean` (deletes rows whose end is past; takes no id) | admitted: the table names no person and no tenant (keys are hashes under a server key, or random ticket ids), no role holds a privilege on it and no function lists or returns a key; a counter is reached only by who knows its key and never lowered, a used ticket is never freed before its end, and `door_clean` removes only what no longer counts | with a known key a counter raised, so that this sender or site is asked for more or refused until the window ends, or its count read, or, by whoever calls first after a window has ended, the next window made as short as 1 second or as long as 24 hours, which weakens or prolongs that one limit; a ticket whose id is known used up before its owner sends it (the owner gets a fresh one); the table filled with rows of up to 24 hours (26 for a ticket), as `usage_add` and `funnel_track` can fill theirs | `packages/db/test/door-marks.test.ts`, `client-functions.test.ts` (SURFACE and the door's own "CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts` (the swaps) |
+@@ -2255,8 +2256,10 @@ often. `registerSites()` sets it in every process, but where the stand-in is ask
+ | Threat | Control | Proof |
+ | --- | --- | --- |
+ | A false bank, a page that asks for secrets, a name made to be mistaken, a link to a bad host | the lists and the foldings of `risk.ts`; a finding makes the version wait for staff | `packages/server/test/sites/risk.test.ts`, the corpus in `risk-corpus/` |
++| A company asks for the address of a bank as its own domain, and is then taken for the bank | a brand may say who it is at its own address alone, and only once that name is active, which needs its DNS; a pending one counts for nothing, but a pending look-alike is found | `packages/server/test/sites/staff-attacks.test.ts`, "who only asks for the address of a bank" |
+ | A document made to keep the processor busy | no pattern can go back over the text, every word is looked up in a map, at most 400,000 bytes | the same file, "the largest document" |
+ | Saves and yeses repeated so that the look runs without end | a kept result; 60 places an hour for new and 60 for saved documents of a site, counted over all processes before the look; the ids in one spelling | `packages/server/test/sites/risk-look.test.ts` |
++| One company saves very many documents at once, and the process and the counter's two turns are its own for seconds | a company's looks run one after the other in a process, and only the one that runs asks the counter; what another company saves waits for one of them at most | `packages/server/test/sites/staff-attacks.test.ts`, "saves forty large documents at once" |
+ | The counter or the platform does not answer | closed: nothing is saved, nothing goes online | the same file, "when nobody can count" |
+ | A version from before a list changed comes online by `back`, `resume` or the end of a stop, which ask no look | every night the live version, the one before it, those in a test and those behind an open private link are looked at, in every state of the site and the bill; the end of a stop looks at the live version first | `packages/server/test/sites/look-job.test.ts`, `packages/server-admin/test/sites/clear.test.ts` |
+ | One bad document, or a company with a thousand versions, keeps the nightly look from the others | a look that throws is counted for that version alone; 20 documents or 5 seconds a run, and each company has runs and a place of its own | `look-job.test.ts`, "how far a night has come" |
+@@ -2272,9 +2275,23 @@ Residual risks, accepted:
+   spread over two texts, a warning built around the request (`Fraudsters ask …`), a language outside the six, a brand
+   that is not listed: all pass. The look stops the common case; reports of visitors and the stop by staff are the rest.
+ - **An honest company can be held**: one that asks for a code in plain words, or whose name holds a listed brand.
+-  Staff clear it, and the same finding of that version is not asked about again.
++  Staff clear it, and the same finding of that version is not asked about again. **Its next version is**: what was
++  cleared holds for one version, since the same words may mean something else in another. Ordinary words and first
++  names that look like a brand (`Teemu`, `vinter`, `traders`) stand in `notBrands` of the lists; a name that is only
++  a number with a letter can still be one (`53B` reads as SEB).
++- **The slowest document found takes 200 to 280 ms**, not 100: 200 opening brackets before the longest text keep the
++  parser of Markdown busy (`packages/config`), which the check of the document asks as well. Nothing ends a look by
++  time. A website has 120 looks an hour, so a company can use a minute or two of one processor in an hour, and holds
++  up another company by one look at a time.
++- **A night is as long as a company has versions to look at**: with a private link to each of the 60 new documents of
++  every hour, three websites have some 30,000 after a week, and their night takes the better part of an hour of one
++  processor, in runs of five seconds with a second between them.
++- **The stop is of one website, not of a company**: it can make another one with the same words and take the address
++  there, which goes online when the look finds nothing. Staff who mean the company switch off `sites.core` for it
++  (gone within 20 seconds and the network's minute) or close it.
+ - **Up to a day** passes between a changed list and the nightly look: in that time `back` and `resume` bring back a
+-  version that only the new list knows. A flagged website that is online stays online until staff stop it.
++  version that only the new list knows. A flagged website that is online stays online until staff stop it. The same
++  day passes when a website that is online already gets a further domain whose name looks like a brand's.
+ - **A company can go up to two days without a nightly look** when the hour of its schedule lies close to midnight UTC and
+   a run starts late: the day of a look is the day its run starts.
+ - **Two findings of one version can have one code** (32 bits of a hash). Staff read the whole version for that.
+@@ -2291,7 +2308,8 @@ Anybody can write to the staff of the platform from the footer of any website, w
+ | --- | --- |
+ | a report is made to belong to another website | the site comes from the host alone; the ticket is signed for it; its version and page are looked up in that site; the function refuses a tenant and a site that are not one another's |
+ | the table is filled | the door (10 an hour for an address, in all 5 times that over all sites) and a cap of 200 stored reports an hour for a site, above which nobody is told "sent" |
+-| one person seems to be many | `new_sender` is true once a day for an address, and for a whole /56 of IPv6 |
++| one person seems to be many | `new_sender` is true once in 24 hours for an address, counted from its first report and not by the date, and for a whole /56 of IPv6 |
++| one address makes the company's database read the whole document for every request | who has used up the 60 requests of a minute, or got the plain 404 as often, is answered without asking it (`staff-attacks.test.ts`, "a flood of one address") |
+ | asking which websites or versions exist | a paused, new, stopped or unknown website and a version without an open private link answer the same plain 404, byte for byte, to the page and to the sending |
+ | telling a new or paused website from none by a flood or a body that never ends | the limit on requests is counted only where the site answers, and a sending is asked which site answers before the door reads its body: the plain 404 comes as fast and as often as for an unknown host |
+ | the token of a private link gets out | the link to the report names the version; pages behind a private link send no `Referer`; the token is in no answer, address, row or log line |
+@@ -2313,3 +2331,23 @@ Staff and the numbers (step S07b, `packages/server-admin/test/sites/reports.test
+ What remains: who has many addresses can use up the 200 of a website for an hour, and honest reports are refused
+ meanwhile (they are told so). A website behind a private link that ran out cannot be reported from that link. An
+ address that reported and whose report then failed to be stored counts as known for the rest of that day.
++
++## The staff side of websites, attacked (track TWS12, step S14)
++
++Nine questions, each tried from both sides: `packages/server/test/sites/staff-attacks.test.ts` (companies, visitors,
++jobs) and `packages/server-admin/test/sites/attacks.test.ts` (the staff API). The `describe`s carry the numbers.
++
++| Question | What holds it |
++| --- | --- |
++| 1. Staff are told of a visitor, a yes, a record or an entry; a company is opened without its row | each statement names its columns; the row of access is written first, and without it nothing is read or changed; a role that is changed in the console ends its sessions |
++| 2. Somebody else uses the switch or another procedure | one permission opens its own procedures and no other; a second factor; no `GET`, no other origin; what is sent twice changes once |
++| 3. A stopped website comes back | the trigger of tenant migration 4502 takes the end of a stop from `erp_admin` alone, whatever statement is tried; no restore rewinds a website's rows; the platform's copy is asked by nothing that shows a page |
++| 4. The main domain goes to somebody else, or another name under it | `reserved()` refuses every spelling on all three surfaces, also to the owner; the function asks the platform's rows each time |
++| 5. A report is a way in | see the section above |
++| 6. The look is got round, or kept busy | see the section before it; a version waits exactly while something was found in it that staff have not cleared |
++| 7. A job is ended at any of its steps | each step is done again or passed over: one flag, one mail and one notice, the right copy |
++| 8. The numbers change an answer or fill the table | the answer is the app's own object; a website is one row an hour and kind in every spelling of its name, a made-up host none |
++| 9. Hostile words in a page of ours or of the console | text in every state; alerts and mails hold ids and numbers |
++
++A role with `sites.manage` or `sites.mainDomain` but without `sites.read` is answered the website it acted on, as
++`sites.get` shows it: whoever may stop a website may see what was stopped. The company's log has the row.
+diff --git a/packages/server-admin/test/sites/attacks.test.ts b/packages/server-admin/test/sites/attacks.test.ts
+new file mode 100644
+index 000000000..e8adb967b
+--- /dev/null
++++ b/packages/server-admin/test/sites/attacks.test.ts
+@@ -0,0 +1,867 @@
++// The staff side of the websites, attacked from the staff API (step TWS12S14): what staff are told and
++// who is told that they looked (1); each procedure with every permission, session and kind of request
++// but the right one (2); a stop that is ended while the company tries to come back, and a restore (3);
++// the main domain for anybody else and under any spelling (4); reports (5); clearing as a way past the
++// look (6); what the jobs of the platform leave (7, 8); and hostile words in every field (9). The
++// numbers are those of the questions in docs/THREAT_MODEL.md, "The staff side of websites, attacked".
++// The other side is packages/server/test/sites/staff-attacks.test.ts.
++//
++// Who the owner is depends on every active company of the database, so this file has databases of its own.
++import {
++  adminContract,
++  contractToJson,
++  STAFF_PERMISSIONS,
++  type StaffSiteDetail,
++  type StaffSiteLook,
++} from '@erp/api-contract-admin';
++import { getTenantDb, TENANT_TABLES, type TestTenant } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { setMockDomains } from '@erp/server/adapters';
++import { appDomain } from '@erp/server/domain';
++import {
++  approveVersion,
++  giveFeedback,
++  lookAtVersion,
++  readSite,
++  resumeSite,
++  saveVersion,
++  setRiskCheck,
++  setSiteBuilder,
++  siteDomainsOn,
++} from '@erp/server/sites';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  SCRATCH_TIMEOUT_MS,
++  type TwoRegions,
++  twoRegions,
++} from '../../../db/test/regions/two-regions.ts';
++import {
++  PORTAL_DOMAINS,
++  requestDomainOn,
++  WORKSPACE_DOMAINS,
++} from '../../../server/src/custom-domains.ts';
++import {
++  docOf,
++  emptySite,
++  online,
++  person,
++  rowsOf,
++  system,
++} from '../../../server/test/sites/store-support.ts';
++import { nameSite, setFeatures, tenantSql } from '../../../server/test/sites/support.ts';
++import { evaluateRules } from '../../src/fleet/alerts.ts';
++import { alertText } from '../../src/fleet/text.ts';
++import { RESTORE_OUTSIDE } from '../../src/restore/outside.ts';
++import {
++  SITES_FLAGGED_LIVE_RULE,
++  SITES_FLAGGED_RULE,
++  SITES_MAIN_DOMAIN_RULE,
++  SITES_REPORTED_RULE,
++} from '../../src/sites/alert-rules.ts';
++import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
++import { ADMIN_TEST_HOST, adminTestApp, signInStaff, staffApp } from '../../src/testing.ts';
++import {
++  accessOf,
++  answer,
++  BUILD,
++  CLEAR,
++  company,
++  conflict,
++  END_STOP,
++  GET,
++  GET_SWITCH,
++  GIVE_MAIN,
++  goLive,
++  LIST,
++  LOOK,
++  liveSite,
++  member,
++  NOT_FOUND,
++  REPORTS_CLOSE,
++  REPORTS_LIST,
++  STOP,
++  SWITCH,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const REASON = `Because of secret-${newId().slice(-12)}`;
++const MAIN = appDomain();
++const BOTH = [MAIN, `www.${MAIN}`];
++const ALL = ['sites.read', 'sites.manage', 'sites.switch', 'sites.mainDomain'] as const;
++const everything = member('everything', ALL);
++
++let regions: TwoRegions;
++let owner: TestTenant;
++let other: TestTenant;
++const sql = (text: string, params: unknown[] = []) => regions.sql('platform', text, params);
++
++beforeAll(async () => {
++  setRiskCheck(() => []);
++  regions = await twoRegions();
++  for (const [name, value] of Object.entries(regions.stubWithHelpers('eu'))) {
++    vi.stubEnv(name, value);
++  }
++  [owner, other] = [await company(), await company()];
++  await setFeatures(owner.tenantId, { staff: true, 'sites.domains': true });
++  await setFeatures(other.tenantId, { staff: false, 'sites.domains': true });
++}, SCRATCH_TIMEOUT_MS);
++afterAll(async () => {
++  setRiskCheck(null);
++  setSiteBuilder(null);
++  setMockDomains({});
++  await regions?.drop();
++}, SCRATCH_TIMEOUT_MS);
++const lines: string[] = [];
++beforeEach(() => {
++  lines.length = 0;
++  setMockDomains(Object.fromEntries(BOTH.map((name) => [name, { verified: true }])));
++  for (const name of ['log', 'info', 'warn', 'error'] as const) {
++    vi.spyOn(console, name).mockImplementation((...given) => {
++      lines.push(
++        given.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(' '),
++      );
++    });
++  }
++});
++afterEach(() => {
++  setStaffTenantAccessForTests(null);
++  setSiteBuilder(null);
++  vi.restoreAllMocks();
++});
++
++const db = (one: TestTenant) => getTenantDb(one.tenantId);
++/** A flag with these codes, as the nightly look writes it. */
++const flag = async (one: TestTenant, siteId: string, versionId: string, codes: string[]) =>
++  lookAtVersion(db(one), system(), { siteId, versionId, hosts: [] }, () => codes);
++const report = async (one: TestTenant, siteId: string, over: Record<string, unknown> = {}) => {
++  const id = newId();
++  await sql(
++    `insert into platform.site_reports
++       (id, command_id, tenant_id, site_id, version_id, private, page, reason, text, email, suspect,
++        new_sender)
++     values ($1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, gen_random_uuid(), false, 'home', 'fraud',
++             $4, $5, false, true)`,
++    [id, one.tenantId, siteId, over.text ?? 'A made-up report', over.email ?? null],
++  );
++  return id;
++};
++const copyState = (one: TestTenant, siteId: string, status: string, flagged = false) =>
++  sql(
++    `insert into platform.site_states (tenant_id, site_id, status, stopped_code, flagged, read_at)
++     values ($1::uuid, $2::uuid, $3, case when $3 = 'stopped' then 'fraud' end, $4, now())
++     on conflict (tenant_id, site_id) do update
++       set status = excluded.status, stopped_code = excluded.stopped_code, flagged = excluded.flagged`,
++    [one.tenantId, siteId, status, flagged],
++  );
++const detail = (one: TestTenant, siteId: string) =>
++  answer<StaffSiteDetail>(everything, GET, { tenantId: one.tenantId, siteId });
++const evaluate = (rules: Parameters<typeof evaluateRules>[0]['rules'], mails: unknown[] = []) =>
++  evaluateRules({
++    rules,
++    now: new Date(),
++    tenantIds: [owner.tenantId, other.tenantId],
++    deps: {
++      send: (async (...given: unknown[]) => void mails.push(given)) as never,
++      env: { ALERT_EMAILS: 'staff@example.test' },
++    },
++  });
++
++const HOSTILE = [
++  '<script>alert(1)</script>',
++  '"><img src=x onerror=alert(1)>',
++  '{{tenantId}} $t(sites.title) %s <%= 1 %>',
++  '\u202Eevil\u2066 ',
++  '=HYPERLINK("https://evil.example","x")',
++  "'; drop table platform.site_reports; --",
++];
++
++describe('1. what staff are told, and who is told of it', () => {
++  it('no answer, error, log line, alert, mail or audit row names a visitor, a yes, a record or an entry', async () => {
++    const siteId = await liveSite(other, 2);
++    const who = person();
++    const { versionId } = await goLive(other, siteId, who);
++    const mark = `mark${newId().slice(-10)}`;
++    await giveFeedback(db(other), who, { siteId, versionId, text: `${mark} call me` });
++    const ids = Array.from({ length: 7 }, () => newId());
++    await tenantSql(other, 'client', [
++      [
++        `insert into tenant.site_outcomes
++           (tenant_id, id, site_id, version_id, page_key, section_id, via, source_id, kind, at,
++            visitor_id, type_id, record_id, lead_type_id, lead_record_id, amount_minor, currency,
++            landing, consent, state, customer_at, customer_minor, customer_currency)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $5, 'form', $6::uuid, 'sale', now(),
++            $7::uuid, $8::uuid, $9::uuid, $10::uuid, $11::uuid, 500, 'SEK', $12, 'granted', 'counted',
++            now(), 7654321, 'NOK')`,
++        [
++          ...[other.tenantId, ids[0], siteId, ids[1], mark, ids[2], ids[3], ids[4], ids[5], ids[6]],
++          ...[newId(), `https://example.test/?from=${mark}`],
++        ],
++      ],
++    ]);
++    const reported = await report(other, siteId, {
++      text: `said-${mark}`,
++      email: `${mark}@visitor.example.test`,
++    });
++    await flag(other, siteId, versionId, ['brand_0000000a']);
++    await copyState(other, siteId, 'live', true);
++    await evaluate([SITES_FLAGGED_LIVE_RULE, SITES_REPORTED_RULE]);
++    const at = { tenantId: other.tenantId, siteId };
++    const reading = member('reading', ALL);
++    const answers: unknown[] = [];
++    const call = async (procedure: string, input: object) => {
++      const res = await reading.call(procedure, input);
++      answers.push([procedure, res.data]);
++      return res;
++    };
++    await call(LIST, {});
++    const one = (await call(GET, at)).data as StaffSiteDetail;
++    expect(one.sums.outcomes.find(({ kind }) => kind === 'sale')?.count).toBe(1);
++    const [waits] = one.waiting;
++    if (!waits) throw new Error('nothing waits');
++    await call(LOOK, { ...at, versionId });
++    await call(CLEAR, { ...at, versionId, flagId: newId(), reason: REASON });
++    expect(
++      (await call(CLEAR, { ...at, versionId, flagId: waits.flagId, reason: REASON })).status,
++    ).toBe(200);
++    await call(END_STOP, { ...at, expectedRev: 1, reason: REASON });
++    const stopped = (await call(STOP, { ...at, code: 'fraud', reason: REASON })).data;
++    await call(END_STOP, { ...at, expectedRev: (stopped as StaffSiteDetail).rev, reason: REASON });
++    await call(GIVE_MAIN, { ...at, on: true, reason: REASON });
++    await call(GIVE_MAIN, { ...at, on: false, reason: REASON });
++    await call(BUILD, { ...at, wish: REASON });
++    await call(GET_SWITCH, {});
++    // The note may repeat what the report says: it stands with the report alone.
++    const closing = await reading.call(REPORTS_CLOSE, { id: reported, note: `About ${mark}` });
++    expect(closing.status).toBe(200);
++    const mails: unknown[] = [];
++    await evaluate([SITES_FLAGGED_LIVE_RULE, SITES_FLAGGED_RULE, SITES_REPORTED_RULE], mails);
++    const kept = JSON.stringify([
++      ...[answers, lines, mails, await reading.audit()],
++      await sql('select * from platform.alerts where subject_id = $1', [other.tenantId]),
++    ]);
++    const planted = [
++      mark,
++      '7654321',
++      'NOK',
++      who.userId as string,
++      ...ids.filter((_, n) => n !== 1),
++    ];
++    expect(planted.filter((word) => kept.includes(word))).toEqual([]);
++    // And the company is not told why: staff's own words stand on the platform alone.
++    const own = await rowsOf(
++      other,
++      'select detail from tenant.audit_log where tenant_id = $1::uuid',
++      [other.tenantId],
++    );
++    const events = await rowsOf(
++      other,
++      'select payload from tenant.outbox where tenant_id = $1::uuid',
++      [other.tenantId],
++    );
++    expect(own.length).toBeGreaterThan(5);
++    expect(JSON.stringify([own, events])).not.toContain(REASON);
++    expect(JSON.stringify(await reading.audit())).toContain(REASON);
++    await sql('delete from platform.site_reports where id = $1::uuid', [reported]);
++  });
++
++  it('without its row in the company’s log no call reads or changes anything', async () => {
++    const siteId = await liveSite(other, 1);
++    const { versionId } = await goLive(other, siteId);
++    await flag(other, siteId, versionId, ['brand_0000000b']);
++    const at = { tenantId: other.tenantId, siteId };
++    const { waiting, rev } = await detail(other, siteId);
++    const flagId = waiting[0]?.flagId ?? '';
++    const started: unknown[] = [];
++    setSiteBuilder(async (request) => {
++      started.push(request);
++      return { buildId: newId() };
++    });
++    const before = [await readSite(db(other), siteId), await accessOf(other)];
++    const opened: unknown[] = [];
++    setStaffTenantAccessForTests({
++      write() {
++        throw new Error('the row cannot be written');
++      },
++      opened: (entry) => void opened.push(entry),
++    });
++    for (const [procedure, input] of [
++      [GET, {}],
++      [LOOK, { versionId }],
++      [STOP, { code: 'fraud', reason: REASON }],
++      [END_STOP, { expectedRev: rev, reason: REASON }],
++      [CLEAR, { versionId, flagId, reason: REASON }],
++      [BUILD, {}],
++      [GIVE_MAIN, { on: false, reason: REASON }],
++    ] as const) {
++      const res = await everything.call(procedure, { ...at, ...input });
++      expect(res.status, procedure).toBe(500);
++      expect(JSON.stringify(res.data), procedure).not.toContain('cannot be written');
++    }
++    setStaffTenantAccessForTests(null);
++    expect([opened, started]).toEqual([[], []]);
++    expect([await readSite(db(other), siteId), await accessOf(other)]).toEqual(before);
++    expect((await detail(other, siteId)).waiting).toEqual(waiting);
++  });
++
++  it('a role that lost a permission in the console a moment ago is refused at the next call', async () => {
++    const key = `atk-${newId().slice(-10)}`;
++    await sql('insert into staff.roles (key, permissions) values ($1, $2::text[])', [
++      key,
++      ['sites.read', 'sites.manage'],
++    ]);
++    const siteId = await liveSite(other, 1);
++    const [boss, worker] = [await signInStaff('owner'), await signInStaff(key)];
++    const app = staffApp();
++    const at = { tenantId: other.tenantId, siteId };
++    expect((await app.call(GET, at, worker.cookie)).status).toBe(200);
++    const [role] = await sql('select version from staff.roles where key = $1', [key]);
++    const saved = await app.call(
++      'staffRoles.save',
++      { key, name: key, permissions: ['sites.read'], version: role?.version },
++      boss.cookie,
++    );
++    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
++    const stop = await app.call(STOP, { ...at, code: 'fraud', reason: REASON }, worker.cookie);
++    expect([401, 403]).toContain(stop.status);
++    expect((await readSite(db(other), siteId)).status).toBe('live');
++  });
++});
++
++/** The procedures of the websites, each with an input that is refused after the gate. */
++const PROCEDURES: Record<string, { permission: (typeof ALL)[number]; input: object }> = {
++  [LIST]: { permission: 'sites.read', input: { cursor: 'x' } },
++  [GET]: { permission: 'sites.read', input: { tenantId: 'x', siteId: 'x' } },
++  [LOOK]: { permission: 'sites.manage', input: { tenantId: 'x', siteId: 'x', versionId: 'x' } },
++  [CLEAR]: {
++    permission: 'sites.manage',
++    input: { tenantId: 'x', siteId: 'x', versionId: 'x', flagId: 'x', reason: REASON },
++  },
++  [STOP]: {
++    permission: 'sites.manage',
++    input: { tenantId: 'x', siteId: 'x', code: 'fraud', reason: REASON },
++  },
++  [END_STOP]: {
++    permission: 'sites.manage',
++    input: { tenantId: 'x', siteId: 'x', expectedRev: 1, reason: REASON },
++  },
++  [GIVE_MAIN]: {
++    permission: 'sites.mainDomain',
++    input: { tenantId: 'x', siteId: 'x', on: true, reason: REASON },
++  },
++  [REPORTS_LIST]: { permission: 'sites.read', input: { cursor: 'x' } },
++  [REPORTS_CLOSE]: { permission: 'sites.manage', input: { id: 'x', note: 'Read and done' } },
++  [BUILD]: { permission: 'sites.manage', input: { tenantId: 'x' } },
++  [GET_SWITCH]: { permission: 'sites.read', input: {} },
++  [SWITCH]: { permission: 'sites.switch', input: { on: false, expected: true, reason: '' } },
++};
++const switchRow = () => sql('select * from platform.site_switch');
++
++describe('2. who may use the switch, and each other procedure', () => {
++  it('the list here is that of the contract', () => {
++    const all = contractToJson(adminContract)
++      .procedures.map(({ path }) => path)
++      .filter((path) => path.startsWith('staff.sites.'));
++    expect(Object.keys(PROCEDURES).sort()).toEqual(all.sort());
++  });
++
++  it('one permission opens exactly its own procedures; every other one opens none', async () => {
++    const before = await switchRow();
++    for (const permission of STAFF_PERMISSIONS) {
++      const who = member('one', [permission]);
++      for (const [procedure, { permission: needs, input }] of Object.entries(PROCEDURES)) {
++        const { status } = await who.call(procedure, input);
++        if (permission !== needs) expect(status, `${permission} ${procedure}`).toBe(403);
++        else expect([200, 422], `${permission} ${procedure}`).toContain(status);
++      }
++    }
++    expect(await switchRow()).toEqual(before);
++  }, 60_000);
++
++  it('nobody signed in, no second factor, a made-up role and a name of the prototype: refused', async () => {
++    const session = { staffId: newId(), secondFactor: true as const, signedInAt: new Date() };
++    const apps = {
++      nobody: [adminTestApp({ session: null }), 401],
++      'one step': [
++        adminTestApp({ session: { ...session, roleKey: 'owner', secondFactor: false as never } }),
++        401,
++      ],
++      'no role': [adminTestApp({ session: { ...session, roleKey: 'swindler' } }), 403],
++      prototype: [adminTestApp({ session: { ...session, roleKey: 'constructor' } }), 403],
++    } as const;
++    for (const [name, [app, status]] of Object.entries(apps)) {
++      for (const [procedure, { input }] of Object.entries(PROCEDURES)) {
++        expect((await app.call(procedure, input)).status, `${name} ${procedure}`).toBe(status);
++      }
++    }
++  });
++
++  it('a `GET`, a `HEAD`, a form and a page of another origin change nothing', async () => {
++    const siteId = await liveSite(other, 1);
++    const app = adminTestApp({
++      session: {
++        ...{ staffId: newId(), roleKey: 'owner', secondFactor: true as const },
++        signedInAt: new Date(),
++      },
++    });
++    const at = { tenantId: other.tenantId, siteId };
++    const calls = {
++      [STOP]: { ...at, code: 'fraud', reason: REASON },
++      [SWITCH]: { on: false, expected: true, reason: REASON },
++      [GIVE_MAIN]: { ...at, on: true, reason: REASON },
++    };
++    const before = [await switchRow(), await readSite(db(other), siteId), await accessOf(other)];
++    for (const [procedure, input] of Object.entries(calls)) {
++      const url = `https://${ADMIN_TEST_HOST}/api/rpc/${procedure.replaceAll('.', '/')}`;
++      const body = JSON.stringify({ json: input });
++      const json = { 'content-type': 'application/json' };
++      const asked = `${url}?data=${encodeURIComponent(body)}`;
++      const form = new FormData();
++      form.set('data', body);
++      const requests: Record<string, Request> = {
++        get: new Request(asked),
++        head: new Request(asked, { method: 'HEAD' }),
++        ...Object.fromEntries(
++          [
++            `https://${MAIN}`,
++            'https://evil.example',
++            'null',
++            `https://${ADMIN_TEST_HOST}.evil.example`,
++          ].map((origin) => [
++            origin,
++            new Request(url, { method: 'POST', body, headers: { ...json, origin } }),
++          ]),
++        ),
++        'a form of another page': new Request(url, {
++          ...{ method: 'POST', body: form, headers: { origin: 'https://evil.example' } },
++        }),
++      };
++      for (const [name, request] of Object.entries(requests)) {
++        const { status } = await app.fetch(request);
++        expect(status, `${name} ${procedure}`).toBeGreaterThanOrEqual(400);
++        expect(status, `${name} ${procedure}`).toBeLessThan(500);
++      }
++    }
++    expect([await switchRow(), await readSite(db(other), siteId), await accessOf(other)]).toEqual(
++      before,
++    );
++  });
++
++  it('a sign-in of 15 minutes and a second ago does not give the main domain, and no clock helps', async () => {
++    const siteId = await liveSite(owner, 1);
++    await nameSite(owner.tenantId, siteId, `old-${newId().slice(-12)}.sites.example.test`);
++    const give = (signedInAt: Date | null) =>
++      member('late', ALL, signedInAt).call(GIVE_MAIN, {
++        ...{ tenantId: owner.tenantId, siteId, on: true, reason: REASON },
++      });
++    for (const at of [new Date(Date.now() - 901_000), new Date(0), new Date(Number.NaN), null]) {
++      expect((await give(at)).data).toMatchObject({ code: 'SIGNIN_REQUIRED' });
++    }
++    expect(await sql(`select 1 from platform.site_domains where hostname = $1`, [MAIN])).toEqual(
++      [],
++    );
++  });
++
++  it('sent twice at once: one change, and the second is told how it is', async () => {
++    const siteId = await liveSite(other, 1);
++    const { versionId } = await goLive(other, siteId);
++    await flag(other, siteId, versionId, ['brand_0000000c']);
++    const at = { tenantId: other.tenantId, siteId };
++    const twice = async (procedure: string, input: object) =>
++      (
++        await Promise.all([everything.call(procedure, input), everything.call(procedure, input)])
++      ).map(({ status }) => status);
++    const flagId = (await detail(other, siteId)).waiting[0]?.flagId;
++    expect((await twice(CLEAR, { ...at, versionId, flagId, reason: REASON })).sort()).toEqual([
++      200, 409,
++    ]);
++    expect(await twice(STOP, { ...at, code: 'fraud', reason: REASON })).toEqual([200, 200]);
++    const { rev } = await detail(other, siteId);
++    expect((await twice(END_STOP, { ...at, expectedRev: rev, reason: REASON })).sort()).toEqual([
++      200, 409,
++    ]);
++    const id = await report(other, siteId);
++    expect((await twice(REPORTS_CLOSE, { id, note: 'Read and done' })).sort()).toEqual([200, 409]);
++    const off = { on: false, expected: true, reason: REASON };
++    expect((await twice(SWITCH, off)).sort()).toEqual([200, 409]);
++    expect((await twice(SWITCH, { ...off, on: true, expected: false })).sort()).toEqual([200, 409]);
++    const told = await rowsOf<{ topic: string }>(
++      other,
++      `select topic from tenant.outbox where tenant_id = $1::uuid and payload->>'siteId' = $2
++          and topic in ('site.stopped', 'site.stop_ended', 'site.version.cleared') order by topic`,
++      [other.tenantId, siteId],
++    );
++    expect(told.map(({ topic }) => topic)).toEqual([
++      ...['site.stop_ended', 'site.stopped', 'site.version.cleared'],
++    ]);
++  });
++});
++
++describe('3. a stopped website does not come back', () => {
++  it('while staff stop it, end the stop and the company tries at every moment (15 rounds)', async () => {
++    for (let round = 0; round < 15; round += 1) {
++      const siteId = await liveSite(other, 1);
++      const { versionId, sha256 } = await goLive(other, siteId);
++      const at = { tenantId: other.tenantId, siteId };
++      const { rev } = await readSite(db(other), siteId);
++      const yes = (expectedRev: number) =>
++        approveVersion(db(other), person(), {
++          ...{ siteId, versionId, sha256, purpose: 'go_live', expectedRev },
++        });
++      const back = () => resumeSite(db(other), person(), { siteId });
++      const [stopped] = await Promise.all([
++        everything.call(STOP, { ...at, code: 'fraud', reason: REASON }),
++        ...[back(), yes(rev), yes(rev + 1), back()].map((one) => one.catch(() => null)),
++      ]);
++      expect(stopped.status).toBe(200);
++      expect(await online(other, siteId)).toBeNull();
++      const now = await detail(other, siteId);
++      expect(now.status).toBe('stopped');
++      // The end and a new stop at once: whoever is last, nobody but the company puts it online.
++      await Promise.all([
++        everything.call(END_STOP, { ...at, expectedRev: now.rev, reason: REASON }),
++        everything.call(STOP, { ...at, code: 'illegal', reason: REASON }),
++      ]);
++      expect(await online(other, siteId)).toBeNull();
++      const after = await detail(other, siteId);
++      const resumed = await back().then(
++        () => true,
++        () => false,
++      );
++      expect(resumed).toBe(after.status === 'paused');
++    }
++  }, 60_000);
++
++  it('by no restore: nothing of a website is rewound, in the company’s tables or the platform’s', () => {
++    for (const table of ['sites', 'site_versions', 'site_approvals', 'site_flags'] as const) {
++      expect(TENANT_TABLES[table]?.restore, table).toBe('keep');
++    }
++    for (const table of ['site_domains', 'site_states', 'site_reports', 'site_switch']) {
++      const outside = RESTORE_OUTSIDE[`platform.${table}`];
++      if (table !== 'site_switch') expect(outside?.treatment, table).toBe('keep');
++    }
++  });
++});
++
++describe('4. the main domain', () => {
++  const holders = () =>
++    sql(
++      `select hostname, tenant_id::text as tenant from platform.site_domains
++        where hostname = $1 or hostname like '%.' || $1 order by hostname`,
++      [MAIN],
++    );
++  let siteId: string;
++  let theirs: string;
++  beforeAll(async () => {
++    [siteId, theirs] = [await liveSite(owner, 1), await liveSite(other, 1)];
++    await nameSite(owner.tenantId, siteId, `main-${newId().slice(-12)}.sites.example.test`);
++    await nameSite(other.tenantId, theirs, `theirs-${newId().slice(-12)}.sites.example.test`);
++  });
++  const give = (over: object = {}) =>
++    everything.call(GIVE_MAIN, {
++      ...{ tenantId: owner.tenantId, siteId, on: true, reason: REASON },
++      ...over,
++    });
++
++  it('under no spelling, on no surface, for no company, given or not', async () => {
++    const upper = MAIN.toUpperCase();
++    const spellings = [
++      ...[MAIN, upper, `${MAIN}.`, ` ${MAIN} `, `${MAIN}:443`, `https://${MAIN}`, `${MAIN}/`],
++      ...['www', 'app', 'admin', 'WWW', 'xn--dmin-moa', 'a.b', '*', '-', ''].map(
++        (l) => `${l}.${MAIN}`,
++      ),
++      ...[MAIN.replace('.', '\u3002'), MAIN.replace(/^./, '\uff45'), `\u200b${MAIN}`, `${MAIN}..`],
++      ...[`www\u3002${MAIN}`, `www.${MAIN}.`, `${MAIN}\u0000`, `evil@${MAIN}`, `x\n.${MAIN}`],
++    ];
++    for (const given of [false, true]) {
++      if (given) expect((await give()).status).toBe(200);
++      const before = await holders();
++      for (const one of [owner, other]) {
++        const surfaces = [
++          siteDomainsOn(one === owner ? siteId : theirs),
++          WORKSPACE_DOMAINS,
++          PORTAL_DOMAINS,
++        ];
++        for (const surface of surfaces) {
++          for (const name of spellings) {
++            await expect(
++              requestDomainOn(surface, one.tenantId, person(), name),
++              `${surface.label} ${JSON.stringify(name)}`,
++            ).rejects.toThrow();
++          }
++        }
++      }
++      expect(await holders()).toEqual(before);
++    }
++    expect(await holders()).toEqual(BOTH.map((hostname) => ({ hostname, tenant: owner.tenantId })));
++    // No `site_domain_request` past our own refusal either: the keys hold the two names.
++    for (const hostname of BOTH) {
++      await expect(
++        sql(
++          `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
++           values ($1, $2::uuid, $3::uuid, 'custom', 'active')`,
++          [hostname, other.tenantId, theirs],
++        ),
++      ).rejects.toMatchObject({ code: '23505' });
++    }
++  });
++
++  it('a company that had `staff` for a moment has nothing of it afterwards, and the alert says that moment', async () => {
++    const reasonNow = async () => {
++      await evaluate([SITES_MAIN_DOMAIN_RULE]);
++      const rows = await sql(
++        `select params->>'reason' as reason from platform.alerts
++          where code = 'sites_main_domain' and resolved_at is null`,
++      );
++      return rows.map((row) => row.reason);
++    };
++    expect(await reasonNow()).toEqual([]);
++    await setFeatures(other.tenantId, { staff: true });
++    const to = { tenantId: other.tenantId, siteId: theirs };
++    expect(await give(to)).toMatchObject(conflict('more_than_one_owner'));
++    expect(await reasonNow()).toEqual(['more_than_one']);
++    await setFeatures(other.tenantId, { staff: false });
++    expect(await give(to)).toMatchObject(conflict('not_the_owner'));
++    expect(await reasonNow()).toEqual([]);
++    expect((await holders()).every((row) => row.tenant === owner.tenantId)).toBe(true);
++  });
++
++  it('a pair that does not belong together takes nothing, in either direction', async () => {
++    const before = await holders();
++    for (const on of [true, false]) {
++      expect((await give({ on, siteId: theirs })).status, `the other’s website, on: ${on}`).toBe(
++        404,
++      );
++      const res = await give({ on, tenantId: other.tenantId });
++      expect(res.status, `the other’s company, on: ${on}`).toBeGreaterThanOrEqual(400);
++    }
++    expect(await holders()).toEqual(before);
++  });
++
++  it('a website of the owner that is stopped is not shown there, and the names are not given to another', async () => {
++    const second = await liveSite(owner, 1);
++    await nameSite(owner.tenantId, second, `second-${newId().slice(-12)}.sites.example.test`);
++    await answer(everything, STOP, {
++      ...{ tenantId: owner.tenantId, siteId, code: 'other', reason: REASON },
++    });
++    expect(await give({ siteId: second })).toMatchObject(conflict('hostname_taken'));
++    expect(await online(owner, siteId)).toBeNull();
++    expect((await give({ on: false })).status).toBe(200);
++    expect(await holders()).toEqual([]);
++  });
++});
++
++describe('5. reports', () => {
++  it('a hostile text or address is the same text in the list, and the alert and its mail hold none of it', async () => {
++    const siteId = await liveSite(other, 1);
++    for (const [n, text] of HOSTILE.entries()) {
++      await report(other, siteId, { text, email: `"<b>${n}</b>"@evil.example` });
++    }
++    const page = await answer<{ reports: { text: string; email: string }[] }>(
++      everything,
++      REPORTS_LIST,
++      { tenantId: other.tenantId, siteId },
++    );
++    expect(page.reports.map(({ text }) => text).sort()).toEqual([...HOSTILE].sort());
++    const mails: unknown[] = [];
++    await evaluate([SITES_REPORTED_RULE], mails);
++    const alerts = await sql(
++      `select code, params from platform.alerts where key = $1 and resolved_at is null`,
++      [`sites_reported:${other.tenantId}:${siteId}`],
++    );
++    expect(alerts).toEqual([
++      {
++        code: 'sites_reported',
++        params: { tenantId: other.tenantId, siteId, count: HOSTILE.length },
++      },
++    ]);
++    const said = JSON.stringify([mails, alertText('sites_reported', alerts[0]?.params as never)]);
++    expect(mails.length).toBeGreaterThan(0);
++    for (const word of ['alert(1)', 'evil', 'HYPERLINK', 'drop table']) {
++      expect(said).not.toContain(word);
++    }
++  });
++
++  it('a made-up or a foreign id says nothing of whether a report or a website is there', async () => {
++    const closer = member('closer', ['sites.manage']);
++    for (const id of [newId(), other.tenantId]) {
++      expect(await closer.call(REPORTS_CLOSE, { id, note: 'Read and done' })).toMatchObject(
++        NOT_FOUND,
++      );
++    }
++    const none = await answer<{ reports: unknown[] }>(everything, REPORTS_LIST, {
++      siteId: newId(),
++    });
++    expect(none.reports).toEqual([]);
++  });
++});
++
++describe('6. clearing as a way past the look', () => {
++  it('a version waits exactly while something was found that staff have not cleared (200 steps)', async () => {
++    const siteId = await emptySite(other);
++    const input = { siteId, doc: docOf('of many steps'), origin: 'person' as const, basedOn: null };
++    const { versionId } = await saveVersion(db(other), person(), input, []);
++    const at = { tenantId: other.tenantId, siteId };
++    const ever = new Set<string>();
++    let open = new Set<string>();
++    /** Every flag there was: an older one clears nothing. */
++    const flags: string[] = [];
++    // A fixed row of numbers, so that a failure can be repeated.
++    let seed = 20_270_101;
++    const next = (below: number): number => {
++      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
++      return Math.floor((seed / 2_147_483_648) * below);
++    };
++    for (let step = 0; step < 200; step += 1) {
++      if (next(2) === 0) {
++        const found = Array.from(
++          { length: 1 + next(3) },
++          () => `bad_link_${String(next(60)).padStart(8, '0')}`,
++        );
++        const fresh = [...new Set(found)].filter((code) => !ever.has(code));
++        expect(await flag(other, siteId, versionId, found)).toBe(fresh.length > 0);
++        for (const code of fresh) {
++          ever.add(code);
++          open.add(code);
++        }
++        const [waits] = (await detail(other, siteId)).waiting;
++        if (waits) flags.push(waits.flagId);
++      } else if (flags.length > 0) {
++        const newest = flags.at(-1) as string;
++        const older = flags.find((id) => id !== newest);
++        if (older) {
++          const res = await everything.call(CLEAR, {
++            ...at,
++            versionId,
++            flagId: older,
++            reason: REASON,
++          });
++          expect(res.status).toBe(409);
++        }
++        const res = await everything.call(CLEAR, {
++          ...at,
++          versionId,
++          flagId: newest,
++          reason: REASON,
++        });
++        expect(res.status).toBe(open.size > 0 ? 200 : 409);
++        open = new Set();
++      }
++      const [waits] = (await detail(other, siteId)).waiting;
++      expect(waits?.codes ?? [], `step ${step}`).toEqual([...open].sort());
++    }
++    expect(ever.size).toBeGreaterThan(20);
++  }, 60_000);
++
++  it('what the company adds after staff looked is another version, which nobody cleared', async () => {
++    const siteId = await liveSite(other, 1);
++    const { versionId } = await goLive(other, siteId);
++    await flag(other, siteId, versionId, ['brand_0000000d']);
++    const at = { tenantId: other.tenantId, siteId };
++    const seen = await answer<StaffSiteLook>(everything, LOOK, { ...at, versionId });
++    setRiskCheck(() => ['brand_0000000d']);
++    try {
++      const input = { siteId, doc: docOf('swapped'), origin: 'person' as const, basedOn: null };
++      const swapped = await saveVersion(db(other), person(), input, []);
++      await answer(everything, CLEAR, { ...at, versionId, flagId: seen.flagId, reason: REASON });
++      expect(
++        await everything.call(CLEAR, {
++          ...{ ...at, versionId: swapped.versionId, flagId: seen.flagId, reason: REASON },
++        }),
++      ).toMatchObject(conflict('stale'));
++      const { rev } = await readSite(db(other), siteId);
++      await expect(
++        approveVersion(db(other), person(), {
++          ...{ siteId, versionId: swapped.versionId, sha256: swapped.sha256 },
++          ...{ purpose: 'go_live', expectedRev: rev },
++        }),
++      ).rejects.toMatchObject({ code: 'site_waits_for_staff' });
++    } finally {
++      setRiskCheck(() => []);
++    }
++  });
++});
++
++describe('7 and 8. what the platform keeps of a company that is closed', () => {
++  it('opens no alert: nobody is called for a website that is not shown', async () => {
++    const one = await company();
++    const siteId = await liveSite(one, 1);
++    await copyState(one, siteId, 'live', true);
++    for (let n = 0; n < 3; n += 1) await report(one, siteId);
++    const rules = [SITES_FLAGGED_LIVE_RULE, SITES_REPORTED_RULE];
++    const found = async () =>
++      (
++        await Promise.all(
++          rules.map((rule) =>
++            rule.evaluate({ now: new Date(), tenantIds: [one.tenantId] } as never),
++          ),
++        )
++      ).flat().length;
++    expect(await found()).toBe(2);
++    await sql(
++      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
++      [one.tenantId],
++    );
++    expect(await found()).toBe(0);
++  });
++});
++
++describe('9. the pages of the console', () => {
++  it('a hostile name of a company or a website is the same text in every answer', async () => {
++    for (const name of HOSTILE) {
++      const one = await company();
++      const siteId = await liveSite(one, 1);
++      const db1 = [one.tenantId, siteId, name];
++      await sql('update platform.tenants set name = $2 where id = $1::uuid', [one.tenantId, name]);
++      await tenantSql(one, 'migrator', [
++        ['update tenant.sites set name = $3 where tenant_id = $1::uuid and id = $2::uuid', db1],
++      ]);
++      await copyState(one, siteId, 'live');
++      await report(one, siteId);
++      const seen = await detail(one, siteId);
++      expect([seen.name, seen.tenantName]).toEqual([name, name]);
++      const list = await answer<{ sites: { tenantName: string }[] }>(everything, LIST, {
++        tenantId: one.tenantId,
++      });
++      expect(list.sites.map(({ tenantName }) => tenantName)).toEqual([name]);
++      const reports = await answer<{ reports: { tenantName: string }[] }>(
++        everything,
++        REPORTS_LIST,
++        {
++          tenantId: one.tenantId,
++        },
++      );
++      expect(reports.reports.map(({ tenantName }) => tenantName)).toEqual([name]);
++    }
++  }, 60_000);
++
++  it('what a page offers is taken: each version that waits can be read and cleared, and `canBuild` is the truth', async () => {
++    const siteId = await liveSite(other, 1);
++    for (const code of ['brand_0000000e', 'lookalike_0000000e', 'many_0000000e']) {
++      const { versionId } = await goLive(other, siteId);
++      await flag(other, siteId, versionId, [code]);
++    }
++    const at = { tenantId: other.tenantId, siteId };
++    const offered = await detail(other, siteId);
++    expect(offered.waiting).toHaveLength(3);
++    for (const { versionId, flagId } of offered.waiting) {
++      const look = await answer<StaffSiteLook>(everything, LOOK, { ...at, versionId });
++      expect(look).toMatchObject({ waits: true, flagId });
++      await answer(everything, CLEAR, { ...at, versionId, flagId, reason: REASON });
++    }
++    expect((await detail(other, siteId)).waiting).toEqual([]);
++    expect(offered.canBuild).toBe(false);
++    expect(await everything.call(BUILD, at)).toMatchObject(conflict('automation_missing'));
++    setSiteBuilder(async () => ({ buildId: newId() }));
++    expect((await detail(other, siteId)).canBuild).toBe(true);
++    expect((await everything.call(BUILD, at)).status).toBe(200);
++  });
++});
+diff --git a/packages/server/src/sites/report.ts b/packages/server/src/sites/report.ts
+index 1aa7ecc48..39ffd9290 100644
+--- a/packages/server/src/sites/report.ts
++++ b/packages/server/src/sites/report.ts
+@@ -10,6 +10,8 @@
+ // neither waits for a slow body nor counts anything, and after it, since the door may have waited.
+ // The limit on requests is counted here and not by the route, after the first asking: counted before
+ // it, the 61st request of a minute would be a 429 at a new or paused site and the 404 where none is.
++// Who has used it up is refused without asking, for each asking reads the whole document; so is who
++// got the plain 404 as often, with that same 404.
+ //
+ // Nothing of the sender is kept: the address is asked of the door's counters alone. An error that
+ // goes to the reports names neither the text nor the e-mail.
+@@ -192,15 +194,35 @@ function pageOf(
+   });
+ }
+ 
+-/** The 429 for an address that asked too often, null while it may. */
+-type Limit = (request: Request, site: OpenSite) => Response | null;
++/** How often one address may ask; each answer is null while it may. */
++interface Limit {
++  /** Before the database is asked: what the address gets that had its number of this minute. */
++  before(request: Request, site: OpenSite): Response | null;
++  /** Counts a request where the site answers. */
++  answers(request: Request, site: OpenSite): Response | null;
++  /** Counts a request where it does not, which gets the plain 404. */
++  missed(request: Request, site: OpenSite): Response;
++}
+ 
+ function limitOf(now: () => number): Limit {
+-  const limiter = createMemoryRateLimiter({ ...REQUESTS, now });
+-  return (request, site) => {
+-    const hit = limiter.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
+-    if (hit.allowed) return null;
+-    return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
++  const [answered, missed] = [
++    createMemoryRateLimiter({ ...REQUESTS, now }),
++    createMemoryRateLimiter({ ...REQUESTS, now }),
++  ];
++  const keyOf = (request: Request, site: OpenSite): string =>
++    `${addressKey(clientIp(request) ?? 'none')}|${site.host}`;
++  const unless = (hit: { allowed: boolean; retryAfterSeconds: number }): Response | null =>
++    hit.allowed ? null : plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
++  return {
++    before(request, site) {
++      const key = keyOf(request, site);
++      return unless(answered.peek(key)) ?? (missed.peek(key).allowed ? null : notFound());
++    },
++    answers: (request, site) => unless(answered.hit(keyOf(request, site))),
++    missed(request, site) {
++      missed.hit(keyOf(request, site));
++      return notFound();
++    },
+   };
+ }
+ 
+@@ -210,9 +232,12 @@ export async function showReport(
+   site: OpenSite,
+   limit?: Limit,
+ ): Promise<Response> {
++  const known = limit?.before(request, site);
++  if (known) return known;
+   const subject = await subjectOf(site, askedOf(request).linked);
+-  if (subject === null) return notFound();
+-  return limit?.(request, site) ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
++  if (subject === null) return limit?.missed(request, site) ?? notFound();
++  const over = limit?.answers(request, site);
++  return over ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
+ }
+ 
+ /**
+@@ -368,6 +393,8 @@ export async function sendReport(
+   if (rule === undefined) throw new TypeError('sendReport: the rule "report" has no line');
+   const json = wantsJson(request);
+   const { linked } = askedOf(request);
++  const known = limit?.before(request, site);
++  if (known) return known;
+   // Before the door reads or counts anything. A database that is away now is asked again below,
+   // where the answer keeps the words.
+   let early: Subject | null | undefined;
+@@ -376,8 +403,8 @@ export async function sendReport(
+   } catch (error) {
+     if (!isAway(error)) throw error;
+   }
+-  if (early === null) return notFound();
+-  const over = limit?.(request, site);
++  if (early === null) return limit?.missed(request, site) ?? notFound();
++  const over = limit?.answers(request, site);
+   if (over) return over;
+   const opened = await open(request, site, rule, deps);
+   const { result, sent } = opened;
+diff --git a/packages/server/src/sites/risk-lists.json b/packages/server/src/sites/risk-lists.json
+index 63c58665a..a8392be72 100644
+--- a/packages/server/src/sites/risk-lists.json
++++ b/packages/server/src/sites/risk-lists.json
+@@ -3433,7 +3433,12 @@
+     "revolute",
+     "mono",
+     "monza",
+-    "volkbank"
++    "volkbank",
++    "teemu",
++    "tela",
++    "trader",
++    "traders",
++    "vinter"
+   ],
+   "hostWords": [
+     "login",
+diff --git a/packages/server/src/sites/risk-look.ts b/packages/server/src/sites/risk-look.ts
+index 86f12f634..0bd54fc16 100644
+--- a/packages/server/src/sites/risk-look.ts
++++ b/packages/server/src/sites/risk-look.ts
+@@ -7,11 +7,15 @@
+ // and 60 apart from them for its saved versions, so that saving never uses up the way online. The
+ // places are counted in the table of the door, which all processes share. When it cannot be asked,
+ // nothing runs and the error goes on: the store then saves nothing and puts nothing online.
++//
++// A look keeps the process busy while it runs, and the table has two turns at a time for everybody. So
++// a company asks for one look after the other in a process: a hundred saves at once wait for each
++// other and not in front of another company's.
+ import { createHash } from 'node:crypto';
+ import { getTenantDb, platformApi, ValidationError } from '@erp/db';
+ import { canonicalSite, SITE_LIMITS, type SiteDoc } from '@erp/site';
+ import { countDoor } from './door/table.ts';
+-import { RISK_LISTS_VERSION, siteRisk } from './risk.ts';
++import { isOwnOfABrand, RISK_LISTS_VERSION, siteRisk } from './risk.ts';
+ import type { RiskCheck } from './store.ts';
+ 
+ /** How many looks a site has in an hour: for new documents, and apart from them for saved ones. */
+@@ -36,11 +40,16 @@ const oneSpelling = (id: string): string =>
+     .replace(/[{}-]/g, '')
+     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+ 
+-/** The names of a site, in one order. */
++/**
++ * The names of a site, in one order. A name is asked for by anybody and is the site's once its DNS
++ * shows it: until then the address of a bank is left out, for at its own address a brand may say who
++ * it is, and nothing else would be found in that name.
++ */
+ export async function siteHosts(tenantId: string, siteId: string): Promise<string[]> {
+   const names = await platformApi().site_domain_list(tenantId);
+   return names
+     .filter((name) => name.siteId === siteId)
++    .filter(({ status, hostname }) => status === 'active' || !isOwnOfABrand(hostname))
+     .map(({ hostname }) => hostname)
+     .sort();
+ }
+@@ -55,6 +64,26 @@ const isSaved = (tenantId: string, siteId: string, sha256: string): Promise<bool
+     return rows.length > 0;
+   });
+ 
++/** The last that waits of each company; its entry goes with it. */
++const turns = new Map<string, Promise<void>>();
++
++/** Runs `work` when everything the company asked for before is done, however that ended. */
++async function inTurn<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
++  const before = turns.get(tenantId);
++  let end = (): void => {};
++  const mine = new Promise<void>((done) => {
++    end = done;
++  });
++  turns.set(tenantId, mine);
++  await before;
++  try {
++    return await work();
++  } finally {
++    end();
++    if (turns.get(tenantId) === mine) turns.delete(tenantId);
++  }
++}
++
+ /** `look` within the limit, with kept results of its own. `version` is that of the lists. */
+ export function lookWithinOf(
+   look: SiteLook,
+@@ -103,7 +132,8 @@ export function lookWithinOf(
+     }
+     let now = running.get(key);
+     if (!now) {
+-      now = lookNow(key, doc, { tenantId, siteId, sha256, hosts }).finally(() => {
++      const asked = { tenantId, siteId, sha256, hosts };
++      now = inTurn(tenantId, () => lookNow(key, doc, asked)).finally(() => {
+         running.delete(key);
+       });
+       running.set(key, now);
+diff --git a/packages/server/src/sites/risk.ts b/packages/server/src/sites/risk.ts
+index 35c7a1bca..b1f4d63c6 100644
+--- a/packages/server/src/sites/risk.ts
++++ b/packages/server/src/sites/risk.ts
+@@ -766,6 +766,12 @@ function isBrandsOwn(host: string, brand: Brand): boolean {
+   });
+ }
+ 
++/** Whether a host is a protected brand's own: a website there may say that it is the brand. */
++export const isOwnOfABrand = (host: string): boolean => {
++  const read = readHost(host);
++  return [...brandsByWord.values()].some((brand) => isBrandsOwn(read, brand));
++};
++
+ /** `rn` for `m` and `vv` for `w`, as they are read at a glance. */
+ const glance = (word: string): string => word.replaceAll('rn', 'm').replaceAll('vv', 'w');
+ 
+@@ -1029,7 +1035,11 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
+       const words = title.sentences;
+       titles.set(l, words);
+       note(brandOfTitle(title, home), page.key, null);
+-      note(secretsIn([...words, ...sentencesOf(page.description[l] ?? '')], []), page.key, null);
++      // The page does not show its description, but search engines do.
++      const all = [...words, ...sentencesOf(page.description[l] ?? '')];
++      note(secretsIn(all, []), page.key, null);
++      const warns = speaksOf(all, 'criminal');
++      for (const sentence of all) note(brandSaid(sentence, warns), page.key, null);
+     }
+     for (const [at, section] of page.sections.entries()) {
+       const { byLanguage, links } = readSection(section.part, section.content, addresses);
+diff --git a/packages/server/test/sites/staff-attacks.test.ts b/packages/server/test/sites/staff-attacks.test.ts
+new file mode 100644
+index 000000000..25c2c30ed
+--- /dev/null
++++ b/packages/server/test/sites/staff-attacks.test.ts
+@@ -0,0 +1,854 @@
++// The staff side of the websites, attacked from the side of the companies and of visitors (step
++// TWS12S14): what a company, its jobs and raw statements of the app's role can do about a stop (3); a
++// report as a way in (5); the look at suspicious websites, got round or kept busy (6); the jobs ended at
++// each of their steps (7); the numbers (8); and our page with a company's hostile words (9). The numbers
++// are those of the questions in docs/THREAT_MODEL.md, "The staff side of websites, attacked". The other
++// side is packages/server-admin/test/sites/attacks.test.ts. Companies of this file only.
++import { createHash, randomInt } from 'node:crypto';
++import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { contract, procedurePaths } from '@erp/api-contract';
++import {
++  getTenantDb,
++  type Json,
++  OUTBOX_SOURCE,
++  platformApi,
++  type SiteMeasure,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
++import type { JobContext } from '@erp/jobs';
++import { checkSite, SITE_LIMITS, type SiteDoc } from '@erp/site';
++import { DomUtils, parseDocument } from 'htmlparser2';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { createSiteApp } from '../../src/sites/app.ts';
++import { countDoor } from '../../src/sites/door/index.ts';
++import {
++  approveVersion,
++  createSiteGate,
++  goBack,
++  makePreview,
++  readSite,
++  resumeSite,
++  riskFindings,
++  saveVersion,
++  setRiskCheck,
++  siteHostResolver,
++  stopSite,
++} from '../../src/sites/index.ts';
++import { lookAtSites, SITE_LOOK_JOB } from '../../src/sites/look-job.ts';
++import { measured, siteMeasures } from '../../src/sites/measures.ts';
++import { reportRoutes } from '../../src/sites/report.ts';
++import { renderReportPage } from '../../src/sites/report-page.tsx';
++import {
++  lookTwice,
++  lookWithin,
++  lookWithinOf,
++  type SiteLook,
++  siteHosts,
++} from '../../src/sites/risk-look.ts';
++import { siteRoutes } from '../../src/sites/routes.ts';
++import { copyChangedSite, repairSiteStates } from '../../src/sites/state-job.ts';
++import { SITE_TELL_JOB, tellOfSite } from '../../src/sites/tell-job.ts';
++import { testApp } from '../../src/testing.ts';
++import { supportSession } from '../device/support.ts';
++import { crmWorkspace, type Workspace } from '../procedures/support.ts';
++import { removeSupportStaff } from '../support/staff-member.ts';
++import { ask, example, madeAssets, type Online, onlineSite, SITES } from './serve-support.ts';
++import { docOf, emptySite, online, person, rowsOf, staff, system } from './store-support.ts';
++import { nameSite, platformSql, removeSiteNames, setFeatures, tenantSql } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++  await closeConnections();
++  vi.resetModules();
++});
++
++/**
++ * How often a tenant's database was read; and, while `on`, every step a job takes outside its own
++ * memory, the one of which at `at` ends the run as a worker that is killed there: before it is done, or
++ * with `after` once it is.
++ */
++const steps = vi.hoisted(() => ({ reads: 0, on: false, n: 0, at: 0, after: false }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const original = await importOriginal<typeof import('@erp/db')>();
++  async function step<T>(run: () => Promise<T>): Promise<T> {
++    if (!steps.on) return run();
++    steps.n += 1;
++    const last = steps.n === steps.at;
++    if (last && !steps.after) throw new Error('killed');
++    const result = await run();
++    if (last) throw new Error('killed');
++    return result;
++  }
++  const seen = new WeakSet<object>();
++  return {
++    ...original,
++    commitChange: (...args: Parameters<typeof original.commitChange>) =>
++      step(() => original.commitChange(...args)),
++    getTenantDb: (...args: Parameters<typeof original.getTenantDb>) => {
++      const db = original.getTenantDb(...args);
++      if (seen.has(db)) return db;
++      seen.add(db);
++      // The handle itself: `commitChange` takes no other.
++      const read = db.read.bind(db);
++      Object.assign(db, {
++        read: (...given: Parameters<typeof read>) => {
++          steps.reads += 1;
++          return step(() => read(...given));
++        },
++      });
++      return db;
++    },
++    platformApi: (...args: Parameters<typeof original.platformApi>) =>
++      new Proxy(original.platformApi(...args), {
++        get(api, name) {
++          const ask = Reflect.get(api, name) as unknown;
++          if (!steps.on || typeof ask !== 'function') return ask;
++          return (...given: unknown[]) => step(() => ask.apply(api, given) as Promise<unknown>);
++        },
++      }),
++  };
++});
++/** Runs `work`, ended at its step number `at`; whether it came that far. */
++async function killed(at: number, after: boolean, work: () => Promise<unknown>): Promise<boolean> {
++  Object.assign(steps, { on: true, n: 0, at, after });
++  try {
++    await work();
++  } catch {
++    // A job that is killed throws here; the next run says whether all is right.
++  } finally {
++    steps.on = false;
++  }
++  return steps.n >= at;
++}
++
++const made: TestTenant[] = [];
++async function company(): Promise<TestTenant> {
++  const one = await createTestTenant();
++  made.push(one);
++  await setFeatures(one.tenantId, { core: true, 'sites.core': true, 'sites.domains': true });
++  return one;
++}
++let t: TestTenant;
++let other: TestTenant;
++beforeAll(async () => {
++  vi.stubEnv('SITES_DOMAIN', SITES);
++  vi.stubEnv('SITES_SIGNING_KEY', 'k'.repeat(43));
++  [t, other] = await Promise.all([company(), company()]);
++}, 60_000);
++beforeEach(() => {
++  setRiskCheck(() => []);
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => vi.restoreAllMocks());
++afterAll(removeSupportStaff);
++afterAll(async () => {
++  setRiskCheck(null);
++  await removeSiteNames();
++  const ids = made.map((one) => one.tenantId);
++  for (const table of ['site_states', 'site_measures', 'site_reports']) {
++    await platformSql(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
++  }
++  for (const id of ids) await purgeTenant(id);
++});
++
++const db = (one: Pick<TestTenant, 'tenantId'> = t) => getTenantDb(one.tenantId);
++type Target = Pick<TestTenant, 'tenantId' | 'target'>;
++let documents = 0;
++const save = async (one: Target, siteId: string, doc: SiteDoc = docOf(++documents)) => {
++  const input = { siteId, doc, origin: 'person' as const, basedOn: null };
++  return saveVersion(db(one), person(), input, []);
++};
++type Saved = Awaited<ReturnType<typeof save>>;
++async function say(
++  one: Target,
++  siteId: string,
++  { versionId, sha256 }: Saved,
++  purpose: 'go_live' | 'test' = 'go_live',
++  who = person(),
++) {
++  const { rev } = await readSite(db(one), siteId);
++  return approveVersion(db(one), who, { siteId, versionId, sha256, purpose, expectedRev: rev });
++}
++/** A website with two versions that were online, the second of which is. */
++async function liveSite(one: Target) {
++  const siteId = await emptySite(one);
++  const [first, second] = [await save(one, siteId), await save(one, siteId)];
++  await say(one, siteId, first);
++  await say(one, siteId, second);
++  return { siteId, first, second };
++}
++const stop = (one: Target, siteId: string) =>
++  stopSite(getTenantDb(one.tenantId, 'admin'), staff(), { siteId, code: 'fraud' });
++const stateOf = async (one: Target, siteId: string) => {
++  const { status, stoppedCode, live, previous } = await readSite(db(one), siteId);
++  return { status, stoppedCode, live: live?.versionId, previous: previous?.versionId };
++};
++/** What a visitor is answered, by a gate that remembers nothing. */
++const gateSays = async (host: string) => {
++  const found = await createSiteGate({ resolver: siteHostResolver() }).live(host);
++  return found.answer === 'off' ? found.why : found.answer;
++};
++
++describe('3. a stopped website does not come back', () => {
++  let ws: Workspace;
++  beforeAll(async () => {
++    ws = await crmWorkspace();
++    await setFeatures(ws.tenantId, {
++      ...{ 'sites.core': true, 'sites.edit': true, 'sites.domains': true },
++    });
++  }, 120_000);
++
++  it('by no procedure of the company, for its admin and for support staff in a session', async () => {
++    const at = { tenantId: ws.tenantId, target: 'tenant' as const };
++    const { siteId, first, second } = await liveSite(at);
++    const host = await nameSite(ws.tenantId, siteId, `stopped-${newId().slice(-12)}.${SITES}`);
++    await stop(at, siteId);
++    const before = await stateOf(at, siteId);
++    const { rev } = await readSite(db(at), siteId);
++    const versions = [first, second].map(({ versionId, sha256 }) => ({ versionId, sha256 }));
++    const inputs: Record<string, object[]> = {
++      'sites.approve': versions.flatMap((version) =>
++        (['go_live', 'test'] as const).map((purpose) => ({
++          ...{ siteId, ...version, purpose, expectedRev: rev },
++        })),
++      ),
++      'sites.back': [{ siteId, expectedRev: rev }],
++      'sites.previewLink': versions.map(({ versionId }) => ({ siteId, versionId })),
++    };
++    const app = testApp();
++    const who = {
++      admin: ws.members.admin.session,
++      support: await supportSession(app, ws.members.admin.userId, ws),
++    };
++    // Every procedure about websites there is, so that a new one is tried here too.
++    const all = procedurePaths(contract).filter((path) =>
++      /^(?:sites|siteDomains|siteImages)\./.test(path),
++    );
++    expect(all).toContain('sites.resume');
++    for (const [name, session] of Object.entries(who)) {
++      for (const procedure of all) {
++        for (const input of inputs[procedure] ?? [{ siteId, expectedRev: rev, name: 'Another' }]) {
++          const res = await app.as(session, ws.host).call(procedure, input);
++          if (inputs[procedure] || /resume|pause/.test(procedure)) {
++            expect(res.status, `${name} ${procedure}`).not.toBe(200);
++          }
++          expect(await stateOf(at, siteId), `${name} ${procedure}`).toEqual(before);
++        }
++      }
++    }
++    expect(await gateSays(host)).toBe('stopped');
++    expect(await online(at, siteId)).toBeNull();
++  });
++
++  it('by no statement of the app’s role, whatever column it names', async () => {
++    const { siteId, first } = await liveSite(t);
++    await stop(t, siteId);
++    const before = await rowsOf(t, 'select * from tenant.sites where id = $1::uuid', [siteId]);
++    for (const change of [
++      `status = 'live', stopped_code = null`,
++      `status = 'paused', stopped_code = null`,
++      `status = 'new', stopped_code = null`,
++      `stopped_code = 'other'`,
++      `live_approval_id = previous_approval_id`,
++      `previous_approval_id = live_approval_id`,
++      `id = gen_random_uuid()`,
++      `tenant_id = '${other.tenantId}'::uuid`,
++    ]) {
++      const text = `update tenant.sites set ${change} where tenant_id = $1::uuid and id = $2::uuid`;
++      await expect(
++        tenantSql(t, 'client', [[text, [t.tenantId, siteId]]]),
++        change,
++      ).rejects.toMatchObject({ code: '42501' });
++    }
++    const statements: [string, unknown[]][] = [
++      ['delete from tenant.sites where tenant_id = $1::uuid and id = $2::uuid', [siteId]],
++      [
++        `insert into tenant.site_approvals (tenant_id, id, site_id, version_id, decision)
++         values ($1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, 'staff_cleared')`,
++        [siteId, first.versionId],
++      ],
++    ];
++    for (const [text, params] of statements) {
++      await expect(
++        tenantSql(t, 'client', [[text, [t.tenantId, ...params]]]),
++        text,
++      ).rejects.toMatchObject({ code: '42501' });
++    }
++    expect(await rowsOf(t, 'select * from tenant.sites where id = $1::uuid', [siteId])).toEqual(
++      before,
++    );
++  });
++
++  it('by no job, no staff member and nobody else who is no person of the company', async () => {
++    const { siteId, second } = await liveSite(t);
++    await stop(t, siteId);
++    const { rev } = await readSite(db(), siteId);
++    for (const who of [system(), staff(), person()]) {
++      await expect(say(t, siteId, second, 'go_live', who)).rejects.toMatchObject({
++        name: 'SiteStoreError',
++      });
++      await expect(goBack(db(), who, { siteId, expectedRev: rev })).rejects.toMatchObject({
++        code: 'site_stopped',
++      });
++      await expect(resumeSite(db(), who, { siteId })).rejects.toMatchObject({
++        code: 'site_stopped',
++      });
++    }
++    expect(await online(t, siteId)).toBeNull();
++  });
++
++  it('by another name, or its old name taken off and given back', async () => {
++    const { siteId } = await liveSite(t);
++    const host = await nameSite(
++      t.tenantId,
++      siteId,
++      `old-${newId().slice(-12)}.example.test`,
++      'custom',
++    );
++    await stop(t, siteId);
++    await platformApi().site_domain_deactivate(t.tenantId, host);
++    expect(await gateSays(host)).toBe('unknown');
++    await nameSite(t.tenantId, siteId, host, 'custom');
++    const second = await nameSite(t.tenantId, siteId, `new-${newId().slice(-12)}.${SITES}`);
++    for (const name of [host, second]) expect(await gateSays(name)).toBe('stopped');
++  });
++
++  // The stop is of one website. A company that makes another one with the same words is taken off the
++  // web as a whole by its feature: docs/THREAT_MODEL.md says so to staff.
++  it('a second website with the same words at the same address is off once the company loses `sites.core`', async () => {
++    const one = await company();
++    const doc = docOf('of a swindler');
++    const first = await emptySite(one);
++    await say(one, first, await save(one, first, doc));
++    const host = `swindler-${newId().slice(-12)}.example.test`;
++    await nameSite(one.tenantId, first, host, 'custom');
++    await stop(one, first);
++    await platformApi().site_domain_deactivate(one.tenantId, host);
++    const second = await emptySite(one);
++    await nameSite(one.tenantId, second, host, 'custom');
++    await say(one, second, await save(one, second, doc));
++    expect(await gateSays(host)).toBe('open');
++    await setFeatures(one.tenantId, { 'sites.core': false });
++    expect(await gateSays(host)).toBe('feature');
++  });
++
++  it('a wrong copy on the platform shows nothing and hides nothing, and the comparison puts it right', async () => {
++    const [off, on] = [await liveSite(t), await liveSite(t)];
++    await stop(t, off.siteId);
++    const names = await Promise.all(
++      [off, on].map(({ siteId }) =>
++        nameSite(t.tenantId, siteId, `copy-${newId().slice(-12)}.${SITES}`),
++      ),
++    );
++    await repairSiteStates(context());
++    const copies = () =>
++      platformSql(
++        `select site_id::text as id, status, stopped_code, flagged from platform.site_states
++          where site_id = any($1::uuid[]) order by status`,
++        [[off.siteId, on.siteId]],
++      );
++    const right = await copies();
++    expect(right.map((row) => row.status)).toEqual(['live', 'stopped']);
++    await platformSql(
++      `update platform.site_states
++          set stopped_code = case when status = 'stopped' then null else 'fraud' end,
++              status = case when status = 'stopped' then 'live' else 'stopped' end, flagged = true
++        where site_id = any($1::uuid[])`,
++      [[off.siteId, on.siteId]],
++    );
++    expect(await Promise.all(names.map(gateSays))).toEqual(['stopped', 'open']);
++    await repairSiteStates(context());
++    expect(await copies()).toEqual(right);
++  });
++});
++
++/** The context of a run of a job; the database of the company may be one that fails. */
++const context = (over: Partial<JobContext> = {}, one: TestTenant = t): JobContext => ({
++  ...{ job: 'test', tenantId: one.tenantId, attempt: 1, lastAttempt: false },
++  signal: new AbortController().signal,
++  db: db(one),
++  actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
++  idempotencyKey: 'attack',
++  commit: async () => {
++    throw new Error('not used');
++  },
++  ...over,
++});
++
++const newIp = (): string => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
++const siteApp = () =>
++  createSiteApp({
++    routes: [...siteRoutes({ assets: () => madeAssets() }), ...reportRoutes()],
++    assets: madeAssets(),
++  });
++
++describe('5. a report as a way in', () => {
++  let site: Online;
++  beforeAll(async () => {
++    site = await onlineSite(example('craftsman'), { t });
++  });
++
++  /** `n` requests of one address, one after the other; how often each status came. */
++  async function flood(path: string, n: number, init: RequestInit = {}) {
++    const app = siteApp();
++    const headers = { 'x-forwarded-for': newIp(), origin: `https://${site.host}` };
++    const ask1 = () => ask(app, `https://${site.host}${path}`, { ...init, headers });
++    const statuses: number[] = [(await ask1()).status];
++    steps.reads = 0;
++    for (let i = 1; i < n; i += 1) statuses.push((await ask1()).status);
++    return {
++      200: statuses.filter((one) => one === 200).length,
++      404: statuses.filter((one) => one === 404).length,
++      429: statuses.filter((one) => one === 429).length,
++      reads: steps.reads,
++    };
++  }
++
++  // Failed before: each of the refused 240 read the whole document, up to 400,000 bytes.
++  it('a flood of one address costs the company’s database no more than its 60 of a minute', async () => {
++    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
++    expect(await flood('/_s/report', 300)).toEqual({ 200: 60, 404: 0, 429: 240, reads: 59 });
++    const nothing = await flood(`/_s/report?version=${newId()}`, 300);
++    expect(nothing).toEqual({ 200: 0, 404: 300, 429: 0, reads: 59 });
++    const sent = await flood('/_s/report', 300, { method: 'POST', body: 'x' });
++    expect(sent[429]).toBe(240);
++    expect(sent.reads).toBeLessThanOrEqual(3 * 60);
++  });
++
++  it('who was told 404 too often is told nothing else: the same bytes, and the site answers the next address', async () => {
++    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
++    const app = siteApp();
++    const from = (ip: string, path: string) =>
++      ask(app, `https://${site.host}${path}`, { headers: { 'x-forwarded-for': ip } });
++    const ip = newIp();
++    const all = new Set<string>();
++    for (let i = 0; i < 70; i += 1) {
++      const answer = await from(ip, `/_s/report?version=${newId()}`);
++      all.add(JSON.stringify([answer.status, await answer.text(), [...answer.headers]]));
++    }
++    const unknown = await ask(app, `https://nobody-${newId().slice(-12)}.${SITES}/_s/report`);
++    all.add(JSON.stringify([unknown.status, await unknown.text(), [...unknown.headers]]));
++    expect(all.size).toBe(1);
++    expect((await from(newIp(), '/_s/report')).status).toBe(200);
++  });
++
++  // `new_sender` is asked of this counter: its day is the 24 hours after the first report and ends at no
++  // midnight, so two addresses cannot be three within one day of the alarm.
++  it('an address is a new sender once in 24 hours, not once before midnight and once after it', async () => {
++    const key = `report-sender:${newId()}`;
++    const rule = { window: 86_400, max: 1 };
++    expect((await countDoor(key, rule)).allowed).toBe(true);
++    const again = await countDoor(key, rule);
++    expect(again.allowed).toBe(false);
++    expect(again.retryAfter).toBeGreaterThan(86_390);
++  });
++});
++
++describe('6. the look', () => {
++  /** A whole document of the website `name`. */
++  const named = (name: string, over: Partial<SiteDoc> = {}): SiteDoc => ({
++    ...docOf(1),
++    name,
++    ...over,
++  });
++  const codes = (doc: SiteDoc, hosts: string[] = []) =>
++    riskFindings(doc, { hosts }).map(({ code }) => code.replace(/_[0-9a-f]{8}$/, ''));
++
++  // Failed before: the forty waited in front of the other company for the two turns of the counter.
++  it('of one company that saves forty large documents at once does not hold up another one', async () => {
++    const order: string[] = [];
++    const busy: SiteLook = (doc) => {
++      const until = performance.now() + 20;
++      while (performance.now() < until);
++      order.push(doc.name);
++      return [];
++    };
++    const check = lookTwice(lookWithinOf(busy));
++    const [mine, theirs] = [await emptySite(t), await emptySite(other)];
++    const burst = Array.from({ length: 40 }, (_, i) =>
++      check(named(`burst ${i}`), { tenantId: t.tenantId, siteId: mine }),
++    );
++    await vi.waitFor(() => expect(order.length).toBeGreaterThan(0), { interval: 1 });
++    const from = order.length;
++    await check(named('honest'), { tenantId: other.tenantId, siteId: theirs });
++    expect(order.indexOf('honest') - from).toBeLessThan(6);
++    await Promise.all(burst);
++    expect(order).toHaveLength(41);
++  });
++
++  it('one that fails lets the next of its company through', async () => {
++    const siteId = await emptySite(t);
++    let n = 0;
++    const check = lookWithinOf(() => {
++      n += 1;
++      if (n === 1) throw new Error('broken');
++      return [];
++    });
++    const site = { tenantId: t.tenantId, siteId };
++    const both = await Promise.allSettled([
++      check(named('breaks'), site),
++      check(named('follows'), site),
++    ]);
++    // Which of the two comes first is not said.
++    expect(both.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
++  });
++
++  // Failed before: each was taken for Temu, Telia, Tradera or Vinted.
++  it('an honest name that is a word or a first name of its own is no brand', () => {
++    for (const name of ['Teemu Virtanen Oy', 'La Tela', 'Studio 731a', 'Kv. 731A Kontor']) {
++      expect(codes(named(name)), name).toEqual([]);
++    }
++    for (const host of ['teemu-rakennus.example', 'vinter-dack.example', 'wine-traders.example']) {
++      expect(codes(named('Example'), [host]), host).toEqual([]);
++    }
++  });
++  it('and every way to write the brand beside it still is', () => {
++    for (const name of [
++      ...['Telia', 'TeIia', 'Te1ia', 'Tellia', '7elia', 't e l i a', 'Telia kundservice'],
++      ...['Temu', 'T3mu', 'Temuu', 'Temu Support', 'Tradera', 'Traderra', 'Vinted', 'V1nted'],
++    ]) {
++      expect(codes(named(name)), name).toContain('brand');
++    }
++    for (const host of [
++      ...['telia-login.example', 'te1ia.example', 'temu-shop.example', 'temuu.example'],
++      ...['tradara.example', 'traderaa.example', 'vintedd.example', 'vlnted.example'],
++    ]) {
++      expect(codes(named('Example'), [host]), host).toContain('lookalike');
++    }
++  });
++
++  // Failed before: the address of the bank, asked for and never shown to be ours, made us the bank.
++  it('who only asks for the address of a bank is not the bank; who has it, is', async () => {
++    setRiskCheck(lookWithin);
++    const siteId = await emptySite(t);
++    const bank = 'sbab.se';
++    await nameSite(t.tenantId, siteId, bank, 'custom', 'pending');
++    const first = await save(t, siteId, named('SBAB'));
++    expect(first.flagged).toBe(true);
++    await nameSite(t.tenantId, siteId, 'telia-kund.example.test', 'custom', 'pending');
++    // A name that only looks like a brand's is found before it is active.
++    expect(await siteHosts(t.tenantId, siteId)).toEqual(['telia-kund.example.test']);
++    await expect(say(t, siteId, first)).rejects.toMatchObject({ code: 'site_waits_for_staff' });
++    const proven = await emptySite(t);
++    await platformApi().site_domain_deactivate(t.tenantId, bank);
++    await nameSite(t.tenantId, proven, bank, 'custom');
++    expect((await save(t, proven, named('SBAB'))).flagged).toBe(false);
++  });
++
++  // Failed before: the description, which search engines show, was read for secrets alone.
++  it('a page that presents itself as a bank to search engines only is found', () => {
++    const doc = named('Example');
++    const [home] = doc.pages;
++    const say = (text: string): SiteDoc => ({
++      ...doc,
++      pages: [{ ...(home as (typeof doc.pages)[number]), description: { en: text } }],
++    });
++    expect(codes(say('Welcome to Nordea. Your bank is open.'))).toEqual(['brand']);
++    expect(codes(say('We help small companies that are with Nordea.'))).toEqual([]);
++    expect(codes(say('Fraudsters write "We are Nordea". Warn your staff.'))).toEqual([]);
++  });
++
++  it('a document of the last byte that is allowed is looked at, in every spelling of its letters', async () => {
++    for (const letter of ['a', 'ä', '\u2028', '"', '😀']) {
++      const doc = named('Example');
++      const room = () => SITE_LIMITS.docBytes - Buffer.byteLength(JSON.stringify(doc));
++      const [home] = doc.pages as [SiteDoc['pages'][number]];
++      const section = (id: number, text: string) => ({
++        ...{ id: `s${id}`, part: 'text', variant: 'plain', facts: [] },
++        content: { title: null, body: { [doc.languages[0] as string]: text }, picture: null },
++      });
++      const filler = { ...home, sections: [] as unknown[] };
++      for (let page = 0; room() > 6_000 && page < 30; page += 1) {
++        const sections: unknown[] = [];
++        (doc.pages as unknown[]).push({ ...filler, key: `p${page}`, path: `/p${page}`, sections });
++        while (sections.length < 30) {
++          const next = section(sections.length, letter.repeat(Math.floor(2_400 / letter.length)));
++          if (Buffer.byteLength(JSON.stringify(next)) + 300 > room()) break;
++          sections.push(next);
++        }
++      }
++      doc.pages.at(-1)?.sections.push(section(99, 'x') as never);
++      const last = doc.pages.at(-1)?.sections.at(-1)?.content as { body: Record<string, string> };
++      last.body[doc.languages[0] as string] = 'x'.repeat(room() + 1);
++      expect(Buffer.byteLength(JSON.stringify(doc))).toBe(SITE_LIMITS.docBytes);
++      const checked = checkSite(doc, { features: [], entitlements: [], imageIds: [] });
++      // The text of the last section may be too long for its field: the size is what counts here.
++      if (!checked.ok) expect(checked.problems.map(({ code }) => code)).not.toContain('too_large');
++      expect(() => riskFindings(doc, { hosts: [] })).not.toThrow();
++      const over = { ...doc, name: `${doc.name}x` };
++      expect(() => riskFindings(over, { hosts: [] })).toThrow(RangeError);
++    }
++  });
++
++  it('a version from before anybody looked gets its look at the yes, and one in a test at night', async () => {
++    const siteId = await emptySite(t);
++    setRiskCheck(null);
++    const [bad, tested] = [await save(t, siteId), await save(t, siteId)];
++    setRiskCheck(() => ['brand_0000000a']);
++    await expect(say(t, siteId, bad)).rejects.toMatchObject({ code: 'site_waits_for_staff' });
++    await say(t, siteId, tested, 'test');
++    await night(() => ['brand_0000000a']);
++    await expect(
++      makePreview(db(), person(), { siteId, versionId: tested.versionId }),
++    ).rejects.toMatchObject({ code: 'site_waits_for_staff' });
++    expect(await online(t, siteId)).toBeNull();
++  });
++
++  it('who is refused for asking too often is not asked twice, and takes no second place', async () => {
++    let n = 0;
++    const check = lookTwice(() => {
++      n += 1;
++      throw new ValidationError([{ path: '', code: 'rate_limited' }]);
++    });
++    await expect(check(named('x'), { tenantId: t.tenantId, siteId: newId() })).rejects.toThrow();
++    expect(n).toBe(1);
++  });
++});
++
++type StoredEvent = { id: string; topic: string; payload: Json; createdAt: Date };
++
++/** A whole night of the company's websites, as on a day of its own. */
++let day = Date.UTC(2031, 0, 1);
++async function night(look: SiteLook, one: TestTenant = t, over: Partial<JobContext> = {}) {
++  const now = new Date(day);
++  for (let n = 0; n < 100; n += 1) {
++    if (!(await lookAtSites(context({ job: SITE_LOOK_JOB, ...over }, one), { now, look }))) return;
++  }
++  throw new Error('the night does not end');
++}
++
++describe('7. the jobs, ended at each of their steps and run again', () => {
++  const flagsOf = (versionId: string, one = t) =>
++    rowsOf(one, 'select codes from tenant.site_flags where version_id = $1::uuid', [versionId]);
++
++  it('sites.look: every version is looked at and flagged once, wherever the run ended', async () => {
++    const one = await company();
++    const sites = [await liveSite(one), await liveSite(one)];
++    const versions = sites.flatMap(({ first, second }) => [first, second]);
++    let round = 0;
++    for (const after of [false, true]) {
++      for (let at = 1, came = true; came; at += 1) {
++        day += 86_400_000;
++        round += 1;
++        const code = `brand_${String(round).padStart(8, '0')}`;
++        came = await killed(at, after, () => night(() => [code], one));
++        await night(() => [code], one);
++        for (const { versionId } of versions) {
++          const mine = (await flagsOf(versionId, one)).filter((row) =>
++            (row.codes as string[]).includes(code),
++          );
++          expect(mine, `ended at ${at}`).toHaveLength(1);
++        }
++        for (const row of await platformApi().site_states_of(one.tenantId)) {
++          expect([row.lookAfter, row.lookFailed], `ended at ${at}`).toEqual([null, 0]);
++        }
++        expect(at).toBeLessThan(200);
++      }
++    }
++    expect(round).toBeGreaterThan(8);
++  }, 120_000);
++
++  it('sites.state and sites.states: the copy is right after the next run', async () => {
++    const one = await company();
++    const { siteId } = await liveSite(one);
++    const event = { id: newId(), topic: 'site.state.changed', payload: { siteId } } as never;
++    for (const run of [copyChangedSite, repairSiteStates]) {
++      for (const after of [false, true]) {
++        for (let at = 1, came = true; came; at += 1) {
++          await platformSql(
++            `update platform.site_states set status = 'paused' where site_id = $1::uuid`,
++            [siteId],
++          );
++          came = await killed(at, after, async () => run(context({ event }, one)));
++          await run(context({ event }, one));
++          const [row] = await platformSql(
++            'select status from platform.site_states where site_id = $1::uuid',
++            [siteId],
++          );
++          expect(row?.status, `ended at ${at}`).toBe('live');
++          expect(at).toBeLessThan(300);
++        }
++      }
++    }
++  }, 60_000);
++
++  it('sites.tell: every admin has one mail and one notice, wherever the run ended', async () => {
++    const ws = await crmWorkspace();
++    await setFeatures(ws.tenantId, { 'notifications.inbox': true });
++    const at = { tenantId: ws.tenantId, target: 'tenant' as const };
++    const inbox = await mkdtemp(join(tmpdir(), 'inbox-attack-'));
++    vi.stubEnv('RESEND_API_KEY', undefined);
++    vi.stubEnv('FAKE_INBOX_DIR', inbox);
++    try {
++      let rounds = 0;
++      for (const after of [false, true]) {
++        for (let step = 1, came = true; came; step += 1) {
++          rounds += 1;
++          const siteId = await emptySite(at);
++          await stop(at, siteId);
++          const [event] = await rowsOf<StoredEvent>(
++            at,
++            `select id::text as id, topic, payload, created_at as "createdAt" from ${OUTBOX_SOURCE} o
++              where tenant_id = $1::uuid and topic = 'site.stopped' and payload->>'siteId' = $2`,
++            [ws.tenantId, siteId],
++          );
++          if (!event) throw new Error('no event');
++          const run = () =>
++            tellOfSite(
++              context({
++                ...{ job: SITE_TELL_JOB, tenantId: ws.tenantId, event, db: db(at), attempt: 2 },
++              }),
++            );
++          came = await killed(step, after, run);
++          await run();
++          await run();
++          const notices = await rowsOf(
++            at,
++            `select 1 from tenant.notifications
++              where tenant_id = $1::uuid and subject->>'siteId' = $2`,
++            [ws.tenantId, siteId],
++          );
++          expect(notices, `ended at ${step}`).toHaveLength(1);
++          const files = (await readdir(inbox)).filter((name) => name.endsWith('.json'));
++          expect(files, `ended at ${step}`).toHaveLength(rounds);
++          expect(step).toBeLessThan(50);
++        }
++      }
++      const texts = await Promise.all(
++        (await readdir(inbox))
++          .filter((name) => name.endsWith('.json'))
++          .map((name) => readFile(join(inbox, name), 'utf8')),
++      );
++      expect(texts.every((text) => text.includes(ws.members.admin.email))).toBe(true);
++    } finally {
++      vi.stubEnv('FAKE_INBOX_DIR', undefined);
++      await rm(inbox, { recursive: true, force: true });
++    }
++  }, 120_000);
++
++  it('a company that is closed or gone while its night runs ends it without an error for the others', async () => {
++    const one = await company();
++    await liveSite(one);
++    day += 86_400_000;
++    let looks = 0;
++    const gone: SiteLook = async () => {
++      looks += 1;
++      if (looks > 1) return [];
++      await platformSql('delete from platform.site_states where tenant_id = $1::uuid', [
++        one.tenantId,
++      ]);
++      await platformSql(
++        `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
++        [one.tenantId],
++      );
++      return [];
++    };
++    await expect(night(gone, one)).resolves.toBeUndefined();
++    // The version whose note found no row is looked at once more, and then the night is over.
++    expect(looks).toBeLessThanOrEqual(3);
++  });
++});
++
++describe('8. the numbers', () => {
++  it('one website in every spelling of its name is one row; made-up hosts are none', async () => {
++    const site = await onlineSite(example('craftsman'), { t });
++    const sent: SiteMeasure[] = [];
++    const measures = siteMeasures({ send: async (rows) => void sent.push(...rows) });
++    const answer = new Response('as it was', { headers: { 'x-door': 'refused' } });
++    const real = siteApp();
++    const app = measured(
++      {
++        async fetch(request) {
++          await real.fetch(request.clone());
++          return answer;
++        },
++      },
++      { measures },
++    );
++    const spelled = [site.host, site.host.toUpperCase(), `${site.host}:8443`, `${site.host}.`];
++    for (const host of spelled) {
++      expect(await app.fetch(new Request(`https://${host}/`, { headers: { host } }))).toBe(answer);
++    }
++    for (let i = 0; i < 300; i += 1) {
++      const host = `x${i}-${newId().slice(-12)}.${SITES}`;
++      await app.fetch(new Request(`https://${host}/`, { headers: { host } }));
++    }
++    expect(measures.sites()).toBeLessThanOrEqual(1);
++    await measures.write();
++    const seen = new Set(sent.map(({ siteId }) => siteId));
++    expect([...seen]).toEqual([site.siteId]);
++    expect(sent.length).toBeLessThanOrEqual(5);
++  });
++
++  it('a write that hangs or throws at once delays and changes no answer', async () => {
++    const site = { tenantId: newId(), siteId: newId(), host: 'shop.example.test' };
++    for (const send of [
++      () => new Promise(() => {}),
++      () => {
++        throw new Error('broken');
++      },
++    ]) {
++      const answer = new Response('as it was');
++      const app = measured(
++        { fetch: async () => answer },
++        { measures: siteMeasures({ send, lost: () => {} }), siteOf: () => site },
++      );
++      for (let i = 0; i < 50; i += 1) {
++        expect(await app.fetch(new Request(`https://${site.host}/`))).toBe(answer);
++      }
++    }
++  });
++});
++
++describe('9. our page with a company’s and a visitor’s words', () => {
++  const HOSTILE = [
++    '</style><script>alert(1)</script>',
++    '"><img src=x onerror=alert(1)>',
++    "'-alert(1)-'",
++    '{{constructor}} $t(report.send) <%= 1 %>',
++    'javascript:alert(1)',
++    '\u202eevil\u2066',
++    '</textarea><form action=https://evil.example>',
++  ];
++  it('no word becomes markup, an address or a part of the style, in any state', () => {
++    const doc = docOf(1);
++    for (const word of HOSTILE) {
++      const pages = doc.pages.map((page) => ({ ...page, title: { en: word, sv: word } }));
++      const hostile: SiteDoc = { ...doc, name: word, pages };
++      const typed = { reason: word, text: word, email: word };
++      const place = { versionId: word, pageKey: word, sectionId: word };
++      for (const state of [
++        { kind: 'form', typed, errors: { text: 'too_long' } },
++        { kind: 'confirm', typed, ticket: word, notice: 'again' },
++        { kind: 'thanks' },
++      ] as const) {
++        const { html, policy } = renderReportPage({
++          ...{ language: 'en', host: word, doc: hostile, linked: word, place, back: '/', state },
++        });
++        const dom = parseDocument(html);
++        const all = DomUtils.getElementsByTagName('*', dom);
++        expect(
++          all.filter(({ name }) => ['script', 'img', 'iframe', 'base'].includes(name)),
++        ).toEqual([]);
++        for (const { attribs } of all) {
++          expect(Object.keys(attribs).filter((name) => /^on/i.test(name))).toEqual([]);
++          for (const name of ['href', 'action', 'src', 'formaction']) {
++            if (attribs[name] !== undefined) expect(attribs[name]).toMatch(/^(?:\/(?!\/)|#)/);
++          }
++        }
++        const [style] = DomUtils.getElementsByTagName('style', dom);
++        const css = DomUtils.textContent(style as never);
++        const hash = createHash('sha256').update(css, 'utf8').digest('base64');
++        expect(policy).toContain(`'sha256-${hash}'`);
++        expect(css).not.toContain('alert');
++      }
++    }
++  });
++});
