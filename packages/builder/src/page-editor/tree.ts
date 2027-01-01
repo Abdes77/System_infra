@@ -29,7 +29,7 @@ export function findNode(node: BlockNode, id: string): BlockNode | undefined {
   return undefined;
 }
 
-function allChildren(node: BlockNode): BlockNode[] {
+export function allChildren(node: BlockNode): BlockNode[] {
   return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
 }
 

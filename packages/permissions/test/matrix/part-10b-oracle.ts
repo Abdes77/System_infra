@@ -8,9 +8,11 @@
 // - a hidden field named by a query (measure, `groupBy`, `thenBy`, sort, filter): `unknown_field`
 //   at that place (§3.5), whatever the data; a list query does not name its columns, and a hidden
 //   column is absent from every row (§3.4);
-// - in the spreadsheet a hidden field is an empty column with the notice `reports:notice.hidden`
-//   counted once per hidden field the block uses; a hidden `groupBy` or `thenBy` empties the
-//   block's sheet (design section 5, T10B).
+// - the spreadsheet is the page the person sees (step TUI10S04; design section 11, "Corrections"):
+//   a hidden `groupBy`, `thenBy` or only measure takes the block, and so does a type the role may
+//   not read: no sheet, no title, no heading of it; a hidden measure beside others and a hidden
+//   list column take their column alone, heading included; no notice counts or names any of it.
+//   When no sheet is left the workbook is one empty sheet with the page's title.
 // It uses neither `buildAccessPolicy`, the record store, `@erp/print` nor any source file of the
 // server package.
 //
@@ -70,7 +72,7 @@ export const RANGE = { from: '2026-01-01', to: '2026-12-31' } as const;
 
 const id = (n: number) => `0190da1b-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 /** Tenant objects carry the tenant prefix (configuration.md); the schema uses the same keys. */
-const keyOf = (k: string) => `x_${k}`;
+export const keyOf = (k: string) => `x_${k}`;
 
 function typeOf(storage: Storage): RecordTypeDef {
   const base = storage === 'json' ? 0x100 : 0x200;
@@ -173,7 +175,7 @@ export function fixtureOf(storage: Storage): Row[] {
 export function blockSettings(type: RecordTypeDef, block: Block): Record<string, unknown> {
   const f = (k: string) => fieldOf(type, k);
   const sum = { fn: 'sum', field: f(FIELD_KEY.measure) };
-  const title = { en: `${block} ${type.storage}` };
+  const title = { en: blockTitle(block, type.storage) };
   switch (block) {
     case 'report.table':
       return {
@@ -211,7 +213,7 @@ export function blockSettings(type: RecordTypeDef, block: Block): Record<string,
         toVar: 'to',
         measure: sum,
         compareWith: 'previousYear',
-        label: { en: `Amount closed ${type.storage}` },
+        label: title,
       };
     case 'report.list':
       return {
@@ -471,10 +473,21 @@ export const EMPTY: Facts = { rows: [], cols: [], values: {} };
 
 /** The spreadsheet of one block, as the person may see it. */
 export interface FileOutcome {
+  /** Whether the workbook has the block's sheet; without it, one empty sheet named by the page. */
+  sheet: boolean;
   facts: Facts;
-  /** The count of `reports:notice.hidden`: 0 means no such notice; `null` is not asserted. */
-  hiddenNotice: number | null;
+  /**
+   * The headings of the sheet in order: the keys of fields (`stage`), `count` and `sum`, for the
+   * blocks whose columns are the settings' (table, list); `null` where they are data (`cols`).
+   */
+  headings: string[] | null;
+  /** Words that would tell of what is hidden: a hidden field's name, the title of a gone block. */
+  untold: string[];
 }
+
+/** The title of a block, or the label of the comparison, as its settings hold it. */
+export const blockTitle = (block: Block, storage: Storage): string =>
+  block === 'report.compare' ? `Amount closed ${storage}` : `${block} ${storage}`;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -501,7 +514,7 @@ function factsOf(block: Block, readable: readonly Row[], shows: (key: string) =>
     }
     return { rows: [], cols: [], values };
   }
-  // A hidden grouping empties the block (design section 5, T10B).
+  // A hidden grouping takes the block (design section 11).
   if (!shows(FIELD_KEY.groupBy) || !shows(FIELD_KEY.thenBy)) return EMPTY;
   const groups = groupsOf(first as Extract<QuerySpec, { kind: 'totals' }>, readable);
   const values: Facts['values'] = {};
@@ -519,12 +532,47 @@ function factsOf(block: Block, readable: readonly Row[], shows: (key: string) =>
   };
 }
 
-function fileOf(block: Block, m: ReturnType<typeof model>, rows: readonly Row[]): FileOutcome {
-  if (!m.readsType) return { facts: EMPTY, hiddenNotice: null };
+/**
+ * Whether the page has the block for the person: every grouping, and at least one measure or list
+ * column, is a field they see. The row count of a table is a measure without a field.
+ */
+function hasBlock(block: Block, m: ReturnType<typeof model>): boolean {
+  if (!m.readsType) return false;
+  return QUERIES[block].every((spec) => {
+    if (spec.kind === 'list') return spec.columns.some((k) => !m.hidden(k));
+    const groupings = [spec.groupBy, spec.thenBy].filter((k) => k !== undefined);
+    if (groupings.some((k) => m.hidden(k))) return false;
+    return spec.measures.some((measure) => measure === 'count' || !m.hidden(FIELD_KEY.measure));
+  });
+}
+
+/** The headings of the block's sheet, less those of hidden fields; `null` where they are data. */
+function headingsOf(block: Block, m: ReturnType<typeof model>): string[] | null {
+  const [spec] = QUERIES[block];
+  if (spec?.kind === 'list') return spec.columns.filter((k) => !m.hidden(k));
+  if (block !== 'report.table' || !spec) return null;
+  return [
+    ...[spec.groupBy, spec.thenBy].filter((k) => k !== undefined),
+    ...spec.measures.filter((measure) => measure === 'count' || !m.hidden(FIELD_KEY.measure)),
+  ];
+}
+
+function fileOf(
+  block: Block,
+  m: ReturnType<typeof model>,
+  rows: readonly Row[],
+  storage: Storage,
+): FileOutcome {
+  const sheet = hasBlock(block, m);
   const used = BLOCK_FIELDS[block].map((f) => FIELD_KEY[f]);
   return {
-    facts: factsOf(block, rows.filter(m.readable), (k) => !m.hidden(k)),
-    hiddenNotice: used.filter((k) => m.hidden(k)).length,
+    sheet,
+    facts: sheet ? factsOf(block, rows.filter(m.readable), (k) => !m.hidden(k)) : EMPTY,
+    headings: sheet ? headingsOf(block, m) : null,
+    untold: [
+      ...used.filter((k) => !m.readsType || m.hidden(k)).map(keyOf),
+      ...(sheet ? [] : [blockTitle(block, storage)]),
+    ],
   };
 }
 
@@ -613,7 +661,7 @@ export function part10bCases(type: RecordTypeDef, storage: Storage): Part10bCase
               path === 'screen'
                 ? QUERIES[block].map((spec) => ({ spec, answer: answerOf(spec, m, rows) }))
                 : [];
-            const file = path === 'spreadsheet' ? fileOf(block, m, rows) : null;
+            const file = path === 'spreadsheet' ? fileOf(block, m, rows, storage) : null;
             cases.push({
               title: `read ${read}, ${field} ${mode}, ${block}, ${path}, ${storage} storage`,
               storage,

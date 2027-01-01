@@ -8,6 +8,7 @@
 // something specific.
 import { GENERIC_RUBRIC } from '../grade/rubric.ts';
 import type { Rubric } from '../grade/types.ts';
+import { own } from '../own.ts';
 import type { ModelPort, ModelPortTurn } from '../ports.ts';
 
 export interface VerdictSpec {
@@ -40,7 +41,7 @@ export function verdictInput(
   return {
     criteria: Object.fromEntries(
       rubric.criteria.map(({ id }) => {
-        const given = spec.scores?.[id];
+        const given = spec.scores === undefined ? undefined : own(spec.scores, id);
         return [id, { score: given === undefined ? base : given, reason: `Reason for ${id}.` }];
       }),
     ),

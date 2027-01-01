@@ -22,7 +22,7 @@ every need is on `main` today (T00, T02A, T03, T08A, T12A, TOBS as named in each
 | TINT | Integrations behind one adapter: HubSpot, GoHighLevel, Housecall Pro | merged only (T00, T02A, T03, T08A) | 14 | 4 | `autobuild/specs/TINT/SPEC.md` |
 | TINT2 | Jobber and ServiceTitan (OAuth integrations) | TINT, TOAU | 7 | 4 | `autobuild/specs/TINT2/SPEC.md` |
 | TEVL | AI evaluation toolkit `@erp/ai-evals` | merged only (T00) | 10 | 4 | `autobuild/archive/TEVL/SPEC.md` |
-| TEVL2 | Evaluation set of the inbox AI | TEVL, TINB4 | 6 | 4 | `autobuild/specs/TEVL2/SPEC.md` |
+| TEVL2 | Evaluation set of the inbox AI | TEVL, TINB4 | 6 | 4 | `autobuild/archive/TEVL2/SPEC.md` |
 | TSET | Typed settings registry for modules | merged only (T00, T12A) | 10 | 4 | `autobuild/archive/TSET/SPEC.md` |
 | TOBX | Observability extras: route limiter, readiness | merged only (T00, TOBS) | 5 | 6 | `autobuild/archive/TOBX/SPEC.md` |
 | TWEM | Chat widget client (logic only) | TINB2 | 6 | 4 | `autobuild/archive/TWEM/SPEC.md` |

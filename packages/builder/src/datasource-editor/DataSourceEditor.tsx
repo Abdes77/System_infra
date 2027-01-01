@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } 
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { FormLookupsProvider } from '../forms/index.ts';
 import { lookupsOf } from '../page-editor/lookups.ts';
-import { rolesOf } from '../roles-editor/model.ts';
+import { rolePickerRoles } from '../portal-notes.tsx';
 import { type DraftIssue, type DraftSource, limitsOf } from '../source.ts';
 import { Confirm } from './Confirm.tsx';
 import { type ConnectionsState, useConnections } from './connections.ts';
@@ -163,10 +163,7 @@ export function DataSourceEditor() {
   const move = useRef<'form' | 'opener' | null>(null);
 
   const sources = useMemo(() => (state ? sourcesOf(state, objects) : []), [state, objects]);
-  const roles = useMemo(
-    () => rolesOf(objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [objects],
-  );
+  const roles = useMemo(() => rolePickerRoles(objects), [objects]);
   const lookups = useMemo(() => lookupsOf(objects), [objects]);
   const nameOf = (s: SourceView) => text(s.body.name, i18n.language) || s.key;
 

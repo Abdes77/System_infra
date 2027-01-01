@@ -260,3 +260,61 @@ describe('an entry whose text is in a namespace the app did not load', () => {
     expect(document.body.textContent).not.toContain('no-such');
   });
 });
+
+describe('RuntimeShell with the user’s own pages', () => {
+  const ownPages = [
+    { id: 'p-two', title: 'Second', position: 2 },
+    { id: 'p-one', title: 'First', position: 1 },
+  ];
+  const links = () =>
+    [...document.querySelectorAll('[data-slot="sidebar"] a')].map((a) => [
+      a.textContent,
+      a.getAttribute('href'),
+      a.getAttribute('aria-current'),
+    ]);
+
+  it('own pages: the prop absent draws what is drawn today', async () => {
+    await open({ shell: shellOf([settingsEntry]) });
+    const today = links();
+    expect(today.map(([, href]) => href)).toEqual(['/p/home', '/settings']);
+    await app?.unmount();
+    await open({ shell: shellOf([settingsEntry]), ownPages: [] });
+    expect(links()).toEqual(today);
+  });
+
+  it('own pages: stand behind the menu in the group with its label, the open one marked', async () => {
+    await open({ ownPages, navLabel: 'Work' }, '/my/p-one');
+    expect(links()).toEqual([
+      ['Home', '/p/home', null],
+      ['First', '/my/p-one', 'page'],
+      ['Second', '/my/p-two', null],
+    ]);
+    const labels = [...document.querySelectorAll('[data-slot="sidebar-group-label"]')];
+    expect(labels.map((el) => el.textContent)).toEqual(['Work']);
+  });
+
+  it('own pages: an entry opens in the app without loading the document', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const { navigate } = await open({ ownPages, ...both });
+    await click(side('a[href="/my/p-two"]'));
+    expect(navigate.mock.calls).toEqual([['/my/p-two']]);
+    expect(prevented).toEqual([true]);
+    expect(side('a[href="/my/p-two"]')?.getAttribute('aria-current')).toBe('page');
+    await click(bar('a[href="/my/p-one"]'));
+    expect(navigate).toHaveBeenLastCalledWith('/my/p-one');
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('own pages: an address that is no given page is not taken into the app', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const { navigate } = await open({ ownPages });
+    // Only the menu hands an address to the shell, so one of its links is pointed elsewhere.
+    for (const address of ['/my/nobody', '/my/p-one/x']) {
+      const link = side('a[href^="/my/"]') as HTMLAnchorElement;
+      link.setAttribute('href', address);
+      await click(link);
+      expect(assign).toHaveBeenLastCalledWith(address);
+    }
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

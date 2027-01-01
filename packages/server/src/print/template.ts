@@ -8,6 +8,10 @@
 // so such a field in a template is still blanked, or refused in strict mode (2.15); the template
 // itself is never sent to the browser from here. Its title is: `titleOfPage` reads it from the
 // pages of `config.resolved`, so no print answer names a page that answer does not (TS10AS18).
+//
+// A report page is looked up otherwise (`reportPageOf`, step TUI10S04): it is a page the person
+// also sees on screen, so its file is made from the page `config.resolved` gives them, never from
+// `pagesAsStored`. What names a hidden field is gone from it, and no heading or notice tells of it.
 import type { BlockNode, ResolvedConfig, ResolvedPage } from '@erp/config';
 import { pagesAsStored } from '@erp/config/server';
 import { emailDocument, pickText, printDocument } from '@erp/print/blocks';
@@ -114,4 +118,59 @@ export function hasReportBlocks(page: ResolvedPage): boolean {
     if (node.slots) for (const list of Object.values(node.slots)) stack.push(...list);
   }
   return false;
+}
+
+/** The record types of `config` whose records the person may read at all. */
+function readTypesOf(config: ResolvedConfig): ReadonlySet<string> {
+  return new Set(config.recordTypes.filter((t) => t.access.read.allow === true).map((t) => t.id));
+}
+
+/** Whether `holder` (settings of a block, an item of them) names a record type not in `read`. */
+function namesUnread(holder: unknown, read: ReadonlySet<string>): boolean {
+  if (typeof holder !== 'object' || holder === null) return false;
+  const { typeId } = holder as { typeId?: unknown };
+  return typeof typeId === 'string' && !read.has(typeId);
+}
+
+/**
+ * `node` without the report blocks of a record type the person may not read, and without the
+ * parameters of `report.params` over one; null when the node itself goes (a parameter bar that
+ * lost its last parameter goes too). Configuration.md §5.9 takes what names a hidden field; a block
+ * that names only system fields (a count by month of creation) names none and is left to this.
+ */
+function withoutUnread(node: BlockNode, read: ReadonlySet<string>): BlockNode | null {
+  const out: BlockNode = { ...node };
+  if (node.type.startsWith('report.')) {
+    if (namesUnread(node.settings, read)) return null;
+    const items = (node.settings as { items?: unknown } | undefined)?.items;
+    if (node.type === 'report.params' && Array.isArray(items)) {
+      const kept = items.filter((item) => !namesUnread(item, read));
+      if (kept.length === 0 && items.length > 0) return null;
+      if (kept.length < items.length) out.settings = { ...(node.settings as object), items: kept };
+    }
+  }
+  const keep = (list: readonly BlockNode[]) =>
+    list.map((n) => withoutUnread(n, read)).filter((n) => n !== null);
+  if (node.children) out.children = keep(node.children);
+  if (node.slots) {
+    out.slots = Object.fromEntries(
+      Object.entries(node.slots).map(([name, list]) => [name, keep(list)]),
+    );
+  }
+  return out;
+}
+
+/**
+ * The report page `pageId` as the person of `config` sees it, which is what its file holds: the
+ * page of `config.pages` (configuration.md §5.9: nothing that names a hidden field) without the
+ * blocks of a record type they may not read. Null, which callers answer `NOT_FOUND`, for a page
+ * the person is not given and for one on which no `report.*` block is left for them: whether the
+ * stored page held one is not told.
+ */
+export function reportPageOf(config: ResolvedConfig, pageId: string): ResolvedPage | null {
+  const page = config.pages.find((p) => p.id === pageId);
+  const root = page ? withoutUnread(page.root, readTypesOf(config)) : null;
+  if (!page || root === null) return null;
+  const seen: ResolvedPage = { ...page, root };
+  return hasReportBlocks(seen) ? seen : null;
 }
