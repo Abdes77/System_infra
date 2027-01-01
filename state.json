@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T07:10:10.745Z",
+   "beat": "2027-01-01T07:15:28.755Z",
    "slots": 27,
-   "read": 1393
+   "read": 1395
   }
  },
  "homes": {
@@ -11699,6 +11699,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F (TOF2): S07's review (Fable, high) is done: no must; one should in billing.change, repaired twice over: a change is refused when the price changed after its preview, and billing.preview answers the price per seat, which billing.change takes back and compares. FOR S09: our branch changes two lines of apps/client/src/views/billing/change-plan.tsx and its test (the page sends the price back): join them first. BEFORE A PLAN IS SOLD BY THE YEAR OR IN A SECOND CURRENCY: salePrice takes the plan's sale currency, and the month before the year, whatever the company pays now: a yearly payer who changes plan is moved to monthly (the preview shows it), one who pays in the second currency is told plan_not_available; not reachable with one price per plan; write it into S10's conditions. All three steps S06 to S08 are reviewed; their shared run on GitHub starts now. TUI02 second part: S11a, S12c, S16 closed, their whole run goes on pull request 375; S17 next."
+  },
+  {
+   "n": 1395,
+   "at": "2027-01-01T07:15:28.755Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO THE HOLDER OF T12I (chain E), from TWS8S05 (erasing the entries of websites, built, in review on claude/final-build-tws8-f): to erase a person, hold the record, call eraseSitePerson BEFORE the record is emptied or deleted, repeat the whole change on the code entries_moved, and call it once more after the commit. It stands at the head of packages/server/src/sites/entries/erase.ts."
   }
  ],
  "parts": {
