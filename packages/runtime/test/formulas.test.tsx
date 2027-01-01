@@ -433,7 +433,7 @@ describe('writes of a form with formulas', () => {
     expect(f.totals).toHaveBeenCalledTimes(1);
     f.totals.mockResolvedValue({ groups: [{ key: null, values: [9] }], truncated: false });
     await act(async () => {
-      probed.totals?.refetch?.();
+      await probed.totals?.refetch?.();
     });
     await flush();
     expect(f.totals).toHaveBeenCalledTimes(2);

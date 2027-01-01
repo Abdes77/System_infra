@@ -4,7 +4,8 @@
 // `chart`, with the same fallbacks, repeated from the sixth series on. With `dir: 'rtl'` the
 // drawing is mirrored: the first category is at the end, the value axis on the start side.
 // Texts are placed with `text-anchor` `start`/`end`/`middle`, which follow the writing
-// direction the drawing is shown in.
+// direction the drawing is shown in. `ink` and `marks` are for a drawing on a page: without them
+// it is, byte for byte, the one on paper (test/svg.test.ts).
 import { type ChartSpec, PRINT_LIMITS, PrintLimitError, type SvgNode } from '../model.ts';
 
 export const CHART_COLORS = [
@@ -22,14 +23,56 @@ const FONT = 11;
 const PAD = 8;
 const LEGEND_ROW = 18;
 const CATEGORY_ROW = 18;
-/** A rough width of one character at `FONT`, for laying out labels without measuring. */
-const CHAR = FONT * 0.6;
+/** A rough width of one character of the size 1, for laying out labels without measuring. */
+const CHAR = 0.6;
+/** The size of the texts, and the width below which the legend stands under it, with `marks`. */
+const MARKS_FONT = 13;
+const MARKS_NARROW = 480;
+/** The dash of each line with `marks`; the first is whole. Two lines of one colour differ clearly. */
+const DASHES = ['', '8 4', '2 4', '10 4 2 4', '16 5', '5 7', '12 4 2 4 2 4', '18 3 4 3'];
 
 export const colorOf = (i: number): string =>
   CHART_COLORS[i % CHART_COLORS.length] ?? CHART_COLORS[0];
 
-/** What the legend needs of the drawing. */
-type Layout = { width: number; height: number; rtl: boolean };
+/** A, B, … Z, AA, …: what tells a series or a slice without its colour. */
+const letterOf = (i: number): string =>
+  (i >= 26 ? letterOf(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
+
+/** Size, direction, colours and marks of one drawing. */
+type Layout = {
+  width: number;
+  height: number;
+  rtl: boolean;
+  text: string;
+  grid: string;
+  axis: string;
+  /** What the drawing stands on: between slices and segments, and behind a letter on them. */
+  ground: string;
+  font: number;
+  char: number;
+  marks: boolean;
+  /** The legend stands under the drawing. */
+  under: boolean;
+};
+
+function layoutOf(spec: ChartSpec): Layout {
+  const width = finiteOr(spec.widthPx, 400);
+  const marks = spec.marks === true;
+  const font = marks ? MARKS_FONT : FONT;
+  return {
+    width,
+    height: finiteOr(spec.heightPx, 240),
+    rtl: spec.dir === 'rtl',
+    text: spec.ink?.text ?? TEXT,
+    grid: spec.ink?.grid ?? GRID,
+    axis: spec.ink?.axis ?? AXIS,
+    ground: spec.ink ? 'var(--card, #ffffff)' : '#ffffff',
+    font,
+    char: font * CHAR,
+    marks,
+    under: marks && width < MARKS_NARROW,
+  };
+}
 
 const finiteOr = (n: number, fallback: number) => (Number.isFinite(n) && n > 0 ? n : fallback);
 
@@ -62,47 +105,144 @@ export function niceTicks(minValue: number, maxValue: number, count = 5): number
   return ticks;
 }
 
+/** Room for the letter of an entry in the legend. */
+const letterRoom = (letter: string) => (letter === '' ? 0 : 4 + 9 * letter.length);
+
 /**
  * The legend: a swatch and a name per entry, filled from the start side in rows of equal
- * cells; at most about a third of the height. Returns the group and the height it takes.
+ * cells; at most about a third of the height. Returns the group and the height it takes. With
+ * `marks` each entry has its letter, a line its dash, and the cells are as wide as the longest name;
+ * a `value` after a name is then kept whole and the name cut.
  */
 function legend(
-  entries: { name: string; color: string }[],
+  entries: { name: string; color: string; letter: string; dash?: string; value?: string }[],
   layout: Layout,
 ): { node: SvgNode; height: number } {
+  const { marks, rtl, font, char } = layout;
   const children: SvgNode[] = [];
   const room = layout.width - PAD * 2;
-  const perRowMax = Math.max(1, Math.floor(room / 110));
+  const lines = entries.some((e) => e.dash !== undefined);
+  const swatch = lines ? 24 : 10;
+  const lead = swatch + 8 + Math.max(0, ...entries.map((e) => letterRoom(e.letter)));
+  const longest = Math.max(0, ...entries.map((e) => [...wordsOf(e)].length)) * char;
+  const cell = marks ? Math.min(room, Math.max(110, longest + lead + 8)) : 110;
+  const perRowMax = Math.max(1, Math.floor(room / cell));
   const rowsMax = Math.max(1, Math.floor((layout.height * 0.35) / LEGEND_ROW));
   const rows = Math.min(Math.ceil(entries.length / perRowMax), rowsMax);
   const perRow = Math.max(1, Math.ceil(entries.length / Math.max(1, rows)));
   const each = room / perRow;
+  const height = rows * LEGEND_ROW;
+  const top = layout.under ? layout.height - height : PAD;
+  const sign = rtl ? -1 : 1;
   entries.forEach((entry, i) => {
     const offset = PAD + each * (i % perRow);
-    const y = PAD + LEGEND_ROW * Math.floor(i / perRow);
-    const swatchX = layout.rtl ? layout.width - offset - 10 : offset;
-    const textX = layout.rtl ? swatchX - 4 : swatchX + 14;
-    children.push({
-      tag: 'rect',
-      attrs: { x: swatchX, y, width: 10, height: 10, rx: 2, fill: entry.color },
-    });
+    const y = top + LEGEND_ROW * Math.floor(i / perRow);
+    const swatchX = rtl ? layout.width - offset - swatch : offset;
+    const textX = rtl ? swatchX - 4 : swatchX + swatch + 4;
+    const baseline = y + 9 + (font - FONT) / 2;
+    children.push(
+      entry.dash === undefined
+        ? {
+            tag: 'rect',
+            attrs: { x: swatchX, y, width: 10, height: 10, rx: marks ? 3 : 2, fill: entry.color },
+          }
+        : {
+            tag: 'line',
+            attrs: {
+              x1: swatchX,
+              y1: y + 5,
+              x2: swatchX + swatch,
+              y2: y + 5,
+              stroke: entry.color,
+              'stroke-width': 2,
+              ...dashed(entry.dash),
+            },
+          },
+    );
+    if (entry.letter !== '') {
+      children.push({
+        tag: 'text',
+        attrs: {
+          x: textX,
+          y: baseline,
+          'font-size': font,
+          'font-weight': 'bold',
+          fill: layout.text,
+          'text-anchor': 'start',
+        },
+        text: entry.letter,
+      });
+    }
     children.push({
       tag: 'text',
-      attrs: { x: textX, y: y + 9, 'font-size': FONT, fill: TEXT, 'text-anchor': 'start' },
-      text: clip(entry.name, (each - 18) / CHAR),
+      attrs: {
+        x: textX + sign * letterRoom(entry.letter),
+        y: baseline,
+        'font-size': font,
+        fill: layout.text,
+        'text-anchor': 'start',
+      },
+      text: words(entry, Math.floor((each - lead) / char), marks),
     });
   });
-  return { node: { tag: 'g', attrs: {}, children }, height: rows * LEGEND_ROW };
+  return { node: { tag: 'g', attrs: {}, children }, height };
 }
+
+const wordsOf = ({ name, value }: { name: string; value?: string }): string =>
+  value === undefined ? name : `${name} ${value}`;
+
+/** An entry in at most `max` characters; an amount cut in the middle would read as another one. */
+function words(entry: { name: string; value?: string }, max: number, marks: boolean): string {
+  const { name, value } = entry;
+  const left = max - [...(value ?? '')].length - 1;
+  return marks && value !== undefined && left >= 2
+    ? `${clip(name, left)} ${value}`
+    : clip(wordsOf(entry), max);
+}
+
+const dashed = (dash: string): SvgNode['attrs'] =>
+  dash === '' ? {} : { 'stroke-dasharray': dash };
+
+/** The letter of a mark around its middle, on a ground of its own so that it reads on any colour. */
+const BADGE = 16;
+const badgeWidth = (letter: string) => BADGE + 9 * (letter.length - 1);
+function badge(letter: string, x: number, y: number, layout: Layout): SvgNode[] {
+  const width = badgeWidth(letter);
+  return [
+    {
+      tag: 'rect',
+      attrs: {
+        x: x - width / 2,
+        y: y - BADGE / 2,
+        width,
+        height: BADGE,
+        rx: 4,
+        fill: layout.ground,
+      },
+    },
+    loose(letter, x, y + layout.font * 0.36, layout),
+  ];
+}
+/** The letter of a mark beside it, centred on `x`. */
+const loose = (letter: string, x: number, y: number, layout: Layout): SvgNode => ({
+  tag: 'text',
+  attrs: {
+    x,
+    y,
+    'font-size': layout.font,
+    'font-weight': 'bold',
+    fill: layout.text,
+    'text-anchor': 'middle',
+  },
+  text: letter,
+});
 
 function title(spec: ChartSpec, pie: boolean): SvgNode {
   const names = (pie ? spec.series.slice(0, 1) : spec.series).map((s) => s.name);
   return { tag: 'title', attrs: {}, text: names.join(', ') };
 }
 
-function frame(spec: ChartSpec, children: SvgNode[]): SvgNode {
-  const width = finiteOr(spec.widthPx, 400);
-  const height = finiteOr(spec.heightPx, 240);
+function frame({ width, height, font }: Layout, children: SvgNode[]): SvgNode {
   return {
     tag: 'svg',
     attrs: {
@@ -110,7 +250,7 @@ function frame(spec: ChartSpec, children: SvgNode[]): SvgNode {
       viewBox: `0 0 ${width} ${height}`,
       width,
       height,
-      'font-size': FONT,
+      'font-size': font,
     },
     children,
   };
@@ -125,11 +265,40 @@ function checkLimits(spec: ChartSpec): void {
   }
 }
 
+/** The most characters of a category that is given room of its own; a longer one is cut. */
+const NAME_CHARS = 16;
+
+/**
+ * The categories in the rows they are written in: one, or with `marks` two for names wider than
+ * `band`, each parted at the space nearest its middle.
+ */
+function categoryNames(
+  spec: ChartSpec,
+  { marks, char }: Layout,
+  band: number,
+): { of: string[][]; rows: number; longest: number } {
+  const length = (names: string[][]) =>
+    Math.max(1, ...names.flat().map((part) => Math.min(NAME_CHARS, [...part].length)));
+  const whole = spec.categories.map((name) => [name]);
+  const wide = Math.max(0, ...spec.categories.map((name) => [...name].length)) * char + 6 > band;
+  if (!marks || !wide || !spec.categories.some((name) => name.trim().includes(' '))) {
+    return { of: whole, rows: 1, longest: length(whole) };
+  }
+  const parted = spec.categories.map((name) => {
+    const words = name.trim().split(' ');
+    const cuts = words
+      .slice(1)
+      .map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+    const size = (parts: string[]) => Math.max(...parts.map((part) => part.length));
+    return cuts.sort((a, b) => size(a) - size(b))[0] ?? [name];
+  });
+  return { of: parted, rows: 2, longest: length(parted) };
+}
+
 /** Bar, stacked bar and line: categories along the x axis, values up the y axis. */
 function axisChart(spec: ChartSpec): SvgNode {
-  const width = finiteOr(spec.widthPx, 400);
-  const height = finiteOr(spec.heightPx, 240);
-  const rtl = spec.dir === 'rtl';
+  const layout = layoutOf(spec);
+  const { width, height, rtl, font, char, marks, under } = layout;
   const nCat = spec.categories.length;
   const nSer = spec.series.length;
   const stacked = spec.kind === 'stackedBar';
@@ -160,22 +329,34 @@ function axisChart(spec: ChartSpec): SvgNode {
   const min = ticks[0] ?? 0;
   const max = ticks[ticks.length - 1] ?? 1;
 
-  const layoutBase: Layout = { width, height, rtl };
+  // One series needs neither a legend nor a letter.
+  const lettered = marks && nSer > 1;
+  const isLine = spec.kind === 'line';
+  const dashOf = (s: number) => DASHES[s % DASHES.length] ?? '';
   const key =
     nSer > 1
       ? legend(
-          spec.series.map((x, i) => ({ name: x.name, color: colorOf(i) })),
-          layoutBase,
+          spec.series.map((x, i) => ({
+            name: x.name,
+            color: colorOf(i),
+            letter: lettered ? letterOf(i) : '',
+            ...(lettered && isLine ? { dash: dashOf(i) } : {}),
+          })),
+          layout,
         )
       : null;
+  const keyHeight = key?.height ?? 0;
   const labelWidth = Math.min(
     width * 0.4,
-    Math.max(...tickLabels.map((t) => [...t].length), 1) * CHAR + PAD,
+    Math.max(...tickLabels.map((t) => [...t].length), 1) * char + PAD,
   );
-  const top = PAD + (key?.height ?? 0) + FONT / 2;
-  const bottom = height - PAD - CATEGORY_ROW;
+  const top = PAD + (under ? 0 : keyHeight) + font / 2;
+  // The letters of the lines stand past their last point.
+  const tail = lettered && isLine ? 14 : 0;
+  const names = categoryNames(spec, layout, (width - PAD * 2 - tail) / Math.max(1, nCat));
+  const bottom = height - PAD - CATEGORY_ROW * names.rows - (under ? keyHeight : 0);
   const startX = rtl ? width - PAD - labelWidth : PAD + labelWidth;
-  const endX = rtl ? PAD : width - PAD;
+  const endX = rtl ? PAD + tail : width - PAD - tail;
   const sign = rtl ? -1 : 1;
   const plotWidth = Math.abs(endX - startX);
   const band = plotWidth / Math.max(1, nCat);
@@ -197,7 +378,7 @@ function axisChart(spec: ChartSpec): SvgNode {
         y1: y,
         x2: endX,
         y2: y,
-        stroke: t === 0 ? AXIS : GRID,
+        stroke: t === 0 ? layout.axis : layout.grid,
         'stroke-width': 1,
       },
     });
@@ -205,9 +386,9 @@ function axisChart(spec: ChartSpec): SvgNode {
       tag: 'text',
       attrs: {
         x: startX - sign * 4,
-        y: y + FONT / 3,
-        'font-size': FONT,
-        fill: TEXT,
+        y: y + font / 3,
+        'font-size': font,
+        fill: layout.text,
         'text-anchor': 'end',
       },
       text: tickLabels[i] ?? '',
@@ -215,22 +396,32 @@ function axisChart(spec: ChartSpec): SvgNode {
   });
   grid.push({
     tag: 'line',
-    attrs: { x1: startX, y1: top, x2: startX, y2: bottom, stroke: AXIS, 'stroke-width': 1 },
+    attrs: { x1: startX, y1: top, x2: startX, y2: bottom, stroke: layout.axis, 'stroke-width': 1 },
   });
   children.push({ tag: 'g', attrs: {}, children: grid });
 
-  // Category labels, centred under each band.
-  const categories: SvgNode[] = spec.categories.map((name, c) => ({
-    tag: 'text',
-    attrs: {
-      x: xAt(band * (c + 0.5)),
-      y: bottom + FONT + 4,
-      'font-size': FONT,
-      fill: TEXT,
-      'text-anchor': 'middle',
-    },
-    text: clip(name, band / CHAR),
-  }));
+  // Category labels, centred under each band. With `marks` only as many as have room to be read.
+  const every = marks ? Math.max(1, Math.ceil((names.longest * char + 6) / band)) : 1;
+  const categories: SvgNode[] = [];
+  names.of.forEach((parts, c) => {
+    const along = band * (c + 0.5);
+    const texts = parts.map((part) => clip(part, (band * every - (marks ? 6 : 0)) / char));
+    const half = (Math.max(...texts.map((text) => [...text].length)) * char) / 2;
+    if (c % every !== 0 || (every > 1 && c > 0 && along + half > plotWidth + tail + PAD)) return;
+    texts.forEach((text, row) => {
+      categories.push({
+        tag: 'text',
+        attrs: {
+          x: xAt(along),
+          y: bottom + font + 4 + CATEGORY_ROW * row,
+          'font-size': font,
+          fill: layout.text,
+          'text-anchor': 'middle',
+        },
+        text,
+      });
+    });
+  });
   children.push({ tag: 'g', attrs: {}, children: categories });
 
   const tip = (s: number, c: number, v: number): SvgNode => ({
@@ -239,9 +430,11 @@ function axisChart(spec: ChartSpec): SvgNode {
     text: `${spec.series[s]?.name ?? ''}, ${spec.categories[c] ?? ''}: ${spec.valueLabel(v)}`,
   });
 
-  if (spec.kind === 'line') {
+  if (isLine) {
+    const ends: { s: number; c: number; y: number }[] = [];
     for (let s = 0; s < nSer; s++) {
       const color = colorOf(s);
+      const dash = lettered ? dashOf(s) : '';
       const parts: SvgNode[] = [];
       let run: string[] = [];
       const flush = () => {
@@ -254,13 +447,16 @@ function axisChart(spec: ChartSpec): SvgNode {
               stroke: color,
               'stroke-width': 2,
               'stroke-linejoin': 'round',
-              'stroke-linecap': 'round',
+              // A round end would fill the gaps of a dash.
+              'stroke-linecap': dash === '' ? 'round' : 'butt',
+              ...dashed(dash),
             },
           });
         }
         run = [];
       };
       const dots: SvgNode[] = [];
+      let end: { s: number; c: number; y: number } | null = null;
       for (let c = 0; c < nCat; c++) {
         const v = valueAt(spec, s, c);
         if (v === null) {
@@ -270,6 +466,7 @@ function axisChart(spec: ChartSpec): SvgNode {
         const x = xAt(band * (c + 0.5));
         const y = yOf(v);
         run.push(`${round(x)},${round(y)}`);
+        end = { s, c, y };
         dots.push({
           tag: 'circle',
           attrs: { cx: x, cy: y, r: 3, fill: color },
@@ -277,14 +474,22 @@ function axisChart(spec: ChartSpec): SvgNode {
         });
       }
       flush();
+      if (end) ends.push(end);
       children.push({ tag: 'g', attrs: {}, children: [...parts, ...dots] });
     }
-    return frame(spec, children);
+    if (lettered) {
+      const letters = apart(ends, font, bottom).map(({ s, c, y }) =>
+        loose(letterOf(s), xAt(band * (c + 0.5) + 12), y + font * 0.36, layout),
+      );
+      children.push({ tag: 'g', attrs: {}, children: letters });
+    }
+    return frame(layout, children);
   }
 
   const group = band * 0.8;
   const barWidth = stacked ? group : group / Math.max(1, nSer);
   const bars: SvgNode[] = [];
+  const letters: SvgNode[] = [];
   for (let c = 0; c < nCat; c++) {
     const bandStart = band * c + (band - group) / 2;
     let up = 0;
@@ -317,51 +522,87 @@ function axisChart(spec: ChartSpec): SvgNode {
       const x = rtl ? xAt(along + barWidth) : xAt(along);
       bars.push({
         tag: 'rect',
-        attrs: { x, y: y1, width: barWidth, height: Math.max(0, y2 - y1), fill: colorOf(s) },
+        attrs: {
+          x,
+          y: y1,
+          width: barWidth,
+          height: Math.max(0, y2 - y1),
+          fill: colorOf(s),
+          // Two segments meet with a line between them, whatever their colours.
+          ...(marks && stacked ? { stroke: layout.ground, 'stroke-width': 1 } : {}),
+        },
         children: [tip(s, c, v)],
       });
+      if (!lettered) continue;
+      const letter = letterOf(s);
+      const middle = x + barWidth / 2;
+      if (barWidth >= badgeWidth(letter) + 2 && y2 - y1 >= BADGE + 2) {
+        letters.push(...badge(letter, middle, (y1 + y2) / 2, layout));
+      } else if (!stacked && barWidth >= 10) {
+        // Too low a bar has its letter at its end, when there is room before the category.
+        if (v >= 0) letters.push(loose(letter, middle, y1 - 3, layout));
+        else if (y2 + font <= bottom) letters.push(loose(letter, middle, y2 + font - 1, layout));
+      }
     }
   }
   children.push({ tag: 'g', attrs: {}, children: bars });
-  return frame(spec, children);
+  if (letters.length > 0) children.push({ tag: 'g', attrs: {}, children: letters });
+  return frame(layout, children);
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** The ends of lines moved up and down until the letters of one category do not cover each other. */
+function apart<T extends { c: number; y: number }>(ends: T[], step: number, bottom: number): T[] {
+  const sorted = ends.map((end) => ({ ...end })).sort((a, b) => a.c - b.c || a.y - b.y);
+  sorted.forEach((end, i) => {
+    const above = sorted[i - 1];
+    if (above?.c === end.c) end.y = Math.max(end.y, above.y + step);
+  });
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const end = sorted[i];
+    const below = sorted[i + 1];
+    if (end) end.y = Math.min(end.y, below?.c === end.c ? below.y - step : bottom);
+  }
+  return sorted;
+}
+
 /** A pie of the first series; null, zero and negative values are left out. */
 function pieChart(spec: ChartSpec): SvgNode {
-  const width = finiteOr(spec.widthPx, 400);
-  const height = finiteOr(spec.heightPx, 240);
-  const rtl = spec.dir === 'rtl';
+  const layout = layoutOf(spec);
+  const { width, height, rtl, marks, under } = layout;
   const slices: { c: number; v: number }[] = [];
   spec.categories.forEach((_, c) => {
     const v = valueAt(spec, 0, c);
     if (v !== null && v > 0) slices.push({ c, v });
   });
   const total = slices.reduce((sum, x) => sum + x.v, 0);
-  const layout: Layout = { width, height, rtl };
   const children: SvgNode[] = [title(spec, true)];
   const key =
     slices.length > 0
       ? legend(
           slices.map(({ c, v }) => ({
-            name: `${spec.categories[c] ?? ''} ${spec.valueLabel(v)}`,
+            name: spec.categories[c] ?? '',
+            value: spec.valueLabel(v),
             color: colorOf(c),
+            letter: marks ? letterOf(c) : '',
           })),
           layout,
         )
       : null;
   if (key) children.push(key.node);
-  const top = PAD + (key?.height ?? 0);
-  const r = Math.max(1, Math.min(width - PAD * 2, height - top - PAD) / 2);
+  const top = PAD + (under ? 0 : (key?.height ?? 0));
+  const end = PAD + (under ? (key?.height ?? 0) : 0);
+  const r = Math.max(1, Math.min(width - PAD * 2, height - top - end) / 2);
   const cx = width / 2;
-  const cy = top + (height - top - PAD) / 2;
+  const cy = top + (height - top - end) / 2;
   const tip = (c: number, v: number): SvgNode => ({
     tag: 'title',
     attrs: {},
     text: `${spec.categories[c] ?? ''}: ${spec.valueLabel(v)}`,
   });
   const drawn: SvgNode[] = [];
+  const letters: SvgNode[] = [];
   if (slices.length === 1) {
     const only = slices[0];
     if (only) {
@@ -370,6 +611,7 @@ function pieChart(spec: ChartSpec): SvgNode {
         attrs: { cx, cy, r, fill: colorOf(only.c) },
         children: [tip(only.c, only.v)],
       });
+      if (marks) letters.push(...badge(letterOf(only.c), cx, cy, layout));
     }
   } else {
     // Clockwise from the top in ltr; counter-clockwise (mirrored) in rtl.
@@ -383,14 +625,23 @@ function pieChart(spec: ChartSpec): SvgNode {
       const d = `M ${round(cx)} ${round(cy)} L ${point(angle)} A ${round(r)} ${round(r)} 0 ${large} ${rtl ? 0 : 1} ${point(angle + sweep)} Z`;
       drawn.push({
         tag: 'path',
-        attrs: { d, fill: colorOf(c), stroke: '#ffffff', 'stroke-width': 1 },
+        attrs: { d, fill: colorOf(c), stroke: layout.ground, 'stroke-width': 1 },
         children: [tip(c, v)],
       });
+      // In the middle of its slice, where the slice is wide enough for it.
+      const at = r * 0.7;
+      const wide = 2 * at * Math.sin(Math.min(sweep, Math.PI) / 2);
+      if (marks && wide >= badgeWidth(letterOf(c)) + 4) {
+        const half = angle + sweep / 2;
+        const x = cx + sign * at * Math.sin(half);
+        letters.push(...badge(letterOf(c), x, cy - at * Math.cos(half), layout));
+      }
       angle += sweep;
     }
   }
   children.push({ tag: 'g', attrs: {}, children: drawn });
-  return frame(spec, children);
+  if (letters.length > 0) children.push({ tag: 'g', attrs: {}, children: letters });
+  return frame(layout, children);
 }
 
 /**

@@ -4,7 +4,7 @@ import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
 import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
@@ -83,7 +83,6 @@ async function toldFeatures(features: readonly string[]): Promise<string[]> {
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
-  const { attributesHash } = ctx;
   const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
@@ -119,7 +118,7 @@ export async function buildMe(ctx: TenantContext) {
     grants: { ...grants },
     features: told,
     // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
-    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
+    permissionsVersion: accessVersion(ctx),
     configVersion,
     billingAlert,
     locked: stage === 'shut',

@@ -312,6 +312,22 @@ describe('plan and limits', () => {
       emailsPerDay: 400,
       active: 75,
     });
+    // 0 is a value, not "unset": it allows none, for staff and for the server alike.
+    for (const key of Object.keys(values)) {
+      const none = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 0 });
+      expect(none.status, JSON.stringify(none.data)).toBe(200);
+      expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+        override: 0,
+        effective: 0,
+      });
+    }
+    const zero = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(workflowLimitsOf(zero?.limits ?? {})).toEqual({
+      runsPerMonth: 0,
+      callsPerMonth: 0,
+      emailsPerDay: 0,
+      active: 0,
+    });
     for (const key of Object.keys(values)) {
       expect(
         (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,

@@ -1,0 +1,1050 @@
+{
+  "version": 1,
+  "project": "erp-final-TUP3",
+  "branch": "claude/final-build-tup3-f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYm3qYGMJYfM52ALCAM",
+  "requirements": {
+    "Q47.301": "Table tenant.personal_pages (migration 4730): a user's own pages, at most 30 a user, 120 characters of title, 32 kB of screen",
+    "Q47.302": "personal.pages.create, update, remove and list: the tree goes through checkScreen with the caller's rights; pressed twice makes one page",
+    "Q47.303": "personal.pages.get cuts the stored page with trimScreen at each call; the stored page is not changed",
+    "Q47.304": "No wider: a page holds references and the user's texts only, and a role's page cannot link to an own page",
+    "Q47.305": "The part pages of PERSONAL_PARTS: load answers id, title and position, never the screen; forget; no sweep",
+    "Q47.306": "Own pages stand behind the role's menu in their order, also without track TUP1",
+    "Q47.307": "The address /my/$pageId: a file loaded when opened, personal.pages.get, AnswerScreen, and the existing not-found view"
+  },
+  "kpis": [
+    {
+      "id": "KUP10",
+      "name": "Rights of the moment",
+      "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get at most 150 ms p95 over 600 timed calls",
+      "how": "node tools/kpi/personal.mjs --only KUP10 --gate",
+      "step": "TUP3S07"
+    },
+    {
+      "id": "ONCE",
+      "name": "Kept twice, killed",
+      "target": "1 page",
+      "how": "pnpm test packages/server/test/personal/pages.test.ts",
+      "step": "TUP3S03"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, with every tenant table and procedure covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUP3S07"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUP3S07"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load (the track adds a migration)",
+      "target": "0 failed requests of at least 5,000",
+      "how": "K4_STEP=TUP3S08 pnpm kpi:k4 --gate, run once by the builder; the gate reads its row",
+      "step": "TUP3S08"
+    },
+    {
+      "id": "K6",
+      "name": "Shell size and navigation",
+      "target": "at its gate, not worse than main",
+      "how": "K6_STEP=TUP3S08 pnpm kpi:k6 --gate, run once by the builder; the gate reads its row",
+      "step": "TUP3S08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The table, the part, placing, and making own pages"
+    },
+    {
+      "id": "M2",
+      "title": "Opening, the address and the whole path"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, independent review, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUP3S01",
+      "title": "Placing: own pages behind the role's menu, wired into the shell of the runtime",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A small pure function and three single lines that call it, with the interface fixed in the brief and a test for every rule; the opus review looks for a way in which it changes the role's own menu.",
+      "depends_on": [],
+      "covers": [
+        "Q47.306"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S01.md || { echo \"TUP3S01: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: shared run of TUP3S02, not run yet' autobuild/reports/TUP3S01.md || { echo 'TUP3S01: the report has no line of the form: Verify: shared run of TUP3S02, not run yet'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S01.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S01.review.md || { echo \"TUP3S01: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/personal/pages.test.ts packages/runtime/test/nav/menu.test.ts packages/runtime/test/nav/shell.test.tsx",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/e2e",
+        "e2e",
+        "apps",
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract",
+        "packages/runtime/src/nav/menu.ts",
+        "packages/runtime/src/nav/toNav.ts",
+        "packages/runtime/src/render",
+        "packages/ui/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S02",
+      "title": "The table personal_pages, the part pages and its removal",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides whose rows are read and deleted, what a restore, a deletion and an export do with them and what the audit log keeps; a mistake here shows one person's pages to another, so opus at high builds and opus at high reviews. It ends with the whole run that also proves TUP3S01.",
+      "depends_on": [
+        "TUP3S01"
+      ],
+      "covers": [
+        "Q47.301",
+        "Q47.305"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Export:' 'Reached by:' 'Restore:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S02.md || { echo \"TUP3S02: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: exit 0 in [0-9.,]+ s, covers TUP3S01 and TUP3S02' autobuild/reports/TUP3S02.md || { echo 'TUP3S02: the report has no line of the form: Verify: exit 0 in <n> s, covers TUP3S01 and TUP3S02'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S02.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S02.review.md || { echo \"TUP3S02: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q 'C47-7' docs/OPEN_QUESTIONS.md || { echo 'docs/OPEN_QUESTIONS.md has no C47-7'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/personal-pages-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/personal/pages-part.test.ts packages/server/test/personal/load.test.ts packages/server/test/personal/forget.test.ts packages/server/test/personal/world.test.ts packages/server/test/export/export-secrets.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore/record-version.test.ts packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/other-tenants.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:contract packages/db/test/contract packages/server/test/isolation/tables.test.ts packages/server/test/isolation/whole.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/e2e",
+        "e2e",
+        "apps",
+        "packages/runtime/src/nav/menu.ts",
+        "packages/runtime/src/nav/toNav.ts",
+        "packages/runtime/src/render",
+        "packages/api-contract/src",
+        "packages/server/src/personal/parts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S03",
+      "title": "Making, changing, removing and listing own pages",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New procedures that write a person's own rows from a tree a browser sends: checking by the caller's rights, one page for a repeated command, and refusals that tell nothing; opus at high on both sides because it is a change to permissions.",
+      "depends_on": [
+        "TUP3S02"
+      ],
+      "covers": [
+        "Q47.302",
+        "Q47.304"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Refusals:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S03.md || { echo \"TUP3S03: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUP3S03.md || { echo 'TUP3S03: the report has no line of the form: Verify: exit 0 in <n> s'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S03.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S03.review.md || { echo \"TUP3S03: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/pages.test.ts packages/server/test/personal/pages-part.test.ts packages/server/test/personal/matrix.test.ts packages/server/test/personal/forget.test.ts packages/api-contract/test packages/server/test/share",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/assistant packages/server/test/billing-stage packages/i18n/test/i18n.test.ts tools/checks/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/assistant-actions.mjs --only-groups=personal",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/e2e",
+        "e2e",
+        "apps",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/server/src/personal/parts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S04",
+      "title": "Opening an own page: cut to the rights of the moment, and the judge of it",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one place that answers a stored page, and the generator and judge the KPI and the test share: what the cut does not see is shown to a person who may not see it, so opus at high builds it, generated pages through the real procedures judge it and opus at high reviews it with planted faults.",
+      "depends_on": [
+        "TUP3S03"
+      ],
+      "covers": [
+        "Q47.303",
+        "Q47.304"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Generated:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S04.md || { echo \"TUP3S04: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: shared run of TUP3S06, not run yet' autobuild/reports/TUP3S04.md || { echo 'TUP3S04: the report has no line of the form: Verify: shared run of TUP3S06, not run yet'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S04.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S04.review.md || { echo \"TUP3S04: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/pages-open.test.ts packages/server/test/personal/pages-generated.test.ts packages/server/test/personal/pages.test.ts packages/server/test/personal/matrix.test.ts packages/server/test/assistant/screens.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract/test packages/server/test/assistant/rules.test.ts packages/server/test/assistant/card.test.ts packages/server/test/billing-stage packages/i18n/test/i18n.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/assistant-actions.mjs --only-groups=personal",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/e2e",
+        "e2e",
+        "apps",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/server/src/personal/parts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S05",
+      "title": "The address /my/<id>, and the menu gets its own pages",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Only apps/client: the page follows a finished one of main (the shared screen) state by state and one line hands the pages to the shell; the brief fixes both, the tests drive the real router and shell, and opus reviews at high.",
+      "depends_on": [
+        "TUP3S01",
+        "TUP3S04"
+      ],
+      "covers": [
+        "Q47.306",
+        "Q47.307"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Made of:' 'NOT FROM BLOCKS: /my/<id>:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S05.md || { echo \"TUP3S05: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: shared run of TUP3S06, not run yet' autobuild/reports/TUP3S05.md || { echo 'TUP3S05: the report has no line of the form: Verify: shared run of TUP3S06, not run yet'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S05.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S05.review.md || { echo \"TUP3S05: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test apps/client/test/own-page.test.tsx apps/client/test/shell-personal.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/shell-other-user.test.tsx apps/client/test/shared-screen.test.tsx apps/client/test/navigation.test.tsx",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi",
+        "tools/e2e",
+        "e2e",
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/api-contract",
+        "packages/ui/src",
+        "packages/runtime/src",
+        "packages/blocks/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S06",
+      "title": "The whole path in a browser, and KUP10 as a measure",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One browser test and a wrapper after finished examples: the generator and the judge are TUP3S04's. The measure is proven by a planted leak that must turn it red, and opus at high reviews whether both could pass on a broken product. It ends with the whole run that also proves TUP3S04 and TUP3S05.",
+      "depends_on": [
+        "TUP3S04",
+        "TUP3S05"
+      ],
+      "covers": [
+        "Q47.303",
+        "Q47.306",
+        "Q47.307"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Browser time:' 'Red before:' 'KUP10 seconds:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S06.md || { echo \"TUP3S06: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: exit 0 in [0-9.,]+ s, covers TUP3S04, TUP3S05 and TUP3S06' autobuild/reports/TUP3S06.md || { echo 'TUP3S06: the report has no line of the form: Verify: exit 0 in <n> s, covers TUP3S04, TUP3S05 and TUP3S06'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S06.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S06.review.md || { echo \"TUP3S06: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/personal.test.ts tools/kpi/test/personal-measures.test.ts packages/server/test/personal/pages-generated.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/personal.mjs --only KUP10 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm exec playwright test e2e/a11y/own-page.spec.ts --trace off",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/server-admin/src",
+        "packages/runtime/src",
+        "packages/blocks/src",
+        "packages/ui/src",
+        "packages/server/src/personal/parts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S07",
+      "title": "Hardening of the whole track, and its independent review",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The last pass over a change to permissions: the attack cases against the whole, and the repairs. Its review is the independent review docs/REQUIREMENTS.md section 12 requires, by an agent that has not seen the work, over the whole range of the track; it runs on fable at high, as autobuild/COORDINATION.md section 13 requires for permissions. The chain session is told before it starts.",
+      "depends_on": [
+        "TUP3S01",
+        "TUP3S02",
+        "TUP3S03",
+        "TUP3S04",
+        "TUP3S05",
+        "TUP3S06"
+      ],
+      "covers": [
+        "Q47.301",
+        "Q47.302",
+        "Q47.303",
+        "Q47.304",
+        "Q47.305",
+        "Q47.306",
+        "Q47.307"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Rule 14:' 'Attacks:' 'Export:' 'For the chain session:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S07.md || { echo \"TUP3S07: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -qxE 'Verify: shared run of TUP3S08, not run yet' autobuild/reports/TUP3S07.md || { echo 'TUP3S07: the report has no line of the form: Verify: shared run of TUP3S08, not run yet'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S07.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:' 'Verdict:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S07.review.md || { echo \"TUP3S07: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/personal-pages-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/personal packages/runtime/test/personal packages/runtime/test/nav apps/client/test/own-page.test.tsx apps/client/test/shell-personal.test.tsx packages/api-contract/test/contract.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/personal.mjs --only KUP10 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "tools/checks",
+        "tools/accept",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "tools/kpi/lib.mjs",
+        "packages/db/migrations/tenant/[0-3]*",
+        "packages/db/migrations/tenant/4[0-6]*",
+        "packages/db/migrations/tenant/47[0-3]0_*"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP3S08",
+      "title": "Acceptance: documents, readings and the whole runs",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents after a finished form, then commands and their readings, on the source TUP3S07's review left; no product file is changed here. Opus at high reviews every sentence against the code and every reading against its record.",
+      "depends_on": [
+        "TUP3S07"
+      ],
+      "covers": [
+        "Q47.301",
+        "Q47.302",
+        "Q47.303",
+        "Q47.304",
+        "Q47.305",
+        "Q47.306",
+        "Q47.307"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'K1 seconds:' 'K3, K5, K7:' 'Frozen files:' 'Deleted files:' 'Deploy:' 'For the chain session:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S08.md || { echo \"TUP3S08: the report has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e '\nconst fs=require(\"fs\"),cp=require(\"child_process\");const git=(...a)=>cp.execFileSync(\"git\",a,{encoding:\"utf8\"});\nconst no=(m)=>{console.error(\"TUP3S08: \"+m);process.exit(1)};\nconst r=fs.readFileSync(\"autobuild/reports/TUP3S08.md\",\"utf8\");\nif(/^Verify: exit 0 in [0-9.,]+ s$/m.test(r))process.exit(0);\nconst sha=(r.match(/^Verify: GitHub run \\d+, head ([0-9a-f]{40}), every job green$/m)||[])[1];\nif(!sha)no(\"no line \\\"Verify: exit 0 in <n> s\\\" or \\\"Verify: GitHub run <id>, head <sha>, every job green\\\"\");\ntry{git(\"merge-base\",\"--is-ancestor\",sha,\"HEAD\")}catch{no(\"head \"+sha+\" is not in this branch\")}\nconst f=\"autobuild/reports/TUP3S08.review.md\",v=fs.existsSync(f)?fs.readFileSync(f,\"utf8\"):\"\";\nconst said=((v.match(/^Changed after the run: (.+)$/m)||[])[1]||\"\").split(/[\\s,`]+/);\nconst S=\"tools/accept/suites.json\",ok=(p)=>p.startsWith(\"autobuild/\")||(p.startsWith(\"docs/\")&&!p.startsWith(\"docs/contracts/\"))||p===S||said.includes(p);\nconst bad=[...new Set([...git(\"diff\",\"--name-only\",sha).split(\"\\n\"),...git(\"ls-files\",\"--others\",\"--exclude-standard\").split(\"\\n\")])].filter((p)=>p&&!ok(p));\nif(bad.length)no(\"changed since the run: \"+bad.join(\", \"));\nconst a=JSON.parse(git(\"show\",sha+\":\"+S)),b=JSON.parse(fs.readFileSync(S,\"utf8\"));\na.suites.forEach((s,i)=>{const t=b.suites[i];if(t&&t.minPassed>s.minPassed)s.minPassed=t.minPassed});\nif(JSON.stringify(a)!==JSON.stringify(b))no(S+\": more than a raised floor\");\n'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node -e '\nconst fs=require(\"fs\");const no=(m)=>{console.error(\"TUP3S08: \"+m);process.exit(1)};\nconst r=fs.readFileSync(\"autobuild/reports/TUP3S08.md\",\"utf8\");\nconst e=JSON.parse(fs.readFileSync(\"docs/acceptance/suites.json\",\"utf8\")).find((x)=>x.id===\"test:e2e\")||{};\nif(/^Browser suite: exit 0$/m.test(r)){if(e.result!==\"pass\"||e.exitCode!==0)no(\"docs/acceptance/suites.json does not say that test:e2e passed\");process.exit(0)}\nif(!/^Browser suite: missed on time after 2,400 s, \\d+ passed, 0 failed; GitHub run \\d+, head [0-9a-f]{40}, e2e jobs green$/m.test(r))no(\"no line \\\"Browser suite: exit 0\\\" or the exact form of a run missed on time\");\nif(e.timedOut!==true||e.exitCode!==null)no(\"docs/acceptance/suites.json does not say that test:e2e was stopped by its limit\");\n'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ ! -s autobuild/reports/TUP3S08.review.md ] || for w in 'Ran:' 'Planted:' 'Callers:' 'Read:' 'Changed after the run:'; do grep -q \"^$w ..\" autobuild/reports/TUP3S08.review.md || { echo \"TUP3S08: the review has no line starting $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for k in K1 K2 K4 K6 KUP10; do grep -qE \"^[|] 20[0-9-]+ [|] TUP3S08 [|] $k [|].*target met\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no met reading of TUP3S08 for $k\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q '^## Own pages (track TUP3' docs/ARCHITECTURE.md && grep -q '^## Final build, track TUP3' docs/BUILD_REPORT.md && grep -q '^## Final build, track TUP3' docs/DECISIONS.md && grep -q 'TUP3' docs/THREAT_MODEL.md && grep -q 'personal_pages' docs/ARCHITECTURE.md || { echo 'a document of the acceptance lacks its section of TUP3'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "out=$(node tools/accept/run.mjs --floor 2>&1) && exit 0; echo \"$out\"; grep -q '^Browser suite: missed on time after 2,400 s, ' autobuild/reports/TUP3S08.md && [ \"$(echo \"$out\" | grep -cE '^ *test:[a-z0-9]+: ')\" = 1 ] && echo \"$out\" | grep -qE '^ *test:e2e: result is fail, not pass$'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal packages/runtime/test/personal apps/client/test/own-page.test.tsx",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/jobs/src",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/assistant/screens.ts",
+        "packages/server/src/assistant/screen-refs.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "tools/checks/personal-tables.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "packages",
+        "apps",
+        "e2e",
+        "tools/checks",
+        "tools/kpi",
+        "tools/e2e",
+        "tools/db",
+        "tools/test",
+        "tools/accept/run.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}

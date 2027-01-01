@@ -72,6 +72,7 @@ function DetailView({
   id,
   settings,
   emit,
+  leads,
   type,
   row,
   reread,
@@ -88,6 +89,10 @@ function DetailView({
     () => resolveSections(type, settings.sections, false),
     [type, settings.sections],
   );
+  // "Edit" opens a page, so it is drawn only when its event leads there (`BlockProps.leads`). A
+  // button that acts in the block itself, such as deleting the record, leads to no page: an unbound
+  // event never hides it.
+  const canEdit = type.access.update.allow && leads?.('edit') !== false;
   const plans = useFormulaPlans(type.id);
   const modes = modesOf(plans);
   const fieldIds = sections.flatMap((s) => s.fields.map((f) => f.ref));
@@ -100,7 +105,13 @@ function DetailView({
       data-record-id={row.id}
       className="flex flex-col gap-4"
     >
-      <Actions type={type} row={row} showPdf={settings.showPdf} emit={emit} onDelete={onDelete} />
+      <Actions
+        canEdit={canEdit}
+        row={row}
+        showPdf={settings.showPdf}
+        emit={emit}
+        onDelete={onDelete}
+      />
       {sections.map((section, i) => (
         <Card key={i} data-slot="detail-section" className="gap-5 p-4 shadow-none sm:p-6">
           {section.title ? (

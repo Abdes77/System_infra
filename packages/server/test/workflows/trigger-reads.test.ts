@@ -7,7 +7,8 @@
 // make on every record, else `run_as_exceeds`, as `coverIssues` judges a service role. First on
 // stacks built by hand (the reviewer's scratch test, adapted to the rule), then on the API:
 // `builder.publish` and `builder.rollback` refuse the exfiltrating workflow and write nothing, and
-// a workflow within the publisher's unconditional reads still publishes.
+// a workflow within the publisher's unconditional reads still publishes. TUI04S01: who saved the
+// record of a record trigger is such a read (`updatedBy`), run as the person or as a role.
 import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
 import { applyDraftOps, getDraft, getPublished, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
@@ -162,6 +163,8 @@ describe('D1 (F-25): a runAs trigger workflow reads only what its publisher read
     expect(codes(copied)).toEqual([[path, 'run_as_exceeds']]);
     expect(exceeds(copied)).toEqual([
       { path: `steps.${STEP.a}.values.${F.text}`, typeId: TICKET, field: F.subject },
+      // TUI04S01: the note made names who saved the ticket.
+      { path: `steps.${STEP.a}`, typeId: TICKET, field: 'updatedBy' },
     ]);
   });
 
@@ -196,7 +199,11 @@ describe('D1 (F-25): a runAs trigger workflow reads only what its publisher read
     const told = wf(asTrigger, [
       { id: STEP.a, type: 'notify', to: { users: [USER] }, title: { en: 'x' }, record: 'trigger' },
     ]);
-    expect(exceeds(told)).toEqual([{ path: `steps.${STEP.a}`, typeId: TICKET, field: 'id' }]);
+    expect(exceeds(told)).toEqual([
+      { path: `steps.${STEP.a}`, typeId: TICKET, field: 'id' },
+      // TUI04S01: the notice names who saved the ticket.
+      { path: `steps.${STEP.a}`, typeId: TICKET, field: 'updatedBy' },
+    ]);
     // The old values of an update, and a ticket reached through a note's reference.
     const old = wf(asTrigger, [email('{{ old.subject }}')], triggerOn(TICKET, { on: ['updated'] }));
     expect(exceeds(old)).toEqual([
@@ -369,6 +376,407 @@ describe('D1 review (F-28): a placeholder drawing a record reads its label field
   });
 });
 
+// ---------- who saved the record (TUI04S01) ----------
+
+// The finding: a publisher who reads tickets only under a condition learns, through a workflow on
+// "a ticket is saved", who saved a ticket he may not read. That person is the ticket's `updatedBy`.
+describe('TUI04S01: who saved a record is told only to a publisher who reads every record of the type', () => {
+  const R = { writer: id(70), wide: id(71), notes: id(72), some: id(73), writerSvc: id(76) };
+  const F_NAMED = id(74);
+  const everything = { read: all, create: all, update: all };
+  const someTickets = { read: { allow: true, when: onlyEmptyPriority } };
+  const PEOPLE: Obj[] = [
+    ...OBJECTS,
+    // The publisher: tickets without a priority only, though he may update every one; all notes.
+    role(
+      R.writer,
+      'writer',
+      { customize: true },
+      { [TICKET]: { ...someTickets, update: all }, [NOTE]: everything },
+    ),
+    // The same publisher reading every ticket.
+    role(R.wide, 'wide', { customize: true }, { [TICKET]: everything, [NOTE]: everything }),
+    // Service roles the publisher holds all of: notes alone, and the tickets he reads himself.
+    role(R.notes, 'svc_notes', {}, { [NOTE]: everything }),
+    role(R.some, 'svc_some', {}, { [TICKET]: someTickets }),
+    // The publisher's own rights on tickets as a service role: it updates the tickets it reads.
+    role(R.writerSvc, 'svc_writer', {}, { [TICKET]: { ...someTickets, update: all } }),
+  ];
+  /** A template field with the key `trigger_user`: it answers before the person. */
+  const named = field(F_NAMED, TICKET, 'trigger_user', 'text');
+  const stackWith = (layer: Obj[], tenant: Obj[]): ConfigStack =>
+    ({
+      layers: [{ templateId: TEMPLATE, version: 1, doc: { schemaVersion: 2, objects: layer } }],
+      doc: { schemaVersion: 2, objects: tenant },
+    }) as ConfigStack;
+  const EMPTY = stackWith(PEOPLE, []);
+  const writer = publishedHolder(EMPTY, [R.writer], USER, null);
+  const wide = publishedHolder(EMPTY, [R.wide], USER, null);
+  const check = (before: ConfigStack, after: ConfigStack, who = writer) =>
+    workflowPublishIssues({ holder: who, staff: false, activeLimit: 50, before, after });
+  const publishing = (w: Obj, who = writer) => check(EMPTY, stackWith(PEOPLE, [w]), who);
+  const at = (memberPath: string) => ({ path: memberPath, typeId: TICKET, field: 'updatedBy' });
+  const refusedFor = (...found: unknown[]) => [
+    { path, code: 'run_as_exceeds', message: JSON.stringify(found) },
+  ];
+
+  const asNotes = { kind: 'role', roleId: R.notes };
+  const asSome = { kind: 'role', roleId: R.some };
+  const IN_BODY = `steps.${STEP.a}.body.en`;
+  const notice = (title: string): Obj => ({
+    id: STEP.a,
+    type: 'notify',
+    to: { users: [USER] },
+    title: { en: title },
+  });
+  const newNote = (more: Obj = {}): Obj => ({
+    id: STEP.a,
+    type: 'createRecord',
+    typeId: NOTE,
+    values: {},
+    ...more,
+  });
+  const constant = { [F.text]: { formula: '"x"' } };
+  const savedWhen = triggerOn(TICKET, { when: { formula: 'trigger_user = trigger_user' } });
+  const deleted = triggerOn(TICKET, { on: ['deleted'] });
+
+  const TELLING: [string, Obj, unknown[]][] = [
+    ['a mail', wf(asTrigger, [email('{{ trigger_user }}')]), [at(IN_BODY)]],
+    ['a mail, run as a role', wf(asNotes, [email('{{ trigger_user }}')]), [at(IN_BODY)]],
+    [
+      'a mail after a deletion',
+      wf(asTrigger, [email('{{ trigger_user }}')], deleted),
+      [at(IN_BODY)],
+    ],
+    [
+      'a mail after a deletion, run as a role',
+      wf(asNotes, [email('{{ trigger_user }}')], deleted),
+      [at(IN_BODY)],
+    ],
+    ['the condition', wf(asTrigger, [email('Hi')], savedWhen), [at('trigger.when')]],
+    ['the condition, run as a role', wf(asNotes, [email('Hi')], savedWhen), [at('trigger.when')]],
+    ['the function', wf(asTrigger, [email('{{ CURRENT_USER() }}')]), [at(IN_BODY)]],
+    ['a notice with the title x', wf(asTrigger, [notice('x')]), [at(`steps.${STEP.a}`)]],
+    ['a notice with {actor}', wf(asTrigger, [notice('{actor}')]), [at(`steps.${STEP.a}`)]],
+    ['a new record', wf(asTrigger, [newNote()]), [at(`steps.${STEP.a}`)]],
+    [
+      'the person as a value of a new record, run as a role',
+      wf(asNotes, [
+        { ...newNote(), values: { [F.text]: { formula: 'IF(trigger_user = trigger_user, "y")' } } },
+      ]),
+      [at(`steps.${STEP.a}.values.${F.text}`)],
+    ],
+    [
+      'another record updated',
+      wf(asTrigger, [
+        newNote({ saveAs: 'made', next: STEP.b }),
+        {
+          id: STEP.b,
+          type: 'updateRecord',
+          target: { kind: 'var', name: 'made' },
+          values: constant,
+        },
+      ]),
+      [at(`steps.${STEP.a}`), at(`steps.${STEP.b}`)],
+    ],
+    [
+      'the recipient of a notice, run as a role',
+      wf(asNotes, [{ ...notice('x'), to: { userFields: [{ formula: 'trigger_user' }] } }]),
+      [at(`steps.${STEP.a}.to.userFields.0`)],
+    ],
+    [
+      'an input of a connected system, run as a role',
+      wf(asNotes, [
+        {
+          id: STEP.a,
+          type: 'callConnector',
+          connectionId: id(60),
+          operation: 'request',
+          input: { who: { formula: 'trigger_user' } },
+        },
+      ]),
+      [at(`steps.${STEP.a}.input.who`)],
+    ],
+  ];
+
+  it.each(TELLING)('refused: %s', (_label, w, found) => {
+    expect(publishing(w)).toEqual(refusedFor(...found));
+  });
+
+  it.each(TELLING)('published by who reads every ticket: %s', (_label, w) => {
+    expect(publishing(w, wide)).toEqual([]);
+  });
+
+  it('refused: the finding as it was written, and an update of a record found by a formula', () => {
+    // `trigger_user` has no members (the formula is invalid too), but the refusal names the read.
+    for (const runAs of [asTrigger, asNotes]) {
+      expect(publishing(wf(runAs, [email('{{ trigger_user.email }}')]))[0]).toEqual(
+        refusedFor(at(IN_BODY))[0],
+      );
+    }
+    const related = {
+      id: STEP.a,
+      type: 'updateRecord',
+      target: { kind: 'formula', typeId: NOTE, id: { formula: 'related' } },
+      values: constant,
+    };
+    // On a note, which the publisher reads always, it publishes; the reads name the note's person.
+    const onNote = wf(asTrigger, [related], triggerOn(NOTE));
+    expect(publishing(onNote)).toEqual([]);
+    expect(workflowReads(toSchemaView(effectiveConfig(EMPTY)), onNote.body)).toContainEqual({
+      path: `steps.${STEP.a}`,
+      typeId: NOTE,
+      fieldId: 'updatedBy',
+    });
+  });
+
+  it('still published: a button, the trigger’s own record, a role that names nobody', () => {
+    const button = { kind: 'button', typeId: TICKET };
+    const all4 = [
+      email('{{ trigger_user }} {{ CURRENT_USER() }}', STEP.b),
+      { ...notice('x'), id: STEP.b },
+    ];
+    expect(publishing(wf(asTrigger, all4, button))).toEqual([]);
+    expect(publishing(wf(asNotes, all4, button))).toEqual([]);
+    const ownRecord = {
+      id: STEP.a,
+      type: 'updateRecord',
+      target: { kind: 'trigger' },
+      values: { [F.subject]: { formula: '"seen"' } },
+    };
+    // The trigger's own record carries the person already: the step is no read of `updatedBy`.
+    const own = wf(asTrigger, [ownRecord]);
+    expect(publishing(own, wide)).toEqual([]);
+    expect(
+      workflowReads(toSchemaView(effectiveConfig(EMPTY)), own.body).filter(
+        (r) => r.fieldId === 'updatedBy',
+      ),
+    ).toEqual([]);
+    // A run as a role writes and notifies as nobody, and `CURRENT_USER()` is empty there.
+    expect(publishing(wf(asNotes, [notice('{actor}')]))).toEqual([]);
+    expect(publishing(wf(asNotes, [newNote()]))).toEqual([]);
+    expect(publishing(wf(asNotes, [email('{{ CURRENT_USER() }}')]))).toEqual([]);
+    // What a covered role reads itself, `updated_by` included, is judged by its cover alone.
+    expect(publishing(wf(asSome, [email('{{ updated_by }}')]))).toEqual([]);
+  });
+
+  // The review's finding: the store finds the record of an update through the read rule
+  // (permissions.md §4.3), so the publisher who may update every ticket but reads only those
+  // without a priority cannot change another ticket himself. A run as the triggering user could:
+  // emptying the priority moved every saved ticket into his view, who saved it included.
+  it('review: an update by a run as the triggering user needs the read of every record too', () => {
+    const update = (target: Obj, values: Obj): Obj => ({
+      id: STEP.a,
+      type: 'updateRecord',
+      target,
+      values,
+    });
+    const blank = { [F.priority]: { formula: 'BLANK' } };
+    const seen = { [F.subject]: { formula: '"seen"' } };
+    const refused = refusedFor({ step: STEP.a, action: 'update' });
+    const cases: [string, Obj][] = [
+      ['the trigger’s record into view', wf(asTrigger, [update({ kind: 'trigger' }, blank)])],
+      ['the trigger’s record, any field', wf(asTrigger, [update({ kind: 'trigger' }, seen)])],
+      [
+        'a button’s record',
+        wf(asTrigger, [update({ kind: 'trigger' }, blank)], { kind: 'button', typeId: TICKET }),
+      ],
+    ];
+    for (const [label, w] of cases) {
+      expect(publishing(w), label).toEqual(refused);
+      expect(publishing(w, wide), label).toEqual([]);
+    }
+    // A ticket found by a formula, from a note (every note is read): the update alone is refused.
+    const found = wf(
+      asTrigger,
+      [update({ kind: 'formula', typeId: TICKET, id: { formula: 'ticket' } }, blank)],
+      triggerOn(NOTE),
+    );
+    expect(publishing(found).map((i) => [i.path, i.code])).toEqual([[path, 'run_as_exceeds']]);
+    expect(JSON.parse(publishing(found)[0]?.message ?? '[]')).toContainEqual({
+      step: STEP.a,
+      action: 'update',
+    });
+    expect(publishing(found, wide)).toEqual([]);
+    // The rule is of the read: who reads every ticket and updates under a condition was refused
+    // before; who reads and updates every note still publishes an update of a note.
+    const note = wf(asTrigger, [update({ kind: 'trigger' }, constant)], triggerOn(NOTE));
+    expect(publishing(note)).toEqual([]);
+    // A run as a role updates what the role reads, which the publisher holds: not judged here.
+    const asWriter = { kind: 'role', roleId: R.writerSvc };
+    expect(publishing(wf(asWriter, [update({ kind: 'trigger' }, blank)]))).toEqual([]);
+  });
+
+  // Two more shapes of the same rule.
+  it('TUI04S01b: an update of a type the publisher reads through a link rule is refused; who reads every record publishes it', () => {
+    // Reads the notes whose ticket he reads, and updates every note.
+    const linked = id(77);
+    const layer = [
+      ...PEOPLE,
+      role(
+        linked,
+        'linked',
+        { customize: true },
+        {
+          [TICKET]: everything,
+          [NOTE]: { ...everything, read: { allow: true, via: [{ field: F.link }] } },
+        },
+      ),
+    ];
+    const who = publishedHolder(stackWith(layer, []), [linked], USER, null);
+    expect(who.policy.types[NOTE]?.read).toMatchObject({ allow: true, via: [{ field: F.link }] });
+    const ofTrigger = wf(
+      asTrigger,
+      [{ id: STEP.a, type: 'updateRecord', target: { kind: 'trigger' }, values: constant }],
+      { kind: 'button', typeId: NOTE },
+    );
+    const publish = (holder: typeof who) =>
+      check(stackWith(layer, []), stackWith(layer, [ofTrigger]), holder);
+    expect(publish(who)).toEqual(refusedFor({ step: STEP.a, action: 'update' }));
+    expect(publish(wide)).toEqual([]);
+  });
+
+  it('TUI04S01b: an update of the record a step before it created (a `var` target) needs the read of its type too', () => {
+    // Creates and updates every note, but reads only those without a text.
+    const some = id(78);
+    const noText = { v: 1, root: { op: 'empty', arg: { field: F.text } } };
+    const layer = [
+      ...PEOPLE,
+      role(
+        some,
+        'some_notes',
+        { customize: true },
+        { [TICKET]: everything, [NOTE]: { ...everything, read: { allow: true, when: noText } } },
+      ),
+    ];
+    const who = publishedHolder(stackWith(layer, []), [some], USER, null);
+    const made = newNote({ saveAs: 'made', next: STEP.b });
+    const updateMade = {
+      id: STEP.b,
+      type: 'updateRecord',
+      target: { kind: 'var', name: 'made' },
+      values: constant,
+    };
+    const publish = (steps: Obj[], holder: typeof who) =>
+      check(stackWith(layer, []), stackWith(layer, [wf(asTrigger, steps)]), holder);
+    // Creating the note is his right; the update is refused, deliberately (docs/DECISIONS.md).
+    expect(publish([newNote()], who)).toEqual([]);
+    expect(publish([made, updateMade], who)).toEqual(
+      refusedFor({ step: STEP.b, action: 'update' }),
+    );
+    expect(publish([made, updateMade], wide)).toEqual([]);
+  });
+
+  it('a field `trigger_user` hidden from the service role leaves the name to the person', () => {
+    const layer = [...PEOPLE, named];
+    const publish = (runAs: Obj) =>
+      check(stackWith(layer, []), stackWith(layer, [wf(runAs, [email('{{ trigger_user }}')])]));
+    // The role that reads tickets reads the field; the role that reads none gets the person.
+    expect(publish(asSome)).toEqual([]);
+    expect(publish(asNotes)).toEqual(refusedFor(at(IN_BODY)));
+  });
+
+  // The merge of main (9d07091e0) joined two rules in the publish check: a portal role is one no
+  // run can act as (main, T20BS03) and who saved the record is judged for a run as a role too
+  // (TUI04S01). Joined, a portal role is judged by both as a role that does not exist.
+  it('review of the merge: a workflow on a portal role is refused as on a role that does not exist, whatever that role allows or hides', () => {
+    // A portal role beyond the publisher (it deletes tickets) that hides the field `trigger_user`.
+    const portal = id(79);
+    const beyond = role(
+      portal,
+      'x_portal',
+      {},
+      { [TICKET]: { read: all, delete: all, fields: { [F_NAMED]: 'hidden' } } },
+    );
+    (beyond.body as Obj).audience = 'portal';
+    const unusable = { path, code: 'missing_ref', message: JSON.stringify(['runAs.roleId']) };
+    const publish = (layer: Obj[], text: string) =>
+      check(
+        stackWith(layer, []),
+        stackWith(layer, [wf({ kind: 'role', roleId: portal }, [email(text)])]),
+      );
+    // Neither its rights beyond the publisher's nor its hidden field are judged: the field
+    // answers for the name, as it does for a role that is not live.
+    const withField = [...PEOPLE, named, beyond];
+    expect(publish(withField, 'Hello')).toEqual([unusable]);
+    expect(publish(withField, '{{ trigger_user }}')).toEqual([unusable]);
+    // Without such a field the name is the person, and that is refused as well.
+    expect(publish([...PEOPLE, beyond], '{{ trigger_user }}')).toEqual([
+      ...refusedFor(at(IN_BODY)),
+      unusable,
+    ]);
+  });
+
+  it('a type the publisher cannot read at all: refused, naming nothing', () => {
+    const blind = publishedHolder(EMPTY, [R.notes], USER, null);
+    for (const runAs of [asTrigger, asNotes]) {
+      const found = publishing(wf(runAs, [email('{{ trigger_user }}')]), blind);
+      expect(found.map((i) => [i.code, i.message])).toEqual([
+        ['run_as_exceeds', JSON.stringify([{ path: IN_BODY }])],
+        ['missing_ref', JSON.stringify(['trigger.typeId'])],
+      ]);
+    }
+  });
+
+  // The tenant removes the template's field `trigger_user`: the same formula now means the person.
+  const gone = {
+    id: F_NAMED,
+    kind: 'field',
+    key: 'trigger_user',
+    rev: 2,
+    base: { layer: TEMPLATE, rev: 1 },
+    removed: true,
+  };
+  const otherField = field(id(75), TICKET, 'x_other', 'text');
+
+  it.each([
+    ['as the triggering user', asTrigger],
+    ['as a role', asSome],
+  ])(
+    'an unchanged tenant workflow run %s that a schema change gives the person is refused',
+    (_label, runAs) => {
+      const w = wf(runAs, [email('{{ trigger_user }}')]);
+      const layer = [...PEOPLE, named];
+      const before = stackWith(layer, [w]);
+      expect(check(before, stackWith(layer, [w, gone]))).toEqual(refusedFor(at(IN_BODY)));
+      expect(check(before, stackWith(layer, [w, gone]), wide)).toEqual([]);
+      // Another change of the schema, and one after the name already meant the person: nothing new.
+      expect(check(before, stackWith(layer, [w, otherField]))).toEqual([]);
+      expect(check(stackWith(layer, [w, gone]), stackWith(layer, [w, gone, otherField]))).toEqual(
+        [],
+      );
+    },
+  );
+
+  it.each([
+    ['as the triggering user', asTrigger],
+    ['as a role', asSome],
+  ])(
+    'an unchanged template workflow run %s that a schema change gives the person is refused',
+    (_label, runAs) => {
+      const w = wf(runAs, [email('{{ trigger_user }}')]);
+      const layer = [...PEOPLE, named, w];
+      expect(check(stackWith(layer, []), stackWith(layer, [gone]))).toEqual(
+        refusedFor(at(IN_BODY)),
+      );
+      expect(check(stackWith(layer, []), stackWith(layer, [gone]), wide)).toEqual([]);
+      // What the template says itself is staff's work: nobody changed it.
+      const theirs = [...PEOPLE, w];
+      expect(check(stackWith(theirs, []), stackWith(theirs, []))).toEqual([]);
+      expect(check(stackWith(theirs, []), stackWith(theirs, [otherField]))).toEqual([]);
+    },
+  );
+
+  it('a name hidden from the publisher before and the person after is new, though both say only the path', () => {
+    const blind = publishedHolder(EMPTY, [R.notes], USER, null);
+    const w = wf(asSome, [email('{{ trigger_user }}')]);
+    const layer = [...PEOPLE, named];
+    expect(check(stackWith(layer, [w]), stackWith(layer, [w, gone]), blind)).toEqual(
+      refusedFor({ path: IN_BODY }),
+    );
+  });
+});
+
 function schemaOf() {
   // The schema of the template, as the publish check builds it.
   return toSchemaView(effectiveConfig(stack([])));
@@ -428,7 +836,7 @@ afterAll(async () => {
   await g?.discard();
 });
 
-const addWorkflow = (trigger: Obj, step: Obj) => {
+const addWorkflow = (trigger: Obj, step: Obj, runAs: Obj = { kind: 'trigger' }) => {
   const objectId = newId();
   return {
     op: 'add' as const,
@@ -440,7 +848,7 @@ const addWorkflow = (trigger: Obj, step: Obj) => {
         name: { en: 'A workflow' },
         enabled: true,
         trigger,
-        runAs: { kind: 'trigger' },
+        runAs,
         start: step.id,
         steps: [step],
       },
@@ -489,9 +897,10 @@ type Issues = { data?: { issues?: { path: string; code: string; message?: string
 
 describe('D1 (F-25) on the API: builder.publish and builder.rollback', () => {
   it('a deal workflow mailing or copying what the publisher reads only under a condition: run_as_exceeds, nothing written', async () => {
-    for (const [op, label] of [
-      [addWorkflow(onDeal, mailOut('{{ name }}')), 'an email out'],
-      [addWorkflow(onDeal, copyToCompany('name')), 'a copy into a company'],
+    for (const [op, label, more] of [
+      [addWorkflow(onDeal, mailOut('{{ name }}')), 'an email out', []],
+      // TUI04S01: the company made names who saved the deal, too.
+      [addWorkflow(onDeal, copyToCompany('name')), 'a copy into a company', ['updatedBy']],
     ] as const) {
       const { res, before } = await moverPublishes([op]);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
@@ -503,6 +912,7 @@ describe('D1 (F-25) on the API: builder.publish and builder.rollback', () => {
       ).toEqual([[`objects.${op.object.id}`, 'run_as_exceeds']]);
       expect(JSON.parse(issues[0]?.message ?? '[]'), label).toEqual([
         expect.objectContaining({ typeId: DEAL, field: NAME }),
+        ...more.map((field) => expect.objectContaining({ typeId: DEAL, field })),
       ]);
       expect(await stateOf(), `${label}: nothing written`).toEqual(before);
     }
@@ -522,6 +932,61 @@ describe('D1 (F-25) on the API: builder.publish and builder.rollback', () => {
       { op: 'remove', id: op.object.id },
       { op: 'remove', id: quiet.object.id },
     ]);
+  }, 180_000);
+
+  it('TUI04S01: a deal workflow that tells who saved a deal, as the person or as a role: run_as_exceeds, nothing written', async () => {
+    const asCond = { kind: 'role', roleId: COND_ROLE };
+    const told: Obj = {
+      id: newId(),
+      type: 'notify',
+      to: { roles: [COND_ROLE] },
+      title: { en: 'x' },
+    };
+    for (const [op, label] of [
+      [addWorkflow(onDeal, mailOut('{{ trigger_user }}')), 'a mail'],
+      [addWorkflow(onDeal, mailOut('{{ trigger_user }}'), asCond), 'a mail, run as a role'],
+      [addWorkflow(onDeal, told), 'a notice'],
+      [addWorkflow(onDeal, copyToCompany('"x"')), 'a new company'],
+    ] as const) {
+      const { res, before } = await moverPublishes([op]);
+      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+      const issues = (res.data as Issues).data?.issues ?? [];
+      expect(
+        issues.map((i) => [i.path, i.code]),
+        label,
+      ).toEqual([[`objects.${op.object.id}`, 'run_as_exceeds']]);
+      expect(JSON.parse(issues[0]?.message ?? '[]'), label).toEqual([
+        { path: expect.any(String), typeId: DEAL, field: 'updatedBy' },
+      ]);
+      expect(await stateOf(), `${label}: nothing written`).toEqual(before);
+    }
+    await g.discard();
+    // Every company is read: the same mail about a company publishes.
+    const company = addWorkflow(onCompany, mailOut('{{ trigger_user }}'));
+    const { res } = await moverPublishes([company]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    await seedPublish([{ op: 'remove', id: company.object.id }]);
+  }, 180_000);
+
+  it('TUI04S01: builder.rollback to a version whose workflow, run as a role, tells who saved a deal: run_as_exceeds, nothing written', async () => {
+    await g.discard();
+    const tells = addWorkflow(onDeal, mailOut('{{ trigger_user }}'), {
+      kind: 'role',
+      roleId: COND_ROLE,
+    });
+    const withIt = await seedPublish([tells]);
+    await seedPublish([{ op: 'remove', id: tells.object.id }]);
+    const before = await stateOf();
+    const back = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withIt });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    const issues = (back.data as Issues).data?.issues ?? [];
+    expect(issues.map((i) => [i.path, i.code])).toEqual([
+      [`objects.${tells.object.id}`, 'run_as_exceeds'],
+    ]);
+    expect(JSON.parse(issues[0]?.message ?? '[]')).toEqual([
+      { path: expect.any(String), typeId: DEAL, field: 'updatedBy' },
+    ]);
+    expect(await stateOf(), 'rollback: nothing written').toEqual(before);
   }, 180_000);
 
   it('builder.rollback to a version holding the exfiltrating workflow: run_as_exceeds, nothing written', async () => {
