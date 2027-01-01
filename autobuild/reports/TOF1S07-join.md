@@ -89,3 +89,7 @@ Taken in after TOF1S08b (TUI26's first part; TWS1, the websites). One file of co
 ## TOF1S09a (16fe832ac9)
 
 Joined after that. Git found no conflict in code; `typecheck` found one place where the two sides meet: S09a asks whoever works out what a company may use for the seats it bought (`AllowanceOf`), and main's websites gave two values. `siteAllowance` hands the seats on; the workspace's own question (`procedures/sites.ts`) is about features alone and gives none. In `docs/HUMAN_TODO.md` two items had the number 7.TOF1-2: S09a's is 7.TOF1-3.
+
+**Runs on the joined head `8f0834ab09`:** `typecheck`, `lint` and `check` 0. The tests of the database, the contract, the jobs, the signup, the offers, limits, billing, menu, sign-in, request path, websites, staff trials and lifecycle, and the seed: 344 files, 7,588 passed, 1 failed. `apps/` and `packages/runtime/`: 413 files, 10,842 passed. The browser suites `offers`, `signup-trial` and `signup`: 6 passed.
+
+The one that failed is "each reminder, the trial reminders, restricted and shut are mailed once …" of `packages/server/test/billing/advance-notices.test.ts`, at its limit of 5 s, each time it ran on this machine. It sweeps seven times over every company of the test database, which holds 4,936 here. `billing_state` for all of them takes 0.28 to 0.53 s with the body of 5990 and the same with that of 5998, so the change is not what it waits for. Nothing was changed for it; GitHub's run on a new database decides.
