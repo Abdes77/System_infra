@@ -91,8 +91,9 @@ export function boundKeeping(
               form.descriptions,
               ({ key }) => (has(values, key) ? values : form.values)[key],
             );
-            // A table without a version has none to name: the last save wins.
-            const expected = form.version === null ? null : (options?.version ?? form.version);
+            // A table without a version has none to name: the last save wins. Null where there is one now
+            // means the person saw none: it is sent as that, and the server says what came in between.
+            const expected = form.version === null || !options ? form.version : options.version;
             return {
               send: () =>
                 call(entry.write.procedure, spec.write.input(sent, expected, params, form.answer)),

@@ -139,6 +139,9 @@ export function createModuleSettings(input: ModuleSettingsInput) {
           asked = read();
           return asked;
         };
+        // Marked old first: after the clock of the device was set back, what is held would count as
+        // just read and be given without asking, and this loop would never end.
+        void cache.invalidateQueries({ ...exact, refetchType: 'none' });
         await client.fetchQuery({ ...options, queryFn, staleTime: 0 }).catch(nothing);
         if (asked) return (asked as Promise<D>).catch(() => null);
         // Somebody else's read was under way, which may have been dropped: asked once more.

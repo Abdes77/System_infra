@@ -1040,6 +1040,28 @@ describe('a write to the registry', () => {
     expect(now().values).toMatchObject({ greeting: 'Welcome', count: '8' });
   });
 
+  it('a lost answer is compared also after the clock of the device was set back', async () => {
+    await open();
+    set.mockImplementationOnce(async (input) => {
+      await serverSet(input);
+      throw lost();
+    });
+    const before = Date.now() - 3_600_000;
+    // It goes on by itself after a while, so that a loop that waits for it fails here and ends.
+    let asked = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => {
+      asked += 1;
+      return asked < 5_000 ? before : before + 7_200_000;
+    });
+    try {
+      expect(await save('greeting', 'Welcome')).toEqual(SAVED);
+      expect(asked).toBeLessThan(5_000);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(requests).toEqual(['settings.module.get', 'settings.module.set', 'settings.module.get']);
+  });
+
   it('a read asked before a save that answers later brings no old value back', async () => {
     await open();
     const old = deferred<never>();
@@ -1309,6 +1331,16 @@ describe('a write to a bound module', () => {
     expect(now().version).toBe(5);
     expect(await saveAll({ zone: 'CET' }, 4)).toMatchObject({ status: 'conflict' });
     expect(desk.rules.timeZone).toBe('EST');
+  });
+
+  it('nor is a first version that came in where the person saw none', async () => {
+    await open('desk');
+    expect(await saveAll({ zone: 'CET' }, null)).toMatchObject({
+      status: 'conflict',
+      current: { zone: 'UTC' },
+    });
+    expect(call.mock.calls[1]?.[1]).toMatchObject({ expectedVersion: null });
+    expect(desk).toMatchObject({ version: 4, rules: { timeZone: 'UTC' } });
   });
 
   it('a lost answer is compared with what is in force, trimmed', async () => {
