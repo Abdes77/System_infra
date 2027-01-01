@@ -1,6 +1,13 @@
 # TBLK3: hand-over, 1 January 2027
 
-**Going on since 1 January, 08:35 UTC (board order 1420); what this block says replaces the lines below where they differ.** Main a41261b5da is merged (7b7e05e870) and reviewed (`autobuild/reports/TBLK3merge1.review.md`); the briefs were brought up to it. New step S06b before S09; whole runs at S01, S03, S06b, S09, S08, S11 and the closing; 15 steps. First load: main 327.81 kB, limit 329.81, this branch 329.40. Points 3 and 4 below are done. At the next whole run main b5cbac3672 or newer is taken in.
+**Going on since 1 January, 08:35 UTC (board order 1420); what this block says replaces the lines below where they differ.**
+
+- Closed and reviewed: S01, S02a, S02b, S03. Next: S04, then S06, S06b, S09, S05, S07, S08, S10 to S13 (15 steps; whole runs at S01, S03, S06b, S09, S08, S11 and the closing).
+- The whole run of S03 holds S02a and S02b too; it runs on GitHub on e224cbc5c8 (`bash autobuild/steps/tblk3.sh await TBLK3S03`). S04's review gate asks for it.
+- Main is merged up to 954aa3f539 (bundles 23, 5, 24, 6). First load: main 328.14 kB, limit 330.14, this branch 329.96.
+- The reviews of S04, S09, S08 and S10 run on Opus while the account is at its Fable limit, each with a row in `autobuild/FABLE_OWED.md`.
+- Left open by reviews for S10 and S11: the browser's Back leaves the small form open over another page (`TBLK3S03.review.md`); three low points of `TBLK3S02b.review.md`.
+- Points 3 and 4 of "What the next builder does first" are done.
 
 Parked by board order 1343; nothing is wrong with the track. Work goes on from 5 January (chains A, C, D) or 7 January, 21:00 UTC (the account of chain E). Branch `claude/final-build-tblk3`, draft pull request 364 (not in the lane). The run is paused (`ab.mjs pause`), no agent and no run of this track is going, the check-in is switched off.
 
