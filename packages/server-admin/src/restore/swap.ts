@@ -4,7 +4,9 @@
 // 1. takes a lock of the run for the transaction (a second worker that finds it taken stops, and the
 //    run is resumed: `swap_running`) and looks for the run's `tenant.restore.applied`
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
-//    run goes on from that entry (a swap never runs twice);
+//    run goes on from that entry (a swap never runs twice). Then it asks the run row whether the run
+//    is still this worker's to swap: whoever ends the run holds the same lock while it writes that
+//    (`decideSwap`), so a swap and an end of the run never both happen;
 // 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
@@ -110,7 +112,7 @@ import {
   knownDeletions,
 } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
-import { failureCode, RestoreRefusal } from './errors.ts';
+import { failureCode, LeaseLost, RestoreRefusal } from './errors.ts';
 import { endLinks } from './links.ts';
 import {
   keepSent,
@@ -486,6 +488,42 @@ async function lockBeforeSwap(
   }
 }
 
+// ---- whether the swap was applied ----
+
+/** The run's own lock for the transaction, only tried: whoever holds it may be in the swap. */
+async function takeRunLock(q: Query, runId: string): Promise<void> {
+  const [own] = await q(`select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as mine`, [
+    `tenant_restore:${runId}`,
+  ]);
+  if (own?.mine !== true) throw new SwapUnsettled('swap_running');
+}
+
+/**
+ * The detail of the run's applied swap, or null when it is known not to have been applied: asked
+ * with the run's lock held, which a swap holds until its commit or its end is in the database. So a
+ * swap still open is never read as rolled back. With null, `write` runs before the lock is given
+ * back: what it writes into the run row (its end, its wait for the command) is there before any
+ * other swap of the run can begin. Throws `SwapUnsettled` when nobody can tell now.
+ */
+export async function decideSwap(
+  run: Pick<RestoreRun, 'id' | 'tenantId'>,
+  write?: () => Promise<void>,
+): Promise<JsonObject | null> {
+  try {
+    return await getTenantDb(run.tenantId, 'admin').read(async (tx) => {
+      const q = queryOf(tx);
+      await takeRunLock(q, run.id);
+      // A statement of its own, after the lock: it sees what the last holder committed.
+      const applied = await appliedDetail(q, run.tenantId, run.id);
+      if (applied === null) await write?.();
+      return applied;
+    });
+  } catch (error) {
+    if (error instanceof SwapUnsettled || error instanceof LeaseLost) throw error;
+    throw new SwapUnsettled(failureCode(error));
+  }
+}
+
 // ---- the change ----
 
 interface SwapOutcome {
@@ -614,13 +652,12 @@ function swapChange(
       // One swap of a run at a time. The second never waits here: it holds the tenant's records
       // lock shared, as every write, and the first may be about to take that one exclusively
       // (step 2), so each would wait for the other. It stops, is resumed and finds the entry below.
-      const [own] = await q(`select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as mine`, [
-        `tenant_restore:${run.id}`,
-      ]);
-      if (own?.mine !== true) throw new SwapUnsettled('swap_running');
+      await takeRunLock(q, run.id);
       // 1. The applied-row check: a swap that committed before a stop is never run again.
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
+      // Under the run's lock: ended or taken over meanwhile, this swap replaces nothing.
+      await ctx.keepLease();
       if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
@@ -845,15 +882,9 @@ export const swappingPhase: RestorePhase = async (ctx) => {
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {
-    let found: JsonObject | null;
-    try {
-      found =
-        error instanceof AlreadyApplied
-          ? error.detail
-          : await db.read((tx) => appliedDetail(queryOf(tx), run.tenantId, run.id));
-    } catch {
-      throw new SwapUnsettled(failureCode(error));
-    }
+    // The run is another worker's now, or has ended: nothing here decides about it.
+    if (error instanceof LeaseLost) throw error;
+    const found = error instanceof AlreadyApplied ? error.detail : await decideSwap(run);
     if (found === null) {
       // Rolled back: nothing live changed, the stage is kept.
       if (limitEnded(error)) return { next: 'needs_command' };

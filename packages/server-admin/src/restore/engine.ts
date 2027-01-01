@@ -17,7 +17,11 @@
 // the report of design 3.3; `staging` (stage.ts) and `swapping` (swap.ts, TRST1S06) replace the
 // tenant's rows in one transaction; `finishing` of a real run rebuilds the tenant's queue
 // pointers. A swap ended by the transaction limit leaves the run in `needs_command`, whose phase
-// is the swap again (the command resumes it without a limit). From the swap's commit on, an error
+// is the swap again (the command resumes it without a limit). In the swap's states a run is ended
+// `failed`, or left waiting for the command, only with the run's lock held and no entry of the swap
+// in the tenant's log (`decideSwap`): while another worker's swap is open the run stays as it is, and
+// a run whose swap was applied always goes on to `auth`. The lease is renewed while a phase from
+// the swap on works. From the swap's commit on, an error
 // never ends a run `failed`: it stays in its phase and is resumed. `auth` (access.ts, TRST1S07)
 // narrows the tenant's sign-in rows after the swap, in the same call as the swap whatever the
 // budget (the restored tenant never waits for it), and the check phase refuses
@@ -57,7 +61,7 @@ import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { type DeletedChoice, deletedChoice, dropDeletedIndex } from './deleted.ts';
-import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
+import { failureCode, LeaseLost, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 // Registers the replay hook `intake.stop`: every way into a restore passes this file.
 import './intake.ts';
 import './knowledge-replay.ts';
@@ -71,7 +75,7 @@ import {
   restoreSource,
 } from './source.ts';
 import { stagingPhase } from './stage.ts';
-import { RUN_OBJECT, SwapUnsettled, swappingPhase } from './swap.ts';
+import { APPLIED_ACTION, decideSwap, RUN_OBJECT, SwapUnsettled, swappingPhase } from './swap.ts';
 
 export { RestoreError, RestoreRefusal } from './errors.ts';
 export { RUN_OBJECT } from './swap.ts';
@@ -106,6 +110,8 @@ const BEFORE_SWAP: readonly RestoreRunState[] = [
 
 /** How long a claim holds a run, in seconds; renewed with every save. */
 export const LEASE_SECONDS = 60;
+/** How often the lease is renewed while a phase from the swap on works, in milliseconds. */
+export const RENEW_EVERY_MS = (LEASE_SECONDS * 1000) / 4;
 /** The time one `advanceRun` call works when the caller names none, in milliseconds. */
 export const DEFAULT_BUDGET_MS = 20_000;
 /** How long a finished dry run can be started from, in milliseconds. */
@@ -505,6 +511,8 @@ export async function requestRun(
   if (window === null) throw refuse('source_unavailable');
   if (at.getTime() < window.getTime()) throw refuse('at_too_old');
 
+  if (previewId !== null && (await appliedFrom(previewId, tenant.id))) throw refuse('preview_used');
+
   const runId = newId();
   const dryRun = previewId === null;
   try {
@@ -598,6 +606,32 @@ export async function requestRun(
 }
 
 /**
+ * Whether the tenant's own log holds the swap of a restore made from the preview, or of any since
+ * the preview was made. The log is written with the swap, so it also tells of one whose run row
+ * does not say so (one a version before ended `failed` while its swap was open).
+ */
+async function appliedFrom(previewId: string, tenantId: string): Promise<boolean> {
+  const rows = await platform().query(
+    `select p.created_at, array(
+              select r.id::text from platform.tenant_restore_runs r where r.preview_id = p.id) as runs
+       from platform.tenant_restore_runs p where p.id = $1::uuid`,
+    [previewId],
+  );
+  const made = asDate(rows[0]?.created_at);
+  if (made === null) return false;
+  const found = await getTenantDb(tenantId, 'admin').read((tx) =>
+    tx.query(
+      `select 1 as one from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.object_kind = $2 and a.action = $3
+          and (a.at > $4::timestamptz or a.object_id = any($5::text[]))
+        limit 1`,
+      [tenantId, RUN_OBJECT, APPLIED_ACTION, made.toISOString(), rows[0]?.runs as string[]],
+    ),
+  );
+  return found.length > 0;
+}
+
+/**
  * The tenant of a request, or its refusal. One another region than the control plane's serves is
  * refused, as its export and its deletion are (finding TS7B-F4): its files are in that region's
  * object store, so a preview would count every one of them as missing.
@@ -641,6 +675,8 @@ export interface PhaseContext {
   saveCursor(cursor: JsonObject): Promise<void>;
   /** Renews the lease. */
   renew(): Promise<void>;
+  /** Renews the lease and nothing else; throws when the run is not this worker's any more. */
+  keepLease(): Promise<void>;
   /** Whether the call's budget is spent: a phase that pages stops and answers `again`. */
   outOfTime(): boolean;
 }
@@ -714,8 +750,8 @@ const finishingPhase: RestorePhase = async (ctx) => {
     // restore. `sweep` and the copy's own end remove it.
     try {
       await ctx.closeSnapshot();
-    } catch {
-      run.report = { ...run.report, snapshotLeft: true };
+    } catch (error) {
+      run.report = { ...run.report, snapshotLeft: true, ...refusedMark(error) };
     }
     const { accessPoint: _used, ...ref } = run.sourceRef;
     run.sourceRef = ref;
@@ -768,6 +804,8 @@ export interface EngineOptions {
   objectStore?: ObjectStore | null;
   /** Keys per page of the counting phase; `COUNT_PAGE_KEYS` (500) when absent. */
   countPageKeys?: number;
+  /** How often the lease is renewed from the swap on; `RENEW_EVERY_MS` when absent (tests shorten it). */
+  renewEveryMs?: number;
 }
 
 export interface AdvanceOptions extends EngineOptions {
@@ -784,8 +822,17 @@ export interface AdvanceOptions extends EngineOptions {
   signal?: AbortSignal;
 }
 
-/** The run row changed under the worker: cancelled, or its lease taken after it ran out. */
-class LeaseLost extends Error {}
+/** What the report keeps of a copy whose stored reference was refused (the alert's rule reads it). */
+const refusedMark = (error: unknown): JsonObject =>
+  failureCode(error) === 'source_refused' ? { sourceRefused: true } : {};
+
+/** The run's reference, which must be the run's own, for the calls that read or delete by it. */
+function ownRef(run: RestoreRun): RestoreSourceRef {
+  if (run.sourceRef.runId !== run.id) {
+    throw new RestoreSourceError('source_refused', 'the reference is of another run');
+  }
+  return run.sourceRef as unknown as RestoreSourceRef;
+}
 
 class Worker {
   run: RestoreRun;
@@ -861,12 +908,42 @@ class Worker {
     Object.assign(this.run, runOf(row));
   }
 
+  /**
+   * Renews the lease and nothing else. Throws `LeaseLost` when the run is not in this state any
+   * more, is ending `failed`, or another owner holds it.
+   */
+  async keepLease(): Promise<void> {
+    const rows = await platform().query(
+      `update platform.tenant_restore_runs
+          set lease_until = coalesce($4::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
+        where id = $1::uuid and lease_owner = $2::uuid and state = $3
+          and not (phase_cursor ? 'failing')
+        returning id`,
+      [this.run.id, this.owner, this.run.state, this.leaseNow()],
+    );
+    if (rows.length === 0) throw new LeaseLost();
+  }
+
+  /** Runs a phase; from the swap on, where a step can outlast the lease, the lease is renewed. */
+  async work(phase: RestorePhase, ctx: PhaseContext): Promise<PhaseResult> {
+    if (this.run.dryRun || BEFORE_SWAP.includes(this.run.state)) return phase(ctx);
+    const timer = setInterval(() => {
+      // One that fails is tried again; a lease really lost is met by the phase's own writes.
+      this.keepLease().catch(() => {});
+    }, this.opts.renewEveryMs ?? RENEW_EVERY_MS);
+    try {
+      return await phase(ctx);
+    } finally {
+      clearInterval(timer);
+    }
+  }
+
   async snapshot(): Promise<Record<string, SnapshotOverride>> {
     if (this.overrides) return this.overrides;
     const r = this.run;
     if (typeof r.sourceRef.kind === 'string') {
       if (r.sourceKind !== this.source.kind) throw new RestoreRefusal('source_unavailable');
-      this.overrides = await this.source.reopen(r.sourceRef as unknown as RestoreSourceRef);
+      this.overrides = await this.source.reopen(ownRef(r));
       return this.overrides;
     }
     const opened = await this.source.open({
@@ -894,7 +971,7 @@ class Worker {
     for (const o of Object.values(this.overrides ?? {})) await closeSnapshot(o);
     this.overrides = null;
     if (typeof this.run.sourceRef.kind === 'string') {
-      await this.source.close(this.run.sourceRef as unknown as RestoreSourceRef);
+      await this.source.close(ownRef(this.run));
     }
     if (this.opened) {
       await this.source.close(this.opened);
@@ -932,6 +1009,7 @@ class Worker {
         await this.save();
       },
       renew: () => this.save(),
+      keepLease: () => this.keepLease(),
       outOfTime: () => this.outOfTime(),
     };
   }
@@ -943,21 +1021,57 @@ class Worker {
     this.run.report = { ...this.run.report, durations };
   }
 
-  /** Starts ending the run `failed`: the code and the staff row's id are kept first. */
-  async fail(code: string): Promise<void> {
-    this.run.errorCode = code;
-    this.run.phaseCursor = { failing: code, staffAuditId: newId() };
-    await this.save();
-    await this.finishFailure();
+  /**
+   * Runs `write`, which ends the run or stops it, and answers true; in the states of the swap only
+   * when the swap is known not to have been applied, with the run's lock held. False when it was
+   * applied: nothing is written, and the swap's phase goes on from its entry. Throws
+   * `SwapUnsettled` when nobody can tell now: the run stays and is resumed.
+   */
+  async unlessApplied(write: () => Promise<void>): Promise<boolean> {
+    if (this.run.dryRun || !SWAP_STATES.includes(this.run.state)) {
+      await write();
+      return true;
+    }
+    return (await decideSwap(this.run, write)) === null;
   }
 
-  /** The rest of a failure, repeatable: snapshot closed, stage cleared, audit rows, `failed`. */
+  /** Starts ending the run `failed`: the code and the staff row's id are kept first. */
+  async fail(code: string): Promise<void> {
+    const r = this.run;
+    const failing = await this.unlessApplied(async () => {
+      r.errorCode = code;
+      r.phaseCursor = { failing: code, staffAuditId: newId() };
+      await this.save();
+    });
+    if (failing) await this.endFailed();
+    else await this.goOn();
+  }
+
+  /** The rest of a failure begun before; a run whose swap was applied after all goes on instead. */
   async finishFailure(): Promise<void> {
+    if (await this.unlessApplied(async () => {})) await this.endFailed();
+    else await this.goOn();
+  }
+
+  /** The swap was applied: nothing of a failure stays in the run, and its phases go on. */
+  private async goOn(): Promise<void> {
+    const r = this.run;
+    const { notConfirmed: _none, ...report } = r.report;
+    r.report = report;
+    r.errorCode = null;
+    r.phaseCursor = {};
+    await this.save();
+  }
+
+  /** The end `failed`, repeatable: snapshot closed, stage cleared, audit rows, `failed`. */
+  private async endFailed(): Promise<void> {
     const r = this.run;
     const code = String(r.phaseCursor.failing);
     // Neither stops the end: `sweep` removes a snapshot left behind, the tenant's next run its
     // stage.
-    await this.closeSnapshot().catch(() => {});
+    await this.closeSnapshot().catch((error) => {
+      r.report = { ...r.report, ...refusedMark(error) };
+    });
     await restoreStageClear(r.tenantId, r.id).catch(() => {});
     await tenantEntry(r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
     await finishedRow(r, String(r.phaseCursor.staffAuditId), 'failed', code);
@@ -1041,7 +1155,7 @@ export async function advanceRun(
     while (!TERMINAL.has(worker.run.state)) {
       if (typeof worker.run.phaseCursor.failing === 'string') {
         await worker.finishFailure();
-        break;
+        continue;
       }
       const state = worker.run.state;
       const phase = RESTORE_PHASES[state];
@@ -1050,7 +1164,7 @@ export async function advanceRun(
       try {
         if (!tenant) throw new RestoreRefusal('tenant_absent');
         if (!phase) throw new RestoreRefusal('phase_unavailable');
-        result = await phase(ctx);
+        result = await worker.work(phase, ctx);
       } catch (error) {
         if (error instanceof LeaseLost) throw error;
         if (!failable(error)) {
@@ -1063,9 +1177,20 @@ export async function advanceRun(
           worker.run.report = { ...worker.run.report, notConfirmed };
         }
         await worker.fail(failureCode(error));
-        break;
+        continue;
       }
       worker.addDuration(state, performance.now() - started);
+      if ('next' in result && result.next === 'needs_command') {
+        // A run that needs the command stops here: its lease ends, the command resumes it.
+        const r = worker.run;
+        const stopped = await worker.unlessApplied(async () => {
+          r.state = 'needs_command';
+          r.phaseCursor = {};
+          await worker.save(true, state);
+        });
+        if (stopped) break;
+        continue;
+      }
       if ('next' in result) {
         const r = worker.run;
         r.state = result.next;
@@ -1073,10 +1198,7 @@ export async function advanceRun(
         if (result.patch?.startedAt !== undefined) r.startedAt = result.patch.startedAt;
         if (result.patch?.swappedAt !== undefined) r.swappedAt = result.patch.swappedAt;
         if (result.patch?.finishedAt !== undefined) r.finishedAt = result.patch.finishedAt;
-        // A run that needs the command stops here: its lease ends, the command resumes it.
-        const stop = result.next === 'needs_command';
-        await worker.save(TERMINAL.has(result.next) || stop, state);
-        if (stop) break;
+        await worker.save(TERMINAL.has(result.next), state);
       } else {
         await worker.save();
       }
@@ -1100,7 +1222,8 @@ export async function advanceRun(
  * `tenant_restore` is off): it claims the lease as `advanceRun` does and ends the run as a phase's
  * failure would (snapshot closed, stage cleared, the tenant's and the staff log's rows). Only a
  * run that has changed nothing live is ended: a dry run, or a real run before its swap or waiting
- * in `needs_command` (its swap rolled back). A run past its swap, an ended run and one another
+ * in `needs_command` whose swap was not applied; one whose swap was applied after all is brought on
+ * towards its end instead (`advanceRun`). A run past its swap, an ended run and one another
  * owner's live lease holds are left as they are; answers the run's state.
  */
 export async function failRun(
@@ -1129,12 +1252,14 @@ export async function failRun(
       await worker.fail(code);
     } else {
       await worker.release();
+      return { state: run.state, done: false };
     }
   } catch (error) {
     if (error instanceof LeaseLost) return worker.lost();
     await worker.release().catch(() => {});
     throw error;
   }
+  if (!TERMINAL.has(worker.run.state)) return advanceRun(runId, { ...opts, refuseSwap: code });
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
 }
 
@@ -1165,7 +1290,17 @@ export async function clearEndedStages(since: Date): Promise<number> {
 /** The rest of a cancel, repeatable: snapshot closed, stage cleared, audit rows. */
 async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<void> {
   if (typeof run.sourceRef.kind === 'string' && run.sourceKind === source.kind) {
-    await source.close(run.sourceRef as unknown as RestoreSourceRef).catch(() => {});
+    try {
+      await source.close(ownRef(run));
+    } catch (error) {
+      if (failureCode(error) === 'source_refused') {
+        await platform().query(
+          `update platform.tenant_restore_runs
+              set report = report || '{"sourceRefused": true}'::jsonb where id = $1::uuid`,
+          [run.id],
+        );
+      }
+    }
   }
   await restoreStageClear(run.tenantId, run.id).catch(() => {});
   const c = run.phaseCursor;

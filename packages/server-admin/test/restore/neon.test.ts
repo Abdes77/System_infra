@@ -329,7 +329,11 @@ describe('neonSource', () => {
     expect(neon.calls.some((c) => c.method === 'POST')).toBe(false);
     neon.calls.length = 0;
     expect(await source.reopen(opened.ref)).toEqual(opened.overrides);
-    expect(neon.calls.map(path)).toEqual([`GET /api/v2/projects/${PROJECT}/endpoints/${ENDPOINT}`]);
+    // The branch is looked at first: only the run's own copy is read.
+    expect(neon.calls.map(path)).toEqual([
+      `GET /api/v2/projects/${PROJECT}/branches/${BRANCH}`,
+      `GET /api/v2/projects/${PROJECT}/endpoints/${ENDPOINT}`,
+    ]);
   });
 
   it('close deletes every branch of the ref, is safe twice, and waits through a locked project', async () => {
@@ -337,6 +341,11 @@ describe('neonSource', () => {
     let locked = 1;
     const gone = new Set<string>();
     const neon = fakeNeon((call) => {
+      const look = /^GET \/api\/v2\/projects\/[^/]+\/branches\/([^/?]+)$/.exec(path(call));
+      // Still named after its deletion here, so the second close meets the 404 of the deletion.
+      if (look) {
+        return { status: 200, json: { branch: { id: look[1], name: `erp-restore-${RUN}` } } };
+      }
       const m = /^DELETE \/api\/v2\/projects\/([^/]+)\/branches\/([^/?]+)$/.exec(path(call));
       if (!m) return undefined;
       if (locked-- > 0) return { status: 423, json: fixture('error') };
@@ -348,7 +357,7 @@ describe('neonSource', () => {
     const c = clock();
     const source = neonSource({
       apiKey: KEY,
-      projectIdFor: projects({ platform: PROJECT }),
+      projectIdFor: projects({ platform: PROJECT, b: OTHER_PROJECT }),
       fetch: neon.fetch,
       now: c.now,
       sleep: c.sleep,
@@ -378,6 +387,132 @@ describe('neonSource', () => {
       (await codeAndMessage(source.close({ ...ref, ids: { [`branch:${PROJECT}`]: '../x' } }))).code,
     ).toBe('source_unavailable');
     expect(neon.calls.length).toBe(before);
+  });
+
+  describe('a stored ref that names what the run did not make', () => {
+    const NAME = `erp-restore-${RUN}`;
+    interface Made {
+      branch?: Record<string, unknown>;
+      endpoint?: Record<string, unknown>;
+    }
+    /** Neon with the run's branch and endpoint, changed as given; its source and its calls. */
+    const neonWith = ({ branch, endpoint }: Made = {}) => {
+      const neon = fakeNeon((call) => {
+        const p = path(call);
+        if (call.method === 'DELETE') return { status: 200, json: fixture('delete-branch') };
+        const id = decodeURIComponent(p.split('/').at(-1) as string);
+        if (/\/branches\/[^/]+$/.test(p)) {
+          return {
+            status: 200,
+            json: { branch: { id, name: NAME, default: false, protected: false, ...branch } },
+          };
+        }
+        if (/\/endpoints\/[^/]+$/.test(p)) {
+          return {
+            status: 200,
+            json: {
+              endpoint: { id, branch_id: BRANCH, type: 'read_only', host: HOST, ...endpoint },
+            },
+          };
+        }
+        return undefined;
+      });
+      const source = neonSource({
+        apiKey: KEY,
+        projectIdFor: projects({ platform: PROJECT, main: PROJECT, b: OTHER_PROJECT }),
+        projectIds: () => [PROJECT, OTHER_PROJECT],
+        fetch: neon.fetch,
+      });
+      return { source, calls: neon.calls };
+    };
+    const good: RestoreSourceRef = {
+      kind: 'neon',
+      runId: RUN,
+      databases: { platform: { hostId: ENDPOINT }, main: { hostId: ENDPOINT } },
+      ids: { [`branch:${PROJECT}`]: BRANCH, [`endpoint:${PROJECT}`]: ENDPOINT },
+    };
+    const deletes = (calls: Call[]) => calls.filter((c) => c.method === 'DELETE').map(path);
+
+    it('the run’s own ref is read and deleted', async () => {
+      const { source, calls } = neonWith();
+      expect(await source.reopen(good)).toEqual({ platform: { host: HOST }, main: { host: HOST } });
+      await source.close(good);
+      expect(deletes(calls)).toEqual([`DELETE /api/v2/projects/${PROJECT}/branches/${BRANCH}`]);
+    });
+
+    it('a project that is not configured is asked nothing and nothing in it is deleted', async () => {
+      const ref: RestoreSourceRef = {
+        ...good,
+        databases: { main: { hostId: ENDPOINT } },
+        ids: {
+          ...good.ids,
+          'branch:not-configured-99999': BRANCH,
+          'endpoint:not-configured-99999': ENDPOINT,
+        },
+      };
+      const { source, calls } = neonWith();
+      expect((await codeAndMessage(source.close(ref))).code).toBe('source_refused');
+      expect((await codeAndMessage(source.reopen(ref))).code).toBe('source_refused');
+      expect(calls).toEqual([]);
+    });
+
+    it.each([
+      ['another name', { name: 'production' }],
+      ['the name of another run', { name: 'erp-restore-00000000-0000-4000-8000-000000000002' }],
+      ['a longer name', { name: `${NAME}-2` }],
+      ['the default branch', { default: true }],
+      ['a protected branch', { protected: true }],
+      ['another branch in the answer', { id: 'br-production-main' }],
+    ])('a branch with %s is neither deleted nor read', async (_title, branch) => {
+      const { source, calls } = neonWith({ branch });
+      const closed = await codeAndMessage(source.close(good));
+      expect(closed.code).toBe('source_refused');
+      expect(closed.message).not.toMatch(/br-|example-cell|production/);
+      expect((await codeAndMessage(source.reopen(good))).code).toBe('source_refused');
+      expect(deletes(calls)).toEqual([]);
+    });
+
+    it.each([
+      ['that writes', { type: 'read_write' }],
+      ['of another branch', { branch_id: 'br-production-main' }],
+      ['with no kind in the answer', { type: undefined }],
+    ])('an endpoint %s is not read from', async (_title, endpoint) => {
+      const { source } = neonWith({ endpoint });
+      expect((await codeAndMessage(source.reopen(good))).code).toBe('source_refused');
+    });
+
+    it('a database is read from its own project only, and an endpoint needs its branch', async () => {
+      const { source } = neonWith();
+      for (const ref of [
+        { ...good, databases: { b: { hostId: ENDPOINT } } },
+        { ...good, databases: { main: { hostId: 'ep-other-777777' } } },
+        { ...good, ids: { [`endpoint:${PROJECT}`]: ENDPOINT } },
+        { ...good, runId: 'x' },
+      ]) {
+        expect((await codeAndMessage(source.reopen(ref))).code).toBe('source_refused');
+      }
+    });
+
+    it('open does not take a default or protected branch for the run’s copy', async () => {
+      for (const mark of [{ default: true }, { protected: true }]) {
+        const neon = fakeNeon((call) =>
+          path(call).includes('/branches?')
+            ? {
+                status: 200,
+                json: { branches: [{ id: BRANCH, name: NAME, ...mark }], pagination: {} },
+              }
+            : undefined,
+        );
+        const source = neonSource({
+          apiKey: KEY,
+          projectIdFor: projects({ platform: PROJECT }),
+          fetch: neon.fetch,
+        });
+        const opened = source.open({ runId: RUN, at: AT, databaseIds: [] });
+        expect((await codeAndMessage(opened)).code).toBe('source_refused');
+        expect(neon.calls).toHaveLength(1);
+      }
+    });
   });
 
   it('answers the window from the project history retention', async () => {

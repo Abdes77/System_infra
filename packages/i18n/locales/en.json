@@ -5330,6 +5330,7 @@
       },
       "why": {
         "copy": "The copy of that moment could not be made.",
+        "source_refused": "The restore named a copy that is not its own, so that copy was not read. Do not start again before the platform's operator has looked at this run.",
         "setup": "Restoring is not set up correctly on the platform.",
         "tenant_absent": "This customer does not exist.",
         "tenant_absent_at": "This customer did not exist at that moment.",

@@ -16,6 +16,7 @@ export function durationsOf(run: Pick<RestoreRunDetail, 'report'>): Partial<Reco
 const WHY: Readonly<Record<string, string>> = {
   source_unavailable: 'copy',
   source_failed: 'copy',
+  source_refused: 'source_refused',
   snapshot_no_database: 'copy',
   snapshot_invalid_override: 'setup',
   snapshot_host_refused: 'setup',

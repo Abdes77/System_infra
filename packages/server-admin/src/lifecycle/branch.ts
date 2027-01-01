@@ -259,6 +259,9 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       }
       // Deletes the branches; an absent branch is done (safe to call twice).
       if (kept?.ref && kept.ready === true) {
+        if (kept.ref.runId !== operationId) {
+          throw new RestoreSourceError('source_refused', 'the reference is of another export');
+        }
         await exportNeon(envOf(), options).close(kept.ref);
       } else if (kept || envOf().NEON_API_KEY?.trim()) {
         // The source phase never finished: its cursor may name no branch, or not every one.

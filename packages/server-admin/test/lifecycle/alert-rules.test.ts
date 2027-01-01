@@ -190,6 +190,7 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_advertising', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
+        ['restore_source_refused', 'critical', 'tenant', 300],
       ],
     );
   });

@@ -320,6 +320,24 @@ describe('exports from a Neon branch (T11FS08)', () => {
     }
   });
 
+  it('does not delete the branch of another export that a stored cursor names', async () => {
+    const [own, other] = [newId(), newId()];
+    const { branch } = (await control('POST', '/_mock/branches', {
+      project: PROJECT,
+      name: `${EXPORT_BRANCH_PREFIX}${other}`,
+    })) as { branch: { id: string } };
+    const ids = { [`branch:${PROJECT}`]: branch.id };
+    for (const runId of [other, own]) {
+      const ref = { kind: 'neon', runId, databases: {}, ids };
+      const state = { kind: 'branch', databaseId: 'main', ready: true, ref };
+      await expect(branchSource().close(b.tenantId, state, own)).rejects.toMatchObject({
+        code: 'source_refused',
+      });
+    }
+    expect(await branchNames()).toContain(`${EXPORT_BRANCH_PREFIX}${other}`);
+    await branchSource().close(b.tenantId, {}, other);
+  });
+
   it('deletes the branch of a failed export also when the object store fails in the cleanup', async () => {
     const id = await newExport(b.tenantId);
     await control('POST', '/_mock/branches', {
