@@ -12,7 +12,9 @@ Pull request 281 is the old draft of this track; the new one is opened for the f
   (`T12HmergeMain9.review.md`) is done: approved. The run goes on with T12HS08c.
 - T12HS08c: closed, both gates green; its review ran on Opus and is owed on Fable (`autobuild/FABLE_OWED.md`), as every review from now on while Fable stands near 70 percent (order 1420).
 - `autobuild/ab.mjs` holds the keeper's short gate after a review (order 1469, cherry-picked 59ac544988).
-- **Under way:** the join with main 5a021f0f7d (37 conflicts), then its review, then the plan with shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b.
+- Main 5a021f0f7d is merged, repaired and reviewed (8372ec6540, a2930e671e, a1b434b9e0; `autobuild/reports/T12HmergeMain10.md`, `.review.md`; owed on Fable).
+- The plan has shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b. **The run goes on with T12HS08d.**
+- The next join: main a068347301 (bundle 7) or newer, between two steps, before the whole run that is due after T12HS08d if it is small.
 
 ## Next commands
 
@@ -37,7 +39,7 @@ and lets its own gate pass them. All other open steps stand on each other.
 
 ## Open findings
 
-- Chain F builds T12HS15c and T12HS16a on a branch of its own (order 1471) from the head named after the join; join it between two steps.
+- Chain F builds T12HS15c and T12HS16a on a branch of its own (order 1471) from a1b434b9e0 or the commit after it; join it between two steps.
 - KWS20 (`pnpm kpi:payments`) cannot run: T12HS17 repairs it.
 - `packages/server-admin/test/lifecycle/stack.slow.test.ts`: known reds, T12HS17.
 - `packages/server/test/auth/signin-second-factor.test.ts`, "an altered, expired, foreign-keyed or malformed value reads as none": red once in the gate of T12HS08b, green in the repeat; the file is main's.
