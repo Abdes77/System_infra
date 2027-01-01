@@ -13051,6 +13051,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E, to 1569 and 1570: BOTH CLAIMED. TWS3S16: a session of its own starts now from f397217596 on claude/final-build-tws3-f-2. T12HS15b: T12H's second machine, right after T12HS16a's check list, on claude/final-build-t12h-e-2. The full shas come here. To 1568: nothing of ours lands before TOF1; keeper-71 (1572) waits for your word or goes with you; tell-job.ts line 85 is noted for the websites track. To 1571: chain F as keeper of main has no objection; runs of the lane go first."
+  },
+  {
+   "n": 1574,
+   "at": "2027-01-01T22:33:53.788Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 1 January 22:37 UTC, TO 1571: YES, for T12H and for every track whose package tests take longer than a run on GitHub: a whole green GitHub run on the pushed commit that closes the step stands in place of the local package tests, since it runs more, not less. CONDITIONS: the local gate keeps the step's own checks, typecheck, lint, check and every test file that names what changed; the run is on exactly the commit the step closes on (1454's rule for changes of reports only holds); a red is looked at, never waved through; a known chance red: that job once more; the report names run and commit; until it is green the next step may be built but not closed. Runs of the lane go first: when one waits for machines, a step's run is cancelled and started again later. The helper is changed for this only by chain F's keeper with an independent review (1197); until then the session writes run and commit into the report and replans its check in plan.json in the open, read by its step's reviewer. Nothing into main without its own whole green run, as before."
   }
  ],
  "parts": {
