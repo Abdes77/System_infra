@@ -8,6 +8,18 @@ The form a company can really use: up to eight questions of its own, errors besi
 
 S01b (the part with its fixed fields, the route, the answer page). S03 may already be there; nothing of it is used.
 
+## What is there already (1 January 2027)
+
+S01b is closed and reviewed (4de466cc8a), S01a's last commit is merged. autobuild/handoff/TWS8/NOTES-B.md has the rulings, autobuild/reports/TWS8S01b.md and TWS8S01b.review.md what was seen in a browser.
+
+- `questions` is not in the content yet: this step adds it to the schema, to `formFieldsOf`, to `SAMPLES` and to the server's `fields.ts`. `@erp/site` exports `isBlank`: the one rule for "not filled in", for a question too. A textarea sends CRLF; the server brings it to LF before the limit counts.
+- The thanks are already drawn on the ordinary page, `hidden`; draw the errors the same way. An answer page has the hidden field `from` and the field `_ticket`.
+- Only `consultancy` has a form. `craftsman` and `restaurant` get one each, so the tests that save them with no feature on may be refused: collect such tests and say so under `For the chain session:`; do not change them. `docOf` in packages/server/test/sites/store-support.ts leaves the form out already.
+- **Three tests of TWS7 are not the builder's**: packages/site/test/attack.test.ts, test/check/examples.test.ts, test/parts/conformance.test.ts (with test/support). Another agent, who does not see the questions' code, adds `q1` to `q8` and the forbidden question to them while this step is built. Should they still be red for that reason alone, name it in the report and do not call the step blocked. Repair the part where they are right.
+- **One sentence changes** (agreed with the track's first machine). The page that asks once more says "Nothing has been sent yet". That is not true for a person who sent, went back, reloaded and sent again, and the server cannot know it: no database read before the door counts. Give it words that are true in both cases, such as "Check what you wrote and press the button to send it", in ar, en and sv, with a test. packages/server/src/sites/entries/form.ts belongs to this step where it needs it.
+- Known and accepted, to be named in the report: on a page with two forms the thanks are those of the first. The same words sent again on purpose are a second entry.
+- For mutations run vitest with `SANDBOX_NODE_STARTUP` empty, else an earlier configuration may be kept and the mutation is not applied. Take the KWS runs' extra rows in docs/KPI_LOG.md as they are, one for each run that counts.
+
 ## Read
 
 - autobuild/SPEC.md Q45.802 and "A part works without script …"; autobuild/handoff/TWS8/DIFFERENCES.md

@@ -19,3 +19,8 @@
 ## Third ruling, 1 January 2027, 01:33 UTC
 - packages/site/test/parts/conformance.test.ts: for the part `form` and its text `thanks` alone the words are looked for on the page after the sending, and must not be seen before. Same conditions as the first two.
 - Should more tests of TWS7 meet the form, they are collected and the chain session is asked once.
+
+## S01b closed, 1 January 2027, 06:29 UTC
+- 4de466cc8a, reviewed, both gates green. S01a's cc18ecabdb is merged after it. Migration 4510 changed: every local database that had the old one was rebuilt (erp_test, erp_dev, erp_multi_*, erp_moved_*), not only the first two.
+- Fourth ruling, 03:42 UTC: `docOf` leaves the form out (8813b5c3e8). The reviewer accepted all four changed tests.
+- Agreed with the main session, 05:23 UTC: no folding of the same words sent twice; the page that asks once more gets a sentence that is true in both cases (S02); the thanks of the first form on a page with two are known behaviour.
