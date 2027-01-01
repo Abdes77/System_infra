@@ -19,6 +19,8 @@ Nothing is kept longer than the privacy text says, also after the feature was sw
 
 ## Interfaces
 
+From the steps before: a schedule that may wait also needs its line in packages/server/test/background/schedules-may-wait.test.ts, which pins the list (S09 had forgotten it); this step owns that line and runs the file. And: a visitor deleted after 400 days without `takeBack` would leave his or her id in older rows of `site_steps` (S10). Nothing may name a visitor who is gone: empty the id in the same change, in steps and wherever else it stands but the proofs of consent, and let a case search every table for it.
+
 From the steps before: empty `counted` of visits that ENDED a day ago, not of those that began then: a visit can go on for more than a day and would count everything again. `BEACON_KEPT_MS` (22 hours) is exported by visits/fold.ts, `tenantsWithRows("any")` is there and tested (S09).
 
 From the steps before: call `takeBack(tx, { siteId, visitorId, all: true })` (S06: it has no `basis`) and, when it says true, `addConsent(tx, { …, basis: "on_request" })` of consent/back.ts in the same change; the table wants a language, which no request gives here: take the first language of the site. Two kinds of visitors nobody can name are left for the cleaning of this step: a yes whose cookie never arrived, and a yes overtaken by a refusal with another ticket. A case for each.
