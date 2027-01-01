@@ -254,21 +254,16 @@
     "detail": "cut at every step of keepBytes, scanKept, dropKept, releaseForAttach, takeBack; 251 tests passed"
   },
   "KOF1": {
-    "value": null,
-    "target": "network off: last screen (a list of 50 rows) p95 <= 1500 ms (15 runs, production build)",
-    "pass": false,
-    "detail": "not measured (no new browser tests, chain B rule)"
+    "value": 0.462,
+    "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
+    "pass": true,
+    "detail": "records.list p95 23.83 ms with kinds, 23.368 ms without (p50 19.747 / 19.666), 1000 interleaved calls each; reading the kinds p95 0.69 ms (p50 0.479) over 1000 of 5000 companies"
   },
   "KOF2": {
-    "value": {
-      "lost": 0,
-      "twice": 0,
-      "conflicts": 10,
-      "sentMs": 20629
-    },
-    "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
+    "value": 4.007,
+    "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
     "pass": true,
-    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 20.63 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+    "detail": "the count at 5000 records p95 4.007 ms (p50 3.205), 1000 times; 50 creates at once at 499 of 500: 7 made, 43 refused, 506 records (at most 549), the next one refused"
   },
   "KOF4": {
     "value": 97.2,

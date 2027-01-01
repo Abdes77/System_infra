@@ -126,6 +126,8 @@ export function plansEnv(base = process.env, root = repoRoot) {
   }
   out.FAKE_INBOX_DIR = join('.tmp', 'kpi-plans', 'inbox');
   out.FAKE_EGRESS_DIR = join('.tmp', 'kpi-plans', 'egress');
+  // The test domain counts as a local run, so the sign-ins of the workspaces share no count.
+  out.NODE_ENV = 'test';
   // The product's transaction limits, not the test value; the installation only observes.
   delete out.TENANT_TX_LIMIT_MS;
   delete out.LIMITS_ENFORCE;
