@@ -1,0 +1,159 @@
+diff --git a/autobuild/reports/TBLK3S06.review.md b/autobuild/reports/TBLK3S06.review.md
+new file mode 100644
+index 0000000000..a25acf3cd2
+--- /dev/null
++++ b/autobuild/reports/TBLK3S06.review.md
+@@ -0,0 +1,55 @@
++# TBLK3S06 · Buttons a block offers: review
++
++Changed frozen contract files (by the step; not touched again here, so the hashes in `docs/DECISIONS.md` stand):
++
++- `packages/blocks/test/contract/define.test.ts`: 28 lines added, none removed: three cases (`eventsOf` absent, a function, no function).
++- `packages/blocks/test/contract/boundary.test.tsx`: 47 lines added, none removed: two cases (`can` absent; handed on and not asked by the boundary).
++
++Only cases were added. Both members are additive: `eventsOf` and `can` are optional, a definition without `eventsOf` gives the events it gave, and a block that does not read `can` draws as it did. `docs/contracts/**` is unchanged. I agree with both changes.
++
++`autobuild/steps/tblk3.sh` and `autobuild/steps/tblk3-main-shell` are as they were.
++
++## Found and repaired
++
++All three are in `packages/blocks/src/actions/ActionBar.tsx`, which no block uses yet, so nobody could meet them today. Each has a case in `packages/blocks/test/actions/bar.test.tsx` that fails on the code as it was.
++
++1. **Medium: a column called `version` was sent as the version of the row.** For a row that has no version, the event carried the value of such a column as `version`, and `versionOf` in `packages/runtime/src/data/modules-run.ts` sends that with the operation. The server would compare the wrong number. `docs/DECISIONS.md` says the version is always that of the row; now it is. No view of the catalogue has such a column today.
++2. **Low: a condition read the same two names the other way round.** `{ field: 'version' }` and `{ field: 'id' }` took a column of that name before the row's own. The row's own now counts, as in the event.
++3. **Low: two elements with one id.** A button whose event is called `menu` had the id of the "More" button, so a screen reader could say the wrong name for either. The id of "More" can no longer be that of a button.
++
++## Could a button of a page of today vanish or appear?
++
++None appears: `can` only takes away. One vanishes only if it is a block `button` whose `click` is bound to a `runOperation` this person may not run; the brief asks for that. Every other action, and no action, answers yes before the catalogue is asked. No other block of today reads `can`, and none has `eventsOf`. `can.test.tsx` draws every openable page of `templates/crm` and the gallery with and without `can` and compares the controls.
++
++## Will `list`, `lines` and `summary` fit without a change to these parts?
++
++Yes, by reading; no block proves it yet.
++
++- **Rows and head:** `columns` takes what `useRows` gives, for records and for views, without the hidden columns. The head is a bar without a row.
++- **Ticked rows:** `can` and `emit` are props, so the block gives its own: `can` over the ticked rows, `emit` with the ids.
++- **`lines` and `summary`:** the row of the parent, with `values` for what is being typed.
++
++For TBLK5 and TBLK6 to see to: a name that stands in two lists of one block, and the press on a button of a row that also reaches the row. Both are in the builder's report. A block that reads a view with `useModuleRows` instead of `useRows` has to leave the hidden columns out of `columns` itself, or a condition "is empty" on one holds.
++
++## Looked at and found right
++
++- `can` and `leads` stand on one look-up, own members only. The key and `ours` are read at the open page, also in a drawer, a window and an answer of the assistant, which has no `modules` and so draws no such button.
++- The catalogue is asked for a `runOperation` only, and not where the key is off on a page that is not ours.
++- The builder's canvas gives no `can`; the builder's event list is TBLK3S07.
++- The new texts in `builder.forms.option` change no choice of a block of today: I found no other setting with one of these values.
++- The line added to `packages/runtime/test/modules/form.test.tsx` makes the case ask more, not less.
++- `docs/BLOCKS.md` does not name the new members yet; TBLK3S13 writes that.
++
++Not seen by anybody: `ActionBar` in a real browser. TBLK5 is the first that can look.
++
++## Run on the final code
++
++- New cases on the old `ActionBar.tsx`: 3 failed, 32 passed. On the repaired one all pass.
++- `tblk3.sh static`: typecheck, lint and check exit 0.
++- `tblk3.sh tests` with the paths of the brief: `Test Files 819 passed (819)`, `Tests 20783 passed (20783)`, `RUN-END exit 0 in 857 s`.
++- `tblk3.sh shell`: `shell 330.05 kB, at most 330.17`. 0.12 kB are left for the track. `ActionBar` is in no file of the build.
++- `node tools/checks/frozen.mjs`: `frozen ok: 54 frozen files match the manifest`.
++- `pnpm test:e2e e2e/blocks-actions.spec.ts`: 4 passed.
++- `cost.test.tsx`, `render/leads.test.tsx` and `packages/blocks/test/leads.test.tsx` pass and are unchanged.
++
++Not run, as the brief says: `pnpm verify`.
+diff --git a/packages/blocks/src/actions/ActionBar.tsx b/packages/blocks/src/actions/ActionBar.tsx
+index d6b1fe524a..51b9256182 100644
+--- a/packages/blocks/src/actions/ActionBar.tsx
++++ b/packages/blocks/src/actions/ActionBar.tsx
+@@ -93,8 +93,9 @@ function holds(
+   const fields = columns.map(({ name: id, type }) => ({ id, key: id, type }));
+   const record = values && {
+     type: { id: '', key: '', storage: 'json' as const, fields },
+-    // A column may bear the name of a system field (`createdAt`), which is read beside `values`.
+-    row: { ...row, ...values, values: values as Values },
++    // A column may bear the name of a system field (`createdAt`), which is read beside `values`; the
++    // id and the version are those of the row, as in the event.
++    row: { ...values, ...row, values: values as Values },
+   };
+   try {
+     return evaluate(when, record ?? null, scope);
+@@ -110,10 +111,14 @@ function holds(
+   }
+ }
+ 
+-/** What the event carries: the plain values, and the id and version of the row before any value. */
++/**
++ * What the event carries: the plain values, and the id and version of the row before any value. A
++ * value called `version` is not that of a row without one: an operation would be sent it as such.
++ */
+ function payloadOf({ row, values = row?.values }: ActionBarProps): Record<string, ScopeValue> {
+-  const plain = Object.entries(values ?? {}).filter((entry): entry is [string, ScopeValue] =>
+-    ['string', 'number', 'boolean'].includes(typeof entry[1]),
++  const plain = Object.entries(values ?? {}).filter(
++    (entry): entry is [string, ScopeValue] =>
++      ['string', 'number', 'boolean'].includes(typeof entry[1]) && !(row && entry[0] === 'version'),
+   );
+   return {
+     ...Object.fromEntries(plain),
+@@ -151,7 +156,8 @@ export function ActionBar(props: ActionBarProps) {
+   const press = ({ name }: BlockAction) => emit(name, payloadOf(props));
+   /** A button's own text, then what it belongs to. */
+   const named = (id: string) => (labelledBy ? { 'aria-labelledby': `${id} ${labelledBy}` } : {});
+-  const menuId = `${own}-menu`;
++  // No button has this id: a name starts with a letter, and one may be called `menu`.
++  const menuId = `${own}--menu`;
+ 
+   return (
+     <div data-slot="action-bar" className="flex max-w-full flex-wrap items-center gap-2">
+diff --git a/packages/blocks/test/actions/bar.test.tsx b/packages/blocks/test/actions/bar.test.tsx
+index 70e363d6be..2b4c0a9d8e 100644
+--- a/packages/blocks/test/actions/bar.test.tsx
++++ b/packages/blocks/test/actions/bar.test.tsx
+@@ -211,6 +211,18 @@ describe('what a press hands on', () => {
+     ]);
+   });
+ 
++  it('the id and the version of the row alone, also where a column is called so', async () => {
++    const values = { id: 'another', version: 9, name: 'Ada' };
++    await draw(many(1), { row: { id: 'r1', version: 7, values } });
++    await press(button('a1'));
++    await draw(many(1), { row: { id: 'r1', values } });
++    await press(button('a1'));
++    expect(emit.mock.calls).toEqual([
++      ['a1', { name: 'Ada', id: 'r1', version: 7 }],
++      ['a1', { name: 'Ada', id: 'r1' }],
++    ]);
++  });
++
+   it('the values it is given in place of those of the row', async () => {
+     await draw(many(1), { row, values: { name: 'Bo' } });
+     await press(button('a1'));
+@@ -266,6 +278,15 @@ describe('the condition of a button', () => {
+     expect(warn).not.toHaveBeenCalled();
+   });
+ 
++  it('compares the version of the row, also where a column is called so', async () => {
++    const actions = list(action('third', when({ field: 'version' }, 3)));
++    await draw(actions, { columns, row: row({ version: 9 }) });
++    expect(buttons()).toEqual(['Do third']);
++    await draw(actions, { columns, row: row({}), values: { version: 9 } });
++    expect(buttons()).toEqual(['Do third']);
++    expect(warn).not.toHaveBeenCalled();
++  });
++
+   it('reads the page without a row', async () => {
+     const me = '0190a2c4-0000-7000-8000-0000000000b2';
+     const actions = list(
+@@ -377,6 +398,14 @@ describe('what a screen reader is told', () => {
+     expect(nameOf(document.querySelector('[role="menu"]'))).toBe('More Ada');
+   });
+ 
++  it('the menu by its own text, also beside a button whose event is called `menu`', async () => {
++    await draw(list(...['menu', 'more', 'a', 'b'].map((name) => action(name))), {
++      labelledBy: 'title',
++    });
++    expect(nameOf(button('menu'))).toBe('Do menu Ada');
++    expect(nameOf(more())).toBe('More Ada');
++  });
++
+   it('nothing of the icons, and each has one', async () => {
+     await draw(list(...ACTION_ICONS.map((icon, i) => action(`a${i}`, { icon }))));
+     await openMenu();
