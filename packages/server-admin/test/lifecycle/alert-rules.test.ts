@@ -48,7 +48,7 @@ const parts = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/db')>()),
-  datedPartsDatabaseIds: () => parts.configured,
+  datedPartsDatabaseIds: async () => parts.configured,
   datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
 }));
 
@@ -554,9 +554,13 @@ describe('the rules of the data lifecycle', () => {
     const running = await closed(100);
     await operation(running, 'delete', 'running');
 
+    // Served by another region: it gets no automatic deletion, whoever could be told (TS7B-F4).
+    const far = await closed(100);
+    await sql(`update platform.tenants set region = 'na' where id = $1`, [far]);
+
     const tenantIds = [
       ...[untold, early, noKey, told, longer, active],
-      ...[held, asked, noticed, waiting, running],
+      ...[held, asked, noticed, waiting, running, far],
     ];
     const conditions = await DELETION_UNTOLD_RULE.evaluate({ now: NOW, tenantIds });
     expect(conditions.map((c) => c.subjectId)).toEqual([untold, waiting].sort());

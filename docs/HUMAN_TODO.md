@@ -225,6 +225,7 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
    - Confirm: `pnpm test:live pdf` passes.
 2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Render's key is stored; Claude creates the workers at go-live once the owner says yes to the paid services. Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+   - (TS6BS14c) The first worker gets the variables of the client project **plus** this one (the second those of the admin project plus this one). When Operations shows both workers, the variable goes out of the client projects and the staff project: `docs/RUNBOOK.md`, "Run the job workers", item 5.
    Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
    - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
@@ -308,6 +309,7 @@ has it. Redeploy the admin project (`docs/RUNBOOK.md`, "Is the reporting copy us
      and copy its **direct** (non-pooled) URL. It is used by the nightly copy job only (item 1.12):
      put it into the job's secret `BACKUP_DATABASES`, never into a hosting project.
    - (T02A) Copy the pooled URL of `erp_dispatch` for the client and the admin project (`DISPATCH_TENANT_DATABASE_URL`), and its direct URL for the job workers (item 2.10).
+   - (TS6BS14c) In the two projects it stays only until the workers of item 2.10 run (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 
 ## 4. Domain, wildcard subdomain and nameservers
 
@@ -434,6 +436,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+   - (TS6BS14c) Only until the workers of item 2.10 run: then they do the jobs, both projects work without the variable, and it is taken out (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
    part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
@@ -533,6 +536,7 @@ itself.
 6.T11A-1 (T11A) **Switch the audit log to the dated tables.** After the release of part 11's dated logs, once the old build has stopped, run `pnpm db:online` on the hosted database (it flips the logs, waits a minute and copies the audit log). Confirm: `pnpm db:logs status` prints `v2` for every database and `mismatched 0`. (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".)
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+   Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses; without it the run names that database and ends with an error.
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
    - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - (Keeper, archive files) Before it drops an archived month the run looks for the month's files, so give the schedule the ops store's settings of the admin app too: `OPS_S3_BUCKET`, `OPS_S3_REGION` when it is not `eu-central-1`, `VANYRE_AWS_ACCESS_KEY_ID`, `VANYRE_AWS_SECRET_ACCESS_KEY` (`docs/ACCOUNTS.md`). Without them it makes the parts as before, drops no archived month, says `not dropped: no ops store here` and exits 1.
@@ -598,7 +602,7 @@ itself.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
    (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
-   Workflows: BEFORE any `workflows.*` key goes on, the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E) must be closed by a merged track (owner's conversation, 12 December 2026). Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
+   Workflows: the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E), which had to be closed before any `workflows.*` key goes on (owner's conversation, 12 December 2026), is closed by track TUI04 (S01), reviewed. The keys stay off. Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
 
 ## 9. Live checks skipped in the build
 
@@ -1033,7 +1037,8 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    stand-in. With the test key: close and open again a workspace whose subscription is `active`, `trialing`, `past_due`, `unpaid`, and one with a cancellation day of its own;
    look whether Stripe takes `cancel_at_period_end` and `cancel_at` (also empty) in each, in classic and flexible billing mode, and that no invoice is made after the closing.
    - Confirm: each closes, ends with its period and goes on after the opening; what Stripe refuses is written in `docs/DECISIONS.md`.
-9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until track TS6B has joined (TS6C has landed; its nightly copy over the registry, TS6C-1, must be in use) and findings `TS7B-F2` (Meta's webhook), `TS7B-F3` (generated migrations) and `TS7B-F4` (staff deletion and export) are repaired. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
+9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until findings `TS7B-F2` (Meta's webhook), `TS7B-F4` (staff deletion and export), `TS6B-F6` (automatic deletion and archive), `TS6B-F15` (Stripe's events of a customer's own payments: disputes and refunds would be lost), `TS6B-F23` (the audit row of a cancelled second subscription) and `TS6B-F26` (Stripe's events of prepaid advertising money: a late refund or dispute would be lost) are repaired; tracks TS6B and TS6C are in. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
+   - Before it is opened, look at Stripe: the endpoint `https://na.<domain>/api/hooks/payments` is listed there for connected accounts, with the event types that `docs/RUNBOOK.md`, "The event address", names, and a test event sent there was answered `200`. Nothing else notices when it is missing.
    - Confirm: `pnpm regions:set --list` shows `na` with `open=yes`, and `https://na.<domain>/api/health` answers `"region":"na"`.
 9.TS7B-2 (from TS7BS19, track TS7B) **A subdomain on another project than the wildcard.** Check at Vercel that `<name>.<tenant-domain>` can be attached to the North American project while `*.<tenant-domain>` stays on the EU one. If not, tell Claude Code: every address is then put on its project one by one. Vendor behaviour not checked.
    - Confirm: a test name attached to the second project is served by it.
@@ -1111,11 +1116,10 @@ runs no online steps.
    start off: no plan has them until staff give them in the admin app (plans, or an override per
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
    - Confirm: you gave the two keys to the plan or customer that should print.
-11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
-   block screens, the print button and its dialog, "My files", the builder starters and the document
-   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
-   are tested.
-   - Confirm: you know these screens come after your mockups.
+11.4 (from T10AS15) **The T10A screens are built; nothing to do.** The print block screens, the print
+   button and its dialog, "My files", the builder starters and the document preview came with track
+   TUI10. What is left for you is in "Documents and reports on screen (track TUI10)" at the end.
+   - Confirm: nothing to confirm.
 
 11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").
    - Confirm: you know this before touching the variable.
@@ -1743,6 +1747,24 @@ From `docs/design/part-13.md`, section 8.
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
 
+## Creating databases (track TS6B)
+
+The GitHub secret `DATABASE_SECRET_KEYS` is item TS6A-1 above (the jobs `migrate` and `generated-migrations` read it); no step has set it. Commands and rules: `docs/RUNBOOK.md`, "Create a dedicated database".
+
+- **TS6B-1** (Claude, at go-live) For `pnpm db:create --host neon`: a key exists (`docs/ACCOUNTS.md`). Check that the stored `NEON_API_KEY` is a key of the Neon organization (a personal key needs an `org_id`, which is not sent) and may create projects, that the plan keeps the restore history asked for (30 days; the free plan keeps less) and its project limit (open question E3: the build makes one project per database and says so when Neon refuses; no real limit was read; ask Neon for more before it is near). Then run `pnpm test:live neon`. Not known from the stand-in: how the project list ends, and whether a project whose creation answer was lost appears in it.
+- **TS6B-2** When the first tenant requires Canadian hosting: create an Amazon RDS for PostgreSQL 16 instance in `ca-central-1` (smallest size that fits, encrypted, automated backups 30 days), an empty database, and run `pnpm db:create --host postgres --region ca --kind dedicated --id <id> --owner-url-stdin`.
+- **TS6B-3** Give each platform (production, staging) a Neon organization of its own, or never use one database id on both: a project is found by its name `erp-<id>`. When `pnpm db:create --remove` refuses a project it cannot look into, look at it in the Neon console first.
+- **TS6B-4** (Claude, with the first database on a real server) Check what the local server cannot show: the certificate check (`verify-full`; Amazon RDS needs its root file in `NODE_EXTRA_CA_CERTS`); whether the owner may create `erp_backup` with `BYPASSRLS`, and that `pnpm db:create` says so when not; that the host's own roles and extensions do not make the comparison with `main` fail; that `TEMP` is revoked where the host's own role owns the database (item 3.1, TSEC1); that a second database on the same server is noticed.
+- **TS6B-5** (Claude, at the first release after the merge) Read the first hosted runs of the jobs `migrate` and `generated-migrations`: the changed workflows have not run against a hosted database.
+- **TS6B-6** Before the first database that only the registry knows: add `DATABASE_SECRET_KEYS` to the daily `pnpm db:parts` of item 6.T11A-2. Without it the run cannot open that database.
+- **TS6B-7** At the first `pnpm db:create --region na --host neon`, check that Neon still calls the region `aws-us-east-1`.
+- **TS6B-8** Before the release that brings migration `3115`, run on the hosted platform database, as the migrator: `select id from platform.databases where id !~ '^[a-z][a-z0-9_]{0,30}$'`. Expected: no row. A row it shows does not stop the migration, but every later update of that row fails.
+- **TS6B-9** (Claude) Before the first hosted `pnpm db:create`: on a trial Neon project read the attributes and memberships of `erp_owner` (if the strict rule of the isolation check refuses one, the first Neon database would carry a standing critical alert); see what the API answers a key of another account for a project's id (404 or 403) and what a login to a deleted project is answered (`3D000` or another code: if another, a removal whose answer was lost needs `--project-gone`).
+- **TS6B-10** (Claude) Before the first `pnpm db:create --host postgres` at a managed host: whether it has a database of its own that the owner may connect to and cannot open (Amazon RDS may); the creation would refuse with the SQLSTATE when its roles exist already.
+- **TS6B-11** Before the first hosted `dispatch` credential: make the ring with `openssl rand -base64 32`, set `DATABASE_DISPATCH_SECRET_KEYS=k1:<value>` for the two job workers and on the operator's machine, in no project (`docs/RUNBOOK.md`, "Rotate DATABASE_DISPATCH_SECRET_KEYS").
+- **TS6B-12** (nothing to do; waits for the answer on the time budget of the acceptance run) The suite `migrate-all` is not in the acceptance run: it needs 101 s by its slowest run. `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts`. Nothing runs its slow files by itself, so whoever changes how a database is made, removed or migrated runs it by hand.
+- **TS6B-13** (nothing to do; waits for the same answer) The suite `hosts` is not in the acceptance run: it needs 151 s by its slowest run. `ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts`. Nothing runs its slow files by itself, so whoever changes how a database is made, removed or migrated runs it by hand.
+
 ## API keys and the public API (track T09A)
 
 - [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
@@ -2199,6 +2221,14 @@ Nothing here was tried against monday.com. Keep the order.
 12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
    - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.
 
+## The workflow builder's screens (track TUI04)
+
+Nothing here needs doing today: no workspace has the feature keys `workflows.*` on.
+
+- **TUI04-1** **A template upgrade can refuse one customer and accept another that looks the same.** When: only if staff upgrade a customer who renamed a workflow of the template. If the new template version changes a field that workflow reads, but not the workflow itself, that customer is refused (`run_as_exceeds`, `missing_ref` or `invalid_formula`); a customer who never touched the workflow is upgraded, and so is the renamed one when the same version also changes the workflow. This is on purpose, the safe side: once a customer has changed a workflow, it is judged as the customer's own.
+  - **What staff do:** publish a template version that also touches the workflow (a changed description is enough), or ask the customer to put the workflow back to the template's, then upgrade again.
+  - **What staff tell the customer:** "Your workflow <name> is your own version. The update changes what it can read, so we did not apply it without asking. Nothing has changed for you. We will send an update that fits, or you can go back to our version of the workflow."
+
 ## Sharing a screen (track TAS5)
 
 No screen is missing. What is left are the live checks the build could not run. The feature `assistant.share` stays off for customers until they are done. The app cannot yet begin a share (TAS7 puts the form beside the assistant's screens): a first one is made by a signed-in member calling `screens.share`.
@@ -2233,6 +2263,21 @@ from `apps/workspace` (region Frankfurt) with the client project's variables (da
 feature `staff` on for tenant one (`overrides.setFeature`). The CI job `deploy` releases the client and
 admin apps only: tell Claude Code, which adds this project to the release (and to a database switch-over,
 as for `portal`, 9.TS7A-9).
+Since track TS6B: the queue's logins (`DISPATCH_TENANT_DATABASE_URL`, `DISPATCH_TENANT_DATABASE_URL_<ID>`) and `DATABASE_DISPATCH_SECRET_KEYS` are not among the variables of the project `workspace`; `DATABASE_SECRET_KEYS` is.
    - Confirm: `https://work.vanyre.ai/api/health` answers 200, the sign-in page shows tenant one's logo, and
      a member of tenant one signs in by emailed code and finds "Team note" in the builder.
 - [ ] Nothing for the owner, for the keeper of main: the acceptance of track TUI19 (step TUI19S15b) is not closed, because the suite `test:pwa` needs 82.9 s of its 60 s since main's new tests. Its other checks passed. Run it again once the keeper has the time down: `pnpm accept:run --only test:pwa --strict`. Report: `autobuild/archive/TUI19/reports/TUI19S15b.md`.
+
+## Documents and reports on screen (track TUI10)
+
+TUI10-1 (**owner** decides which plans get them) **The four feature keys of documents and reports are in no
+plan.** `print.templates` (documents and their PDF) and `print.emails` (e-mail templates), both of item 11.3,
+`reports.pages` (report pages) and `reports.export` (a report page as PDF or spreadsheet; only useful together
+with `reports.pages`). Until staff give them to a plan or a customer in the admin app, people see no print
+button, no document, e-mail or report page, no export and no menu entry "My files". "Attach to record" also needs `files.attachments`.
+   - Confirm: the plans or customers that should have them do.
+
+TUI10-2 (no new item) **The hosted app needs the file store and the PDF renderer**, or files and exports
+say "not available": `FILES_S3_BUCKET` is asked for in items 5.T03-1 and 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
+Set up what those items say; there is nothing more to do for this track.
+   - Confirm: items 2.9, 5.T03-1 and 9.T03-1 are done.

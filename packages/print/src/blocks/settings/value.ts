@@ -1,10 +1,17 @@
 // Settings of `print.value`: one formula on the printed record (design part 10, decision 2.16).
 import { z } from 'zod';
-import { chars, labeller, localizedText, type PrintSettingsDef, parseWith } from './common.ts';
+import {
+  chars,
+  labeller,
+  localizedText,
+  PRINT_FORMULA_MAX,
+  type PrintSettingsDef,
+  parseWith,
+} from './common.ts';
+
+export { PRINT_FORMULA_MAX };
 
 const label = labeller('print.value');
-
-export const PRINT_FORMULA_MAX = 4000;
 
 export const valueSettings = z.object({
   formula: z

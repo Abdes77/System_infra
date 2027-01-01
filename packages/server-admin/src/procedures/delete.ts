@@ -1,7 +1,8 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
-// typed subdomain is its own (`VALIDATION`), the control plane's region serves it (`CONFLICT`
-// `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
+// typed subdomain is its own (`VALIDATION`), it lives in the control plane's region (`CONFLICT`
+// `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and
+// staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
 // `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
 // and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
 // (`../lifecycle/documents.ts`); the staff audit row holds the number. A stored file of such a document that is
