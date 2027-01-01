@@ -26,7 +26,7 @@ import { contentHash, pictureAddress, styleAddress } from '../../src/sites/addre
 import { createSiteApp } from '../../src/sites/app.ts';
 import { foreignSecrets, SITE_SECRETS, siteEntry, unreadable } from '../../src/sites/health.ts';
 import { YES_HOLDS } from '../../src/sites/holds.ts';
-import { isOwnSite, SITE_HOST_TTL_MS } from '../../src/sites/host.ts';
+import { dropSiteHost, isOwnSite, SITE_HOST_TTL_MS } from '../../src/sites/host.ts';
 import { YES_HOLDS_IN_MAX } from '../../src/sites/pages.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { PREVIEW_LIMIT } from '../../src/sites/preview-pages.ts';
@@ -590,6 +590,8 @@ describe('question 6: what is kept, and for whom', () => {
     await tenantSql(a.t, 'client', [siteStatement(a.t.tenantId, siteId)]);
     await putVersion(a.t, siteId, { ...example('consultancy'), name: 'Gamma Consulting' });
     await nameSite(a.t.tenantId, siteId, host);
+    // As the activation of a name does; another process knows it after NO_SITE_TTL_MS.
+    dropSiteHost(host);
     expect(await (await ask(app, `https://${host}${PAGE}`)).text()).toContain('Gamma Consulting');
   });
 

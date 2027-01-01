@@ -368,6 +368,36 @@ export interface OwnPlan extends SeatBounds {
   /** Feature keys of the plan, sorted. */
   features: string[];
 }
+/** A price of a plan as a line whose amount never changes (`platform.plan_prices`, migration 4220). */
+export interface PlanPrice {
+  id: string;
+  planKey: string;
+  /** Who sells at this price: the key and the name of a row of `platform.sellers`. */
+  seller: string;
+  sellerName: string;
+  /** True: a price of Stripe's live mode. */
+  livemode: boolean;
+  currency: string;
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: number;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** Null while the price is being made at Stripe. */
+  stripePriceId: string | null;
+  inUse: boolean;
+  /** Since when it is, or last was, in use; null: it never was. */
+  usedFrom: Date | null;
+}
+/** What a plan is sold for in one mode (`platform_api.plan_prices_in_use`, migration 4220). */
+export interface PlanPricesInUse {
+  /** A line of the plan and mode is, or once was, in use. One that was only made does not count. */
+  everInUse: boolean;
+  /** The currency a visitor is shown; null: no line was ever put in use, or no such plan. */
+  saleCurrency: string | null;
+  prices: PlanPrice[];
+}
+/** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
+export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -454,6 +484,11 @@ export interface Signup extends SignupInput {
   status: SignupStatus;
   tenantId: string | null;
   createdAt: Date;
+  /**
+   * The line it was shown and pays (`signup_set_price`, migration 4220). Absent, never null, while
+   * none is stored: such a signup reads as tenancy.md §3 lists it.
+   */
+  priceId?: string;
 }
 /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
 export interface TrialOfferMatch {
@@ -618,6 +653,32 @@ export interface PlatformApi {
   plans_public(): Promise<PublicPlan[]>;
   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
+  /**
+   * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
+   * seller. Whether the plan may be sold at all is not said here.
+   */
+  plan_prices_in_use(planKey: string, livemode: boolean): Promise<PlanPricesInUse>;
+  /** One price, in use or not; null: no such line. */
+  plan_price_get(id: string): Promise<PlanPrice | null>;
+  /** The price a Stripe price is the line of; null: none. */
+  plan_price_by_stripe(stripePriceId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores a price in use of the signup's plan on a `started` signup that has none. True: the signup
+   * has this price, now or since before. False: nothing was written.
+   */
+  signup_set_price(signupId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price of the signup the company came from, in use or not, while the company never had a
+   * subscription; only of its present plan and of this mode. Else null.
+   */
+  tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
+  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * Opens the alert that the price at Stripe is not what the line says, one per line.
+   * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
+   */
+  billing_price_differs(priceId: string, reason: PriceDiffersReason): Promise<void>;
   /**
    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
    * no member, an invited person included.
@@ -1182,12 +1243,58 @@ export interface PlatformApi {
   site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
   /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
   site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /**
+   * `erp_admin` only. With `on`, gives the tenant's site the platform's own domain and `www.` before it
+   * as two active `custom` names; else takes these two from that site, whatever became of the tenant.
+   * Whether a row changed. Only for the one active tenant whose overrides switch on the entitlement
+   * `staff`: `NOT_THE_OWNER`, `MORE_THAN_ONE_OWNER`, `SITE_NOT_FOUND` (the tenant has no name of this
+   * site), `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`.
+   */
+  site_domain_give_main(
+    tenantId: string,
+    siteId: string,
+    domain: string,
+    on: boolean,
+  ): Promise<boolean>;
   /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
   site_domain_due(tenantId: string): Promise<DueDomain[]>;
   /** The site of an active website name; a pending or unknown name: null. */
   site_host(hostname: string): Promise<SiteHostRow | null>;
   /** The one switch of every website; `on` is false when the table has no row. */
   site_switch(): Promise<{ on: boolean; changedAt: Date }>;
+  /**
+   * Writes what was read of a site of the tenant into the list of staff (`platform.site_states`).
+   * True when written; false, and nothing changed, when a later reading stands there already.
+   * `TENANT_NOT_FOUND` (a closed tenant is known).
+   */
+  site_state_put(tenantId: string, siteId: string, reading: SiteStateReading): Promise<boolean>;
+  /** The tenant's rows of the list of staff, by the id of the site. */
+  site_states_of(tenantId: string): Promise<SiteStateRow[]>;
+  /**
+   * Keeps how far the nightly look of `day` (`YYYY-MM-DD`) has come on a site: the last version
+   * looked at (null: the site is done) and how many looks of that day failed so far. False, and
+   * nothing changed, when the site has no row or the row is of a later day.
+   */
+  site_look_note(
+    tenantId: string,
+    siteId: string,
+    day: string,
+    after: string | null,
+    failed: number,
+  ): Promise<boolean>;
+  /**
+   * Stores what a visitor reported of a site (`platform.site_reports`, for staff alone). True when it
+   * is new; false, and nothing written, when `commandId` was stored before. `SITE_NOT_FOUND` when the
+   * tenant has no name of this site. No function gives a report back.
+   */
+  site_report_put(tenantId: string, siteId: string, report: SiteReportInput): Promise<boolean>;
+  /**
+   * Adds 1 to 500 counts of websites (`platform.site_measures`) and answers how many rows changed.
+   * `INVALID_BATCH`, and nothing written, for a wrong one among them; a site without a name is left
+   * out. With `limitMs` it is cancelled after that time and throws `PlatformTimeout`; whether it was
+   * counted is then unknown.
+   */
+  site_measures_add(rows: readonly SiteMeasure[], limitMs?: number): Promise<number>;
   /**
    * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
    * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
@@ -1197,14 +1304,42 @@ export interface PlatformApi {
   /** Whether another tenant held that name last, one deleted since included; never says who. */
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
+   * Notes the call `call` to the hosting about the tenant's name for `seconds`, again: from now on
+   * (migration 6007); until it ends or runs out no other tenant gets the name (`HOSTNAME_TAKEN`). False
+   * when the name is another tenant's or there is no such tenant. `INVALID_LEASE`.
+   */
+  hosting_call_begin(
+    tenantId: string,
+    hostname: string,
+    call: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Takes the tenant's note back; none is no error. */
+  hosting_call_end(tenantId: string, call: string): Promise<void>;
+  /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
    * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
+   * Leases such a name for `seconds` to whoever takes it off the hosting (migration 6003); false when
+   * the deletion does not wait for it any more or somebody's lease stands. A lease only ends by
+   * `hostname_release_end` or by its time. `INVALID_LEASE`.
+   */
+  hostname_release_begin(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Ends the name as its `deactivate` does while `lease` stands; false otherwise: nothing is deleted. */
+  hostname_release_end(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+  ): Promise<boolean>;
+  /**
    * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
-   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
-   * names of each. `INVALID_LIMIT`.
+   * any and that the region serves, closed ones included (migration 6001; the free address of a website
+   * too since 6010), by the workspaces' ids; all names of each. `INVALID_LIMIT`.
    */
   hostnames_connected(
     region: string,
@@ -2284,6 +2419,85 @@ export interface SiteHostRow {
   freeHostname: string | null;
 }
 
+/** What staff are shown of a website in their list. */
+export interface SiteStateCopy {
+  status: 'new' | 'live' | 'paused' | 'stopped';
+  /** Why staff stopped it; set exactly when `status` is `stopped`. */
+  stoppedCode: string | null;
+  /** A version of the site waits for staff. */
+  flagged: boolean;
+  /** The time of the yes that is live. */
+  liveAt: Date | null;
+}
+
+/** One reading of a site in its tenant's database (`platform_api.site_state_put`). */
+export interface SiteStateReading extends SiteStateCopy {
+  /**
+   * `statement_timestamp()` of the tenant's database, asked by a statement of its own before the
+   * rows were read, as text with microseconds: a `Date` would cut them off, and two readings of one
+   * millisecond could no longer be told apart.
+   */
+  readAt: string;
+}
+
+/** A row of `platform.site_states` (migration 4566): a copy for the list, never asked by a page. */
+export interface SiteStateRow extends SiteStateCopy {
+  siteId: string;
+  /** When the copy last became another one. */
+  changedAt: Date;
+  /** The reading it comes from, cut to milliseconds. */
+  readAt: Date;
+  /** The day (`YYYY-MM-DD`) of the last nightly look; null: none yet. */
+  lookedOn: string | null;
+  /** The last version that look saw; null: it is done with the site. */
+  lookAfter: string | null;
+  /** How many looks of that day failed. */
+  lookFailed: number;
+}
+
+/** What is counted of a website by the hour; the values of `platform.site_measures.kind`. */
+export type SiteMeasureKind = 'requests' | 'errors' | 'slow' | 'refused' | 'failed_entries';
+
+/** One count of `platform_api.site_measures_add` (migration 4568). */
+export interface SiteMeasure {
+  tenantId: string;
+  siteId: string;
+  /** The start of a UTC hour as `Date.toISOString` writes it. */
+  hour: string;
+  kind: SiteMeasureKind;
+  /** 1 to 999,999,999. */
+  count: number;
+}
+
+/** Why a visitor reports a website; the values of `platform.site_reports.reason`. */
+export type SiteReportReason =
+  | 'false_identity'
+  | 'asks_for_secrets'
+  | 'fraud'
+  | 'illegal'
+  | 'harmful'
+  | 'copied'
+  | 'other';
+
+/** What a visitor reports of a website (`platform_api.site_report_put`, migration 4565). */
+export interface SiteReportInput {
+  id: string;
+  /** `command` of the door's ticket. */
+  commandId: string;
+  versionId: string;
+  /** Made from a private link to the version. */
+  private: boolean;
+  /** The key of the page, never an address. */
+  page: string;
+  reason: SiteReportReason;
+  /** 1 to 2,000 characters. */
+  text: string;
+  email: string | null;
+  suspect: boolean;
+  /** The address of the sender reported this site for the first time that day. */
+  newSender: boolean;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -2298,8 +2512,12 @@ export type PlatformErrorCode =
   | 'INVALID_BATCH'
   | 'UNKNOWN_EVENT'
   | 'INVALID_LIMIT'
+  | 'INVALID_LEASE'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
+  | 'NOT_THE_OWNER'
+  | 'MORE_THAN_ONE_OWNER'
+  | 'SITE_NOT_FOUND'
   | 'TOO_MANY_DOMAINS'
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'
@@ -2331,7 +2549,9 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'PRICE_NOT_FOUND'
+  | 'INVALID_PRICE_REASON';
 
 // ---------- write path (tenancy.md §5) ----------
 

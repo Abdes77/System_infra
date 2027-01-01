@@ -31,6 +31,7 @@ let t: TestTenant;
 let other: TestTenant;
 beforeAll(async () => {
   [t, other] = await Promise.all([createTestTenant(), createTestTenant()]);
+  await markMade(t);
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -39,6 +40,16 @@ afterAll(async () => {
   await closeJobsHarness();
   for (const one of [t, other]) if (one) await purgeTenant(one.tenantId);
 });
+
+/** The mark provisioning leaves last in a company's own database: its first configuration. */
+const markMade = (one: TestTenant): Promise<void> =>
+  tenantSql(one, 'migrator', [
+    [
+      `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
+       values ($1::uuid, 1, '{"schemaVersion":1,"objects":[]}', '[]', 'provision')`,
+      [one.tenantId],
+    ],
+  ]);
 
 /** The context of one run, as the runner gives it. */
 function context(
@@ -131,13 +142,14 @@ describe('sites.clean', () => {
   it('removes old versions nobody decided about, and leaves every other', async () => {
     const siteId = await emptySite(t);
     const old = await versions(t, siteId, 1, 181, 2);
+    const [linked] = (await versions(t, siteId, 8, 400)) as [string];
     const [approved, fedBack, flagged] = (await versions(t, siteId, 3, 400, 3)) as [
       string,
       string,
       string,
     ];
     const young = await versions(t, siteId, 6, 179);
-    const newest = await versions(t, siteId, 7, 400);
+    const newest = await versions(t, siteId, 9, 400);
     const alone = await versions(t, await emptySite(t), 1, 400);
     const theirs = await versions(other, await emptySite(other), 1, 400, 2);
     await tenantSql(t, 'client', [
@@ -150,18 +162,19 @@ describe('sites.clean', () => {
       ],
     ]);
     const gone = [
-      await preview(t, old[0] as string, 100),
+      await preview(t, old[0] as string, -100),
       await preview(t, approved, -1),
       await preview(t, newId(), 100),
     ];
-    const kept = await preview(t, approved, 1);
+    // A link that runs keeps its version until it is over.
+    const kept = [await preview(t, approved, 1), await preview(t, linked, 1)];
     const theirPreview = await preview(other, theirs[0] as string, -1);
 
     expect(await cleanSites(context(t))).toBeUndefined();
     expect(await versionsLeft(t)).toEqual(
-      [approved, fedBack, flagged, ...young, ...newest, ...alone].sort(),
+      [approved, fedBack, flagged, linked, ...young, ...newest, ...alone].sort(),
     );
-    expect(await previewsLeft(t)).toEqual([kept]);
+    expect(await previewsLeft(t)).toEqual([...kept].sort());
     expect(await versionsLeft(other)).toEqual([...theirs].sort());
     expect(await previewsLeft(other)).toEqual([theirPreview]);
     expect(await cleanings(t)).toEqual([
@@ -171,6 +184,16 @@ describe('sites.clean', () => {
     // Nothing left: nothing is written.
     expect(await cleanSites(context(t))).toBeUndefined();
     expect(await cleanings(t)).toHaveLength(1);
+    await tenantSql(t, 'migrator', [
+      [
+        `update tenant.site_previews set expires_at = now()
+          where tenant_id = $1::uuid and version_id = $2::uuid`,
+        [t.tenantId, linked],
+      ],
+    ]);
+    await cleanSites(context(t));
+    expect(await versionsLeft(t)).not.toContain(linked);
+    expect(await previewsLeft(t)).toEqual([kept[0]]);
   });
 
   it('works in slices of 200, killed between two and in the middle of one, and twice at once', async () => {
@@ -256,5 +279,31 @@ describe('sites.clean', () => {
     const said = await cleanings(t);
     expect(said).toHaveLength(already + 1);
     expect(said).toContainEqual({ detail: { versions: 0, previews: 0, addresses: [lost] } });
+  });
+
+  it('gives back nothing while the database does not hold the company', async () => {
+    const empty = await createTestTenant();
+    try {
+      const run = newId().replaceAll('-', '').slice(-10);
+      const name = `kept.cl${run}.example.test`;
+      await nameSite(empty.tenantId, newId(), name);
+      await platformSql(
+        `update platform.site_domains set requested_at = now() - interval '2 days'
+          where hostname = $1`,
+        [name],
+      );
+      const names = async () =>
+        (await platformApi().site_domain_list(empty.tenantId)).map((d) => d.hostname);
+      expect(await cleanSites(context(empty))).toBeUndefined();
+      expect(await names()).toEqual([name]);
+      expect(await cleanings(empty)).toEqual([]);
+      // With its data there the site is known not to have been made.
+      await markMade(empty);
+      await cleanSites(context(empty));
+      expect(await names()).toEqual([]);
+    } finally {
+      await removeSiteNames();
+      await purgeTenant(empty.tenantId);
+    }
   });
 });

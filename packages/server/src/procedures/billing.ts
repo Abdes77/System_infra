@@ -16,6 +16,8 @@ import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
   BillingError,
+  type CheckedChange,
+  type CurrentSubscription,
   cancelWorkspace,
   checkPlanChange,
   createPortalLink,
@@ -28,15 +30,18 @@ import {
   EndRefused,
   endFacts,
   endRecorder,
+  judgeSale,
+  openedAsOwn,
   openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
+  planOfPrice,
   previewPlanChange,
-  priceObjectOf,
-  priceView,
+  priceFor,
   type RecordEnd,
   resumeWorkspace,
-  sameCurrency,
+  type ShownPrice,
+  shownPrice,
   stripeClient,
   subscriptionSeats,
   TenantCheckoutError,
@@ -47,6 +52,7 @@ import {
 import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
+import { isBillingUser } from '../shell/rights.ts';
 import { impl } from './base.ts';
 
 registerShellEntries({
@@ -68,17 +74,119 @@ export function billingUserOnly(t: TenantContext, forbidden: () => Error): void 
   if (t.actor.staffId) throw forbidden();
 }
 
-/**
- * The price the workspace pays now; null without a subscription. When Stripe does not answer, it is
- * null too: the plans are still listed, and `checkPlanChange` refuses what cannot be chosen.
- */
-async function presentPrice(tenantId: string) {
+type StripePrice = CurrentSubscription['item']['price'];
+
+/** What the workspace pays now. */
+export interface Paying {
+  tenantId: string;
+  /** The seats of the current subscription; null without one. */
+  seats: number | null;
+  /**
+   * The price on it. Null without a subscription, and with one when Stripe does not say it: the plans are
+   * still listed then, and `checkPlanChange` refuses what cannot be chosen.
+   */
+  present: StripePrice | null;
+  /** The plan whose price is the one that cannot be read; null while it is known. */
+  unread: string | null;
+}
+
+export async function payingOf(tenantId: string): Promise<Paying> {
+  const seats = await subscriptionSeats(tenantId);
+  if (seats === null) return { tenantId, seats, present: null, unread: null };
   const stripe = stripeClient();
+  let present: StripePrice | null = null;
   try {
-    return (await currentSubscription(tenantId, { stripe }))?.item.price ?? null;
+    present = (await currentSubscription(tenantId, { stripe }))?.item.price ?? null;
   } catch (error) {
     if (!(error instanceof stripe.errors.StripeError)) throw error;
     console.error('billing: the present price could not be read', scrubError(error));
+  }
+  if (present) return { tenantId, seats, present, unread: null };
+  const own = await platformApi().tenant_own_plan(tenantId);
+  return { tenantId, seats, present, unread: own?.key ?? null };
+}
+
+/**
+ * What the workspace would pay for a plan, as the next press charges it: for its own plan the price it
+ * holds, for another one the price of now (`priceFor`); `held` when a new customer gets another one. Null
+ * without a price, and for the own plan while the price on the subscription cannot be read: never the
+ * price of now in place of the one that is held. When the payment service does not answer for the price of
+ * a plan that is sold by its lookup key, its error is thrown: "no price" is never said of a plan that has one.
+ */
+export async function priceToShow(
+  { tenantId, present, unread }: Paying,
+  planKey: string,
+): Promise<{ price: ShownPrice | null; held: boolean }> {
+  if (unread === planKey) return { price: null, held: false };
+  const stripe = stripeClient();
+  const choice = await priceFor({ tenantId, planKey, subscribed: present }, { stripe });
+  const price = await shownPrice(choice, { stripe });
+  return { price, held: price !== null && choice?.held === true };
+}
+
+/** The price per seat a checked change is made at, as the preview says it; null when it cannot be said. */
+async function priceOfChange({ price }: CheckedChange) {
+  const shown = await shownPrice({ by: 'subscription', price, line: null, held: false });
+  if (!shown) return null;
+  const { unitAmount, currency, interval, tax } = shown;
+  return { unitAmount, currency, interval, tax };
+}
+
+/**
+ * How long `billing.status`, which every page may ask, waits for the price of a plan that is sold by its
+ * lookup key, in milliseconds. A price that is a line of ours needs no request.
+ */
+export const TO_PAY_WAIT_MS = 1_000;
+
+/** The answer of `work`, or null when it takes longer than `ms`; what it then does is nobody's any more. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * What the button "Pay" of a workspace without a current subscription would sell: its own plan for the
+ * users it has, at least the plan's smallest number, judged as `billing.checkout` judges it. Null when that
+ * would be refused or has no price, and when the price is not known in time. It is said beside the answer
+ * and never keeps it from being given: a failure is logged.
+ */
+async function toPay(t: TenantContext, used: number) {
+  const api = platformApi();
+  const { planKey } = t.runtime;
+  const tenantId = t.tenant.id;
+  const judge = (seats: number) =>
+    judgeSale(api, { planKey, seats, opened: openedAsOwn(api, tenantId) });
+  try {
+    let seats = Math.max(used, 1);
+    let judged = await judge(seats);
+    if ('refused' in judged && judged.refused.path === 'seats' && judged.refused.bound === 'min') {
+      seats = judged.refused.limit;
+      judged = await judge(seats);
+    }
+    if ('refused' in judged) return null;
+    const nobody: Paying = { tenantId, seats: null, present: null, unread: null };
+    const shown = await within(TO_PAY_WAIT_MS, priceToShow(nobody, judged.plan.key));
+    // A rounded amount times the users is not what the payment page asks for.
+    if (!shown?.price || shown.price.rounded) return null;
+    const { unitAmount, currency, interval, tax, seller } = shown.price;
+    return {
+      unitAmount,
+      currency,
+      interval,
+      tax,
+      ...(seller ? { seller: seller.name } : {}),
+      seats,
+      total: unitAmount * seats,
+    };
+  } catch (error) {
+    console.error('billing: what is to pay could not be said', scrubError(error));
     return null;
   }
 }
@@ -135,14 +243,17 @@ export const billing = {
     const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
     const billingUser = runtime.billingUserId === t.user.id;
     const payer = billingUser ? null : await payerOf(t);
-    // The reads `billing.portal` and `billing.checkout` make, and our own rows; nothing is asked of the
-    // payment service.
+    // The reads `billing.portal` and `billing.checkout` make, and our own rows. The payment service is asked
+    // for nothing but the price of a plan sold by its lookup key, and not waited for (`toPay`).
     const portal = (await customerOfTenant(t.tenant.id)) !== null;
     const subscribed = (await subscriptionSeats(t.tenant.id)) !== null;
+    const used = await countSeats(t.tenant.id, t.auth);
+    // Not for a support session, for which `billing.checkout` sells nothing either.
+    const offered = !subscribed && isBillingUser(t) ? await toPay(t, used) : null;
     return {
       // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
       plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
-      seats: { used: await countSeats(t.tenant.id, t.auth), limit: t.limits.seats ?? null },
+      seats: { used, limit: t.limits.seats ?? null },
       pastDueSince: runtime.pastDueSince ? iso(runtime.pastDueSince) : null,
       // `lockAt` is the shut date and `locked` the shut stage (docs/design/part-01.md 4.2).
       lockAt: shutAt ? iso(shutAt) : null,
@@ -159,6 +270,7 @@ export const billing = {
       ...(billingUser
         ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
+      ...(offered ? { toPay: offered } : {}),
     };
   }),
 
@@ -214,31 +326,36 @@ export const billing = {
   plans: impl.billing.plans.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
     billingUserOnly(t, () => errors.FORBIDDEN());
-    const stripe = stripeClient();
     const api = platformApi();
-    const [seats, listed, present] = await Promise.all([
-      subscriptionSeats(t.tenant.id),
-      api.plans_public(),
-      presentPrice(t.tenant.id),
-    ]);
+    const [listed, paying] = await Promise.all([api.plans_public(), payingOf(t.tenant.id)]);
+    const { seats, present } = paying;
     // The workspace's own plan first when it is not public, as far as it can be bought or kept. Its name
     // is its key, as in `billing.status`, and what staff wrote about it stays with them. Without an answer
     // of Stripe (`present` null) a subscription is taken to run on it; `checkPlanChange` decides. Not asked
     // for a workspace on a listed plan, so that only the others need migration 5988.
-    const runsOn = seats === null ? undefined : (present?.lookup_key ?? null);
+    const runsOn =
+      seats === null ? undefined : present ? (await planOfPrice(present)).planKey : null;
     const isListed = (key: string) => listed.some((plan) => plan.key === key);
     const own = isListed(t.runtime.planKey) ? null : await openOwnPlan(api, t.tenant.id, runsOn);
     const list =
       !own || isListed(own.key) ? listed : [{ ...own, name: own.key, description: {} }, ...listed];
     const plans = await Promise.all(
       list.map(async (plan) => {
-        const price = await priceObjectOf(stripe, plan.key);
+        const { price, held } = await priceToShow(paying, plan.key);
         return {
           key: plan.key,
           name: plan.name,
           description: plan.description,
-          price: priceView(plan.key, price),
-          ...(price && present && !sameCurrency(price, present) ? { otherCurrency: true } : {}),
+          price: price && {
+            unitAmount: price.unitAmount,
+            currency: price.currency,
+            interval: price.interval,
+            tax: price.tax,
+          },
+          ...(held ? { held: true as const } : {}),
+          ...(price && present && price.currency.toLowerCase() !== present.currency.toLowerCase()
+            ? { otherCurrency: true }
+            : {}),
           seatMin: plan.seatMin,
           seatMax: plan.seatMax,
           features: customerFeatures(plan.features),
@@ -262,6 +379,7 @@ export const billing = {
         seatsInUse: () => countSeats(t.tenant.id, t.auth),
       });
       const preview = await previewPlanChange(change, undefined);
+      const price = await priceOfChange(change);
       return {
         dueNow: preview.dueNow,
         ...(preview.credit ? { credit: preview.credit } : {}),
@@ -273,6 +391,7 @@ export const billing = {
         ...(preview.ends ? { ends: true } : {}),
         ...(change.current.subscription.status === 'past_due' ? { openInvoice: true } : {}),
         prorationDate: preview.prorationDate,
+        ...(price ? { price } : {}),
       };
     } catch (error) {
       throw refusalOf(error, errors);
@@ -289,6 +408,24 @@ export const billing = {
         seats: input.seats,
         seatsInUse: () => countSeats(t.tenant.id, t.auth),
       });
+      if (input.price) {
+        // The amount due now is the same at two prices when nothing is due now: the price itself is compared
+        // with the one this very change is made at, and never used.
+        const now = await priceOfChange(change);
+        const { unitAmount, currency, interval, tax } = input.price;
+        const same =
+          now?.unitAmount === unitAmount &&
+          now.currency === currency &&
+          now.interval === interval &&
+          now.tax === tax;
+        if (!same) {
+          throw new PlanChangeError({
+            kind: 'validation',
+            path: 'dueNow',
+            code: 'amount_changed',
+          });
+        }
+      }
       const applied = await applyPlanChange(
         t.tenant.id,
         t.runtime.planKey,

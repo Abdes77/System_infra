@@ -52,6 +52,7 @@ import {
 import { scrubError } from './adapters/scrub.ts';
 import type { Budget, CronJob } from './cron.ts';
 import { appDomain, tenantDomain } from './domain.ts';
+import { type HostingCall, hostingCall, IN_FLIGHT_MS, notAsked } from './domain-calls.ts';
 import { DomainProofError, holdName, missingProof } from './domain-proof.ts';
 import {
   checkOutcomeOf,
@@ -325,9 +326,6 @@ async function recordOf(
   }
 }
 
-/** A request older than this is no longer under way; its calls to the hosting have long ended. */
-export const IN_FLIGHT_MS = 5 * 60_000;
-
 /** The tenant's custom domains. */
 export async function domainsOf(tenantId: string): Promise<CustomDomain[]> {
   return platformApi().domain_activate(tenantId, null);
@@ -386,7 +384,8 @@ export async function requestDomainOn(
         d.hostname === created.hostname &&
         (since ?? d.requestedAt.getTime()) === d.requestedAt.getTime(),
     );
-  let asked = false;
+  // From before the name is added until the last answer about it (`domain-calls.ts`).
+  let under: HostingCall | null = null;
   try {
     since = (await ownRow())?.requestedAt.getTime() ?? Number.NaN;
     // Only now, with the row in place: nobody else can take the name or give it up meanwhile.
@@ -395,18 +394,23 @@ export async function requestDomainOn(
     if (await hostingFor(appRegion(), surface.project).holds(created.hostname)) {
       throw new HostingConflictError(created.hostname);
     }
-    asked = true;
-    const { record } = await addDomain(created.hostname, surface.project);
+    under = await hostingCall(tenantId, created.hostname);
+    // Removed already, and somebody else's since.
+    if (!under) throw new PlatformApiError('DOMAIN_NOT_FOUND');
+    const { record } = await under.ask(() => addDomain(created.hostname, surface.project));
     // Removed while the hosting was adding it: what was added now belongs to no row.
     const still = await ownRow();
     if (!still) throw new PlatformApiError('DOMAIN_NOT_FOUND');
     await audit(surface, tenantId, actor, surface.actions.request, created.hostname);
+    await under.over();
     return viewOf(still, record);
   } catch (error) {
-    // Nothing is left half done: first the hosting, then the row that says whose the name is.
-    if (asked && !(error instanceof HostingConflictError)) {
+    // Nothing is left half done: first the hosting, then the row that says whose the name is. A hosting
+    // that was never asked to add it has nothing of this request, and the name may be another's by now.
+    const asked = !(error instanceof HostingConflictError || notAsked(error));
+    if (under && asked) {
       try {
-        await removeDomain(created.hostname, surface.project);
+        await under.ask(() => removeDomain(created.hostname, surface.project));
       } catch (left) {
         console.error(
           `${surface.label}: the hosting still holds a domain whose request failed; its pending row stays until the job ends both`,
@@ -415,6 +419,7 @@ export async function requestDomainOn(
         throw error;
       }
     }
+    await under?.over();
     try {
       // Only the row of this request: a later one of the same name goes its own way.
       if (await ownRow()) await platform.withdraw(tenantId, created.hostname);
@@ -492,7 +497,8 @@ export const verifyDomain = (
  * stays, and with it the knowledge that the hosting may still hold the name. A young one is taken
  * off once more after its row is gone: its request may still have been under way, and added the
  * name after the first time. (`requestDomainOn` looks for its row after it added the name, so one of
- * the two always finds it.)
+ * the two always finds it.) No other workspace gets the name before the hosting answered
+ * (`domain-calls.ts`).
  */
 export async function removeDomainOn(
   surface: DomainSurface,
@@ -505,25 +511,33 @@ export async function removeDomainOn(
   const found = (await surface.platform().list(tenantId)).find((d) => d.hostname === name);
   if (!found) return false;
   if (found.status === 'active') await holdName(tenantId, name, seen);
-  else if (hostingAvailable(surface.project)) await removeDomain(name, surface.project);
+  // While the row still keeps the name from everybody else; null: it went meanwhile.
+  const call = hostingAvailable(surface.project) ? await hostingCall(tenantId, name) : undefined;
+  if (call === null) return false;
+  if (found.status === 'pending') {
+    await call?.ask(() => removeDomain(name, surface.project));
+  }
   try {
     await surface.platform().deactivate(tenantId, name);
   } catch (error) {
+    await call?.over();
     if (error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND') return false;
     throw error;
   }
   await surface.afterRemove(tenantId, actor, name);
-  if (!hostingAvailable(surface.project)) {
+  if (!call) {
     console.error(
       `${surface.label}: the ${surface.project} hosting project is not configured; the hosting was not asked to remove a domain`,
     );
     return true;
   }
   if (found.status === 'pending' && seen.getTime() - found.requestedAt.getTime() > IN_FLIGHT_MS) {
+    await call.over();
     return true;
   }
   try {
-    await removeDomain(name, surface.project);
+    await call.ask(() => removeDomain(name, surface.project));
+    await call.over();
   } catch (error) {
     console.error(`${surface.label}: the hosting did not remove a domain`, scrubError(error));
   }
@@ -727,6 +741,9 @@ async function noteChange(
  * Expiry: a pending name resolves nowhere, so the hosting comes first, and its error keeps the row
  * for the next run, before anybody is told. A project that cannot be used was never asked for
  * anything and keeps no row.
+ *
+ * Several runs may work on the same name at once: each notes its own call (`domain-calls.ts`), and the
+ * name is somebody else's only after the last of them was answered.
  */
 async function endDomain(
   tenantId: string,
@@ -736,10 +753,16 @@ async function endDomain(
   note: () => Promise<void>,
 ): Promise<void> {
   if (action === 'deactivate') await note();
+  const call = await hostingCall(tenantId, hostname);
+  // Another run ended it, and it is somebody else's since.
+  if (!call) return;
   try {
-    await path.hosting.remove(hostname);
+    await call.ask(() => path.hosting.remove(hostname));
+    await call.over();
   } catch (error) {
-    if (action === 'expire' && !(error instanceof HostingUnavailableError)) throw error;
+    if (error instanceof HostingUnavailableError) await call.over();
+    // Never asked: the row stays for the next run, also of a name that was connected.
+    else if (action === 'expire' || notAsked(error)) throw error;
     console.error(`${path.label}: the hosting did not remove a domain`, scrubError(error));
   }
   if (action === 'expire') await note();

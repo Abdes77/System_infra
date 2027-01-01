@@ -26,7 +26,10 @@ export const shellModuleSchema = z.strictObject({
   plans: z
     .array(z.strictObject({ key: z.string(), name: z.string(), price: priceSchema.nullable() }))
     .max(3),
-  /** The price of the plan in force, when that plan is public and has one. */
+  /**
+   * What the workspace pays for the plan in force, the price it holds, when that plan is public and has one:
+   * given to who may buy (`canBuy`), null for everybody else and while it cannot be read.
+   */
   current: priceSchema.nullable(),
   /** The caller is the billing user, signed in by themselves. */
   canBuy: z.boolean(),

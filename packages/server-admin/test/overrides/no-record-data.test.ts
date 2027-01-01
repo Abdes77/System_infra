@@ -135,6 +135,24 @@ describe('no record data in a staff answer', () => {
 
     const inputs: Record<string, unknown> = {
       'staff.me': undefined,
+      // The websites: this tenant has none of these ids. The switch is refused without a write: it is
+      // on, as every other file of the run needs it.
+      'staff.sites.list': {},
+      'staff.sites.get': { tenantId, siteId: newId() },
+      'staff.sites.look': { tenantId, siteId: newId(), versionId: newId() },
+      'staff.sites.clear': {
+        ...{ tenantId, siteId: newId(), versionId: newId(), flagId: newId() },
+        reason: 'sentinel test',
+      },
+      'staff.sites.stop': { tenantId, siteId: newId(), code: 'other', reason: 'sentinel test' },
+      'staff.sites.endStop': { tenantId, siteId: newId(), expectedRev: 1, reason: 'sentinel test' },
+      'staff.sites.giveMainDomain': { tenantId, siteId: newId(), on: false, reason: 'sentinel' },
+      // No automation makes websites: refused without a write.
+      'staff.sites.build': { tenantId },
+      'staff.sites.reports.list': { tenantId },
+      'staff.sites.reports.close': { id: newId(), note: 'sentinel test' },
+      'staff.sites.getSwitch': undefined,
+      'staff.sites.switch': { on: false, expected: false, reason: 'sentinel test' },
       // Refused without a write: owner is fixed, and no role has this key.
       'staffRoles.list': undefined,
       'staffRoles.save': { key: 'owner', name: 'Owner', permissions: [] },
@@ -264,6 +282,23 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'plans.prices': { key: 'standard' },
+      'plans.priceMake': {
+        key: 'nr-no-such-plan',
+        id: newId(),
+        currency: 'EUR',
+        amountMinor: 900,
+        interval: 'month',
+        tax: 'exclusive',
+        expectedVersion: 'x',
+      },
+      'plans.priceAdopt': {
+        key: 'nr-no-such-plan',
+        seen: { amountMinor: 900, currency: 'EUR', interval: 'month' },
+        expectedVersion: 'x',
+      },
+      'plans.priceUse': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
+      'plans.priceStop': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
       'trials.offers.list': {},
       'trials.offers.save': {
         scope: 'campaign',
@@ -514,6 +549,12 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('key', 'unknown_plan'),
     });
+    for (const name of ['priceMake', 'priceAdopt', 'priceUse', 'priceStop']) {
+      expect(refusal(`plans.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('key', 'unknown_plan'),
+      });
+    }
     expect(refusal('overrides.setStage')).toMatchObject({
       status: 422,
       data: issue('policy', 'required'),

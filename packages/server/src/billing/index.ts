@@ -111,6 +111,21 @@ export {
   pluginPlans,
 } from './plugin.ts';
 export {
+  type BillingMode,
+  billingMode,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
+  type LineCheck,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  type ShownPrice,
+  salePrice,
+  shownPrice,
+  storedPrice,
+} from './prices.ts';
+export {
   EVENT_STRIPE_MS,
   idOf,
   putChargeRefunds,
@@ -123,13 +138,24 @@ export {
   revenueOfEvent,
   subscriptionOfInvoice,
 } from './revenue.ts';
-export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
+export {
+  assertSignupSale,
+  judgeSale,
+  openedAsOwn,
+  openOwnPlan,
+  SaleError,
+  type SaleRefusal,
+} from './sale.ts';
 export {
   isPriceAway,
+  priceOfLine,
   priceView,
+  type Sale,
   type SalePrice,
   type SaleTax,
+  saleOf,
   salePriceOf,
+  saleUnasked,
 } from './sale-price.ts';
 export {
   allowanceIn,
@@ -201,22 +227,6 @@ export async function tenantLimits(
 }
 
 /**
- * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
- * trial's own where its offer names one, else the one of the plan, the overrides and the bought
- * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
- * Null: no number, or no such tenant.
- */
-export async function seatsInForce(tenantId: string): Promise<number | null> {
-  const runtime = await platformApi().tenant_runtime(tenantId);
-  if (!runtime) return null;
-  const [limits, billing] = await Promise.all([
-    tenantLimits(tenantId, runtime),
-    platformApi().billing_state(tenantId),
-  ]);
-  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
-}
-
-/**
  * `tenantLimits` for the member's request path, and what a workspace that is cancelled or shut is
  * (`WorkspaceEnd`; null for every other one). Who pays and stays costs no question more: the seats come with
  * the answer whether a cancellation is stored.
@@ -231,4 +241,20 @@ export async function tenantLimitsAndEnd(
     limits: limitsWithSeats(runtime.limits, seats),
     end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
   };
+}
+
+/**
+ * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
+ * trial's own where its offer names one, else the one of the plan, the overrides and the bought
+ * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
+ * Null: no number, or no such tenant.
+ */
+export async function seatsInForce(tenantId: string): Promise<number | null> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  if (!runtime) return null;
+  const [limits, billing] = await Promise.all([
+    tenantLimits(tenantId, runtime),
+    platformApi().billing_state(tenantId),
+  ]);
+  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
 }

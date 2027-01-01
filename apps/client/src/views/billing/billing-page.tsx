@@ -17,6 +17,7 @@ import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
 import { cancelledOf, endableOf, endedOf } from './end-state';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
+import { ToPayLines } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
 import { Subscription } from './subscription';
 import { TrialLines, trialOf } from './trial';
@@ -300,7 +301,8 @@ function Payment({
   const leaving = checkout.isPending || checkout.isSuccess;
 
   const start = () => {
-    setSeats(String(Math.max(status.seats.used, 1)));
+    // The plan's smallest number can be above the number of users.
+    setSeats(String(status.toPay?.seats ?? Math.max(status.seats.used, 1)));
     setNotProcessed(false);
     check.reset();
     focusNext.current = 'seats';
@@ -454,8 +456,15 @@ function Payment({
                   {t(problem.key, { ...problem.values })}
                 </p>
               ) : null}
+              {status.toPay ? (
+                <ToPayLines id="billing-to-pay" toPay={status.toPay} seats={Number(seats)} />
+              ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={leaving}>
+                <Button
+                  type="submit"
+                  disabled={leaving}
+                  aria-describedby={status.toPay ? 'billing-to-pay' : undefined}
+                >
                   {t('page.continue')}
                 </Button>
                 <Button type="button" variant="outline" disabled={leaving} onClick={cancel}>
@@ -464,15 +473,27 @@ function Payment({
               </div>
             </form>
           ) : (
-            <Button
-              ref={addButton}
-              type="button"
-              variant={portalFirst ? 'outline' : 'default'}
-              aria-describedby={status.state === 'trialing' ? 'billing-pays-now' : undefined}
-              onClick={start}
-            >
-              {t('page.addPayment')}
-            </Button>
+            <>
+              {status.toPay ? (
+                <ToPayLines id="billing-to-pay" toPay={status.toPay} seats={status.toPay.seats} />
+              ) : null}
+              <Button
+                ref={addButton}
+                type="button"
+                variant={portalFirst ? 'outline' : 'default'}
+                aria-describedby={
+                  [
+                    status.state === 'trialing' ? 'billing-pays-now' : '',
+                    status.toPay ? 'billing-to-pay' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+                onClick={start}
+              >
+                {t('page.addPayment')}
+              </Button>
+            </>
           )}
         </div>
       ) : null}
@@ -485,6 +506,8 @@ function Payment({
           paysNow={status.state === 'trialing'}
           paying={leaving}
           payProblem={refusal}
+          // No amount while a payment is awaited or where there is nothing to buy.
+          toPay={mayPay ? status.toPay : undefined}
           lesser={portalFirst}
           onPay={(planKey, count) => {
             setNotProcessed(false);

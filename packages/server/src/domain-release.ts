@@ -3,19 +3,28 @@
 // data gone and the rows of the names still there, until this job removed each of them
 // (`platform_api.hostnames_leaving`, migrations 2091 and 4503; packages/server-admin/src/lifecycle/names.ts).
 //
+// Several processes run it. A run leases the name before it asks the hosting, and only a lease that
+// still stands ends the row (migration 6003): until then nobody else can have the name. A lease is not
+// given back after an error, because what was asked may still be carried out: the next run asks when
+// nobody has waited for a request of this one for minutes, and no sooner is the row gone.
+//
 // Per name, in this order: the note that the workspace held it, if it was connected (else the record it
 // left in DNS would give the name to whoever asks next: `./domain-proof.ts`), the hosting, the row. Any
 // error keeps the row, so the next run tries again; the deletion shows the name and raises an alert.
 // A project that cannot be used is such an error: nobody asked it, so the name may still stand there.
 //
+// The platform's own main domain is none of a workspace's own: staff give it to a website and take it back
+// (`staff.sites.giveMainDomain`), and it is connected to the hosting by hand. Of it only the row goes.
+//
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
 import { appRegion, type LeavingHostname, PlatformApiError, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
-import { IN_FLIGHT_MS } from './custom-domains.ts';
-import { refusalApplies } from './domain.ts';
+import { appDomain, isHostname, refusalApplies } from './domain.ts';
+import { ASK_WITHIN_MS, IN_FLIGHT_MS, stopwatch } from './domain-calls.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -25,6 +34,13 @@ export const DOMAIN_RELEASE_EVERY_MS = 50_000;
 export const DOMAIN_RELEASE_NAMES = 10;
 /** A run ends after this many errors: a hosting that does not answer costs 10 seconds a name. */
 export const DOMAIN_RELEASE_ERRORS = 1;
+/**
+ * How long a name is one run's. The hosting is asked within the first `DOMAIN_RELEASE_ASK_MS` or not at
+ * all, and a request ends after 10 seconds: the rest is for one that is carried out after nobody waits
+ * for it any more.
+ */
+export const DOMAIN_RELEASE_LEASE_SECONDS = IN_FLIGHT_MS / 1000;
+export const DOMAIN_RELEASE_ASK_MS = ASK_WITHIN_MS;
 
 export type DomainReleaseHosting = (hostname: string, project: HostingProject) => Promise<void>;
 
@@ -32,6 +48,8 @@ export interface DomainReleaseOptions {
   now?: () => Date;
   /** Takes a name off a project; default the hosting adapter's. */
   hosting?: DomainReleaseHosting;
+  /** Measures how long a run has had its name; default the process's clocks. */
+  watch?: () => () => number;
   /** What the process remembers between runs; default the module's own. */
   memory?: { quietUntil: number | null };
   /** Only the names of these tenants (tests share one database). */
@@ -55,32 +73,53 @@ const removeAtHosting: DomainReleaseHosting = async (hostname, project) => {
   await removeDomain(hostname, project);
 };
 
-/** Ends one name, which was seen to be the tenant's at `seen`; an error leaves its row. */
+/** The main domain or `www.` before it, as a website has them (`site_domain_give_main`, migration 4567). */
+function isMainDomain({ kind, hostname }: LeavingHostname): boolean {
+  const domain = appDomain();
+  return kind === 'site' && isHostname(domain) && [domain, `www.${domain}`].includes(hostname);
+}
+
+/**
+ * Ends one name, which was seen to be the tenant's at `seen`; an error leaves its row. Does nothing for
+ * a name that another run has, or has ended.
+ */
 async function releaseName(
   leaving: LeavingHostname,
   hosting: DomainReleaseHosting,
   seen: Date,
+  watch: () => () => number,
 ): Promise<void> {
   const { tenantId, hostname, kind } = leaving;
   const api = platformApi();
-  const rows = {
-    workspace: { looked: api.domain_check_record, end: api.domain_deactivate },
-    portal: { looked: api.portal_domain_check_record, end: api.portal_domain_deactivate },
-    site: { looked: api.site_domain_check_record, end: api.site_domain_deactivate },
+  const looked = {
+    workspace: api.domain_check_record,
+    portal: api.portal_domain_check_record,
+    site: api.site_domain_check_record,
   }[kind];
+  const lease = newId();
+  const since = watch();
+  if (!(await api.hostname_release_begin(leaving, lease, DOMAIN_RELEASE_LEASE_SECONDS))) return;
   try {
-    if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
-    await hosting(hostname, PROJECTS[kind]);
+    if (!isMainDomain(leaving)) {
+      if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
+      if (since() > DOMAIN_RELEASE_ASK_MS) throw new Error('domains: too late to ask');
+      await hosting(hostname, PROJECTS[kind]);
+    }
+    if (!(await api.hostname_release_end(leaving, lease)))
+      throw new Error(
+        'domains: the name was no longer leased to this run when its removal came back',
+      );
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
-    await rows.looked(tenantId, hostname, false);
+    // What is told is the error itself, also when the row is gone by now.
+    await looked(tenantId, hostname, false).catch((left) => {
+      if (left instanceof PlatformApiError && left.code === 'DOMAIN_NOT_FOUND') return;
+      console.error(
+        'domains: a name that stays could not be marked as looked at',
+        scrubError(left),
+      );
+    });
     throw error;
-  }
-  try {
-    await rows.end(tenantId, hostname);
-  } catch (error) {
-    // Another run of this job ended it at the same time.
-    if (!(error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND')) throw error;
   }
 }
 
@@ -114,7 +153,7 @@ export function domainReleaseJob(options: DomainReleaseOptions = {}): CronJob {
         if (!next) break;
         tried.add(next.hostname);
         try {
-          await releaseName(next, hosting, seen);
+          await releaseName(next, hosting, seen, options.watch ?? stopwatch);
         } catch (error) {
           errors.push(error);
           console.error(

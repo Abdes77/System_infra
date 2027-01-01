@@ -127,6 +127,13 @@ import {
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
+import {
+  plansPriceAdopt,
+  plansPriceMake,
+  plansPriceStop,
+  plansPrices,
+  plansPriceUse,
+} from './plan-prices.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -160,6 +167,20 @@ import {
   settingPresetsSet,
 } from './setting-presets.ts';
 import { signinAuthenticatorRemove } from './signin.ts';
+import {
+  sitesBuild,
+  sitesClear,
+  sitesEndStop,
+  sitesGet,
+  sitesGetSwitch,
+  sitesGiveMainDomain,
+  sitesList,
+  sitesLook,
+  sitesReportsClose,
+  sitesReportsList,
+  sitesStop,
+  sitesSwitch,
+} from './sites.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -235,6 +256,19 @@ export const implemented: Tree = {
       get: intakeProfilesGet,
       rename: intakeProfilesRename,
       retire: intakeProfilesRetire,
+    },
+    sites: {
+      list: sitesList,
+      get: sitesGet,
+      look: sitesLook,
+      clear: sitesClear,
+      stop: sitesStop,
+      endStop: sitesEndStop,
+      giveMainDomain: sitesGiveMainDomain,
+      reports: { list: sitesReportsList, close: sitesReportsClose },
+      build: sitesBuild,
+      getSwitch: sitesGetSwitch,
+      switch: sitesSwitch,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
@@ -346,6 +380,11 @@ export const implemented: Tree = {
     save: plansSave,
     setFeature: plansSetFeature,
     setLimit: plansSetLimit,
+    prices: plansPrices,
+    priceMake: plansPriceMake,
+    priceAdopt: plansPriceAdopt,
+    priceUse: plansPriceUse,
+    priceStop: plansPriceStop,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {

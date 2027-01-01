@@ -16,16 +16,19 @@
 // within the restriction of the evaluation.
 //
 // Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
-// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe), and
-// `billing_end_refused` (5994), which also ends by itself. `resolveAlertByHand` closes those and no
-// other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
+// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe),
+// `billing_end_refused` (5994), which also ends by itself, and `billing_price_differs` (4220), written when
+// nothing was sold because the price at Stripe is not what our line says. `resolveAlertByHand` closes those
+// and no other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
+// `billing_price_differs` is the exception: closed too early, it opens again at the next try to buy.
 //
 // Email: a newly opened `critical` or `warning` alert goes once to each address of `ALERT_EMAILS`
 // as platform mail (`sendEmail`, `platform: true`, never a `tenantId`, so no `emails_sent` row),
 // after its row is committed, with the idempotency key `alert:<alert id>:<address index>`.
 // `notified_at` is set when every address was sent; a failed send leaves it null and the next
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
+// Of the alerts no rule evaluates only those of `MAILED_AS_WRITTEN` are mailed (`mailWrittenAlerts`).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { QueueReader } from '@erp/db/queue-figures';
@@ -359,6 +362,8 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_unmatched', { rule: 'billing_unmatched' }],
   // It ends by itself too, once Stripe has the end or nobody wishes it any more (migration 5994).
   ['billing_end_refused', { rule: 'billing_end_refused' }],
+  // Nobody looks at Stripe by itself whether the price is right again (migration 4220).
+  ['billing_price_differs', { rule: 'billing_price_differs' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */
@@ -682,21 +687,32 @@ export function alertEmails(env: Record<string, string | undefined> = process.en
 export const alertLink = (id: string): string =>
   `${staffFallbackBaseUrl()}/alerts?id=${encodeURIComponent(id)}`;
 
+/** Where the email of an alert leads: to the page where it is settled, for most the alert itself. */
+function mailLinkOf(alert: Alert): { link: string; to: 'alert' | 'plan' } {
+  const { planKey } = alert.params;
+  if (alert.code === 'billing_price_differs' && typeof planKey === 'string') {
+    return { link: `${staffFallbackBaseUrl()}/plans/${encodeURIComponent(planKey)}`, to: 'plan' };
+  }
+  return { link: alertLink(alert.id), to: 'alert' };
+}
+
 const notifies = (severity: AlertSeverity): boolean =>
   severity === 'critical' || severity === 'warning';
 
 /**
  * Emails one committed alert to every address; `notified_at` is set when every address was
- * sent. Returns the messages sent. A failed send is logged and left for the next evaluation.
+ * sent. Returns the messages sent. A failed send is logged and left for the next evaluation; so is one
+ * that `signal` ends, of which nobody knows whether it went out: the same key sends it once.
  */
 async function notifyAlert(
   alert: Alert,
   addresses: readonly string[],
   send: typeof sendEmail,
   now: Date,
+  signal?: AbortSignal,
 ): Promise<number> {
-  const link = alertLink(alert.id);
-  const { linkLabel, reason } = alertEmailText();
+  const { link, to: page } = mailLinkOf(alert);
+  const { linkLabel, reason } = alertEmailText('en', page);
   let sent = 0;
   let failed = false;
   for (const [index, to] of addresses.entries()) {
@@ -708,7 +724,12 @@ async function notifyAlert(
         linkLabel,
         reason,
       });
-      await send({ ...content, platform: true, idempotencyKey: `alert:${alert.id}:${index}` });
+      await send({
+        ...content,
+        platform: true,
+        idempotencyKey: `alert:${alert.id}:${index}`,
+        ...(signal ? { signal } : {}),
+      });
       sent++;
     } catch (error) {
       failed = true;
@@ -728,6 +749,55 @@ async function notifyAlert(
       // Sent but not marked: the next evaluation sends again under the same keys.
       console.error(`fleet: alert.notified_failed alert ${alert.id} ${scrubError(error)}`);
     }
+  }
+  return sent;
+}
+
+/**
+ * The rules whose alerts are written by a function of the database and mailed all the same. The other
+ * payment alerts are looked at every working day instead (docs/RUNBOOK.md); this one cannot wait for
+ * that, because a plan is not sold while it is open.
+ */
+const MAILED_AS_WRITTEN = ['billing_price_differs'] as const;
+/** The most one call mails; the next one goes on. */
+const MAILED_AT_ONCE = 20;
+/** One call waits no longer than this for the mail: the rest of the tick has work of its own. */
+const MAIL_MS = 5_000;
+
+/**
+ * Emails the open alerts of `MAILED_AS_WRITTEN` that nobody was told of yet, as `evaluateRules` does with
+ * its own; once each, and again after a failed send. Nothing is opened or closed. The newest come first,
+ * so that some that fail every time hold up no other. Each is read again before its mail, as it may have
+ * been closed, or got another reason, while the ones before it were sent. It ends after `forMs`, at most
+ * `MAIL_MS`: what was not sent by then is left for the next call. Returns the messages sent.
+ */
+export async function mailWrittenAlerts(opts: {
+  now: Date;
+  forMs?: number;
+  deps?: AlertDeps;
+}): Promise<number> {
+  const addresses = alertEmails(opts.deps?.env ?? process.env);
+  if (addresses.length === 0) return 0;
+  const forMs = Math.max(0, Math.floor(Math.min(MAIL_MS, opts.forMs ?? MAIL_MS)));
+  const signal = AbortSignal.timeout(forMs);
+  const open = `resolved_at is null and notified_at is null and severity in ('critical', 'warning')`;
+  const waiting = await db().query<{ id: string }>(
+    `select id::text as id from platform.alerts
+      where ${open} and rule = any($1::text[])
+      order by first_seen_at desc, id
+      limit ${MAILED_AT_ONCE}`,
+    [[...MAILED_AS_WRITTEN]],
+  );
+  let sent = 0;
+  for (const { id } of waiting) {
+    if (signal.aborted) break;
+    const [row] = await db().query<AlertRow>(
+      `select ${COLUMNS} from platform.alerts where id = $1::uuid and ${open}`,
+      [id],
+    );
+    if (!row) continue;
+    const send = opts.deps?.send ?? sendEmail;
+    sent += await notifyAlert(alertOf(row), addresses, send, opts.now, signal);
   }
   return sent;
 }

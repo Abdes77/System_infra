@@ -52,6 +52,7 @@ import type {
   OAuthState,
   OfferedPlan,
   PaymentAccountRow,
+  PlanPrice,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -67,6 +68,7 @@ import type {
   SignupInput,
   SiteDomain,
   SiteHostRow,
+  SiteStateRow,
   SqlRunner,
   StoredCheckout,
   SubscriptionSaved,
@@ -101,8 +103,12 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_BATCH',
   'UNKNOWN_EVENT',
   'INVALID_LIMIT',
+  'INVALID_LEASE',
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
+  'NOT_THE_OWNER',
+  'MORE_THAN_ONE_OWNER',
+  'SITE_NOT_FOUND',
   'TOO_MANY_DOMAINS',
   'INVALID_DOMAIN',
   'DOMAIN_TAKEN',
@@ -134,6 +140,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'PRICE_NOT_FOUND',
+  'INVALID_PRICE_REASON',
 ]);
 
 /**
@@ -571,6 +579,24 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+  ...(r.price_id === null ? {} : { priceId: r.price_id as string }),
+});
+
+/** A row of the functions of migration 4220 that answer a price. */
+const planPriceOf = (r: Row): PlanPrice => ({
+  id: r.id as string,
+  planKey: r.plan_key as string,
+  seller: r.seller as string,
+  sellerName: r.seller_name as string,
+  livemode: r.livemode as boolean,
+  currency: r.currency as string,
+  // An int8 comes as text; the table's check keeps it an exact number.
+  amountMinor: Number(r.amount_minor),
+  interval: r.interval as PlanPrice['interval'],
+  tax: r.tax as PlanPrice['tax'],
+  stripePriceId: r.stripe_price_id as string | null,
+  inUse: r.in_use as boolean,
+  usedFrom: r.used_from as Date | null,
 });
 
 const offeredPlanOf = (r: Row): OfferedPlan => ({
@@ -680,6 +706,20 @@ const siteHostOf = (r: Row): SiteHostRow => ({
   kind: r.kind as SiteHostRow['kind'],
   mainHostname: r.main_hostname as string,
   freeHostname: r.free_hostname as string | null,
+});
+
+/** A row of `site_states_of`; the day comes as text. */
+const siteStateOf = (r: Row): SiteStateRow => ({
+  siteId: r.site_id as string,
+  status: r.status as SiteStateRow['status'],
+  stoppedCode: r.stopped_code as string | null,
+  flagged: r.flagged as boolean,
+  liveAt: r.live_at as Date | null,
+  changedAt: r.changed_at as Date,
+  readAt: r.read_at as Date,
+  lookedOn: r.looked_on as string | null,
+  lookAfter: r.look_after as string | null,
+  lookFailed: r.look_failed as number,
 });
 
 /** A row of `resolve_host` or `portal_domain_resolve`. */
@@ -931,6 +971,51 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         active: r.active as boolean,
         features: r.features as string[],
       };
+    },
+    async plan_prices_in_use(planKey, livemode) {
+      const list = await rows('select * from platform_api.plan_prices_in_use($1::text, $2::bool)', [
+        planKey,
+        livemode,
+      ]);
+      const plan = list[0] as Row;
+      return {
+        everInUse: plan.ever_in_use as boolean,
+        saleCurrency: plan.sale_currency as string | null,
+        prices: list.filter((r) => r.id !== null).map(planPriceOf),
+      };
+    },
+    async plan_price_get(id) {
+      const r = await first('select * from platform_api.plan_price_get($1::uuid)', [id]);
+      return r ? planPriceOf(r) : null;
+    },
+    async plan_price_by_stripe(stripePriceId) {
+      const r = await first('select * from platform_api.plan_price_by_stripe($1::text)', [
+        stripePriceId,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_price(signupId, priceId) {
+      const r = await first('select platform_api.signup_set_price($1::uuid, $2::uuid) as stored', [
+        signupId,
+        priceId,
+      ]);
+      return (r as Row).stored as boolean;
+    },
+    async tenant_held_price(tenantId, livemode) {
+      const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async tenant_price_note(tenantId, priceId) {
+      await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async billing_price_differs(priceId, reason) {
+      await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
+        priceId,
+        reason,
+      ]);
     },
     async closed_tenants_of(userId) {
       const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
@@ -2462,6 +2547,16 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
       );
       return (r as Row).held === true;
     },
+    async hosting_call_begin(tenantId, hostname, call, seconds) {
+      const r = await first(
+        'select platform_api.hosting_call_begin($1::uuid, $2::text, $3::uuid, $4::integer) as noted',
+        [tenantId, hostname, call, seconds],
+      );
+      return (r as Row).noted === true;
+    },
+    async hosting_call_end(tenantId, call) {
+      await rows('select platform_api.hosting_call_end($1::uuid, $2::uuid)', [tenantId, call]);
+    },
     async hostnames_leaving(region, limit) {
       const found = await rows(
         'select * from platform_api.hostnames_leaving($1::text, $2::integer)',
@@ -2474,6 +2569,20 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         status: r.status as LeavingHostname['status'],
         requestedAt: new Date(r.requested_at as string | Date),
       }));
+    },
+    async hostname_release_begin({ tenantId, kind, hostname }, lease, seconds) {
+      const r = await first(
+        'select platform_api.hostname_release_begin($1::uuid, $2::text, $3::text, $4::uuid, $5::integer) as leased',
+        [tenantId, kind, hostname, lease, seconds],
+      );
+      return (r as Row).leased === true;
+    },
+    async hostname_release_end({ tenantId, kind, hostname }, lease) {
+      const r = await first(
+        'select platform_api.hostname_release_end($1::uuid, $2::text, $3::text, $4::uuid) as ended',
+        [tenantId, kind, hostname, lease],
+      );
+      return (r as Row).ended === true;
     },
     async hostnames_connected(region, after, limit) {
       const found = await rows(
@@ -2542,6 +2651,23 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         ]),
       );
     },
+    async site_domain_give_main(tenantId, siteId, domain, on) {
+      return changingHosts(async () => {
+        try {
+          const r = await first(
+            'select platform_api.site_domain_give_main($1::uuid, $2::uuid, $3::text, $4::boolean) as changed',
+            [tenantId, siteId, domain, on],
+          );
+          return r?.changed === true;
+        } catch (error) {
+          // The key refuses a second row for one name, should the locks ever be bypassed.
+          if ((error as { code?: unknown } | null)?.code === '23505') {
+            throw new PlatformApiError('HOSTNAME_TAKEN');
+          }
+          throw error;
+        }
+      });
+    },
     async site_domain_due(tenantId) {
       const result = await rows('select * from platform_api.site_domain_due($1::uuid)', [tenantId]);
       return result.map(dueDomainOf);
@@ -2557,6 +2683,64 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         on: r?.is_on === true,
         changedAt: (r?.changed_at as Date | undefined) ?? new Date(0),
       };
+    },
+    async site_state_put(tenantId, siteId, reading) {
+      const { status, stoppedCode, flagged, liveAt, readAt } = reading;
+      const r = await first(
+        `select platform_api.site_state_put(
+           $1::uuid, $2::uuid, $3::text, $4::text, $5::boolean, $6::timestamptz, $7::text::timestamptz
+         ) as written`,
+        [tenantId, siteId, status, stoppedCode, flagged, liveAt && iso(liveAt), readAt],
+      );
+      return (r as Row).written as boolean;
+    },
+    async site_states_of(tenantId) {
+      const result = await rows(
+        `select s.site_id, s.status, s.stopped_code, s.flagged, s.live_at, s.changed_at, s.read_at,
+                s.looked_on::text as looked_on, s.look_after, s.look_failed
+           from platform_api.site_states_of($1::uuid) s`,
+        [tenantId],
+      );
+      return result.map(siteStateOf);
+    },
+    async site_look_note(tenantId, siteId, day, after, failed) {
+      const r = await first(
+        `select platform_api.site_look_note(
+           $1::uuid, $2::uuid, $3::text::date, $4::uuid, $5::int) as noted`,
+        [tenantId, siteId, day, after, failed],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async site_measures_add(measures, limitMs) {
+      const [r] = await rows(
+        'select platform_api.site_measures_add($1::text::jsonb) as added',
+        [jsonText(measures)],
+        limitMs,
+      );
+      return (r as Row).added as number;
+    },
+    async site_report_put(tenantId, siteId, report) {
+      const { id, commandId, versionId, page, reason, text, email, suspect, newSender } = report;
+      const r = await first(
+        `select platform_api.site_report_put(
+           $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::boolean, $7::text, $8::text,
+           $9::text, $10::text, $11::boolean, $12::boolean) as added`,
+        [
+          id,
+          commandId,
+          tenantId,
+          siteId,
+          versionId,
+          report.private,
+          page,
+          reason,
+          text,
+          email,
+          suspect,
+          newSender,
+        ],
+      );
+      return (r as Row).added as boolean;
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

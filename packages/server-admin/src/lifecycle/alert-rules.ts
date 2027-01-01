@@ -27,6 +27,8 @@
 //                                                 it can take by itself; until it goes on or ends
 //   deletion_names    warning, tenant   3600 s  a deletion has held 6 hours for names of the workspace's own
 //                     that still stand at the hosting
+//   deletion_subscription warning, tenant 3600 s  the data is gone, and for 6 hours Stripe has not ended a
+//                                                 subscription that is left
 //   deletion_stuck    warning, tenant   3600 s  a closed or ended tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
@@ -85,6 +87,8 @@ export const DELETION_DUE_DAYS = 7;
 export const DELETION_REFUNDS_DAYS = 30;
 /** `deletion_names`: a deletion that has held this many hours for names still at the hosting. */
 export const DELETION_NAMES_HOURS = 6;
+/** `deletion_subscription`: Stripe has not ended a subscription of a deleted workspace for this many hours. */
+export const DELETION_SUBSCRIPTION_HOURS = 6;
 /**
  * `deletion_advertising`: a refund that has not arrived for this many days failed or hangs, and staff
  * pay it back again or book it out.
@@ -504,6 +508,33 @@ export const DELETION_NAMES_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** Only of a deletion whose data is gone, while Stripe does not end a subscription that is left (`endLeft` of `delete.ts`). */
+export const DELETION_SUBSCRIPTION_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_subscription',
+  severity: 'warning',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid' },
+  async evaluate(ctx) {
+    const since = new Date(ctx.now.getTime() - DELETION_SUBSCRIPTION_HOURS * 3_600_000);
+    const rows = await authDb('admin').query<{ tenant_id: string }>(
+      `select o.tenant_id::text as tenant_id
+         from platform.tenant_operations o
+         join platform.tenants t on t.id = o.tenant_id
+        where o.kind = 'delete' and o.state = 'running'
+          and (o.progress->>'stripeSince')::timestamptz <= $1::timestamptz
+          and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
+        order by o.tenant_id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((r) => ({
+      key: `deletion_subscription:${r.tenant_id}`,
+      subjectId: r.tenant_id,
+      params: { tenantId: r.tenant_id },
+    }));
+  },
+});
+
 /** `deletion_stuck`: how long what the hourly part or the tick owes may be late. */
 export const DELETION_STUCK_MS = DAY_MS;
 
@@ -628,6 +659,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_REFUNDS_RULE,
   DELETION_ADVERTISING_RULE,
   DELETION_NAMES_RULE,
+  DELETION_SUBSCRIPTION_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
   RESTORE_SOURCE_REFUSED_RULE,

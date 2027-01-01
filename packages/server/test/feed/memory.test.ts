@@ -12,9 +12,9 @@ import type { DbRole, TenantDb, TenantReadTx } from '@erp/db';
 import { bumpFeedEpoch } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
-  HORIZON_CASE_MS as CASE_MS,
   closeConnections,
   createTestTenant,
+  HORIZON_CASE_MS,
   HORIZON_MS,
   pollUntil,
   purgeTenant,
@@ -64,6 +64,8 @@ afterAll(async () => {
 
 // ---------- the counting wrapper ----------
 
+/** A case waits for the horizon twice at most. */
+const CASE_MS = HORIZON_MS + HORIZON_CASE_MS;
 const counted = vi.hoisted(() => ({
   /** Statements (and read transactions) on a tenant database, by tenant id. */
   tenants: new Map<string, number>(),
@@ -247,8 +249,10 @@ function clockedApp() {
 /**
  * A clocked app whose remembered versions are settled: the heads are read first, the first poll
  * comes `FEED_VERSIONS_SETTLE_MS` later, then polls a second apart until one is a memory answer.
+ * What the tenant wrote before is below the horizon by then: seen later, it would end the memory answer.
  */
 async function settledClockedApp(m: Member) {
+  await settledDatabase();
   const c = clockedApp();
   await c.heads.fresh(databaseId);
   c.state.clock += FEED_VERSIONS_SETTLE_MS;

@@ -286,8 +286,9 @@ export const crmPlace = async ({
     pins: [{ templateId: CRM.id, version: await crmVersion() }],
     doc: { schemaVersion: 1, objects: [] },
     people: { owner, colleague: ROLE_IDS.admin },
-    // `intake.core` too: the plan holds it only once the world of the isolation suite was made.
-    features: { 'intake.core': true, builder, 'builder.theme': builder },
+    // `intake.core` and `money.entities` too: the plan holds them only once the world of the isolation
+    // suite was made.
+    features: { 'intake.core': true, 'money.entities': true, builder, 'builder.theme': builder },
   });
 
 // ---------- the old system ----------
