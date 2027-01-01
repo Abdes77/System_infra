@@ -4,6 +4,7 @@
 // when one record is deleted. Many at the same moment pass the limit by at most one less than they
 // are. Where the limit is larger than 5,000 or only counted, no record is counted.
 import type { ConfigObject } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
@@ -789,5 +790,20 @@ describe('what is counted, and when', () => {
       types: [stray as never],
     });
     expect(await liveOf(c)).toBe(before);
+
+    // From the moment a version with that type is published they are.
+    const name = { en: 'Extra' };
+    const type = object(stray.id as string, 'record_type', 'x_extra', {
+      name,
+      pluralName: name,
+      storage: 'json',
+    });
+    await commitVersion(ws.db, actor, {
+      source: 'upgrade',
+      expectedVersion: 1,
+      pins: [ws.pin],
+      doc: { schemaVersion: 1, objects: [...objects, type] },
+    });
+    expect(await liveOf(c)).toBe(before + 1);
   });
 });
