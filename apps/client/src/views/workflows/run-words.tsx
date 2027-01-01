@@ -77,6 +77,7 @@ export function stepWords({ type, status, output }: Pick<Step, 'type' | 'status'
     case 'email':
       if (output.email === 'sent') out.push(words('emailSent'));
       else if (output.email === 'none') out.push(words('emailNobody'));
+      else if (output.email === 'unconfirmed') out.push(words('emailUnconfirmed'));
       // The status of a refused address, also when the others got it.
       else if (typeof output.email === 'string') out.push(words('emailNotSent'));
       break;

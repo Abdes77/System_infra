@@ -94,6 +94,30 @@ describe('Send an email', () => {
     );
   });
 
+  it('says whether it sends to unconfirmed addresses, and that a step from before does', async () => {
+    const sends = (host: ParentNode) => {
+      const at = host.querySelector<HTMLElement>('[role="switch"]') as HTMLElement;
+      const said = host.querySelector(`[id="${at.getAttribute('aria-describedby')}"]`);
+      return { at, on: at.getAttribute('aria-checked') === 'true', said: said?.textContent };
+    };
+    const older = await open(Email, email);
+    expect(sends(older.host).on).toBe(true);
+    expect(sends(older.host).said).toMatch(/^This step was made before this setting/);
+    expect(older.changes).toEqual([]);
+    await click(sends(older.host).at);
+    expect(older.now()).toEqual({ ...email, sendToUnconfirmed: false });
+    expect(sends(older.host)).toMatchObject({ on: false });
+    expect(sends(older.host).said).toMatch(/such an address gets nothing and the run says so/);
+    await click(sends(older.host).at);
+    expect(older.now()).toEqual({ ...email, sendToUnconfirmed: true });
+    older.view.unmount();
+    document.body.innerHTML = '';
+
+    const fresh = await open(Email, { ...email, sendToUnconfirmed: false } as Step);
+    expect(sends(fresh.host).on).toBe(false);
+    expect(slot(fresh.host, 'email-to')?.contains(sends(fresh.host).at)).toBe(true);
+  });
+
   it('shows a loaded step unchanged, keeps unknown members and removes an address', async () => {
     const stored = extra({
       ...email,
