@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "016RdqYiXUrxwgqEVFr9tUim",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS2S04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "63e533d8753a3a7fde004e1bb766aeee62f0f969",
+    "issued": false,
+    "issued_at": "2026-12-31T22:56:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPS2S01": {
       "status": "done",
@@ -43,7 +52,7 @@
     },
     "TIMPS2S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPS2S05": {
       "status": "todo",
@@ -76,5 +85,12 @@
   "watchdog": null,
   "runner_started_at": "2026-12-29T22:10:24Z",
   "taken_over_at": "2026-12-31T13:22:12Z",
-  "reason": "between S03 and S04: order 1263's step gate and brief lines, and main merged in"
+  "last_failure": {
+    "id": "TIMPS2S04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/timps2-gate.mjs verify TIMPS2S04\" exited with code 1 (twice in a row). Last output:\nthe run of these files ended with 1: see .tmp/timps2/6b9ebf272f23c84f9a2cde8dd967eb5f958fdc4b.log",
+    "log": "autobuild/logs/TIMPS2S04.build.1.log",
+    "at": "2026-12-31T22:56:26Z"
+  }
 }

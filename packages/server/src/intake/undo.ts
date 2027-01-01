@@ -1,7 +1,8 @@
-// The undo of a load (docs/design/part-40-core.md C19 and 5.6; autobuild/SPEC.md Q40.162, Q40.165):
-// what a load created goes again, newest first, with the rights the project's owner has now, and
-// only when nobody else wrote the record and nothing points at it. The job is
-// `../jobs/intake-undo.ts`; it calls `undoStep` until its slice is over, then `closeUndo`.
+// The undo of a load (docs/design/part-40-core.md C19 and 5.6; autobuild/SPEC.md Q40.162, Q40.163,
+// Q40.165): what a load created goes again, newest first, with the rights the project's owner has
+// now, and only when nobody else wrote the record and nothing points at it; a record it changed gets
+// its old values back (`undo-update.ts`). The job is `../jobs/intake-undo.ts`; it calls `undoStep`
+// until its slice is over, then `closeUndo`.
 //
 // The phases, kept in the cursor of the run:
 //
@@ -19,19 +20,21 @@ import {
   type JsonObject,
   type SqlRunner,
   type TenantDb,
-  type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { IntakePlan } from '@erp/intake';
 import type { JobContext } from '@erp/jobs';
 import {
   ConflictError,
   createRecordStore,
   ForbiddenError,
   isPointedAt,
+  type LaterWrite,
   liveAmong,
   NotFoundError,
+  type RecordRow,
   type RecordStore,
   ReferencedError,
   versionOfCommand,
@@ -42,8 +45,17 @@ import {
 import type { MemberAccess } from '../context.ts';
 import { IMPORT_SETTLES_SECONDS } from '../jobs/intake-sweep.ts';
 import { commitInSlice } from './collect.ts';
-import { CANCELLED_WRITES_MS, settleRun } from './settle.ts';
+import { CANCELLED_WRITES_MS, moveLinks, settleRun } from './settle.ts';
 import { change, type RunAtWork, type RunCounts, runChanged, saveCursor, touch } from './store.ts';
+import {
+  holdsLocked,
+  leftToWrite,
+  mayWriteAgain,
+  oldValues,
+  planOf,
+  targetsThere,
+  tookBack,
+} from './undo-update.ts';
 
 /** The rows of the ledger one commit of the phase `undo` records at most. */
 export const UNDO_PAGE_ROWS = 200;
@@ -51,7 +63,13 @@ export const UNDO_PAGE_ROWS = 200;
 export const UNDO_WAIT_SECONDS = 30;
 
 /** Why a record stays as it is. */
-export type KeptReason = 'gone' | 'forbidden' | 'changed' | 'in_use' | 'cannot_restore';
+export type KeptReason =
+  | 'gone'
+  | 'forbidden'
+  | 'rights_changed'
+  | 'changed'
+  | 'in_use'
+  | 'cannot_restore';
 type Taken = NonNullable<RunCounts['undo']>;
 
 /** Where the run stands; `seq` and `commandId` are the last row its phase handled. */
@@ -82,8 +100,8 @@ export interface UndoSlice {
   timeLeft: () => number;
 }
 
-/** What a step says: go on, wait, every row has its end, or the run cannot go on. */
-export type UndoStep = 'on' | 'over' | { again: number } | { failed: string };
+/** What a step says: go on, wait, or every row has its end. */
+export type UndoStep = 'on' | 'over' | { again: number };
 
 /** Something points at the record: thrown inside the transaction of its delete. */
 class InUse extends Error {}
@@ -234,11 +252,17 @@ async function settleNext(s: UndoSlice): Promise<UndoStep> {
 // ---------- 2. ids ----------
 
 /** A row of the ledger the undo works on. */
-type UndoRow = {
+export type UndoRow = {
   commandId: string;
   seq: number;
+  action: 'create' | 'update';
+  /** The load itself made the record this row changed. */
+  madeHere: boolean;
   typeId: string;
   recordId: string;
+  /** The row at the source: personal data, for the link and the plan only. */
+  sourceObject: string;
+  sourceKey: string;
   version: number;
   undoCommandId: string | null;
   /** The version its own link names, when that is a link of this very record. */
@@ -254,9 +278,16 @@ function writtenRows(s: UndoSlice, order: 'asc' | 'desc', limit: number): Promis
   const { seq = null, commandId = null } = s.place;
   return s.ctx.db.read((tx) =>
     tx.query<UndoRow & Record<string, unknown>>(
-      `select w.command_id::text as "commandId", w.seq::float8 as seq, w.type_id::text as "typeId",
-              w.record_id::text as "recordId", w.written_version as version,
-              w.undo_command_id::text as "undoCommandId", l.record_version as "linkVersion"
+      `select w.command_id::text as "commandId", w.seq::float8 as seq, w.action,
+              w.action = 'update' and exists (
+                select 1 from tenant.intake_writes c
+                 where c.tenant_id = w.tenant_id and c.type_id = w.type_id
+                   and c.record_id = w.record_id and c.run_id = w.run_id and c.action = 'create'
+              ) as "madeHere",
+              w.type_id::text as "typeId", w.record_id::text as "recordId",
+              w.source_object as "sourceObject", w.source_key as "sourceKey",
+              w.written_version as version, w.undo_command_id::text as "undoCommandId",
+              l.record_version as "linkVersion"
          from tenant.intake_writes w
          left join tenant.intake_links l on l.tenant_id = w.tenant_id and l.project_id = $3::uuid
           and l.source_object = w.source_object and l.source_key = w.source_key
@@ -286,67 +317,72 @@ async function earlierUndoWrites(s: UndoSlice): Promise<number> {
   return Math.max(0, last?.seconds ?? 0);
 }
 
-/** Whether the load changed records that were there before it, which this code cannot take back. */
-async function hasUpdates(s: UndoSlice): Promise<boolean> {
-  const rows = await s.ctx.db.read((tx) =>
-    tx.query(
-      `select 1 from tenant.intake_writes
-        where tenant_id = $1::uuid and run_id = $2::uuid and state = 'written'
-          and action is distinct from 'create' limit 1`,
-      [tx.tenantId, s.loadId],
-    ),
-  );
-  return rows.length > 0;
-}
-
-/**
- * The rows whose undo id was carried out, by command id: the history holds a write of the owner
- * with it, and the record is gone. The owner may have written the record with that id themselves
- * (`mark.ts`); such a record is still there, and the undo finds it changed.
- */
-async function carriedOut(
-  tx: TenantReadTx | TenantWriteTx,
+/** The version the undo id of each row gave its record, by that id: the owner's write with it. */
+const undoVersions = (
+  tx: Tx,
   s: UndoSlice,
   rows: readonly UndoRow[],
-): Promise<Set<string>> {
-  const asked = rows.flatMap(({ undoCommandId: commandId, typeId, recordId }) =>
-    commandId === null ? [] : [{ commandId, typeId, recordId, userId: s.ownerId }],
+): Promise<Map<string, number>> =>
+  versionOfCommand(
+    tx,
+    rows.flatMap(({ undoCommandId: commandId, typeId, recordId }) =>
+      commandId === null ? [] : [{ commandId, typeId, recordId, userId: s.ownerId }],
+    ),
   );
-  const made = await versionOfCommand(tx, asked);
-  const found = rows.filter((r) => r.undoCommandId !== null && made.has(r.undoCommandId));
+
+/**
+ * Which rows had their undo id used, by command id: `done`, the undo carried it out; else the owner
+ * wrote the record with that id themselves (`mark.ts`), and the undo finds it changed. The history
+ * holds the write in both. A delete is told by the record being gone, an update by its values.
+ *
+ * The history is read outside of any transaction of the undo: `tookBack` takes a connection of
+ * its own.
+ */
+async function usedIds(
+  s: UndoSlice,
+  rows: readonly UndoRow[],
+): Promise<Map<string, 'done' | 'taken'>> {
+  const { db } = s.ctx;
+  const made = await db.read((tx) => undoVersions(tx, s, rows));
+  const found = rows.filter((r) => made.has(r.undoCommandId ?? ''));
   const there = new Set<string>();
-  for (const [typeId, ids] of idsByType(found)) {
-    const live = await liveAmong({ read: (fn) => fn(tx) }, s.access.schema, typeId, ids);
+  for (const [typeId, ids] of idsByType(found.filter(({ action }) => action === 'create'))) {
+    const live = await liveAmong(db, s.access.schema, typeId, ids);
     for (const id of live) there.add(recordKey({ typeId, recordId: id }));
   }
-  return new Set(found.filter((r) => !there.has(recordKey(r))).map((r) => r.commandId));
+  const used = new Map<string, 'done' | 'taken'>();
+  for (const row of found) {
+    const done =
+      row.action === 'create'
+        ? !there.has(recordKey(row))
+        : await tookBack(s, row, made.get(row.undoCommandId ?? '') as number);
+    used.set(row.commandId, done ? 'done' : 'taken');
+  }
+  return used;
 }
 
 async function giveIds(s: UndoSlice): Promise<UndoStep> {
   if (s.place.seq === undefined) {
     const seconds = await earlierUndoWrites(s);
     if (seconds > 0) return wait(s, seconds);
-    if (await hasUpdates(s)) return { failed: 'internal' };
   }
   const rows = await writtenRows(s, 'asc', WRITTEN_BY_MAX);
   const last = rows.at(-1);
+  // The writes of every earlier undo are over by now.
+  const used = await usedIds(s, rows);
+  const [recorded, others] = [true, false].map((is) =>
+    rows.filter((row) => (used.get(row.commandId) === 'done') === is),
+  ) as [UndoRow[], UndoRow[]];
+  const ends = recorded.map((row): End => ({ row, reason: null, wrote: true }));
   await save(s, 'give_ids', async (tx) => {
-    const done = await carriedOut(tx, s, rows);
-    const [recorded, others] = [true, false].map((is) =>
-      rows.filter((row) => done.has(row.commandId) === is),
-    ) as [UndoRow[], UndoRow[]];
-    await record(
-      tx,
-      s,
-      recorded.map((row) => ({ row, reason: null })),
-    );
+    await record(tx, s, ends);
     await tx.query(
       `update tenant.intake_writes w set undo_command_id = g.undo_id
          from unnest($2::uuid[], $3::uuid[]) as g(command_id, undo_id)
         where w.tenant_id = $1::uuid and w.command_id = g.command_id and w.state = 'written'`,
       [tx.tenantId, others.map((row) => row.commandId), others.map(() => newId())],
     );
-    const taken = { removed: recorded.length, restored: 0, kept: {} };
+    const taken = takenBy(ends);
     if (last && rows.length === WRITTEN_BY_MAX) {
       const { done: before, total } = s.place;
       const { seq, commandId } = last;
@@ -378,16 +414,19 @@ function idsByType(rows: readonly RecordAt[]): Map<string, string[]> {
 const knowsType = (s: UndoSlice, typeId: string): boolean =>
   s.access.schema.types.some((type) => type.id === typeId);
 
-/** The versions of those records of `rows` the owner may read now. */
-async function versionsNow(s: UndoSlice, rows: readonly RecordAt[]): Promise<Map<string, number>> {
-  const versions = new Map<string, number>();
+/** Those records of `rows` the owner may read now, as they see them. */
+async function recordsNow(
+  s: UndoSlice,
+  rows: readonly RecordAt[],
+): Promise<Map<string, RecordRow>> {
+  const records = new Map<string, RecordRow>();
   for (const [typeId, ids] of idsByType(rows)) {
     // The store throws for a type that is no longer in the schema.
     if (!knowsType(s, typeId)) continue;
-    for (const { id, version } of await s.store.getMany(typeId, ids))
-      versions.set(recordKey({ typeId, recordId: id }), version);
+    for (const record of await s.store.getMany(typeId, ids))
+      records.set(recordKey({ typeId, recordId: record.id }), record);
   }
-  return versions;
+  return records;
 }
 
 /** The rows before the first one whose record already stands among them: one end a record a page. */
@@ -399,9 +438,10 @@ function untilRepeated(rows: readonly UndoRow[]): UndoRow[] {
 
 /**
  * The versions of the record the intake itself accounts for beside the row's own: what was taken
- * back, with the write that took it back, and what a later run of the project added to the record.
+ * back, with the write that took it back. Of a record the load created also all else the load wrote
+ * into it, and what a later run of the project added to it: that goes with the record.
  */
-async function ownVersions(s: UndoSlice, row: RecordAt): Promise<Set<number>> {
+async function ownVersions(s: UndoSlice, row: UndoRow): Promise<Set<number>> {
   return s.ctx.db.read(async (tx) => {
     const rows = await tx.query<{ version: number | null; undo: string | null; owner: string }>(
       `select w.written_version as version, p.owner_user_id::text as owner,
@@ -410,9 +450,12 @@ async function ownVersions(s: UndoSlice, row: RecordAt): Promise<Set<number>> {
          join tenant.intake_runs r on r.tenant_id = w.tenant_id and r.id = w.run_id
          join tenant.intake_projects p on p.tenant_id = r.tenant_id and p.id = r.project_id
         where w.tenant_id = $1::uuid and w.type_id = $2::uuid and w.record_id = $3::uuid
-          and (w.state = 'undone'
-               or w.state = 'written' and r.kind in ('people', 'files') and p.id = $4::uuid)`,
-      [tx.tenantId, row.typeId, row.recordId, s.projectId],
+          and (w.state = 'undone' or $5 and (w.run_id = $6::uuid
+               or w.state = 'written' and r.kind in ('people', 'files') and p.id = $4::uuid))`,
+      [
+        ...[tx.tenantId, row.typeId, row.recordId, s.projectId],
+        ...[row.action === 'create' || row.madeHere, s.loadId],
+      ],
     );
     const undone = await versionOfCommand(
       tx,
@@ -426,17 +469,25 @@ async function ownVersions(s: UndoSlice, row: RecordAt): Promise<Set<number>> {
   });
 }
 
-/** Whether anybody but the intake wrote the record after the load did; `now` is its version. */
+/**
+ * What anybody but the intake wrote into the record after the row's own write, oldest first; null
+ * when it was written so often since that the answer would be cut short.
+ */
+async function othersWrites(s: UndoSlice, row: UndoRow): Promise<LaterWrite[] | null> {
+  const later = await writesSince(s.ctx.db, row.typeId, row.recordId, row.version);
+  if (later.length >= WRITES_SINCE_MAX) return null;
+  // The system numbers old records when a numbered field is added: nobody's work is lost.
+  const counted = later.filter((write) => write.cause !== 'number');
+  if (counted.length === 0) return [];
+  const own = await ownVersions(s, row);
+  return counted.filter((write) => !own.has(write.version));
+}
+
+/** Whether anybody but the intake wrote a record of the load after it did; `now` is its version. */
 async function writtenByOthers(s: UndoSlice, row: UndoRow, now: number): Promise<boolean> {
   // The link is at the record's version only while the intake wrote it last.
   if (row.linkVersion === now) return false;
-  const later = await writesSince(s.ctx.db, row.typeId, row.recordId, row.version);
-  if (later.length >= WRITES_SINCE_MAX) return true;
-  // The system numbers old records when a numbered field is added: nobody's work is lost.
-  const counted = later.filter((write) => write.cause !== 'number');
-  if (counted.length === 0) return false;
-  const own = await ownVersions(s, row);
-  return counted.some((write) => !own.has(write.version));
+  return (await othersWrites(s, row))?.length !== 0;
 }
 
 /** What a refusal of the store says of the record; anything else is no answer. */
@@ -450,90 +501,189 @@ function reasonOf(error: unknown): KeptReason {
   throw error;
 }
 
-/**
- * Deletes a record the load created, and answers null, or why it stays. `now` is its version when
- * the page was read: it is never read again, so that a save since then is a conflict. Nor is it
- * the ledger's, which the store refuses after a restore raised the record's.
- */
-async function removeCreated(
-  s: UndoSlice,
-  row: UndoRow,
-  now: number | undefined,
-): Promise<KeptReason | null> {
-  const { typeId, recordId } = row;
-  if (row.undoCommandId === null) throw new Error('undo: a row without an id');
-  if (now === undefined) return 'gone';
-  if (!(await s.store.allows(typeId, 'delete', recordId))) {
-    // Deleted since the page was read, or not theirs to delete: asked alike by `allows`.
-    return (await versionsNow(s, [row])).size === 0 ? 'gone' : 'forbidden';
-  }
-  if (await writtenByOthers(s, row, now)) return 'changed';
-  try {
-    const input = { expectedVersion: now, commandId: row.undoCommandId };
-    await s.store.remove(typeId, recordId, input);
-    return null;
-  } catch (error) {
-    return reasonOf(error);
-  }
-}
-
 /** What became of a row; without a reason it is undone. */
 interface End {
   row: UndoRow;
   reason: KeptReason | null;
+  /** The undo wrote the record. An update that had nothing to give back is undone without a write. */
+  wrote: boolean;
+}
+type Became = Omit<End, 'row'>;
+const kept = (reason: KeptReason): Became => ({ reason, wrote: false });
+const WRITTEN: Became = { reason: null, wrote: true };
+const AS_IT_WAS: Became = { reason: null, wrote: false };
+
+/**
+ * Takes one row back, or says why its record stays. `now` is the record when the page was read: it
+ * is never read again, so that the store sees every save since then. Nor is its version the
+ * ledger's, which the store refuses after a restore raised the record's.
+ */
+async function takeRowBack(
+  s: UndoSlice,
+  row: UndoRow,
+  now: RecordRow | undefined,
+  plan: IntakePlan | null,
+  idTaken: boolean,
+): Promise<Became> {
+  const { typeId, recordId, action } = row;
+  if (now === undefined) return kept('gone');
+  if (!(await s.store.allows(typeId, action === 'create' ? 'delete' : 'update', recordId))) {
+    // Deleted since the page was read, or not theirs to write: asked alike by `allows`.
+    return kept((await recordsNow(s, [row])).size === 0 ? 'gone' : 'forbidden');
+  }
+  try {
+    return action === 'create'
+      ? await removeCreated(s, row, now.version)
+      : await restoreUpdated(s, row, now, plan, idTaken);
+  } catch (error) {
+    return kept(reasonOf(error));
+  }
 }
 
-/** Writes the ends into the ledger. A record that is gone has no link in the project any more. */
+function idOf({ undoCommandId }: UndoRow): string {
+  if (undoCommandId === null) throw new Error('undo: a row without an id');
+  return undoCommandId;
+}
+
+/** Deletes a record the load created. */
+async function removeCreated(s: UndoSlice, row: UndoRow, now: number): Promise<Became> {
+  if (await writtenByOthers(s, row, now)) return kept('changed');
+  const input = { expectedVersion: now, commandId: idOf(row) };
+  await s.store.remove(row.typeId, row.recordId, input);
+  return WRITTEN;
+}
+
+/**
+ * Gives a record its old values back. One the load created itself is judged as a whole, as for its
+ * delete: a reference the load put in later stays when anybody wrote the record since.
+ *
+ * The write goes through the owner's plain store: `s.store` asks who points at the record, which is
+ * no matter here. The history comes after `now`, or a save between the two would be overwritten.
+ */
+async function restoreUpdated(
+  s: UndoSlice,
+  row: UndoRow,
+  now: RecordRow,
+  plan: IntakePlan | null,
+  idTaken: boolean,
+): Promise<Became> {
+  const { typeId, recordId } = row;
+  if (!mayWriteAgain(s, row, plan)) return kept('rights_changed');
+  const old = await oldValues(s, row);
+  if (holdsLocked(s, typeId, old)) return kept('rights_changed');
+  if (Object.keys(old).length === 0) return AS_IT_WAS;
+  // The store would take the owner's own write with this id for the undo's.
+  if (idTaken) return kept('changed');
+  const later = await othersWrites(s, row);
+  if (later === null || (row.madeHere && later.length > 0)) return kept('changed');
+  const values = leftToWrite(old, later, now);
+  if (values === null) return kept('changed');
+  if (Object.keys(values).length === 0) return AS_IT_WAS;
+  if (!(await targetsThere(s, typeId, values))) return kept('cannot_restore');
+  const input = { values, expectedVersion: now.version, commandId: idOf(row) };
+  await s.access.store.update(typeId, recordId, input);
+  return WRITTEN;
+}
+
+/**
+ * Writes the ends into the ledger, and what follows for the links. A record that is gone has none in
+ * the project any more, and no row of the load says that it was kept. The link of a record that got
+ * its old values goes along with that write, but not over somebody else's: a further undo still sees
+ * those. Without hash and time the next import writes the row again.
+ */
 async function record(tx: TenantWriteTx, s: UndoSlice, ends: readonly End[]): Promise<void> {
   if (ends.length === 0) return;
   await tx.query(
     `update tenant.intake_writes w
         set state = case when g.reason is null then 'undone' else 'kept' end,
             kept_reason = g.reason,
-            undo_command_id = case when g.reason is null then w.undo_command_id end
-       from unnest($2::uuid[], $3::text[]) as g(command_id, reason)
+            undo_command_id = case when g.wrote then w.undo_command_id end
+       from unnest($2::uuid[], $3::text[], $4::bool[]) as g(command_id, reason, wrote)
       where w.tenant_id = $1::uuid and w.command_id = g.command_id and w.state = 'written'`,
-    [tx.tenantId, ends.map(({ row }) => row.commandId), ends.map(({ reason }) => reason)],
+    [
+      tx.tenantId,
+      ends.map(({ row }) => row.commandId),
+      ends.map(({ reason }) => reason),
+      ends.map(({ wrote }) => wrote),
+    ],
   );
-  const gone = ends.filter(({ reason }) => reason === null).map(({ row }) => row);
+  const undone = ends.filter(({ reason }) => reason === null);
+  const gone = undone.map(({ row }) => row).filter(({ action }) => action === 'create');
+  const goneIds = [gone.map((r) => r.typeId), gone.map((r) => r.recordId)];
+  await tx.query(
+    `update tenant.intake_writes w set state = 'undone', kept_reason = null
+       from unnest($3::uuid[], $4::uuid[]) as g(type_id, record_id)
+      where w.tenant_id = $1::uuid and w.run_id = $2::uuid and w.state = 'kept'
+        and w.type_id = g.type_id and w.record_id = g.record_id`,
+    [tx.tenantId, s.loadId, ...goneIds],
+  );
   await tx.query(
     `delete from tenant.intake_links l
       using unnest($3::uuid[], $4::uuid[]) as g(type_id, record_id)
       where l.tenant_id = $1::uuid and l.project_id = $2::uuid
         and l.type_id = g.type_id and l.record_id = g.record_id`,
-    [tx.tenantId, s.projectId, gone.map((r) => r.typeId), gone.map((r) => r.recordId)],
+    [tx.tenantId, s.projectId, ...goneIds],
   );
+  const restored = undone.filter(({ row }) => row.action === 'update');
+  const written = restored.filter(({ wrote }) => wrote).map(({ row }) => row);
+  const versions = await undoVersions(tx, s, written);
+  const byRow = new Map(written.map((r) => [r, versions.get(r.undoCommandId ?? '')]));
+  const rows = restored.map(({ row }) => row);
+  await moveLinks(tx, s.projectId, rows, (row, link) => {
+    if (link?.type_id !== row.typeId || link.record_id !== row.recordId) return undefined;
+    const next = link.record_version + 1;
+    return {
+      ...link,
+      ...(byRow.get(row) === next && { record_version: next }),
+      content_hash: null,
+      source_changed_at: null,
+    };
+  });
+}
+
+/** What a page did, row by row, for its audit entry; the counts of the run are of records. */
+function takenBy(ends: readonly End[]): Taken {
+  const taken: Taken = { removed: 0, restored: 0, kept: {} };
+  for (const { row, reason } of ends) {
+    if (reason !== null) taken.kept[reason] = (taken.kept[reason] ?? 0) + 1;
+    else taken[row.action === 'create' ? 'removed' : 'restored'] += 1;
+  }
+  return taken;
 }
 
 async function takeBack(s: UndoSlice): Promise<UndoStep> {
   const page = untilRepeated(await writtenRows(s, 'desc', UNDO_PAGE_ROWS));
   if (page.length === 0) return 'over';
-  // The store looks for pointers before it knows the id again, so what a slice that was cut off had
-  // carried out is asked before.
-  const versions = await versionsNow(s, page);
-  const done = await s.ctx.db.read((tx) => carriedOut(tx, s, page));
+  // What a slice that was cut off had carried out is asked before: the store looks for pointers
+  // before it knows the id of a delete again, and it knows no id its command log has forgotten.
+  const records = await recordsNow(s, page);
+  const used = await usedIds(s, page);
+  const plan = page.some(({ action }) => action === 'update') ? await planOf(s) : null;
   const ends: End[] = [];
   for (const row of page) {
-    const reason = done.has(row.commandId)
-      ? null
-      : await removeCreated(s, row, versions.get(recordKey(row)));
-    ends.push({ row, reason });
+    const use = used.get(row.commandId);
+    const became =
+      use === 'done'
+        ? WRITTEN
+        : await takeRowBack(s, row, records.get(recordKey(row)), plan, use === 'taken');
+    ends.push({ row, ...became });
     if (s.ctx.signal.aborted || s.timeLeft() <= 0) break;
   }
+  // The write a cut-off slice had under way may have landed since the page was read; its record then
+  // looked gone, changed, or taken from the owner.
+  const late = await usedIds(
+    s,
+    ends.filter(({ reason }) => reason !== null).map(({ row }) => row),
+  );
+  for (const end of ends) if (late.get(end.row.commandId) === 'done') Object.assign(end, WRITTEN);
   const { seq, commandId } = (ends.at(-1) as End).row;
   await save(s, 'take_back', async (tx) => {
-    // The delete a cut-off slice had under way may have landed since the page was read; its record
-    // then looked gone, or taken from the owner.
-    const kept = ends.filter(({ reason }) => reason !== null).map(({ row }) => row);
-    const late = await carriedOut(tx, s, kept);
-    const taken: Taken = { removed: 0, restored: 0, kept: {} };
-    for (const end of ends) {
-      if (late.has(end.row.commandId)) end.reason = null;
-      if (end.reason === null) taken.removed += 1;
-      else taken.kept[end.reason] = (taken.kept[end.reason] ?? 0) + 1;
-    }
+    const rows = ends.map(({ row }) => row);
+    const before = await takenOf(tx, s.loadId, rows);
     await record(tx, s, ends);
-    await setCounts(tx, s.runId, await withMore(tx, s.runId, taken));
+    const after = await takenOf(tx, s.loadId, rows);
+    await setCounts(tx, s.runId, await countsAfter(tx, s.runId, before, after));
+    const taken = takenBy(ends);
     const { total } = s.place;
     const place: Place = {
       phase: 'undo',
@@ -562,41 +712,70 @@ async function rowsOf(tx: Tx, loadId: string): Promise<{ done: number; total: nu
 }
 
 /**
- * What became of the records of the load, by its ledger. Each record counts once: as removed, else
- * by the reason of its first row that was kept, else as restored.
+ * What became of the records of the load, or of those of `only`, by its ledger. Each record counts
+ * once: as removed, else by the reason of its first row that was kept, else as restored. Beside that
+ * `reference_cleared` counts the records that were created and kept, but without a reference to
+ * their own table, which the load put in with a write of its own and the undo took out before.
  */
-async function takenOf(tx: Tx, loadId: string): Promise<Taken> {
-  const rows = await tx.query<{ became: 'removed' | 'restored' | 'kept'; why: string; n: number }>(
-    `select became, coalesce(why, '') as why, count(*)::float8 as n from (
+async function takenOf(tx: Tx, loadId: string, only?: readonly RecordAt[]): Promise<Taken> {
+  const rows = await tx.query<{
+    became: 'removed' | 'restored' | 'kept';
+    why: string;
+    n: number;
+    cleared: number;
+  }>(
+    `select became, coalesce(why, '') as why, count(*)::float8 as n,
+            count(*) filter (where cleared)::float8 as cleared from (
        select case when bool_or(state = 'undone' and action = 'create') then 'removed'
                    when bool_or(state = 'kept') then 'kept' else 'restored' end as became,
               case when not bool_or(state = 'undone' and action = 'create') then
-                (array_agg(kept_reason order by seq) filter (where state = 'kept'))[1] end as why
+                (array_agg(kept_reason order by seq) filter (where state = 'kept'))[1] end as why,
+              bool_or(state = 'kept' and action = 'create')
+                and bool_or(state = 'undone' and pass = 2 and undo_command_id is not null)
+                as cleared
          from tenant.intake_writes
         where tenant_id = $1::uuid and run_id = $2::uuid and state in ('undone', 'kept')
+          ${only ? 'and (type_id, record_id) in (select * from unnest($3::uuid[], $4::uuid[]))' : ''}
         group by type_id, record_id) records
       group by became, why order by became, why`,
-    [tx.tenantId, loadId],
+    [
+      ...[tx.tenantId, loadId],
+      ...(only ? [only.map((r) => r.typeId), only.map((r) => r.recordId)] : []),
+    ],
   );
   const taken: Taken = { removed: 0, restored: 0, kept: {} };
-  for (const { became, why, n } of rows) {
+  let without = 0;
+  for (const { became, why, n, cleared } of rows) {
     if (became === 'kept') taken.kept[why] = n;
     else taken[became] = n;
+    without += cleared;
   }
+  if (without > 0) taken.kept.reference_cleared = without;
   return taken;
 }
 
-/** The counts the run has so far with those of one more page. */
-async function withMore(tx: Tx, runId: string, more: Taken): Promise<Taken> {
+/**
+ * The counts of the run after one more page, whose records counted as `before` and count as `after`.
+ * A record may stand in two pages: with the row that changed it, and then with the one that made it.
+ */
+async function countsAfter(tx: Tx, runId: string, before: Taken, after: Taken): Promise<Taken> {
   const [run] = await tx.query<{ undo: Taken | null }>(
     `select counts->'undo' as undo from tenant.intake_runs
       where tenant_id = $1::uuid and id = $2::uuid`,
     [tx.tenantId, runId],
   );
-  const { removed = 0, restored = 0, kept = {} } = run?.undo ?? {};
-  const all = { ...kept };
-  for (const [why, n] of Object.entries(more.kept)) all[why] = (all[why] ?? 0) + n;
-  return { removed: removed + more.removed, restored: restored + more.restored, kept: all };
+  const { removed = 0, restored = 0, kept: was = {} } = run?.undo ?? {};
+  const all = { ...was };
+  for (const why of new Set([...Object.keys(before.kept), ...Object.keys(after.kept)])) {
+    const n = (was[why] ?? 0) + (after.kept[why] ?? 0) - (before.kept[why] ?? 0);
+    if (n === 0) delete all[why];
+    else all[why] = n;
+  }
+  return {
+    removed: removed + after.removed - before.removed,
+    restored: restored + after.restored - before.restored,
+    kept: all,
+  };
 }
 
 const setCounts = (tx: TenantWriteTx, runId: string, undo: Taken) =>

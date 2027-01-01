@@ -1,25 +1,20 @@
 // What the tests of the undo job share (TIMPS2S03; docs/design/part-40-core.md 5.6): a workspace
 // with a record type whose records point at each other with every delete rule, finished loads of it
-// (`loaded-run.ts`), and an undo run from its start to its end: slice by slice, stopped at a chosen
-// commit, or with something happening between the reading of a page and the turn of a row.
-//
-// The undo is started with `startIntakeRun`, since the procedure that starts one is a later step.
+// (`loaded-run.ts`), and the undo of one (`undo-run.ts`).
 import { type ConfigObject, FEATURE_KEYS } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
-import { commitChange, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { JobContext, JobResult } from '@erp/jobs';
 import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
-import { startIntakeRun, UNDO_JOB } from '../../src/intake/store.ts';
-import { type IntakeUndoOptions, runIntakeUndo } from '../../src/jobs/intake-undo.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { type PrintWorkspace, republish } from '../print/support.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { BULK_READER, exportWorkspace, reportObjects } from '../reports/support.ts';
 import { type LoadedRun, type LoadOf, type LoadRow, loadedRun } from './loaded-run.ts';
-import { inChange, sql } from './support.ts';
+import { during, undo } from './undo-run.ts';
+
+export * from './undo-run.ts';
 
 export type Values = LoadRow['values'];
 
@@ -48,14 +43,14 @@ const type = (id: string, key: string, labelFieldId: string) =>
   object(id, 'record_type', key, {
     ...{ name: en(key), pluralName: en(key), storage: 'json', labelFieldId },
   });
-const field = (typeId: string, id: string, key: string, body: object = { type: 'text' }) =>
+export const field = (typeId: string, id: string, key: string, body: object = { type: 'text' }) =>
   object(id, 'field', key, { typeId, name: en(key), order: 10, ...body });
 const pointer = (id: string, onDelete: string, list = false) =>
   field(ITEM, id, list ? 'list' : onDelete, {
     ...{ type: list ? 'multiReference' : 'reference', targetTypeId: ITEM, onDelete },
   });
 const yes = { allow: true };
-function role(id: string, key: string, rule: object, old: boolean): ConfigObject {
+export function role(id: string, key: string, rule: object, old: boolean): ConfigObject {
   const rules = { [ITEM]: rule, ...(old ? { [OLD]: rule } : {}) };
   return object(id, 'role', key, { name: en(key), grants: {}, rules });
 }
@@ -70,7 +65,16 @@ function workflow(on: string): ConfigObject {
 }
 const WORKFLOWS = [workflow('created'), workflow('deleted')];
 
-function objects({ old = true, serial = false } = {}): ConfigObject[] {
+/** What a version of the configuration holds beside the common objects. */
+export interface Published {
+  /** The type `OLD`; default yes. */
+  old?: boolean;
+  /** The numbered field; default no. */
+  serial?: boolean;
+  /** More fields and roles. */
+  more?: readonly ConfigObject[];
+}
+function objects({ old = true, serial = false, more = [] }: Published = {}): ConfigObject[] {
   const may = { read: yes, create: yes, update: yes, delete: yes };
   const ofUnit = { op: 'in', left: { field: F.branch }, right: [{ var: 'user.orgUnitsBelow' }] };
   return [
@@ -94,6 +98,7 @@ function objects({ old = true, serial = false } = {}): ConfigObject[] {
       false,
     ),
     ...WORKFLOWS,
+    ...more,
   ];
 }
 
@@ -141,11 +146,8 @@ export async function undoWorkspace(): Promise<UndoWorkspace> {
   await openStores(ws);
   return ws;
 }
-/** Publishes the configuration again, with a numbered field or without the type `OLD`. */
-export async function publishWith(
-  ws: UndoWorkspace,
-  what: { old?: boolean; serial?: boolean },
-): Promise<void> {
+/** Publishes the configuration again, with more or fewer objects. */
+export async function publishWith(ws: UndoWorkspace, what: Published): Promise<void> {
   await republish(ws, [...reportObjects(), ...objects(what)]);
   await openStores(ws);
 }
@@ -202,126 +204,6 @@ export const create = async (store: RecordStore, values: Record<string, unknown>
 
 // ---------- the undo ----------
 
-/** Starts an undo of `run`, as the procedure will. */
-export const startUndo = (
-  ws: UndoWorkspace,
-  run: Pick<LoadedRun, 'projectId'> & { runId?: string },
-): Promise<string> =>
-  inChange(ws, (tx) =>
-    startIntakeRun(tx, {
-      projectId: run.projectId,
-      kind: 'undo',
-      ...(run.runId === undefined ? {} : { undoesRunId: run.runId }),
-    }),
-  );
-
-/** One slice of the undo, outside the queue; `context` is what the runner says of the attempt. */
-export function slice(
-  ws: UndoWorkspace,
-  runId: string,
-  options: IntakeUndoOptions = {},
-  context: Partial<JobContext> = {},
-): Promise<JobResult> {
-  const id = newId();
-  return runIntakeUndo(
-    {
-      job: UNDO_JOB,
-      tenantId: ws.tenantId,
-      attempt: 1,
-      lastAttempt: false,
-      signal: new AbortController().signal,
-      db: ws.db,
-      actor: { userId: null, staffId: null, requestId: `job:${id}` },
-      event: { id, topic: `job.${UNDO_JOB}`, payload: { runId }, createdAt: new Date() },
-      idempotencyKey: `${UNDO_JOB}:${id}`,
-      commit: (change) => commitChange(ws.db, change),
-      ...context,
-    },
-    options,
-  );
-}
-/** Slices until the run is over; how many. It must not have to wait for anything. */
-export async function finish(
-  ws: UndoWorkspace,
-  runId: string,
-  options: IntakeUndoOptions = {},
-): Promise<number> {
-  for (let n = 1; ; n++) {
-    const result = await slice(ws, runId, options);
-    if (!result) return n;
-    if (result.again.afterSeconds !== 0) {
-      throw new Error(`undo-support: the undo waits ${result.again.afterSeconds} s`);
-    }
-    if (n > 500) throw new Error('undo-support: the undo comes to no end');
-  }
-}
-/** Starts an undo of `run` and brings it to its end. */
-export async function undo(
-  ws: UndoWorkspace,
-  run: LoadedRun,
-  options: IntakeUndoOptions = {},
-): Promise<string> {
-  const runId = await startUndo(ws, run);
-  await finish(ws, runId, options);
-  return runId;
-}
-
-/** A process that dies. */
-export class Stopped extends Error {}
-/** The commits of the undo of `ws`: its own and those of the record store. */
-const isOfUndo = (action: string): boolean =>
-  action === 'record.delete' || action.startsWith('intake.run.');
-
-/**
- * Lets the `n`th commit of `fn` that belongs to an undo fail, as when the process dies right before
- * it; `on` counts the commits of one action alone. Answers how many there were, up to that one.
- */
-export async function stopAt(
-  n: number,
-  fn: () => Promise<unknown>,
-  on?: string,
-): Promise<{ commits: number; stopped: boolean }> {
-  let commits = 0;
-  const off = registerPreCommitCheck(async ({ action }) => {
-    if (on === undefined ? !isOfUndo(action) : action !== on) return;
-    commits += 1;
-    if (commits === n) throw new Stopped();
-  });
-  try {
-    await fn();
-    return { commits, stopped: false };
-  } catch (error) {
-    if (!(error instanceof Stopped)) throw error;
-    return { commits, stopped: true };
-  } finally {
-    off();
-  }
-}
-
-/**
- * Runs `fn` with `then` happening once, inside the commit of `action` on `objectId`: in the delete
- * of a newer record, that is after the page was read and before the turn of an older one.
- */
-export async function during<T>(
-  at: { action: string; objectId?: string },
-  then: () => Promise<unknown>,
-  fn: () => Promise<T>,
-): Promise<T> {
-  let happened = false;
-  const off = registerPreCommitCheck(async ({ action, object }) => {
-    if (happened || action !== at.action) return;
-    if (at.objectId !== undefined && object.id !== at.objectId) return;
-    happened = true;
-    await then();
-  });
-  try {
-    const result = await fn();
-    if (!happened) throw new Error(`undo-support: no commit of ${at.action}`);
-    return result;
-  } finally {
-    off();
-  }
-}
 /** Undoes `run`; `then` happens after the page was read, in the delete of its newest record. */
 export const undoWhile = (
   ws: UndoWorkspace,
@@ -332,89 +214,6 @@ export const undoWhile = (
     undo(ws, run),
   );
 
-// ---------- what became of it ----------
-
-/** The ledger of a load: each row's state and the reason it was kept, in the order of the load. */
-export const endsOf = async (ws: UndoWorkspace, loadId: string): Promise<string[]> =>
-  (
-    await sql<{ became: string }>(
-      ws,
-      `select state || coalesce(' ' || kept_reason, '') as became from tenant.intake_writes
-        where tenant_id = $1::uuid and run_id = $2::uuid order by seq`,
-      [loadId],
-    )
-  ).map((row) => row.became);
-/** The undo ids of a load's rows, in the order of the load. */
-export const undoIds = async (ws: UndoWorkspace, loadId: string): Promise<(string | null)[]> =>
-  (
-    await sql<{ id: string | null }>(
-      ws,
-      `select undo_command_id::text as id from tenant.intake_writes
-        where tenant_id = $1::uuid and run_id = $2::uuid order by seq`,
-      [loadId],
-    )
-  ).map((row) => row.id);
-export const undoIdOf = async (ws: UndoWorkspace, recordId: string): Promise<string> => {
-  const [row] = await sql<{ id: string }>(
-    ws,
-    `select undo_command_id::text as id from tenant.intake_writes
-      where tenant_id = $1::uuid and record_id = $2::uuid`,
-    [recordId],
-  );
-  if (!row?.id) throw new Error('undo-support: no undo id');
-  return row.id;
-};
 /** The versions of those of `ids` that are there. */
 export const versionsOf = async (ws: UndoWorkspace, ids: string[]) =>
   Object.fromEntries((await ws.colleague.getMany(ITEM, ids)).map((r) => [r.id, r.version]));
-/** The records the history says were deleted, in the order it happened; one twice stands twice. */
-export const deletedOf = async (ws: UndoWorkspace, ids: string[]): Promise<string[]> =>
-  (
-    await sql<{ id: string }>(
-      ws,
-      `select record_id::text as id from tenant.record_versions
-        where tenant_id = $1::uuid and record_id = any($2::uuid[]) and action = 'delete'
-        order by at, version`,
-      [ids],
-    )
-  ).map((row) => row.id);
-/** The projects that hold a link of the record. */
-export const linkedIn = async (ws: UndoWorkspace, recordId: string): Promise<string[]> =>
-  (
-    await sql<{ id: string }>(
-      ws,
-      `select project_id::text as id from tenant.intake_links
-        where tenant_id = $1::uuid and record_id = $2::uuid order by project_id, source_key`,
-      [recordId],
-    )
-  ).map((row) => row.id);
-
-export interface UndoRun {
-  state: string;
-  error: string | null;
-  undo: { removed: number; restored: number; kept: Record<string, number> } | null;
-  cursor: { phase?: string; done?: number; total?: number };
-  undoneBy: string | null;
-}
-export async function runRow(ws: UndoWorkspace, runId: string): Promise<UndoRun> {
-  const [row] = await sql<UndoRun>(
-    ws,
-    `select state, error_code as error, counts->'undo' as undo, cursor,
-            undone_by_run_id::text as "undoneBy"
-       from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid`,
-    [runId],
-  );
-  if (!row) throw new Error('undo-support: no such run');
-  return row;
-}
-/** Moves the end of a run back, so that nothing of it can still be under way. */
-export const endedLongAgo = (ws: UndoWorkspace, runId: string) =>
-  sql(
-    ws,
-    `update tenant.intake_runs set finished_at = finished_at - interval '1 hour'
-      where tenant_id = $1::uuid and id = $2::uuid`,
-    [runId],
-  );
-/** The command log forgets every id, as its sweep does after 14 days. */
-export const forgetCommands = (ws: UndoWorkspace) =>
-  sql(ws, 'delete from tenant.command_log where tenant_id = $1::uuid');

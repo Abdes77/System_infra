@@ -70,10 +70,7 @@ async function slice(
   for (;;) {
     const step = await undoStep(s);
     if (step === 'over') return finish(ctx, at, s);
-    if (step !== 'on') {
-      if ('failed' in step) return endRun(ctx, at.run, { state: 'failed', code: step.failed });
-      return { again: { afterSeconds: step.again } };
-    }
+    if (step !== 'on') return { again: { afterSeconds: step.again } };
     if (timeLeft() <= 0) return AGAIN;
   }
 }

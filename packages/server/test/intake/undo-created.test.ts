@@ -832,12 +832,16 @@ describe('the run', () => {
     expect(Object.keys(await versionsOf(ws, [...idsIn(run), ...idsIn(other)]))).toHaveLength(2);
   });
 
-  it('over a load that changed a record it did not make ends before it removes anything', async () => {
+  it('over a load that also changed a record it did not make removes only what it made', async () => {
     const there = await create(ws.colleague);
     const run = await load(ws, [item({}, { recordId: there }), item()]);
     const undoRun = await undo(ws, run);
-    expect(await runRow(ws, undoRun)).toMatchObject({ state: 'failed', error: 'internal' });
-    expect(await versionsOf(ws, idsIn(run))).toEqual({ [there]: 2, [at(idsIn(run), 1)]: 1 });
+    // This load kept no plan; what happens with one is `undo-updated.test.ts`.
+    expect(await runRow(ws, undoRun)).toMatchObject({
+      ...DONE,
+      undo: { ...none, removed: 1, kept: { rights_changed: 1 } },
+    });
+    expect(await versionsOf(ws, idsIn(run))).toEqual({ [there]: 2 });
   });
 
   it('counts records, not rows, and no record twice in a page', async () => {

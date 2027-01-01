@@ -199,7 +199,8 @@ async function setResults(
   );
 }
 
-type Link = {
+/** A link as its row holds it. */
+export type Link = {
   source_object: string;
   source_key: string;
   type_id: string;
@@ -212,14 +213,19 @@ type Link = {
 };
 const keyOf = (object: string, key: string): string => JSON.stringify([object, key]);
 
-/** Inserts or moves the links of written rows, which come in the order they were handed over. */
-async function setLinks(
+/**
+ * Inserts or moves the links of `rows`, in the caller's transaction, which holds the project's
+ * lock: `move` gives the link of a row as it is to be, from the one there is, or nothing when that
+ * one stays. The rows come in the order of their writes: a second one of the same key sees what the
+ * first made of the link.
+ */
+export async function moveLinks<Row extends Pick<LedgerRow, 'sourceObject' | 'sourceKey'>>(
   tx: TenantWriteTx,
-  run: { projectId: string; runId: string },
-  rows: readonly WrittenRow[],
-  knownOf: KnownOf | undefined,
-  staged: readonly StagedRow[],
+  projectId: string,
+  rows: readonly Row[],
+  move: (row: Row, link: Link | undefined) => Link | undefined,
 ): Promise<void> {
+  if (rows.length === 0) return;
   const present = await tx.query<Link>(
     `select l.source_object, l.source_key, l.type_id::text as type_id,
             l.record_id::text as record_id, l.record_version, l.content_hash, l.source_owner,
@@ -228,56 +234,26 @@ async function setLinks(
       where l.tenant_id = $1::uuid and l.project_id = $2::uuid
         and (l.source_object, l.source_key) in (select * from unnest($3::text[], $4::text[]))
         for update`,
-    [tx.tenantId, run.projectId, rows.map((r) => r.sourceObject), rows.map((r) => r.sourceKey)],
+    [tx.tenantId, projectId, rows.map((r) => r.sourceObject), rows.map((r) => r.sourceKey)],
   );
   const links = new Map(present.map((l) => [keyOf(l.source_object, l.source_key), l]));
-  const changedAt = new Map(staged.map((row) => [row.commandId, row.sourceChangedAt]));
-  const known: ReadonlyMap<string, Known> =
-    knownOf && staged.length > 0 ? await knownOf(staged) : new Map();
-  const moved = new Set<Link>();
+  const moved = new Map<string, Link>();
   for (const row of rows) {
     const key = keyOf(row.sourceObject, row.sourceKey);
-    // What the row itself brings; the later passes only add to the same record.
-    const own = row.pass === 1 && {
-      run_id: run.runId,
-      content_hash: known.get(row.commandId)?.contentHash ?? null,
-      source_owner: known.get(row.commandId)?.sourceOwner ?? null,
-      source_changed_at: changedAt.get(row.commandId) ?? null,
-    };
-    const link = links.get(key);
-    if (!link) {
-      if (!own) continue;
-      const made: Link = {
-        source_object: row.sourceObject,
-        source_key: row.sourceKey,
-        type_id: row.typeId,
-        record_id: row.recordId,
-        record_version: row.version,
-        ...own,
-      };
-      links.set(key, made);
-      moved.add(made);
-      continue;
-    }
-    // The link of another record stays, and so does one that already tells of a later write.
-    if (link.type_id !== row.typeId || link.record_id !== row.recordId) continue;
-    if (row.version < link.record_version) continue;
-    // Any other step leaves the version behind the record's: a change made here still shows.
-    const next = row.version === link.record_version + 1;
-    if (!next && !own) continue;
-    if (next) link.record_version = row.version;
-    if (own) Object.assign(link, own);
-    moved.add(link);
+    const link = move(row, links.get(key));
+    if (!link) continue;
+    links.set(key, link);
+    moved.set(key, link);
   }
   if (moved.size === 0) return;
   // A restore between the write and now raised the record's version, with no row in the history: the
   // link of a record nobody wrote after it goes along, as `intake.stop` does for the settled ones.
-  const all = [...moved];
+  const all = [...moved.values()];
   const untouched = await untouchedSince(
     tx,
     all.map((l) => ({ typeId: l.type_id, recordId: l.record_id, version: l.record_version })),
   );
-  for (const [i, link] of all.entries()) link.record_version = untouched[i] ?? link.record_version;
+  const lifted = all.map((l, i) => ({ ...l, record_version: untouched[i] ?? l.record_version }));
   await tx.query(
     `insert into tenant.intake_links
        (tenant_id, project_id, source_object, source_key, type_id, record_id, record_version,
@@ -289,8 +265,48 @@ async function setLinks(
         set record_version = excluded.record_version, content_hash = excluded.content_hash,
             source_owner = excluded.source_owner, source_changed_at = excluded.source_changed_at,
             run_id = excluded.run_id`,
-    [tx.tenantId, run.projectId, JSON.stringify(all)],
+    [tx.tenantId, projectId, JSON.stringify(lifted)],
   );
+}
+
+/** Inserts or moves the links of written rows, which come in the order they were handed over. */
+async function setLinks(
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string },
+  rows: readonly WrittenRow[],
+  knownOf: KnownOf | undefined,
+  staged: readonly StagedRow[],
+): Promise<void> {
+  const changedAt = new Map(staged.map((row) => [row.commandId, row.sourceChangedAt]));
+  const known: ReadonlyMap<string, Known> =
+    knownOf && staged.length > 0 ? await knownOf(staged) : new Map();
+  await moveLinks(tx, run.projectId, rows, (row, link) => {
+    // What the row itself brings; the later passes only add to the same record.
+    const own = row.pass === 1 && {
+      run_id: run.runId,
+      content_hash: known.get(row.commandId)?.contentHash ?? null,
+      source_owner: known.get(row.commandId)?.sourceOwner ?? null,
+      source_changed_at: changedAt.get(row.commandId) ?? null,
+    };
+    if (!link) {
+      if (!own) return undefined;
+      return {
+        source_object: row.sourceObject,
+        source_key: row.sourceKey,
+        type_id: row.typeId,
+        record_id: row.recordId,
+        record_version: row.version,
+        ...own,
+      };
+    }
+    // The link of another record stays, and so does one that already tells of a later write.
+    if (link.type_id !== row.typeId || link.record_id !== row.recordId) return undefined;
+    if (row.version < link.record_version) return undefined;
+    // Any other step leaves the version behind the record's: a change made here still shows.
+    const next = row.version === link.record_version + 1;
+    if (!next && !own) return undefined;
+    return { ...link, ...(next && { record_version: row.version }), ...own };
+  });
 }
 
 /**
