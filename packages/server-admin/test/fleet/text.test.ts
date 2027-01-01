@@ -60,6 +60,7 @@ const RULES: Record<string, Record<string, string | number>> = {
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
   signin_rule_unmet: { count: 3 },
+  staff_not_enrolled: { staffId: TENANT },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
   // The rules of the tenant databases (TS6DS11c).
   database_move_failed: {

@@ -60,13 +60,18 @@ const atTenant = (s: Sample, request = s.request, row = rowOf(s)): AccountAnswer
     ...NO_CENTER,
   });
 
-const atManager = (s: Sample, request = s.request): AccountAnswer =>
+const atManager = (
+  s: Sample,
+  request = s.request,
+  billingId: string | null = null,
+): AccountAnswer =>
   checkAccount({
     door: 'manager',
     platform: s.platform,
     request,
     manager: s.account,
     accountOf: accountOf(s),
+    billingId,
   });
 
 function atDoor(s: Sample, request = s.request): AccountAnswer {
@@ -885,6 +890,46 @@ describe('what a request can hide', () => {
       refused({ url: `${meta.request.url}&${name}=4999999999999999` }, meta);
   });
 
+  it('refuses a member of a body that is written in brackets, as one of a query', () => {
+    const written = (sample: Sample, change: (body: Record<string, unknown>) => object) => ({
+      body: JSON.stringify(change(JSON.parse(String(sample.request.body)))),
+    });
+    const NAMES = ['promoted_object[page_id]', 'ids[]', 'name[0]', '[name]', 'name%5B0%5D'];
+    for (const platform of PLATFORMS) {
+      const sample = SAMPLES[platform].find(
+        (one) =>
+          doorOf(one) === 'tenant' &&
+          typeof one.request.body === 'string' &&
+          one.request.body.startsWith('{') &&
+          atTenant(one).ok,
+      ) as Sample;
+      expect(sample, platform).toBeDefined();
+      // As it is written again, without another member, it passes: the brackets are what is refused.
+      expect(atTenant(sample, { ...sample.request, ...written(sample, (b) => b) }).ok).toBe(true);
+      for (const name of NAMES) {
+        refused(
+          written(sample, (b) => ({ ...b, [name]: 'x' })),
+          sample,
+        );
+        refused(
+          written(sample, (b) => ({ ...b, more: [{ [name]: 'x' }] })),
+          sample,
+        );
+      }
+      const more = written(sample, (b) => ({ ...b, more: [{ name: 'a [b] c' }] }));
+      expect(named(platform, { ...sample.request, ...more }).unreadable, platform).toBe(false);
+    }
+    // In JSON that stands as a text in a body or in a query.
+    const meta = find('meta', 'createAdGroup');
+    const text = JSON.stringify({ 'promoted_object[page_id]': 'x' });
+    refused(
+      written(meta, (b) => ({ ...b, promoted_object: text })),
+      meta,
+    );
+    const list = find('meta', 'listObjects');
+    refused({ url: `${list.request.url}&more=${encodeURIComponent(text)}` }, list);
+  });
+
   it('reads the conditions of a filter', () => {
     const meta = find('meta', 'listObjects');
     const filter = (field: string, value: unknown) =>
@@ -1043,5 +1088,140 @@ describe('what a request can hide', () => {
       '1',
       '2',
     ]);
+  });
+});
+
+describe('who is billed for an account below our manager', () => {
+  const create = (platform: BuiltAdsPlatform) =>
+    SAMPLES[platform].find((s) => s.operation === 'createAccount') as Sample;
+  type Body = Record<string, unknown>;
+  const withBody = (s: Sample, change: (body: Body) => object) => ({
+    ...s.request,
+    body: JSON.stringify(change(JSON.parse(String(s.request.body)))),
+  });
+  const CASES = [
+    {
+      platform: 'meta' as const,
+      billingId: 'group:8001',
+      paid: { invoice: true, invoice_group_id: '8001' },
+      wrong: {
+        'nobody named': {},
+        'the group left out': { invoice: true },
+        'another group': { invoice: true, invoice_group_id: '8002' },
+        'our credit line switched off': { invoice: false, invoice_group_id: '8001' },
+        'the group as a number': { invoice: true, invoice_group_id: 8001 },
+        'the group in capitals': { invoice: true, Invoice_Group_Id: '8001' },
+        'a second group further down': {
+          invoice: true,
+          invoice_group_id: '8001',
+          more: { invoice_group_id: '8002' },
+        },
+        'the group where nobody reads it': { more: { invoice: true, invoice_group_id: '8001' } },
+        'everything below an empty name': { '': { invoice: true, invoice_group_id: '8001' } },
+        'the group below an empty name': { invoice: true, '': { invoice_group_id: '8001' } },
+        'the group in another writing': { invoice: true, 'invoice.group.id': '8001' },
+        'another way to pay, empty': {
+          invoice: true,
+          invoice_group_id: '8001',
+          funding_id: null,
+        },
+        'another way to pay beside it': {
+          invoice: true,
+          invoice_group_id: '8001',
+          funding_id: '9',
+        },
+      },
+    },
+    {
+      platform: 'tiktok' as const,
+      billingId: '7500000000000000001',
+      paid: { payment_info: { payment_portfolio_id: '7500000000000000001' } },
+      wrong: {
+        'nobody named': {},
+        'the portfolio in a list': {
+          payment_info: [{ payment_portfolio_id: '7500000000000000001' }],
+        },
+        'the portfolio as a text': {
+          payment_info: JSON.stringify({ payment_portfolio_id: '7500000000000000001' }),
+        },
+        'the portfolio under another name': {
+          Payment_Info: { payment_portfolio_id: '7500000000000000001' },
+        },
+        'another payer beside it': {
+          payment_info: { payment_portfolio_id: '7500000000000000001' },
+          billing_info: { name: 'x' },
+        },
+        'another portfolio': { payment_info: { payment_portfolio_id: '7500000000000000002' } },
+        'the portfolio where nobody reads it': { payment_portfolio_id: '7500000000000000001' },
+        'one more further down': {
+          payment_info: { payment_portfolio_id: '7500000000000000001' },
+          more: { payment_info: { payment_portfolio_id: '7500000000000000002' } },
+        },
+      },
+    },
+  ];
+
+  it.each(CASES)('$platform: the one of our configuration, and no other', (one) => {
+    const { platform, billingId, paid, wrong } = one;
+    const s = create(platform);
+    const right = withBody(s, (b) => ({ ...b, ...paid }));
+    expect(atManager(s, right, billingId).ok).toBe(true);
+    for (const [what, members] of Object.entries(wrong)) {
+      const request = withBody(s, (b) => ({ ...b, ...members }));
+      expect(atManager(s, request, billingId), what).toEqual({
+        ok: false,
+        reason: 'other_billing',
+      });
+    }
+    // Nobody is configured: then nobody is named.
+    expect(atManager(s).ok).toBe(true);
+    expect(atManager(s, right, null)).toEqual({ ok: false, reason: 'other_billing' });
+    // A caller that does not say who is configured gets no account made.
+    const { request, account } = s;
+    expect(
+      checkAccount({
+        door: 'manager',
+        platform,
+        request,
+        manager: account,
+        accountOf: accountOf(s),
+      }),
+    ).toEqual({ ok: false, reason: 'other_billing' });
+  });
+
+  it('microsoft: nobody is named at all', () => {
+    const s = create('microsoft');
+    const paidBy = (members: object) =>
+      withBody(s, (b) => ({ ...b, Account: { ...(b.Account as object), ...members } }));
+    expect(atManager(s, paidBy({ PaymentMethodId: null })).ok).toBe(true);
+    for (const members of [{ PaymentMethodId: 123456789 }, { BillToCustomerId: '987654321' }])
+      expect(atManager(s, paidBy(members))).toEqual({ ok: false, reason: 'other_billing' });
+  });
+
+  it('meta: any other billing text asks for our credit line alone', () => {
+    const s = create('meta');
+    const line = withBody(s, (b) => ({ ...b, invoice: true }));
+    expect(atManager(s, line, 'credit line').ok).toBe(true);
+    expect(atManager(s, s.request, 'credit line').ok).toBe(false);
+  });
+
+  it('no other call of our manager, and no query, names who pays', () => {
+    for (const { platform, billingId, paid } of CASES) {
+      const s = create(platform);
+      const [name, value] = Object.entries(paid).at(-1) as [string, unknown];
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      const url = `${s.request.url}${s.request.url.includes('?') ? '&' : '?'}${name}=${encodeURIComponent(text)}`;
+      const { body: _body, ...bare } = s.request;
+      const line = `${s.request.url}?invoice=true&payment_portfolio_id=1`;
+      for (const at of [url, line])
+        expect(atManager(s, { ...bare, url: at }, 'credit').ok, platform).toBe(false);
+      const asked = { ...withBody(s, (b) => ({ ...b, ...paid })), url };
+      expect(atManager(s, asked, billingId).ok, platform).toBe(false);
+      for (const other of SAMPLES[platform].filter((o) => o.kind === 'manager')) {
+        if (other.operation === 'createAccount' || typeof other.request.body !== 'string') continue;
+        const request = withBody(other, (b) => ({ ...b, ...paid }));
+        expect(atManager(other, request, billingId).ok, other.operation).toBe(false);
+      }
+    }
   });
 });

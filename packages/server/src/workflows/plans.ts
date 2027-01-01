@@ -15,7 +15,13 @@ import type { CheckOptions, EvalContext, FType, FValue, Node, Plan } from '@erp/
 import { checkFormula } from '@erp/formula/check';
 import { evaluatePlan, fromJsNumber } from '@erp/formula/eval';
 import { parseFormula } from '@erp/formula/parse';
-import { NotFoundError, type RecordRow } from '@erp/records';
+import {
+  ForbiddenError,
+  GET_MANY_IDS_MAX,
+  NotFoundError,
+  type RecordRow,
+  type RecordStore,
+} from '@erp/records';
 import {
   currencyDigits,
   evalOnRecords,
@@ -197,6 +203,22 @@ export interface StepEvaluator {
     purpose: StepFormulaPurpose,
     expect?: ExpectType,
   ): Promise<TypedValue>;
+  /**
+   * What the formula holds itself: the texts written in it, and whether it is `constant`, the same
+   * value whatever the run is about.
+   */
+  heldBy(formula: string): Promise<{ constant: boolean; texts: string[] }>;
+  /**
+   * The records of the types `typeIds` that the step's formulas can come to: the trigger record, the
+   * records the run's steps made, and what these refer to, through at most `REACH_DEPTH` references.
+   * `storeOf` names the store a type is read with, else it is the principal's; for a caller that
+   * judges a value and hands none of what it reads to the run. `met` are the ids of all it came to,
+   * also of a record that is deleted since.
+   */
+  recordsWithin(
+    typeIds: readonly string[],
+    storeOf?: (typeId: string) => Pick<RecordStore, 'getMany'> | undefined,
+  ): Promise<{ rows: RecordRow[]; met: string[] }>;
   /** The published configuration the formulas are planned against. */
   published(): Promise<{ version: number; effective: EffectiveConfig; schema: SchemaView }>;
 }
@@ -226,6 +248,14 @@ function variablesOf(node: unknown, out = new Set<string>()): Set<string> {
     }
   }
   return out;
+}
+
+/** The texts written in a formula. */
+function textsOf(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(textsOf);
+  if (typeof node !== 'object' || node === null) return [];
+  const n = node as { k?: unknown; v?: unknown };
+  return n.k === 'text' && typeof n.v === 'string' ? [n.v] : Object.values(node).flatMap(textsOf);
 }
 
 /** A declared member value (`input`, a connector's output) as a formula value. */
@@ -261,6 +291,30 @@ function membersOf(
 }
 
 const HISTORY_PAGES_MAX = 5;
+
+/** Two references of a formula, over a computed field that itself reads through two. */
+const REACH_DEPTH = 4;
+
+/** The reference fields of each type that lead to one of `targets` in at most `depth` references. */
+function pathsTo(schema: SchemaView, targets: readonly string[], depth: number) {
+  const steps = new Map<string, number>(targets.map((id) => [id, 0]));
+  for (let n = 1; n <= depth; n += 1) {
+    for (const type of schema.types) {
+      if (steps.has(type.id)) continue;
+      const leads = type.fields.some(
+        (f) => f.type === 'reference' && f.targetTypeId && steps.get(f.targetTypeId) === n - 1,
+      );
+      if (leads) steps.set(type.id, n);
+    }
+  }
+  return (typeId: string, left: number): { id: string; targetTypeId: string }[] =>
+    (schema.types.find((t) => t.id === typeId)?.fields ?? []).flatMap(
+      ({ id, type, targetTypeId }) =>
+        type === 'reference' && targetTypeId && (steps.get(targetTypeId) ?? depth) < left
+          ? [{ id, targetTypeId }]
+          : [],
+    );
+}
 
 /**
  * The trigger record as it was before the change of the run's event: the record now with the
@@ -449,8 +503,63 @@ export function stepEvaluator(input: StepEvaluatorInput): StepEvaluator {
     return { value, type: plan.type };
   };
 
+  const recordsWithin: StepEvaluator['recordsWithin'] = async (typeIds, storeOf) => {
+    const { schema } = await published();
+    const refs = pathsTo(schema, typeIds, REACH_DEPTH);
+    const read = async (typeId: string, ids: string[]): Promise<RecordRow[]> => {
+      try {
+        return await (storeOf?.(typeId) ?? principal.store).getMany(typeId, ids);
+      } catch (error) {
+        // A type the store's reader may not read at all.
+        if (error instanceof NotFoundError || error instanceof ForbiddenError) return [];
+        throw error;
+      }
+    };
+    const seen = new Set<string>();
+    let next = new Map<string, string[]>();
+    const meet = (typeId: string, id: unknown) => {
+      if (typeof id !== 'string' || seen.has(`${typeId}/${id}`)) return;
+      seen.add(`${typeId}/${id}`);
+      next.set(typeId, [...(next.get(typeId) ?? []), id]);
+    };
+    if (run.typeId !== null) meet(run.typeId, run.recordId);
+    for (const entry of scope) {
+      if (entry.kind !== 'record' || !('from' in entry)) continue;
+      meet(entry.typeId, (run.vars[entry.name] as { id?: unknown } | null | undefined)?.id);
+    }
+    const found: RecordRow[] = [];
+    const met: string[] = [];
+    for (let left = REACH_DEPTH; next.size > 0; left -= 1) {
+      const rows: RecordRow[] = [];
+      for (const [typeId, ids] of next) {
+        if (typeIds.includes(typeId)) met.push(...ids);
+        for (let at = 0; at < ids.length; at += GET_MANY_IDS_MAX) {
+          rows.push(...(await read(typeId, ids.slice(at, at + GET_MANY_IDS_MAX))));
+        }
+      }
+      found.push(...rows.filter((row) => typeIds.includes(row.typeId)));
+      next = new Map();
+      for (const row of rows) {
+        for (const { id, targetTypeId } of refs(row.typeId, left)) {
+          meet(targetTypeId, row.values[id]);
+        }
+      }
+    }
+    return { rows: found, met };
+  };
+
+  const heldBy: StepEvaluator['heldBy'] = async (formula) => {
+    const planned = planStepFormula(await placeOf(), formula, 'value');
+    if (!planned.ok) return { constant: false, texts: [] };
+    const { deps, needs, ast } = planned.plan;
+    const constant = deps.length === 0 && needs.length === 0 && variablesOf(ast).size === 0;
+    return { constant, texts: textsOf(ast) };
+  };
+
   return {
     evaluateTyped,
+    recordsWithin,
+    heldBy,
     async evaluate(formula, purpose, expect) {
       return (await evaluateTyped(formula, purpose, expect)).value;
     },

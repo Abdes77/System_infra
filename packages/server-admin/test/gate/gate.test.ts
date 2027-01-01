@@ -301,6 +301,7 @@ describe('the gate', () => {
       'staffRoles.save',
       'staffUsers.add',
       'staffUsers.list',
+      'staffUsers.openEnrolment',
       'staffUsers.setDisabled',
       'staffUsers.setRole',
       'support.start',
