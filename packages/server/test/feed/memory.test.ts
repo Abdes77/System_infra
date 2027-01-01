@@ -323,7 +323,7 @@ describe('changes.since from memory', () => {
           return null;
         }
         return answer.types.find((t) => t.typeId === DEAL)?.ids.includes(id) ? answer : null;
-      });
+      }, HORIZON_MS);
       expect(named.reset).toBe(false);
       expect(named.cursor).not.toBe(memory.cursor);
     },
@@ -350,7 +350,7 @@ describe('changes.since from memory', () => {
       const moved = await pollUntil(async () => {
         const { answer } = await costed(app, mover, memory.cursor);
         return answer.permissionsVersion === after.permissionsVersion ? answer : null;
-      });
+      }, HORIZON_MS);
       // The next memory answer carries the new version too.
       const again = await untilMemory(app, mover, moved.cursor);
       expect(again.permissionsVersion).toBe(after.permissionsVersion);
@@ -427,7 +427,7 @@ describe('changes.since from memory', () => {
         state.clock += FEED_HEADS_MS;
         expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
         return heads.headOf(other.tenantId) !== null;
-      });
+      }, HORIZON_MS);
       // The other tenant's head is above this cursor; this tenant's answer is the same.
       expect((heads.headOf(other.tenantId) ?? 0n) >= (parseCursor(answer.cursor)?.txid ?? 0n)).toBe(
         true,
