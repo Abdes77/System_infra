@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestTenant } from '../src/contract.ts';
 import { DbEnvError } from '../src/env.ts';
+import { newId } from '../src/id.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import {
   assertDispatchConfigured,
@@ -158,6 +159,29 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     expect(await queue.complete('interactive', id as string)).toBe(true);
     expect(await queue.complete('interactive', id as string)).toBe(false);
     expect((await jobRow(scratch.schema, id as string))?.state).toBe('completed');
+  });
+
+  it('jobs made within one millisecond are fetched in the order of their events', async () => {
+    // Two of each of eight tenants (a tenant has two places), the newer event's job first in the table.
+    const refs = Array.from({ length: 16 }, () => newId());
+    const tenantIds = Array.from({ length: 8 }, () => randomUUID());
+    for (const [i, ref] of [...refs.entries()].reverse()) {
+      await queue.send('interactive', data({ tenantId: tenantIds[i % 8] as string, ref }));
+    }
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query(
+        `update ${scratch.schema}.job
+            set created_on = date_trunc('milliseconds', now())
+                  + array_position($2::text[], data ->> 'ref') * interval '1 microsecond'
+          where data ->> 'tenantId' = any($1::text[])`,
+        [tenantIds, refs],
+      );
+      // As autovacuum does at a moment of its own: the plan of the claim is then another one.
+      await c.query(`analyze ${scratch.schema}.job`);
+    });
+    const jobs = await queue.fetch('interactive', { batchSize: 50, tenantIds });
+    for (const job of jobs) await queue.complete('interactive', job.id);
+    expect(jobs.map((job) => (job.data as QueueJobData).ref)).toEqual(refs);
   });
 
   it('the same key sent twice queues once, also while the job runs; another n is another key', async () => {
