@@ -31,6 +31,7 @@ it('may-wait: exactly the schedules whose handler was read for it, and none that
     'records.counts',
     'records.index.fill',
     'schedule.holds.sweep',
+    'sites.states',
   ]);
   const waking = all.filter((s) => !s.mayWait).map((s) => s.name);
   for (const name of ['inbox.email.poll', 'connections.oauth.refresh', 'notifications.digest']) {

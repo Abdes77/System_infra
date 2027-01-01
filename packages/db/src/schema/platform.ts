@@ -252,8 +252,46 @@ export const tenantDomains = platformSchema.table(
     kind: text('kind', { enum: ['subdomain', 'custom'] }).notNull(),
     status: text('status', { enum: ['active', 'pending'] }).notNull(),
     verifiedAt: at('verified_at'),
+    requestedAt: at('requested_at').notNull().defaultNow(),
+    checkedAt: at('checked_at'),
+    failingSince: at('failing_since'),
+    /** Who takes the name off the hosting, and until when nobody else does (migration 6003). */
+    releaseLease: uuid('release_lease'),
+    releaseUntil: at('release_until'),
   },
-  (t) => [check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`)],
+  (t) => [
+    check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`),
+    check('tenant_domains_kind_check', sql`${t.kind} in ('subdomain', 'custom')`),
+    check('tenant_domains_status_check', sql`${t.status} in ('active', 'pending')`),
+    index('tenant_domains_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * The names of the tenants' portals (migration 2002). Reached by erp_client only through
+ * `platform_api.portal_domain_*`.
+ */
+export const portalDomains = platformSchema.table(
+  'portal_domains',
+  {
+    hostname: text('hostname').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    status: text('status', { enum: ['pending', 'active'] }).notNull(),
+    requestedAt: at('requested_at').notNull().defaultNow(),
+    verifiedAt: at('verified_at'),
+    checkedAt: at('checked_at'),
+    failingSince: at('failing_since'),
+    /** Who takes the name off the hosting, and until when nobody else does (migration 6003). */
+    releaseLease: uuid('release_lease'),
+    releaseUntil: at('release_until'),
+  },
+  (t) => [
+    check('portal_domains_hostname_check', sql`${t.hostname} = lower(${t.hostname})`),
+    check('portal_domains_status_check', sql`${t.status} in ('pending', 'active')`),
+    index('portal_domains_tenant_idx').on(t.tenantId),
+  ],
 );
 
 export const tenantOverrides = platformSchema.table(
@@ -390,6 +428,25 @@ export const hostnameHolds = platformSchema.table(
   (t) => [
     index('hostname_holds_tenant_idx').on(t.tenantId),
     check('hostname_holds_name_hash_check', sql`${t.nameHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * The calls to the hosting about a customer's name that are under way (migration 6007); written through
+ * `platform_api.hosting_call_begin` and `hosting_call_end` only. A standing one keeps the name from
+ * every other tenant (a trigger on the three tables of names).
+ */
+export const hostingCalls = platformSchema.table(
+  'hosting_calls',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    hostname: text('hostname').notNull(),
+    until: at('until').notNull(),
+  },
+  (t) => [
+    index('hosting_calls_hostname_idx').on(t.hostname),
+    index('hosting_calls_tenant_idx').on(t.tenantId),
   ],
 );
 
@@ -1652,6 +1709,138 @@ export const siteSwitch = platformSchema.table(
     changedBy: uuid('changed_by'),
   },
   (t) => [check('site_switch_one_row', sql`${t.id} = 1`)],
+);
+
+/**
+ * What the list of staff shows of every website (track TWS12, migration 4566), a copy of the
+ * tenant's rows: erp_client writes it only through `platform_api.site_state_put` and
+ * `platform_api.site_look_note`. Whether a website is shown is never read from it.
+ */
+export const siteStates = platformSchema.table(
+  'site_states',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    status: text('status', { enum: ['new', 'live', 'paused', 'stopped'] }).notNull(),
+    stoppedCode: text('stopped_code'),
+    flagged: boolean('flagged').notNull(),
+    liveAt: at('live_at'),
+    changedAt: at('changed_at').notNull().defaultNow(),
+    /** By the clock of the tenant's database. */
+    readAt: at('read_at').notNull(),
+    lookedOn: date('looked_on'),
+    lookAfter: uuid('look_after'),
+    lookFailed: integer('look_failed').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.siteId] }),
+    check('site_states_status_check', sql`${t.status} in ('new', 'live', 'paused', 'stopped')`),
+    check(
+      'site_states_stopped_code_set',
+      sql`(${t.status} = 'stopped') = (${t.stoppedCode} is not null)`,
+    ),
+    check('site_states_stopped_code_check', sql`${t.stoppedCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check('site_states_look_failed_check', sql`${t.lookFailed} >= 0`),
+    index('site_states_changed_idx').on(t.changedAt.desc(), t.siteId),
+    index('site_states_tenant_idx').on(t.tenantId, t.changedAt.desc(), t.siteId),
+    index('site_states_flagged_idx').on(t.changedAt.desc(), t.siteId).where(sql`${t.flagged}`),
+  ],
+);
+
+/**
+ * What visitors report of a website (migration 4565), for staff alone: erp_client writes it through
+ * `platform_api.site_report_put` and can read none. Nothing of the sender but what was typed.
+ */
+export const siteReports = platformSchema.table(
+  'site_reports',
+  {
+    id: uuid('id').primaryKey(),
+    /** `command` of the door's ticket. */
+    commandId: uuid('command_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site and its version in the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    private: boolean('private').notNull(),
+    /** The key of the page, never an address. */
+    page: text('page').notNull(),
+    reason: text('reason', {
+      enum: [
+        'false_identity',
+        'asks_for_secrets',
+        'fraud',
+        'illegal',
+        'harmful',
+        'copied',
+        'other',
+      ],
+    }).notNull(),
+    text: text('text').notNull(),
+    email: text('email'),
+    suspect: boolean('suspect').notNull(),
+    newSender: boolean('new_sender').notNull(),
+    state: text('state', { enum: ['open', 'done'] })
+      .notNull()
+      .default('open'),
+    at: at('at').notNull().defaultNow(),
+    doneAt: at('done_at'),
+    doneBy: uuid('done_by'),
+    note: text('note'),
+  },
+  (t) => [
+    unique('site_reports_command_key').on(t.commandId),
+    check('site_reports_page_check', sql`${t.page} ~ '^[A-Za-z0-9._-]{1,80}$'`),
+    check(
+      'site_reports_reason_check',
+      sql`${t.reason} in (
+        'false_identity', 'asks_for_secrets', 'fraud', 'illegal', 'harmful', 'copied', 'other'
+      )`,
+    ),
+    check('site_reports_text_check', sql`char_length(${t.text}) between 1 and 2000`),
+    check('site_reports_email_check', sql`char_length(${t.email}) between 3 and 254`),
+    check('site_reports_state_check', sql`${t.state} in ('open', 'done')`),
+    check(
+      'site_reports_done_check',
+      sql`(${t.state} = 'done') = (${t.doneAt} is not null) and (${t.doneAt} is null) = (${t.doneBy} is null)`,
+    ),
+    check('site_reports_note_check', sql`${t.note} is null or ${t.state} = 'done'`),
+    index('site_reports_state_idx').on(t.state, t.at.desc(), t.id),
+    index('site_reports_site_idx').on(t.tenantId, t.siteId, t.at.desc(), t.id),
+  ],
+);
+
+/**
+ * How the websites do, as numbers by website and hour, kept 72 hours (migration 4568): erp_client
+ * adds to it through `platform_api.site_measures_add`.
+ */
+export const siteMeasures = platformSchema.table(
+  'site_measures',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    hour: at('hour').notNull(),
+    kind: text('kind', {
+      enum: ['requests', 'errors', 'slow', 'refused', 'failed_entries'],
+    }).notNull(),
+    count: bigint('count', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.siteId, t.hour, t.kind] }),
+    check(
+      'site_measures_kind_check',
+      sql`${t.kind} in ('requests', 'errors', 'slow', 'refused', 'failed_entries')`,
+    ),
+    check('site_measures_count_check', sql`${t.count} > 0`),
+    index('site_measures_hour_idx').on(t.hour),
+  ],
 );
 
 /**

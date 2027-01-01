@@ -690,9 +690,14 @@ describe('hostile', () => {
       fields: Object.fromEntries(schema.map((_, i) => [`fld${i + 1}`, `value ${i}`])),
     };
     for (let i = 0; i < 10; i += 1) airtableRow(record, fields);
-    const before = process.cpuUsage();
-    for (let i = 0; i < 100; i += 1) airtableRow(record, fields);
-    const spent = process.cpuUsage(before);
-    expect((spent.user + spent.system) / 1000).toBeLessThan(200);
+    // The least of five rounds: a busy machine adds to one, never takes from it. About 30 ms; a code
+    // that goes through the record for each column takes more than the limit in every round.
+    const rounds = Array.from({ length: 5 }, () => {
+      const before = process.cpuUsage();
+      for (let i = 0; i < 100; i += 1) airtableRow(record, fields);
+      const spent = process.cpuUsage(before);
+      return (spent.user + spent.system) / 1000;
+    });
+    expect(Math.min(...rounds)).toBeLessThan(200);
   });
 });

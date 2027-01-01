@@ -2817,6 +2817,76 @@ What happens when the device connects. A revocation does not reach into the devi
 - A device that stays connected can still send a change saved within the last minute before it hears of the revocation.
 - A device that never connects keeps its sealed copy, and shows it without a connection until its window ends (the tenant's `max_days`, 1 to 13).
 
+## A bad website (track TWS12)
+
+For whoever is woken by an alarm about a website. A bad website is one that cheats or harms visitors: a false bank, a page that asks for passwords or card numbers, a shop that takes money and sends nothing.
+
+**Where.** The alert's mail links to `/alerts?id=<id>` in the staff console (`admin.<APP_DOMAIN>`). An alert about one website names the tenant id and the website id and has no link to the website: type `/sites/<tenant id>/<website id>` after the address of the console. All websites stand under "Websites" (`/sites`), the reports of visitors under "Reports" there.
+
+**Who may.** `sites.read` (the roles `owner` and `support`) sees the list, a website and the reports. Stopping, ending a stop, looking at a version, clearing and working off a report need `sites.manage`, the switch for all needs `sites.switch`, the main domain `sites.mainDomain`, a feature of one company (`sites.core` below) `plans.write`: of the two seeded roles only `owner` has these. **With `support` alone you can only read: wake an owner.**
+
+**Opening a website's page, and looking at a version, leaves a line in the company's own log** that says which staff member looked.
+
+### The alerts
+
+Each is looked at every 5 minutes and ends by itself when its cause is gone. `sites_flagged_live`, `sites_flagged` and `sites_reported` end within minutes after a stop, or when what waits is cleared or the reports are worked off. **Taking websites off with `sites.core` or with the switch for all does not end them:** the website still has to be judged.
+
+| Alert | Means | First three presses |
+| --- | --- | --- |
+| `sites_flagged_live` (critical) | the look found something in a version of a website that is online. It can be a version visitors do not see now. Nothing was taken off | 1. open `/sites/<tenant id>/<website id>`. 2. "Look at it" under "What waits for you"; read what was found and the whole version. 3. "Stop the website" if it cheats or harms; else "Clear this version". Several versions can wait: look at each |
+| `sites_flagged` (warning) | the same on a website that is not online. That version cannot go online before staff clear it, and visitors do not see it | 1. open the website. 2. "Look at it". 3. "Clear this version" if it is honest; else "Stop the website" |
+| `sites_reported` (critical) | three open reports of different senders, within 24 hours, about one website that is not stopped. The company was not told | 1. "Websites", "Reports": read the reports of this website (the list has no filter by company). 2. follow the report's link to the website's page. 3. "Stop the website", or "Mark as worked off" on the reports |
+| `sites_look_failed` (warning) | last night's look failed for some versions. Nothing was marked suspicious for it, nothing was taken off | 1. read the count in the alert. 2. search the log of the job runner (the worker, or the client app's cron route) for `sites.look_failed`: version and kind of error. 3. nothing to press: the next night tries again. It matters when it stays a second night |
+| `sites_main_domain` (critical) | the platform's own domain shows a website whose company may not have it (closed, without `staff`, or not the only one with `staff`). Nothing was taken off | 1. open the website. 2. if a switch was a mistake, put it right: the company's page, tab "Plan", "Features", `staff` (on for the owner's company, off for any other). 3. else "Take off the main domain": type the domain, give a reason. It needs a sign-in of the last 15 minutes. If the page does not open because the company is being deleted, the deletion takes both names off by itself |
+| `sites_failing` (warning) | of all websites in 60 minutes, from 500 requests on: 2 % ended in an error of ours, or 10 % took over a second | 1. the error reports of the site app ("Where the error reports are"). 2. `/api/health` of any website address ("The website server answers 503"). 3. look at the databases |
+| `sites_refusing` (warning) | 1,000 or more sendings of all websites in 60 minutes were refused as a robot's. Nothing was stored | 1. find which website is the target (below). 2. open its page: compare "Refused as robots" with "Requests" of the last 24 hours. 3. nothing has to be stopped, the door does its work; if honest visitors complain, it is a matter for the next working day |
+| `sites_entries_failing` (warning) | 20 or more entries of visitors in 60 minutes could not be stored. **It cannot open yet:** the forms that would count them come with track TWS8 | as for `sites_failing`, at once: people's messages are lost |
+
+The last three name no website. Which one it is, with the platform database address of the **admin** project (read only; `'errors'` or `'slow'` in place of `'refused'`):
+
+```
+psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, sum(count) from platform.site_measures where kind = 'refused' and hour > now() - interval '2 hours' group by 1, 2 order by 3 desc limit 10"
+```
+
+### Stop one website, end the stop, clear a version
+
+- **Stop:** on the website's page "Stop the website", choose "Reason the company is told", write your own "Reason" (3 to 500 characters, kept in the platform's log), press "Stop". It works whatever the company's bill. Nobody of the company can put it online again.
+- **A stop is of one website.** The company can make another one, also at the same address. To take all websites of one company off: the company's page, tab "Plan" (`/tenants/<tenant id>?tab=plan`), under "Features", `sites.core`, "Switch off". **First note what stands under "Source"**, for it says how to undo it: "Switch on" where it was "Override on", "Use the plan" where it was "Plan".
+- **End a stop:** "End the stop", give a reason. The website is then paused (new if it was never online), **not online**: the company puts it online itself. The version that would go online is looked at first; what is found makes it wait for staff. If that look fails, the stop stands: try again later.
+- **Clear:** "Look at it", then "Clear this version" in the drawer, give a reason, press "Clear". Nothing goes online by it: the company approves the version itself. It holds for this version only; a later version with the same words waits again.
+
+### All websites off, and on again
+
+"Websites": "Switch all websites off", give a reason, "Switch all off". On again: "Switch all websites on", "Switch all on". Every company is hit and none is told. A website that is paused or stopped stays offline.
+
+### How long until visitors see it
+
+The target is at most 90 seconds. Measured behind a stand-in of the hosting network (KWS23, `docs/KPI_LOG.md`, step TWS12S15): the last page was seen 67.6 s after a stop of one website, and 66.7 s after the switch for all. The other ways and their times: "Switching websites off (track TWS1)". Putting websites back on was not measured. **When a company's database gives no answer**, the website's page in the console does not open, so "Stop the website" cannot be pressed, and a page the network holds can stay for up to about 11 minutes: use `sites.core` for that company, or the switch for all.
+
+### What the company is told
+
+- **Stop and end of a stop:** each admin gets a service mail, also when the company does not pay, and a notice in the app where the company has the notification centre. A stop says the reason you chose, in words, and names the website and the workspace.
+- **Clearing:** the same two, saying that the version may go on.
+- **No mail or notice says** your own reason, what the look found, or that there are reports. What the look found stands in the company's own log all the same, as codes; your reason and the reports do not. The switch for all and `sites.core` send nothing.
+
+### Which reason to take
+
+| Reason | Take it when |
+| --- | --- |
+| "Pretends to be somebody else" | it shows itself as a bank, an authority, a brand or a person it is not |
+| "Asks for passwords or card details" | a page asks visitors for a password, a code, a card or another secret |
+| "Deceives visitors" | it is made to get money or data by false claims |
+| "Against the law" | something on it is forbidden |
+| "Harms visitors" | it leads to harmful files or links, or can hurt visitors |
+| "A complaint is being checked" | you have a serious complaint, also of copied work, and have not judged it yet |
+| "Another reason" | none fits. The company is told to ask the support |
+
+Choose the most exact one. Changing the reason later ("Change the reason of the stop") tells the admins the new one.
+
+### When the console does not answer
+
+A **last resort**, and only for all websites at once: the row `id = 1` of `platform.site_switch`, written with the role `erp_admin` (the platform database address of the admin project). The command stands under "Switching websites off (track TWS1)", "All websites, when the admin app is away". There is no supported way to stop one website by hand in the database. The statement leaves no line in the staff audit: write down who did it, when and why, and switch on again with the button or the same command.
+
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
@@ -2947,7 +3017,7 @@ only `billing_price_differs` opens again while its cause is there.
     something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
     the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
   - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
-    honest customer, on a page that was opened before it and whose price was replaced meanwhile by one of another product;
+    honest customer, on a page that was opened before it and whose price was replaced meanwhile (another line of the plan, or a price of another product);
   - `other_subscription`, `unknown_signup`: staff copied our data onto something in Stripe, or the signup was
     deleted.
 
@@ -3425,6 +3495,21 @@ failed": the hosting did not take the name off either. The pending row keeps the
 verify the name and use it. "The hosting did not remove a domain" (a connected name was removed) is not repeated:
 take the name off the project's domains by hand, or nobody can connect it again.
 
+**A name that nobody can add (`hostname_taken`), though no workspace has it.** The hosting still holds it
+without a row of ours: a removal got no answer, the process ended between the removal of the row and the call,
+or an adding was carried out late. Every kind of name can be left so, and no job looks for it.
+
+1. Look for a row, in the platform database: `select 'workspace' as what, tenant_id from platform.tenant_domains where
+   hostname = '<hostname>' union all select 'portal', tenant_id from platform.portal_domains where hostname =
+   '<hostname>' union all select 'website', tenant_id from platform.site_domains where hostname = '<hostname>';`.
+   A row means that somebody has the name: stop here.
+2. Look for a call under way: `select until from platform.hosting_calls where hostname = '<hostname>' and until >
+   now();`. With a row, wait until that time and begin again at 1.
+3. Look at the domains of the client, the portal and the website project at the hosting, in each region. Take
+   the name off the project that holds it. A name that none of them holds belongs to somebody else at the
+   hosting: leave it.
+4. Ask the customer to add the name again.
+
 **The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
 (7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
 was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
@@ -3757,7 +3842,7 @@ days), or do as in step 4 of the section above.
 
 The staff pages are described in "Plans, trials and presets on the staff pages" below. Behind them stand the staff API procedures named here (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. Of the plans the seed makes only `limited`, the one of the free version, has the feature `billing.self_service`; for the others the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a price: a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3), or, once one was taken over or made, a price in use ("Change the price of a plan (track TOF2)"). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. A change of seats keeps the price the customer pays, active at Stripe or not. To pay for the first time, as after a trial, needs the customer's price active at Stripe (`no_price` otherwise), so archive no price there that a workspace in its trial still holds. Every other plan that is not public stays closed. Of the plans the seed makes only `limited`, the one of the free version, has the feature `billing.self_service`; for the others the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
 **Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. An offer with a card may not name more users than the fewest seats its plan sells (`card_seats`), and one without an end needs a plan with the export (`no_export`); both are asked again when an ended offer is made active or an earlier version is offered again, by the plan as it is then. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
@@ -5459,6 +5544,11 @@ folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would b
 migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
 follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
 
+**A database that already has 5999 and not 6002** (a release made from `main` between the two landings of 1 January 2027). `select name from meta.schema_migrations where kind = 'platform'` on the platform database
+says which files it has. Do not wait for the next release: (1) switch the cron of the client project off and let a running job end; (2) `pnpm db:migrate`, which brings
+6002 and 6005; (3) run the query of step 4 below and give each workspace it names its days; (4) switch the cron on again. Step 1, the list for before, is not
+needed there: the hold began with 5990.
+
 1. **Before the migration**, run this list and keep its answer. It needs nothing that the release brings. `open_after_release` says what the
    migration will do. No workspace changes its state in that moment.
 
@@ -5913,7 +6003,7 @@ The procedures and their rules are in "Plans, trial offers, stage overrides and 
 
 **Give a preset.** First make a named preset on `/setting-presets` (`plans.write`) and give it at least one value. Then `/tenants/<id>?tab=plan`, "Preset", "Change preset": the named preset replaces the preset of its plan; choosing the plan's preset takes it back. A value the workspace set itself still wins.
 
-**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan and no kept prices yet. The price is kept in Stripe under the plan's key; the page shows none. A change of seats moves a customer on an old price to today's.
+**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan. Its prices are a section of the same page ("Change the price of a plan (track TOF2)"): who holds a price keeps it, also through a change of seats.
 
 ## Tax setup and VAT checks (track T15K)
 
@@ -6914,19 +7004,19 @@ A website that is off is the plain 404 on every address; nothing is deleted. The
 
 | What | How | Seen for at most | Undo |
 | --- | --- | --- | --- |
-| **All websites** of all companies | the row of `platform.site_switch` (below) | 67 s | set it back |
-| **All websites of one company** | admin app: the company, **Overrides**, `sites.core` off ("Turn a feature on or off for one customer (feature overrides)" above) | 78 s | remove the override |
+| **All websites** of all companies | admin app: **Websites**, "Switch all websites off" (right `sites.switch`); if the admin app is away, the row of `platform.site_switch` (below) | 67 s | "Switch all websites on" |
+| **All websites of one company** | admin app: the company, tab **Plan**, "Features", `sites.core`, "Switch off" (right `plans.write`); note first what stands under "Source" | 78 s | as it was before: "Switch on" where "Source" said "Override on", "Use the plan" where it said "Plan" |
 | **One website**, by its company | the API `sites.pause` (right `customize`; no screen yet); `sites.resume` brings it back | 68 s | `sites.resume` |
-| **One website**, by staff | no button yet (track TWS12 builds it). Until then switch the company's `sites.core` off, which takes all its websites | 78 s | as above |
+| **One website**, by staff | admin app: **Websites**, the website, "Stop the website" (right `sites.manage`) | 68 s | "End the stop": the website is paused then, and the company puts it online itself |
 | A company that does not pay or has cancelled | happens by itself ("The website of a company that does not pay" above) | 80 s | payment |
 
-**All websites.** With the platform database address of the **admin** project:
+**All websites, when the admin app is away.** With the platform database address of the **admin** project:
 
 ```
 psql "$PLATFORM_DATABASE_URL" -c 'update platform.site_switch set "on" = false, changed_at = now() where id = 1'
 ```
 
-Set `"on" = true` to bring them back. Until TWS12 there is no staff page for it, and this statement leaves no line in the staff audit: note who did it and why.
+Set `"on" = true` to bring them back. This statement leaves no line in the staff audit, as the button does: note who did it and why.
 
 **When a company's database gives no answer,** pause and staff stop cannot be read, and the hosting network goes on showing the page it holds for up to about 11 minutes. The switch and `sites.core` stand in the platform's data and do not depend on that database: use these if it must be gone for sure. A visitor's browser keeps style sheets and pictures it has already loaded.
 
@@ -6948,3 +7038,84 @@ Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY`
 **A single page answers 503 while health is fine:** with `Retry-After`, the company had no free database connection or its database is being moved; with `X-Request-Id`, the database did not answer. Nothing keeps such an answer, and the network shows the page it had.
 
 **A website is a 404 and should not be:** that is every "off" at once. Look in this order: the switch above; `sites.core` (and `sites.domains` for an own domain); whether the company is closed, behind with payment or cancelled; whether the site is paused, stopped or was never approved.
+
+## Change the price of a plan (track TOF2)
+
+A price is a line of our own. Its amount never changes, no line is removed, and who holds a price keeps it:
+a company that pays keeps the price on its subscription, also when it adds a user; one that began its trial
+keeps the price its signup was shown. Everybody else gets the price in use: new customers, a company that changes
+to this plan or comes back after its subscription ended, and a workspace that staff made after the takeover and
+that has not paid yet. Moving a company to another price is not built.
+
+**Before the first change of a plan**
+- The release that carries TOF2 is out, with migration `4220` run before the code. Nobody puts a second
+  price in use before that, and once one is in use nobody goes back to a release before TOF2: that code knows
+  no line, so it would sell at the price by lookup key again, also to somebody who was shown another one.
+- A restricted Stripe key needs write for Products and Prices on the staff app (`docs/HUMAN_TODO.md` 1.TUI08-8).
+- The staff app and the client app need `STRIPE_SECRET_KEY` of the same mode and the same Stripe account. A
+  line made under a test key does not exist under a live key, and the other way round.
+- Set today's price's tax behaviour at Stripe (Products, the price: "tax is added" is `exclusive`). A price
+  whose tax nobody set cannot be taken over.
+- **Take over today's price first**: staff app, `/plans/<key>`, section "Prices", "Take over this price".
+  It stores the price the plan is sold at by its lookup key as it is. Nobody pays anything else by that; who
+  began a trial at it keeps it. Without this step "Put in use" answers that today's price has to be taken
+  over (`take_over_first`), because otherwise nothing would record what those before were shown. Do it once
+  per plan, in test mode and again in live mode.
+
+**Change it**
+1. "Make a price": currency, amount per user, per month or year, whether tax is added. It is made at
+   Stripe as a new price of the plan's product, and it is **not in use**: nobody sees it. A draft stops no
+   sale. A price that says "Not finished" was cut short: "Finish" goes on with it.
+2. Look at the line: amount, currency, interval, tax, and "Matches" under "At Stripe".
+3. "Put in use". Read the question: the old amount, the new one, how many companies keep their price, and
+   who gets the new one. A plan is sold in one currency and per month before per year, so a price of another
+   currency or a yearly one beside a monthly one may reach nobody; the question says so.
+4. **Stop** a price with "Stop". With no line in use the plan cannot be bought. It never goes back to the
+   price by lookup key. Companies that have a price keep it.
+5. **Go back to the old price**: "Put in use" on its line, which says "Stopped". Companies that got the new
+   price in between keep the new one.
+
+**What the refusals mean.** None of them put a price in use or took one out. After "Make a price" a line can stay
+behind as "Not finished" (`price_differs`, `not_answered`, `stripe_refused`).
+
+| The page says (code) | What it means, what to do |
+| --- | --- |
+| `stale` | The plan or its prices changed meanwhile. Look at the list and do it again |
+| `take_over_first` | Today's price has to be taken over first |
+| `seen_differs` | Today's price at Stripe is another one than the page showed. Look again |
+| `taken_over` | Somebody put a price in use already |
+| `no_price` | There is no price at Stripe under the plan's key that can be taken over |
+| `tax_unspecified` | Set the tax behaviour at Stripe first |
+| `price_differs` | Stripe's price is not what the line says, or a line cannot say it (by use, second currency, parts of the smallest unit) |
+| `price_exists` | These values or this Stripe price are on a line already. Close the form and look |
+| `not_answered` | Stripe did not answer. Try again |
+| `stripe_refused` | Stripe will not take this price. Make another one |
+| `not_ready` | The price is not finished: "Finish" |
+| `other_mode` | A line of the other mode can only be read |
+| `payments_not_set_up` | The server has no payment key |
+| `currency_not_supported` | Stripe cannot charge that amount in that currency |
+
+A price of nothing at Stripe cannot be taken over, and no other price can be put in use before it is
+archived at Stripe. A line Stripe refuses for good stays "Not finished"; no line is removed.
+A new price is sold by the one active row of `platform.sellers`. With none or two active, making and taking over
+fail without a code, and the server's log says `prices: there is not exactly one active seller`.
+
+**A customer** can see `terms_changed` at signup (the price changed between the page and the button; the page
+shows the new one) and `amount_changed` at a change of plan (the same). A payment page is refused
+(`no_price`) when the price at Stripe is not what the line says: staff get the alert
+`billing_price_differs` ("`billing_price_differs`: a plan is not sold" above).
+
+**What a customer on the old price is told** on `/billing`: "You keep this price. New customers pay another
+one." When they choose another plan: "The price you have kept so far ends when you change to this plan." A
+plan they leave and come back to costs the price of then. Their portal at Stripe offers no change of price or
+plan: that goes through `/billing`.
+
+**Never tried against Stripe itself** (the build used the stand-in only): that an idempotency key used again,
+or forgotten after a day, behaves as the stand-in does (a first request that Stripe answered with a failure of
+its own can be repeated as that failure until the key is forgotten); when a new price shows up in a list;
+which currencies are refused, and with which error; that a change of users on an archived price is accepted;
+that `currency_options` is answered when asked for. Try these in test mode before the first live change.
+
+**Before a plan is sold by the year or in a second currency**: `salePrice` takes the plan's sale currency and
+the month before the year, whatever a company pays now. And `plans.sale_currency` is one value for both modes: a
+price put in use in test mode can change which of several live currencies is sold. That has to be settled first.

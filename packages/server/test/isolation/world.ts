@@ -1334,6 +1334,32 @@ async function buildTenant(
        values ($1, $2::uuid, $3::uuid, 'custom', 'active', now())`,
       [siteHost, seeded.tenantId, siteId],
     );
+    // What staff see of that website in their list (TWS12S01).
+    await c.query(
+      `insert into platform.site_states
+         (tenant_id, site_id, status, flagged, live_at, read_at, looked_on, look_failed)
+       values ($1::uuid, $2::uuid, 'live', false, now(), now(), current_date, 0)`,
+      [seeded.tenantId, siteId],
+    );
+    // Its numbers of an hour that is over (TWS12S07b).
+    await c.query(
+      `insert into platform.site_measures (tenant_id, site_id, hour, kind, count)
+       select $1::uuid, $2::uuid, date_trunc('hour', now()) - interval '2 hours', k, 5
+         from unnest(array['requests', 'errors']) k`,
+      [seeded.tenantId, siteId],
+    );
+    // What a visitor reported of it (TWS12S07a).
+    await c.query(
+      `insert into platform.site_reports
+         (id, command_id, tenant_id, site_id, version_id, private, page, reason, text, email,
+          suspect, new_sender)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, false, 'home', 'fraud', $6, $7,
+               false, true)`,
+      [
+        ...[newId(), newId(), seeded.tenantId, siteId, newId()],
+        ...[`Report ${siteHost}`, `visitor@${siteHost}`],
+      ],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -3221,11 +3247,15 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.hostname_holds x where x.tenant_id = $1::uuid',
     ],
+    'platform.hosting_calls': ['x::text', 'platform.hosting_calls x where x.tenant_id = $1::uuid'],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
     ],
     'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
+    'platform.site_states': ['x::text', 'platform.site_states x where x.tenant_id = $1::uuid'],
+    'platform.site_measures': ['x::text', 'platform.site_measures x where x.tenant_id = $1::uuid'],
+    'platform.site_reports': ['x::text', 'platform.site_reports x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
