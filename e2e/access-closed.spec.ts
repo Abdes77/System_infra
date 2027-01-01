@@ -334,15 +334,24 @@ test('the screens of the second part are not there', async ({ page }) => {
   await expect(row).toBeVisible();
   await nothingLeadsThere();
   const buttons = row.getByRole('button');
-  const count = await buttons.count();
-  expect(count).toBe(3);
-  for (let i = 0; i < count; i += 1) {
-    await buttons.nth(i).click();
+  const more = row.locator('[aria-haspopup="menu"]');
+  // Three buttons that open a dialog each, and the menu of TUI01 with the sign-out alone.
+  await expect(buttons).toHaveCount(4);
+  await expect(more).toHaveCount(1);
+  const dialogs = row.locator('button:not([aria-haspopup="menu"])');
+  await expect(dialogs).toHaveCount(3);
+  for (let i = 0; i < 3; i += 1) {
+    await dialogs.nth(i).click();
     await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
     await nothingLeadsThere();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveCount(1);
+  await nothingLeadsThere();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   // --- A record: its page has these buttons and no menu.
   await page.goto(`http://${NORDIC}/p/${COMPANY_PAGE}?item=${recordId}`);
