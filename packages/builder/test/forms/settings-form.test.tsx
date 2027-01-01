@@ -274,7 +274,6 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   'datasource.table': 50,
-  'print.button': PAGE_2,
   calendar: 'week',
   'print.button': PAGE_2,
   'print.document': 'A5',
