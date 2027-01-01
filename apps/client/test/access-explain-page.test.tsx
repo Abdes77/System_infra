@@ -729,7 +729,7 @@ describe('the words of a role', () => {
       'my units: 0 units',
       'my units and the units below: 3 units',
       'my colleagues: more than 10,000 people',
-      'my main unit: 1 unit',
+      'my primary unit: 1 unit',
     ]);
   });
 

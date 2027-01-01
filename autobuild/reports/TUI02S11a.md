@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TUI02S11a: "Check access" of a member, and "Who can see this?" for a record
 
-Built ahead of its turn, on top of TUI02S13a (not yet reviewed).
+Built ahead of its turn on top of TUI02S13a, and put on c4d9233538 (main a2562ec47d, TUI02S13c) on 1 January 2027: section "On its base". The readings under it are those of the building, the newer ones stand there.
 
 Verify: GitHub
 
@@ -69,3 +69,12 @@ Browser seconds: members.spec.ts 67 (first run 67)
 ## Skipped
 
 - None.
+
+## On its base (1 January 2027)
+
+- Three helpers had moved in main since: `canOpenBuilder` is in `views/can-open-builder.ts`, `SELECT_CLASS` in `@erp/ui/page-parts`, `issuesOf` in `@erp/ui/problem`. The imports follow.
+- The two waits for `e2e/access-rules.spec.ts` are in the base already (`rolesHold`, `unitOf`), so this step changes nothing in that file.
+- `e2e/access-closed.spec.ts`: the test "the screens of the second part are not there" is deleted, whole, with the import, the constant and the half sentence of the header only it used. Nothing else is changed there.
+- `access-explain-page.test.tsx` expected "my main unit"; TUI02S13b named it "my primary unit" everywhere. The expectation follows the catalog. It was the one red of 4,137 tests.
+- First load of this step: 349.60 kB, at most 350.00 (main 349.11); the base stands at 349.11 plus what the first part took.
+- Browser run of the five files: 17 passed. Seconds: access-explain 6, access-rules 42, a11y/access 43, members 67, access-closed 24.
