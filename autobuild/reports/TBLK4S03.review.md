@@ -59,3 +59,13 @@ Whole run asked of GitHub: 01 January 2027, 09:25 UTC (added by the track sessio
 GitHub's run 53119089155 on 17c0bee4a1 (main b5cbac3672 merged), 1 January 2027: every job green except `tests (3)` and `tests (6)`, red in `packages/server/test/personal/layout-feed.test.ts` and `packages/server/test/feed/since.test.ts`; the failed jobs ran once more and were red in the same files again. Each time the cases waited 10 s for the horizon of the test database, which another transaction held back. This track touches neither these files nor `packages/db`. Main repaired the wait in 0dd8beb856 and 5195133eeb (bundle 24), so main 954aa3f539 is merged and the whole run is made again on the merged code.
 
 Second whole run asked of GitHub: 01 January 2027, 11:00 UTC (added by the track session).
+
+## Whole run (added by the track session)
+
+GitHub's run 53128980133 on 10cd428e09 (main 954aa3f539 merged), 1 January 2027: every job green at the first attempt.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `autobuild/steps/tblk4-main-shell`

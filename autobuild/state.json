@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
   "lean": true,
-  "current": {
-    "id": "TBLK4S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "14c585b56087227122623ea1535ed8d354611be6",
-    "issued": true,
-    "issued_at": "2027-01-01T08:36:45Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "42fb2afe420b54d431706d16e811735b1d63d891"
-  },
+  "current": null,
   "steps": {
     "TBLK4S01": {
       "status": "done",
@@ -44,8 +34,15 @@
       "review": "applied"
     },
     "TBLK4S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T12:02:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tblk4-main-shell"
+      ]
     },
     "TBLK4S06": {
       "status": "todo",
@@ -115,5 +112,6 @@
     "TBLK4S14"
   ],
   "watchdog": "trig_01774k7EFevaP1yyBahUxi6G",
-  "runner_started_at": "2026-12-31T21:58:33Z"
+  "runner_started_at": "2026-12-31T21:58:33Z",
+  "reason": "briefs corrected between S03 and S06"
 }
