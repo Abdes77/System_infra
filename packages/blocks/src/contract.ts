@@ -14,6 +14,7 @@ import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import type { ComponentType, ReactNode } from 'react';
 import { z } from 'zod';
+import type { ModuleValues } from './modules.ts';
 
 export type { Action, BlockNode, FeatureKey, Operand, Scope, ScopeValue };
 
@@ -79,13 +80,28 @@ export type ViewTotalsQuery = ViewRef & {
 };
 
 /**
- * What a block declares it reads, computed from its settings and the page scope. Every need
- * names `source: 'records'`: block data comes from the record store and nowhere else.
+ * What a block declares it reads, computed from its settings and the page scope: records
+ * (`source: 'records'`), or a view of a module by its name (`source: 'module'`, design part 60),
+ * read as `useRows`, `useModuleRows` (`list`) or `useModuleRow` (`one`) read it. `kind` alone does
+ * not tell the two apart: ask `source` first.
  */
 export type DataNeed =
   | ({ source: 'records'; kind: 'list' } & RecordsQuery)
   | { source: 'records'; kind: 'record'; typeId: string; id: string }
-  | ({ source: 'records'; kind: 'totals' } & TotalsQuery);
+  | ({ source: 'records'; kind: 'totals' } & TotalsQuery)
+  | {
+      source: 'module';
+      kind: 'list' | 'one';
+      /** `<module>.<name>` */
+      view: string;
+      params?: ModuleValues;
+      /** Over the view's columns; this, `sort` and `limit` only of a `list`. */
+      filter?: Expr;
+      /** `field` is the name of a column, as in the query of `useRows`. */
+      sort?: RecordSort[];
+      /** Rows per page (`pageSize` of the hook); the view's default when absent. */
+      limit?: number;
+    };
 
 // ---------- props, events and print ----------
 
@@ -176,7 +192,7 @@ export interface BlockDefinition<S> {
   /** Upgrades settings written for `fromVersion` (older than `version`) to the current form. */
   migrate(settings: unknown, fromVersion: number): S;
   /**
-   * The data the block reads; each need names `source: 'records'`. `recordTypes`, when the
+   * The data the block reads (`DataNeed`), of records or of a module's views. `recordTypes`, when the
    * caller has them, are the record types the user sees (a block that types a range by its
    * field needs them); a block that needs them declares nothing without them. `views`, when the
    * caller has them, are the views the user is given: a block that names a view (`viewId`) reads

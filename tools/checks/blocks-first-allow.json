@@ -190,6 +190,12 @@
     },
     {
       "kind": "route",
+      "name": "admin /passkeys",
+      "reason": "The passkeys of the signed-in member of staff: adding one runs the ceremony of the browser, which no block may start.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "admin /personal-switch",
       "reason": "The stop of personal layouts for all customers, part by part: an operation on a summary replaces it.",
       "track": "TBLK11"
@@ -330,6 +336,12 @@
     },
     {
       "kind": "route",
+      "name": "client /account",
+      "reason": "A person's own account on the platform address, outside every workspace: there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "client /approvals",
       "reason": "What waits for a person's approval and what was decided: a block can neither read approvals nor count them; a list with operations replaces it.",
       "track": "TBLK12"
@@ -360,8 +372,20 @@
     },
     {
       "kind": "route",
+      "name": "client /inbox",
+      "reason": "The member's own notifications, at the address their emails and push messages carry: the rows are built for the member at reading and are no records, and the page finds the one that was meant and marks it read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "client /login",
       "reason": "Signing in: it opens before anybody is known, so there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /login/password",
+      "reason": "Setting or resetting a password: it opens before anybody is known, so there is no configuration to draw a page from.",
       "stays": true
     },
     {
@@ -593,6 +617,12 @@
     },
     {
       "kind": "route",
+      "name": "client /settings/sign-in",
+      "reason": "How everybody signs in: a wrong rule locks people out, so the page checks the rules together and asks before it saves.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "client /settings/staff-access",
       "reason": "A list, for reading only, of when support staff opened the workspace; a standard page replaces it.",
       "track": "TBLK7"
@@ -625,6 +655,12 @@
       "kind": "route",
       "name": "client /shared/$shareId",
       "reason": "A screen the assistant made and a colleague shared: made of blocks, but cut by the server for each viewer, so it is no page of the configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /signed-in",
+      "reason": "The last words in a tab opened for a sign-in: it belongs to the sign-in pages and reads no configuration.",
       "stays": true
     },
     {

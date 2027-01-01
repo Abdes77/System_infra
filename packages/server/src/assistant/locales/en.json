@@ -378,7 +378,8 @@
         "remove": "Remove a workflow webhook"
       },
       "access": {
-        "explain": "Explain why a member can see something"
+        "explain": "Explain why a member can see something",
+        "viewers": "See who can open a record"
       },
       "dataSources": {
         "rows": "Get the rows of a data source"
@@ -415,6 +416,19 @@
           "create": "Keep a page of your own",
           "update": "Change a page of your own",
           "remove": "Delete a page of your own"
+        }
+      },
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
         }
       }
     },

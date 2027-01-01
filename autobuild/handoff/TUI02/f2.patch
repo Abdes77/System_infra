@@ -1,0 +1,1283 @@
+From 125f253328da244c51fa716c7ecb03b73236b237 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 09:26:37 +0000
+Subject: [PATCH] TUI02-F2: a rollback keeps the parts of access that a feature
+ key governs
+
+The key is access.rules; an object is compared with the last body known under
+its id, in both storages. Held by builder-rollback-features.test.ts and
+last-held.test.ts; the rule is in docs/DECISIONS.md and docs/contracts. No migration.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LiNewz4GwoK11cghn5wqyY
+---
+ autobuild/reports/TUI02F2.review.md           |  69 +++
+ docs/DECISIONS.md                             |   7 +
+ docs/contracts/configuration.md               |   4 +-
+ packages/api-contract/src/contract/builder.ts |   5 +
+ packages/config/src/server/contract.ts        |   6 +
+ packages/config/src/server/tenant-store.ts    |   3 +-
+ packages/config/test/server/last-held.test.ts |  48 +-
+ .../test/overrides/publish-check.test.ts      |  30 +-
+ packages/server/src/config-edit-rules.ts      | 136 +++--
+ packages/server/src/procedures/builder.ts     |  29 +-
+ .../procedures/builder-access-rules.test.ts   |  12 +-
+ .../procedures/builder-last-known.cases.ts    |  25 +-
+ .../builder-rollback-features.test.ts         | 548 ++++++++++++++++++
+ tools/contract-frozen.json                    |   2 +-
+ 14 files changed, 860 insertions(+), 64 deletions(-)
+ create mode 100644 autobuild/reports/TUI02F2.review.md
+ create mode 100644 packages/server/test/procedures/builder-rollback-features.test.ts
+
+diff --git a/autobuild/reports/TUI02F2.review.md b/autobuild/reports/TUI02F2.review.md
+new file mode 100644
+index 000000000..eaf10ec22
+--- /dev/null
++++ b/autobuild/reports/TUI02F2.review.md
+@@ -0,0 +1,69 @@
++REVIEWED: PASS
++
++Independent review of the repair TUI02-F2, by a reviewer who did not see the work. Two versions of the one repair were read and tested: the track's (keys `access.rules` and `access.tags`) and the one for main (one commit on `0f415bde37`, key `access.rules`). One part of the rule was changed by this review and is to be read once more by someone who wrote neither: see "Changed by the review".
++
++## The rule
++
++With `access.rules` (in the track also `access.tags`) off, `builder.rollback` is refused with `VALIDATION` `feature_off` at `objects.<id>`, and writes nothing, when the target version would take away or change a part of an object that the key governs. Each object the target version has is compared with the last body known under its id: the one live in the published version, template layers included; where that version has none, the one of the newest version of the workspace that had it. Parts that only come back pass, equal parts pass, and an object the target version does not have is removed, which passes. `builder.role_apps` governs layout and is not asked. With the keys on nothing changes and nothing more is read. Staff without a user are not asked; a support session is asked as its member. The draft and the rollback are judged by one function (`takesAway` of `accessKeysOf` in `packages/server/src/config-edit-rules.ts`), which `featureIssue` of TUI02-F1 uses for a `restore`.
++
++## The contract clauses
++
++Changed frozen file: `docs/contracts/configuration.md` (§7.3 and §7.15). No file under `packages/*/test/contract/` changed.
++
++- §7.3: the check of `publish` and `rollback` is also given `lastHeld(ids)`. True: `runPublishCheck` gives it in both storages, read in the transaction of the write under its lock (`last-held.test.ts`, both storages and after a move). Additive: one more member of the input of a check; no caller has to use it.
++- §7.15: `builder.rollback` also refuses `feature_off` at `objects.<id>` with the key off. True as written, in both versions (the track names both keys, main names `access.rules`), also after the change of this review: a portal role in the place of a member role takes that role's parts from its id. Additive: one more code under an error the procedure already had; the issue names the id and the code and nothing of a body.
++- The `CONTRACT` line of `docs/DECISIONS.md` is right in both versions: it names both clauses, the reason and this report, and its hash is the hash of the file (computed again here: `e2d5217b…4b5d03` in the track, `3909c1a0…754ebc` on main), the same as in `tools/contract-frozen.json`. `node tools/checks/frozen.mjs` answers `frozen ok: 54 frozen files match the manifest` in both.
++
++## What was checked
++
++- The whole diff of both versions, and that they differ only by the key `access.tags`; the condition on the audience of a role carried from TUI02-F1 is the same text in the track as on main.
++- The measure: the published body before the history; the history only for ids that come back; the newest version that had the object, in either storage and after a move between them; template layers and changed pins on both sides; an object of another kind; two rollbacks in a row; a rollback after a removal by a publish and by a rollback; ids, which a document holds only in one form.
++- What comes back later: through a draft and through a rollback an object the target version lacked is measured with the newest version that had it (tests of TUI02-F1 and of this repair). A template upgrade is staff work with its own check and asks no feature key: what a template gives again comes as the template has it. Read in the code, not run.
++- An open draft: a refused rollback leaves it as it was; a rollback that passes rebases it, and what it had touched stays as it was judged when written.
++- The race with a publish: the check runs last under the lock of the state row, with the published version and the target read under that lock.
++- Who is asked: a member, a support session as its member (`middleware/session.ts` gives the check the member's id), a caller with neither user nor staff; staff without a user are not (decision, see below).
++- Keys on: the function answers before anything is compared; `lastHeld` is not called (asserted). Cost, measured once in storage 1 on 302 versions with 40 own objects over the CRM template: the check took 58 to 77 ms with the keys on and 80 to 83 ms with the key off and 20 ids asked.
++- The refusal tells the id and `feature_off` only (asserted: the data of the error has `issues` and nothing else); a caller without `config.publish` is refused as before.
++- No assertion of TUI02-F1 was weakened. On main one assertion of `builder-access-rules.test.ts` was given a body without any governed part, which is the stricter form; the track has the same.
++- Nothing was copied from elsewhere; no migration; no dependency.
++
++## Changed by the review
++
++- The rule (both versions, `packages/server/src/config-edit-rules.ts`): where the last body known under an id is a member role's with role variables or links, a portal role in its place is refused whatever parts it has, with `portal` on or off, for a rollback and for a `restore`. This is the rule of TUI02-F1 that such parts stay with the id of a member role. Recorded in `docs/DECISIONS.md` (last line). Tests: `builder-rollback-features.test.ts` (the function, and the procedure in both storages) and `builder-access-rules.test.ts` (a `restore`). The other direction and `access.tags` are as they were.
++- A missing test (both versions, `builder-rollback-features.test.ts`): who is asked, a support session as its member and staff without a user not.
++- Wording (track only): the second TUI02-F2 line of `docs/DECISIONS.md` and one comment of `packages/server/src/procedures/builder.ts` read as on main.
++
++## The staff exemption
++
++`tenantConfig.rollback` runs the tenant's handler with a staff actor without a user and is not asked, by a recorded decision and a test; `tenantConfig.draftApply` of the same staff is judged by the workspace's key. It is reached with the staff permission `config.edit` only (seeded role `owner`); switching a key needs `plans.write`. No member and no support session reaches it. Recommendation for the owner: ask staff too, so that one rule holds on both staff routes and a key is switched by who may switch it; until then the exemption is a decision, not a fault of this repair.
++
++## Faults planted
++
++Each planted alone in the version for main, the tests run, the file restored and compared.
++
++| Area | Tests that turned red |
++| --- | --- |
++| the comparison skipped | 17 of 25 |
++| the history not asked | 11 of 25 |
++| template layers left out | 4 of 25 |
++| the key switch ignored | 3 of 25 |
++| the features not given to the check | 14 of 25 |
++| the published body not the first measure | 15 of 25 |
++| the staff exemption taken out | 1 of 27 (`publish-check.test.ts`) |
++| a support session not asked | 0 of 27 before the added test, 2 of 27 with it |
++| a role of another audience judged by its parts alone | 4 of 78 |
++
++In the track the last two planted together: 8 of 104.
++
++## Runs
++
++- Main version as committed: `builder-rollback-features`, `last-held`, `publish-check`: 3 files, 38 tests passed.
++- After the changes, main version: builder procedures, publish delegation and builder help 12 files, 218 passed; `packages/config/test/server` 11 files, 134 passed; `publish-check` 2 passed; block roles, staff overrides, staff access flow and workflow permissions 7 files, 121 passed; `pnpm typecheck`, `pnpm lint`, `pnpm check` exit 0.
++- After the changes, track: the same groups 13 files, 321 passed; 11 files, 134 passed; 2 passed; 7 files, 121 passed; `pnpm typecheck`, `pnpm lint`, `pnpm check` exit 0.
++- No full `pnpm verify` and no browser suite was run, as ordered.
++
++## Not proven
++
++- The staff route of a template upgrade was read, not run.
++- The cost in storage 2 was run but its numbers were not kept.
++- Publishing a draft made while the key was on is out of scope by ruling and was not judged.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 6456405c8..06c78e368 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12822,3 +12822,10 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI02-F1: the check of `applyDraftOps` may answer with a promise and is given `published` and `lastHeld` (`DraftOpsTarget`), both read in the transaction of the write under its lock, the same in both storages. The versions are read only when one of the two keys is off and an operation names an id that needs them (`historyIds`); with the keys on nothing more is read. No migration, and no sentence of `docs/contracts/` changes.
+ - TUI02-F1: without `access.rules`, the role variables and links of a member role stay with its id, whatever the audience of the body written under it. Where the last body known under an id is a member role's and has such members, no body with the audience `portal` is written under that id without the key, with the feature `portal` on or off: `portal` stands in for `access.rules` only for a role whose last body known is a portal role's or has none of them, and for a new id. Chosen because the rule of TUI02-F1 is about the id, and the audience of a body is no exception to it; with `access.rules` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
+ - TUI02-F1 (independent review, 25 December 2026): the same holds for a portal role where `portal` is off as well. Where the last body known under an id is a portal role's with role variables or links, and neither `access.rules` nor `portal` is on, no member role's body and no object of another kind is written under that id; a portal body with the same members passes. With `portal` on a portal role stays free and nothing of it carries over to a member role, as before; a portal role without such members may change its audience under either setting. Chosen because the rule of TUI02-F1 is about the id in both directions; with `access.rules` or `portal` on nothing changes. Held by `builder-access-rules.test.ts` and `builder-portal-roles.test.ts`.
++
++## Repair TUI02-F2 (25 December 2026)
++
++- TUI02-F2: `builder.rollback` is held to the rule of TUI02-F1. With `access.rules` off, a rollback that would take away or change a part of an object that the key governs is refused (`VALIDATION` `feature_off` at `objects.<id>`, nothing written), compared with the last body known under the id: the one live in the published version, else the one of the newest version that had it, in either storage. As for a `restore`, parts that only come back pass; an object the target version does not have is removed, which passes; `builder.role_apps`, which governs layout, is not asked. `featureIssue` and the rollback judge two bodies by one function. Held by `builder-rollback-features.test.ts`.
++- TUI02-F2: judged in the check `rollback` runs last, under the lock of the write, and reported after its other issues; the versions are read only with the key off and for ids that come back, and with the key on nothing changes and nothing more is read. Staff without a user (`tenantConfig.rollback`) are not asked, as they are not asked for the delegation rule. No migration.
++- CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 3909c1a0e4d26d986af19cdbe49f9a12282421e0f9d3c4f010887b6558754ebc | clause: §7.3 (the check of `publish` and `rollback` is also given `lastHeld`), §7.15 (`builder.rollback` also refuses `feature_off` at `objects.<id>` with `access.rules` off) | reason: TUI02-F2: a rollback is held to the rule the draft is held to; additive, and no contract test changes | review: autobuild/reports/TUI02F2.review.md
++- TUI02-F2 (review): where the last body known under an id is a member role's with role variables or links, a rollback is refused also when the target version has a portal role under that id, whatever parts that role has, with `portal` on or off, and so is a `restore` that would show such a portal role. This is the rule of TUI02-F1 that those parts stay with the id of a member role, applied to a rollback and a `restore`. It is a change of what `takesAway` answers, the function both are judged by, made in the review, so that part is to be read once more by someone who wrote neither. A portal role's parts may still come back under a member role, and a member role without such parts may give way to a portal role. Held by `builder-rollback-features.test.ts` and `builder-access-rules.test.ts`; the first also holds who is asked: a support session as its member, staff without a user not.
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index 6237baa41..42855d01b 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -229,7 +229,7 @@ A draft is changed only by `DraftOp`s, for a tenant document and a template docu
+   ```
+ 
+   `pins` and `draft_pins` are `Pin[]` as JSON. `created_by` and `draft_updated_by` are `actor.userId` of the write, null for a staff or system write (the audit row has both identities). No app role can update or delete a version (tenancy.md §1.4, §1.5).
+-- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. The functions behave the same in both storages: the same inputs, results, refusals, audit details and events. A writer decides the form from `storage` as read under that lock, in the write's transaction, so a write never lands half in each form; in storage 2 a draft write writes only the entries it touched, a publish inserts the draft's entries as rows of the new version, and a rollback or an upgrade inserts only the entries that differ from the published version. A read takes the form and the state it answers from in one statement on the state row. `authorize` is empty: the caller checks the feature `builder` and the user's grants in the **published** configuration, or the staff permission. The grants: reading the draft and the versions, any of the five `config.*` grants; `applyDraftOps`, any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, and then each operation the grant of the kind it touches (`page`, `nav_item`, `theme`: `config.edit.pages`; `record_type`, `field`: `config.edit.data`; `role`: `config.edit.roles`; `workflow`: `config.edit.workflows`; `view` (part 9): `config.edit.pages`; `data_source` (part 9): `config.edit.workflows`, the grant that manages connections, and without the feature `datasources.core` every operation that touches one is refused as `feature_off` at `ops.<index>`; any other kind refused), the kind being that of the new object for `add` and otherwise that of the draft's entry or, without one, of the live object below (an entry over a live object of another kind needs the grants of both kinds), never one the request states, judged on the draft the write applies to; one operation without its grant refuses the whole call and nothing is applied; `discardDraft`, `publish` and `rollback`, `config.publish`. Since part 8 `publish` and `rollback` also take the caller's check, an optional fourth argument `check: PublishCheck = ({ before, after, roleIdsOf, inTransaction, neverHeld }) => Promise<void>` (both storages, T08CS07): it runs inside the write, under the lock, after every other check of the function; `before` is the stack of the published version, `after` the stack the write makes live (the draft's for `publish`, the target version's for `rollback`), and `roleIdsOf(userId)` reads `tenant.user_roles` in the write's transaction (ascending, each id once, as `getUserRoleIds`); `inTransaction(run)` (T12DS06) runs `run` with the write's transaction (`PublishCheckTx`: `query` and `tenantId`), for reads under a lock the check takes there; `neverHeld(ids)` (T12DS06) gives, sorted and each once, the ids of `ids` under which no version of the tenant holds an entry, neither in its document (either storage) nor in a template layer it pinned (records under such an id may exist all the same: until §8.3 gave previews the published record types, a preview could write them). What it throws refuses the write, which then writes nothing: no version, no audit entry, no event, and the draft and `draft_rev` stay as they were. Without a check the functions behave as before.
++- **7.3** Every write below is one `commitChange` (R33) with `object: { kind: 'config', id: <tenant id> }`; it locks the state row first, so writers follow one another, and a refused write leaves no row, no audit entry and no event. The functions behave the same in both storages: the same inputs, results, refusals, audit details and events. A writer decides the form from `storage` as read under that lock, in the write's transaction, so a write never lands half in each form; in storage 2 a draft write writes only the entries it touched, a publish inserts the draft's entries as rows of the new version, and a rollback or an upgrade inserts only the entries that differ from the published version. A read takes the form and the state it answers from in one statement on the state row. `authorize` is empty: the caller checks the feature `builder` and the user's grants in the **published** configuration, or the staff permission. The grants: reading the draft and the versions, any of the five `config.*` grants; `applyDraftOps`, any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`, `config.edit.roles`, and then each operation the grant of the kind it touches (`page`, `nav_item`, `theme`: `config.edit.pages`; `record_type`, `field`: `config.edit.data`; `role`: `config.edit.roles`; `workflow`: `config.edit.workflows`; `view` (part 9): `config.edit.pages`; `data_source` (part 9): `config.edit.workflows`, the grant that manages connections, and without the feature `datasources.core` every operation that touches one is refused as `feature_off` at `ops.<index>`; any other kind refused), the kind being that of the new object for `add` and otherwise that of the draft's entry or, without one, of the live object below (an entry over a live object of another kind needs the grants of both kinds), never one the request states, judged on the draft the write applies to; one operation without its grant refuses the whole call and nothing is applied; `discardDraft`, `publish` and `rollback`, `config.publish`. Since part 8 `publish` and `rollback` also take the caller's check, an optional fourth argument `check: PublishCheck = ({ before, after, roleIdsOf, inTransaction, neverHeld, lastHeld }) => Promise<void>` (both storages, T08CS07): it runs inside the write, under the lock, after every other check of the function; `before` is the stack of the published version, `after` the stack the write makes live (the draft's for `publish`, the target version's for `rollback`), and `roleIdsOf(userId)` reads `tenant.user_roles` in the write's transaction (ascending, each id once, as `getUserRoleIds`); `inTransaction(run)` (T12DS06) runs `run` with the write's transaction (`PublishCheckTx`: `query` and `tenantId`), for reads under a lock the check takes there; `neverHeld(ids)` (T12DS06) gives, sorted and each once, the ids of `ids` under which no version of the tenant holds an entry, neither in its document (either storage) nor in a template layer it pinned (records under such an id may exist all the same: until §8.3 gave previews the published record types, a preview could write them); `lastHeld(ids)` (TUI02-F2) gives, per id that a version of the tenant had, the object as the newest version that had it had it, read in the write's transaction. What it throws refuses the write, which then writes nothing: no version, no audit entry, no event, and the draft and `draft_rev` stay as they were. Without a check the functions behave as before.
+ 
+   | Function | `action` | Audit `detail` | The one event |
+   | --- | --- | --- | --- |
+@@ -261,7 +261,7 @@ The functions; `db` is a `TenantDb`, `actor` an `Actor` of `@erp/db`. Template d
+ - **7.12** `applyDraftOps(db, actor, { expectedRev, ops }): Promise<DraftView>`. In this order: no configuration → `ConfigConflictError` `not_provisioned`; `expectedRev` is not `draft_rev` → `draft_rev`; `applyOps({ owner: 'tenant', layers, base: <published document>, doc }, ops)`, where a draft that is not open is first opened from the published version (§7.4); its `ConfigFormatError` becomes a `ValidationError` with the same issue. Then the draft is stored with `draft_rev` + 1, `draft_updated_by` and `draft_updated_at`, and returned as `getDraft` gives it.
+ - **7.13** `discardDraft(db, actor, { expectedRev }): Promise<DraftView>`: `not_provisioned`; no open draft → `no_draft`; `draft_rev`; then the three columns become null, `draft_rev` rises, and the view of §7.11 is returned.
+ - **7.14** `publish(db, actor, { baseVersion, expectedRev, note? }): Promise<VersionInfo>`. In this order: `not_provisioned`; `no_draft`; `stale_base` (§7.6); `draft_rev`; `note` longer than 500 characters → `ValidationError` `{ path: 'note', code: 'too_long' }`; `DraftView.issues` not empty → `ValidationError` with those issues. Then version `published_version + 1` is inserted with `doc` = the draft, `pins` = `draft_pins`, `source` `publish`; `published_version` moves to it; the draft is closed (columns null, `draft_rev` + 1). An earlier version is never touched. The caller's check (§7.3) is the last of these refusals: it runs after `DraftView.issues`. The builder's check (`builder.publish`, part 8, design 2.25, 2.26) refuses with `ValidationError`: `{ path: 'objects.<id>', code: 'run_as_exceeds' }` for a new or changed enabled workflow, or one whose service role's grants or rules changed, that runs as a role the acting user does not hold all of in the published configuration; `{ path: 'objects.<id>', code: 'invalid_formula' }` for such a workflow with a formula naming a field hidden from that user; `{ path: 'objects', code: 'too_many_active' }` when more workflows are live and enabled than the limit `workflows.active` (default 50). Template objects the tenant did not change, and staff, meet only the last. For such a workflow that runs as the triggering user, `run_as_exceeds` also when a `createRecord` or `updateRecord` step creates or updates a record type the acting user may not create or update, or writes a field hidden from or read-only for that user. For any such workflow, `{ path: 'objects.<id>', code: 'missing_ref' }` when its trigger names a record type that user cannot read or a field hidden from them, or a step's `values` names a field hidden from them. A workflow that runs as the triggering user reads as that user, so it is `run_as_exceeds` also when it reads what the acting user may not read on every record: a field (system fields included) that a formula or template placeholder names, the label field of a record that a template placeholder draws, a trigger field, or the record a notify or approval step hands on, of a record type that user may read only under a condition; a field hidden from them counts the same where no `invalid_formula` or `missing_ref` already names it. An unchanged workflow that runs as the triggering user is judged the same way for the reads that the write's schema change gives it. The builder's check also applies the delegation rule (design part 12, 2.13; T12DS06): `{ path: 'objects.<id>', code: 'exceeds_own_rights' }` for each live role of the new stack that is new or changed (`roleDefChanged`) and is not covered (`covers` of permissions.md §2.14) by the roles the acting user holds, read with `roleIdsOf`, in their published bodies expanded with a schema in which each field has the union of its tags before and after (`roleDelegationIssues`); the same for each role of the published stack that is changed or removed, in its published body against the roles the acting user holds as published, so a lesser publisher neither strips nor removes a greater role; and for each live role of the new stack, changed or not, with an action (the four, `export` and every named one) whose `when` names a field whose value the write changes (`changedFieldValues` of `@erp/records/model`: another formula, numbering or link target, another field under a key the formula names, or any of these for a field the formula reads, at any depth), or whose `via` follows a link to a type of which a live role's `read` condition names such a field, unless one of the acting user's published roles allows that action on the type without `when` and without `via` (`coversChangedConditions` of `@erp/permissions`; holding the role itself does not count); a support session is checked as its member; staff without a user (the staff API) are not checked; a write with neither a user nor staff is refused at every such role. A record type the write itself creates (live in the new stack and not in the published one, `json` storage, `neverHeld`, and no record of it was ever written, deleted ones included, by anyone but the acting user: `typesWrittenByOthers` of `@erp/records`, read in the write's transaction) counts for each held role that grants `config.edit.data` as if that role allowed the four actions on it (so `export`, which follows `read`, and no other named action), the role's own tag rules still applied, so the creator can publish the roles on it, their own included; a type an earlier version held, one that holds or held another person's record (written by a preview before §8.3 gave previews the published record types), or one in a table of its own is judged as any other. Then, for a tenant principal, under the per-tenant lock of role assignments (permissions.md §7.3) taken through `inTransaction`, with the tenant's current members read before the write: when a member held a live role whose grants have `manageMembers` in the published stack and none holds one in the new stack, `{ path: 'objects.<id>', code: 'last_admin' }` at each such role that lost the grant or was removed. The issues of the workflows, of the delegation rule and of `last_admin` are reported together, in that order.
+-- **7.15** `rollback(db, actor, { toVersion, expectedVersion?, note? }): Promise<VersionInfo>` writes a new version that copies an earlier one (R15, R17): `doc` and `pins` of `toVersion`, `source` `rollback`, then §7.7. `toVersion` is any version below `published_version`; anything else → `ValidationError` `{ path: 'toVersion', code: 'unknown_version' }`. Before that, a given `expectedVersion` (the published version the caller decided on) that is not `published_version`, read under the lock → `ConfigConflictError` `stale_base`. Nothing of §4 is checked again. Rolling back a template upgrade is this function with the version before the upgrade. The caller's check (§7.3) is the last of the refusals, after `unknown_version` and a `note` longer than 500 characters (`too_long`); the builder's check (`builder.rollback`) is that of §7.14 (`run_as_exceeds`, `invalid_formula`, `too_many_active`, `exceeds_own_rights`, `last_admin`), with the target version's stack as the one made live. `upgrades.rollback` gives the check of §10.7 (`workflowUpgradeIssues`) instead, with the published stack as `before` and the target version's stack as `after`.
++- **7.15** `rollback(db, actor, { toVersion, expectedVersion?, note? }): Promise<VersionInfo>` writes a new version that copies an earlier one (R15, R17): `doc` and `pins` of `toVersion`, `source` `rollback`, then §7.7. `toVersion` is any version below `published_version`; anything else → `ValidationError` `{ path: 'toVersion', code: 'unknown_version' }`. Before that, a given `expectedVersion` (the published version the caller decided on) that is not `published_version`, read under the lock → `ConfigConflictError` `stale_base`. Nothing of §4 is checked again. Rolling back a template upgrade is this function with the version before the upgrade. The caller's check (§7.3) is the last of the refusals, after `unknown_version` and a `note` longer than 500 characters (`too_long`); the builder's check (`builder.rollback`) is that of §7.14 (`run_as_exceeds`, `invalid_formula`, `too_many_active`, `exceeds_own_rights`, `last_admin`), with the target version's stack as the one made live, and with `access.rules` off also `{ path: 'objects.<id>', code: 'feature_off' }` for each object the target version has of which the rollback would take away or change what that feature governs, compared with the last body known under the id (the published one, else that of the newest version that had it); parts that only come back pass, and staff without a user are not asked (TUI02-F2). `upgrades.rollback` gives the check of §10.7 (`workflowUpgradeIssues`) instead, with the published stack as `before` and the target version's stack as `after`.
+ - **7.16** `commitVersion(db, actor, { source, expectedVersion, pins, doc, note? }): Promise<VersionInfo>` writes a version with given pins. `source: 'provision'` with `expectedVersion: null` writes version 1 and the state row of a tenant that has none; `source: 'upgrade'` with the published version the caller planned from writes the next version, then §7.7. Refusals, in this order: `source` and `expectedVersion` do not go together → `ValidationError` `{ path: 'source', code: 'invalid_shape' }`; `expectedVersion` is not `published_version` (null: no configuration) → `ConfigConflictError` `stale_base`; more than one pin → `{ path: 'pins', code: 'out_of_range' }`; a pin that names no published template version → `{ path: 'pins', code: 'unknown_template_version' }`; `note` → `too_long`; `doc` fails §4.1, the new stack has issues of §4.2, or (upgrade) `changeIssues(<published stack>, <new stack>)` is not empty → `ValidationError` with those issues.
+ 
+ ## 8. Preview
+diff --git a/packages/api-contract/src/contract/builder.ts b/packages/api-contract/src/contract/builder.ts
+index 8876551a9..f0412a80d 100644
+--- a/packages/api-contract/src/contract/builder.ts
++++ b/packages/api-contract/src/contract/builder.ts
+@@ -57,6 +57,11 @@ export const builder = {
+   versions: procedure({ ...reader, effect: 'read' }).output(
+     z.object({ versions: z.array(versionInfoSchema) }),
+   ),
++  /**
++   * Publishes an earlier version again. Refuses with `VALIDATION` what `publish` refuses of roles
++   * and workflows, and `feature_off` at `objects.<id>` for each object of which it would take away
++   * or change parts that a feature the workspace does not have governs.
++   */
+   rollback: procedure({ ...publisher, effect: 'change' })
+     .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
+     .output(versionInfoSchema),
+diff --git a/packages/config/src/server/contract.ts b/packages/config/src/server/contract.ts
+index 5ce529199..c0f5e5efc 100644
+--- a/packages/config/src/server/contract.ts
++++ b/packages/config/src/server/contract.ts
+@@ -125,6 +125,12 @@ export interface PublishCheckInput {
+    * only the draft had until §8.3 gave previews the published types.
+    */
+   neverHeld(ids: readonly string[]): Promise<string[]>;
++  /**
++   * The object each of `ids` last was in the versions of the tenant, as `lastHeld` of
++   * `DraftOpsTarget` gives it: read in the write's transaction, under its lock, and only when the
++   * check asks.
++   */
++  lastHeld(ids: readonly string[]): Promise<Map<string, LiveObject>>;
+ }
+ /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
+ export type PublishCheckTx = SqlRunner & { readonly tenantId: string };
+diff --git a/packages/config/src/server/tenant-store.ts b/packages/config/src/server/tenant-store.ts
+index a73f0f0cb..6a782bee5 100644
+--- a/packages/config/src/server/tenant-store.ts
++++ b/packages/config/src/server/tenant-store.ts
+@@ -252,7 +252,7 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
+ }
+ 
+ /**
+- * `lastHeld` of a draft check (§7.12; TUI02-F1): per id the object as the newest version that has
++ * `lastHeld` of a draft check (§7.12; TUI02-F1) and of a publish check (TUI02-F2): per id the object as the newest version that has
+  * it has it. Versions are never deleted and each is read in the form it was written in: the
+  * documents of storage 1, and the rows of storage 2 in the versions stored as rows that each row
+  * is the entry of. A version has an object by its own entry with a body, or, without an entry of
+@@ -404,6 +404,7 @@ async function runPublishCheck(
+     roleIdsOf: roleIdsIn(tx),
+     inTransaction: (run) => run(tx),
+     neverHeld: neverHeldIn(tx),
++    lastHeld: lastHeldIn(tx),
+   });
+ }
+ 
+diff --git a/packages/config/test/server/last-held.test.ts b/packages/config/test/server/last-held.test.ts
+index 9adb73c73..ae11fc868 100644
+--- a/packages/config/test/server/last-held.test.ts
++++ b/packages/config/test/server/last-held.test.ts
+@@ -3,7 +3,8 @@
+ // whole bodies, and `lastHeld`, the object an id last was in the versions of the tenant: in the
+ // newest version that has it, by that version's own document or else by a template layer it
+ // pinned. Both are read under the lock of the write, are the same in both storages and after a
+-// move between them, and never show what another tenant holds. The check may be asynchronous.
++// move between them, and never show what another tenant holds. The check may be asynchronous. The
++// check of `publish` and `rollback` is given the same `lastHeld` (§7.3; TUI02-F2).
+ import { newId } from '@erp/db/id';
+ import { afterAll, describe, expect, it } from 'vitest';
+ import type { ConfigDoc, ConfigObject, DraftOp, Pin } from '../../src/index.ts';
+@@ -14,7 +15,10 @@ import {
+   type DraftOpsTarget,
+   getDraft,
+   getPublished,
++  listVersions,
++  type PublishCheck,
+   publish,
++  rollback,
+ } from '../../src/server/index.ts';
+ import {
+   publishVersion,
+@@ -268,6 +272,48 @@ describe.each([1, 2] as const)(
+   },
+ );
+ 
++describe.each([1, 2] as const)(
++  'what the check of publish and rollback is given (TUI02-F2), storage %i',
++  (storage) => {
++    it('lastHeld answers as in a draft, also after a move; a check that refuses writes nothing', async () => {
++      const template = newId();
++      const layered = newId();
++      await publishVersion(template, 1, docOf(type(layered, 'Layered', '')));
++      await publishVersion(template, 2, docOf());
++      const [own, never] = [newId(), newId()];
++      const pins = [{ templateId: template, version: 1 }];
++      const t = await tenantWith(docOf(type(own, 'Own 1')), pins, storage);
++      await published(t, [update(own, 'Own 2')]);
++      await published(t, [remove(own)]);
++      await upgrade(t, [{ templateId: template, version: 2 }]);
++
++      const asked = async (write: 'publish' | 'rollback') => {
++        const names: Record<string, string> = {};
++        const check: PublishCheck = async ({ lastHeld: ask }) => {
++          for (const [id, o] of await ask([own, layered, never])) {
++            names[id] = (o.body as { name: { en: string } }).name.en;
++          }
++          throw stop;
++        };
++        const input = write === 'publish' ? await draftWith(t, [add(newId(), 'New')]) : null;
++        const before = [await listVersions(t.db), await getDraft(t.db)];
++        const run = input
++          ? publish(t.db, staffActor, input, check)
++          : rollback(t.db, staffActor, { toVersion: 1 }, check);
++        await expect(run).rejects.toBe(stop);
++        expect([await listVersions(t.db), await getDraft(t.db)]).toEqual(before);
++        return names;
++      };
++      const want = { [own]: 'Own 2', [layered]: 'Layered' };
++      expect(await asked('rollback')).toEqual(want);
++      expect(await asked('publish')).toEqual(want);
++      if (storage === 1) await toRows(t.db);
++      else await toDocuments(t.db);
++      expect(await asked('rollback')).toEqual(want);
++    }, 60_000);
++  },
++);
++
+ describe('lastHeld after a move between the storages', () => {
+   it('finds the newest body in the form each version was written in', async () => {
+     const template = newId();
+diff --git a/packages/server-admin/test/overrides/publish-check.test.ts b/packages/server-admin/test/overrides/publish-check.test.ts
+index 1d12bad5f..3bb37254f 100644
+--- a/packages/server-admin/test/overrides/publish-check.test.ts
++++ b/packages/server-admin/test/overrides/publish-check.test.ts
+@@ -1,7 +1,8 @@
+ // Staff publishing and rolling back a tenant's configuration through `tenantConfig.publish` and
+ // `tenantConfig.rollback` (T08CS07, design part 8, 2.25): staff wrote what they publish, so no
+ // cover check and no hidden-field check applies to them, though their context holds no record
+-// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written).
++// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written). Nor
++// is their rollback judged by the features of the workspace (TUI02-F2), as that of a member is.
+ import { newId } from '@erp/db/id';
+ import { beforeAll, describe, expect, it } from 'vitest';
+ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+@@ -187,4 +188,31 @@ describe('the staff path through tenantConfig.publish and tenantConfig.rollback'
+     });
+     expect(await traceOf()).toEqual(beforeRollback);
+   }, 120_000);
++
++  it('a rollback by staff is not judged by the features of the workspace', async () => {
++    await discard();
++    await ensureFeatures('access.rules');
++    const rules = async (enabled: boolean) => {
++      const res = await staff.call(
++        'overrides.setFeature',
++        { tenantId: ws.tenantId, key: 'access.rules', enabled },
++        owner.cookie,
++      );
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++    };
++    const id = newId();
++    const body = { typeId: COMPANY, type: 'orgUnit', name: { en: 'Branch' }, order: 90 };
++    await rules(true);
++    const object = { id, kind: 'field', key: `x_staff_${id.slice(-8)}`, body };
++    const first = await publishOps([{ op: 'add', object }]);
++    expect(first.status, JSON.stringify(first.data)).toBe(200);
++    const changed = await publishOps([
++      { op: 'update', id, body: { ...body, orgUnitDefault: 'creator' } },
++    ]);
++    expect(changed.status, JSON.stringify(changed.data)).toBe(200);
++    await rules(false);
++    const { version } = first.data as { version: number };
++    const back = await call('tenantConfig.rollback', { toVersion: version });
++    expect(back.status, JSON.stringify(back.data)).toBe(200);
++  }, 120_000);
+ });
+diff --git a/packages/server/src/config-edit-rules.ts b/packages/server/src/config-edit-rules.ts
+index 85894d88c..48241c923 100644
+--- a/packages/server/src/config-edit-rules.ts
++++ b/packages/server/src/config-edit-rules.ts
+@@ -5,7 +5,8 @@
+ // audience of a role, which an operation keeps whole (`portalRoleIssue`, part 20, 4.4). Moved
+ // unchanged from `procedures/builder.ts` (T13ES02), which imports and re-exports them, so
+ // `builder.draftApply` and the builder help (`ai/builder-help.ts`) judge an operation the same way.
+-// The governed parts of an object are compared with the last body known under its id (TUI02-F1).
++// The governed parts of an object are compared with the last body known under its id (TUI02-F1);
++// `builder.rollback` is held to the same rule by `rollbackFeatureIssues` (TUI02-F2).
+ import { isDeepStrictEqual } from 'node:util';
+ import {
+   accessRuleUnits,
+@@ -225,6 +226,64 @@ function patchedBody(
+   }
+ }
+ 
++type Differs = (kind: string, from: unknown, to: unknown) => boolean;
++
++/**
++ * What the keys of `ACCESS_FEATURES` that `features` lacks say of two bodies under one id: the one
++ * place the operations of a draft (`featureIssue`) and a rollback (`rollbackFeatureIssues`) are
++ * judged by.
++ */
++function accessKeysOf(features: readonly string[]): {
++  /** Whether one of the keys is off; with none off nothing is compared. */
++  off: boolean;
++  /** One per key: whether its units differ, false with the key on. */
++  differs: readonly Differs[];
++  /**
++   * Whether `back`, coming in place of `was`, the last body known under the id, takes away or
++   * changes what a key that is off governs: a unit `was` has and `back` has not as it is
++   * (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
++   * a member role stay with its id: a portal role in its place takes them away, whatever units
++   * that one has.
++   */
++  takesAway: (was: Before | undefined, back: Before) => boolean;
++} {
++  const accessRules = features.includes(ACCESS_RULES_FEATURE);
++  const portal = features.includes(PORTAL_FEATURE);
++  /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
++  const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
++    if (accessRules) return false;
++    const toPortal = kind === 'role' && isPortalBody(to);
++    const fromPortal = kind === 'role' && isPortalBody(from);
++    // The units of a role stay with its id, whatever the audience of the body written: those of
++    // a member role always, those of a portal role where `portal` does not stand in for the key.
++    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
++      return true;
++    }
++    if (toPortal && portal) return false;
++    const was = fromPortal && !toPortal ? undefined : from;
++    return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
++  };
++  return {
++    off: !accessRules,
++    differs: [accessRulesOff],
++    takesAway(was, back) {
++      if (was === undefined) return false;
++      const { kind, body } = was;
++      // An object of another kind has none of the units of this one.
++      const to = back.kind === kind ? back.body : undefined;
++      const leaves =
++        kind === 'role' &&
++        !isPortalBody(body) &&
++        isPortalBody(to) &&
++        hasAccessRuleUnits(kind, body);
++      return (
++        accessRulesOff(kind, body, to) &&
++        (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))
++      );
++    },
++  };
++}
++
+ /**
+  * The index of the first operation the tenant's features do not allow, or null (design part 4,
+  * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
+@@ -297,7 +356,8 @@ function patchedBody(
+  * member role's and has such units, no body with the audience `portal` is written under it
+  * without the key, with `portal` on or off (TUI02-F1). So do those of a portal role where
+  * `portal` is off too: no body of another audience, and no object of another kind, is written
+- * under its id then.
++ * under its id then. Nor is a portal role shown in the place of such a member role by a
++ * `restore`, whatever units the portal role has.
+  *
+  * With both keys on nothing of the published version or of `history` is read.
+  */
+@@ -308,8 +368,7 @@ export function featureIssue(
+   history?: HeldBodies,
+ ): number | null {
+   const roleApps = features.includes(ROLE_APPS_FEATURE);
+-  const accessRules = features.includes(ACCESS_RULES_FEATURE);
+-  const portal = features.includes(PORTAL_FEATURE);
++  const access = accessKeysOf(features);
+   const themes = features.includes(THEME_FEATURE);
+   const on = (key: string): boolean => features.includes(key);
+   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
+@@ -392,26 +451,9 @@ export function featureIssue(
+     }
+     return true;
+   };
+-  /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
+-  const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
+-    if (accessRules) return false;
+-    const toPortal = kind === 'role' && isPortalBody(to);
+-    const fromPortal = kind === 'role' && isPortalBody(from);
+-    // The units of a role stay with its id, whatever the audience of the body written: those of
+-    // a member role always, those of a portal role where `portal` does not stand in for the key.
+-    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
+-      return true;
+-    }
+-    if (toPortal && portal) return false;
+-    const was = fromPortal && !toPortal ? undefined : from;
+-    return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
+-  };
+-  type Differs = (kind: string, from: unknown, to: unknown) => boolean;
+   /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
+   const layoutDiffers: Differs = (kind, from, to) =>
+     !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
+-  /** One per key of `ACCESS_FEATURES`: whether its units differ, false with the key on. */
+-  const accessDiffers: Differs[] = [accessRulesOff];
+   /**
+    * Whether `body`, as an object of `kind`, has other governed units than `was`, the last body
+    * known under its id; under an object of another kind, whether either has any.
+@@ -420,32 +462,21 @@ export function featureIssue(
+     was === undefined || was.kind === kind
+       ? differs(kind, was?.body, body)
+       : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
+-  const accessOff = !accessRules;
+   /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
+   const moves = (id: string, kind: string, body: unknown): boolean => {
+     if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
+-    if (!accessOff) return false;
++    if (!access.off) return false;
+     const was = kept(id);
+-    return accessDiffers.some((differs) => differsFrom(differs, was, kind, body));
++    return access.differs.some((differs) => differsFrom(differs, was, kind, body));
+   };
+   /**
+-   * Whether the body a `restore` of `id` shows again, the one live below, lacks a unit that a key
+-   * of `ACCESS_FEATURES` that is off governs and the last body known under the id has, or has it
+-   * otherwise (`covers`). Units the last body lacks may come with the template's body.
+-   * `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
++   * Whether a `restore` of `id` takes away or changes what a key of `ACCESS_FEATURES` that is off
++   * governs (`takesAway`): of the last body known under the id, by the body the restore shows
++   * again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
+    */
+   const restoreMoves = (id: string): boolean => {
+-    const below = accessOff ? liveBelowOf(id) : undefined;
+-    if (below === undefined) return false;
+-    const was = kept(id);
+-    if (was === undefined) return false;
+-    const { kind, body } = was;
+-    // An object of another kind below has none of the units of this one.
+-    const back = below.kind === kind ? below.body : undefined;
+-    return (
+-      accessRulesOff(kind, body, back) &&
+-      !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, back))
+-    );
++    const below = access.off ? liveBelowOf(id) : undefined;
++    return below !== undefined && access.takesAway(kept(id), below);
+   };
+   const formulas = on(FORMULAS_FEATURE);
+   // The formula rule reads the objects as the store lays them, patch entries applied.
+@@ -594,6 +625,33 @@ export async function featureIssueWithHistory(
+   return featureIssue(target, ops, features, history);
+ }
+ 
++/**
++ * Why a tenant's features do not allow a rollback (TUI02-F2): one `feature_off` at `objects.<id>`
++ * per object whose governed parts it would take away or change, in the order of `after`; nothing of
++ * a body is told. Judged as a `restore` is, by the keys of `ACCESS_FEATURES` that are off
++ * (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
++ * effective configuration of the target version, is compared with the last body known under its id.
++ * That is the one live in `before`, the published version; where it has none, the one the newest
++ * version that had the object had (`lastHeld`, which the store reads in the transaction of the
++ * write, under its lock). An object `after` does not have is removed, which passes. `lastHeld` is
++ * asked only with a key off and only for the ids that come back.
++ */
++export async function rollbackFeatureIssues(
++  before: EffectiveConfig,
++  after: EffectiveConfig,
++  features: readonly string[],
++  lastHeld: (ids: readonly string[]) => Promise<HeldBodies>,
++): Promise<{ path: string; code: 'feature_off' }[]> {
++  const access = accessKeysOf(features);
++  if (!access.off) return [];
++  const published = new Map<string, Before>(before.objects.map((o) => [o.id, o]));
++  const back = after.objects.flatMap((o) => (published.has(o.id) ? [] : [o.id]));
++  const held: HeldBodies = back.length > 0 ? await lastHeld(back) : new Map();
++  return after.objects
++    .filter((o) => access.takesAway(published.get(o.id) ?? held.get(o.id), o))
++    .map((o) => ({ path: `objects.${o.id}`, code: 'feature_off' }));
++}
++
+ /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */
+ export interface PortalRoleIssue {
+   path: string;
+diff --git a/packages/server/src/procedures/builder.ts b/packages/server/src/procedures/builder.ts
+index 2a4d14f3c..e1a714243 100644
+--- a/packages/server/src/procedures/builder.ts
++++ b/packages/server/src/procedures/builder.ts
+@@ -7,7 +7,8 @@
+ // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
+ // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
+ // they make live (`publishCheck`, design part 8, 2.25, 2.26), and of the roles they make live
+-// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`). `draftApply` also refuses an operation
++// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`); that of `rollback` also refuses what
++// the tenant's features do not allow (`rollbackFeatureIssues`). `draftApply` also refuses an operation
+ // that would break a role's audience (`portalRoleIssue`, design part 20, 4.4). `themeUpload` checks a file of the theme by its bytes and stores
+ // it through the file adapter.
+ import {
+@@ -43,7 +44,12 @@ import { typesWrittenByOthers } from '@erp/records';
+ import { imageDimensionsFromData } from 'image-dimensions';
+ import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
+ import { listTenantMembers } from '../auth/index.ts';
+-import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
++import {
++  featureIssueWithHistory,
++  forbiddenOp,
++  portalRoleIssue,
++  rollbackFeatureIssues,
++} from '../config-edit-rules.ts';
+ import { tenantContext } from '../middleware/context.ts';
+ import { publishedConfig } from '../workflows/principal.ts';
+ import {
+@@ -180,17 +186,22 @@ function managersOf(effective: EffectiveConfig): string[] {
+  * lock of role assignments, when a member held a live role granting `manageMembers` before and
+  * none holds one after, each such role that lost the grant or was removed is refused.
+  *
+- * Every issue is reported together (workflows, then roles, then `last_admin`) and refuses the write
+- * with VALIDATION; nothing is written.
++ * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
++ * a key off, a governed part of the last body known under an id may not be taken away or changed
++ * (`feature_off` at `objects.<id>`). Not asked of staff without a user, as the roles are not.
++ *
++ * Every issue is reported together (workflows, then roles, then `last_admin`, then features) and
++ * refuses the write with VALIDATION; nothing is written.
+  */
+ export function publishCheck(
+   actor: { userId: string | null; staffId: string | null },
+   limits: Readonly<Record<string, number>>,
+   db: TenantDb,
+   memberIds?: () => Promise<readonly string[]>,
++  features?: readonly string[],
+ ): PublishCheck {
+   const activeLimit = workflowsActiveOf(limits);
+-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld }) => {
++  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastHeld }) => {
+     const staff = actor.staffId !== null && actor.staffId !== undefined;
+     const userId = actor.userId ?? null;
+     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
+@@ -246,6 +257,9 @@ export function publishCheck(
+           issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
+       }
+     }
++    if (features !== undefined && (userId !== null || !staff)) {
++      issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
++    }
+     if (issues.length > 0) throw new ValidationError(issues);
+   };
+ }
+@@ -402,6 +416,9 @@ export const builder = {
+     mapped(errors, async () => ({ versions: await listVersions(tenantContext(context).db) })),
+   ),
+ 
++  // With a key that governs access off, a rollback leaves the governed parts of an object as the last
++  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, judged by the
++  // check under the store's lock (TUI02-F2).
+   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
+     mapped(errors, () => {
+       const t = tenantContext(context);
+@@ -412,7 +429,7 @@ export const builder = {
+           toVersion: input.toVersion,
+           ...(input.note !== undefined ? { note: input.note } : {}),
+         },
+-        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
++        publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
+       );
+     }),
+   ),
+diff --git a/packages/server/test/procedures/builder-access-rules.test.ts b/packages/server/test/procedures/builder-access-rules.test.ts
+index ed16d07f3..58283c97f 100644
+--- a/packages/server/test/procedures/builder-access-rules.test.ts
++++ b/packages/server/test/procedures/builder-access-rules.test.ts
+@@ -485,6 +485,14 @@ describe('featureIssue and access.rules', () => {
+         expect(judge(portalOf(plainBody), [...features, ACCESS_RULES_FEATURE]), label).toBeNull();
+       }
+     }
++    // Nor does a restore show a portal role in its place, whatever members that one has.
++    const below = { templateId: TEMPLATE, version: 1, doc: doc(entry(portalOf(roleBody()))) };
++    const own = doc(entry(roleBody()));
++    const overPortal = { layers: [below], doc: own, published: own } as never;
++    for (const features of [[], ['portal']]) {
++      expect(issue(overPortal, [restore(id)], features), features.join()).toBe(0);
++      expect(issue(overPortal, [restore(id)], [...features, ACCESS_RULES_FEATURE])).toBeNull();
++    }
+     // A member role without them may become a portal role, which with `portal` may use them.
+     const bare = stack([entry(plainBody)]);
+     expect(issue(bare, [update(id, portalOf(plainBody))])).toBeNull();
+@@ -520,13 +528,15 @@ describe('featureIssue and access.rules', () => {
+         new Map([[id, entry(portalOf(roleBody()))]]) as never,
+       ],
+     ];
++    // A field without any governed member: only what the id had can refuse it.
++    const text = fieldBody({ type: 'text', orgUnitDefault: undefined });
+     for (const [where, t, write, at, history] of portalPlaces) {
+       const judge = (body: unknown, on: string[] = [], kind?: string) =>
+         featureIssue(t, write(body, kind), on, history);
+       expect(judge(plainBody), where).toBe(at);
+       expect(judge(roleBody()), where).toBe(at);
+       expect(judge(portalOf(plainBody)), where).toBe(at);
+-      expect(judge({ ...branchField.body, type: 'text' }, [], 'field'), where).toBe(at);
++      expect(judge(text, [], 'field'), where).toBe(at);
+       expect(judge(portalOf(roleBody({ name: { en: 'Renamed' } }))), where).toBeNull();
+       // Either key lets the members go: `portal` as before, `access.rules` as for every role.
+       expect(judge(plainBody, ['portal']), where).toBeNull();
+diff --git a/packages/server/test/procedures/builder-last-known.cases.ts b/packages/server/test/procedures/builder-last-known.cases.ts
+index a4282ec54..8717282aa 100644
+--- a/packages/server/test/procedures/builder-last-known.cases.ts
++++ b/packages/server/test/procedures/builder-last-known.cases.ts
+@@ -8,7 +8,8 @@
+ // and the published body comes before the one below also where the draft shows the latter; under
+ // `builder.role_apps`, which governs layout, a restore passes. Held by `featureIssue` (the function,
+ // on targets built by hand) and by `builder.draftApply` in both storages; each key's own test file
+-// calls the cases.
++// calls the cases. The objects are those of `builder-rollback-features.test.ts` too, which
++// holds `builder.rollback`.
+ import type { ConfigObject } from '@erp/config';
+ import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
+ import { getTenantDb } from '@erp/db';
+@@ -36,12 +37,12 @@ import {
+   type Workspace,
+ } from './support.ts';
+ 
+-type Body = Record<string, unknown>;
++export type Body = Record<string, unknown>;
+ type Kind = 'field' | 'role' | 'page';
+-type Op = Record<string, unknown>;
++export type Op = Record<string, unknown>;
+ 
+ /** One kind of object a key governs, in three bodies. */
+-interface Governed {
++export interface Governed {
+   label: string;
+   kind: Kind;
+   /** With governed parts. */
+@@ -51,14 +52,14 @@ interface Governed {
+   /** Without any. */
+   bare: Body;
+ }
+-interface GovernedKey {
++export interface GovernedKey {
+   feature: string;
+   objects: readonly [Governed, Governed];
+   /** An object of the CRM template, as the template has it and with governed parts of the tenant. */
+   changed: { id: string; kind: Kind; held: Body; bare: Body };
+ }
+ 
+-const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
++export const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
+ const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
+ const VIEWER = objectOf('role', 'viewer') as { id: string; body: Body };
+ /** A template field without any governed part. */
+@@ -97,7 +98,7 @@ const page = (roles?: string[]): Body => ({
+   },
+ });
+ 
+-const KEYS: Record<string, GovernedKey> = {
++export const KEYS: Record<string, GovernedKey> = {
+   [ACCESS_RULES_FEATURE]: {
+     feature: ACCESS_RULES_FEATURE,
+     objects: [
+@@ -158,15 +159,15 @@ const KEYS: Record<string, GovernedKey> = {
+   },
+ };
+ 
+-const renamed = (kind: Kind, body: Body): Body =>
++export const renamed = (kind: Kind, body: Body): Body =>
+   kind === 'page' ? { ...body, title: { en: 'Renamed' } } : { ...body, name: { en: 'Renamed' } };
+-const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
++export const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
+   op: 'add',
+   object: { id, kind, key, body },
+ });
+-const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
+-const remove = (id: string): Op => ({ op: 'remove', id });
+-const restore = (id: string): Op => ({ op: 'restore', id });
++export const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
++export const remove = (id: string): Op => ({ op: 'remove', id });
++export const restore = (id: string): Op => ({ op: 'restore', id });
+ 
+ /** The rule on the function, on targets built by hand: no database. */
+ function onTheFunction(spec: GovernedKey): void {
+diff --git a/packages/server/test/procedures/builder-rollback-features.test.ts b/packages/server/test/procedures/builder-rollback-features.test.ts
+new file mode 100644
+index 000000000..ef74202ce
+--- /dev/null
++++ b/packages/server/test/procedures/builder-rollback-features.test.ts
+@@ -0,0 +1,548 @@
++// TUI02-F2 (design part 12, 2.12, 4.1): `builder.rollback` is held to the rule of TUI02-F1. With
++// `access.rules` off, a rollback takes away or changes no part the key governs,
++// compared with the last body known under each id: the one live in the published version; for an id
++// that version does not have, the one the newest version that had it had. Such a rollback is
++// VALIDATION `feature_off` at `objects.<id>` and writes nothing. Parts that only come back pass, and
++// so does an object the target version does not have. `builder.role_apps`, which governs layout, is
++// not asked. Through the API in both storages, and on `rollbackFeatureIssues`.
++import type { ConfigDoc, EffectiveConfig } from '@erp/config';
++import {
++  applyDraftOps,
++  commitVersion,
++  getDraft,
++  getPublished,
++  listVersions,
++  loadConfigInput,
++  publish,
++  rollback,
++} from '@erp/config/server';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { createRoleCache } from '@erp/permissions/server';
++import { beforeAll, describe, expect, it, vi } from 'vitest';
++import { storageOf, toDocuments, toRows } from '../../../config/src/server/convert.ts';
++import {
++  ACCESS_RULES_FEATURE,
++  PORTAL_FEATURE,
++  ROLE_APPS_FEATURE,
++  rollbackFeatureIssues,
++} from '../../src/config-edit-rules.ts';
++import { publishCheck } from '../../src/procedures/builder.ts';
++import { testApp } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { unique } from '../request-path/support.ts';
++import {
++  add,
++  type Body,
++  GOVERNING_KEYS,
++  type Governed,
++  type GovernedKey,
++  KEYS,
++  type Op,
++  remove,
++  renamed,
++  restore,
++  update,
++} from './builder-last-known.cases.ts';
++import { crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
++
++const ACCESS_KEYS = [ACCESS_RULES_FEATURE];
++const actor = { userId: null, staffId: null, requestId: 'builder-rollback-features' };
++const specOf = (feature: string): GovernedKey => {
++  const spec = KEYS[feature];
++  if (!spec) throw new Error(`no objects for ${feature}`);
++  return spec;
++};
++/** A role whose read rule on deals has its role variable and no link: other parts, all sound. */
++const withoutLink = (body: Body): Body => {
++  const { [DEAL]: rule, ...rules } = body.rules as Record<string, { read: Body }>;
++  const { via: _via, ...read } = rule?.read ?? {};
++  return { ...body, rules: { ...rules, [DEAL]: { ...rule, read } } };
++};
++/**
++ * The objects of a key as versions of one id may have them. A field never changes its type between
++ * two versions, so an `orgUnit` field without its default stands for the field without parts; and
++ * a link rule has to lead somewhere, so the other link rule is one without the link.
++ */
++const versionedOf = (feature: string): Governed[] =>
++  specOf(feature).objects.map((o) => {
++    if (feature !== ACCESS_RULES_FEATURE) return { ...o };
++    return o.kind === 'field' ? { ...o, bare: o.other } : { ...o, other: withoutLink(o.held) };
++  });
++const fresh = (objects: readonly Governed[]) => objects.map((o) => ({ ...o, id: newId() }));
++type Own = ReturnType<typeof fresh>[number];
++const issuesAt = (ids: string[]) =>
++  [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off' }));
++
++describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
++  const spec = specOf(feature);
++  const off = GOVERNING_KEYS.filter((k) => k !== feature);
++  const live = (...objects: [string, string, Body][]) =>
++    ({
++      objects: objects.map(([id, kind, body]) => ({ id, kind, key: `k${id}`, rev: 1, body })),
++    }) as unknown as EffectiveConfig;
++  const asked = (answer: [string, string, Body][] = []) =>
++    vi.fn(
++      async (_ids: readonly string[]) =>
++        new Map(answer.map(([id, kind, body]) => [id, { kind, body }] as const)),
++    );
++
++  it('asks the history once, only for the ids that come back, and never with the keys on', async () => {
++    const [o] = spec.objects;
++    const [stays, back, gone] = [newId(), newId(), newId()];
++    const before = live([stays, o.kind, o.held], [gone, o.kind, o.held]);
++    const after = live([stays, o.kind, o.held], [back, o.kind, o.bare]);
++    const lastHeld = asked([[back, o.kind, o.held]]);
++    expect(await rollbackFeatureIssues(before, after, off, lastHeld)).toEqual(issuesAt([back]));
++    expect(lastHeld.mock.calls).toEqual([[[back]]]);
++
++    const unasked = asked([[back, o.kind, o.held]]);
++    expect(await rollbackFeatureIssues(before, after, GOVERNING_KEYS, unasked)).toEqual([]);
++    const same = live([stays, o.kind, o.held]);
++    expect(await rollbackFeatureIssues(before, same, off, unasked)).toEqual([]);
++    const bare = live([stays, o.kind, o.bare]);
++    expect(await rollbackFeatureIssues(before, bare, off, unasked)).toEqual(issuesAt([stays]));
++    expect(await rollbackFeatureIssues(before, bare, GOVERNING_KEYS, unasked)).toEqual([]);
++    expect(unasked).not.toHaveBeenCalled();
++  });
++
++  it('the published body comes before the history, and an object of another kind has none of the parts', async () => {
++    for (const o of spec.objects) {
++      const id = newId();
++      const was = live([id, o.kind, o.held]);
++      const history = asked([[id, o.kind, o.other]]);
++      const judged = (after: EffectiveConfig) => rollbackFeatureIssues(was, after, off, history);
++      expect(await judged(live([id, o.kind, renamed(o.kind, o.held)]))).toEqual([]);
++      expect(await judged(live([id, o.kind, o.other]))).toEqual(issuesAt([id]));
++      const kind = o.kind === 'role' ? 'field' : 'role';
++      const other = spec.objects.find((x) => x.kind === kind) as Governed;
++      expect(await judged(live([id, kind, other.bare]))).toEqual(issuesAt([id]));
++      expect(await judged(live())).toEqual([]);
++      expect(history).not.toHaveBeenCalled();
++    }
++  });
++});
++
++describe('rollbackFeatureIssues and portal roles', () => {
++  const { objects } = specOf(ACCESS_RULES_FEATURE);
++  const [, linked] = objects;
++  const id = newId();
++  const one = (body: Body) =>
++    ({ objects: [{ id, kind: 'role', key: 'k', rev: 1, body }] }) as unknown as EffectiveConfig;
++  const portalOf = (body: Body): Body => ({ ...body, audience: 'portal' });
++  const judge = (was: Body, to: Body, features: string[]) =>
++    rollbackFeatureIssues(one(was), one(to), features, async () => new Map());
++
++  it('portal stands in for access.rules on a portal role, and never for a member role', async () => {
++    const withPortal = [PORTAL_FEATURE];
++    const toBare = [portalOf(linked.held), portalOf(linked.bare)] as const;
++    expect(await judge(...toBare, withPortal)).toEqual([]);
++    expect(await judge(...toBare, [])).toEqual(issuesAt([id]));
++    expect(await judge(linked.held, linked.bare, withPortal)).toEqual(issuesAt([id]));
++    expect(await judge(linked.held, portalOf(linked.bare), withPortal)).toEqual(issuesAt([id]));
++    // Of another audience: a portal role is free with `portal` only, a member role never.
++    const [portalHeld, memberBare] = [portalOf(linked.held), linked.bare];
++    expect(await judge(portalHeld, memberBare, withPortal)).toEqual([]);
++    expect(await judge(portalHeld, memberBare, [])).toEqual(issuesAt([id]));
++    expect(await judge(linked.held, portalOf(linked.bare), [])).toEqual(issuesAt([id]));
++    // The parts of a member role stay with its id: no portal role comes in its place, whatever
++    // parts that one has. Those of a portal role may come back under a member role.
++    for (const features of [withPortal, []]) {
++      expect(await judge(linked.held, portalHeld, features)).toEqual(issuesAt([id]));
++      expect(await judge(portalHeld, linked.held, features)).toEqual([]);
++      expect(await judge(linked.held, portalHeld, [...features, ACCESS_RULES_FEATURE])).toEqual([]);
++    }
++    // A member role without them may give way to a portal role.
++    expect(await judge(linked.bare, portalOf(linked.bare), [])).toEqual([]);
++    expect(await judge(linked.bare, portalHeld, withPortal)).toEqual([]);
++  });
++});
++
++const PLACES = ACCESS_KEYS.flatMap((feature) =>
++  ([1, 2] as const).map((storage) => [feature, storage] as const),
++);
++
++describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, storage) => {
++  const { changed } = specOf(feature);
++  const objects = versionedOf(feature);
++  const TEMPLATE = newId();
++  /** Objects of the template without governed parts, which no version of it gives any. */
++  const spare = objects.map((o, i) => ({ ...o, id: newId(), key: `spare${i}` }));
++  /** Objects the template gives governed parts in version 2, renames in 3 and drops in 4. */
++  const grown = objects.map((o, i) => ({ ...o, id: newId(), key: `grown${i}` }));
++  let ws: Workspace;
++  let app: ReturnType<typeof testApp>;
++
++  async function call(m: Member, toVersion: number) {
++    const res = await app.fetch(
++      new Request(`https://${ws.host}/api/rpc/builder/rollback`, {
++        method: 'POST',
++        headers: {
++          origin: `https://${ws.host}`,
++          cookie: m.session.cookie,
++          'content-type': 'application/json',
++        },
++        body: JSON.stringify({ json: { toVersion } }),
++      }),
++    );
++    const text = await res.text();
++    return { status: res.status, data: text ? (JSON.parse(text) as { json?: unknown }).json : {} };
++  }
++  const head = async () => {
++    const found = await getPublished(ws.db);
++    if (!found) throw new Error('nothing is published');
++    return found;
++  };
++  /** A version with `ops`, written by the store alone: no feature is asked. Gives its number. */
++  async function version(...ops: Op[]): Promise<number> {
++    const { rev } = (await getDraft(ws.db)) ?? { rev: 0 };
++    const d = await applyDraftOps(ws.db, actor, { expectedRev: rev, ops: ops as never });
++    const input = { baseVersion: d.baseVersion, expectedRev: d.rev };
++    return (await publish(ws.db, actor, input)).version;
++  }
++  const upgrade = async (to: number): Promise<number> => {
++    const { version: expectedVersion, doc } = await head();
++    const pins = [{ templateId: TEMPLATE, version: to }];
++    const source = 'upgrade' as const;
++    return (await commitVersion(ws.db, actor, { source, expectedVersion, pins, doc })).version;
++  };
++  /** Everything a refused rollback must leave as it was. */
++  const trace = async () => ({
++    versions: await listVersions(ws.db),
++    published: await head(),
++    draft: await getDraft(ws.db),
++    logs: await withConn('admin', 'tenant', async (c) => {
++      await c.query('begin');
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++      const count = async (table: string) =>
++        c.query(`select count(*)::int as n from tenant.${table} where tenant_id = $1::uuid`, [
++          ws.tenantId,
++        ]);
++      const found = { audit: await count('audit_log'), outbox: await count('outbox') };
++      await c.query('commit');
++      return found;
++    }),
++  });
++  const refused = async (toVersion: number, ids: string[], label: string) => {
++    const before = await trace();
++    const res = await call(ws.members.admin, toVersion);
++    expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
++    const { code, data } = res.data as { code: string; data: { issues: { path: string }[] } };
++    expect(code, label).toBe('VALIDATION');
++    // Where and that, and nothing else of the bodies.
++    expect(Object.keys(data), label).toEqual(['issues']);
++    const found = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
++    expect(found, label).toEqual(issuesAt(ids));
++    expect(await trace(), `${label}: nothing written`).toEqual(before);
++  };
++  /** Rolled back; the live bodies are those of the target version. */
++  const passes = async (toVersion: number, bodies: Record<string, unknown>, label: string) => {
++    const from = (await head()).version;
++    const res = await call(ws.members.admin, toVersion);
++    expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
++    expect((await head()).version, label).toBe(from + 1);
++    const entries = (await getDraft(ws.db))?.doc.objects ?? [];
++    for (const [id, body] of Object.entries(bodies)) {
++      const entry = entries.find((o) => o.id === id) as { body?: unknown } | undefined;
++      expect(entry?.body, `${label}: ${id}`).toEqual(body);
++    }
++  };
++  const bodiesOf = (own: Own[], body: (o: Own) => Body | undefined) =>
++    Object.fromEntries(own.map((o) => [o.id, body(o)]));
++  const ids = (own: { id: string }[]) => own.map((o) => o.id);
++  const adding = (own: Own[], body: (o: Own) => Body) => own.map((o) => add(o.id, o.kind, body(o)));
++  const updating = (own: Own[], body: (o: Own) => Body) => own.map((o) => update(o.id, body(o)));
++  async function withFeatures(features: Record<string, boolean>): Promise<void> {
++    await overrideFeatures(ws.tenantId, features);
++    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++  }
++  const others = Object.fromEntries(GOVERNING_KEYS.map((k) => [k, k !== feature]));
++
++  beforeAll(async () => {
++    ws = await crmWorkspace();
++    const crm = (await loadConfigInput(ws.tenantId)).layers[0]?.doc as ConfigDoc | undefined;
++    if (!crm) throw new Error('the workspace has no template');
++    const laid = (all: typeof grown, body: (o: Governed) => Body) =>
++      all.map((o) => ({ id: o.id, kind: o.kind, key: o.key, rev: 1, body: body(o) }));
++    const bare = laid(spare, (o) => o.bare);
++    const versions = [
++      [...bare, ...laid(grown, (o) => o.bare)],
++      [...bare, ...laid(grown, (o) => o.held)],
++      [...bare, ...laid(grown, (o) => renamed(o.kind, o.held))],
++      bare,
++    ];
++    await withConn('admin', 'platform', async (c) => {
++      const key = unique('rf');
++      await c.query('insert into platform.templates (id, key, name) values ($1::uuid, $2, $3)', [
++        TEMPLATE,
++        key,
++        `Rollback ${key}`,
++      ]);
++      for (const [i, more] of versions.entries()) {
++        await c.query(
++          `insert into platform.template_versions (template_id, version, status, doc, published_at)
++           values ($1::uuid, $2, 'published', $3::jsonb, now())`,
++          [TEMPLATE, i + 1, JSON.stringify({ ...crm, objects: [...crm.objects, ...more] })],
++        );
++      }
++    });
++    await upgrade(1);
++    if (storage === 2) await toRows(ws.db);
++    expect(await storageOf(ws.db)).toBe(storage);
++    await withFeatures(others);
++  }, 180_000);
++
++  it('a target without the parts, or with other parts, is refused; one with the same parts passes', async () => {
++    const own = fresh(objects);
++    const bare = await version(...adding(own, (o) => o.bare));
++    const other = await version(...updating(own, (o) => o.other));
++    const held = await version(...updating(own, (o) => o.held));
++    await version(...updating(own, (o) => renamed(o.kind, o.held)));
++    await refused(bare, ids(own), 'without the parts');
++    await refused(other, ids(own), 'with other parts');
++    await passes(
++      held,
++      bodiesOf(own, (o) => o.held),
++      'with the same parts',
++    );
++    // What a rollback published is what the next one is compared with.
++    await refused(bare, ids(own), 'without the parts, after a rollback');
++  }, 60_000);
++
++  it('a refused rollback leaves an open draft as it was', async () => {
++    const [own] = fresh(objects) as [Own];
++    const bare = await version(add(own.id, own.kind, own.bare));
++    await version(update(own.id, own.held));
++    const { rev } = (await getDraft(ws.db)) ?? { rev: 0 };
++    const ops = [update(own.id, renamed(own.kind, own.held))] as never;
++    await applyDraftOps(ws.db, actor, { expectedRev: rev, ops });
++    await refused(bare, [own.id], 'with an open draft');
++    await version(remove(own.id));
++  }, 60_000);
++
++  it('parts the published version lacks come back, and an object without any parts passes', async () => {
++    const own = fresh(objects);
++    const plain = fresh(objects);
++    const before = await version(...adding(own, (o) => o.held), ...adding(plain, (o) => o.bare));
++    await version(
++      ...updating(own, (o) => o.bare),
++      ...updating(plain, (o) => renamed(o.kind, o.bare)),
++    );
++    await passes(
++      before,
++      { ...bodiesOf(own, (o) => o.held), ...bodiesOf(plain, (o) => o.bare) },
++      'the parts come back',
++    );
++    await version(...plain.map((o) => remove(o.id)));
++    await passes(
++      before,
++      bodiesOf(plain, (o) => o.bare),
++      'an object without parts comes back',
++    );
++  }, 60_000);
++
++  it('an id removed since comes back only with the parts it last had, however it was removed', async () => {
++    const own = fresh(objects);
++    const none = (await head()).version;
++    const bare = await version(...adding(own, (o) => o.bare));
++    const held = await version(...updating(own, (o) => o.held));
++    await version(...own.map((o) => remove(o.id)));
++    await refused(bare, ids(own), 'removed by a publish');
++    await passes(
++      held,
++      bodiesOf(own, (o) => o.held),
++      'back as it last was',
++    );
++    // A target that does not have the objects removes them, which passes; the measure stays.
++    await passes(
++      none,
++      bodiesOf(own, () => undefined),
++      'the objects removed by a rollback',
++    );
++    await refused(bare, ids(own), 'removed by a rollback');
++    await passes(
++      held,
++      bodiesOf(own, (o) => o.held),
++      'back again',
++    );
++  }, 60_000);
++
++  it('a template object keeps the parts the workspace had added, also after it removed the object', async () => {
++    const own = [...spare, changed];
++    const plain = (await head()).version;
++    const held = await version(...own.map((o) => update(o.id, o.held)));
++    await refused(plain, ids(own), 'the template’s bodies');
++    // The CRM object stays: other objects of its template name it.
++    await version(...spare.map((o) => remove(o.id)));
++    await refused(plain, ids(own), 'the template’s bodies, removed since');
++    const back = Object.fromEntries(own.map((o) => [o.id, o.held]));
++    await passes(held, back, 'the workspace’s bodies');
++    // The workspace gave its change up with the key: the template's body is what is published.
++    const given = await version(...own.map((o) => restore(o.id)));
++    await version(...own.map((o) => update(o.id, renamed(o.kind, o.bare))));
++    await passes(given, {}, 'without any on either side');
++  }, 60_000);
++
++  it('a template upgraded in between: the parts it added stay, also when it dropped the object later', async () => {
++    const first = (await head()).version;
++    const second = await upgrade(2);
++    await refused(first, ids(grown), 'before the template had them');
++    const third = await upgrade(3);
++    await passes(second, {}, 'an upgrade that changed no part');
++    await passes(third, {}, 'and back');
++    await upgrade(4);
++    await refused(first, ids(grown), 'dropped by the template since');
++    await passes(second, {}, 'back as they last were');
++    expect((await head()).pins).toEqual([{ templateId: TEMPLATE, version: 2 }]);
++  }, 60_000);
++
++  it('with the key, any version may be published again, and nothing more is read', async () => {
++    const own = fresh(objects);
++    const bare = await version(...adding(own, (o) => o.bare));
++    const held = await version(...updating(own, (o) => o.held));
++    await version(...own.map((o) => remove(o.id)));
++    // The check of the procedure in the transaction of a rollback, which then stops.
++    const stop = new Error('stop');
++    const admin = { userId: ws.members.admin.userId, staffId: null, requestId: actor.requestId };
++    const reads = async (features: string[]) => {
++      const asked: string[][] = [];
++      const check = publishCheck(admin, {}, ws.db, async () => [], features);
++      await expect(
++        rollback(ws.db, admin, { toVersion: held }, async (given) => {
++          await check({
++            ...given,
++            lastHeld: (wanted) => {
++              asked.push([...wanted].sort());
++              return given.lastHeld(wanted);
++            },
++          });
++          throw stop;
++        }),
++      ).rejects.toBe(stop);
++      return asked;
++    };
++    expect(await reads(GOVERNING_KEYS)).toEqual([]);
++    expect(await reads(GOVERNING_KEYS.filter((k) => k !== feature))).toEqual([ids(own).sort()]);
++
++    await withFeatures({ [feature]: true });
++    await passes(
++      bare,
++      bodiesOf(own, (o) => o.bare),
++      'with the key, removed since',
++    );
++    await version(...updating(own, (o) => o.held));
++    await passes(
++      bare,
++      bodiesOf(own, (o) => o.bare),
++      'with the key',
++    );
++    await withFeatures({ [feature]: false });
++  }, 60_000);
++
++  it('builder.role_apps is not asked: a version with another layout is published again', async () => {
++    const own = fresh(versionedOf(ROLE_APPS_FEATURE));
++    const bare = await version(...adding(own, (o) => o.bare));
++    await version(...updating(own, (o) => o.held));
++    await withFeatures({ [ROLE_APPS_FEATURE]: false });
++    await passes(
++      bare,
++      bodiesOf(own, (o) => o.bare),
++      'the layout of the target',
++    );
++    await withFeatures({ [ROLE_APPS_FEATURE]: true });
++  }, 60_000);
++
++  it('a role of another audience in the target version is held to the parts the id last had', async () => {
++    const o = objects.find((x) => x.kind === 'role') as Governed;
++    const portalOf = (body: Body): Body => ({ ...body, audience: 'portal' });
++    /** A version with the role as `target`, then one without it, then the published `last`. */
++    const history = async (target: Body, last: Body) => {
++      const id = newId();
++      const to = await version(add(id, 'role', target));
++      await version(remove(id));
++      await version(add(id, 'role', last));
++      return { id, to };
++    };
++    const member = await history(portalOf(o.bare), o.held);
++    await refused(member.to, [member.id], 'a member role had them');
++    const portal = await history(o.bare, portalOf(o.held));
++    await refused(portal.to, [portal.id], 'a portal role had them');
++    // The parts of a member role stay with its id, also where the portal role has the same.
++    const same = await history(portalOf(o.held), o.held);
++    await refused(same.to, [same.id], 'a member role had them, the portal role has the same');
++    await withFeatures({ [PORTAL_FEATURE]: true });
++    await refused(same.to, [same.id], 'the same, with portal');
++    // `portal` stands in for `access.rules` on a portal role, and on no member role.
++    await passes(portal.to, { [portal.id]: o.bare }, 'a portal role, with portal');
++    const again = await history(portalOf(o.bare), o.held);
++    await refused(again.to, [again.id], 'a member role had them, with portal');
++    await refused(same.to, [same.id], 'the same, removed since, with portal');
++    await withFeatures({ [PORTAL_FEATURE]: false });
++  }, 60_000);
++
++  it('a support session is judged as its member, and staff without a user are not asked', async () => {
++    const own = fresh(objects);
++    const bare = await version(...adding(own, (o) => o.bare));
++    await version(...updating(own, (o) => o.held));
++    const off = GOVERNING_KEYS.filter((k) => k !== feature);
++    const stop = new Error('stop');
++    /** The check of the procedure for `who`, in the transaction of a rollback, which then stops. */
++    const judged = async (who: { userId: string | null; staffId: string | null }) => {
++      const by = { ...who, requestId: actor.requestId };
++      const check = publishCheck(by, {}, ws.db, undefined, off);
++      const run = rollback(ws.db, by, { toVersion: bare }, async (given) => {
++        await check(given);
++        throw stop;
++      });
++      const refusal = await run.catch((error: unknown) => error);
++      if (refusal === stop) return [];
++      const { issues } = refusal as { issues: { path: string; code: string }[] };
++      return [...issues].sort((a, b) => (a.path < b.path ? -1 : 1));
++    };
++    const { userId } = ws.members.admin;
++    expect(await judged({ userId, staffId: null })).toEqual(issuesAt(ids(own)));
++    expect(await judged({ userId, staffId: newId() })).toEqual(issuesAt(ids(own)));
++    expect(await judged({ userId: null, staffId: null })).toEqual(
++      expect.arrayContaining(issuesAt(ids(own))),
++    );
++    expect(await judged({ userId: null, staffId: newId() })).toEqual([]);
++    await version(...own.map((o) => remove(o.id)));
++  }, 60_000);
++
++  it('a caller without config.publish is refused as before, whatever the target has', async () => {
++    const [own] = fresh(objects) as [Own];
++    const bare = await version(add(own.id, own.kind, own.bare));
++    const held = await version(update(own.id, own.held));
++    await version(update(own.id, renamed(own.kind, own.held)));
++    const before = await trace();
++    for (const toVersion of [bare, held]) {
++      const res = await call(ws.members.sales, toVersion);
++      expect(res.status, JSON.stringify(res.data)).toBe(403);
++      expect(res.data).toMatchObject({ code: 'FORBIDDEN' });
++    }
++    expect(await trace()).toEqual(before);
++  }, 60_000);
++
++  it('a move to the other storage and back changes nothing of the rule', async () => {
++    const own = fresh(objects);
++    const gone = fresh(objects);
++    const move = async () => ((await storageOf(ws.db)) === 1 ? toRows(ws.db) : toDocuments(ws.db));
++    const bare = await version(...adding(own, (o) => o.bare), ...adding(gone, (o) => o.bare));
++    const held = await version(...updating([...own, ...gone], (o) => o.held));
++    await version(...gone.map((o) => remove(o.id)));
++    for (const label of ['moved', 'moved back']) {
++      await move();
++      await refused(bare, ids([...own, ...gone]), label);
++    }
++    await move();
++    await passes(
++      held,
++      bodiesOf([...own, ...gone], (o) => o.held),
++      'moved, the same parts',
++    );
++    // Written in this form, judged in the other.
++    await version(...gone.map((o) => remove(o.id)));
++    await move();
++    await refused(bare, ids([...own, ...gone]), 'removed in the other form');
++  }, 90_000);
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 3141018ce..bf16b2f56 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "ab3cf6e1bfca16b3e3d98e1755eb09b845fedee0886a75f3506ff1e6b9391625",
++    "docs/contracts/configuration.md": "3909c1a0e4d26d986af19cdbe49f9a12282421e0f9d3c4f010887b6558754ebc",
+     "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
+     "docs/contracts/records.md": "9bfb15640010b2263ca54646e6a92f768a9af27f57fec105f093d8a1d9c7defa",
+     "docs/contracts/tenancy.md": "164b3f1a6c125fa13f78cd44b2370719a240e3bfa5713224c0cfb67a07f859c2",
+-- 
+2.43.0
+

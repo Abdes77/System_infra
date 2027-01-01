@@ -59,6 +59,7 @@ import './signin.ts';
 import './signup.ts';
 import './staffAccess.ts';
 import './tenants.ts';
+import './views.ts';
 import './voice.ts';
 import './webhooks.ts';
 import './workflowHooks.ts';

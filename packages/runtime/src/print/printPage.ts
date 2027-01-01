@@ -1,13 +1,13 @@
 // `printPage()` of the open page: loads what the printing blocks need through the record store's
 // API (so hidden fields stay removed), builds the print layout and downloads it as a PDF.
-import type { BlockRegistry, DataNeed, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
+import type { BlockRegistry, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
 import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
 import { text as pickText } from '@erp/i18n';
 import { evaluate } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import type { RuntimeApi } from '../data/index.ts';
 import { renderPdf } from './pdf.tsx';
-import { printNeeds, printTree } from './tree.ts';
+import { type PrintableNeed, printNeeds, printTree } from './tree.ts';
 
 export interface PrintEnv {
   page: ResolvedPage;
@@ -134,10 +134,10 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   };
   const allNeeds = printNeeds(env.page.root, walk);
   const needs = allNeeds.filter(
-    (n): n is Extract<DataNeed, { kind: 'record' }> => n.kind === 'record',
+    (n): n is Extract<PrintableNeed, { kind: 'record' }> => n.kind === 'record',
   );
   const listNeeds = allNeeds.filter(
-    (n): n is Extract<DataNeed, { kind: 'list' }> => n.kind === 'list',
+    (n): n is Extract<PrintableNeed, { kind: 'list' }> => n.kind === 'list',
   );
   const typeOf = (typeId: string) => env.recordTypes.find((x) => x.id === typeId);
   const lists = new Map<string, readonly RecordRow[]>();

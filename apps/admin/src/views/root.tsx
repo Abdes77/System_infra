@@ -36,9 +36,15 @@ export function Root() {
   return (
     <ThemeProvider lang={i18n.language} design={design}>
       {/* Another staff member: no page, form or half-written text of the one before is left. */}
+      {/* Signed out at last: whoever asked for it may have led to the sign-in page already, with where
+          to go on after it (`?next`), so that page keeps its address. */}
       <SignOutGuard
         text={(key) => t(`auth:left.${key}`)}
-        onLeft={() => router.navigate({ to: '/login' })}
+        onLeft={() =>
+          router.state.location.pathname === '/login'
+            ? undefined
+            : router.navigate({ to: '/login' })
+        }
       >
         <Outlet key={changesOfStaff} />
       </SignOutGuard>

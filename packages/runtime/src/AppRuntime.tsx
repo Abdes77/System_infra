@@ -44,7 +44,10 @@ export interface AppRuntimeProps {
   location?: string;
   /** Goes to a path with its query string; required together with `location`. */
   navigate?: (href: string) => void;
-  /** What is shown inside the runtime; by default the `PageView` of the address. */
+  /**
+   * What is shown inside the runtime: the app passes its own content. Without it the page of the
+   * address stands there as it is made, with its own title also over a record: the builder's preview.
+   */
   children?: ReactNode;
   /** Shown until the runtime knows the user (`me.get`). */
   fallback?: ReactNode;
@@ -199,7 +202,7 @@ export function AppRuntime({
         {...(offline ? { offline } : {})}
       >
         {device ? <Warm /> : null}
-        {children ?? <PageView />}
+        {children ?? <PageView ownTitle />}
         <DrawerHost />
         <ModalHost />
       </RuntimeDataProvider>

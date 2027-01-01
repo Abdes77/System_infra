@@ -10,12 +10,12 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { feedPolling, POLL_MS } from '../cache.ts';
+import { feedPolling, NEWEST_FEED_MS, POLL_MS } from '../cache.ts';
 import { type FeedAnswer, onFeed } from '../feed.ts';
 import type { Refusal } from './attempts.ts';
 
 /** Period while the change feed runs: delivery and unread counts are not in the feed. */
-export const NEWEST_FEED_MS = 60_000;
+export { NEWEST_FEED_MS };
 /** When the page is read once more after a change of the feed. */
 export const FOLLOW_UP_MS = 5_000;
 /** Period while something on the page is under way, and how long it is kept for one of them. */

@@ -6,4 +6,8 @@ export const procedures: ProcedureInputs = {
     input: (t) => ({ userId: t.memberId, typeId: t.sharedTypeId, recordId: t.recordId }),
     swap: { memberId: 'memberId', recordId: 'recordId' },
   },
+  'access.viewers': {
+    input: (t) => ({ typeId: t.sharedTypeId, recordId: t.recordId }),
+    swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
+  },
 };
