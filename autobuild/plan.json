@@ -29,28 +29,28 @@
    "name": "Nothing lost, nothing doubled",
    "target": "1,000 histories: 0 entries lost after \"sent\", 0 leads doubled, 0 fields of an existing lead changed, 0 traces after a consent taken back",
    "how": "node tools/kpi/sites.mjs --only KWS8 --gate",
-   "step": "TWS8S06"
+   "step": "TWS8S06n"
   },
   {
    "id": "K1",
    "name": "Isolation",
    "target": "0 leaks, with this track's cases",
    "how": "pnpm kpi:k1 --gate",
-   "step": "TWS8S08"
+   "step": "TWS8S08n"
   },
   {
    "id": "K2",
    "name": "Permissions",
    "target": "100 %, with this track's procedures",
    "how": "pnpm kpi:k2 --gate",
-   "step": "TWS8S08"
+   "step": "TWS8S08n"
   },
   {
    "id": "K4",
    "name": "Upgrade without a failed request",
    "target": "0 failed, with migrations 4510 and following applied under load",
    "how": "pnpm kpi:k4 --gate",
-   "step": "TWS8S08"
+   "step": "TWS8S08n"
   }
  ],
  "milestones": [
@@ -477,7 +477,100 @@
    ]
   },
   {
-   "id": "TWS8S04",
+   "id": "TWS8S02n",
+   "title": "The two halves together",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "S01b and S02 were built and reviewed on the second machine (claude/final-build-tws8-f-b); joining a public route with a system writer needs judgment: opus at high, an independent opus review at high. In place of TWS8S02m, which was blocked for its protect list (1 January 2027).",
+   "depends_on": [
+    "TWS8S03",
+    "TWS8S05"
+   ],
+   "covers": [
+    "Q45.802",
+    "Q45.803",
+    "Q45.811"
+   ],
+   "checks": [
+    {
+     "cmd": "head -n 1 autobuild/reports/TWS8S02n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S02n.md || exit 1; done",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S02m",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/site-script.mjs",
+     "timeout_s": 120
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "apps/client",
+    "packages/egress",
+    "packages/knowledge",
+    "packages/server/src/knowledge",
+    "packages/server/src/middleware/stage.ts",
+    "packages/server/src/images",
+    "packages/server/test/images",
+    "packages/server/src/sites/pages.ts",
+    "packages/server/src/sites/store.ts",
+    "packages/server/src/sites/outcomes.ts",
+    "packages/server/src/sites/visitor.ts",
+    "packages/server/src/sites/jobs.ts",
+    "packages/server/src/inbox",
+    "packages/records/src",
+    "templates",
+    "tools/build/site-script.mjs",
+    "tools/checks",
+    "tools/kpi/sites.mjs",
+    "tools/kpi/sites/lib.mjs",
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
+    "packages/server/src/sites/door",
+    "packages/server/test/sites/door",
+    "docs/contracts",
+    "packages/db/migrations/platform",
+    "packages/db/migrations/tenant/[!3]*",
+    "packages/db/migrations/tenant/3[!8]*",
+    "packages/db/migrations/tenant/38[!1]*",
+    "packages/db/migrations/tenant/381[!7]*"
+   ]
+  },
+  {
+   "id": "TWS8S04n",
    "title": "Reading, deciding, telling",
    "milestone": "M2",
    "kind": "build",
@@ -485,7 +578,7 @@
    "effort": "high",
    "why": "Who sees a stranger's words, a writer that races the job, three notices and a figure for staff: opus at high; an opus review at high.",
    "depends_on": [
-    "TWS8S02m"
+    "TWS8S02n"
    ],
    "covers": [
     "Q45.806",
@@ -495,12 +588,13 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S04.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S04.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S04n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S04n.md || exit 1; done",
      "timeout_s": 60
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/procedures/site-entries.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures packages/server/test/notifications packages/server-admin/test/fleet",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "node tools/checks/assistant-actions.mjs",
@@ -528,39 +622,48 @@
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 1/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 2/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 3/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 4/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 5/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 6/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 7/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 8/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/module-registry packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 9/9",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     }
    ],
    "review": {
@@ -601,7 +704,7 @@
    ]
   },
   {
-   "id": "TWS8S06",
+   "id": "TWS8S06n",
    "title": "Measured, and once through a browser",
    "milestone": "M3",
    "kind": "test",
@@ -609,7 +712,7 @@
    "effort": "high",
    "why": "A measuring that must not believe the code: opus at high; an opus review at high breaks the code and looks whether it turns red.",
    "depends_on": [
-    "TWS8S04"
+    "TWS8S04n"
    ],
    "covers": [
     "Q45.803",
@@ -619,7 +722,7 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S06.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S06.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S06n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S06n.md || exit 1; done",
      "timeout_s": 60
     },
     {
@@ -627,7 +730,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S06 node tools/kpi/sites.mjs --only KWS8 --gate",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S06n node tools/kpi/sites.mjs --only KWS8 --gate",
      "timeout_s": 1200
     },
     {
@@ -652,7 +755,8 @@
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites apps/site tools/",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     }
    ],
    "review": {
@@ -692,7 +796,7 @@
    ]
   },
   {
-   "id": "TWS8S07",
+   "id": "TWS8S07n",
    "title": "The independent review, and what it finds",
    "milestone": "M3",
    "kind": "harden",
@@ -700,7 +804,7 @@
    "effort": "high",
    "why": "The attack and the repairs on opus at high; the one required review of the track (COORDINATION section 13) on fable at high over the whole range. The independent review is the one required Fable review (orders 871 to 877): just before this step starts the track session adds fable to models and sets this review to fable at high, then replans; until then fable is not in models, so that no failed step climbs to it.",
    "depends_on": [
-    "TWS8S06"
+    "TWS8S06n"
    ],
    "covers": [
     "Q45.802",
@@ -716,15 +820,16 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S07.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S07.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S07n.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S07n.md || exit 1; done",
      "timeout_s": 60
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/db/test/site-entries-attacks.test.ts packages/server/test/isolation/site-entries.test.ts",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S07 node tools/kpi/sites.mjs --only KWS8 --gate",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S07n node tools/kpi/sites.mjs --only KWS8 --gate",
      "timeout_s": 1200
     },
     {
@@ -749,47 +854,58 @@
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 1/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 2/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 3/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 4/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 5/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 6/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 7/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 8/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 9/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 10/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/ apps/ tools/ --shard 11/11",
-     "timeout_s": 1200
+     "timeout_s": 1200,
+     "package_tests": true
     }
    ],
    "review": {
@@ -828,7 +944,7 @@
    ]
   },
   {
-   "id": "TWS8S08",
+   "id": "TWS8S08n",
    "title": "Acceptance and the documents",
    "milestone": "M3",
    "kind": "accept",
@@ -836,7 +952,7 @@
    "effort": "medium",
    "why": "Readings and documents from the code: sonnet at medium; opus at high reads them against the code.",
    "depends_on": [
-    "TWS8S07"
+    "TWS8S07n"
    ],
    "covers": [
     "Q45.802",
@@ -852,7 +968,7 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S08.md | grep -qx 'STATUS: DONE' && for w in 'Frozen:' 'E2E gate:' 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S08.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S08n.md | grep -qx 'STATUS: DONE' && for w in 'Frozen:' 'E2E gate:' 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S08n.md || exit 1; done",
      "timeout_s": 60
     },
     {
@@ -868,11 +984,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S08 node tools/kpi/sites.mjs --only KWS8 --gate",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S08n node tools/kpi/sites.mjs --only KWS8 --gate",
      "timeout_s": 1200
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS8S08 pnpm kpi:k4 --gate",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS8S08n pnpm kpi:k4 --gate",
      "timeout_s": 2400
     },
     {

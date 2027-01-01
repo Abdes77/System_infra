@@ -1,4 +1,4 @@
-# TWS8S07 · The independent review, and what it finds
+# TWS8S07n · The independent review, and what it finds
 
 ## Outcome
 
@@ -41,7 +41,7 @@ Answer each question **by trying, with a case**; keep the cases that hold.
 ## Done when
 
 - `pnpm test packages/server/test/sites/entries packages/db/test/site-entries-attacks.test.ts packages/server/test/isolation/site-entries.test.ts` passes, with a case for each question.
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0; `KWS_STEP=TWS8S07 node tools/kpi/sites.mjs --only KWS8 --gate` exits 0.
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0; `KWS_STEP=TWS8S07n node tools/kpi/sites.mjs --only KWS8 --gate` exits 0.
 - The report has the table: question, tried, found, repaired where, left open and why. A way past a limit that stays open is not in it.
 
 ## For the reviewer
@@ -53,9 +53,9 @@ You did not see the work and try to break it. **You are the required review, on 
 - **A refused command.** When a permission check refuses a command, stop: do not make the same change with another tool, in smaller parts or by a script. Report what was refused in your report under 'Refused:' and end; the track session decides. Edit source files with the edit tool from the start.
 - `pg_ctlcluster 16 main start` before any database command. Your own experiments use the database `erp_test`, never `erp_dev`. Fixtures are made-up people and companies under `.example.test`; nothing is sent to a real address, nothing goes online, nothing is bought, nobody is asked anything. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation and permission files.
 - **Side by side** (4 CPUs, at most two heavy things at once): typecheck or lint beside a small group of server tests. A timed run, a browser run and the package tests run alone.
-- **The package tests are in the gate** (order 1263), in 11 parts of about 8 minutes: `pnpm test packages/ apps/ tools/ --shard <n>/11`. You do not run them all yourself: run every test you wrote, every test that names a file you changed (`git grep -l <name> -- '*.test.ts*'`), and the parts in which something of yours is likely to be red. Never wait longer than ten minutes for one command: start it detached (`setsid nohup … > .tmp/TWS8S07-<n>.out 2>&1 &`) and read the file.
+- **The package tests are in the gate** (order 1263), in 11 parts of about 8 minutes: `pnpm test packages/ apps/ tools/ --shard <n>/11`. You do not run them all yourself: run every test you wrote, every test that names a file you changed (`git grep -l <name> -- '*.test.ts*'`), and the parts in which something of yours is likely to be red. Never wait longer than ten minutes for one command: start it detached (`setsid nohup … > .tmp/TWS8S07n-<n>.out 2>&1 &`) and read the file.
 - Red now and then and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite', schedule.test.ts 'TSCH attack 10', assistant/permit.test.ts F-91, adapters/fake-inbox.test.ts, the row-version test of server-admin, prune-test-tenants.test.ts at 120 s, packages/market/test/hostile.test.ts, packages/posts/test/text.test.ts and signs.test.ts, packages/intake/test/plan-size.test.ts "50 tables of 500 columns", inbox/ai/kpi.test.ts KINB9 (name the line: 215 is time, 166 a missing answer). Run such a file alone on a pruned database and write both results. Never loosen, skip or raise a test, a check or a limit.
-- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS8S07: `. The report (autobuild/reports/TWS8S07.md) begins with `STATUS: DONE` or `STATUS: BLOCKED` and has `Used:` (which existing code or installed package each thing rests on), `Deviations:`, `Refused:` ("none" when nothing was), `Other tracks' files:` (each line you added in a file of TWS1, TWS7 or TWS18) and `For the chain session:`.
+- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS8S07n: `. The report (autobuild/reports/TWS8S07n.md) begins with `STATUS: DONE` or `STATUS: BLOCKED` and has `Used:` (which existing code or installed package each thing rests on), `Deviations:`, `Refused:` ("none" when nothing was), `Other tracks' files:` (each line you added in a file of TWS1, TWS7 or TWS18) and `For the chain session:`.
 - **The repository is public.** A way past a limit that is still open never goes into a file, a test name or a commit message, the report included: write `One point for the track session, told in the final message` and tell it there.
 - Do not commit or push; the gate does that. Stop every server you started. Take every mutation out again.
 

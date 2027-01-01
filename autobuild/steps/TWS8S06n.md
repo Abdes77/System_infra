@@ -1,4 +1,4 @@
-# TWS8S06 · Measured, and once through a browser
+# TWS8S06n · Measured, and once through a browser
 
 ## Outcome
 
@@ -38,7 +38,7 @@ tools/accept/suites.json stays: the test is a part of one that is there, no entr
 
 ## Done when
 
-- `KWS_STEP=TWS8S06 node tools/kpi/sites.mjs --only KWS8 --gate` exits 0, twice with two seeds; the judge's tests pass.
+- `KWS_STEP=TWS8S06n node tools/kpi/sites.mjs --only KWS8 --gate` exits 0, twice with two seeds; the judge's tests pass.
 - `pnpm test:e2e e2e/sites.spec.ts` passes three times in a row; `node tools/checks/e2e-gate.mjs` exits 0.
 - KWS9 with the form's driver is read once (`node tools/kpi/sites.mjs --only KWS9`, no gate): the figure is reported with the known limit of `proofAfter: 30` for people without script, and changes nothing here.
 
@@ -53,7 +53,7 @@ You did not see the work and try to break it. Break the code on purpose and see 
 - **Side by side** (4 CPUs, at most two heavy things at once): typecheck or lint beside a small group of server tests. A timed run, a browser run and the package tests run alone.
 - **This step has a whole verify, and you do not run it** (about 65 to 85 minutes). Between build and gate the track session runs `autobuild/handoff/TWS8/verify-run.sh S06`, which builds erp_test anew, runs `pnpm verify` and writes `autobuild/handoff/TWS8/verify-S06.txt` with the hash of the code before and after. The gate asks `verify-check.sh S06`: exit 0 on exactly the code that lies there. So: everything above is green first, nothing in packages, apps, tools, templates, e2e or docs/contracts changes after you ended, and you write no result of a verify into the report. autobuild/ and the rest of docs/ may still change. A red run comes back to you with the test and its output. **For the reviewer:** a change of code makes the result void; say so in the first line of the review, the track session then runs it again.
 - Red now and then and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite', schedule.test.ts 'TSCH attack 10', assistant/permit.test.ts F-91, adapters/fake-inbox.test.ts, the row-version test of server-admin, prune-test-tenants.test.ts at 120 s, packages/market/test/hostile.test.ts, packages/posts/test/text.test.ts and signs.test.ts, packages/intake/test/plan-size.test.ts "50 tables of 500 columns", inbox/ai/kpi.test.ts KINB9 (name the line: 215 is time, 166 a missing answer). Run such a file alone on a pruned database and write both results. Never loosen, skip or raise a test, a check or a limit.
-- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS8S06: `. The report (autobuild/reports/TWS8S06.md) begins with `STATUS: DONE` or `STATUS: BLOCKED` and has `Used:` (which existing code or installed package each thing rests on), `Deviations:`, `Refused:` ("none" when nothing was), `Other tracks' files:` (each line you added in a file of TWS1, TWS7 or TWS18) and `For the chain session:`.
+- docs/DECISIONS.md: only new lines at its end, each beginning `- TWS8S06n: `. The report (autobuild/reports/TWS8S06n.md) begins with `STATUS: DONE` or `STATUS: BLOCKED` and has `Used:` (which existing code or installed package each thing rests on), `Deviations:`, `Refused:` ("none" when nothing was), `Other tracks' files:` (each line you added in a file of TWS1, TWS7 or TWS18) and `For the chain session:`.
 - **The repository is public.** A way past a limit that is still open never goes into a file, a test name or a commit message, the report included: write `One point for the track session, told in the final message` and tell it there.
 - Do not commit or push; the gate does that. Stop every server you started. Take every mutation out again.
 - **The tests in the gate**: `pnpm test packages/server/test/sites apps/site tools/`, about 6 minutes in one piece (nothing uses tools or e2e as a package), the browser file and KWS8. A repair in the track's own packages is covered by the whole verify this step ends with.
