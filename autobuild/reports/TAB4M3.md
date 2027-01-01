@@ -94,7 +94,7 @@ Plan changes needed:
   - `startMove` throws the gate's refusal in the tenant's start too, so `proposalForStart` goes after it, not only after `startGate`.
   - `jobFeatures(features, billing)` takes the answer of `billing_state` itself; `tenantNow` asks `billing_stage` today.
 - **TAB4S05e**
-  - `endOverChange` is no function to import. It is a member of `WatchMoves` (watch-input.ts) that each home fills (server-admin watch.ts, server tenant-watch.ts), for a test that runs. `endOverHand` (apply-fns.ts) is the one for a watched winner; it is asked today by `endApplied` and `endTenantApplied` only.
+  - `endOverChange` is no function to import. It is a member of `WatchMoves` (watch-input.ts) that each home fills (server-admin watch.ts, server tenant-watch.ts), for a test that runs. `endOverHand` (apply-fns.ts) is the one for a watched winner.
   - Add to "Read": packages/server/src/experiments/{moves,tenant-applies}.ts and packages/server-admin/src/experiments/{applies,alerts}.ts.
   - Findings TAB3-R1, R2 and R3 of autobuild/FINDINGS.md touch the same lines. By R3 a kind whose `current` words an applied version differently ends with `undo_blocked` at the end of the watch. The comment of `TestKind.current` ("What is in use now.") does not say so; it should, and TAB5, TAB6 and part 44 need a case each.
 - **TAB4S07b**

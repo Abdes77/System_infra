@@ -8,20 +8,22 @@ A winner that is watched stays under the same rules to its last day, whoever ask
 
 - autobuild/steps/TAB4-common.md
 - **`.tmp/tab4/TAB4S05e-notes.md`, on this machine only: what exactly is asked.** The repository is public. Nothing of that page is quoted in a file that is pushed: not in code, comments, titles of tests, the report or a commit. Is the page missing: `STATUS: BLOCKED`, "the notes are missing"
-- packages/server/src/experiments/{apply-fns,watch-input,tenant-apply,tenant-store,tenant-watch,arm,tenant-arm,gates}.ts; packages/server-admin/src/experiments/{apply,store,watch,close}.ts; packages/experiment-rules/src/policy.ts (`mayFinish`)
+- packages/server/src/experiments/{apply-fns,watch-input,tenant-apply,tenant-store,tenant-watch,tenant-applies,moves,arm,tenant-arm,gates}.ts; packages/server-admin/src/experiments/{apply,applies,store,watch,close,alerts}.ts; packages/experiment-rules/src/policy.ts (`mayFinish`)
 - packages/server-admin/test/experiments/{given-out,into-use-and-back,apply,watch}.test.ts and packages/server/test/experiments/{tenant-apply,tenant-watch}.test.ts: the cases there about the end of a watch
+- TAB3-R1, TAB3-R2 and TAB3-R3 of autobuild/FINDINGS.md, which touch the same lines; docs/ARCHITECTURE.md, "When a watch may end"
 
 ## Owns
 
-- the files of the engine named above, and their tests; the two lines of autobuild/FINDINGS.md; a section in docs/DECISIONS.md
+- the files of the engine named above, and their tests; the comment of `TestKind.current` in packages/server/src/experiments/kinds.ts; the two lines of autobuild/FINDINGS.md; a section in docs/DECISIONS.md
 - nothing of the proposals (propose/**), no migration, no contract
 
 ## Interfaces
 
 - One place decides the end of a watched test, for both homes. No copy of a rule in a caller.
 - A refusal is an `ExperimentError` with a code that exists, or one new code with its text where codes have one.
-- The watch asks what is in use through the functions that are there (`isInUse`, `endOverHand`, `endOverChange`). What cannot be read ends nothing: the test stays, as with every reading of the watch that fails.
+- The watch asks what is in use through the functions that are there: `isInUse` (gates.ts) and, for a watched winner, `endOverHand` (apply-fns.ts). `endOverChange` is no function to import but a member of `WatchMoves` (watch-input.ts) that each home fills, for a test that runs. What cannot be read ends nothing: the test stays, as with every reading of the watch that fails.
 - Staff are told by the alert that is there (`experiment_undo_blocked` and `engine.undo_blocked`), once for a test.
+- The comment of `TestKind.current` says what it must answer after an apply: the `ref` and the `content` the test holds for that version (TAB3-R3). `For later steps:` names the case that TAB5, TAB6 and part 44 each need for it, and `Findings:` what is left of TAB3-R1 to R3.
 - The tick keeps its time: one more reading only for tests in `watching`; `KTB4-tick` is measured before and after.
 
 ## Done when
