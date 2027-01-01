@@ -424,6 +424,17 @@ const SURFACE: Record<string, Surface> = {
   site_domain_deactivate: at('CF-8'),
   site_domain_due: at('CF-8'),
   site_switch: at('CF-8'),
+  // CF-8 too: what staff see of a website in their list (track TWS12, migration 4566; pg_temp last),
+  // keyed by the tenant id the server passes; a copy that decides nothing about what is shown.
+  site_state_put: at('CF-8'),
+  site_states_of: at('CF-8'),
+  site_look_note: at('CF-8'),
+  // ... and what a visitor reports of a website (migration 4565; pg_temp last): written once for each
+  // command, for a tenant and a site of that tenant, and read by no function of the client role.
+  site_report_put: at('CF-8'),
+  // ... and the numbers of a website by the hour (migration 4568; pg_temp last): only added to, for a
+  // tenant and a site of that tenant, and read by no function of the client role.
+  site_measures_add: at('CF-8'),
   // ... and which names a deletion waits for (migration 2091): by region, for the job alone.
   hostnames_leaving: at('CF-8'),
   // ... and the lease of such a name and its end under it (migration 6003), for the same job.
@@ -602,6 +613,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 const array = (values: readonly string[]): string => `{${values.join(',')}}`;
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The hour that runs, as `site_measures_add` takes it. */
+const wholeHour = (): string => `${later(0).slice(0, 13)}:00:00.000Z`;
 
 /** A session row for `auth_session_insert`. */
 const sessionRow = (userId: string, tenantId: string, extra: Row = {}): string =>
@@ -648,8 +661,8 @@ describe('the client role’s function surface (CF-1)', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
     // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
-    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
-    // nobody may call.
+    // what companies paid (migration 4312), the one that gives the main domain (4567), and the
+    // function the triggers of 0670 run, which nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -665,6 +678,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'revenue_of',
       'revenue_workspaces_of',
       'signup_create_staff',
+      'site_domain_give_main',
     ]);
   });
 
@@ -787,7 +801,8 @@ describe('the client role’s function surface (CF-1)', () => {
       // they also get valid calls that walk their whole bodies (T20ES01, migration 2002), in this
       // order inside the transaction: a fresh portal name of A requested, activated, resolved,
       // checked, due and removed, and a fresh workspace name of A requested. Then the same for a
-      // fresh website name of A, own and free (TWS1S01, migration 4500).
+      // fresh website name of A, own and free (TWS1S01, migration 4500), and for what staff see of
+      // that website (TWS12S01, migration 4566).
       const fresh = `p${newId().replaceAll('-', '').slice(-12)}.example.test`;
       const tenantId = w.a.ids.tenantId;
       const siteId = newId();
@@ -823,6 +838,33 @@ describe('the client role’s function surface (CF-1)', () => {
         ['site_domain_due', ['uuid'], [tenantId]],
         ['site_domain_list', ['uuid'], [tenantId]],
         ['site_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-site.${fresh}`]],
+        [
+          'site_state_put',
+          ['uuid', 'uuid', 'text', 'text', 'bool', 'timestamptz', 'timestamptz'],
+          [tenantId, siteId, 'stopped', 'fake_bank', true, null, '2026-12-31T10:00:00.000001Z'],
+        ],
+        [
+          'site_look_note',
+          ['uuid', 'uuid', 'date', 'uuid', 'int4'],
+          [tenantId, siteId, '2026-12-31', newId(), 1],
+        ],
+        [
+          'site_report_put',
+          [
+            ...['uuid', 'uuid', 'uuid', 'uuid', 'uuid', 'bool'],
+            ...['text', 'text', 'text', 'text', 'bool', 'bool'],
+          ],
+          [
+            ...[newId(), newId(), tenantId, siteId, newId(), false],
+            ...['home', 'fraud', 'A made-up report', null, false, true],
+          ],
+        ],
+        [
+          'site_measures_add',
+          ['jsonb'],
+          [JSON.stringify([{ tenantId, siteId, hour: wholeHour(), kind: 'requests', count: 7 }])],
+        ],
+        ['site_states_of', ['uuid'], [tenantId]],
       ] as const;
       calls.push(
         ...valid.map(([name, types, params]) => ({
@@ -1445,6 +1487,8 @@ describe('the chain, as erp_client, from no id at all', () => {
           name,
         ).toEqual(siteNames);
       }
+      const copies = await rowsOf(q, 'site_states_of', ['uuid'], [w.b.ids.tenantId]);
+      expect(copies.map((s) => [s.site_id, s.status])).toEqual([[w.b.ids.siteId, 'live']]);
       const [websites] = await rowsOf(q, 'site_switch', [], []);
       expect(Object.keys(websites ?? {})).toEqual(['is_on', 'changed_at']);
       expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();

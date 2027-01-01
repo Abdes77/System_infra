@@ -3,7 +3,7 @@
 // changes nothing writes nothing, and a site takes 30 of each kind in an hour (TWS1S09). Then
 // two at once, 50 rounds for each pair: what is online is judged from the rows alone (`online`). What
 // the database refuses by itself is in packages/db/test/sites-yes.test.ts. A tenant of this file only.
-import { type Actor, getTenantDb } from '@erp/db';
+import { type Actor, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -187,6 +187,20 @@ describe('the look at the yes', () => {
     await yesTo(siteId, v);
     expect(seen).toHaveLength(1);
     expect(await online(t, siteId)).toEqual({ versionId: v.versionId, wrong: [] });
+  });
+
+  it('a check that refuses by itself is heard; every other failure says that nobody looks', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    const often = new ValidationError([{ path: '', code: 'rate_limited' }]);
+    setRiskCheck(() => Promise.reject(often));
+    await expect(yesTo(siteId, v)).rejects.toBe(often);
+    await expect(save(t, siteId, 2)).rejects.toBe(often);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    setRiskCheck(() => Promise.reject(new Error('rate_limited')));
+    await expect(yesTo(siteId, v)).rejects.toEqual(code('site_check_missing'));
+    expect(await decisionsOf(siteId)).toEqual([]);
+    expect(await flagsOf(v)).toEqual([]);
   });
 
   it('flagged, cleared, flagged again: the last word counts', async () => {

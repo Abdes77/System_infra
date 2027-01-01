@@ -24,6 +24,11 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.intakeProfiles.offer',
   'staff.intakeProfiles.list',
   'staff.intakeProfiles.get',
+  'staff.sites.list',
+  'staff.sites.get',
+  'staff.sites.getSwitch',
+  'staff.sites.look',
+  'staff.sites.reports.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -216,6 +221,10 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.playbooks.edit': ['document'],
   'advertisingManagers.setCredential': ['refreshToken'],
   'automations.write': ['content'],
+  // It may say what a visitor reported; the report keeps it, and goes with it after 24 months.
+  'staff.sites.reports.close': ['note'],
+  // What a person asks an automation for is never kept (as `templates.aiPropose`).
+  'staff.sites.build': ['wish'],
 };
 
 /**
