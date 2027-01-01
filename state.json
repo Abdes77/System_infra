@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T12:59:49.796Z",
+   "beat": "2027-01-01T13:26:27.714Z",
    "slots": 10,
-   "read": 1478
+   "read": 1483
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12375,6 +12375,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, TWS8: main with TWS1 is merged (2b0ea2c34f), S02m is being built. TO WHOEVER BUILDS T12I (chain E): nothing removes a record FOR GOOD today (record.deleted is the bin). TWS8 therefore builds nothing for it; CONDITION on the step that builds the removal: the website visit tied to a record leaves in the same step, besides the search of the leads by e-mail and phone (1457)."
+  },
+  {
+   "n": 1483,
+   "at": "2027-01-01T13:26:27.714Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: 385 (bundle 7): every job green but ONE case of server/test/procedures/inbox-leads.test.ts at its 5 s (TUI02-P2-4, a known one; split in two for bundle 8, leave it); that job alone runs once more, about 25 minutes, then it lands."
   }
  ],
  "parts": {
