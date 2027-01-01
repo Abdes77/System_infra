@@ -41,8 +41,8 @@ export async function judgeSale<Opened extends SeatBounds>(
 /**
  * The present plan of a workspace, as far as it is open to that workspace although it is not public:
  * while it is active, for a purchase and for a change; once staff retired it, only to the subscription
- * that runs on it (`runsOn`: the lookup key of its price, null when that price lost its key to a newer
- * one, undefined without a subscription). The platform says which plan it is, never the caller. Null:
+ * that runs on it (`runsOn`: the plan of its price, `planOfPrice`; null when neither a line of ours nor a
+ * lookup key names one, undefined without a subscription). The platform says which plan it is, never the caller. Null:
  * nothing beside the public plans is open.
  */
 export async function openOwnPlan(

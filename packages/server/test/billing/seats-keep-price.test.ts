@@ -400,22 +400,25 @@ describe("the platform's plan is not the one of the price held", () => {
 });
 
 describe('something else at the same moment', () => {
-  /** A company on `plan`, and `next`, whose price loses its lookup key after the server read it. */
+  /**
+   * A company on `plan`, and `next`, whose price loses its lookup key (`loseKey`) when Stripe is asked for
+   * the change: after the server read it, which it does afresh at every change (TOF2S07).
+   */
   async function leaving() {
     const plan = await testPlan(rig, 'skfrom', { unitAmount: 1000 });
     const next = await testPlan(rig, 'skto', { unitAmount: 3000 });
     const co = await company(plan);
     const said = await co.preview(next, 2);
     const priceId = priceIdOf(next);
-    newPrice(next, 3500);
-    return { plan, next, co, said, priceId };
+    return { plan, next, co, said, priceId, loseKey: () => newPrice(next, 3500) };
   }
 
   it('seats changed while a change of plan is made and not saved: the company ends on the plan it pays', async () => {
-    const { plan, next, co, said, priceId } = await leaving();
+    const { plan, next, co, said, priceId, loseKey } = await leaving();
     let seats: unknown;
     let outer = true;
     const asked = onUpdate(async (ask) => {
+      if (outer) loseKey();
       const answer = await ask();
       if (outer) {
         outer = false;
@@ -433,7 +436,7 @@ describe('something else at the same moment', () => {
   });
 
   it('seats decided on the plan before, saved after the new one: the new plan stays', async () => {
-    const { plan, next, co, said, priceId } = await leaving();
+    const { plan, next, co, said, priceId, loseKey } = await leaving();
     const planMade = Promise.withResolvers<void>();
     const seatsMade = Promise.withResolvers<void>();
     let planDone: Promise<Answer> | undefined;
@@ -441,6 +444,7 @@ describe('something else at the same moment', () => {
     onUpdate(async (ask) => {
       const mine = first;
       first = false;
+      if (mine) loseKey();
       const answer = await ask();
       if (mine) {
         planMade.resolve();
