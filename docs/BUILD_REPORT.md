@@ -10576,6 +10576,7 @@ worse: the tool said "above level". It was measured again with five rounds at cl
 
 Then `main` 20ffb91152 was merged (1 January 2027) and measured again: K1 0 leaks in 5,097 cases (tables 169 of 169,
 procedures 374 of 374, jobs 85 of 85); K2 26,699 of 26,699; K4 0 failed of 5,598, no job lost or twice. All met.
+`pnpm verify` on that code (24a75c38ef): exit 0 in 5,777 s, 181,800 tests passed, 89 skipped.
 
 The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
 level". All eight together: this branch 17,584 ms, `main` 16,107 ms, 9 % more, where the tool allows 10 %. The runs of
