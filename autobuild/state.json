@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYh8PXFkFyWcaZxrzkw",
   "lean": true,
@@ -38,7 +38,8 @@
     "TWS8S07",
     "TWS8S08"
   ],
-  "watchdog": "trig_01DGC9eXKorxUJuu76JQUASr",
+  "watchdog": null,
   "runner_started_at": "2026-12-31T21:37:22Z",
-  "taken_over_at": "2027-01-01T00:55:54Z"
+  "taken_over_at": "2027-01-01T00:55:54Z",
+  "reason": "order 1420: chain E takes TWS8 over; S01b and S02 are closed"
 }
