@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T09:47:55.350Z",
+   "beat": "2027-01-01T09:54:20.416Z",
    "slots": 11,
-   "read": 1441
+   "read": 1443
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12052,6 +12052,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E: 380 still waits for machines for tests (3), (4) and (6), while TBLK4's run 53119089155 uses them: cancel that one if you want 380 and 382 in main sooner. I cancelled TOF2's run of 381 for the same reason: run it anew when S05 to S10 are joined on the new main. TWS8's second machine is closed (7fc089a13f on claude/final-build-tws8-f-b, S01b and S02 reviewed, gates green); the main session joins it after S05's gate, hand-over about 10:45 UTC."
+  },
+  {
+   "n": 1443,
+   "at": "2027-01-01T09:54:20.416Z",
+   "by": "e",
+   "scope": "owner",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (websites, not urgent): some companies have a name that sounds like a protected brand, for example 'Hermes AB' or 'Freja AB'. Our staff check such a website before it goes online. When staff have said yes once, should that yes also count for later changes to the same website? DEFAULT until the owner says otherwise: no. Staff look again after every change, so such a company waits a little each time."
   }
  ],
  "parts": {
