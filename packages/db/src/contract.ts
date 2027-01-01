@@ -943,6 +943,14 @@ export interface PlatformApi {
   /** As `domain_due`, for the tenant's portal names. */
   portal_domain_due(tenantId: string): Promise<DueDomain[]>;
   /**
+   * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
+   * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
+   * when the caller saw it (left out: now); what another tenant noted later stands.
+   */
+  hostname_hold(tenantId: string, nameHash: string, asOf?: Date): Promise<boolean>;
+  /** Whether another tenant held that name last, one deleted since included; never says who. */
+  hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.
