@@ -15,6 +15,7 @@ import { testApp } from '../../src/testing.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import {
   ALL,
+  COLUMNS,
   type Desk,
   holdJobs,
   LONG_MS,
@@ -22,6 +23,7 @@ import {
   openDesk,
   type Project,
   planned,
+  type Storage,
   type Tables,
   useJobs,
   type Who,
@@ -31,6 +33,17 @@ import { inChange } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+/** Called once a load has worked out whether there is room, before it commits. */
+const hooks = vi.hoisted(() => ({ afterRoom: null as null | (() => Promise<void>) }));
+vi.mock('../../src/intake/room.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/intake/room.ts')>();
+  const roomFor: typeof real.roomFor = async (...given) => {
+    const room = await real.roomFor(...given);
+    await hooks.afterRoom?.();
+    return room;
+  };
+  return { ...real, roomFor };
+});
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();
@@ -39,9 +52,9 @@ useJobs();
 
 type Load = Project & { runId: string };
 
-async function desk(): Promise<Desk> {
+async function desk(storage: Storage = 'json'): Promise<Desk> {
   const app = testApp();
-  const d = await openDesk(() => ({ app }));
+  const d = await openDesk(() => ({ app }), undefined, storage);
   for (const feature of ['intake.core', 'records.csv', 'notifications.inbox']) {
     await grantTenantFeature(d.tenantId, feature);
   }
@@ -291,6 +304,148 @@ describe('a link says of a record only what the record holds', () => {
     },
     LONG_MS,
   );
+
+  it('an edit between the two passes of a table that points at itself is no value left out', async () => {
+    const d = await desk();
+    const { project, parent } = await withParents(d);
+    const load = await startLoad(d, 'me', project);
+    await write(d, await handedOver(d, 1));
+    await goOnOnce(d, load, 1);
+    await holdJobs(d);
+    const { types, fields } = d.ids;
+    const [row] = await d.records('firm');
+    const answer = await d.call('boss', 'records.update', {
+      ...{ typeId: types.firm, id: row?.id, expectedVersion: row?.version },
+      values: { [fields.firm.x_name as string]: 'Firm one of the boss' },
+    });
+    okOf(answer, 'records.update');
+    await write(d, await handedOver(d, 2));
+    await goOn(d, load);
+
+    const firms = await d.records('firm');
+    expect(firms.map(({ values }) => values)).toEqual([
+      { x_name: 'Firm one of the boss', [parent]: firms[1]?.id },
+      { x_name: 'Firm two' },
+    ]);
+    expect((await reportOf(d, 'me', load)).counts.objects.firms).toMatchObject({
+      ...{ created: 2, issues: { changed_during: 1 } },
+    });
+    // All of the row was written, each pass its part: the file says nothing new, and the edit stays.
+    expect(await nextPreview(d, project, 'firms')).toMatchObject([
+      { outcome: 'unchanged' },
+      { outcome: 'unchanged' },
+    ]);
+  }, 120_000);
+});
+
+/** A field of a type, its transform, its cells, and the column of the typed table that takes it. */
+type Sample = [key: string, body: object, transform: object, cells: string[], column?: string];
+function samples(mail: string): Sample[] {
+  const [a, b] = [newId(), newId()];
+  const options = [a, b].map((id, i) => ({ id, label: { en: `Option ${i}` } }));
+  const map = { a: { optionId: a }, b: { optionId: b } };
+  const number = { kind: 'number', decimal: '.' };
+  const date = { kind: 'date', format: 'yyyy-MM-dd' };
+  const at = { kind: 'dateTime', format: 'yyyy-MM-dd HH:mm', zone: 'Europe/Stockholm' };
+  const boolean = { kind: 'boolean', trueValues: ['y'], falseValues: ['n'] };
+  const tags = { kind: 'multiChoice', separator: ';', map, other: 'empty' };
+  return [
+    ['x_long', { type: 'longText' }, { kind: 'text' }, [' a\r\nb ', '=1+1', 'a\u0301']],
+    ['x_size', { type: 'number' }, number, ['1.50', '0.0000001', '-0'], 'c_numeric'],
+    ['x_size_2', { type: 'number' }, number, ['12345678901.25', '', '-3']],
+    ['x_day', { type: 'date' }, date, ['2024-02-29', '1999-12-31', ''], 'c_date'],
+    ['x_day_2', { type: 'date' }, date, ['2024-02-29', '', '1999-12-31']],
+    [
+      'x_at',
+      { type: 'dateTime' },
+      at,
+      ['2024-02-29 10:30', '1970-01-01 00:00', ''],
+      'c_timestamptz',
+    ],
+    ['x_at_2', { type: 'dateTime' }, at, ['2024-07-01 00:00', '', '1970-01-01 00:00']],
+    ['x_yes', { type: 'boolean' }, boolean, ['y', 'n', ''], 'c_boolean'],
+    ['x_yes_2', { type: 'boolean' }, boolean, ['y', 'n', '']],
+    [
+      'x_pick',
+      { type: 'choice', options },
+      { kind: 'choice', map, other: 'empty' },
+      ['a', 'b', ''],
+    ],
+    ['x_tags', { type: 'multiChoice', options }, tags, ['a;b', 'b;a', 'a;a'], 'c_jsonb'],
+    ['x_tags_2', { type: 'multiChoice', options }, tags, ['b;a', 'a;a', '']],
+    ['x_mail', { type: 'email' }, { kind: 'email' }, ['Ann.B@Example.TEST', 'a@example.test', '']],
+    [
+      'x_tel',
+      { type: 'phone' },
+      { kind: 'phone', defaultCountry: 'SE' },
+      ['070-123 45 67', '', ''],
+    ],
+    ['x_web', { type: 'url' }, { kind: 'url' }, ['https://Example.test', '', 'http://a.test/?q=1']],
+    ['x_user', { type: 'user' }, { kind: 'user', by: 'email' }, [mail, mail, ''], 'c_uuid'],
+    ['x_user_2', { type: 'user' }, { kind: 'user', by: 'email' }, [mail, '', mail]],
+    ['x_level', { type: 'number', defaultValue: { formula: '7' } }, number, ['', '7', '8']],
+  ];
+}
+
+describe('a record that holds its row', () => {
+  it.each(['json', 'table'] as const)(
+    'is known by every type of field on %s storage: nothing is told, the same file is unchanged',
+    async (storage) => {
+      const d = await desk(storage);
+      const fields = samples(`me.${d.host.split('.')[0]}@example.test`);
+      const { version, doc: now } = await loadConfigInput(d.tenantId);
+      const doc = structuredClone(now) as ConfigDoc;
+      for (const [i, [key, body, , , column]] of fields.entries()) {
+        doc.objects.push({
+          ...{ id: newId(), kind: 'field', key, rev: 1 },
+          body: {
+            ...{ typeId: d.ids.types.person, name: { en: key }, order: 100 + i, ...body },
+            ...(storage === 'table' && column && { column }),
+          },
+        } as unknown as ConfigDoc['objects'][number]);
+      }
+      const actor = { userId: null, staffId: null, requestId: 'review-load' };
+      const more = { source: 'upgrade', expectedVersion: version, pins: [] } as const;
+      await commitVersion(d.db, actor, { ...more, doc });
+      resetLoaderCaches();
+
+      const columns = COLUMNS.people as string[];
+      COLUMNS.people = [...columns, ...fields.map(([key]) => key)];
+      let project: Project;
+      try {
+        project = await d.project('me', {
+          firms: [['1', 'Firm one', '']],
+          people: [0, 1, 2].map((n) => [
+            ...[`${n}`, `Person  ${n}`, ' note ', '12.50', '1', ''],
+            ...fields.map(([, , , cells]) => cells[n] as string),
+          ]),
+        });
+      } finally {
+        COLUMNS.people = columns;
+      }
+      const { projectId, planVersion: expectedVersion } = project;
+      const { plan } = okOf<{
+        plan: { version: 1; objects: { source: string; fields: object[] }[] };
+      }>(await d.call('me', 'intake.plan.get', { projectId }), 'intake.plan.get');
+      for (const object of plan.objects) {
+        if (object.source !== 'people') continue;
+        object.fields.push(...fields.map(([key, , transform]) => planned(key, key, transform)));
+      }
+      const saved = await d.call('me', 'intake.plan.save', { projectId, expectedVersion, plan });
+      const { planVersion } = okOf<{ planVersion: number }>(saved, 'intake.plan.save');
+
+      const load = await startLoad(d, 'me', { projectId, planVersion });
+      await d.runJobs();
+      expect((await reportOf(d, 'me', load)).counts.objects.people).toMatchObject({
+        ...{ created: 3, issues: {} },
+      });
+      const unchanged = { outcome: 'unchanged', reason: null };
+      expect(await nextPreview(d, { projectId, planVersion }, 'people')).toEqual([
+        ...[unchanged, unchanged, unchanged],
+      ]);
+    },
+    LONG_MS,
+  );
 });
 
 describe('a record that goes between the hand-over and the write', () => {
@@ -444,6 +599,32 @@ describe('the quota of records', () => {
     await d.runJobs();
     expect(await held(d)).toBe(4);
     expect(await reportOf(d, 'me', load)).toMatchObject({ errorCode: 'quota_exceeded' });
+  }, 120_000);
+
+  it('is counted anew when another import comes between the count and the commit of a batch', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    let counted = 0;
+    hooks.afterRoom = async () => {
+      counted += 1;
+      if (counted > 1) return;
+      const given = {
+        typeId: d.ids.types.firm,
+        mode: 'create',
+        csv: 'x_name\r\nA\r\nB\r\nC\r\nD\r\n',
+      };
+      okOf(await d.call('other', 'records.importStart', given), 'records.importStart');
+    };
+    try {
+      await d.runJobs();
+    } finally {
+      hooks.afterRoom = null;
+    }
+    expect(counted).toBe(2);
+    expect(await held(d)).toBe(4);
+    expect(await reportOf(d, 'me', load)).toMatchObject({
+      ...{ state: 'failed', errorCode: 'quota_exceeded' },
+    });
   }, 120_000);
 
   it('does not stand for a batch once another import came after the count', async () => {

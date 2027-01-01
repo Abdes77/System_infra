@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01LiNewzUhNXcmjPEqHrdddP",
   "lean": true,
-  "current": {
-    "id": "TIMPSS12a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "9afbd9e52c318663eaac6dc25754a1fe77e7ca0c",
-    "issued": false,
-    "issued_at": "2027-01-01T01:12:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPSS01": {
       "status": "done",
@@ -136,8 +127,12 @@
       "review": "applied"
     },
     "TIMPSS12a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2027-01-01T02:41:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPSS13a": {
       "status": "todo",
@@ -175,13 +170,5 @@
   ],
   "watchdog": "trig_01DXKmxPHnZKPiTbr92Dh2Co",
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-31T21:39:51Z",
-  "last_failure": {
-    "id": "TIMPSS12a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPSS12a.md; packages/server/test/isolation/intake-cases/support.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit c4ff9c1d485c71c4a6b0e0afee08ec3f1d72da8b (git show c4ff9c1d485c71c4a6b0e0afee08ec3f1d72da8b:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-01T01:12:42Z"
-  }
+  "taken_over_at": "2026-12-31T21:39:51Z"
 }

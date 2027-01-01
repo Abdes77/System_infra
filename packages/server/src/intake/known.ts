@@ -19,11 +19,12 @@ import type { JobContext } from '@erp/jobs';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
-import { lackingOf, type Reader } from './held.ts';
+import { type HandedRow, lackingOf, type Reader } from './held.ts';
 import {
   hashOfRow,
   type IntakeRow,
   loadRows,
+  type PreparedRow,
   prepareRow,
   type RowContext,
   rowContext,
@@ -122,46 +123,72 @@ function hashOf(
 /** The code of a value the store left out because the person could not write its field at the time. */
 const NOT_WRITTEN = 'field_not_writable';
 
-/**
- * The cells this write, and a pass before it, gave the record. Without those of a dropped value: of it
- * nothing was handed over, or an empty cell.
- */
-function handedCells(
-  ctx: RowContext,
-  object: PlanObject,
-  row: IntakeRow,
-  { pass, action }: StagedRow,
-): Record<string, string> {
-  const parts =
-    pass === 1
-      ? [prepareRow(ctx, object, row, 1, action)]
-      : [prepareRow(ctx, object, row, 1, 'create'), prepareRow(ctx, object, row, 2, action)];
-  return Object.fromEntries(
-    parts.flatMap(({ cells, dropped }) =>
-      Object.entries(cells).filter(([column]) => !dropped.includes(column)),
+/** What a pass gave the record. Without a dropped value: of it nothing was handed over, or an empty cell. */
+function handedCells({ cells, dropped }: PreparedRow): Record<string, string> {
+  return Object.fromEntries(Object.entries(cells).filter(([column]) => !dropped.includes(column)));
+}
+
+/** The writes of pass 1 of the rows of a second pass, by the number of the row. */
+async function firstWrites(
+  tx: TenantReadTx,
+  runId: string,
+  rows: readonly StagedRow[],
+): Promise<Map<number, string>> {
+  const later = rows.filter(({ pass }) => pass === 2);
+  if (later.length === 0) return new Map();
+  const first = await tx.query<{ rowNo: number; sourceKey: string; commandId: string }>(
+    `select row_no as "rowNo", source_key as "sourceKey", command_id::text as "commandId"
+       from tenant.intake_writes
+      where tenant_id = $1::uuid and run_id = $2::uuid and pass = 1 and state = 'written'
+        and source_object = $3 and row_no = any($4::int[])`,
+    [tx.tenantId, runId, later[0]?.sourceObject ?? '', later.map(({ rowNo }) => rowNo)],
+  );
+  const keyOf = new Map(later.map(({ rowNo, sourceKey }) => [rowNo, sourceKey]));
+  return new Map(
+    first.flatMap(({ rowNo, sourceKey, commandId }) =>
+      keyOf.get(rowNo) === sourceKey ? [[rowNo, commandId] as const] : [],
     ),
   );
 }
 
 /**
- * The writes of `rows` whose record holds all that the row gave it. A field the write left as it was,
- * though nobody said so, is told on its row as an issue: the import named no error for it, and the
- * report would count the row as if all of it had been written.
+ * The writes of `rows`, all of one table, whose record holds all that the row gave it. A field the write
+ * left as it was, though nobody said so, is told on its row as an issue: the import named no error for
+ * it, and the report would count the row as if all of it had been written.
+ *
+ * Each pass is held against the record as that pass left it: what somebody, or a workflow the load set
+ * off, wrote between the two is no value the import left out.
  */
 async function heldRows(
   tx: TenantWriteTx,
-  projectId: string,
+  { projectId, runId }: { projectId: string; runId: string },
   { rows: ctx, ...reader }: Access,
   object: PlanObject,
   rows: readonly StagedRow[],
 ): Promise<Set<string>> {
   const type = ctx.tables.get(object.source)?.type;
   if (!type) return new Set();
-  const handed = rows.map((row) => ({
-    commandId: row.commandId,
-    cells: handedCells(ctx, object, row, row),
-  }));
-  const lacking = await lackingOf(tx, reader, type, handed);
+  const first = await firstWrites(tx, runId, rows);
+  /** The writes that made the record what it is, each with its own cells; null when one is not known. */
+  const writesOf = (row: StagedRow): HandedRow[] | null => {
+    const { pass, action, commandId } = row;
+    if (pass === 1) {
+      return [{ commandId, cells: handedCells(prepareRow(ctx, object, row, 1, action)) }];
+    }
+    const before = first.get(row.rowNo);
+    if (before === undefined) return null;
+    return [
+      { commandId: before, cells: handedCells(prepareRow(ctx, object, row, 1, 'create')) },
+      { commandId, cells: handedCells(prepareRow(ctx, object, row, 2, action)) },
+    ];
+  };
+  const handed = rows.map((row) => ({ row, writes: writesOf(row) ?? [] }));
+  const lacking = await lackingOf(
+    tx,
+    reader,
+    type,
+    handed.flatMap(({ writes }) => writes),
+  );
   const staged = await tx.query<{ rowNo: number; issues: { field: string; code: string }[] }>(
     `select row_no as "rowNo", issues from tenant.intake_rows
       where tenant_id = $1::uuid and project_id = $2::uuid and object_no = $3::int
@@ -172,17 +199,18 @@ async function heldRows(
 
   const held = new Set<string>();
   const untold: Parameters<typeof addIssues>[2][number][] = [];
-  for (const row of rows) {
-    const of = lacking.get(row.commandId);
+  for (const { row, writes } of handed) {
     const known = issuesOf.get(row.rowNo) ?? [];
-    if (of === undefined) continue;
+    const found = writes.flatMap(({ commandId }) => lacking.get(commandId) ?? []);
+    if (found.length === 0 || found.length < writes.length) continue;
     // A pass before this one may have found a field that was not written.
-    if (of.other.length === 0 && !known.some(({ code }) => code === NOT_WRITTEN)) {
-      held.add(row.commandId);
-    }
-    const issues = of.left.flatMap((field) =>
-      known.some((issue) => issue.field === field) ? [] : [{ field, code: NOT_WRITTEN }],
-    );
+    const isWhole = found.every(({ other }) => other.length === 0);
+    if (isWhole && !known.some(({ code }) => code === NOT_WRITTEN)) held.add(row.commandId);
+    const issues = found
+      .flatMap(({ left }) => left)
+      .flatMap((field) =>
+        known.some((issue) => issue.field === field) ? [] : [{ field, code: NOT_WRITTEN }],
+      );
     if (issues.length > 0) untold.push({ row, issues });
   }
   await addIssues(tx, projectId, untold);
@@ -218,7 +246,7 @@ export async function knownOf(
       const rows = staged.filter(({ sourceObject }) => sourceObject === object.source);
       if (rows.length === 0) continue;
       if (access) await loadRows(access.rows, object, rows);
-      const held = access && (await heldRows(tx, run.projectId, access, object, rows));
+      const held = access && (await heldRows(tx, run, access, object, rows));
       const owners = { ...object, fields: object.fields.filter(({ to }) => 'system' in to) };
       for (const row of rows) {
         const { values } = applyPlan(owners, row.columns, row.cells, began.options);
