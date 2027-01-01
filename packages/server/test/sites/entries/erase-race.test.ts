@@ -259,13 +259,16 @@ it('200 rounds: a booking released at the same time as the erasure', async () =>
     expect(isEmpty(entry)).toBe(true);
     expect(entry).toMatchObject({ state: 'failed', error_code: 'person_erased' });
     const [booked] = (await outcomesOf(side.t)).filter((o) => o.source_id === given.sourceId);
-    expect(booked).toMatchObject({ record_id: given.recordId, lead_record_id: null });
+    // Whichever was first, the visit is gone from the outcome: with the erasure, or with the release.
+    expect(booked).toMatchObject({
+      record_id: given.recordId,
+      lead_record_id: null,
+      visitor_id: null,
+      landing: null,
+      consent: 'denied',
+    });
     if (entry.outcome_id === null) first.erased += 1;
-    else {
-      first.released += 1;
-      // It was released when the erasure came: the visit of its outcome went with it.
-      expect(booked).toMatchObject({ visitor_id: null, landing: null, consent: 'denied' });
-    }
+    else first.released += 1;
   });
   expect(first.released).toBeGreaterThan(0);
   expect(first.erased).toBeGreaterThan(0);

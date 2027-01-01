@@ -7,6 +7,8 @@
 //   a record that is empty already only its own entries tell whom to look for; the others stay.
 //   It is also what keeps the job `sites.entry` free of deadlock: it holds an entry while it makes a
 //   new lead, so an erasure must take the entries before it takes anything of the record store.
+// * One record in each change: a second call in the same change would take its entries after the
+//   outcomes of the first, against the order of locks.
 // * A failure with the code `entries_moved` changed nothing: run the whole change again.
 // * What the same person sends while the change is open is not seen by it, and may be joined to the
 //   record by then. Once it is committed call it again: a second call costs little and finds these.
@@ -15,10 +17,9 @@
 // their ids. Never a visitor's row: a withdrawal takes that first and the entries after it.
 import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import { publishedSchemaIn } from '../../packs/schema.ts';
-import { changeSiteOutcome, SiteOutcomeError } from '../outcomes.ts';
 import { readEntryBinding } from './binding.ts';
 import { entryRecords, inside } from './records.ts';
-import { ask, EMPTIED, endWithoutLead, uuid } from './store.ts';
+import { ask, clearVisit, EMPTIED, endWithoutLead, uuid } from './store.ts';
 
 /** An entry its change holds, as far as emptying it asks. */
 export type HeldEntry = {
@@ -134,14 +135,7 @@ async function clearVisits(
       order by id for update`,
     [tx.tenantId, outcomeIds, typeId, recordId],
   );
-  for (const id of outcomeIds) {
-    try {
-      await changeSiteOutcome(tx, id, { visitorId: null, landingUrl: null, consent: 'denied' });
-    } catch (error) {
-      // The outcome is gone, and with it the visit. Thrown before anything is written.
-      if (!(error instanceof SiteOutcomeError) || error.code !== 'no_outcome') throw error;
-    }
-  }
+  for (const id of outcomeIds) await clearVisit(tx, id);
 }
 
 /**

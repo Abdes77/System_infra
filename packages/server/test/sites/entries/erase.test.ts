@@ -209,7 +209,7 @@ describe('an erasure and the job of the entry', { timeout: 30_000 }, () => {
 
 describe('a booking or an order of an erased person', { timeout: 30_000 }, () => {
   for (const suspect of [false, true]) {
-    it(`held${suspect ? ' and suspect' : ''}: it ends, and releasing it changes nothing`, async () => {
+    it(`held${suspect ? ' and suspect' : ''}: it ends, and releasing it brings nothing back`, async () => {
       const who = someone();
       const lead = await staffLead(side, { email: who.email });
       const seen = await visit();
@@ -223,7 +223,8 @@ describe('a booking or an order of an erased person', { timeout: 30_000 }, () =>
       await erase(side, lead.id);
       await expectErased(side, entryId);
       const before = await entryOf(side, entryId);
-      const given = outcome(side.site, { via: 'booking', kind: 'booking', sourceId: newId() });
+      // The booking still knows the visit it came with, and its outcome is recorded with it.
+      const given = outcome(side.site, { via: 'booking', kind: 'booking', ...seen });
       const { id } = await inChange(side.t, async (tx) => {
         const made = await recordSiteOutcome(tx, given);
         await releaseEntry(tx, entryId, made.id);
@@ -235,6 +236,9 @@ describe('a booking or an order of an erased person', { timeout: 30_000 }, () =>
         record_id: given.recordId,
         state: 'counted',
         lead_record_id: null,
+        visitor_id: null,
+        landing: null,
+        consent: 'denied',
       });
       await inChange(side.t, (tx) => closeEntry(tx, entryId, 'not_booked'));
       await expectErased(side, entryId);

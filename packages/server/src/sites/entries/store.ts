@@ -20,6 +20,7 @@ import { type Row, type TenantReadTx, type TenantWriteTx, writeEvent } from '@er
 import { newId } from '@erp/db/id';
 import type { Ticket } from '../door/index.ts';
 import type { SiteRef } from '../host.ts';
+import { changeSiteOutcome, SiteOutcomeError } from '../outcomes.ts';
 import { cutLanding, visitorNow } from '../visitor.ts';
 import {
   answersText,
@@ -207,10 +208,25 @@ async function lockEntry(tx: TenantWriteTx, entryId: string): Promise<Locked> {
 const wrongState = (): EntryError =>
   new EntryError('wrong_state', 'site entry: its state does not allow that');
 
+/** Takes the visit off an outcome, for a person who was erased; everything else of it stays. */
+export async function clearVisit(tx: TenantWriteTx, outcomeId: string): Promise<void> {
+  try {
+    await changeSiteOutcome(tx, outcomeId, {
+      visitorId: null,
+      landingUrl: null,
+      consent: 'denied',
+    });
+  } catch (error) {
+    // The outcome is gone, and with it the visit. Thrown before anything is written.
+    if (!(error instanceof SiteOutcomeError) || error.code !== 'no_outcome') throw error;
+  }
+}
+
 /**
  * Releases a held entry once its booking or order stands: `received`, no longer suspect, with the
  * outcome the caller recorded, whose lead the entry's job fills in. The same call again does
- * nothing, nor does one for an entry whose person was erased meanwhile: the booking goes on.
+ * nothing. An entry whose person was erased meanwhile stays as it is and the booking goes on, but the
+ * visit the caller wrote on its outcome is emptied: the erasure took it off the entry.
  */
 export async function releaseEntry(
   tx: TenantWriteTx,
@@ -221,7 +237,7 @@ export async function releaseEntry(
   const outcome = uuid(outcomeId, 'outcomeId');
   const row = await lockEntry(tx, id);
   if (row.outcome_id === outcome) return;
-  if (row.state === 'failed' && row.error_code === 'person_erased') return;
+  if (row.state === 'failed' && row.error_code === 'person_erased') return clearVisit(tx, outcome);
   if (row.state !== 'held') throw wrongState();
   // Read, not locked: it is of the caller's own change, and never one of another site.
   const own = await ask(

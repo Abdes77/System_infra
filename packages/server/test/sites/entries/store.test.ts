@@ -301,11 +301,13 @@ describe('releaseEntry and closeEntry', () => {
     expect(await entry(other)).toMatchObject({ state: 'received', outcome_id: its });
   });
 
-  it('release of an entry whose person was erased meanwhile does nothing', async () => {
+  it('release of an entry whose person was erased meanwhile leaves it as it is, also without the outcome', async () => {
     const id = await entryIn('held', { kind: 'booking' });
     await inChange(t, (tx) => endWithoutLead(tx, { id }, 'person_erased', { all: true }));
     const erased = await entry(id);
     await release(id, await bookingOutcome());
+    expect(await entry(id)).toEqual(erased);
+    await release(id, newId());
     expect(await entry(id)).toEqual(erased);
   });
 

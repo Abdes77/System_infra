@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": {
-    "id": "TWS8S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8d5a51cf30d36e15bb042400b34af26793cae9ba",
-    "issued": false,
-    "issued_at": "2027-01-01T07:18:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -47,9 +38,17 @@
       "attempts": 0
     },
     "TWS8S05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 2/8",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server apps/ tools/ --shard 6/8"
+      ],
+      "done_at": "2027-01-01T10:48:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS8S06": {
       "status": "todo",
@@ -80,13 +79,5 @@
     "TWS8S08"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T21:37:22Z",
-  "last_failure": {
-    "id": "TWS8S05",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS8S05.md) says:\nEverything of the step is built, and every test of \"Done when\" passes. What is missing is one entry in a file this step may not change: `node tools/verify.mjs --only check`, which the gate runs, is red without it.\n\n**What is wrong, and the change that is needed.** The brief asks for `registerRecordReaction('sites.entries.forget', async () => false)`. The check `assistant-actions` and docs/HOWTO.md (\"Tell the assistant that something reacts to a save\", point 3) ask that a file with such an answer stands in `NEVER_REACTS` of `tools/checks/assistant-actions.mjs`. `tools/checks` is under \"Do not change\", so I did not touch it, and I did not word the reaction so that the check no longer sees it. The entry goes below the one for `packages/server/src/sites/jobs.ts`:\n\n```js\n  // Empties a deleted record out of what strangers sent to the websites (TWS8); as above.\n  'packages/server/src/sites/entries/clean-job.ts': ['record.deleted'],\n```\n\nTried on a copy of the check outside `tools/`, since removed: `assistant-actions ok: 364 procedures have a row, 16 files say whether they react to a save`. It is the only failure of `pnpm check`. The HOWTO asks for an independent review of that entry; the",
-    "log": null,
-    "at": "2027-01-01T07:16:03Z"
-  }
+  "runner_started_at": "2026-12-31T21:37:22Z"
 }
