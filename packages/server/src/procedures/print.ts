@@ -563,7 +563,10 @@ export const print = {
         outputId: output.id,
         userId: user.id,
         fileId: output.fileId as string,
-        fileName: attachedFileName(titleOf(ctx.config, output), output),
+        fileName: attachedFileName(
+          ctx.config.pages.find((p) => p.id === output.pageId),
+          output,
+        ),
       };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };
       // 1. The file becomes an attachment no sweep removes for a day.

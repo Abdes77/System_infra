@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
-import { deferred, fakeApi, flush, meOf } from './helpers.tsx';
+import { deferred, FakeApiError, fakeApi, flush, meOf } from './helpers.tsx';
 
 // Loaded at the first use, which takes the machine's time and not the test's clock.
 await import('../../src/data/files.ts');
@@ -79,6 +79,17 @@ it('the address the first asked for opens no file once the second is known', asy
   link.resolve(LINK);
   expect(await ended).toMatchObject({ code: 'UNAUTHENTICATED' });
   expect(tab.followed).toEqual([]);
+  expect(tab.close).toHaveBeenCalledTimes(1);
+});
+
+it('the second is not told why the first was refused', async () => {
+  const link = deferred<typeof LINK>();
+  const second = await mount(() => link.promise);
+  const ended = files.open(...FILE).catch((error: unknown) => error);
+  await flush();
+  await second();
+  link.reject(new FakeApiError('NOT_FOUND'));
+  expect(await ended).toMatchObject({ code: 'UNAUTHENTICATED' });
   expect(tab.close).toHaveBeenCalledTimes(1);
 });
 
