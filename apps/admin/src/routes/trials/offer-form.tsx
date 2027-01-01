@@ -11,7 +11,7 @@ import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input, Textarea } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { api, errorCode, issuesOf } from '../../api';
+import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { sameSession } from '../../staff-session';
 import {
   ChoiceRow,
@@ -121,16 +121,18 @@ export function OfferForm({
 
   /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
   const unsure = useRef(false);
-  /** The ids that were there before the first save of a new offer: what it stored is not among them. */
-  const known = useRef<Set<string> | null>(null);
+  /** The first save of a new offer: what was sent, and the ids of what was there before it. */
+  const first = useRef<{ sent: TrialOfferSaveInput; ids: Set<string> } | null>(null);
   const sameStaff = useSameStaff(open);
 
   const save = useMutation({
     mutationFn: async (input: TrialOfferSaveInput) => {
       await sameStaff();
       if (input.id !== undefined) return api.trials.offers.save(input);
-      if (!unsure.current)
-        known.current = offers.data ? new Set(offers.data.offers.map((o) => o.id)) : null;
+      if (!unsure.current) {
+        const there = offers.data?.offers.map((o) => o.id);
+        first.current = there ? { sent: input, ids: new Set(there) } : null;
+      }
       const made = unsure.current ? await madeBefore(input) : undefined;
       return api.trials.offers.save(
         made ? { ...input, id: made.id, expectedVersion: made.version } : input,
@@ -177,22 +179,25 @@ export function OfferForm({
   });
 
   /**
-   * The new offer an earlier save stored without an answer that came back: one for the same person,
-   * code and plan that was not there before. It is changed then, and no second one is made. When the
-   * list cannot be read the save fails as well, and can be tried again.
+   * The new offer the first save stored without an answer that came back: this person's own, for whom
+   * and for what that save named, and not there before. It is changed then, and no second one is made.
+   * Anybody else's is left alone: the save is sent as it is, and the server refuses it where it must.
+   * When the list cannot be read the save fails as well, and can be tried again.
    */
   async function madeBefore(input: TrialOfferSaveInput): Promise<TrialOffer | undefined> {
-    const before = known.current;
-    if (!before) return undefined;
-    const now = await queryClient.fetchQuery({ ...offersQuery({}), staleTime: 0 });
+    if (!first.current) return undefined;
+    const { sent, ids } = first.current;
+    const [now, me] = await Promise.all([
+      queryClient.fetchQuery({ ...offersQuery({}), staleTime: 0 }),
+      queryClient.fetchQuery(meQuery()),
+    ]);
     return now.offers.find(
       (o) =>
-        !before.has(o.id) &&
-        o.status !== 'ended' &&
-        o.scope === input.scope &&
-        o.planKey === input.planKey &&
-        (o.code ?? null) === (input.code ?? null) &&
-        (o.email ?? null) === (input.email ?? null),
+        !ids.has(o.id) &&
+        o.createdBy === me.staffId &&
+        isFor(o, sent) &&
+        // A published one is fixed: for somebody or something else this is another offer.
+        (o.status === 'draft' || (o.status === 'active' && isFor(o, input))),
     );
   }
 
@@ -828,6 +833,17 @@ function TrialLimits({
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** Whether a stored offer is for whom and for what the input names; codes and addresses are stored in lower case. */
+function isFor(offer: TrialOffer, input: TrialOfferSaveInput): boolean {
+  const stored = (text: string | null | undefined) => text?.trim().toLowerCase() ?? '';
+  return (
+    offer.scope === input.scope &&
+    offer.planKey === input.planKey &&
+    stored(offer.code) === stored(input.code) &&
+    stored(offer.email) === stored(input.email)
   );
 }
 

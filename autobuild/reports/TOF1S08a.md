@@ -33,13 +33,14 @@ The review (`TOF1S08a.review.md`) asked for changes. Repaired, each with a test 
 
 - After somebody else's save a choice (an end or none, all kinds or some) stays together with the fields under it, and the form names the other answer with what stood under it.
 - A draft that somebody published meanwhile: whom it is for, code, address and plan take the published values, the drawer says so, and everything else that was typed stays.
-- A new offer whose save got no answer: the next save changes the one that was stored and makes no second.
+- A new offer whose save got no answer: the next save changes the one that this person stored and makes no second. A colleague's offer for the same code or plan is never changed (second look).
 - The earlier versions are read at each opening, and the drawer says when they cannot be.
 - The text for a missing export names both causes.
 
 | Run after the repairs | Result |
 |---|---|
 | `pnpm test apps/admin/ packages/i18n/` | exit 0, 2,043 tests |
+| after the second look: `pnpm test apps/admin/test/trials` | exit 0, 124 tests |
 
 Whole run: owed until TOF1S08b
 

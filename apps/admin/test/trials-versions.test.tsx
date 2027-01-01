@@ -503,22 +503,58 @@ describe('a new offer whose save got no answer', () => {
     await type(field(dialog(), named('days')), '14');
   };
   const drafts = () => stored.filter((o) => o.code === 'spring-fair');
+  /** The next save is stored, in lower case as the server does, and its answer is lost. */
+  const loseAnswer = () => {
+    const store = fake.save.getMockImplementation() as (v: unknown) => Promise<unknown>;
+    fake.save.mockImplementationOnce(async (input: TrialOfferSaveInput) => {
+      await store({ ...input, code: input.code?.toLowerCase() ?? null });
+      throw new TypeError('Failed to fetch');
+    });
+  };
 
   it('and was stored: the next save changes that one and makes no second', async () => {
     await draw();
     await fillNew();
-    const store = fake.save.getMockImplementation() as (v: unknown) => Promise<unknown>;
-    fake.save.mockImplementationOnce(async (input: unknown) => {
-      await store(input);
-      throw new TypeError('Failed to fetch');
-    });
+    await type(field(dialog(), named('code')), 'Spring-Fair');
+    loseAnswer();
     await saveDraft();
     expect(dialog().isConnected).toBe(true);
     expect(drafts()).toHaveLength(1);
     await type(field(dialog(), named('days')), '15');
     await saveDraft();
-    expect(drafts()).toMatchObject([{ days: 15, status: 'draft' }]);
-    expect(rowIds().filter((id) => id === drafts()[0]?.id)).toHaveLength(1);
+    expect(stored.filter((o) => o.code?.toLowerCase() === 'spring-fair')).toMatchObject([
+      { days: 15, status: 'draft' },
+    ]);
+    expect(rowIds()).toHaveLength(4);
+  });
+
+  it('and was stored, and the code is another by now: that draft gets it', async () => {
+    await draw();
+    await fillNew();
+    loseAnswer();
+    await saveDraft();
+    await type(field(dialog(), named('code')), 'meadow-fair');
+    await saveDraft();
+    expect(drafts()).toHaveLength(0);
+    expect(stored.filter((o) => o.code === 'meadow-fair')).toHaveLength(1);
+    expect(rowIds()).toHaveLength(4);
+  });
+
+  it('while a colleague made one for the same: theirs is never changed, and the server refuses', async () => {
+    await draw();
+    await fillNew();
+    fake.save.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await saveDraft();
+    const theirs = offer({
+      ...{ id: 'z1', family: 'z1', code: 'spring-fair', planKey: 'large', createdBy: 's2' },
+      ...{ days: 60, status: 'draft' as const },
+    });
+    stored = [theirs, ...stored];
+    refused = 'code_taken';
+    await saveDraft();
+    expect(lastSaved().id).toBeUndefined();
+    expect(refusalAt(field(dialog(), named('code')))).toBe(issue('code_taken'));
+    expect(stored[0]).toEqual(theirs);
   });
 
   it('and was not stored: the next save makes it', async () => {

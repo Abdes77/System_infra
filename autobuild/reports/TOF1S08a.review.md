@@ -1,4 +1,4 @@
-Verdict: **changes needed** (2 MUST, 3 SHOULD)
+Verdict: **changes needed** (after the second look: 1 MUST, 1 SHOULD, both in `madeBefore`)
 
 # Review of TOF1S08a
 
@@ -53,3 +53,20 @@ Independent review of `af84464baa`. The code was judged, not the report.
 ## Not looked at
 
 No browser was started: 360 px, both directions, focus during the fading of a real dialog and the browser time are judged from code and the report only. No whole verify, no lint or type check, no run against a real server or database.
+
+## Second look
+
+On `d825922528`. Verdict: **changes needed**, only in `madeBefore`. Findings 1, 2, 4, 5 and 6 are repaired; 3 is repaired in part, and its repair brings a new fault.
+
+Ran: `pnpm test apps/admin/test/trials`, exit 0, 122 tests; a scratch test of four cases, deleted again.
+
+- **MUST: `madeBefore` can take a colleague's offer for one's own and change it** (`offer-form.tsx:184-197`). Seen. It looks for an offer of the same kind, plan, code and address that was not in the list before the first save, and does not look at who made it.
+  - Someone publishes an offer for everyone on a plan, the save gets no answer and was not stored. Meanwhile a colleague publishes their own for that plan. The second try then makes a new version of the colleague's offer: 60 days and a title become 14 days and none, for every new visitor, and the page says "is published". Nobody is told. Before the repair this was refused with `plan_offer_exists`.
+  - With a draft the colleague's draft is overwritten.
+  - Needed: take only an offer whose `createdBy` is the person signed in, and send the new offer as it is otherwise, so that the server refuses it. Needs a test with a colleague's offer.
+- **SHOULD: a code or address typed with capitals is not found again** (`offer-form.tsx:194-195`). Seen: `Spring-Fair` still makes two drafts, because the server stores lower case and the comparison is with what was typed. Compare in lower case. The same happens when code or plan is changed between the two tries; comparing with what was sent first would cover it.
+- NOTE: when the list of offers was not there at the first save, `known` is null and a second draft can still be made.
+- NOTE: of a language that only the offer holds, a typed text is hidden and not sent when a colleague emptied both texts of that language: `languagesOf` goes by the titles alone (`queries.ts:134`). Seen. Such a language cannot be added on this page, so it is rare.
+- NOTE: no test has a second `stale`. Tried here: the days typed first stay, a language the newest version adds is shown and sent back, and the newest days are named.
+
+In order: `afterStale` and the lines of the newest choice, a published draft, the reading at each opening (an answer while the form is open changes the earlier versions and what can follow, never what was typed), and the new texts. Not looked at: as above.
