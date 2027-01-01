@@ -20,7 +20,7 @@ import { seedTenant, signInAs, type TestSession } from '../../../src/testing.ts'
 import { bytesOf, sha256Hex } from '../../files/support.ts';
 import { type Answer, callAs } from '../api.ts';
 import { PLAN } from '../world.ts';
-import { register } from './ready.ts';
+import { register } from './register.ts';
 import { type At, type IntakeWorld, okOf, sqlOf } from './support.ts';
 
 /** An answer of `intake.preview.get`, as far as a case reads it. */

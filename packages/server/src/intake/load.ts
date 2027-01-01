@@ -12,6 +12,7 @@ import { type JobContext, jobEvent } from '@erp/jobs';
 import { commitInSlice } from './collect.ts';
 import { type Batch, type BatchRun, handOver, prepareBatch, type SkippedRow } from './hand-over.ts';
 import { markOf } from './known.ts';
+import { isAsSeen } from './room.ts';
 import { addIssues, type RowPlace, setRefused } from './settle.ts';
 import {
   change,
@@ -205,7 +206,8 @@ export function atPlace(plan: IntakePlan, { place, batch }: NextBatch): Turn {
 /**
  * The last commit of a turn of a load that goes on: the rows the batch leaves out get their end, its
  * lines go to T06C, whose end wakes the load, and the cursor moves. Without lines the load's own event
- * is queued in the same commit. Throws `Overtaken`, nothing written, when the load moved meanwhile.
+ * is queued in the same commit. Throws `Overtaken`, nothing written, when the load moved meanwhile, or
+ * when another import took of the room that was counted for the new records of the batch.
  */
 export async function commitTurn(
   ctx: JobContext,
@@ -219,6 +221,7 @@ export async function commitTurn(
     apply: async (tx) => {
       await lockAsRead(tx, at);
       const { done, total } = await progressOf(tx, at);
+      if (batch && !(await isAsSeen(tx, batch.imports))) throw new Overtaken();
       if (batch) await settleSkipped(tx, ids.projectId, batch);
       const importId = batch?.lines.length ? (await handOver(tx, ids, batch)).importId : null;
       const skipped = batch?.skipped.length ?? 0;

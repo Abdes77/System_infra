@@ -4,7 +4,7 @@
 // the columns come from the customer's file as the cells do.
 import { expect } from 'vitest';
 import { LONG_MS, openDesk, planned, useJobs } from './preview.ts';
-import { register } from './ready.ts';
+import { register } from './register.ts';
 import { type At, okOf } from './support.ts';
 
 /** What makes a spreadsheet take a cell for a formula, or cut it off from what stands before it. */

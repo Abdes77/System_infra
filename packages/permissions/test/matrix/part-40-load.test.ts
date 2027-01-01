@@ -8,10 +8,6 @@
 // Everything goes through the API as a signed-in member, whose role is published anew for each
 // test. The tables are staged by SQL: a role may not save a plan that names a field hidden from it,
 // but a plan may have been saved before the right was lost.
-//
-// The switch, as in `packages/server/test/isolation/intake-cases/ready.ts`: a part is registered once a
-// file of `part-40-load-ready/` names it (`["preview"]`, `["load"]`), or with TIMPS_CASES=all.
-// TIMPSS12a removes both.
 import { newId } from '@erp/db/id';
 import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -28,7 +24,6 @@ import {
   type Storage,
   useJobs,
 } from '../../../server/test/isolation/intake-cases/preview.ts';
-import { entriesOf, isReady } from '../../../server/test/isolation/intake-cases/ready.ts';
 import { okOf } from '../../../server/test/isolation/intake-cases/support.ts';
 import {
   type Fate,
@@ -53,14 +48,11 @@ afterAll(async () => {
 
 const STORAGES: readonly Storage[] = ['json', 'table'];
 const PARTS = ['preview', 'load'] as const;
-const entries = entriesOf(new URL('./part-40-load-ready/', import.meta.url));
 const TEST_MS = 60_000;
 
 for (const part of PARTS) {
   it(`the cases of ${part} are listed: ${STORAGES.length * loadCases.length}`, () => {
     expect(STORAGES.length * loadCases.length).toBeGreaterThanOrEqual(100);
-    const unknown = entries.filter((entry) => !(PARTS as readonly string[]).includes(entry));
-    expect(unknown, 'entries that name no part').toEqual([]);
   });
 }
 
@@ -417,7 +409,7 @@ describe.each(STORAGES)('an import on %s storage', (storage) => {
   );
 
   const tests = { preview: testPreview, load: testLoad };
-  for (const part of PARTS.filter((name) => isReady(name, entries))) {
+  for (const part of PARTS) {
     for (const c of loadCases) {
       it(
         `TIMPS matrix ${part}: ${storage}, reads ${c.read}, creates ${c.create}, updates ${c.update}, ${c.marks}`,

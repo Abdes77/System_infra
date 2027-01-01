@@ -27,6 +27,7 @@ import {
   RECORDS_IMPORT_JOB,
 } from '../procedures/csv-import.ts';
 import { checkPlan } from './plan.ts';
+import { type ImportsSeen, roomFor } from './room.ts';
 import {
   bytesOfCells,
   type IntakeRow,
@@ -92,16 +93,18 @@ export interface Batch {
   skipped: SkippedRow[];
   /** `BatchRun.after` of the next call. Without it that call may look at the same rows for ever. */
   after: number;
+  /** What the room for its new records was worked out with (`isAsSeen`); null when nothing limits them. */
+  imports: ImportsSeen | null;
 }
 
 /**
  * No further row of the run may be written: `no_access`, the owner is no member any more;
  * `plan_refused`, the plan or the batch is more than the owner may do now; `outdated`, a row that was
- * to be new has a record by now.
+ * to be new has a record by now; `quota_exceeded`, the workspace has no room for the new records.
  */
 export class HandOverRefused extends Error {
   constructor(
-    readonly code: 'no_access' | 'plan_refused' | 'outdated',
+    readonly code: 'no_access' | 'plan_refused' | 'outdated' | 'quota_exceeded',
     options?: ErrorOptions,
   ) {
     super(`intake hand-over: ${code}`, options);
@@ -111,6 +114,9 @@ export class HandOverRefused extends Error {
 
 /** The most pages of staged rows one batch is looked for in. */
 const PAGES_MAX = 5;
+
+/** The bytes of a record's id. */
+const ID_BYTES = 36;
 
 // ---------- what is read ----------
 
@@ -274,8 +280,10 @@ class Filling {
       columns.length === this.columns.length &&
       this.columns.every((column) => Object.hasOwn(cells, column));
     if (!isAlike) return false;
-    const bytes = this.#bytes + bytesOfCells({ cells });
-    if (bytes > IMPORT_MAX_BYTES) {
+    // As in a file: with the id, and what stands between the cells. The first row always fits, since
+    // `prepareRow` leaves out one whose cells alone are too much.
+    const bytes = this.#bytes + bytesOfCells({ cells }) + ID_BYTES + columns.length + 1;
+    if (this.lines.length > 0 && bytes > IMPORT_MAX_BYTES) {
       this.#isOver = true;
       return false;
     }
@@ -423,6 +431,12 @@ export async function prepareBatch(
   if (lines.length === 0 && skipped.length === 0 && isEnd) return null;
   const header = ['id', ...columns];
   if (lines.length > 0) await judge(access, { typeId, mode, header, lines });
+  let imports: Batch['imports'] = null;
+  if (lines.length > 0 && mode === 'create') {
+    const room = await roomFor(ctx, lines.length);
+    if (!room.isEnough) throw new HandOverRefused('quota_exceeded');
+    imports = room.imports;
+  }
   return {
     mode,
     typeId,
@@ -433,6 +447,7 @@ export async function prepareBatch(
     rows,
     skipped,
     after,
+    imports,
   };
 }
 

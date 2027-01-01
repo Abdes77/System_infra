@@ -28,7 +28,7 @@ import {
   useJobs,
   type Who,
 } from './preview.ts';
-import { register } from './ready.ts';
+import { register } from './register.ts';
 import { type At, okOf, sendEvent } from './support.ts';
 
 const TOPICS = ['records.import.done', 'records.import.fail', 'records.import.cancel'];

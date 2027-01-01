@@ -9,14 +9,17 @@
 // A hash that says more than the record holds hides the difference for good, a missing one costs one
 // more write. So it is given only while everything is as the load began: its plan, the options that
 // change a cell, and the staged rows, which a later collect, preview or load would have replaced or
-// judged anew. No value of a row leaves this file but the hash and the owner, which go on the link.
+// judged anew; and only for a record that holds what the row gave it (`held.ts`), because a right, a
+// member or a record may have come between the hand-over and now. No value of a row leaves this file but
+// the hash and the owner, which go on the link.
 import { isDeepStrictEqual } from 'node:util';
-import type { JsonObject, TenantDb, TenantReadTx } from '@erp/db';
+import type { JsonObject, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { applyPlan, type IntakePlan, type IntakeValue, type PlanObject } from '@erp/intake';
 import type { JobContext } from '@erp/jobs';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
+import { lackingOf, type Reader } from './held.ts';
 import {
   hashOfRow,
   type IntakeRow,
@@ -25,7 +28,7 @@ import {
   type RowContext,
   rowContext,
 } from './rows.ts';
-import type { Known, KnownOf, StagedRow } from './settle.ts';
+import { addIssues, type Known, type KnownOf, type StagedRow } from './settle.ts';
 import { type ProjectOptions, projectOwner } from './store.ts';
 
 /** The options of a project that change a cell. */
@@ -116,12 +119,83 @@ function hashOf(
   return hashOfRow(ctx, object, row);
 }
 
+/** The code of a value the store left out because the person could not write its field at the time. */
+const NOT_WRITTEN = 'field_not_writable';
+
+/**
+ * The cells this write, and a pass before it, gave the record. Without those of a dropped value: of it
+ * nothing was handed over, or an empty cell.
+ */
+function handedCells(
+  ctx: RowContext,
+  object: PlanObject,
+  row: IntakeRow,
+  { pass, action }: StagedRow,
+): Record<string, string> {
+  const parts =
+    pass === 1
+      ? [prepareRow(ctx, object, row, 1, action)]
+      : [prepareRow(ctx, object, row, 1, 'create'), prepareRow(ctx, object, row, 2, action)];
+  return Object.fromEntries(
+    parts.flatMap(({ cells, dropped }) =>
+      Object.entries(cells).filter(([column]) => !dropped.includes(column)),
+    ),
+  );
+}
+
+/**
+ * The writes of `rows` whose record holds all that the row gave it. A field the write left as it was,
+ * though nobody said so, is told on its row as an issue: the import named no error for it, and the
+ * report would count the row as if all of it had been written.
+ */
+async function heldRows(
+  tx: TenantWriteTx,
+  projectId: string,
+  { rows: ctx, ...reader }: Access,
+  object: PlanObject,
+  rows: readonly StagedRow[],
+): Promise<Set<string>> {
+  const type = ctx.tables.get(object.source)?.type;
+  if (!type) return new Set();
+  const handed = rows.map((row) => ({
+    commandId: row.commandId,
+    cells: handedCells(ctx, object, row, row),
+  }));
+  const lacking = await lackingOf(tx, reader, type, handed);
+  const staged = await tx.query<{ rowNo: number; issues: { field: string; code: string }[] }>(
+    `select row_no as "rowNo", issues from tenant.intake_rows
+      where tenant_id = $1::uuid and project_id = $2::uuid and object_no = $3::int
+        and row_no = any($4::int[]) and issues <> '[]'`,
+    [tx.tenantId, projectId, rows[0]?.objectNo ?? 0, rows.map(({ rowNo }) => rowNo)],
+  );
+  const issuesOf = new Map(staged.map(({ rowNo, issues }) => [rowNo, issues]));
+
+  const held = new Set<string>();
+  const untold: Parameters<typeof addIssues>[2][number][] = [];
+  for (const row of rows) {
+    const of = lacking.get(row.commandId);
+    const known = issuesOf.get(row.rowNo) ?? [];
+    if (of === undefined) continue;
+    // A pass before this one may have found a field that was not written.
+    if (of.other.length === 0 && !known.some(({ code }) => code === NOT_WRITTEN)) {
+      held.add(row.commandId);
+    }
+    const issues = of.left.flatMap((field) =>
+      known.some((issue) => issue.field === field) ? [] : [{ field, code: NOT_WRITTEN }],
+    );
+    if (issues.length > 0) untold.push({ row, issues });
+  }
+  await addIssues(tx, projectId, untold);
+  return held;
+}
+
 /**
  * The `KnownOf` of a load, for `settleImport` and `settleRun`: hash and owner of the staged rows, by
  * the run's own plan and the options of its mark; nothing for a run without a mark, or once the plan,
  * an option, the staged rows or their preview are not those it began with, and no hash once the owner
- * of the project is no member any more. The rows are prepared with the owner's rights of now, so ask
- * for it at every turn, close to the write. Outside a transaction: it reads the person's rights.
+ * of the project is no member any more, or for a record that lacks something of its row (`heldRows`).
+ * The rows are prepared with the owner's rights of now, so ask for it at every turn, close to the
+ * write. Outside a transaction: it reads the person's rights.
  */
 export async function knownOf(
   ctx: Pick<JobContext, 'db' | 'tenantId' | 'idempotencyKey'>,
@@ -139,16 +213,18 @@ export async function knownOf(
     const known = new Map<string, Known>();
     const began = await asItBegan(tx, run);
     if (!began) return known;
-    const rowsWith = person && (await contextOf(tx, run.projectId, began, person));
+    const access = person && (await contextOf(tx, run.projectId, began, person));
     for (const object of began.plan.objects) {
       const rows = staged.filter(({ sourceObject }) => sourceObject === object.source);
       if (rows.length === 0) continue;
-      if (rowsWith) await loadRows(rowsWith, object, rows);
+      if (access) await loadRows(access.rows, object, rows);
+      const held = access && (await heldRows(tx, run.projectId, access, object, rows));
       const owners = { ...object, fields: object.fields.filter(({ to }) => 'system' in to) };
       for (const row of rows) {
         const { values } = applyPlan(owners, row.columns, row.cells, began.options);
         known.set(row.commandId, {
-          contentHash: rowsWith && hashOf(rowsWith, object, row, row),
+          contentHash:
+            access && held?.has(row.commandId) ? hashOf(access.rows, object, row, row) : null,
           sourceOwner: ownerOf(values.ownerId),
         });
       }
@@ -157,15 +233,21 @@ export async function knownOf(
   };
 }
 
-/** What the rows are prepared with, every read in the transaction of the settling. */
-function contextOf(
+/** What the rows are prepared with, and the records read. */
+type Access = Reader & { rows: RowContext };
+/** Every read of it is in the transaction of the settling. */
+async function contextOf(
   tx: TenantReadTx,
   projectId: string,
   { plan, options }: { plan: IntakePlan; options: CellOptions },
   { access }: Recipient,
-): Promise<RowContext> {
+): Promise<Access> {
   const inside: TenantDb = { tenantId: tx.tenantId, read: (fn) => fn(tx) };
   const { schema, policy, storeDeps } = access;
   const store = createRecordStore({ ...storeDeps, db: inside });
-  return rowContext({ db: inside, projectId, plan, options, access: { schema, policy, store } });
+  const rows = await rowContext({
+    ...{ db: inside, projectId, plan, options },
+    access: { schema, policy, store },
+  });
+  return { rows, store, policy };
 }

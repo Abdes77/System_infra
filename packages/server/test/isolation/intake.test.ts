@@ -14,8 +14,7 @@
 //   answers.ts           15, who has an account here
 //
 // Those of the preview, the load and the report (track TIMPS, TIMPSS02) are titled `TIMPS case <n>: …`
-// and stand before their code too. A case runs once `intake-cases/ready/` names it, or with
-// TIMPS_CASES=all (`intake-cases/ready.ts`; TIMPSS12a removes the switch):
+// and were written before their code too:
 //
 //   preview.ts           7 and 13, what may be read no more; 16 at the start of a preview
 //   load.ts              2, 4, 5, 6, 17 and 18; 16 at the start of a load
