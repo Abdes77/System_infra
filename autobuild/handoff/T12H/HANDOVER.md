@@ -36,11 +36,12 @@ and lets its own gate pass them. All other open steps stand on each other.
 - After each merge our `plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md` are there and `git diff --no-renames --stat <merged main> -- autobuild/archive` prints nothing.
 - **Never run a test from a second worktree:** its migrations stay in the shared test databases. Repair, with no test running: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, then `pnpm db:setup`, `pnpm db:migrate --target test`.
 - A push without `[skip ci]` in its newest commit starts a GitHub run once a pull request is open (order 1031: one run per track).
+- **The whole `pnpm verify` takes more than two hours here** (about 4,440 test files), longer than a background command may run: `node tools/verify.mjs --only typecheck|lint|check`, then `--only test --shard 1/2` and `2/2`, as GitHub splits it, on one commit.
 - A gate takes 77 to 86 minutes: repeat `gate --wait 540` in the background until it is no longer `running`.
 
 ## Open findings
 
-- Chain F builds T12HS15c and T12HS16a on `claude/final-build-t12h-e-2` (order 1471) from 2497b7ea45; join it between two steps.
+- Chain F builds on `claude/final-build-t12h-e-2` (order 1471): T12HS15c is joined (1757c3f619); T12HS16a is being built there, join it between two steps. `ab.mjs` still shows T12HS15c as open: the brief says what the run does when it reaches it.
 - KWS20 (`pnpm kpi:payments`) cannot run: T12HS17 repairs it.
 - `packages/server-admin/test/lifecycle/stack.slow.test.ts`: known reds, T12HS17.
 - `packages/server/test/auth/signin-second-factor.test.ts`, "an altered, expired, foreign-keyed or malformed value reads as none": red once in the gate of T12HS08b, green in the repeat; the file is main's.
