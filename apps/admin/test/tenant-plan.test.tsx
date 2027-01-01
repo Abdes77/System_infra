@@ -871,22 +871,25 @@ describe('a change of the plan', () => {
     expect(select().value).toBe('small');
   });
 
-  it('keeps the question open with the reason when the server refuses', async () => {
-    await draw();
-    await choose('small');
-    await click(planButton());
-    link.answer = async (path, input) => {
-      if (path === 'overrides.setPlan') {
-        throw refusal('VALIDATION', { issues: [{ path: 'planKey', code: 'unknown_plan' }] });
-      }
-      return answer(path, input);
-    };
-    await click(button(dialog(), tx('planTab.save')));
-    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
-      tx('planTab.issue.unknown_plan'),
-    );
-    expect(said()).toBe('');
-  });
+  it.each(['unknown_plan', 'plan_retired'])(
+    'keeps the question open with the reason when the server refuses: %s',
+    async (code) => {
+      await draw();
+      await choose('small');
+      await click(planButton());
+      link.answer = async (path, input) => {
+        if (path === 'overrides.setPlan') {
+          throw refusal('VALIDATION', { issues: [{ path: 'planKey', code }] });
+        }
+        return answer(path, input);
+      };
+      await click(button(dialog(), tx('planTab.save')));
+      expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+        tx(`planTab.issue.${code}`),
+      );
+      expect(said()).toBe('');
+    },
+  );
 
   it('does not offer a retired plan unless it is the present one', async () => {
     await draw();

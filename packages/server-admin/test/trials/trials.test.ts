@@ -519,6 +519,38 @@ describe('trials.extend', () => {
     });
   });
 
+  it('never to an earlier end, nor further than 365 days from now; nothing is written then', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 20);
+    const end = (await trialRow(tenantId)).trial_ends_at as Date;
+    for (const [until, code] of [
+      [future(19), 'before_end'],
+      [new Date(end.getTime() - 1).toISOString(), 'before_end'],
+      [new Date(Date.now() + 365 * DAY + 60_000).toISOString(), 'too_far'],
+      ['9999-12-31T00:00:00.000Z', 'too_far'],
+    ] as const) {
+      const res = await extend(tenantId, { until });
+      expect(issuesOf(res), until).toEqual([{ path: 'until', code }]);
+    }
+    expect((await trialRow(tenantId)).trial_ends_at).toEqual(end);
+    expect(await staffAuditRows(owner.staffId, `tenant:${tenantId}`)).toEqual([]);
+    for (const until of [end.toISOString(), future(365)]) {
+      expect((await extend(tenantId, { until })).status, until).toBe(200);
+    }
+  });
+
+  it('keeps the reason of each change in its audit row, whatever is changed later', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    const reason = `Waiting for their order ${'x'.repeat(400)}`;
+    expect((await extend(tenantId, { reason })).status).toBe(200);
+    expect((await call('overrides.setStage', { tenantId, graceDays: 20 })).status).toBe(200);
+    expect((await trialRow(tenantId)).override_reason).toBeNull();
+    const rows = await staffAuditRows(owner.staffId, `tenant:${tenantId}`);
+    const kept = rows.find((r) => r.action === 'trials.extend');
+    expect(JSON.parse(kept?.detail as string).reason).toBe(reason);
+  });
+
   it('extends a trial that just ended: restricted becomes trialing again', async () => {
     const tenantId = await newTenant();
     await setTrialEnd(tenantId, -2);
