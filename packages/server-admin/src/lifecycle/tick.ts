@@ -481,7 +481,7 @@ export async function runLifecycleTick(
       // that many that hold slow down nothing. Each holds for a while, so none comes twice.
       for (
         let looks = 0;
-        looks < HOLDING_LOOKS && slice.left() >= LIFECYCLE_STOP_MARGIN_MS;
+        looks < HOLDING_LOOKS && (looks === 0 || slice.left() >= LIFECYCLE_STOP_MARGIN_MS);
         looks += 1
       ) {
         const claimed = await claimOperation(run, null);
