@@ -263,8 +263,8 @@ describe('a subscription that ended with a debt', () => {
 });
 
 describe('when a failure of an ended subscription starts the clock', () => {
-  it('a debt Stripe wrote off starts it, one that is paid, void, forgiven or never tried does not', async () => {
-    for (const [settle, starts] of [
+  it('a debt Stripe wrote off keeps it, one that is paid, void, forgiven or never tried does not', async () => {
+    for (const [settle, stays] of [
       [(id: string) => rig.mock.writeOff(id, 'max_payment_attempts'), true],
       [(id: string) => rig.mock.writeOff(id, 'subscription_canceled'), true],
       [(id: string) => rig.mock.writeOff(id, 'user_forgiven'), false],
@@ -277,6 +277,9 @@ describe('when a failure of an ended subscription starts the clock', () => {
       ],
     ] as const) {
       const { tenantId, invoice } = await endedUnpaid();
+      // The end started it, for the invoice was owed then.
+      const since = await clockOf(tenantId);
+      expect(since).not.toBeNull();
       const failed = about('invoice.payment_failed', invoice);
       await rig.hold(async () => {
         await settle(invoice);
@@ -284,9 +287,7 @@ describe('when a failure of an ended subscription starts the clock', () => {
       await done(failed);
       const now = rig.mock.state.invoices.get(invoice);
       const label = `${now?.status} ${JSON.stringify(now?.status_details ?? null)}`;
-      expect(await clockOf(tenantId), label).toEqual(
-        starts ? new Date(failed.created * 1000) : null,
-      );
+      expect(await clockOf(tenantId), label).toEqual(stays ? since : null);
     }
   });
 
