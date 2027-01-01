@@ -1,0 +1,57 @@
+STATUS: DONE
+
+# TWS12S04 · The owner's own website on the main domain
+
+## Done when
+
+The full list of the gate, in one command: `bash autobuild/handoff/TWS12/side.sh packages/db/test/site-main-domain.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/payments-cancel.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/sites/main-domain-apart.test.ts packages/server/test/custom-domains-safety.test.ts packages/server/test/domains`
+→ `Test Files 54 passed (54)`, `Tests 3322 passed (3322)`, `side: typecheck exit 0`, `lint exit 0`, `check exit 0`, `side: tests exit 0, static exit 0`.
+
+After that run only one test fixture (`staff-roles/matrix.test.ts`) and two comments changed (in `api-contract-admin/src/sites.ts` and `procedures/sites.ts`). On the last code `side.sh` ran once more with the new tests, packages/server-admin/test/sites, packages/api-contract-admin/test and the matrix: `Test Files 12 passed (12)`, `Tests 902 passed (902)`, typecheck, lint and check exit 0.
+
+1. **The function.** `packages/db/test/site-main-domain.test.ts` (22 cases, in databases of its own, because who the owner is depends on every active company): each refusal of point 1 with no row changed on any surface; `erp_client` gets `42501`; two sites at once, 20 rounds, one owner each time; a workspace, a portal or a website that holds or asks for either name, before and after; `staff` switched off or the company closed while the call waits; a second company with `staff`, by its overrides or a plan; on and off twice; off after every way to lose the right.
+2. **The procedure and the alert.** `packages/server-admin/test/sites/main-domain.test.ts` (23 cases, databases of its own): the order permission, fresh sign-in (16 minutes, no time, a broken time), ids, hosting; `sites.manage`, `sites.switch` and `support` are `FORBIDDEN`; another company is refused and neither a name nor a log row is written; `app.`, `admin.`, `mail.`, `a.b.` and `www.app.` are reached by no field of the input and can be requested by nobody; what each log holds. The alert opens for each of the three reasons, stands, and resolves when the names are off or the right is back. The contract's test shows that the input has four fields and none for a name.
+3. **Apart from the app.** `packages/server/test/sites/main-domain-apart.test.ts` (19 cases): (a) the cookies of real answers: sign-in by code on `app.` and on a workspace, at Google, by OpenID Connect; the start of SAML; the hand-over; the portal; the staff console with both steps; signing out. None has a `Domain`, and a search of every source finds no setting that would; (b) `POST` with the origin of the main domain, its `www.` or `null` is 403 at the client API, the portal and the staff API with a valid session, while the same call from the own page goes through; no procedure of the three contracts answers to `GET`; (c) no answer carries an `access-control-*` header; (d) the site app on both names sets no cookie, and its `Strict-Transport-Security` is `max-age=31536000`. All three surfaces refuse the main domain and all below it, also while a website has it.
+4. The isolation tests know the new function among those of the staff (`client-functions.test.ts`, `definer-functions.ts`).
+5. `docs/THREAT_MODEL.md` has two rows under "Boundaries": who can get the name, and what the page shares with `app.` and `admin.`, each with its proof and what is left.
+6. `docs/DECISIONS.md` has the four lines of the brief, three more, and the `CONTRACT` line. `docs/contracts/tenancy.md` 1.7 and 3 and `tools/contract-frozen.json` are changed.
+
+Also run, by following names (134 files and then 66): server-admin gate, overrides, tenant-access, boundary, staff-roles, auth, finder, experiments, rollouts, credits; server isolation (staff side), security, sites/domains, procedures/site-domains; db site-domains and platform; apps/admin; tools/checks. The first run had one red case, `staff-roles/matrix.test.ts` (see Deviations); repaired, it is green with the rest.
+
+The finding that the brief wants in the final message only is there and not here.
+
+## Deviations:
+
+- **The names change before the company's database is opened**; `stop` opens it first. So a refused company has no row in its log, as "nothing is written" asks, and the names can be taken from a company whose deletion runs or failed half-way, where the alert would otherwise stand with no press that ends it. That call takes the names, has its row in the staff audit, and answers `CONFLICT` `deletion_running` or `deletion_begun`.
+- **Refusals have names of their own**: besides `not_connected` and `hosting_unavailable` the conflicts are `not_the_owner`, `more_than_one_owner`, `hostname_taken`. A main domain the database does not take for a hostname (`localhost`) is `not_connected`.
+- **`(c)` has one exception, which was there before**: the website chat's two routes answer a preflight of any origin, because they are made for foreign pages. They read no cookie and never allow one. The test names them and holds that no other source sets such a header.
+- **A second company counts also when it has `staff` by a plan**, while a plan makes nobody the owner (a line in docs/DECISIONS.md).
+- **`audit.ts` got no line**: everything that is not listed there as read-only is audited already.
+- **Tests outside "Owns"**, each a list or fixture that has to know the new thing: `gate.test.ts`, `staff-roles/matrix.test.ts` (their made-up sessions did not say when they signed in, which real ones always do; the procedure answers 403 `fresh` to that), `coverage.test.ts`, `overrides/no-record-data.test.ts`, `tenant-access/logged.test.ts`, `fleet/alert-rules.test.ts`, `client-functions.test.ts`, `sites/support.ts`.
+- **`.env.example`**: `HOSTING_SITE_PROJECT_ID` is now for the staff project too. `docs/ARCHITECTURE.md` changed also where staff procedures, rows of access and alert rules are listed, not in section 10 alone.
+
+## Skipped:
+
+None. Connecting the names and the first real call are 12.TWS12-2 of `docs/HUMAN_TODO.md`, which stands there already.
+
+## Used:
+
+- `site_domain_request` and its locks (4500), `platform.tenant_overrides`, `tenant_runtime`'s way of counting a feature; `platformApi`; `checkDomain` of the hosting adapter; `appDomain`, `isHostname`, `dropSiteHost`; `staffTenantDb`, `onSite` and `record` of S02; `assertFresh` of payments.ts, moved unchanged to `procedures/fresh.ts`; `defineAlertRule`; `twoRegions`, the stand-in identity provider and the staff sign-in helpers in the tests.
+- No search for outside code: all of it is platform-specific (rule 14). No new dependency, no copied file. No screen: S10 builds it.
+
+## For the chain session:
+
+- **12.TWS12-2 needs more than it says**: the staff project must have `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID`, or the answer is `hosting_unavailable`. The owner's company needs the override `staff` (and be the only one), `sites.core` and `sites.domains`, and its site a free address and its yes. I did not edit `docs/HUMAN_TODO.md`, because the brief names no line for it.
+- S10: `giveMainDomain({ tenantId, siteId, on, reason })`, permission `sites.mainDomain`, answers as `get`; refusals as above, and `SIGNIN_REQUIRED` `fresh`. The two names stand in `addresses` with `kind: 'custom'`.
+- S16: the alert is `sites_main_domain`, params `tenantId`, `siteId`, `reason` (`not_active`, `staff_lost`, `more_than_one`).
+- The two names are not stopped by the limit of three own names, but they count when the company then asks for another one (`site_domain_request` of 4500 counts every own name).
+- Both names stay connected at the hosting after `on: false`; only the company's own `siteDomains.remove` and the 48-hour rule take a name off the project, as for any own name.
+- Any later procedure that needs a fresh sign-in can use `assertFresh` of `packages/server-admin/src/procedures/fresh.ts`.
+
+## Repaired after the shared run:
+
+- **What**: the shared whole run had one red case, `packages/server-admin/test/lifecycle/alert-rules.test.ts`, "deletion_due: a queued automatic deletion within 7 days, through the fleet tick": `report.units` was 29 and the test says 28. The number is now 29, and the comment above it names the new rule. The comment also said "these ten rules" of the data lifecycle; `LIFECYCLE_RULES` has eleven, so it says eleven. No product code changed.
+- **Cause**: this step put `sites_main_domain` in `FLEET_RULES` (17 rules before, 18 now). The default part `rules` runs `FLEET_RULES` and then `LIFECYCLE_RULES` (11), one unit for each rule whose interval it claims: 29. I changed the count in `fleet/alert-rules.test.ts` (17 to 18), but not this second one, and the step's own test list does not hold the folder `lifecycle`.
+- **Why 29 is right**: the joined list has 29 codes, all different, with `sites_main_domain` once, and the part claims each code once per interval. The brief puts the rule in `fleet/alert-rules.ts` (Owns; point 5), so it belongs in the default part. In this test the part looks only at the test's three tenants, and none has a website with the main domain, so the rule raises nothing; the test's check of `deletion_due` is unchanged and green.
+- **Run**: `bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet` → `Test Files 25 passed (25)`, `Tests 341 passed (341)`, typecheck, lint and check exit 0. The whole run was not repeated.
+- **For S06a (three rules) and S07b (four rules, a fleet part)**: each new rule changes the list and the number in `packages/server-admin/test/fleet/alert-rules.test.ts` and the number and comment in `packages/server-admin/test/lifecycle/alert-rules.test.ts`; `ADS_WRONG_ACCOUNT_RULE` stays last in `FLEET_RULES` (`fleet/ads-rules.test.ts`). The new part `sites` changes the lists of parts in `packages/server-admin/test/` `revenue/daily.test.ts`, `experiments/tick.test.ts`, `automations/part.test.ts` and `playbooks/work.test.ts`. None of these but the first is in the folders their briefs run.

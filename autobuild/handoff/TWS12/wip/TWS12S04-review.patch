@@ -24,6 +24,36 @@ index 4a05a23f9..49eee1040 100644
  | Staff roles and self-escalation (not in the inventory) | a staff member gives themselves or others more than they hold, changes their own role, removes the last manager, or the seed widens an edited role | `staff.manage` on every role and user procedure; `exceeds_own_rights`, `owner_fixed`, `own_account` and `last_manager` refusals; one advisory lock (`lockStaffChanges`) and the editor's rights read fresh under it, also in `pnpm staff:owner`; a disable ends staff sessions and support access, a role change ends staff sessions, and a loss of `support.signin` ends support access; the seed only inserts missing roles | `packages/server-admin/test/staff-roles/rules.test.ts`, `packages/server-admin/test/staff-roles/roles.test.ts`, `packages/server-admin/test/staff-roles/users.test.ts`, `packages/server-admin/test/staff-roles/matrix.test.ts`, `packages/server-admin/test/staff-roles/gate.test.ts`, `packages/server-admin/test/staff-integration/owner-lock.test.ts`, `packages/server-admin/test/staff-integration/owner-commit.test.ts`, `packages/server-admin/test/staff-integration/role-reach.test.ts`, `tools/seed/platform.test.ts`, `tools/staff/test/owner.test.ts` |
  | Hand-off and invitation tokens | a hand-off is reused, used after 60 s or on another tenant's host; an invitation of A is accepted on B | one-time hashed hand-off redeemed only on its tenant's host; invitation accepted only on its workspace's host, and only with a session issued for that host (a session carried over from another address answers 401: Fable review of T01AS09) | `packages/server/test/contract/session-handoff.test.ts`, `packages/server/test/handoff.test.ts`, `packages/server/test/isolation/cross-cutting.test.ts`, `packages/server/test/auth/invitation-session-host.test.ts` |
  | Hand-off and invitation tokens | a signed-in user who is not the recipient accepts an invitation whose id they learned | the library's own recipient check, untested | F-04 |
+diff --git a/packages/server-admin/test/lifecycle/alert-rules.test.ts b/packages/server-admin/test/lifecycle/alert-rules.test.ts
+index eafeacebc..0a1b2c6f0 100644
+--- a/packages/server-admin/test/lifecycle/alert-rules.test.ts
++++ b/packages/server-admin/test/lifecycle/alert-rules.test.ts
+@@ -410,12 +410,13 @@ describe('the rules of the data lifecycle', () => {
+     ]);
+     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
+ 
+-    // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
++    // The default `rules` part of the fleet tick runs these eleven rules after those of T11D (five),
+     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
+     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
+     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
+-    // figures of track TAB2, the foreign advertising account of track TADH and the two of the
+-    // advertising money (track TADY).
++    // figures of track TAB2, the foreign advertising account of track TADH, the two of the
++    // advertising money (track TADY) and the main domain with a company that may not have it
++    // (`sites_main_domain`, track TWS12).
+     const rules = defaultFleetParts().find((p) => p.name === 'rules');
+     const report = await rules?.run({
+       now: NOW,
+@@ -423,7 +424,7 @@ describe('the rules of the data lifecycle', () => {
+       cursorPrefix: PREFIX,
+       tenantIds,
+     });
+-    expect(report?.units).toBe(28);
++    expect(report?.units).toBe(29);
+     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
+     sent.length = 0;
+     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
 diff --git a/packages/server/test/sites/main-domain-apart.test.ts b/packages/server/test/sites/main-domain-apart.test.ts
 index e24cb1e0d..fb9d71a64 100644
 --- a/packages/server/test/sites/main-domain-apart.test.ts

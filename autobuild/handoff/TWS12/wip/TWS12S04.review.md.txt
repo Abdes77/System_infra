@@ -31,3 +31,14 @@ No code of the product was changed.
 - Not run, as the brief says: the whole verify and the package tests.
 
 What the brief wants in the final message only is there and not here.
+
+## Repair after the shared run, read by another agent
+
+The repair is right. Nothing changed by me. By reading only; I ran no tests.
+
+- **29 is right.** `defaultFleetParts()` runs `rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES])`. `FLEET_RULES` has 18 entries, `LIFECYCLE_RULES` has 11, and the 29 codes all differ.
+- **The new one is `sites_main_domain`.** The step's commit 54a55da2a adds exactly one line to `FLEET_RULES`, `SITES_MAIN_DOMAIN_RULE`, and does not touch `LIFECYCLE_RULES`: 17 + 11 = 28 before, 29 now. It stands 17th in the list, not last, because `ads_wrong_account` has to stay last (`fleet/ads-rules.test.ts`).
+- **Not loosened.** The number is still compared exactly, and the diff holds only the number and the comment. The checks of `deletion_due` around it are the same.
+- **The comment is true.** It names 18 rules before the eleven of the lifecycle, and each is in `FLEET_RULES`. The earlier "ten" was already wrong: the list had eleven before this step.
+- **No rule is evaluated twice behind the count.** Each rule is claimed by its code (`claimSlot`), and a second claim in the same interval answers false and is not counted. So a code listed twice would not run twice and would not raise the number. The number alone would therefore not show such a double entry; the exact lists in `fleet/alert-rules.test.ts` and in this file do, each for its own list, and no code is in both.
+- **What the number does not say.** A unit is a rule whose interval was claimed. With only `tenantIds` given, the rules about a platform, a database or an operation are counted but not evaluated, as before the repair. `sites_main_domain` is about a tenant, so it is evaluated here, for the test's three ids alone.
