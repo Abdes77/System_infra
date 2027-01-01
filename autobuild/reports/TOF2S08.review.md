@@ -61,3 +61,37 @@ A few points about amounts that lie outside the files of this review were given 
 | `pnpm test` with `states` and `matrix` of `packages/server/test/billing-stage/` | exit 0, 121 tests passed |
 
 Not run: a whole `pnpm verify`, the other files of `test/billing/`, and the browser suites. Nothing was asked of Stripe itself. No server was left running.
+
+## TOF2S08a
+
+Reviewed: `git show 893492af97` (a total multiplied from a rounded amount), with `adapters/stripe-decimals.ts`, every reader of `priceView` and `shownPrice`, the three contracts, and the pages that show a price (`views/signup/offer-terms.tsx` and its three callers, `views/billing/plan-cards.tsx`, `views/module.tsx`). The reviewer did not see the work. No source file was changed by this review; one test was added.
+
+### Problems found
+
+1. **The signup page had no test for a price without a total (note; repaired with a test).** The page already leaves the total line out when `total` is null, but every test gave a total with a price. Added to `apps/client/test/signup-terms.test.tsx`: "a price without a total (an amount that is rounded up): per seat, no total line, and it goes on" (the amount per seat, no total line and no multiplied amount, the sentence about tax and the payment page, the button available, `seen` with the amount per seat, and the way to the payment page). With the page made to multiply the amount itself, it fails; that was put back.
+
+### Checked and found right
+
+- **Every total that is still told is exact.** Only two places multiply: `total` of `signup.terms` and `toPay.total` of `billing.status`. Both now need an amount that turns back into Stripe's own number (`toStripe(fromStripe(x)) === x`), and Stripe's factor is 1 or 100, so the product is what the payment page asks for, before tax, which the page says. A line of ours is exact by its check. A price by tiers, with a free amount or with parts of Stripe's own unit has no `unit_amount` and was told as none before.
+- **No path shows a multiplied rounded amount.** `billing.plans` and `shell.module` tell the amount per user only, and so do the pages; the pages multiply nothing. `priceView` is the one place that turns a Stripe price into an amount; `yearlyAmount` in `change.ts` multiplies in Stripe's units, to compare only.
+- **`rounded` stays inside.** `signup.terms`, `billing.plans` and `shell.module` each name their fields; `toPay` is absent when it is set. `stillHolds` and `samePrice` compare amount, currency, interval and tax as before, so a rounded price is started and sold (tested).
+- **Nothing else is refused.** Only `transform_quantity` turns a price that was told into none; a rounded price keeps its amount, so the signup and the billing page go on as before.
+- **The tests fail with the rule out.** Taken out one at a time and put back: the guard of `total` (1 test fails), the guard of `toPay` (1), `transform_quantity` (2), the comparison that sets `rounded` (2).
+
+### Noted, not changed
+
+- A price that divides the number of users is "refused" only where a price must have been read: a `signup.start` without `seen` still sells it, and so do `billing.checkout` and `billing.change`, which do not ask `priceView`. On the billing page such a plan cannot be chosen any more, also by a company that has it; no plan is sold so today.
+- `billing.preview` tells Stripe's own sums rounded up once (`fromStripe`, by its stated rule): never multiplied, and less than one unit above what is charged.
+- For S09: when the total is left out and the tax is in the price, nothing on the signup page says that the amount per user is rounded up or that the payment page shows what is charged.
+- One order of events for a plan still sold by its lookup key, below one unit per user and in the customer's favour, was given to the chain session directly.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` of `signup/terms.test.ts` and `billing/held-price.test.ts`, once for each of the four rules taken out | exit 1 each, as above; files restored |
+| `pnpm test apps/client/test/signup-terms.test.tsx`, with the page changed and as it is | exit 1 (the new test), then exit 0 |
+| `pnpm test` of `signup/{terms,price}.test.ts`, `billing/{held-price,procedures}.test.ts`, `shell/module.test.ts`, `apps/client/test/signup-terms.test.tsx` | exit 0, 6 files, 145 tests |
+| `pnpm typecheck` in `apps/client` and `packages/server`; `biome check` of the changed test | exit 0 |
+
+Not run: a whole `pnpm verify`, the whole test folders, the browser suites. Nothing was asked of Stripe itself. Nothing was committed or pushed, and no server was left running.
