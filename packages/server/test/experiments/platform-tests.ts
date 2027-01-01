@@ -51,6 +51,7 @@ export function platformRow(over: Partial<TestRow> = {}): TestRow {
     rev: 2,
     createdAt: now,
     updatedAt: now,
+    returnWanted: null,
     ...over,
   };
 }

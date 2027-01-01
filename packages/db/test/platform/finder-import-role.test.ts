@@ -13,7 +13,8 @@ import { tenantDatabases, unsafeDbEnv, withConn } from '../../src/testing.ts';
 import { scratchDatabases } from '../dated/scratch.ts';
 import { asImport, EXPECTED_RIGHTS, rightsOf } from '../finder-import.ts';
 
-const RELEASE = '2000-01-01.0';
+// A release of its own: tests that hold the lock of finder-catalogue.ts commit `2000-01-01.0`.
+const RELEASE = '2000-01-09.0';
 const PUT = `select platform_api.finder_catalogue_put($1::text, 'overture', $2::text, 1::int8,
   '{"SE": {"places": 1}}'::jsonb, '{}'::jsonb) as v`;
 const CLEAN = 'select platform_api.finder_catalogue_clean($1::text) as v';

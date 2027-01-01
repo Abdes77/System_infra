@@ -34,6 +34,7 @@ import {
   type UserGroup,
   type UserGroupInput,
 } from '../org.ts';
+import type { OrgChange } from '../vars.ts';
 
 /** An update whose `version` is not the stored one. */
 export class OrgConflictError extends Error {
@@ -125,6 +126,132 @@ export async function lockOrg(tx: SqlRunner): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('tenant.org_units:' || $1, 0))`, [
     tx.tenantId,
   ]);
+}
+
+// ---------- who may move whom (permissions.md §2.15) ----------
+
+/** The members a write changes the same of. */
+export interface MovedMembers {
+  userIds: readonly string[];
+  changes: ReadonlySet<OrgChange>;
+}
+
+/** What a write of units, memberships or groups changes, as it is judged before it is written. */
+export interface OrgMove {
+  tx: SqlRunner;
+  /**
+   * Whom the write moves; asked at most once, and only by who needs it: a tenant none of whose roles
+   * names a role variable reads nothing. The members whose own units and groups change, and those
+   * who have them as colleagues or hold a unit above.
+   */
+  moved(): Promise<MovedMembers[]>;
+  /**
+   * The unit or group whose code or archived state changes: which one the company's directory gives a
+   * person first, or at all, may change with it.
+   */
+  resorted?: { kind: 'org_unit' | 'user_group'; id: string };
+}
+
+/**
+ * How a write by a person is judged. `ahead` runs in the transaction before the org lock is taken
+ * (the lock of role assignments always goes first, so two writes never wait for each other);
+ * `judge` under it, once the write is known to be valid and before anything is written. What either
+ * throws refuses the write whole.
+ */
+export interface OrgJudge {
+  ahead(tx: SqlRunner): Promise<void>;
+  judge(move: OrgMove): Promise<void>;
+}
+
+/**
+ * Those who have a member of one of `unitIds` or `groupIds` as a colleague by it, `except` left out:
+ * who holds the unit, or one above it with the units below, and who is in the group.
+ */
+async function colleaguesBy(
+  tx: SqlRunner,
+  unitIds: readonly string[],
+  groupIds: readonly string[],
+  except: string,
+): Promise<string[]> {
+  if (unitIds.length + groupIds.length === 0) return [];
+  const rows = await tx.query<{ user_id: string }>(
+    `select u.user_id::text as user_id from tenant.user_org_units u
+      where u.tenant_id = $1::uuid and u.user_id <> $4::uuid
+        and (u.org_unit_id = any($2::uuid[])
+             or (u.include_below and u.org_unit_id = any(array(
+                   select c.ancestor_id from tenant.org_unit_closure c
+                    where c.tenant_id = $1::uuid and c.descendant_id = any($2::uuid[])))))
+     union
+     select g.user_id::text from tenant.user_group_members g
+      where g.tenant_id = $1::uuid and g.user_id <> $4::uuid and g.group_id = any($3::uuid[])`,
+    [tx.tenantId, unitIds, groupIds, except],
+  );
+  return rows.map((r) => r.user_id);
+}
+
+/** Whom a change of one member's units and groups moves. */
+async function movedByMembership(
+  tx: SqlRunner,
+  userId: string,
+  before: Membership,
+  after: Membership,
+): Promise<MovedMembers[]> {
+  const idsOf = (m: Membership) => m.units.map((u) => u.orgUnitId);
+  const belowOf = (m: Membership) => m.units.filter((u) => u.includeBelow).map((u) => u.orgUnitId);
+  const primaryOf = (m: Membership) => m.units.filter((u) => u.isPrimary).map((u) => u.orgUnitId);
+  const units = changedIds(idsOf(before), idsOf(after));
+  const below = changedIds(belowOf(before), belowOf(after));
+  const primary = changedIds(primaryOf(before), primaryOf(after));
+  const groups = changedIds(before.groupIds, after.groupIds);
+  const changes = new Set<OrgChange>();
+  if (units.length > 0) changes.add('units');
+  if (below.length > 0) changes.add('below');
+  if (primary.length > 0) changes.add('primary');
+  if (groups.length > 0) changes.add('groups');
+  if (changes.size === 0) return [];
+  const others = await colleaguesBy(tx, units, groups, userId);
+  return [
+    { userIds: [userId], changes },
+    { userIds: others, changes: new Set(['colleagues']) },
+  ];
+}
+
+/** Whom a new list of a group's members moves: who comes or goes, and who stays beside them. */
+function movedByGroup(before: readonly string[], after: readonly string[]): MovedMembers[] {
+  const changed = changedIds(before, after);
+  if (changed.length === 0) return [];
+  const stays = new Set(after);
+  return [
+    { userIds: changed, changes: new Set(['groups']) },
+    { userIds: before.filter((id) => stays.has(id)), changes: new Set(['colleagues']) },
+  ];
+}
+
+/**
+ * Whom a new parent of the unit `id` moves: who holds, with the units below, a unit that was above it
+ * and is not afterwards, or the other way round. A new unit moves nobody: nothing is in it yet.
+ */
+async function movedByParent(
+  tx: SqlRunner,
+  id: string,
+  parentId: string | null,
+): Promise<MovedMembers[]> {
+  const rows = await tx.query<{ user_id: string }>(
+    `with was as (
+       select c.ancestor_id as id from tenant.org_unit_closure c
+        where c.tenant_id = $1::uuid and c.descendant_id = $2::uuid and c.ancestor_id <> $2::uuid),
+     is_now as (
+       select c.ancestor_id as id from tenant.org_unit_closure c
+        where c.tenant_id = $1::uuid and c.descendant_id = $3::uuid)
+     select distinct u.user_id::text as user_id from tenant.user_org_units u
+      where u.tenant_id = $1::uuid and u.include_below
+        and u.org_unit_id = any(array(
+              (select id from was except select id from is_now)
+              union
+              (select id from is_now except select id from was)))`,
+    [tx.tenantId, id, parentId],
+  );
+  return [{ userIds: rows.map((r) => r.user_id), changes: new Set(['below']) }];
 }
 
 // ---------- reads ----------
@@ -316,13 +443,14 @@ interface Saved {
 /**
  * Creates (no `id`) or updates (`id` and `version`) one unit. On an update, an omitted `code` or
  * `archived` keeps the stored value. Refusals are a `ValidationError`; a stale `version` is an
- * `OrgConflictError`.
+ * `OrgConflictError`. `judge` is asked of another
+ * parent, code or archived state.
  */
 export async function saveOrgUnit(
   db: TenantDb,
   actor: Actor,
   input: OrgUnitInput,
-  options: { limits?: OrgLimits } = {},
+  options: { limits?: OrgLimits; judge?: OrgJudge } = {},
 ): Promise<OrgUnit> {
   const creating = input.id === undefined;
   const id = input.id ?? newId();
@@ -334,6 +462,7 @@ export async function saveOrgUnit(
     authorize: async () => {},
     validate: async (tx) => {
       refuse(orgUnitInputIssues(input));
+      await options.judge?.ahead(tx);
       await lockOrg(tx);
       const issues: ValidationIssue[] = [];
       if (creating) {
@@ -375,6 +504,15 @@ export async function saveOrgUnit(
         issues.push({ path: 'parentId', code: 'too_deep' });
       }
       refuse(issues);
+      const archived = input.archived ?? before?.archived;
+      const resorted = code !== before?.code || archived !== before?.archived;
+      if (!creating && (parentChanges || resorted)) {
+        await options.judge?.judge({
+          tx,
+          moved: async () => (parentChanges ? movedByParent(tx, id, input.parentId) : []),
+          ...(resorted ? { resorted: { kind: 'org_unit' as const, id } } : {}),
+        });
+      }
     },
     apply: async (tx) => {
       const code = input.code === undefined ? (before?.code ?? null) : input.code;
@@ -587,10 +725,21 @@ export async function setMembership(
   actor: Actor,
   userId: string,
   units: MembershipUnitInput[],
-  options: { limits?: OrgLimits; groupIds?: string[] } = {},
+  options: { limits?: OrgLimits; groupIds?: string[]; judge?: OrgJudge } = {},
 ): Promise<Membership> {
   const { groupIds } = options;
   let before: Membership = EMPTY_MEMBERSHIP;
+  /** What the user has afterwards; `before` is read by then. */
+  const wanted = (): Membership => ({
+    units: units
+      .map((u) => ({
+        orgUnitId: u.orgUnitId,
+        isPrimary: u.isPrimary ?? false,
+        includeBelow: u.includeBelow ?? true,
+      }))
+      .sort(byUnitId),
+    groupIds: groupIds === undefined ? before.groupIds : ascendingIds(groupIds),
+  });
   const saved = await commitChange<Replaced<Membership>>(db, {
     actor,
     action: 'org_membership.set',
@@ -598,6 +747,7 @@ export async function setMembership(
     authorize: async () => {},
     validate: async (tx) => {
       refuse(membershipInputIssues(userId, units, groupIds, options.limits));
+      await options.judge?.ahead(tx);
       // Always under the lock (not only when a unit or group is added): two replaces of one
       // user's rows never interleave, so neither meets the other's rows half-written.
       await lockOrg(tx);
@@ -641,18 +791,13 @@ export async function setMembership(
         });
       }
       refuse(issues);
+      await options.judge?.judge({
+        tx,
+        moved: () => movedByMembership(tx, userId, before, wanted()),
+      });
     },
     apply: async (tx) => {
-      const after: Membership = {
-        units: units
-          .map((u) => ({
-            orgUnitId: u.orgUnitId,
-            isPrimary: u.isPrimary ?? false,
-            includeBelow: u.includeBelow ?? true,
-          }))
-          .sort(byUnitId),
-        groupIds: groupIds === undefined ? before.groupIds : ascendingIds(groupIds),
-      };
+      const after = wanted();
       await tx.query(
         `delete from tenant.user_org_units where tenant_id = $1::uuid and user_id = $2::uuid`,
         [tx.tenantId, userId],
@@ -837,7 +982,7 @@ export async function saveGroup(
   db: TenantDb,
   actor: Actor,
   input: UserGroupInput,
-  options: { limits?: OrgLimits } = {},
+  options: { limits?: OrgLimits; judge?: OrgJudge } = {},
 ): Promise<UserGroup> {
   const creating = input.id === undefined;
   const id = input.id ?? newId();
@@ -849,6 +994,7 @@ export async function saveGroup(
     authorize: async () => {},
     validate: async (tx) => {
       refuse(groupInputIssues(input));
+      await options.judge?.ahead(tx);
       const issues: ValidationIssue[] = [];
       if (creating) {
         await lockOrg(tx);
@@ -878,6 +1024,13 @@ export async function saveGroup(
       );
       if (taken.length > 0) issues.push({ path: 'key', code: 'key_taken' });
       refuse(issues);
+      if (before !== null && (input.archived ?? before.archived) !== before.archived) {
+        await options.judge?.judge({
+          tx,
+          moved: async () => [],
+          resorted: { kind: 'user_group', id },
+        });
+      }
     },
     apply: async (tx) => {
       const archived = input.archived ?? before?.archived ?? false;
@@ -924,6 +1077,7 @@ export async function setGroupMembers(
   actor: Actor,
   groupId: string,
   userIds: string[],
+  options: { judge?: OrgJudge } = {},
 ): Promise<string[]> {
   let before: string[] = [];
   const saved = await commitChange<Replaced<string[]>>(db, {
@@ -945,6 +1099,7 @@ export async function setGroupMembers(
         }
       }
       refuse(issues);
+      await options.judge?.ahead(tx);
       await lockOrg(tx);
       // `for share`: see a concurrent archive of the group (an update takes no org lock).
       const groups = await tx.query<{ archived: boolean }>(
@@ -964,6 +1119,10 @@ export async function setGroupMembers(
       if (group?.archived === true && userIds.some((id) => !current.has(id))) {
         refuse([{ path: 'userIds', code: 'archived_group' }]);
       }
+      await options.judge?.judge({
+        tx,
+        moved: async () => movedByGroup(before, ascendingIds(userIds)),
+      });
     },
     apply: async (tx) => {
       const after = ascendingIds(userIds);
@@ -1053,6 +1212,11 @@ const ATTRIBUTES_SQL = `with below as (
     order by p.org_unit_id limit 1)`;
 
 type AttributeList = 'orgUnits' | 'orgUnitsBelow' | 'groups' | 'colleagues' | 'primaryOrgUnit';
+
+/** `getUserAttributes` in the transaction `tx`; of an id that is no lower-case UUID, none. */
+export async function attributesIn(tx: SqlRunner, userId: string): Promise<UserAttributes> {
+  return isOrgId(userId) ? readAttributes(tx, userId) : noAttributes();
+}
 
 async function readAttributes(tx: SqlRunner, userId: string): Promise<UserAttributes> {
   const rows = await tx.query<{ list: AttributeList; id: string }>(ATTRIBUTES_SQL, [

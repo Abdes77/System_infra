@@ -22,7 +22,7 @@ import {
 } from '../../src/schema-editor/model.ts';
 import { SchemaEditor } from '../../src/schema-editor/SchemaEditor.tsx';
 import { i18n as english, setValue } from '../forms/helpers.tsx';
-import { COMPANY, id, live, memorySource, type Source, settle } from './helpers.tsx';
+import { COMPANY, id, live, memorySource, SALES, type Source, settle } from './helpers.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -311,6 +311,110 @@ const shownSections = (o: Opened) =>
     s.getAttribute('data-section'),
   );
 
+describe('a formula that is taken out', () => {
+  it('counts where a tag is taken off as well: what reads the field opens as the form has it', async () => {
+    const hides: DraftOp = {
+      op: 'update',
+      id: SALES,
+      body: {
+        name: { en: 'Sales' },
+        grants: {},
+        tagRules: { personal: 'hidden', secret: 'hidden' },
+        rules: { [COMPANY]: { read: { allow: true } } },
+      },
+    };
+    const o = await open({
+      features: [...ON, 'access.tags'],
+      fields: [
+        field(AMOUNT, 'x_amount', { type: 'number', tags: ['secret'] }),
+        field(TOTAL, 'x_total', {
+          type: 'number',
+          tags: ['personal'],
+          computed: { formula: 'x_amount * 2' },
+        }),
+        field(CODE, 'x_code', { type: 'number', computed: { formula: 'x_total + 1' } }),
+        hides,
+      ],
+    });
+    await editField(o, 'total');
+    const opens = () => form(o).querySelector('[data-slot="tag-touches"]')?.textContent;
+    await press(get(form(o), 'checkbox', o.t('data.tags.builtIn.personal.name')));
+    // The amount it reads still hides it, and so what reads it.
+    expect(opens()).toBe('');
+    await press(get(section(o, 'computed'), 'switch', o.t('data.formula.computed.on')));
+    // The field itself opens too, and it is the engine that knows: its tags alone do not say so.
+    expect(opens()).toBe(
+      'Sales will see this field again.Sales will see these fields again, which are made from this one: code.',
+    );
+  });
+
+  it('says of a calculated field itself that it opens with its tag, and not while an input hides it', async () => {
+    const withTags = (amount: string[]) => ({
+      features: [...ON, 'access.tags'],
+      fields: [
+        field(AMOUNT, 'x_amount', {
+          type: 'number',
+          ...(amount.length > 0 ? { tags: amount } : {}),
+        }),
+        field(TOTAL, 'x_total', {
+          type: 'number',
+          tags: ['personal'],
+          computed: { formula: 'x_amount * 2' },
+        }),
+        {
+          op: 'update',
+          id: SALES,
+          body: {
+            name: { en: 'Sales' },
+            grants: {},
+            tagRules: { personal: 'hidden', secret: 'hidden' },
+            rules: { [COMPANY]: { read: { allow: true } } },
+          },
+        } as DraftOp,
+      ],
+    });
+    for (const [amount, words] of [
+      [[], 'Sales will see this field again.'],
+      [['secret'], ''],
+    ] as const) {
+      const o = await open(withTags([...amount]));
+      await editField(o, 'total');
+      await press(get(form(o), 'checkbox', o.t('data.tags.builtIn.personal.name')));
+      expect(form(o).querySelector('[data-slot="tag-touches"]')?.textContent).toBe(words);
+      cleanup?.();
+    }
+  });
+
+  // What kept a role from a calculated field was in part what it was calculated from.
+  it.each([
+    ['with', [...ON, 'access.tags']],
+    ['without', ON],
+  ])(
+    'says %s access.tags that the field is no longer hidden by what it read',
+    async (_, features) => {
+      const o = await open({ features });
+      await editField(o, 'total');
+      const said = () => form(o).querySelector('[data-slot="tags-uncomputed"]')?.textContent;
+      expect(said()).toBeUndefined();
+      const on = get(section(o, 'computed'), 'switch', o.t('data.formula.computed.on'));
+      await press(on);
+      expect(said()).toContain('is no longer hidden or read-only because of the fields it read');
+      expect(said()).toContain('may then see it, with the results already stored in it');
+      expect(form(o).querySelector('[data-slot="tags-computed"]')).toBeNull();
+      await press(on);
+      expect(said()).toBeUndefined();
+    },
+  );
+
+  it('says nothing for a field that was never calculated', async () => {
+    const o = await open({ features: [...ON, 'access.tags'] });
+    await editField(o, 'amount');
+    await turnOn(o, 'computed');
+    await press(get(section(o, 'computed'), 'switch', o.t('data.formula.computed.on')));
+    expect(form(o).querySelector('[data-slot="tags-uncomputed"]')).toBeNull();
+  });
+});
+
 describe('the sections of the field form', () => {
   it('QU05.23 offers each section for its types, closed unless set', async () => {
     const o = await open();
@@ -537,7 +641,7 @@ describe('the sections of the field form', () => {
           initial={draftOf('x_entity', body)}
           taken={new Set()}
           targets={[]}
-          onSubmit={(draft) => submitted.push(draft)}
+          onSubmit={async (draft) => submitted.push(draft) > 0}
           onCancel={() => undefined}
         />
       ),

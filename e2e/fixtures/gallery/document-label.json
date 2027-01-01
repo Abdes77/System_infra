@@ -1,0 +1,38 @@
+{
+  "title": { "en": "Document label" },
+  "feature": "print.templates",
+  "params": [{ "name": "id", "type": "id" }],
+  "vars": [],
+  "root": {
+    "id": "01a2c6aa-1881-7152-97c4-9a9ef7804986",
+    "type": "print.document",
+    "v": 1,
+    "settings": {
+      "typeId": "$id:x_item",
+      "fileName": { "en": "Item label" }
+    },
+    "slots": {
+      "header": [],
+      "body": [
+        {
+          "id": "01a2c6aa-1882-716b-86ec-5ac0588a1ac2",
+          "type": "print.text",
+          "v": 1,
+          "settings": { "text": { "en": "Item label: {= x_title }" }, "style": "title" }
+        },
+        {
+          "id": "01a2c6aa-1882-716c-bb56-5c340707160d",
+          "type": "print.barcode",
+          "v": 1,
+          "settings": {
+            "format": "code128",
+            "source": { "fieldId": "$id:x_title" },
+            "heightMm": 12,
+            "showText": true
+          }
+        }
+      ],
+      "footer": []
+    }
+  }
+}

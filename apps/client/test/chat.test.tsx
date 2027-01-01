@@ -299,7 +299,8 @@ describe('the page /chat', () => {
   it('the plan has no AI chat: the heading and why, no input, and no code of the chat', async () => {
     fake.features = ALL.filter((f) => f !== 'ai.chat');
     const app = await mountApp('/chat');
-    expect(app.heading()).toBe('AI chat');
+    // The code of the page is loaded when it is asked for.
+    await vi.waitFor(() => expect(app.heading()).toBe('AI chat'), { timeout: 5000 });
     expect(app.host.querySelector('[data-slot="chat-not-in-plan"]')?.textContent).toBe(NOT_IN_PLAN);
     expect(app.host.querySelector('[data-slot="chat-block"]')).toBeNull();
     expect(app.host.querySelector('main input, section input, textarea')).toBeNull();
@@ -310,7 +311,7 @@ describe('the page /chat', () => {
   it('is not found on the app host', async () => {
     fake.host.app = true;
     const app = await mountApp('/chat');
-    expect(app.heading()).toBe('Page not found');
+    await vi.waitFor(() => expect(app.heading()).toBe('Page not found'), { timeout: 5000 });
     expect(fake.loaded).not.toContain('block');
   });
 });

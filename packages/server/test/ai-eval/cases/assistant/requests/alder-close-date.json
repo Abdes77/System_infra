@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-alder-close-date",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "expected close for Alder 4 contract is 2027-03-31",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-4-contract}}",
+        "values": {
+          "{{field.deal.expected_close}}": "2027-03-31"
+        }
+      }
+    ]
+  }
+}

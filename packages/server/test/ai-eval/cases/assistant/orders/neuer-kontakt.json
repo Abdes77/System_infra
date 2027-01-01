@@ -1,0 +1,18 @@
+{
+  "id": "assistant.o-neuer-kontakt",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Lege einen neuen Contact namens \"Zimmermann\" an",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.contact}}",
+        "values": {
+          "{{field.contact.last_name}}": "Zimmermann"
+        }
+      }
+    ]
+  }
+}

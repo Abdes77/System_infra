@@ -176,6 +176,49 @@ describe('the connection', () => {
     expect(chat.notice()).toBe(texts.nameAgain);
   });
 
+  it('closed for now: the start says so, without a reason, and the form keeps its words', async () => {
+    await world.server.setOpen(false);
+    const chat = openChat(world);
+    await chat.toggle();
+    chat.type('#name', NAME);
+    await chat.press(texts.start);
+    expect(chat.notice()).toBe('The chat is closed right now. Please try again later.');
+    expect(chat.shown('.form')).toBe(true);
+    expect(chat.value('#name')).toBe(NAME);
+    // No network is another thing, and so is what comes after it.
+    world.server.setOffline(true);
+    await chat.press(texts.start);
+    expect(chat.notice()).toBe(texts.down);
+    world.server.setOffline(false);
+    await chat.press(texts.start);
+    expect(chat.notice()).toBe(texts.closed);
+    await world.server.setOpen(true);
+    await chat.press(texts.start);
+    expect(chat.notice()).toBe('');
+    expect(chat.shown('.talk')).toBe(true);
+  });
+
+  it('closed during a conversation: it says so, the words stay, and "Try again" goes on', async () => {
+    const chat = await talking();
+    await chat.write('Hello');
+    await storeAll(world);
+    chat.type('textarea', 'half a wor');
+    await world.server.setOpen(false);
+    await world.advance(5 * SECOND);
+    expect(chat.status()).toBe('closed');
+    expect(chat.notice()).toBe(texts.closed);
+    expect(chat.lines()).toEqual(['Hello']);
+    expect(chat.button(texts.send).disabled).toBe(true);
+    await chat.press(texts.again);
+    expect(chat.notice()).toBe(texts.closed);
+    await world.server.setOpen(true);
+    await chat.press(texts.again);
+    expect(chat.notice()).toBe('');
+    expect(chat.value('textarea')).toBe('half a wor');
+    await chat.press(texts.send);
+    expect(chat.lines()).toEqual(['Hello', 'half a wor']);
+  });
+
   it('refused in a conversation: the same text, the words stay, and "Try again" goes on', async () => {
     const chat = await talking();
     await chat.write('Hello');

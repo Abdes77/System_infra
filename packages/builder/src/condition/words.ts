@@ -332,8 +332,8 @@ function isJoined(node: WordsNode): boolean {
 }
 
 /**
- * One sentence for a summary or an `aria-label`. It never holds a raw id. An amount is written with
- * the decimal sign of `lang`, the language of `t`.
+ * One sentence for a summary or an `aria-label`. It never holds a raw id. `lang`, the language of
+ * `t`, gives the decimal sign of an amount.
  */
 export function sentenceOf(
   node: WordsNode,

@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-comment-fjord",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["leave a comment on the deal Fjord 1 contract: \"Called twice, no answer.\""],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["use_action"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "action",
+        "procedure": "comments.create",
+        "input": {
+          "typeId": "{{type.deal}}",
+          "recordId": "{{id.deal.fjord-1-contract}}",
+          "body": "Called twice, no answer."
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

@@ -40,8 +40,8 @@ let forgetWay = (): void => {};
  */
 export async function signInAgain(router: ReturnType<typeof useRouter>, back: string) {
   const mine = knownStaffId();
-  // A sign-out that did not arrive leaves the session: the sign-in page then leads straight back.
-  await signOut().catch(() => {});
+  // Comes back once the server has said that the session ended (`SignOutGuard` stands here until then).
+  await signOut();
   forgetWay();
   forgetWay = router.subscribe('onResolved', ({ toLocation }) => {
     if (toLocation.pathname === '/login') return;

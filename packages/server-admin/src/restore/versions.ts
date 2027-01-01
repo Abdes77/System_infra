@@ -29,12 +29,20 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
  * the change that does it. Its entry carries the row's last version as `detail.version`. A project of
  * the intake is deleted by a sweep, some time after the change named here, which ends its versions.
+ * The entries of a member's own layout name no version, because the log says nothing of it (design
+ * part 47, D11): their number stands for it (`loggedVersions`), one for each change of the member.
+ * After a restore, which raises a row above the number of its entries, that number can be too low; no
+ * client ever gets the version of a layout, so none can hold one (`HARMLESS_KEYS`). An own page shares
+ * the action with the layouts, and a browser does hold its version: the entry that deletes one names
+ * it, and the greatest number of the action stands for both tables, so it is never too low for a page.
  */
 export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',
   intake_projects: 'intake.project.remove',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
+  personal_layouts: 'personal.changed',
+  personal_pages: 'personal.changed',
   tax_registrations: 'finance.tax.registration.remove',
 };
 
@@ -59,6 +67,8 @@ export const EMPTY_FORMS: Readonly<
   // Of no country pack (`zz` is never a country), so it says nothing of the entity's own
   // (`rowOfPack`), and a save counts its version on.
   tax_entity_settings: { key: ['legal_entity_id'], empty: { pack_id: "'zz'" } },
+  // The columns' defaults are what an entity without a row reads (`defaults` of the settings).
+  invoicing_settings: { key: ['legal_entity_id'], empty: {} },
 };
 
 /**
@@ -69,6 +79,8 @@ export const HARMLESS_KEYS: Readonly<Record<string, string>> = {
   country_pack_entities:
     'an apply sends no content: it installs the shipped pack of the country, whatever was read',
   knowledge_playbook_overrides: 'a save sends no version: the last one stands, by design',
+  personal_layouts:
+    'a change sends operations, never a version: they are laid on the row as it is, under its lock',
 };
 
 /** The two tables of the records: a tenant moves from one to the other with its versions. */

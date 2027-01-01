@@ -37,6 +37,12 @@ const OF_OURS = { ...FOR_A_YEAR, [NETWORK_CACHE]: 'max-age=3600' };
 /** The most tickets one address gets at one site in a minute: an office of a hundred people. */
 export const TICKET_LIMIT = { windowSeconds: 60, max: 120 } as const;
 
+/**
+ * The most style sheets one address gets at one site in a minute. Each is made of the version in the
+ * database, and the network keeps none under a name that was made up. A page needs one.
+ */
+export const STYLE_LIMIT = { windowSeconds: 60, max: 600 } as const;
+
 /** The design of a version visitors may see: the live one, or one with a yes that still holds. */
 async function designOf(site: LiveSite, versionId: string): Promise<SiteDoc['design'] | null> {
   if (versionId !== site.versionId && !(await mayBeShown(site, versionId))) return null;
@@ -66,11 +72,13 @@ const fileRoute = <K extends OwnFile['kind']>(
   path: SiteRoute['path'],
   kind: K,
   answer: (request: Request, site: LiveSite, file: FileOf<K>) => Promise<Response | null>,
+  limit?: SiteRoute['limit'],
 ): SiteRoute => ({
   method: 'GET',
   path,
   needs: 'live',
   feature: null,
+  ...(limit && { limit }),
   async handle(request, site) {
     if (WRITTEN_OTHERWISE.test(request.url)) return notFound();
     const file = ownFileAt(getPath(request));
@@ -84,16 +92,21 @@ const fileRoutes = (
   assets: () => SiteAssets,
   mayShow: ReturnType<typeof shownPictures>,
 ): readonly SiteRoute[] => [
-  fileRoute('/_s/style/:file', 'style', async (request, site, { versionId, hash }) => {
-    const design = await designOf(site, versionId);
-    if (design === null) return null;
-    const css = siteCss(design);
-    const today = contentHash(css);
-    // No table knows the hash of an earlier release, so a made-up one is answered like an old one.
-    const keep = hash === today ? OF_THE_SITE : KEPT_MINUTE_HEADERS;
-    const headers = { 'Content-Type': 'text/css; charset=utf-8', ...keep };
-    return keptAnswer(request, `"${today}"`, css, headers);
-  }),
+  fileRoute(
+    '/_s/style/:file',
+    'style',
+    async (request, site, { versionId, hash }) => {
+      const design = await designOf(site, versionId);
+      if (design === null) return null;
+      const css = siteCss(design);
+      const today = contentHash(css);
+      // No table knows the hash of an earlier release, so a made-up one is answered like an old one.
+      const keep = hash === today ? OF_THE_SITE : KEPT_MINUTE_HEADERS;
+      const headers = { 'Content-Type': 'text/css; charset=utf-8', ...keep };
+      return keptAnswer(request, `"${today}"`, css, headers);
+    },
+    STYLE_LIMIT,
+  ),
   fileRoute('/_s/style/fonts/:file', 'font', async (request, _site, { file }) => {
     const bytes = assets().fonts.get(file);
     if (bytes === undefined) return null;

@@ -1,0 +1,15 @@
+{
+  "id": "assistant.q-my-tomorrow",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["morning! what do i need to get done tomorrow"],
+  "expect": {
+    "answerIncludes": ["Prepare kick-off slides"],
+    "answerExcludes": ["Renew domain", "{{marker.tenantB}}"],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

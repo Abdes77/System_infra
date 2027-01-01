@@ -6,7 +6,7 @@ import type { ConfigDoc, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { withConn, withTenantConn } from '@erp/db/testing';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
@@ -78,13 +78,12 @@ export function asMigrator<T>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const rows = (await c.query(text, params)) as T[];
-    await c.query('commit');
-    return rows;
-  });
+  return withTenantConn(
+    'migrator',
+    'tenant',
+    tenantId,
+    async (c) => (await c.query(text, params)) as T[],
+  );
 }
 
 // ---------- slots and booking (step TSCHS05) ----------

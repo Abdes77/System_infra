@@ -121,7 +121,7 @@ describe('senderProven of a message', () => {
     const message = emailMessage({ from: `who-${expected}@example.com`, thread: null });
     const { leadId, messageId } = await receive(mail, {
       ...message,
-      metadata: { ...message.metadata, ...(senderProven ? { senderProven } : {}) },
+      metadata: senderProven ? { senderProven } : {},
     });
     expect((await itemOf(leadId, messageId))?.senderProven).toBe(expected);
     // The conversation's own list says the same.
@@ -168,7 +168,7 @@ describe('senderProven of a message', () => {
 
   it('an e-mail without a text has it too', async () => {
     const message = emailMessage({ from: 'picture@example.com', thread: null });
-    const { leadId, messageId } = await receive(mail, { ...message, text: null });
+    const { leadId, messageId } = await receive(mail, { ...message, text: null, metadata: {} });
     const item = await itemOf(leadId, messageId);
     expect(item?.row.values[BODY]).toBeUndefined();
     expect(item?.senderProven).toBe(false);

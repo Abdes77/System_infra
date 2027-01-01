@@ -2,7 +2,15 @@
 // among the ids that the caller may read; `''` when the label field is hidden.
 import { ValidationError } from '@erp/db';
 import { ExprError, LABEL_IDS_MAX } from '../contract.ts';
-import { readAccessOrNull, readSettings, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+import {
+  ofTenant,
+  readAccessOrNull,
+  readSettings,
+  type StoreContext,
+  tableOf,
+  typeOf,
+  UUID,
+} from './get.ts';
 
 export async function labels(
   ctx: StoreContext,
@@ -36,6 +44,7 @@ export async function labels(
       'r.type_id = $1::uuid',
       'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...access.conditions(params),
     ];
     const text = `select r.id::text as id, ${label} as label from ${tableOf(type)} r where ${where.join(' and ')}`;

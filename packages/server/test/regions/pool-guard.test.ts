@@ -21,7 +21,8 @@ import { portalDomain } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { SCIM_PATH } from '../../src/scim/errors.ts';
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
-import { encodeSsoState, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { encodeSsoState, ssoCookie } from '../../src/sso/state.ts';
+import { isPayToken } from '../../src/tenant-payments/pay-token.ts';
 import {
   portalApp,
   portalSignIn,
@@ -190,6 +191,13 @@ describe('a database of another region is an unknown host', () => {
     await expectUnknownHost(app, ask, host);
   });
 
+  it('on the address where somebody pays', async () => {
+    const app = testApp({ reportError: reported });
+    const token = 'x'.repeat(43);
+    expect(isPayToken(token)).toBe(true);
+    await expectUnknownHost(app, (at) => request(at, 'GET', `/api/pay/${token}`), host);
+  });
+
   it('where a company sign-in starts and where its provider sends the browser back', async () => {
     const connectionId = newId();
     const app = testApp({ reportError: reported });
@@ -199,7 +207,7 @@ describe('a database of another region is an unknown host', () => {
     vi.mocked(Date.now).mockReturnValue(minute + 60_000);
     minute += 60_000;
     // The answer is not sent to the sign-in page with a code: that would say there is a workspace.
-    const cookie = `${SSO_STATE_COOKIE}=${encodeSsoState({
+    const cookie = `${ssoCookie('oidc').name}=${encodeSsoState({
       connectionId,
       version: 1,
       host,

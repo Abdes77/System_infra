@@ -21,7 +21,10 @@
 // The run history and the button (T08ES11; design 2.32, 2.36, 2.40, 4.5). `list`, `runs`,
 // `runGet`, `cancel` and `retry` need the same grant as `check`; `start` any member. Every read is
 // of the request's tenant (`t.db`). A run's record and its label are given only when the caller's
-// record store (`t.store`) reads the record; the person who started a run only by id and name. A
+// record store (`t.store`) reads the record; the person who started a run only by id and name. Who
+// started a record trigger's run is who saved the record (its `updatedBy`), so without a readable
+// record they are named only to a caller who reads every record of the type (`readsEveryRecord`,
+// TUI04S01): else `startedBy` is null; that the run started stays visible. A
 // step's stored output can hold what the run's principal read and the caller may not, so
 // `runGet` reduces it per step type to identifiers, the branch and the status (`reducedOutput`):
 // a record id only when the caller's store reads that record, never a value nor a connector's
@@ -40,6 +43,7 @@ import {
   effectiveConfig,
   isMemberRole,
   type LiveObject,
+  PERSON_FIELD,
   rolesOf,
   toSchemaView,
   workflowFormulaIssues,
@@ -59,11 +63,13 @@ import {
 } from '@erp/workflow';
 import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
+import { NO_APPROVERS_LEFT } from '../workflows/approvals.ts';
 import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
 import { draftPolicy } from '../workflows/draft-policy.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
+import { hiddenFor, type PublishHolder, readsEveryRecord } from '../workflows/publish-check.ts';
 import { textIn } from '../workflows/render.ts';
 import {
   cancelRun,
@@ -82,6 +88,18 @@ import { localeOf, namesOf, readableRecords, workflowNames } from './approvals.t
 import { impl } from './base.ts';
 import { draftWithLayers } from './builder.ts';
 import { readOnlyPreview } from './preview-guard.ts';
+
+registerShellEntries({
+  key: 'workflows',
+  place: 'settings',
+  labelKey: 'workflows:menu',
+  opens: { route: '/settings/workflows' },
+  feature: 'workflows.core',
+  right: 'config.edit.workflows',
+  order: 96,
+  icon: 'workflow',
+  soldApart: { aboutKey: 'workflows:about' },
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
@@ -326,9 +344,17 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
   if (runs.length === 0) return [];
   const lang = await localeOf(t);
   const records = await readableRecords(t.store, runs);
+  const labelOf = (r: RunRow): string | undefined =>
+    r.typeId !== null && r.recordId !== null ? records.get(`${r.typeId}/${r.recordId}`) : undefined;
+  const readsEvery = readsEveryRecord({ policy: t.policy });
+  /** The person of the run, null when naming them would tell who saved a record out of reach. */
+  const starterOf = (r: RunRow): string | null => {
+    if (r.triggerKind !== 'record' || labelOf(r) !== undefined) return r.startedBy;
+    return r.typeId !== null && readsEvery(r.typeId, PERSON_FIELD) ? r.startedBy : null;
+  };
   const people = await namesOf(
     t.tenant.id,
-    runs.flatMap((r) => (r.startedBy ? [r.startedBy] : [])),
+    runs.flatMap((r) => starterOf(r) ?? []),
   );
   const published = await workflowNames(t.tenant.id, lang);
   const defined = await definitionNames(
@@ -337,10 +363,8 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
     lang,
   );
   return runs.map((r) => {
-    const label =
-      r.typeId !== null && r.recordId !== null
-        ? records.get(`${r.typeId}/${r.recordId}`)
-        : undefined;
+    const label = labelOf(r);
+    const starter = starterOf(r);
     return {
       id: r.id,
       workflowId: r.workflowId,
@@ -357,7 +381,7 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
         label !== undefined && r.typeId !== null && r.recordId !== null
           ? { typeId: r.typeId, recordId: r.recordId, label }
           : null,
-      startedBy: r.startedBy ? { id: r.startedBy, name: people.get(r.startedBy) ?? '' } : null,
+      startedBy: starter ? { id: starter, name: people.get(starter) ?? '' } : null,
     };
   });
 }
@@ -386,7 +410,7 @@ export function recordTypeOfStep(
 
 /**
  * A step's stored output reduced, by the step's type, to what any holder of the grant may see:
- * `branch` (condition), `approvalId` and `decision` (approval), `recordId` when `readable` says
+ * `branch` (condition), `approvalId`, `decision` and why nobody made it, `reason` (approval), `recordId` when `readable` says
  * the caller's store reads it and `skipped` (record steps), the `email` status, a call's HTTP
  * `status`, `waited`. A member another step type writes, a value of a record, a connector's
  * declared outputs and anything of an unexpected shape are left out. Pure.
@@ -414,6 +438,7 @@ export function reducedOutput(
       if (typeof id === 'string' && UUID.test(id)) out.approvalId = id;
       const decision = own('decision');
       if (typeof decision === 'string' && DECISIONS.has(decision)) out.decision = decision;
+      if (own('reason') === NO_APPROVERS_LEFT) out.reason = NO_APPROVERS_LEFT;
       break;
     }
     case 'createRecord':
@@ -534,10 +559,11 @@ export type ButtonBody = WorkflowBody & {
 
 /**
  * The conditions of a start that do not depend on the record, for the objects of the published
- * configuration: the workflow is an enabled button workflow with every feature it needs on (else
- * `not_found`), the request is no preview that changes nothing (T08ES15: a preview as roles is
- * read-only whatever `x-config-preview` says, configuration.md §8.3) and the person holds one of
- * the trigger's roles (else `forbidden`). The roles are the person's own in the published
+ * configuration: the workflow is an enabled button workflow with every feature it needs on and the
+ * person holds one of the trigger's roles (else `not_found`: whether a workflow of another role is
+ * there is not told), and then the request is no preview that changes nothing (else `forbidden`;
+ * T08ES15: a preview as roles is read-only whatever `x-config-preview` says, configuration.md §8.3).
+ * The roles are the person's own in the published
  * configuration, never a preview's, as a member holds them: a portal role's id among the assigned
  * ones opens nothing (`rolesOf`). They are read when a workflow first asks for them, once.
  * `features: false` leaves the features out (`namedButtons`: what may be named, not started).
@@ -565,12 +591,12 @@ function buttonConditions(
     if (features && !workflowFeatureUnits(body).every((key) => on.has(key))) {
       return { refusal: 'not_found' };
     }
-    if (noChange) return { refusal: 'forbidden' };
     const { roles } = body.trigger;
     if (roles !== undefined && roles.length > 0) {
       const mine = await heldRoles();
-      if (!roles.some((roleId) => mine.has(roleId))) return { refusal: 'forbidden' };
+      if (!roles.some((roleId) => mine.has(roleId))) return { refusal: 'not_found' };
     }
+    if (noChange) return { refusal: 'forbidden' };
     return { body };
   };
 }

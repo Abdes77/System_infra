@@ -1,6 +1,11 @@
 // @erp/api-contract-admin: the staff contract (docs/ARCHITECTURE.md section 13) and the staff
 // roles. Staff only: never imported by the client app.
-export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
+export {
+  type ContractJson,
+  contractToJson,
+  procedureMetas,
+  procedurePaths,
+} from '@erp/api-contract';
 export { advertisingChanges, advertisingChangesErrors } from './advertising/changes.ts';
 export {
   ADVERTISING_MANAGER_PLATFORMS,
@@ -77,16 +82,32 @@ export {
   creditBandSchema,
   creditMonthSchema,
   creditRowSchema,
+  type DatabaseEntry,
+  type DatabaseUpdateInput,
   type DeletionCertificate,
+  databaseEntrySchema,
+  databaseUpdateInputSchema,
   deletionCertificateSchema,
+  type ExperimentApply,
+  type ExperimentConfirm,
   type ExperimentDetail,
   type ExperimentEvent,
+  type ExperimentFamilyMode,
   type ExperimentIndexRow,
+  type ExperimentKind,
+  type ExperimentLimit,
+  type ExperimentLimitsRevision,
   type ExperimentRow,
   type ExperimentSwitch,
   type ExportLink,
+  experimentApplySchema,
+  experimentConfirmSchema,
   experimentEventSchema,
+  experimentFamilyModeSchema,
   experimentIndexRowSchema,
+  experimentKindSchema,
+  experimentLimitSchema,
+  experimentLimitsRevisionSchema,
   experimentRowSchema,
   experimentSchema,
   experimentSwitchSchema,
@@ -105,6 +126,8 @@ export {
   jobFailureSchema,
   jobFailureStateSchema,
   jobsOverviewSchema,
+  type KeptData,
+  keptDataSchema,
   type MergeUnit,
   mergeUnitSchema,
   type OpenRefund,
@@ -187,6 +210,7 @@ export {
   type UpgradeApplyResult,
   type UpgradeCandidate,
   type UpgradeChoicesInput,
+  type UpgradeNotice,
   type UpgradePlanResult,
   type UsageDay,
   type UsageMeter,
@@ -207,7 +231,7 @@ export {
   finderRemovalSchema,
 } from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
-export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
+export { ADMIN_ERRORS, type AdminMeta, adminProcedure, staffViewProcedure } from './meta.ts';
 export {
   type RecordTypeMoveItem,
   type RecordTypeMoveSettings,

@@ -30,7 +30,7 @@ Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with 
 
 ## `Deploy:` line, as far as known (S13b completes it)
 
-- `sites.core` stays off for everyone until tenant migrations 3811, 3812, 3813 and 3814 are in main together (board order 259).
+- (Met on 31 December 2026: 3811 to 3815 are in main 2efc83bb8f; say so in the line.) `sites.core` stays off for everyone until tenant migrations 3811, 3812, 3813 and 3814 are in main together (board order 259).
 - `APP_ENV=production` on the worker; `SITES_RISK_CHECK` empty everywhere.
 - The client app needs 1 GB of memory before `sites.edit` is switched on (`siteImages.add` decodes pictures there).
 - `SITES_DOMAIN` must be a domain apart from the app's, the workspaces' and the portals'; `SITES_SIGNING_KEY`, `HOSTING_SITE_PROJECT_ID` as in `.env.example`.

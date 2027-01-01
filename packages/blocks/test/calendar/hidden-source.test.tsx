@@ -4,7 +4,7 @@
 //
 // Not here: a calendar whose only source the resolver takes out. The block then gets `sources: []`,
 // which its schema refuses, as it must for the builder; the repair belongs in `@erp/config`
-// (autobuild/reports/TUI09S05a.md, "Resolve").
+// (autobuild/archive/TUI09/reports/TUI09S05a.md, "Resolve").
 import type { BlockNode } from '@erp/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ConfigInput, type ConfigObject, resolveConfig } from '../../../config/src/index.ts';

@@ -17,6 +17,7 @@ import {
   DialogTitle,
   Label,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { useState } from 'react';
 import type { OrgDeps } from './org-deps';
 
@@ -27,25 +28,15 @@ type Membership = Awaited<ReturnType<Org['membershipGet']>>;
 /** The state of one unit in the form: present means "member of". */
 type UnitState = { isPrimary: boolean; includeBelow: boolean };
 
-const REFUSALS = new Set([
-  'primary_not_unique',
-  'archived_org_unit',
-  'archived_group',
-  'out_of_range',
-]);
-
-/** The key (under `shell:memberOrg.errors`) for what the API refused with. */
-function problemOf(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (code === 'NOT_FOUND') return 'NOT_FOUND';
-  if (code === 'VALIDATION') {
-    const issues = ((error as { data?: unknown } | null)?.data as { issues?: { code?: string }[] })
-      ?.issues;
-    const issue = issues?.find((i) => REFUSALS.has(i.code ?? ''))?.code;
-    if (issue) return issue;
-  }
-  return 'generic';
-}
+/** The keys (under `shell:memberOrg.errors`) for what the API refused with. */
+export const MEMBER_ORG_PROBLEMS = {
+  NOT_FOUND: 'NOT_FOUND',
+  'VALIDATION:primary_not_unique': 'primary_not_unique',
+  'VALIDATION:archived_org_unit': 'archived_org_unit',
+  'VALIDATION:archived_group': 'archived_group',
+  'VALIDATION:out_of_range': 'out_of_range',
+  'VALIDATION:exceeds_own_rights': 'exceeds_own_rights',
+} as const;
 
 const byName = (lang: string) => (a: { name: unknown }, b: { name: unknown }) =>
   text(a.name as LocalizedText, lang).localeCompare(text(b.name as LocalizedText, lang), lang);
@@ -90,7 +81,7 @@ function Form({
       }),
     onSettled: () => client.invalidateQueries({ queryKey: ['org'] }),
     onSuccess: onClose,
-    onError: (error) => setProblem(problemOf(error)),
+    onError: (error) => setProblem(problemOf(error, MEMBER_ORG_PROBLEMS).key),
   });
 
   // An archived unit or group is offered only when the member has it already.

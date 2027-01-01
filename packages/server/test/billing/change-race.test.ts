@@ -457,10 +457,17 @@ describe('the server dies between Stripe and the save', () => {
 
   it('and the seats changed at Stripe since: the used key answers the old state, which is not believed', async () => {
     const ws = await workspace();
-    const { planKey, seats, prorationDate } = await ws.agreed(3);
+    // Seats only, on the plan it has: a change of plan would name its price the first time and not the
+    // second time, when the subscription has it, and so not be the same request.
+    const { planKey, seats, prorationDate } = await ws.agreed(3, 'standard');
     let dies = true;
+    let answered: number | undefined;
     onUpdate(async (ask) => {
-      if (!dies) return ask();
+      if (!dies) {
+        const sub = await ask();
+        answered = sub.items.data[0]?.quantity;
+        return sub;
+      }
       await rig.hold(ask);
       throw new Error('the server died');
     });
@@ -471,10 +478,11 @@ describe('the server dies between Stripe and the save', () => {
     await rig.hold(() => rig.mock.setQuantity(ws.subscriptionId, 2));
     // The same request word for word, so Stripe answers it as the first time, with three seats.
     expect(heard(await ws.change({ planKey, seats, prorationDate }))).toBe('changed_meanwhile');
-    await expectBoth(ws, 'active', 2, dear);
+    expect(answered).toBe(3);
+    await expectBoth(ws, 'active', 2, 'standard');
     expect(charges(ws)).toBe(1);
     expect(await deliverHeld()).toBe(3);
-    await expectBoth(ws, 'active', 2, dear);
+    await expectBoth(ws, 'active', 2, 'standard');
   });
 
   it('seats and plan are one write: neither stands without the other', async () => {

@@ -85,6 +85,10 @@ function outcome<T>(promise: Promise<T>): Promise<{ value?: T; error?: unknown }
   );
 }
 
+// The writes are loaded when something first uses one (`data/timeline.ts`), which takes the machine's
+// time and not the test's clock: they are here before the first test begins.
+await import('../src/data/timeline/writes.ts');
+
 describe('BlockRuntime.timeline', () => {
   beforeEach(() => {
     vi.useFakeTimers();

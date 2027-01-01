@@ -159,7 +159,8 @@ export const sites = {
    * Saves a document as the site's next version. What the check of `@erp/site` refuses is
    * `VALIDATION` with its problems; their paths, and those of `notes` (which refuse nothing), stand
    * under `doc`. `basedOn` is the version it was made from, null for none; one that is no version of
-   * this site is kept as none.
+   * this site is kept as none. `VALIDATION` path `doc`, code `rate_limited`, above 30 in a minute for
+   * one site: nothing was checked or saved.
    */
   saveVersion: procedure({ ...edit, effect: 'change' })
     .input(

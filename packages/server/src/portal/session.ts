@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { TenantDb } from '@erp/db';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { hostCookie } from '../middleware/host-cookie.ts';
 import type { PortalUserInfo } from './context.ts';
 
 /** The name of the portal's session cookie. */
@@ -58,6 +59,10 @@ export function isLocalPlainHttp(url: string): boolean {
   return protocol === 'http:' && (host === 'localhost' || host.endsWith('.localhost'));
 }
 
+/** The session cookie's name for a request: with `__Host-` but on a plain-http local stack. */
+export const portalCookieName = (url: string): string =>
+  hostCookie(PORTAL_COOKIE, !isLocalPlainHttp(url));
+
 /** The cookie flags of a request: host-only, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure`. */
 function cookieFlags(url: string) {
   return {
@@ -73,7 +78,7 @@ function cookieFlags(url: string) {
  * a number only with "stay signed in" and the tenant's `remember_days`.
  */
 export function setPortalCookie(c: Context, token: string, maxAgeS: number | null): void {
-  setCookie(c, PORTAL_COOKIE, token, {
+  setCookie(c, portalCookieName(c.req.url), token, {
     ...cookieFlags(c.req.url),
     ...(maxAgeS === null ? {} : { maxAge: maxAgeS }),
   });
@@ -81,12 +86,32 @@ export function setPortalCookie(c: Context, token: string, maxAgeS: number | nul
 
 /** Clears the session cookie (same flags, `Max-Age=0`). */
 export function expirePortalCookie(c: Context): void {
-  deleteCookie(c, PORTAL_COOKIE, cookieFlags(c.req.url));
+  deleteCookie(c, portalCookieName(c.req.url), cookieFlags(c.req.url));
 }
 
 /** The session cookie's value of a request, or undefined. */
 export function portalCookieOf(c: Context): string | undefined {
-  return getCookie(c, PORTAL_COOKIE);
+  return getCookie(c, portalCookieName(c.req.url));
+}
+
+/** How long a session that was read counts as proven: some of the page's own polls (30 s) long. */
+const PROVEN_MS = 5 * 60_000;
+const PROVEN_MAX = 10_000;
+/** `<host> <token hash>` of the sessions this process has just read, with the time, oldest first. */
+const proven = new Map<string, number>();
+
+/**
+ * Whether this process has just read a valid session for the token on this host (`sessionHostOf`).
+ * Nothing is asked of the database, so a made-up token, or one of another company's portal, costs
+ * nothing. It answers true once for each such read: a token passes the count of the sign-outs no
+ * oftener than its holder has the session read anyway.
+ */
+export function takePortalProof(token: string | undefined, host: string): boolean {
+  if (!isPortalToken(token)) return false;
+  const key = `${host} ${portalTokenHash(token)}`;
+  const at = proven.get(key);
+  proven.delete(key);
+  return at !== undefined && Math.abs(Date.now() - at) < PROVEN_MS;
 }
 
 type SessionRow = {
@@ -133,6 +158,12 @@ export async function readPortalSession(
       : tx.query<SessionRow>(READ_SESSION_ON_HOST, [tx.tenantId, hash, host]),
   );
   if (!row) return null;
+  if (host !== undefined) {
+    const key = `${host} ${hash}`;
+    proven.delete(key);
+    proven.set(key, Date.now());
+    if (proven.size > PROVEN_MAX) proven.delete(proven.keys().next().value as string);
+  }
   return {
     id: row.portal_user_id,
     name: row.name,

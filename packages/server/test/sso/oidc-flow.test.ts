@@ -19,7 +19,7 @@ import {
   type SsoConnection,
   saveSsoConnection,
 } from '../../src/sso/connections.ts';
-import { encodeSsoState, readSsoState, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { encodeSsoState, readSsoState, ssoCookie } from '../../src/sso/state.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
@@ -227,7 +227,7 @@ describe('signing in', () => {
     });
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(setCookie.split('; ').slice(1).sort()).toEqual(
-      ['HttpOnly', 'Max-Age=600', 'Path=/api/sso', 'SameSite=Lax', 'Secure'].sort(),
+      ['HttpOnly', 'Max-Age=600', 'Path=/', 'SameSite=Lax', 'Secure'].sort(),
     );
     const state = readSsoState(cookie, a.host);
     expect(state).toMatchObject({
@@ -261,9 +261,9 @@ describe('signing in', () => {
       `POST ${ISSUER}/token`,
       `GET ${ISSUER}/jwks`,
     ]);
-    const [cleared = ''] = setCookieOf(res, SSO_STATE_COOKIE);
-    expect(cleared).toMatch(/^erp\.sso_state=;.*Max-Age=0/);
-    expect(cleared).toContain('Path=/api/sso');
+    const [cleared = ''] = setCookieOf(res, ssoCookie('oidc').name);
+    expect(cleared).toMatch(/^__Host-erp\.sso_state=;.*Max-Age=0/);
+    expect(cleared).toContain('Path=/');
 
     const user = await userOf(who.email);
     if (!user) throw new Error('no person was made');
@@ -283,6 +283,24 @@ describe('signing in', () => {
     expect((await app.as({ cookie }, a.host).call('me.get')).status).toBe(200);
     expect((await app.as({ cookie }, b.host).call('me.get')).status).toBe(401);
     expect((await app.as({ cookie }, APP).call('tenants.mine')).status).toBe(401);
+  });
+
+  it('a second sign-in in the same browser joins the first (SR-6)', async () => {
+    const who = person();
+    const first = await signIn(who);
+    const named = first.headers.getSetCookie().filter((c) => c.startsWith('__Host-erp.browser='));
+    expect(named).toHaveLength(1);
+    await next(who);
+    const { url, cookie } = await start();
+    const browser = named[0]?.split(';')[0];
+    await get(a.host, await authorize(url), `${cookie}; ${browser}`);
+    const user = await userOf(who.email);
+    const rows = await sql<{ browser_id: string }>(
+      'select browser_id from auth.session where user_id = $1::uuid',
+      [user?.id],
+    );
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.browser_id)).size).toBe(1);
   });
 
   it('a known identity is the same person, whatever address the provider sends now', async () => {
@@ -493,7 +511,7 @@ describe('refusals', () => {
     const theirs = encodeSsoState({ ...own, connectionId: c.id, version: c.version });
     const path = await authorize(to);
     await refused('sso_provider_unavailable', () =>
-      get(a.host, path, `${SSO_STATE_COOKIE}=${theirs}`),
+      get(a.host, path, `${ssoCookie('oidc').name}=${theirs}`),
     );
     expect(await userOf(who.email)).toBeUndefined();
   });
@@ -523,8 +541,10 @@ describe('refusals', () => {
     const own = readSsoState(cookie, a.host);
     if (!own) throw new Error('no state');
     asked = [];
-    const as = (value: string) => `${SSO_STATE_COOKIE}=${value}`;
-    const [version, payload, signature] = cookie.slice(SSO_STATE_COOKIE.length + 1).split('.');
+    const as = (value: string) => `${ssoCookie('oidc').name}=${value}`;
+    const [version, payload, signature] = cookie
+      .slice(ssoCookie('oidc').name.length + 1)
+      .split('.');
     const forged = Buffer.from(JSON.stringify({ ...own, next: '/x' })).toString('base64url');
     const { codeVerifier: _verifier, ...withoutVerifier } = own;
     const cookies: Record<string, string> = {

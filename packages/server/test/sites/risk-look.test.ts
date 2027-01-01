@@ -14,6 +14,7 @@ import {
   setRiskCheck,
 } from '../../src/sites/index.ts';
 import { KEPT_LOOKS, LOOKS_PER_HOUR, lookWithin, lookWithinOf } from '../../src/sites/risk-look.ts';
+import { SAVE_LIMIT } from '../../src/sites/store.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace } from '../procedures/support.ts';
 import { docOf, emptySite, online, person, rowsOf } from './store-support.ts';
@@ -24,6 +25,7 @@ vi.hoisted(() => vi.resetModules());
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   await closeConnections();
   vi.resetModules();
 });
@@ -79,6 +81,25 @@ const save = (siteId: string, n: number | string, tenant = t) =>
     { siteId, doc: docOf(n), origin: 'person', basedOn: null },
     [],
   );
+/**
+ * Saves `n` documents of one site, more than `SAVE_LIMIT` takes in a minute: this process's clock goes
+ * on a minute before each further lot. The limit under test counts by the clock of the database.
+ */
+async function saveMany(siteId: string, n: number, name: (i: number) => number | string) {
+  const all: Saved[] = [];
+  // One less than the limit: a case may have saved one just before.
+  const lot = SAVE_LIMIT.max - 1;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    for (let i = 0; i < n; i++) {
+      if (i > 0 && i % lot === 0) vi.setSystemTime(Date.now() + SAVE_LIMIT.windowSeconds * 1_000);
+      all.push(await save(siteId, name(i)));
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  return all;
+}
 const yes = (siteId: string, v: Saved, expectedRev: number) =>
   approveVersion(getTenantDb(t.tenantId), person(), {
     siteId,
@@ -137,8 +158,7 @@ describe('a result is kept', () => {
     const { ran, check } = counting();
     setRiskCheck(check);
     const siteId = await emptySite(t);
-    const all: Saved[] = [];
-    for (let i = 0; i < DECISIONS_PER_HOUR + 1; i++) all.push(await save(siteId, i));
+    const all = await saveMany(siteId, DECISIONS_PER_HOUR + 1, (i) => i);
     expect(ran).toHaveLength(all.length);
     for (const [i, v] of all.slice(0, DECISIONS_PER_HOUR).entries()) await yes(siteId, v, i + 1);
     const last = all.at(-1) as Saved;
@@ -218,7 +238,7 @@ describe('the limit of an hour', () => {
     const before = await save(siteId, 'before');
     const { ran, check } = counting();
     setRiskCheck(check);
-    for (let i = 0; i < LOOKS_PER_HOUR; i++) await save(siteId, `n${i}`);
+    await saveMany(siteId, LOOKS_PER_HOUR, (i) => `n${i}`);
     expect(ran).toHaveLength(60);
     for (let i = 0; i < 3; i++) await expect(save(siteId, `more ${i}`)).rejects.toEqual(limited);
     expect(ran).toHaveLength(60);
@@ -234,8 +254,7 @@ describe('the limit of an hour', () => {
 
   it('of 200 yeses to versions no process has kept, 60 run the look', async () => {
     const siteId = await emptySite(t);
-    const all: Saved[] = [];
-    for (let i = 0; i < 200; i++) all.push(await save(siteId, `old ${i}`));
+    const all = await saveMany(siteId, 200, (i) => `old ${i}`);
     const { ran, check } = counting();
     setRiskCheck(check);
     let rev = 1;

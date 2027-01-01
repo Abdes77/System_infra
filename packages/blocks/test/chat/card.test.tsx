@@ -301,6 +301,8 @@ describe('the card of a proposal', () => {
       [{ state: 'confirmed' }, 'Confirmed.'],
       [{ state: 'dismissed' }, 'Dismissed. Nothing was changed.'],
       [{ state: 'expired' }, 'Expired. Ask again.'],
+      [{ state: 'running' }, 'This is being saved now.'],
+      [{ state: 'unknown' }, 'It is not known yet whether this was saved.'],
       ...(
         [
           ['conflict', 'The record changed in the meantime. Ask again.'],
@@ -335,6 +337,67 @@ describe('the card of a proposal', () => {
       expect(heads(page).includes('Current value')).toBe(open || more?.code === 'conflict');
       expect(heads(page)).toContain(more?.state === 'confirmed' ? 'Set to' : 'Proposed value');
     }
+  });
+
+  it('a proposal with a card of the server has no Confirm here', async () => {
+    const more: Partial<ProposalPart> = {
+      card: { kind: 'card', path: 'records.update', titleKey: 'k', rows: [] },
+      cardHash: 'a'.repeat(64),
+    };
+    const create = { action: 'create', recordId: undefined } as const;
+    const workflow = {
+      action: 'workflow',
+      typeId: undefined,
+      recordId: undefined,
+      values: undefined,
+      workflowName: 'Close the task',
+    } as const;
+    for (const kind of [{}, create, workflow]) {
+      // It is the card of the server alone that takes Confirm away.
+      await show(page, [proposal(kind)]);
+      expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+      await show(page, [proposal({ ...kind, ...more })]);
+      expect(text()).toContain(INCOMPLETE);
+      expect(buttons()).toEqual(['Dismiss']);
+      expect(text()).not.toMatch(/Waiting for you|Can be confirmed until|until you confirm/);
+      await show(page, [proposal({ ...kind, ...more, begun: true })]);
+      expect(text()).toContain('so it cannot be confirmed again here.');
+      expect(buttons()).toEqual(['Check again']);
+    }
+  });
+
+  it('an action says what kind of thing it is and how it stands, without Confirm', async () => {
+    const action = (more: Partial<ProposalPart> = {}) =>
+      proposal({
+        action: 'action',
+        typeId: undefined,
+        recordId: undefined,
+        values: undefined,
+        ...more,
+      });
+    const states: [Partial<ProposalPart>, string, string[]][] = [
+      [{}, 'Not confirmed. Nothing was changed.', ['Dismiss']],
+      [{ begun: true }, 'Confirm was pressed and the result is not known.', ['Check again']],
+      [{ state: 'running' }, 'This is being saved now.', []],
+      [{ state: 'unknown' }, 'It is not known yet whether this was saved.', []],
+      [{ state: 'confirmed' }, 'Confirmed.', []],
+      [{ state: 'dismissed' }, 'Dismissed. Nothing was changed.', []],
+      [{ state: 'expired' }, 'Expired. Ask again.', []],
+      [{ state: 'failed' }, 'Failed. This did not work. Try again.', []],
+    ];
+    for (const [more, words, offered] of states) {
+      await show(page, [action(more)]);
+      expect(page.host.querySelector('h3')?.textContent).toBe('Make a change');
+      const line = page.host.querySelector('[data-slot="proposal-state"] p');
+      expect(line?.textContent).toBe(words);
+      expect(buttons()).toEqual(offered);
+      expect(page.host.querySelector('table, dl, [data-slot="proposal-record"]')).toBeNull();
+      expect(text()).not.toMatch(/Not available|chat\.proposal/);
+      expect(text().includes(INCOMPLETE)).toBe(more.state === undefined && !more.begun);
+    }
+    await show(page, [action({ state: 'confirmed' })]);
+    const done = page.host.querySelector('[data-slot="proposal-state"] div');
+    expect(done?.textContent).toBe('Done');
   });
 
   it('a confirmed card shows only what was set', async () => {

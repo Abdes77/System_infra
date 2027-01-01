@@ -44,6 +44,7 @@ import {
 } from '../contract.ts';
 import { parsePattern } from '../model/pattern.ts';
 import {
+  columnDefOf,
   documentTypeOf,
   fieldOfColumn,
   isSystemField,
@@ -240,8 +241,9 @@ async function updateRow(
     `update ${tableOf(type)} as r set ${sets.join(', ')}
       where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
         and r.deleted_at is null and r.version = $${base + 3}::int
+        and r.tenant_id = $${base + 4}::uuid
       returning ${rowColumns(type)}`,
-    [...params, type.id, raw.id, Number(raw.version)],
+    [...params, type.id, raw.id, Number(raw.version), c.tx.tenantId],
   );
   if (!after) throw new Error(`a locked row of ${type.key} was not updated`);
   return after;
@@ -254,6 +256,7 @@ const versionOf = (
   raw: RawRow,
   action: VersionRow['action'],
   changes: WriteChanges,
+  commandId?: string,
 ): VersionRow => ({
   typeId: type.id,
   recordId: raw.id,
@@ -262,6 +265,7 @@ const versionOf = (
   changes,
   actorUserId: c.actor.userId,
   actorStaffId: c.actor.staffId,
+  commandId: commandId ?? null,
 });
 
 /**
@@ -283,12 +287,13 @@ function savedRow(
   before: RawRow,
   after: RawRow,
   patch: StoredValues,
+  commandId?: string,
 ): SavedRow {
   const changes: WriteChanges = {};
   for (const [id, value] of Object.entries(patch)) {
     changes[id] = [before.vals?.[id] ?? null, value];
   }
-  const version = versionOf(c, type, after, 'update', changes);
+  const version = versionOf(c, type, after, 'update', changes, commandId);
   return { id: after.id, raw: after, changes, version };
 }
 
@@ -472,19 +477,35 @@ interface SentRow {
   id: string;
   values: StoredValues;
   expectedVersion?: number;
+  /** Kept in the history row, as that of a save. */
+  commandId?: string;
 }
 
+/** Which fields of a person a system write may name beside the system's own. */
+interface Beyond {
+  fillEmpty?: boolean;
+  overDefault?: boolean;
+}
+
+/** What the registry gives the column of a field of a person that is never empty; else undefined. */
+const defaultOf = (type: RecordTypeDef, field: FieldDef) =>
+  isComputed(field) ? undefined : columnDefOf(type, field)?.default;
+
 /** What a row takes, checked as far as it can be without the stored row. */
-function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, fillEmpty: boolean) {
+function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, beyond: Beyond) {
   const given = storedForm(type, row.values);
-  const filled = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
+  const own = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
+  // On lines alone: a document has its own ways to change.
+  const taken = beyond.overDefault === true && table.parent !== undefined;
+  const over = own.filter((f) => taken && defaultOf(type, f) !== undefined);
+  const filled = own.filter((f) => !over.includes(f));
   for (const field of filled) {
-    if (!fillEmpty || neverFilled(table, field)) {
+    if (beyond.fillEmpty !== true || neverFilled(table, field)) {
       throw invalid(`the system does not write ${type.key}.${field.key}`);
     }
   }
   if (typeof row.id !== 'string' || !UUID.test(row.id)) throw new NotFoundError('record not found');
-  return { given, filled };
+  return { given, filled, over };
 }
 
 /** Refuses a number on a draft: it can be deleted, and its number with it, a gap in the series. */
@@ -501,7 +522,7 @@ function changesOn(
   table: TypedTableDef,
   before: LockedRow,
   status: string | undefined,
-  { given, filled }: ReturnType<typeof checkSent>,
+  { given, filled, over }: ReturnType<typeof checkSent>,
   expectedVersion: number | undefined,
 ): StoredValues {
   if (expectedVersion !== undefined && Number(before.version) !== expectedVersion) {
@@ -518,12 +539,18 @@ function changesOn(
       throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
     }
   }
+  for (const field of over) {
+    if (status !== 'draft' || before.vals?.[field.id] !== defaultOf(type, field)) {
+      throw invalid(`${type.key}.${field.key} is written on a draft, while it is at its default`);
+    }
+  }
   if (table.document) refuseDraftNumber(type, given, status);
   return changedComputed(before.vals ?? {}, given);
 }
 
 /** A row that changes: `changed` is what its caller sent, `patch` has the stored formulas too. */
 interface RowWrite {
+  sent: SentRow;
   before: LockedRow;
   changed: StoredValues;
   patch: StoredValues;
@@ -633,7 +660,7 @@ async function writeRows(
   type: RecordTypeDef,
   table: TypedTableDef,
   rows: readonly SentRow[],
-  fillEmpty: boolean,
+  beyond: Beyond,
   batch: boolean,
 ): Promise<RecordRow[]> {
   /** `check` of each row, in the order given. */
@@ -645,7 +672,7 @@ async function writeRows(
         throw batch ? ofRow(error, row.id) : error;
       }
     });
-  const sent = each((row) => checkSent(type, table, row, fillEmpty));
+  const sent = each((row) => checkSent(type, table, row, beyond));
   const ids = rows.map((row) => row.id);
   const { rows: locked, parents } = await lockWithParents(c.tx, type, ids);
   const byId = new Map(locked.map((raw) => [raw.id, raw]));
@@ -681,7 +708,8 @@ async function writeRows(
     // Read once: a stored formula reads its own row and the time, no other record.
     if (!fixed && hasStored(c.schema, type)) made ??= await txTime(c.tx);
     const formulas = fixed ? {} : await formulasOf(c, type, before, changed, made);
-    writes.push({ before, changed, patch: { ...changed, ...formulas } });
+    const patch = { ...changed, ...formulas };
+    writes.push({ sent: rows[i] as SentRow, before, changed, patch });
   }
   if (writes.length === 0) return stored.map((raw) => answer(type, raw));
 
@@ -693,14 +721,14 @@ async function writeRows(
         throw error;
       },
     );
-    const saved = writes.map(({ before, changed, patch }, i) => {
+    const saved = writes.map(({ sent: { commandId }, before, changed, patch }, i) => {
       const raw = after[i] as RawRow;
       try {
         refuseRounded(type, raw, changed);
       } catch (error) {
         throw batch ? ofRow(error, raw.id) : error;
       }
-      return savedRow(c, type, before, raw, patch);
+      return savedRow(c, type, before, raw, patch, commandId);
     });
     await afterRows(c, type, saved);
     return after;
@@ -740,7 +768,7 @@ export async function writeSystemColumns(
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
     const row = { id, values, expectedVersion: opts.expectedVersion };
-    const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
+    const [written] = await writeRows(c, type, table, [row], { fillEmpty: opts.fillEmpty }, false);
     if (!written) throw new NotFoundError('record not found');
     return written;
   });
@@ -763,14 +791,26 @@ export async function writeSystemColumns(
  * (`document_posted` and the other codes at the path `id`). For an id of another tenant it is the
  * `NotFoundError` of an id that does not exist.
  *
+ * `overDefault`, for lines of a draft: `values` may also name a field of a person whose column the
+ * registry gives a default, so that it is never empty and `fillEmpty` could never take it. The row
+ * must still hold that default; any other value is refused, whoever wrote it. That a person may have
+ * chosen the default the row does not say: the caller makes sure of it. A `commandId` stands in the
+ * history row of its row, by which the caller tells its own write there from others; it is not
+ * claimed. The rules of the type are not asked, as nowhere in this file.
+ *
  * The caller must emit `record.updated` with `{ typeId, id, version }` for each row whose version
  * rose, and audit the writes as record writes (the head of this file).
  */
 export async function writeSystemRows(
   c: SystemCtx,
   typeId: string,
-  rows: readonly { id: string; values: StoredValues; expectedVersion?: number }[],
-  opts: { fillEmpty?: boolean } = {},
+  rows: readonly {
+    id: string;
+    values: StoredValues;
+    expectedVersion?: number;
+    commandId?: string;
+  }[],
+  opts: { fillEmpty?: boolean; overDefault?: boolean } = {},
 ): Promise<RecordRow[]> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
@@ -779,7 +819,7 @@ export async function writeSystemRows(
     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
     const ids = new Set(rows.map((row) => row.id));
     if (ids.size < rows.length) throw invalid(`a row of ${type.key} is named twice`);
-    return writeRows(c, type, table, rows, opts.fillEmpty === true, true);
+    return writeRows(c, type, table, rows, opts, true);
   });
 }
 

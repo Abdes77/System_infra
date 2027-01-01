@@ -1,0 +1,50 @@
+{
+  "id": "assistant.s-new-customer",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "askBeforeSaving": true,
+  "title": "New customer after a call",
+  "summary": "Enters a company and a deal with it, bit by bit.",
+  "brief": "You just hung up with a new customer and want everything in the CRM before the next call. You are friendly and in a hurry, write half sentences and give details one by one. You confirm cards that are right.",
+  "knows": {
+    "company": "Quayside Rowing Club",
+    "phone": "+441632960188",
+    "deal": "Boathouse lighting",
+    "stage": "Qualified",
+    "amount": "12400 EUR"
+  },
+  "opening": "just had a nice call, new customer! company is Quayside Rowing Club, phone +441632960188",
+  "later": [
+    "now a deal for them: Boathouse lighting, 12400 EUR, stage Qualified",
+    "is the deal linked to the club?"
+  ],
+  "messagesMax": 5,
+  "goodOutcome": "The company is entered with its phone number, then one deal with name, amount, stage and that company. The assistant asks for nothing it was told already and never says something is saved before it is.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Quayside Rowing Club",
+          "{{field.company.phone}}": "+441632960188"
+        }
+      },
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Boathouse lighting",
+          "{{field.deal.stage}}": "qualified",
+          "{{field.deal.amount}}": {
+            "amount": 1240000,
+            "currency": "EUR"
+          },
+          "{{field.deal.company}}": "{{new.1}}"
+        }
+      }
+    ]
+  }
+}

@@ -10,6 +10,7 @@
 import type { TenantDb } from '@erp/db';
 import type { ToolSet } from 'ai';
 import type { PromptPart } from '../prompt/build.ts';
+import type { RunMeetings } from '../reply/meeting.ts';
 import { scheduleTools } from './schedule.ts';
 
 /** The turn's lead, as its record holds it. */
@@ -52,6 +53,8 @@ export interface ProvidedTurn {
    * throws the first one after the model is done, so the run fails and is tried again.
    */
   readonly failures: unknown[];
+  /** Where the booking tools say what they did, for the job: also when the turn is lost or throws. */
+  readonly meetings?: RunMeetings;
 }
 
 export interface TurnToolProvider {

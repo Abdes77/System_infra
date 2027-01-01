@@ -14,6 +14,7 @@ import { SignupPage } from '../src/views/signup/signup';
 import { accessProblems } from './access-problems';
 
 const stub = vi.hoisted(() => ({
+  terms: vi.fn(),
   start: vi.fn(),
   verify: vi.fn(),
   status: vi.fn(),
@@ -24,11 +25,16 @@ const stub = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/api', () => ({
-  api: { signup: { start: stub.start, verify: stub.verify, status: stub.status } },
+  api: {
+    signup: { terms: stub.terms, start: stub.start, verify: stub.verify, status: stub.status },
+  },
   sendCode: stub.sendCode,
   signInWithCode: stub.signInWithCode,
   emitAppEvent: stub.emitAppEvent,
   signOut: stub.signOut,
+  forgetFetched: () => {},
+  // The other tabs: none here (signup-accounts.test.tsx has them).
+  sessionSignal: async () => ({ onSession: () => () => {} }),
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
   needsSecondFactor: (error: unknown) => {
     const { code, data } = (error ?? {}) as { code?: string; data?: { reason?: string } };
@@ -36,19 +42,18 @@ vi.mock('../src/api', () => ({
   },
 }));
 const app = vi.hoisted(() => ({ env: 'production', redeemable: true }));
-vi.mock('../src/views/login', () => ({
+vi.mock('../src/views/show-switch', () => ({
   get showSwitch() {
     return app.env;
   },
 }));
-vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
 vi.mock('../src/host', () => ({
   isAppHost: () => true,
   redeemUrl: (url: string) => (app.redeemable ? url : null),
 }));
 const replace = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => {
-  const router = { history: { replace } };
+  const router = { history: { replace, location: { state: {} } } };
   return {
     useRouter: () => router,
     Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
@@ -80,6 +85,36 @@ const refused = (path: string, code: string, message?: string) =>
     data: { issues: [{ path, code, ...(message === undefined ? {} : { message }) }] },
   });
 
+const price = { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' };
+/** The answer of `signup.terms`: with a code, a trial of 14 days, `cardRequired` or not. */
+function termsAnswer(cardRequired = true) {
+  stub.terms.mockImplementation(async ({ offer, seats }: { offer?: string; seats: number }) => ({
+    plan: { key: 'standard', name: 'Standard', description: {} },
+    offer: offer
+      ? {
+          id: 'o1',
+          days: 14,
+          cardRequired,
+          featuresOff: [],
+          limits: { seats: null, records: null },
+        }
+      : null,
+    price,
+    seats,
+    total: price.amount * seats,
+    after: offer ? { kind: cardRequired ? 'charged' : 'read_only' } : null,
+  }));
+}
+/** What `signup.start` is told when the terms of `termsAnswer` were on the screen. */
+const seen = (offerId: string | null) => ({
+  offerId,
+  days: offerId === null ? null : 14,
+  amount: 900,
+  currency: 'eur',
+  interval: 'month',
+  tax: 'exclusive',
+});
+
 let host: HTMLElement;
 let root: Root;
 let assign: ReturnType<typeof vi.fn>;
@@ -98,6 +133,7 @@ beforeEach(() => {
   root = createRoot(host);
   window.sessionStorage.clear();
   for (const fn of Object.values(stub)) fn.mockReset();
+  termsAnswer();
   replace.mockReset();
   verified = vi.fn();
   assign = vi.fn();
@@ -181,6 +217,14 @@ async function click(name: string) {
   await settle();
 }
 
+/** The field is left, so what it holds is asked about at once. */
+async function leave(id: string) {
+  await act(async () => {
+    input(id).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+  await settle();
+}
+
 /** Signs in on the page itself, as the user `id`. */
 const signIn = async (id: string) => {
   stub.sendCode.mockResolvedValue(true);
@@ -199,6 +243,13 @@ async function send() {
   await type('workspace-name', 'Acme Ltd');
   await click(goOn());
 }
+
+/** `signup.status` was asked once, when the form opened, and never about the signup itself. */
+const askedOnlyWhetherItIsOn = () => {
+  expect(stub.status.mock.calls).toEqual([
+    [{ signupId: expect.stringMatching(/^[0-9a-f-]{36}$/) }],
+  ]);
+};
 
 /** Tab to `el`, then Enter on it or in it, as a browser does. */
 async function byKeyboard(el: HTMLElement) {
@@ -269,6 +320,7 @@ describe('the four ways after the workspace step', () => {
       workspaceName: 'Acme Ltd',
       subdomain: 'acme-ltd',
       seats: 1,
+      seen: seen(null),
     });
     expect(assign).toHaveBeenCalledWith(PAY);
   });
@@ -285,6 +337,7 @@ describe('the four ways after the workspace step', () => {
       offer: 'spring',
       // A plan that is not the default one is named.
       planKey: 'pro',
+      seen: seen('o1'),
     });
     expect(text()).toContain('14 days free.');
     expect(text()).toContain('nothing is charged before the trial ends');
@@ -295,6 +348,7 @@ describe('the four ways after the workspace step', () => {
   });
 
   it('a trial without a card shows the terms and the sentence on the unpaid end', async () => {
+    termsAnswer(false);
     stub.start.mockResolvedValue({ ...withCode, trial: { days: 1, cardRequired: false } });
     await open({ offer: 'spring' });
     await send();
@@ -302,7 +356,8 @@ describe('the four ways after the workspace step', () => {
     expect(text()).toContain(
       'When the trial ends and nothing is paid, your workspace becomes read-only and later closes; your data is not deleted by that.',
     );
-    expect(text()).not.toMatch(/[$€£]/);
+    // The price is read before the trial is started.
+    expect(text()).toContain('€9.00 per seat and month');
     expect(input('trial-code').autocomplete).toBe('one-time-code');
     expect(input('trial-code').inputMode).toBe('numeric');
   });
@@ -338,6 +393,7 @@ describe('the four ways after the workspace step', () => {
         expect(said).toContain(String(count));
       }
     }
+    termsAnswer(false);
     stub.start.mockResolvedValue(withCode);
     await open({ offer: 'spring' });
     await type('workspace-name', 'Acme Ltd');
@@ -388,7 +444,8 @@ describe('an address of the API that the browser may not be sent to', () => {
     now += 31_000;
     await click(tx('sendNewCode'));
     expect(assign).not.toHaveBeenCalled();
-    expect(alerts()).toEqual([tx('generic')]);
+    // The first answer gave a trial that the terms read before had not named, which is said too.
+    expect(alerts()).toEqual([tx('startDiffers'), tx('generic')]);
     expect(button(tx('startTrial')).disabled).toBe(false);
   });
 
@@ -462,6 +519,7 @@ describe('the page around the steps', () => {
 
 describe('the code of a trial without a card', () => {
   async function toCode() {
+    termsAnswer(false);
     stub.start.mockResolvedValue(withCode);
     await open({ offer: 'spring' });
     await send();
@@ -500,7 +558,7 @@ describe('the code of a trial without a card', () => {
     await type('trial-code', '123456');
     await click(tx('startTrial'));
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(stub.status).not.toHaveBeenCalled();
+    askedOnlyWhetherItIsOn();
     expect(verified).not.toHaveBeenCalled();
   });
 
@@ -515,7 +573,7 @@ describe('the code of a trial without a card', () => {
       await type('trial-code', '123456');
       await click(tx('startTrial'));
       expect(alerts()).toEqual([tx(key)]);
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
       await click(tx('changeEntries'));
       expect(input('offer').value).toBe('spring');
@@ -587,7 +645,7 @@ describe('the code of a trial without a card', () => {
       stub.verify.mockResolvedValue({ ok: false });
       await type('trial-code', '123456');
       await click(tx('startTrial'));
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
     });
   });
@@ -698,6 +756,7 @@ describe('refusals of start', () => {
       expect(document.activeElement).toBe(input('seats'));
       expect(accessProblems(host)).toEqual([]);
       await type('seats', bound);
+      await leave('seats');
       await click(goOn());
       expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'pro', seats: Number(bound) });
       expect(assign).toHaveBeenCalledWith(PAY);
@@ -721,6 +780,7 @@ describe('refusals of start', () => {
     expect(alerts()).toEqual([tx('planRefusedOffer')]);
     expect(accessProblems(host)).toEqual([]);
     await type('offer', 'spring');
+    await leave('offer');
     await click(goOn());
     expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'own', offer: 'spring' });
     await byKeyboard(button(tx('useStandardPlan')));
@@ -827,6 +887,7 @@ describe('the values of the link', () => {
       workspaceName: 'Acme Ltd',
       subdomain: 'acme-ltd',
       seats: 1,
+      seen: seen(null),
     });
     expect(kept()).not.toContain('spring');
   });
@@ -872,6 +933,7 @@ describe('the values of the link', () => {
       workspaceName: 'Acme Ltd',
       subdomain: 'acme-ltd',
       seats: 1,
+      seen: seen(null),
     });
   });
 
@@ -1037,6 +1099,7 @@ describe('the values of the link', () => {
           seats: 4,
           offer: 'spring',
           planKey: 'pro',
+          seen: seen('o1'),
         },
       ],
     ]);
@@ -1217,6 +1280,7 @@ describe('the values of the link', () => {
     await open();
     await type('offer', '');
     expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+    await leave('offer');
     await send();
     expect(stub.start.mock.calls[0]?.[0]).not.toHaveProperty('offer');
     expect(assign).toHaveBeenCalledWith(PAY);
@@ -1707,13 +1771,13 @@ describe('states of /signup', () => {
     expect(alerts()).toEqual([tx('loadFailed')]);
   });
 
-  it('read-only: with self-signup off the fields are disabled with the reason', async () => {
+  it('with self-signup off the reason stands in the place of the fields', async () => {
     stub.start.mockRejectedValue(refused('signup', 'self_signup_off'));
     await open();
     await send();
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(input('workspace-name').matches('fieldset:disabled *')).toBe(true);
-    expect(button(goOn()).disabled).toBe(true);
+    expect(host.querySelector('form, input')).toBeNull();
+    expect(text()).not.toContain(tx('continueToPayment'));
   });
 });
 

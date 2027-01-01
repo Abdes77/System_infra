@@ -23,6 +23,7 @@ import {
 import {
   buildAll,
   definition,
+  HORIZON_HOOK_MS,
   horizonPast,
   runPass,
   STORAGES,
@@ -56,7 +57,7 @@ describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage)
     await horizonPast(db);
     id = await startRollup(db, definition(type, { dims: ['ownerId'] }));
     await buildAll(db, id, type);
-  });
+  }, HORIZON_HOOK_MS);
 
   it('count the records for their owner before the hand-over', async () => {
     expect(await counts(served)).toEqual([3, 0]);
@@ -83,7 +84,7 @@ describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage)
     });
 
     describe('and nothing older is open', () => {
-      beforeAll(() => horizonPast(db));
+      beforeAll(() => horizonPast(db), HORIZON_HOOK_MS);
 
       it('count the record for its new owner and no longer for the giver', async () => {
         expect(await runPass(db, id, type)).toBe(1);

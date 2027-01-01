@@ -41,6 +41,25 @@
           },
           "reason": {
             "type": "string"
+          },
+          "record": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "const": "TXT"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "value"
+            ],
+            "type": "object"
           }
         },
         "type": "object"
@@ -1257,10 +1276,16 @@
                 "code": {
                   "type": "string"
                 },
+                "fieldId": {
+                  "type": "string"
+                },
                 "message": {
                   "type": "string"
                 },
                 "path": {
+                  "type": "string"
+                },
+                "peopleKey": {
                   "type": "string"
                 },
                 "ruleId": {

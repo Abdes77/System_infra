@@ -135,6 +135,12 @@ describe('calendar data()', () => {
     expect(calendarBlock.data?.(settings, scope)).toEqual([]);
   });
 
+  it('declares nothing to the prefetch of a page: the screen reads other days than the print', () => {
+    expect(calendarBlock.data?.(settings, scope, types, undefined, { timeZone: 'UTC' })).toEqual(
+      [],
+    );
+  });
+
   it('declares a list per source over the month of today, typed by the start field (UTC)', () => {
     expect(calendarBlock.data?.(settings, { ...scope, today: '2030-03-31' }, types)).toEqual([
       {
@@ -219,10 +225,12 @@ describe('calendar data()', () => {
 
   it('leaves out a source whose type or start field the user does not see', () => {
     const needs = calendarBlock.data?.(settings, scope, [itemType([DUE]), meetingType()]);
-    expect(needs?.map((n) => n.typeId)).toEqual([MEETING]);
-    expect(calendarBlock.data?.(settings, scope, [itemType()])?.map((n) => n.typeId)).toEqual([
-      ITEM,
-    ]);
+    expect(needs?.map((n) => n.source === 'records' && n.typeId)).toEqual([MEETING]);
+    expect(
+      calendarBlock
+        .data?.(settings, scope, [itemType()])
+        ?.map((n) => n.source === 'records' && n.typeId),
+    ).toEqual([ITEM]);
     expect(calendarBlock.data?.(settings, scope, [])).toEqual([]);
   });
 });
@@ -251,6 +259,23 @@ describe('visible sources', () => {
       root: { op: 'and', args: [cmp('lt', DUE, '2030-02-01'), cmp('gte', DUE, '2030-01-01')] },
     });
   });
+
+  it.each(['user', 'reference', 'orgUnit', 'legalEntity'] as const)(
+    'calls no entry by a %s field, whose value is an id',
+    (type) => {
+      const base = itemType();
+      const first = base.fields[0];
+      if (!first) throw new Error('no field');
+      const HELD = '0190a2c4-0000-7000-8000-000000000a77';
+      const withId = {
+        ...base,
+        fields: [...base.fields, { ...first, id: HELD, key: 'held', type }],
+      };
+      const s = parse({ sources: [{ typeId: ITEM, startFieldId: DUE, titleFieldId: HELD }] });
+      expect(visibleSources(s, [withId])[0]?.title?.id).toBe(TITLE);
+      expect(visibleSources(s, [{ ...withId, labelFieldId: HELD }])[0]?.title).toBeUndefined();
+    },
+  );
 
   it('takes no colour from a field that is not a single choice', () => {
     const s = parse({ sources: [{ typeId: ITEM, startFieldId: DUE, colorFieldId: TITLE }] });

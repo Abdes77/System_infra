@@ -343,6 +343,52 @@ describe('the user menu', () => {
     expect(await userMenu(app.host)).toEqual(['Sign out']);
   });
 
+  const SECURITY = 'http://app.localhost/account';
+  const signIn = (accountUrl: string | null) => ({
+    methods: ['email-code'],
+    authenticatedAt: '2026-12-30T00:00:00.000Z',
+    accountUrl,
+  });
+
+  it('has "Account security", a link in the same tab to the address the answer names', async () => {
+    fake.me = meOf({ signIn: signIn(SECURITY) });
+    const app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Customize', 'Account security', 'Sign out']);
+    const assign = vi.fn();
+    const { location } = window;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: Object.assign(new URL(location.href), { assign }),
+    });
+    try {
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (i) => i.textContent === 'Account security',
+      );
+      await act(async () => item?.click());
+      expect(assign).toHaveBeenCalledWith(SECURITY);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: location });
+    }
+  });
+
+  it('has no "Account security" without an address for it, nor in a support session', async () => {
+    fake.me = meOf({ signIn: signIn(null) });
+    let app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Customize', 'Sign out']);
+    await act(async () => mounted?.root.unmount());
+    document.body.replaceChildren();
+    mounted = null;
+    vi.resetModules();
+    fake.me = meOf({
+      signIn: signIn(SECURITY),
+      support: { staffName: 'Sam', reason: 'help', expiresAt: '2026-12-31T00:00:00.000Z' },
+    });
+    app = await mountApp('/');
+    const inSupport = await userMenu(app.host);
+    expect(inSupport).toContain('Sign out');
+    expect(inSupport).not.toContain('Account security');
+  });
+
   it('opening the shell sends no request that main does not send', async () => {
     await mountApp('/');
     // Counted on the code before this step: the second `me.get` is the welcome page's, which
@@ -373,7 +419,8 @@ describe('the "Ask" button', () => {
   };
   /** Watches the load of the chat block of the shell's registry. */
   async function chatLoads() {
-    const { registry } = await import('../src/views/shell.tsx');
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
     const chat = registry.get('chat');
     if (!chat) throw new Error('no chat block');
     return vi.spyOn(chat, 'component');

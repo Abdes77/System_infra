@@ -5,12 +5,19 @@
 // prompt to `onStep`, the refusal fallback with a fresh tools object, provider failures as
 // `ModelUnavailableError` — and its stand-in replays the fixtures of `askModel`'s stand-in, tool
 // calls included. Without a task the stand-in still never calls a tool.
-import { APICallError, type ModelMessage, tool } from 'ai';
+//
+// The options of the assistant (TAS1S02a): the time per step, the order of the tools, the
+// asynchronous `stopWhen`, `onRefusal`, `attempt`, `onCutStep` and `isTimeout`; and the five facts of
+// the installed AI SDK the assistant relies on, each with a case an update of the SDK would fail.
+import { APICallError, generateText, type ModelMessage, tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  fallbackModel,
+  isTimeout,
   LAST_STEP_NOTE,
+  type ModelStepsInput,
   type ModelTurn,
   ModelUnavailableError,
   modelHooks,
@@ -21,6 +28,12 @@ import {
 } from '../../src/adapters/model.ts';
 import { countModelUsage } from '../../src/ai/usage.ts';
 import { UsageCounters } from '../../src/usage.ts';
+
+// The real `generateText`, watched: what a run passes to the SDK is part of the contract.
+vi.mock('ai', async (importOriginal) => {
+  const sdk = await importOriginal<typeof import('ai')>();
+  return { ...sdk, generateText: vi.fn(sdk.generateText) };
+});
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
@@ -95,6 +108,8 @@ afterEach(() => {
   setModelStepListenerForTests(null);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.mocked(generateText).mockClear();
 });
 
 describe('a run of a task reaches the model with the task settings', () => {
@@ -557,5 +572,573 @@ describe('a run without a task', () => {
     expect(call.maxOutputTokens).toBe(1024);
     expect(call.providerOptions?.anthropic).toBeUndefined();
     expect(call.prompt[0]).toEqual({ role: 'system', content: 's' });
+  });
+});
+
+// ---------- the options of the assistant (TAS1S02a) ----------
+
+type Answer = (options: CallOptions) => Promise<GenerateResult>;
+
+/** A wait that ends early, with the signal's reason, as a request does. */
+const waitFor = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    const cut = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    if (signal?.aborted) cut();
+    else signal?.addEventListener('abort', cut, { once: true });
+  });
+
+/** An answer after `ms`, cut off by the signal of the call. */
+const after =
+  (ms: number, answer: GenerateResult): Answer =>
+  async (options) => {
+    await waitFor(ms, options.abortSignal);
+    return answer;
+  };
+
+/** A model that answers its calls with `answers` in turn; one call too many fails the run. */
+function modelOf(...answers: Answer[]): MockLanguageModelV4 {
+  let at = 0;
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const answer = answers[at++];
+      if (!answer) throw new Error(`no answer for call ${at}`);
+      return answer(options);
+    },
+  });
+  modelHooks.languageModel = model;
+  return model;
+}
+
+/** One step that calls `double` once per number. */
+const toolsStep = (...numbers: number[]): GenerateResult => ({
+  ...toolStep('c', {}),
+  content: numbers.map((n) => ({
+    type: 'tool-call' as const,
+    toolCallId: `call-${n}`,
+    toolName: 'double',
+    input: JSON.stringify({ n }),
+  })),
+});
+
+/** The `double` tool with a body of the test's own. */
+const doubleWith = (execute: (n: number) => Promise<unknown>) => ({
+  double: tool({
+    description: 'Doubles a number.',
+    inputSchema: z.object({ n: z.number() }),
+    execute: async ({ n }) => execute(n),
+  }),
+});
+
+const run = (more: Partial<ModelStepsInput> = {}) =>
+  runModelSteps({
+    task: 'assistant',
+    system: 's',
+    messages: ask('Go.'),
+    tools: doubler([]),
+    maxSteps: 5,
+    ...more,
+  });
+
+const overloaded = (headers?: Record<string, string>): Answer => {
+  return async () => {
+    throw new APICallError({
+      message: 'overloaded',
+      url: 'https://provider.invalid/v1/messages',
+      requestBodyValues: {},
+      statusCode: 529,
+      isRetryable: true,
+      ...(headers ? { responseHeaders: headers } : {}),
+    });
+  };
+};
+
+/** Timers of the test's own: the step limit, the waits before a retry and the waiting model. */
+const ownTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+/** How a run ended and after how many (own) milliseconds. */
+async function ended<T>(running: Promise<T>): Promise<{ value?: T; error?: unknown; ms: number }> {
+  const start = Date.now();
+  const end = running.then(
+    (value) => ({ value, ms: Date.now() - start }),
+    (error: unknown) => ({ error, ms: Date.now() - start }),
+  );
+  await vi.advanceTimersByTimeAsync(600_000);
+  return end;
+}
+
+describe('a caller that gives none of the new options', () => {
+  it('passes the SDK exactly what it did before them', async () => {
+    const plain = [
+      'instructions',
+      'maxOutputTokens',
+      'messages',
+      'model',
+      'onStepEnd',
+      'prepareStep',
+      'stopWhen',
+      'tools',
+    ];
+    const model = modelOf(after(0, textStep('A.')), after(0, textStep('B.')));
+    await runModelSteps({ system: 's', messages: ask('Hi'), tools: {}, maxSteps: 2 });
+    await runModelSteps({
+      task: 'builder.propose',
+      system: 's',
+      messages: ask('Hi'),
+      tools: {},
+      maxSteps: 2,
+    });
+    const passed = vi.mocked(generateText).mock.calls.map(([options]) => Object.keys(options));
+    expect(passed.map((keys) => keys.sort())).toEqual([
+      plain,
+      [...plain, 'providerOptions'].sort(),
+    ]);
+    // No limit of any kind: the request carries no signal.
+    expect(model.doGenerateCalls.map((c) => c.abortSignal)).toEqual([undefined, undefined]);
+  });
+
+  it('gives a time-out in the wait before a retry as the SDK throws it', async () => {
+    modelOf(overloaded());
+    const error = await run({ timeoutMs: 20 }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('the time of a step', () => {
+  it('a step over the limit ends the run with a time-out, never a ModelUnavailableError', async () => {
+    ownTime();
+    const model = modelOf(after(1_001, textStep('Late.')));
+    const { error, ms } = await ended(run({ stepTimeoutMs: 1_000 }));
+    expect(isTimeout(error)).toBe(true);
+    expect(error).not.toBeInstanceOf(ModelUnavailableError);
+    expect(ms).toBe(1_000);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  it('two steps under the limit that take longer together do not', async () => {
+    ownTime();
+    modelOf(after(900, toolStep('a', { n: 1 })), after(900, textStep('Two.')));
+    const { value, ms } = await ended(run({ stepTimeoutMs: 1_000 }));
+    expect(value).toMatchObject({ text: 'Two.', steps: 2 });
+    expect(ms).toBe(1_800);
+  });
+
+  it('timeoutMs still bounds the whole run, beside a limit per step', async () => {
+    // Real time: `AbortSignal.timeout` has a timer no test can set.
+    modelOf(after(0, toolStep('a', { n: 1 })), after(60_000, textStep('Late.')));
+    const onStep = vi.fn();
+    const error = await run({ timeoutMs: 1_000, stepTimeoutMs: 50_000, onStep }).catch(
+      (e: unknown) => e,
+    );
+    expect(isTimeout(error)).toBe(true);
+    expect(onStep).toHaveBeenCalledTimes(1);
+  });
+
+  it('timeoutMs in the wait before a retry is a time-out too, beside a limit per step', async () => {
+    modelOf(overloaded({ 'retry-after': '50' }));
+    const error = await run({ timeoutMs: 50, stepTimeoutMs: 40_000 }).catch((e: unknown) => e);
+    expect(isTimeout(error)).toBe(true);
+  });
+
+  it('bounds the steps of the fallback run as well', async () => {
+    ownTime();
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const model = modelOf(after(900, textStep('', 'refusal')), after(5_000, textStep('Late.')));
+    const { error, ms } = await ended(run({ stepTimeoutMs: 1_000 }));
+    expect(isTimeout(error)).toBe(true);
+    expect(ms).toBe(1_900);
+    expect(model.doGenerateCalls).toHaveLength(2);
+  });
+});
+
+describe('isTimeout', () => {
+  const timeout = new DOMException('Step timeout of 5ms exceeded', 'TimeoutError');
+  const wrapped = (cause: unknown) =>
+    new APICallError({
+      message: 'Failed to process successful response',
+      url: 'https://provider.invalid/v1/messages',
+      requestBodyValues: {},
+      statusCode: 200,
+      cause,
+    });
+
+  it('knows the limit itself and as the cause of what the SDK throws, through a run as well', async () => {
+    expect(isTimeout(timeout)).toBe(true);
+    expect(isTimeout(wrapped(timeout))).toBe(true);
+    modelOf(async () => {
+      throw wrapped(timeout);
+    });
+    const error = await run().catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(ModelUnavailableError);
+    expect(isTimeout(error)).toBe(true);
+  });
+
+  it("is false for the caller's own abort, in a request and in the wait before a retry", async () => {
+    ownTime();
+    for (const answer of [after(60_000, textStep('Late.')), overloaded({ 'retry-after': '50' })]) {
+      for (const by of ['abortSignal', 'signal'] as const) {
+        const caller = new AbortController();
+        setTimeout(() => caller.abort(), 100);
+        modelOf(answer);
+        const { error, ms } = await ended(run({ [by]: caller.signal, stepTimeoutMs: 55_000 }));
+        expect(ms).toBe(100);
+        expect(error).toMatchObject({ name: 'AbortError' });
+        expect(isTimeout(error)).toBe(false);
+      }
+    }
+  });
+
+  it('is false for ModelUnavailableError, a plain error and no error at all', () => {
+    const unavailable = new ModelUnavailableError('provider');
+    unavailable.cause = timeout;
+    const loop = new Error('loop');
+    loop.cause = loop;
+    for (const other of [
+      new ModelUnavailableError('route'),
+      unavailable,
+      new Error('TimeoutError'),
+      wrapped(new Error('broken')),
+      loop,
+      'TimeoutError',
+      { name: 'TimeoutError' },
+      undefined,
+      null,
+    ]) {
+      expect(isTimeout(other)).toBe(false);
+    }
+  });
+});
+
+describe('the tools of one step', () => {
+  /** Runs three tools of one step, the first the slowest; what started and ended, in order. */
+  async function three(more: Partial<ModelStepsInput>) {
+    ownTime();
+    const events: string[] = [];
+    modelOf(after(0, toolsStep(1, 2, 3)), after(0, textStep('Done.')));
+    const tools = doubleWith(async (n) => {
+      events.push(`start ${n}`);
+      await waitFor(400 - n * 100);
+      events.push(`end ${n}`);
+      return n;
+    });
+    const { value } = await ended(run({ tools, ...more }));
+    expect(value?.text).toBe('Done.');
+    return events;
+  }
+
+  it('run in their order, never two at once, with concurrency 1', async () => {
+    expect(await three({ toolCallConcurrency: 1 })).toEqual([
+      'start 1',
+      'end 1',
+      'start 2',
+      'end 2',
+      'start 3',
+      'end 3',
+    ]);
+  });
+
+  it('run beside each other without the option', async () => {
+    expect(await three({})).toEqual(['start 1', 'start 2', 'start 3', 'end 3', 'end 2', 'end 1']);
+  });
+});
+
+describe('an asynchronous stopWhen', () => {
+  it('is waited for before the next request, and its answer counts', async () => {
+    ownTime();
+    const events: string[] = [];
+    const answers = [false, true];
+    modelOf(
+      ...[1, 2, 3].map((n): Answer => {
+        return async () => {
+          events.push(`request ${n}`);
+          return toolStep(`call-${n}`, { n });
+        };
+      }),
+    );
+    const { value } = await ended(
+      run({
+        stopWhen: async () => {
+          events.push('asked');
+          await waitFor(500);
+          const stop = answers.shift() ?? true;
+          events.push(`answered ${stop}`);
+          return stop;
+        },
+      }),
+    );
+    expect(value?.steps).toBe(2);
+    expect(events).toEqual([
+      'request 1',
+      'asked',
+      'answered false',
+      'request 2',
+      'asked',
+      'answered true',
+    ]);
+  });
+});
+
+describe('the fallback model of a run', () => {
+  /** The live default route with both models; answers every request, the primary with a refusal. */
+  function live(): string[] {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_MODEL', 'primary-model');
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: string }) => {
+      const { model } = JSON.parse(init?.body ?? '{}') as { model: string };
+      asked.push(model);
+      const refused = model === 'primary-model';
+      return new Response(
+        JSON.stringify({
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          model,
+          content: refused ? [] : [{ type: 'text', text: 'Yes.' }],
+          stop_reason: refused ? 'refusal' : 'end_turn',
+          stop_sequence: null,
+          usage: { input_tokens: 30, output_tokens: 12 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    return asked;
+  }
+
+  it("onRefusal 'return' gives the refusal back and asks the fallback model nothing", async () => {
+    const asked = live();
+    const tools = vi.fn(() => doubler([]));
+    const result = await run({ onRefusal: 'return', tools });
+    expect(asked).toEqual(['primary-model']);
+    expect(tools).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ stop: 'refusal', modelId: 'primary-model', tokens: 42 });
+  });
+
+  it("onRefusal 'fallback' and no option run once more on the fallback model", async () => {
+    const asked = live();
+    expect(await run({ onRefusal: 'fallback' })).toMatchObject({ stop: 'end', tokens: 84 });
+    expect(await run()).toMatchObject({ stop: 'end', tokens: 84 });
+    expect(asked).toEqual(['primary-model', 'fallback-model', 'primary-model', 'fallback-model']);
+  });
+
+  it("attempt 'fallback' asks only the fallback model", async () => {
+    const asked = live();
+    const result = await run({ attempt: 'fallback' });
+    expect(asked).toEqual(['fallback-model']);
+    expect(result).toMatchObject({ text: 'Yes.', modelId: 'fallback-model', tokens: 42 });
+  });
+
+  it("a refusal of the fallback model is final with attempt 'fallback'", async () => {
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    setMockFixtures([{ match: 'go', steps: [{ refusal: true }] }]);
+    const onStep = vi.fn();
+    const result = await run({ attempt: 'fallback', onStep });
+    expect(result).toMatchObject({ stop: 'refusal', modelId: 'mock-fallback' });
+    expect(onStep).toHaveBeenCalledTimes(1);
+  });
+
+  it("attempt 'fallback' without a fallback model or a task is refused, never asked of the primary", async () => {
+    const asked = live();
+    const untasked = await runModelSteps({
+      system: 's',
+      messages: ask('Go.'),
+      tools: {},
+      maxSteps: 2,
+      attempt: 'fallback',
+    }).catch((e: unknown) => e);
+    vi.stubEnv('AI_FALLBACK_MODEL', '');
+    const without = await run({ attempt: 'fallback' }).catch((e: unknown) => e);
+    for (const error of [untasked, without]) {
+      expect(error).toBeInstanceOf(ModelUnavailableError);
+      expect(error).toMatchObject({ reason: 'route', tokens: 0 });
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('fallbackModel tells whether a route has one', () => {
+    expect([fallbackModel('default'), fallbackModel('eu')]).toEqual([undefined, undefined]);
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    expect([fallbackModel('default'), fallbackModel('eu')]).toEqual(['fallback-model', undefined]);
+    vi.stubEnv('AI_BEDROCK_FALLBACK_MODEL', 'eu.fallback');
+    expect(fallbackModel('eu')).toBe('eu.fallback');
+  });
+});
+
+describe('onCutStep', () => {
+  it('gets the prompt of the step a time limit cut off, once; that step never reaches onStep', async () => {
+    ownTime();
+    modelOf(after(0, toolStep('call-1', { n: 4 })), after(5_000, textStep('Late.')));
+    const onStep = vi.fn();
+    const cut: StepPrompt[] = [];
+    const { error } = await ended(
+      run({ stepTimeoutMs: 1_000, onStep, onCutStep: (prompt) => cut.push(prompt) }),
+    );
+    expect(isTimeout(error)).toBe(true);
+    expect(onStep).toHaveBeenCalledTimes(1);
+    expect(cut).toHaveLength(1);
+    expect(cut[0]?.system).toBe('s');
+    expect(cut[0]?.messages[0]).toEqual({ role: 'user', content: 'Go.' });
+    expect(toolResults(cut[0] as StepPrompt)).toEqual([
+      expect.objectContaining({
+        toolCallId: 'call-1',
+        output: { type: 'json', value: { doubled: 8 } },
+      }),
+    ]);
+  });
+
+  it('is called for a provider failure and for tools of a step left waiting', async () => {
+    ownTime();
+    const cut = vi.fn();
+    modelOf(overloaded());
+    const failed = await ended(run({ maxRetries: 0, onCutStep: cut }));
+    expect(failed.error).toBeInstanceOf(ModelUnavailableError);
+    expect(cut).toHaveBeenCalledTimes(1);
+
+    // The limit passes while the first of two tools runs: the second never starts.
+    const ran: number[] = [];
+    const onStep = vi.fn();
+    modelOf(after(0, toolsStep(1, 2)));
+    const tools = doubleWith(async (n) => {
+      ran.push(n);
+      await waitFor(2_000);
+    });
+    const late = await ended(
+      run({ tools, toolCallConcurrency: 1, stepTimeoutMs: 1_000, onStep, onCutStep: cut }),
+    );
+    expect(isTimeout(late.error)).toBe(true);
+    expect(ran).toEqual([1]);
+    expect(onStep).not.toHaveBeenCalled();
+    expect(cut).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not called for a run that ends well, nor when no model could be asked', async () => {
+    const cut = vi.fn();
+    modelOf(after(0, toolStep('a', { n: 1 })), after(0, textStep('Two.')));
+    await run({ onCutStep: cut });
+    modelHooks.languageModel = null;
+    await expect(run({ onCutStep: cut, attempt: 'fallback' })).rejects.toThrow(/no fallback/);
+    vi.stubEnv('AI_BEDROCK_REGION', 'eu-central-1');
+    await expect(run({ onCutStep: cut })).rejects.toThrow(/ANTHROPIC_API_KEY/);
+    expect(cut).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the installed AI SDK does (TAS1 relies on it)', () => {
+  it('1a: the time of a step covers its tools; earlier steps are known only from onStep', async () => {
+    ownTime();
+    const model = modelOf(after(100, toolStep('a', { n: 1 })), after(600, toolStep('b', { n: 2 })));
+    const seen: string[] = [];
+    const tools = doubleWith(async (n) => {
+      if (n === 2) await waitFor(600);
+      return n;
+    });
+    const { error, value } = await ended(
+      run({
+        tools,
+        stepTimeoutMs: 1_000,
+        onStep: (turn) => seen.push(turn.toolCalls[0]?.id ?? ''),
+      }),
+    );
+    expect(value).toBeUndefined();
+    expect(isTimeout(error)).toBe(true);
+    expect(error).not.toHaveProperty('steps');
+    expect(seen).toEqual(['a', 'b']);
+    expect(model.doGenerateCalls).toHaveLength(2);
+  });
+
+  it('1b: the time of a step covers the retries and the waits before them', async () => {
+    ownTime();
+    const model = modelOf(overloaded(), overloaded(), after(0, textStep('Late.')));
+    // Waits of 2 and 4 seconds: the limit falls into the second.
+    const { error, ms } = await ended(run({ stepTimeoutMs: 5_000 }));
+    expect(ms).toBe(5_000);
+    expect(isTimeout(error)).toBe(true);
+    expect(model.doGenerateCalls).toHaveLength(2);
+  });
+
+  it('2: the signal stops no running tool; the SDK waits, asks stopWhen, then ends the run', async () => {
+    ownTime();
+    for (const stop of [false, true]) {
+      const events: string[] = [];
+      const model = modelOf(after(0, toolStep('a', { n: 1 })), after(0, textStep('Next.')));
+      const tools = doubleWith(async () => {
+        events.push('tool starts');
+        await waitFor(3_000);
+        events.push('tool ends');
+      });
+      const { error, value, ms } = await ended(
+        run({
+          tools,
+          stepTimeoutMs: 1_000,
+          onStep: () => events.push('step'),
+          onCutStep: () => events.push('cut'),
+          stopWhen: () => {
+            events.push('stopWhen');
+            return stop;
+          },
+        }),
+      );
+      expect(events).toEqual(['tool starts', 'tool ends', 'step', 'stopWhen']);
+      expect(ms).toBe(3_000);
+      expect(model.doGenerateCalls).toHaveLength(1);
+      // A true `stopWhen` ends the run before the signal is looked at.
+      expect(isTimeout(error)).toBe(!stop);
+      expect(value?.steps).toBe(stop ? 1 : undefined);
+    }
+  });
+
+  it("3: an error thrown in a tool does not end the run; the model reads the error's text", async () => {
+    modelOf(after(0, toolStep('a', { n: 1 })), after(0, textStep('Sorry.')));
+    const prompts: StepPrompt[] = [];
+    const result = await run({
+      tools: doubleWith(async () => {
+        throw new Error('the drawer is stuck');
+      }),
+      onStep: (_turn, prompt) => prompts.push(prompt),
+    });
+    expect(result).toMatchObject({ text: 'Sorry.', steps: 2, stop: 'end' });
+    expect(toolResults(prompts[1] as StepPrompt)).toEqual([
+      expect.objectContaining({
+        toolCallId: 'a',
+        output: { type: 'error-text', value: 'Error: the drawer is stuck' },
+      }),
+    ]);
+  });
+
+  it('4: two retries by default, after the time the provider names when that is under a minute', async () => {
+    ownTime();
+    const failing = (headers?: Record<string, string>) => [
+      overloaded(headers),
+      overloaded(headers),
+      overloaded(headers),
+    ];
+    const usual = modelOf(...failing());
+    const first = await ended(run());
+    expect(first.error).toBeInstanceOf(ModelUnavailableError);
+    expect(first.ms).toBe(2_000 + 4_000);
+    expect(usual.doGenerateCalls).toHaveLength(3);
+
+    modelOf(...failing({ 'retry-after': '59' }));
+    expect((await ended(run())).ms).toBe(2 * 59_000);
+    modelOf(...failing({ 'retry-after': '60' }));
+    expect((await ended(run())).ms).toBe(2_000 + 4_000);
+
+    const none = modelOf(...failing({ 'retry-after': '59' }));
+    expect((await ended(run({ maxRetries: 0 }))).ms).toBe(0);
+    expect(none.doGenerateCalls).toHaveLength(1);
+  });
+
+  it('5: stopWhen is asked only after a step with tool calls', async () => {
+    const stopWhen = vi.fn(() => false);
+    modelOf(after(0, textStep('Hi.')));
+    await run({ stopWhen });
+    expect(stopWhen).not.toHaveBeenCalled();
+    modelOf(after(0, toolStep('a', { n: 1 })), after(0, textStep('Two.')));
+    await run({ stopWhen });
+    expect(stopWhen).toHaveBeenCalledTimes(1);
   });
 });

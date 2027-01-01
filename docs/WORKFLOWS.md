@@ -45,8 +45,9 @@ issue at the member's path.
 Common shapes:
 
 - An id (step, record type, field, role, user, connection) is a lower-case UUID.
-- A name (`saveAs`, an input or output `name`, a key of `callConnector.input`, an `operation`,
-  `target.name`, `record.var`) matches `^[a-z][a-z0-9_]{0,39}$`.
+- A name (`saveAs`, an input or output `name`, an `operation`, `target.name`, `record.var`) matches
+  `^[a-z][a-z0-9_]{0,39}$`. A key of `callConnector.input` is the connector's own name of the input,
+  which no formula reads, and may hold capitals: `^[A-Za-z][A-Za-z0-9_]{0,39}$`.
 - A language map (`LocalizedText`) is `{ "en": "…", "sv": "…" }`: `en` is always present, a
   language tag looks like `en` or `pt-BR`, each text has 1 to N characters (N below), at most 20
   languages. Characters are counted in code points.
@@ -609,8 +610,15 @@ A target that names nothing in scope is `unknown_name` at `steps.<id>.target`. F
 
 ### `email`
 
-Members: `to` (up to 20 formulas, each giving an address), `subject` and `body` (templates, see
-"Templates and author text"), `next`. Feature `workflows.core`.
+Members: `to` (up to 20 formulas, each giving an address), `sendToUnconfirmed` (optional, see below),
+`subject` and `body` (templates, see "Templates and author text"), `next`. Feature `workflows.core`.
+
+`sendToUnconfirmed` says whether the step also sends to an address that a lead has from a sender nobody
+confirmed (`docs/ARCHITECTURE.md`, "What an email's sender proves"), or that a visitor typed in the
+website chat. `false`: such an address is left
+out, the others get the message, and the step's output says `email: "unconfirmed"`; the run goes on.
+`true`: it is sent to like any other. Every new step has `false`, also one written without the member. A
+step made before the setting has no such member and sends as it always did; the editor says so.
 
 <!-- corpus: step-email.valid.json -->
 

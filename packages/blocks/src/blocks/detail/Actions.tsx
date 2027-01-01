@@ -1,21 +1,22 @@
 // The buttons of a record's details: the one place of them, at the end side above the cards.
-import type { ResolvedRecordType } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
 import { Button } from '@erp/ui';
 import type { BlockProps } from '../../contract.ts';
-import { useAction } from '../../hooks.ts';
+import { useAction, useRecordAccess } from '../../hooks.ts';
+import { RecordAccessButton } from '../../record-access.tsx';
 import { payloadOf } from '../form/model.ts';
 import type { DetailSettings } from './settings.ts';
 
 export function Actions({
-  type,
+  canEdit,
   row,
   showPdf,
   emit,
   onDelete,
 }: {
-  type: ResolvedRecordType;
+  /** Whether the user may change the record and "Edit" leads to a page. */
+  canEdit: boolean;
   row: RecordRow;
   showPdf: DetailSettings['showPdf'];
   emit: BlockProps<DetailSettings>['emit'];
@@ -24,10 +25,11 @@ export function Actions({
 }) {
   const { t } = useTranslation('records');
   const { printPage } = useAction();
-  if (!type.access.update.allow && !onDelete && !(showPdf && printPage)) return null;
+  const access = useRecordAccess();
+  if (!canEdit && !onDelete && !(showPdf && printPage) && !access) return null;
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      {type.access.update.allow ? (
+      {canEdit ? (
         <Button type="button" onClick={() => emit('edit', payloadOf(row))}>
           {t('detail.edit')}
         </Button>
@@ -48,6 +50,7 @@ export function Actions({
           {t('detail.pdf')}
         </Button>
       ) : null}
+      <RecordAccessButton typeId={row.typeId} recordId={row.id} />
     </div>
   );
 }

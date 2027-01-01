@@ -18,7 +18,7 @@
 //   never reached 5 MiB is one `put`); `finish` and `abort` then abort every other unfinished
 //   upload of the key, which a writer that died may have started without any cursor knowing it.
 // - Local: `<key>.pending` grows by every write; a resume first cuts it to the checkpoint's
-//   length, and `finish` renames it to the key.
+//   length, and `finish` puts a copy of it, read through and found whole, in place of the key.
 //
 // The SHA-256 of the whole file is taken at `finish` by reading the finished object back in
 // bounded slices (HASH_SLICE_BYTES), so neither the writer nor the cursor holds the file.
@@ -402,7 +402,7 @@ export async function openWriter(
         await closeMember();
         if (store.kind === 'local') {
           await flush(true);
-          await store.promotePending(key);
+          await store.promotePending(key, localEnd, state.rawBytes);
         } else {
           const parts = allParts();
           if (parts.length === 0) {

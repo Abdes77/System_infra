@@ -502,14 +502,17 @@ for (const db of tenantDatabases()) {
       closed(async (w) => {
         const before = await rowsOf(w.tenant);
         expect(Object.values(before).filter((rows) => rows === '[]')).toEqual([]);
-        await withConn('admin', db.target, (c) =>
-          c.query('select tenant_fn.purge_tenant($1::uuid)', [w.tenant]),
-        );
+        await withConn('admin', db.target, async (c) => {
+          await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [w.tenant]);
+          await c.query('select tenant_fn.purge_tenant($1::uuid)', [w.tenant]);
+        });
         const after = await rowsOf(w.tenant);
         expect(Object.values(after)).toEqual(Object.values(before).map(() => '[]'));
       }));
 
-    it('invoice restore: tenant_fn.restore_swap brings every row back into a locked period', () =>
+    // Since migration 3815 the functions compare the rows and never write them: a restore only goes
+    // on when they are equal, and erp_admin cannot write a posted invoice through the functions.
+    it('invoice restore: tenant_fn.restore_swap leaves equal rows alone and refuses any others', () =>
       closed(async (w) => {
         const before = await rowsOf(w.tenant);
         const orders: string[][] = [[...TABLES], PARENT_LAST];
@@ -517,17 +520,20 @@ for (const db of tenantDatabases()) {
           orders.push([...TABLES.slice(i), ...TABLES.slice(0, i)]);
         }
         for (const tables of orders) {
-          await damage(w);
-          expect(await rowsOf(w.tenant)).not.toEqual(before);
-          const said = await swap(w.tenant, tables, before);
-          expect(said, tables.join()).toEqual({
-            rt_invoice: { deleted: 3, inserted: 3 },
-            rt_invoice_line: { deleted: 0, inserted: 2 },
-            rt_invoice_tax: { deleted: 2, inserted: 2 },
-            document_renders: { deleted: 0, inserted: 1 },
-          });
-          // The locks are of kind `keep`: not in the call, the very same rows.
+          expect(await swap(w.tenant, tables, before), tables.join()).toEqual(
+            Object.fromEntries(TABLES.map((name) => [name, { deleted: 0, inserted: 0 }])),
+          );
           expect(await rowsOf(w.tenant), tables.join()).toEqual(before);
+        }
+        await damage(w);
+        const damaged = await rowsOf(w.tenant);
+        expect(damaged).not.toEqual(before);
+        for (const tables of [...orders, ...TABLES.map((name) => [name])]) {
+          await expect(swap(w.tenant, tables, before), tables.join()).rejects.toMatchObject({
+            code: 'P0001',
+            message: `changed_since:${tables[0]}`,
+          });
+          expect(await rowsOf(w.tenant), tables.join()).toEqual(damaged);
         }
       }));
 
@@ -552,7 +558,7 @@ for (const db of tenantDatabases()) {
         expect(await rowsOf(w.tenant)).toEqual(before);
       }));
 
-    it('invoice restore: the client role is refused on the restored rows as before', () =>
+    it('invoice restore: the client role is refused after a restore as before', () =>
       closed(async (w) => {
         const attacks = () =>
           inTenant('client', db.target, w.tenant, async (c) => {
@@ -595,9 +601,7 @@ for (const db of tenantDatabases()) {
           'document_renders deleted': DENIED,
           'a draft posted': 'PERIOD_LOCKED',
         });
-        const rows = await rowsOf(w.tenant);
-        await damage(w);
-        await swap(w.tenant, PARENT_LAST, rows);
+        await swap(w.tenant, PARENT_LAST, await rowsOf(w.tenant));
         expect(await attacks()).toEqual(before);
       }));
   });

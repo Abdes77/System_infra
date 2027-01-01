@@ -28,17 +28,18 @@ import {
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { canonicalSite, checkSite, isCleanText, type SiteDoc, type SiteProblem } from '@erp/site';
+import { createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { claimSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
 import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
 
 /**
- * `site_limit`: the tenant has as many sites as it may. `site_not_a_person`: a yes by staff, a job or
- * a key. `site_stopped`: staff stopped the site. `site_changed`: somebody else was faster.
- * `site_other_content`: the yes names another content than the version has. `site_waits_for_staff`:
- * the version is flagged and not cleared. `site_check_missing`: nothing looks at suspicious websites,
- * or it failed. `site_version_live`: the live version cannot be withdrawn. `site_no_version`: there
- * is no version to show. `site_no_previous`: there is none to go back to.
+ * `site_limit`: the tenant has as many sites as it may. `site_not_a_person`: staff, a job or a key
+ * would put something online. `site_stopped`: staff stopped the site. `site_changed`: somebody else
+ * was faster. `site_other_content`: the yes names another content than the version has.
+ * `site_waits_for_staff`: the version is flagged and not cleared. `site_check_missing`: nothing looks
+ * at suspicious websites, or it failed. `site_version_live`: the live version cannot be withdrawn.
+ * `site_no_version`: there is no version to show. `site_no_previous`: there is none to go back to.
  */
 export type SiteStoreErrorCode =
   | 'site_limit'
@@ -84,6 +85,12 @@ const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const CODES_MAX = 50;
 /** How many yeses, and apart from them how many withdrawals, one site takes in an hour. */
 export const DECISIONS_PER_HOUR = 30;
+/**
+ * How often a minute a document of one site is checked: the largest that are allowed take `checkSite`
+ * some 160 ms, and one it refuses leaves no row to count. Each process counts for itself.
+ */
+export const SAVE_LIMIT = { windowSeconds: 60, max: 30 } as const;
+const saves = createMemoryRateLimiter({ ...SAVE_LIMIT, now: () => Date.now() });
 /** How many versions a page of `listVersions` holds. */
 export const VERSIONS_PAGE = 20;
 
@@ -694,7 +701,8 @@ const hashOf = (doc: SiteDoc): string =>
  * Saves a document as the site's next version. `features` are the tenant's (`ctx.features`). What
  * `checkSite` refuses is a `ValidationError` whose issues are its problems as they are. `flagged`:
  * the look found something, so the version waits for staff. When the look fails nothing is saved: a
- * version nobody looked at could still be shown by a private link.
+ * version nobody looked at could still be shown by a private link. Above `SAVE_LIMIT` the answer is
+ * `rate_limited`, and the document is not looked at.
  */
 export async function saveVersion(
   db: TenantDb,
@@ -714,6 +722,10 @@ export async function saveVersion(
     await siteRow(tx, siteId);
     return siteImageIds(tx, siteId);
   });
+  // After the site was found: an id that is none takes no place.
+  if (!saves.hit(`${db.tenantId}:${siteId}`.toLowerCase()).allowed) {
+    throw new ValidationError([{ path: '', code: 'rate_limited' }]);
+  }
   const checked = checkSite(input.doc, { features: [...features], entitlements: [], imageIds });
   if (!checked.ok) throw new ValidationError(checked.problems);
   const { doc, notes } = checked;
@@ -826,20 +838,27 @@ async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<vo
 }
 
 /**
+ * Refuses staff, a job, a role and a key. Whatever puts a site online asks for the person here and
+ * not in its procedure alone, so that none of them gets past it; what takes one off does not ask.
+ */
+function onlyAPerson(actor: Actor): void {
+  if (actor.staffId !== null || actor.userId === null) {
+    throw new SiteStoreError('site_not_a_person');
+  }
+}
+
+/**
  * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online in the same
- * change; `test` moves no pointer and only allows showing it in a test. The person is asked for here
- * and not in the procedure alone, so that no job, key or support session gets past it. What stands
- * already is answered with its yes and nothing is written: the version that is live on a live site,
- * and a yes for a test.
+ * change; `test` moves no pointer and only allows showing it in a test. What stands already is
+ * answered with its yes and nothing is written: the version that is live on a live site, and a yes
+ * for a test.
  */
 export async function approveVersion(
   db: TenantDb,
   actor: Actor,
   input: SiteYes,
 ): Promise<SiteState & { approvalId: string }> {
-  if (actor.staffId !== null || actor.userId === null) {
-    throw new SiteStoreError('site_not_a_person');
-  }
+  onlyAPerson(actor);
   const { siteId, versionId, purpose } = input;
   if (purpose === 'go_live') await lookAgain(db, actor, input);
   const approvalId = newId();
@@ -984,6 +1003,7 @@ export async function resumeSite(
   actor: Actor,
   input: { siteId: string },
 ): Promise<SiteState> {
+  onlyAPerson(actor);
   return afterChange(
     changeSite(db, actor, input.siteId, {
       action: 'site.resume',
@@ -1009,6 +1029,7 @@ export async function goBack(
   actor: Actor,
   input: { siteId: string; expectedRev: number },
 ): Promise<SiteState> {
+  onlyAPerson(actor);
   const row = await changeSite(db, actor, input.siteId, {
     action: 'site.back',
     apply: async (tx) => {

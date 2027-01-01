@@ -28,7 +28,6 @@ const ALLOWED = {
   'tools/backup/run.mjs': [1, `${PLAIN}; reads only, the data goes through pg_dump`],
   'tools/db/global-setup.mjs': [1, 'takes an advisory lock with two numbers and nothing else'],
   'tools/db/rebuild-grown.mjs': [1, 'takes advisory locks with two numbers and nothing else'],
-  'tools/kpi/experiments.mjs': [2, 'started with plain node; sends ids and counts, no JSON'],
   'tools/kpi/experiments-statements.mjs': [
     2,
     'is the driver itself, passes the caller’s options on',

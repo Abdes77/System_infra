@@ -162,6 +162,7 @@ describe('no record data in a staff answer', () => {
       'staffUsers.add': { email: 'not-an-address', name: 'Nobody', roleKey: 'support' },
       'staffUsers.setRole': { staffId: owner.staffId, roleKey: 'support' },
       'staffUsers.setDisabled': { staffId: newId(), disabled: true },
+      'staffUsers.openEnrolment': { staffId: newId() },
       'tenants.list': { search: ws.host.split('.')[0] },
       'tenants.get': { tenantId },
       'tenants.plans': undefined,
@@ -311,6 +312,9 @@ describe('no record data in a staff answer', () => {
       'alerts.resolve': { id: newId(), note: 'sentinel test' },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
+      // The registry of databases holds no tenant data; the change is refused (an unknown id).
+      'databases.list': undefined,
+      'databases.update': { id: 'nr-no-such-database', acceptsNew: false },
       // The platform default is read; the change is refused (an unknown key), so the shared row
       // other files assert is never written here.
       'design.platformGet': undefined,
@@ -423,6 +427,30 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // What a test put into use is its own content too. No kind, no apply and no test of these names.
+      'experiments.decide': {
+        testId: newId(),
+        tenantId,
+        rev: 1,
+        use: 'keep',
+        reason: 'sentinel test',
+      },
+      'experiments.undo': { applyId: newId(), tenantId, reason: 'sentinel test' },
+      'experiments.kinds.list': undefined,
+      'experiments.kinds.setMode': {
+        target: 'sentinel.none',
+        mode: 'staff_first',
+        expectedRev: 0,
+      },
+      'experiments.limits.get': { kind: 'sentinel.none' },
+      'experiments.limits.save': {
+        kind: 'sentinel.none',
+        values: {},
+        expectedRev: 0,
+        reason: 'sentinel test',
+      },
+      'experiments.limits.history': { kind: 'sentinel.none' },
+      'experiments.applies.list': { tenantId },
       // Lead finding: public data and changes of the platform; both writes are refused (no release
       // of that day, no change of that id), so the catalogue every file shares stays as it is.
       'finder.catalogue.list': {},
@@ -447,6 +475,9 @@ describe('no record data in a staff answer', () => {
       'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
       'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
       'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
+      // The platform's own tables; neither opens a workspace.
+      'views.tenants.all': { limit: 100 },
+      'views.plans.all': {},
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -562,9 +593,25 @@ describe('no record data in a staff answer', () => {
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
-    expect(succeeded).toContain('experiments.list');
-    for (const name of ['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop']) {
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'experiments.list',
+        'experiments.kinds.list',
+        'experiments.limits.history',
+        'experiments.applies.list',
+      ]),
+    );
+    for (const name of [
+      ...['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop'],
+      ...['decide', 'undo'],
+    ]) {
       expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
+    }
+    for (const name of ['kinds.setMode', 'limits.get', 'limits.save']) {
+      expect(refusal(`experiments.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('kind', 'unknown_kind'),
+      });
     }
     expect(refusal('experiments.create')).toMatchObject({
       status: 422,

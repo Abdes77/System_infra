@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T16:48:25Z",
+  "runner": "016RdqYjYvDoenFRKhqWD1aQ",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TWS1S01": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-23T23:02:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:00:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:41:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:41:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:47:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T15:11:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T20:47:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:37:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S08a1": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:27:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S08a2": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:10:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T13:33:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T18:40:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:48:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S11a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T23:41:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S11b": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2027-01-01T06:19:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T07:48:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS1S13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS1S08a3": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:43:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S08c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T02:40:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS1S08d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:49:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TWS1S01",
+    "TWS1S02",
+    "TWS1S03",
+    "TWS1S03b",
+    "TWS1S04",
+    "TWS1S05",
+    "TWS1S06",
+    "TWS1S07",
+    "TWS1S08a1",
+    "TWS1S08a2",
+    "TWS1S08a3",
+    "TWS1S08c",
+    "TWS1S08d",
+    "TWS1S08b",
+    "TWS1S09",
+    "TWS1S10",
+    "TWS1S11a",
+    "TWS1S11b",
+    "TWS1S12",
+    "TWS1S13a",
+    "TWS1S13b"
+  ],
+  "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
+  "runner_started_at": "2026-12-23T16:48:29Z",
+  "taken_over_at": "2026-12-31T13:20:44Z"
+}

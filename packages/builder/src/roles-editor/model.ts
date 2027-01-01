@@ -1,8 +1,14 @@
 // What the roles editor decides, apart from the screen: how a rule reads as a choice, the
 // changes a choice makes to a role's rules, and the draft operations that create and change
 // roles. Pure. The formats are those of docs/contracts/permissions.md §1.
-import type { DraftOp, LiveObject, LocalizedText, RoleBody } from '@erp/config';
-import { GRANT_KEYS, type GrantKey, KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
+import type { DraftOp, LiveObject, LocalizedText, RoleAudience, RoleBody } from '@erp/config';
+import {
+  GRANT_KEYS,
+  type GrantKey,
+  isPortalRole,
+  KEY_PATTERN,
+  TENANT_KEY_PREFIX,
+} from '@erp/config';
 import type { Expr } from '@erp/records/expr';
 
 /** The feature that lets a tenant set block roles, a role's home page and a role's order. */
@@ -59,6 +65,9 @@ function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRul
 }
 
 /**
+ * For `setActionMode` and `setActionWhen` alone; the screen changes a rule with `withRule`
+ * (`reach.ts`), which leaves everything else as it is.
+ *
  * What is left of a type rule: only allowed actions (with their condition and links), its fields,
  * its tag rules (`tags`, design part 12, 2.12) and its named actions (`actions`, 2.14). The editor
  * has no control for the last two and keeps them as they are: dropping one would widen the role.
@@ -82,6 +91,16 @@ function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
   const { [typeId]: _old, ...rest } = rules;
   const kept = tidy(next);
   return kept ? { ...rest, [typeId]: kept } : rest;
+}
+
+/**
+ * The rules with the rule of one type replaced as it is, in its place; an empty one, which allows
+ * and hides nothing, takes the entry away.
+ */
+export function withTypeRule(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
+  if (Object.keys(next).length > 0) return { ...rules, [typeId]: next };
+  const { [typeId]: _old, ...rest } = rules;
+  return rest;
 }
 
 /**
@@ -130,16 +149,44 @@ export function fieldAccess(
   return rules[typeId]?.fields?.[fieldId] ?? 'visible';
 }
 
+/** Sets one field's access; every other member of the type rule stays as it is. */
 export function setFieldAccess(
   rules: RoleRules,
   typeId: string,
   fieldId: string,
   access: FieldAccess | 'visible',
 ): RoleRules {
-  const rule: TypeRule = { ...(rules[typeId] ?? {}) };
+  const rule: TypeRule = rules[typeId] ?? {};
   const { [fieldId]: _old, ...others } = rule.fields ?? {};
-  rule.fields = access === 'visible' ? others : { ...others, [fieldId]: access };
-  return withType(rules, typeId, rule);
+  const fields = access === 'visible' ? others : { ...others, [fieldId]: access };
+  if (Object.keys(fields).length > 0) return withTypeRule(rules, typeId, { ...rule, fields });
+  const { fields: _none, ...rest } = rule;
+  return withTypeRule(rules, typeId, rest);
+}
+
+/** Whether the server takes what `access.rules` governs from this role (`config-edit-rules.ts`). */
+export function rulesKeyOn(features: readonly string[], portal: boolean): boolean {
+  return features.includes('access.rules') || (portal && features.includes('portal'));
+}
+
+/** The keys a refusal has a name for (`builder:roles.refused.<key, its dots as underscores>`). */
+const NAMED_FEATURES: readonly string[] = ['access.rules', 'access.tags', ROLE_APPS_FEATURE];
+
+/**
+ * The catalog key of the sentence for a change the draft refused because a feature is off by now
+ * (`VALIDATION`, `feature_off` at `ops.<i>`, the feature's key as `message`); undefined for every
+ * other refusal. A key without a name here gets the general sentence: no key is ever shown.
+ */
+export function featureRefusal(error: unknown): string | undefined {
+  const e = error as { code?: unknown; data?: { issues?: unknown } | null } | null;
+  const issues: unknown = e?.code === 'VALIDATION' ? e.data?.issues : undefined;
+  if (!Array.isArray(issues)) return undefined;
+  const issue = issues.find(
+    (i) => i?.code === 'feature_off' && typeof i.path === 'string' && /^ops\.\d+$/.test(i.path),
+  );
+  if (issue === undefined) return undefined;
+  const known = NAMED_FEATURES.find((key) => key === issue.message);
+  return `roles.refused.${known?.replaceAll('.', '_') ?? 'other'}`;
 }
 
 export function setGrant(body: RoleBody, key: GrantKey, on: boolean): RoleBody {
@@ -224,9 +271,12 @@ export function roleKey(
   return KEY_PATTERN.test(key) ? key : `${prefix}role_${id.replaceAll('-', '').slice(-8)}`;
 }
 
-/** A new role: no grants and no rules, until the editor gives it some. */
+/**
+ * A new role: no grants and no rules, until the editor gives it some. A role for the customers of
+ * the portal says so (`audience`); one for members has no such member, as before.
+ */
 export function addRoleOps(
-  input: { id: string; name: LocalizedText },
+  input: { id: string; name: LocalizedText; audience?: RoleAudience },
   taken: ReadonlySet<string>,
   prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
@@ -237,7 +287,12 @@ export function addRoleOps(
         id: input.id,
         kind: 'role',
         key: roleKey(input.name, input.id, taken, prefix),
-        body: { name: input.name, grants: {}, rules: {} },
+        body: {
+          name: input.name,
+          ...(isPortalRole(input) ? { audience: input.audience } : {}),
+          grants: {},
+          rules: {},
+        },
       },
     },
   ];

@@ -52,6 +52,7 @@ import {
   withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
+import { cookieNamesStage } from '@erp/server/middleware/host-cookie';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
@@ -120,7 +121,7 @@ export interface AdminDeps {
   /**
    * Test seams of the cron route's hourly look at the dated parts: the database list, the status
    * call, the clock. Without a database list the ids of `cronDrainSeams.databaseIds` are looked
-   * at when given, else every id of `platform.databases`.
+   * at when given, else the databases in use (`platformDatabaseIds`).
    */
   cronPartsSeams?: CronPartsSeams;
   /**
@@ -286,6 +287,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       return reportError(error, info);
     });
 
+  // 0. cookies whose name only looks like one of ours (`middleware/host-cookie.ts` of @erp/server).
+  app.use('/api/*', cookieNamesStage(['__Secure-erp_admin.session_token']));
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
     const given = c.req.header('x-request-id');
@@ -323,6 +326,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.use(
     '/api/*',
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
+  );
+  // A procedure is called with `POST` and nothing else (`procedureMethodStage` of the client API).
+  app.use(`${RPC_PREFIX}/*`, async (c, next) =>
+    c.req.method === 'POST' ? next() : adminErrorResponse('NOT_FOUND', c.get('requestId')),
   );
   // A connection failure of the database before a procedure ran (session, gate) is
   // `SERVICE_UNAVAILABLE` (design part 31, 2.10), the client API's answer; every other error a 500.

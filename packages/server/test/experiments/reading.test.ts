@@ -97,6 +97,7 @@ function testRow(over: Partial<TestRow> = {}): TestRow {
     watchFrom: null,
     watchedUntil: null,
     endedAt: null,
+    returnWanted: null,
     rev: 1,
     createdAt: iso(0),
     updatedAt: iso(0),
@@ -470,6 +471,28 @@ describe('watching', () => {
     expect(rules?.days).toBe(6.5);
     // A stage that begins in the moment of `watch_from` counts.
     expect(verdictInputOf(watched({ watchFrom: iso(0) }))?.stages).toHaveLength(2);
+  });
+
+  it('watching leaves out a stage whose clock ran ahead of the winner that followed it, and none of its own', () => {
+    const [a, c] = [
+      { a: 4000, b: 2000, c: 4000 },
+      { a: 1000, c: 9000 },
+    ];
+    const mine = (days: number[], watchFrom: string) =>
+      verdictInputOf(
+        watched({ stages: days.map((day, i) => stage(i + 1, day, i === 0 ? a : c)), watchFrom }),
+      )?.stages.map((s) => s.shares);
+    // The winner came on day 8; the stage before it says day 9, and so does its own.
+    expect(mine([9, 9], iso(8))).toEqual([c]);
+    expect(mine([9, 9, 10], iso(8))).toEqual([c, c]);
+    // Its own began with it: a second one at the same moment is new shares.
+    expect(mine([0, 8, 8], iso(8))).toEqual([c, c]);
+    expect(mine([0, 8, 9, 9], iso(8))).toEqual([c, c, c]);
+    // A drop between the two begins at that same moment, and is not the winner's.
+    expect(mine([9, 9, 9], iso(8))).toEqual([c]);
+    expect(mine([9, 9, 9, 10], iso(8))).toEqual([c, c]);
+    // New shares by a clock that is right came after the one that ran ahead.
+    expect(mine([0, 10, 7, 8], iso(8))).toEqual([c]);
   });
 
   it('watching filters all four places', () => {

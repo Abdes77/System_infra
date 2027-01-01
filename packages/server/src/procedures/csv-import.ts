@@ -70,19 +70,27 @@ export type ImportMode = 'create' | 'upsert';
 
 // ---------- format ----------
 
-// A cell that a spreadsheet would run as a formula starts with `=`, `+`, `-` or `@` (or with a tab or
-// a carriage return in front of one). The cell is the spreadsheet's, not ours: one that splits a line
+// A cell looks like a formula when its first sign behind blanks of any kind is `=`, `+`, `-` or `@` or
+// one of their full-width forms. The cell is the spreadsheet's, not ours: one that splits a line
 // at `;` (its default in most of Europe) or at a tab finds our cell in the middle of a line, where the
 // quotes around it are ordinary characters. A `;`, a tab or a line break inside our text then begins
 // a cell of its own, whose opening quotes it takes off. So a formula sign counts at the start of the
-// text and after each of these.
+// text and after each of these. A tab or a carriage return at the start counts whatever follows it.
 //
-// The export puts a `'` in front of such a sign and the import takes it away again. A sign that has
-// apostrophes in front of it already gets one more, so nothing a person wrote is lost: `restore`
-// undoes `neutralise` for every text. `(?<!')` and the order of the tests keep both linear.
-const FORMULA_START = /(?<!')(?='*[=+\-@])(?<=^|[;\t\r\n]"*)|^(?='*[\t\r])/g;
+// The export puts a `'` directly in front of such a sign, behind the blanks, and the import takes it
+// away again. A sign that has apostrophes in front of it already gets one more, so nothing a person
+// wrote is lost: `restore` undoes `neutralise` for every text. Directly in front, because a file
+// written before blanks counted then reads as it did, but for a text that itself has apostrophes
+// between its blanks and the sign or before a full-width sign: a new file writes another text that
+// way, and nothing in the file tells the two apart. `(?<!')` and the order of the tests keep both linear.
+const SIGN = '[=+\\-@\\uff1d\\uff0b\\uff0d\\uff20]';
+/** All of Unicode's white space (`\s` has every one but U+0085), and the signs without a width. */
+const BLANK = '[\\s\\u0085\\u200b-\\u200d\\u2060]';
+/** Where a cell of the spreadsheet's begins, with its blanks. */
+const CELL_START = `(?:^|[;\\t\\r\\n]"*)${BLANK}*`;
+const FORMULA_START = new RegExp(`(?<!')(?='*${SIGN})(?<=${CELL_START})|^(?='*[\\t\\r])`, 'g');
 /** The apostrophe `neutralise` put in front of a formula sign. */
-const NEUTRALISED = /(?<!')'(?='*[=+\-@])(?<=(?:^|[;\t\r\n]"*)')|^'(?='*[\t\r])/g;
+const NEUTRALISED = new RegExp(`(?<!')'(?='*${SIGN})(?<=${CELL_START}')|^'(?='*[\\t\\r])`, 'g');
 
 /** Text for a cell in which no spreadsheet finds a formula (CSV injection). */
 export function neutralise(text: string): string {
@@ -543,7 +551,9 @@ export interface DryRow {
   /** What `importEntities` read, when the import needs it. */
   entities?: EntityIndex | null | undefined;
   /** The values with the type's default formulas applied, as the store's `create` applies them. */
-  defaults?: ((values: Record<string, unknown>) => Record<string, unknown>) | undefined;
+  defaults?:
+    | ((values: Record<string, unknown>, id: string | undefined) => Record<string, unknown>)
+    | undefined;
   /** On a line table, the type of its documents. */
   documentType?: RecordTypeDef | null | undefined;
   /** The documents of the lines as the importer reads them, by id: each is read once. */
@@ -564,15 +574,16 @@ export function dryRowOf(
     rule,
     locked,
     entities,
-    defaults: (values) => applyDefaults(formulas, type, values),
+    defaults: (values, id) => applyDefaults(formulas, type, values, id === undefined ? {} : { id }),
     documentType: parent ? documentTypeOf(importer.schema, parent.table) : null,
     documents: new Map(),
   };
 }
 
-/** What `dryCheck` needs to answer for `legalEntity` fields as the store does. */
-export interface DryEntities {
-  index: EntityIndex;
+/** What `dryCheck` needs to answer as the store does, beyond the type and the rights. */
+export interface DryContext {
+  /** The tenant's legal entities, null when the import needs none (`importEntities`). */
+  index: EntityIndex | null;
   /** The values of the record an update would change. */
   stored?: Readonly<Record<string, unknown>> | undefined;
   /** See `DryRow`. */
@@ -591,6 +602,8 @@ export interface RowMatch {
    * starts over). Asked after the lookup, so a write in between fails the update's version.
    */
   overtaken?: (() => Promise<DryRow | undefined>) | undefined;
+  /** Called right before a record would be made; what it throws is the answer for the row. */
+  beforeCreate?: (() => void) | undefined;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -650,15 +663,11 @@ export async function writeRow(
     { rule, locked, entities, defaults }: DryRow,
     stored: Readonly<Record<string, unknown>> | undefined,
   ) =>
-    dryCheck(
-      type,
-      rule,
-      locked,
-      existing !== null,
-      id,
-      values,
-      entities ? { index: entities, stored, defaults } : undefined,
-    );
+    dryCheck(type, rule, locked, existing !== null, id, values, {
+      index: entities ?? null,
+      stored,
+      defaults,
+    });
   if (match) {
     existing = await findMatch(store, type, match, values);
     if (existing && holdsValues(type, existing, values, options.locked ?? NONE)) return 'unchanged';
@@ -683,6 +692,7 @@ export async function writeRow(
       ...command,
     });
   } else {
+    options.beforeCreate?.();
     await store.create(type.id, { ...(id !== undefined ? { id } : {}), values, ...command });
   }
   return existing ? 'updated' : 'created';
@@ -888,10 +898,11 @@ async function unmatchedValues(
  * and so of a system field of a document table; a type whose rows only the system makes is refused
  * as forbidden: records.md §6.8). A locked `required` field that the store cannot give refuses a
  * create as forbidden, before validation and without naming the field (permissions.md §4.2): the
- * importer may not even see it. With `entities`, the `legalEntity` fields as the store treats them too: on a
- * create an open one without a value gets the result of its default formula, an empty `required`
- * one the default entity, and an entity newly set must be one of the tenant's (`unknown_entity`)
- * that is live (`archived_entity`). Default formulas of other field types are not evaluated.
+ * importer may not even see it. With `context`, what the store gives a create before it validates: the default
+ * of every field that was not sent (a locked one too, but for a locked `legalEntity` field, about
+ * which a row is told nothing), then, with the tenant's entities, the default entity for an empty
+ * `required` `legalEntity` field; and an entity newly set must be one of the tenant's
+ * (`unknown_entity`) that is live (`archived_entity`).
  * Conditions on a record (own records only) are judged by the store on the real run.
  */
 export function dryCheck(
@@ -901,7 +912,7 @@ export function dryCheck(
   exists: boolean,
   id: string | undefined,
   values: Values,
-  entities?: DryEntities,
+  context?: DryContext,
 ): void {
   refuseSystemRows(type);
   const action = exists ? 'update' : 'create';
@@ -911,7 +922,7 @@ export function dryCheck(
   const own = withoutSystemFields(type);
   const entityFields = own.fields.filter((f) => f.type === 'legalEntity');
   if (!exists) {
-    const defaultId = entities?.index.defaultId ?? null;
+    const defaultId = context?.index?.defaultId ?? null;
     // records.md §6.8: the store gives a locked `legalEntity` field only from the default entity,
     // and never one with a default formula. Any other locked field it would have to be sent.
     const given = (f: FieldDef) =>
@@ -920,11 +931,12 @@ export function dryCheck(
     if (mustGive.some((f) => f.required && locked.has(f.id) && !given(f))) {
       throw new ForbiddenError();
     }
-    const defaulted = entities?.defaults?.(open) ?? open;
+    const defaulted = context?.defaults?.({ ...open }, id) ?? open;
+    for (const field of own.fields) {
+      if (field.type === 'legalEntity' && locked.has(field.id)) continue;
+      if (Object.hasOwn(defaulted, field.id)) open[field.id] = defaulted[field.id];
+    }
     for (const field of entityFields) {
-      if (!locked.has(field.id) && Object.hasOwn(defaulted, field.id)) {
-        open[field.id] = defaulted[field.id];
-      }
       const value = open[field.id] ?? null;
       const empty = value === null || (typeof value === 'string' && value.trim() === '');
       if (field.required && defaultId !== null && empty) open[field.id] = defaultId;
@@ -935,11 +947,12 @@ export function dryCheck(
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
   }
-  if (!entities) return;
+  const index = context?.index;
+  if (!index) return;
   const refused = entityFields.flatMap((field) => {
     const value = result.values[field.id];
-    if (typeof value !== 'string' || entities.stored?.[field.id] === value) return [];
-    const entity = entities.index.byId.get(value);
+    if (typeof value !== 'string' || context.stored?.[field.id] === value) return [];
+    const entity = index.byId.get(value);
     if (entity === undefined) return [{ path: field.id, code: 'unknown_entity' }];
     return entity.archivedAt !== null ? [{ path: field.id, code: 'archived_entity' }] : [];
   });

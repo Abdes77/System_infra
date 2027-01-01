@@ -2,7 +2,8 @@
 // Role ids given to a member (`invite`, `setRoles`) are refused with `VALIDATION`, each at
 // `roleIds`: `unknown_role` for an id the configuration does not define, `portal_role` for a role
 // of the customer portal (one issue per id; no member holds one), `out_of_range` for too many; and
-// then, at `roleIds.<id>`, `exceeds_own_rights` for a role the caller does not cover.
+// then, at `roleIds.<id>`, `exceeds_own_rights` for a role the caller does not cover
+// (one whose id opens a data source, a workflow or an approval that no role of theirs opens, too).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 

@@ -37,6 +37,7 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+import { deletionToldOf, endedSince, expectGivenBack, standing } from './ended-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -111,7 +112,8 @@ interface World {
   /** The time of both clocks of the deletion. */
   now: Date;
 }
-type Kind = 'staff' | 'automatic';
+/** `ended`: automatic too, of a workspace that is not closed, only shut (track TUI26, D14). */
+type Kind = 'staff' | 'automatic' | 'ended';
 
 /** A deletion of the closed tenant that may run now; an automatic one was told 8 days ago. */
 async function deletionOf(t: { tenantId: string }, kind: Kind): Promise<World> {
@@ -121,8 +123,13 @@ async function deletionOf(t: { tenantId: string }, kind: Kind): Promise<World> {
     const { id: opId } = await createOperation(t.tenantId, 'delete', { requestedBy: staffId });
     return { t, opId, now };
   }
+  if (kind === 'ended') {
+    await sql('delete from auth.subscription where reference_id = $1::uuid', [t.tenantId]);
+    await endedSince(t.tenantId, 100);
+    return { t, opId: await deletionToldOf(t.tenantId), now };
+  }
   await sql(
-    `update platform.tenants set status = 'closed', closed_at = now() - interval '40 days'
+    `update platform.tenants set status = 'closed', closed_at = now() - interval '100 days'
       where id = $1::uuid`,
     [t.tenantId],
   );
@@ -299,6 +306,44 @@ describe('a deletion and prepaid advertising money', () => {
     expect(kept.adsrefunds?.map((r) => r.state).sort()).toEqual(['done', 'failed']);
   }, 120_000);
 
+  it('a workspace that is only shut: settled in check, and money found after its closing gives it back', async () => {
+    const tenant = await paidTenant(50);
+    const { tenantId, invoiceId } = tenant;
+    const w = await deletionOf(tenant, 'ended');
+    let lines = 0;
+    let dies = true;
+    const options = {
+      afterLine: async () => {
+        lines += 1;
+        expect(await standing(tenantId)).toMatchObject({ status: 'closed' });
+        if (lines > 1) return;
+        const [note] = (await stripe.creditNotes.list({ invoice: invoiceId })).data;
+        const refund = note?.refunds[0]?.refund;
+        const refundId = typeof refund === 'string' ? refund : refund?.id;
+        await control(`/mock/refunds/${refundId}/fail`, { reason: 'lost_or_stolen_card' });
+        const { syncInvoice } = await import('../../../server/src/advertising/funds/sync.ts');
+        await syncInvoice(invoiceId, { stripe });
+      },
+      afterGivenBack: () => {
+        if (!dies) return;
+        dies = false;
+        throw new Error('test death');
+      },
+    };
+    // The death at the giving back is one try of the tick; the next one waits.
+    expect(await go(w, options)).toBe('queued');
+    expect(dies).toBe(false);
+    await expectWaits(w, 'advertising_refund_open');
+    await expectGivenBack(tenantId, w.opId);
+    const late = { now: new Date(w.now.getTime() + 15 * DAY), tenantIds: [tenantId] };
+    expect(await DELETION_ADVERTISING_RULE.evaluate(late)).toMatchObject([{ subjectId: tenantId }]);
+    const { staffRefund } = await import('@erp/server');
+    await staffRefund(tenant.db, { userId: null, staffId, requestId: newId() }, { stripe });
+    await go(w, options);
+    await expectGone(w);
+    expect(lines).toBe(2);
+  }, 120_000);
+
   it('Stripe does not answer: it waits as often as it takes, and nothing is cancelled', async () => {
     const tenant = await paidTenant(8);
     const w = await deletionOf(tenant, 'staff');
@@ -381,6 +426,41 @@ describe('a deletion and prepaid advertising money', () => {
     expect(audit?.detail).toMatchObject({ fundsUnsettled: 'advertising_not_settled' });
   }, 60_000);
 
+  it.each([
+    ['came to its line only: it holds', {}, 'queued'],
+    ['closed it and came no further: it goes on', { sealedAt: new Date().toISOString() }, 'done'],
+  ])(
+    'the database takes no write, and an earlier deletion %s',
+    async (_what, known, ends) => {
+      const tenant = await paidTenant(2);
+      const { tenantId } = tenant;
+      await setStatus(tenantId, 'closed');
+      const { id } = await createOperation(tenantId, 'delete', { requestedBy: staffId });
+      const cursor = { phase: 'objects', removalStartedAt: new Date().toISOString(), ...known };
+      await sql(
+        `update platform.tenant_operations
+          set state = 'failed', error_code = 'PostgresError', cursor = $2::text::jsonb
+        where id = $1::uuid`,
+        [id, JSON.stringify(cursor)],
+      );
+      await closeTenantToChanges(tenantId);
+      const w = await deletionOf(tenant, 'staff');
+      expect(await go(w)).toBe(ends);
+      if (ends === 'done') {
+        await expectGone(w);
+        expect((await row(w)).result).toMatchObject({ fundsUnsettled: 'advertising_not_settled' });
+        return;
+      }
+      expect((await row(w)).cursor).toMatchObject({
+        removalStartedAt: null,
+        waiting: { for: 'advertising' },
+      });
+      expect(await statusOf(tenant)).toBe('active');
+      expect(await countsOf(tenantId)).toMatchObject({ ads_funds: 1 });
+    },
+    60_000,
+  );
+
   it('tells staff after 14 days of a refund and 40 days of anything else, and no other alert does', async () => {
     const tenant = await paidTenant(2);
     const w = await deletionOf(tenant, 'automatic');
@@ -411,11 +491,12 @@ describe('a deletion and prepaid advertising money', () => {
     expect(await DELETION_DUE_RULE.evaluate(at(20))).toEqual([]);
   }, 60_000);
 
-  it('keeps the three tables of our books, each by a column every change of a row moves', () => {
+  it('keeps the three tables of our books and the payments of invoices, each by a column every change of a row sets', () => {
     expect(RETAINED_ON_DELETION.map(({ table, changed }) => [table, changed])).toEqual([
       ['ads_funds', 'updated_at'],
       ['ads_charges', 'updated_at'],
       ['ads_refunds', 'updated_at'],
+      ['invoicing_payments', 'voided_at'],
     ]);
   });
 });

@@ -637,6 +637,56 @@
     }
   },
   {
+    "type": "email.document",
+    "feature": "print.emails",
+    "version": 1,
+    "title": "E-mail",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "title": "Record type",
+          "x-label": "records:email.document.settings.typeId",
+          "x-widget": "recordType",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "subject": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Subject",
+          "x-label": "records:email.document.settings.subject",
+          "x-widget": "printText"
+        },
+        "preheader": {
+          "title": "Preheader",
+          "x-label": "records:email.document.settings.preheader",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "subject"
+      ]
+    },
+    "slots": [
+      "body"
+    ]
+  },
+  {
     "type": "figure",
     "feature": "core",
     "version": 2,
@@ -1423,6 +1473,2104 @@
     }
   },
   {
+    "type": "print.barcode",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Barcode",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "code128",
+            "qr"
+          ],
+          "title": "Format",
+          "x-label": "records:print.barcode.settings.format"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fieldId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "title": "Field",
+                  "x-label": "records:print.barcode.settings.source.fieldId",
+                  "x-widget": "field"
+                }
+              },
+              "required": [
+                "fieldId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "formula": {
+                  "type": "string",
+                  "title": "Formula",
+                  "x-label": "records:print.barcode.settings.source.formula",
+                  "x-widget": "formula"
+                }
+              },
+              "required": [
+                "formula"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "title": "Text",
+                  "x-label": "records:print.barcode.settings.source.text"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Value",
+          "x-label": "records:print.barcode.settings.source"
+        },
+        "heightMm": {
+          "title": "Height (mm)",
+          "x-label": "records:print.barcode.settings.heightMm",
+          "type": "number",
+          "minimum": 5,
+          "maximum": 60
+        },
+        "showText": {
+          "title": "Show the value under the code",
+          "x-label": "records:print.barcode.settings.showText",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "format",
+        "source"
+      ]
+    }
+  },
+  {
+    "type": "print.button",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Print button",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:printButton.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "recordId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:printButton.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:printButton.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Record id",
+          "x-label": "records:printButton.settings.recordId",
+          "x-widget": "operand"
+        },
+        "templatePageId": {
+          "title": "Print template",
+          "x-label": "records:printButton.settings.templatePageId",
+          "x-widget": "page",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "label": {
+          "title": "Button text",
+          "x-label": "records:printButton.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "recordId"
+      ]
+    }
+  },
+  {
+    "type": "print.columns",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Columns",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "widths": {
+          "minItems": 2,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "title": "Column widths (1 to 10 each)",
+          "x-label": "records:print.columns.settings.widths"
+        }
+      },
+      "required": [
+        "widths"
+      ]
+    },
+    "slots": [
+      "c1",
+      "c2",
+      "c3"
+    ]
+  },
+  {
+    "type": "print.divider",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Divider",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "type": "print.document",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Document",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:print.document.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "paper": {
+          "default": "A4",
+          "title": "Paper size",
+          "x-label": "records:print.document.settings.paper",
+          "type": "string",
+          "enum": [
+            "A4",
+            "A5",
+            "Letter",
+            "Legal"
+          ]
+        },
+        "orientation": {
+          "default": "portrait",
+          "title": "Orientation",
+          "x-label": "records:print.document.settings.orientation",
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "marginsMm": {
+          "default": {
+            "top": 20,
+            "end": 15,
+            "bottom": 20,
+            "start": 15
+          },
+          "title": "Margins (mm)",
+          "x-label": "records:print.document.settings.marginsMm",
+          "type": "object",
+          "properties": {
+            "top": {
+              "default": 20,
+              "title": "Top margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.top",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "end": {
+              "default": 15,
+              "title": "End margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.end",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "bottom": {
+              "default": 20,
+              "title": "Bottom margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.bottom",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            },
+            "start": {
+              "default": 15,
+              "title": "Start margin (mm)",
+              "x-label": "records:print.document.settings.marginsMm.start",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 50
+            }
+          }
+        },
+        "legal": {
+          "title": "Legal document (no hidden fields)",
+          "x-label": "records:print.document.settings.legal",
+          "type": "boolean"
+        },
+        "fileName": {
+          "title": "File name",
+          "x-label": "records:print.document.settings.fileName",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "accent": {
+          "title": "Accent colour",
+          "x-label": "records:print.document.settings.accent",
+          "x-widget": "color",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      },
+      "required": [
+        "typeId"
+      ]
+    },
+    "slots": [
+      "header",
+      "body",
+      "footer"
+    ]
+  },
+  {
+    "type": "print.field",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Field",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "fieldId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Field",
+          "x-label": "records:print.field.settings.fieldId",
+          "x-widget": "field"
+        },
+        "via": {
+          "title": "Through references (at most 2)",
+          "x-label": "records:print.field.settings.via",
+          "x-widget": "field",
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:print.field.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "showLabel": {
+          "default": true,
+          "title": "Show the label",
+          "x-label": "records:print.field.settings.showLabel",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "fieldId"
+      ]
+    }
+  },
+  {
+    "type": "print.fields",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Fields",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Field",
+                "x-label": "records:print.fields.settings.fields.fieldId",
+                "x-widget": "field"
+              },
+              "via": {
+                "title": "Through references (at most 2)",
+                "x-label": "records:print.fields.settings.fields.via",
+                "x-widget": "field",
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                }
+              }
+            },
+            "required": [
+              "fieldId"
+            ]
+          },
+          "title": "Fields",
+          "x-label": "records:print.fields.settings.fields"
+        },
+        "columns": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 1
+            },
+            {
+              "type": "number",
+              "const": 2
+            },
+            {
+              "type": "number",
+              "const": 3
+            }
+          ],
+          "title": "Columns",
+          "x-label": "records:print.fields.settings.columns"
+        }
+      },
+      "required": [
+        "fields",
+        "columns"
+      ]
+    }
+  },
+  {
+    "type": "print.image",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Image",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "source": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "logo",
+                  "title": "Image",
+                  "x-label": "records:print.image.settings.source.kind"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "field",
+                  "title": "Image",
+                  "x-label": "records:print.image.settings.source.kind"
+                },
+                "fieldId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                  "title": "Attachment field",
+                  "x-label": "records:print.image.settings.source.fieldId",
+                  "x-widget": "field"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9,
+                  "title": "Which file (0 is the first)",
+                  "x-label": "records:print.image.settings.source.index"
+                }
+              },
+              "required": [
+                "kind",
+                "fieldId",
+                "index"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Image",
+          "x-label": "records:print.image.settings.source"
+        },
+        "widthMm": {
+          "title": "Width (mm)",
+          "x-label": "records:print.image.settings.widthMm",
+          "type": "number",
+          "minimum": 5,
+          "maximum": 200
+        },
+        "heightMm": {
+          "title": "Height (mm)",
+          "x-label": "records:print.image.settings.heightMm",
+          "type": "number",
+          "minimum": 5,
+          "maximum": 200
+        },
+        "align": {
+          "title": "Alignment",
+          "x-label": "records:print.image.settings.align",
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ]
+    }
+  },
+  {
+    "type": "print.lines",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Lines",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Line record type",
+          "x-label": "records:print.lines.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "refFieldId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Reference to the printed record",
+          "x-label": "records:print.lines.settings.refFieldId",
+          "x-widget": "field"
+        },
+        "columns": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                "title": "Column key",
+                "x-label": "records:print.lines.settings.columns.key"
+              },
+              "label": {
+                "title": "Heading",
+                "x-label": "records:print.lines.settings.columns.label",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "fieldId": {
+                "title": "Field",
+                "x-label": "records:print.lines.settings.columns.fieldId",
+                "x-widget": "field",
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "formula": {
+                "title": "Formula",
+                "x-label": "records:print.lines.settings.columns.formula",
+                "x-widget": "formula",
+                "type": "string"
+              },
+              "align": {
+                "title": "Alignment",
+                "x-label": "records:print.lines.settings.columns.align",
+                "type": "string",
+                "enum": [
+                  "start",
+                  "center",
+                  "end"
+                ]
+              },
+              "width": {
+                "title": "Relative width",
+                "x-label": "records:print.lines.settings.columns.width",
+                "type": "number",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "key"
+            ]
+          },
+          "title": "Columns",
+          "x-label": "records:print.lines.settings.columns"
+        },
+        "sort": {
+          "title": "Sort",
+          "x-label": "records:print.lines.settings.sort",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "title": "Field",
+                "x-label": "records:print.lines.settings.sort.field",
+                "x-widget": "field"
+              },
+              "dir": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ],
+                "title": "Direction",
+                "x-label": "records:print.lines.settings.sort.dir"
+              }
+            },
+            "required": [
+              "field",
+              "dir"
+            ]
+          }
+        },
+        "totals": {
+          "title": "Totals",
+          "x-label": "records:print.lines.settings.totals",
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "columnKey": {
+                "type": "string",
+                "title": "Column",
+                "x-label": "records:print.lines.settings.totals.columnKey"
+              },
+              "label": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Label",
+                "x-label": "records:print.lines.settings.totals.label"
+              }
+            },
+            "required": [
+              "columnKey",
+              "label"
+            ]
+          }
+        },
+        "maxRows": {
+          "default": 500,
+          "title": "Most rows",
+          "x-label": "records:print.lines.settings.maxRows",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "typeId",
+        "refFieldId",
+        "columns"
+      ]
+    }
+  },
+  {
+    "type": "print.pageBreak",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Page break",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "type": "print.pageNumber",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Page number",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "title": "Text ({page} and {pages})",
+          "x-label": "records:print.pageNumber.settings.text",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  {
+    "type": "print.spacer",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Spacer",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "mm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100,
+          "title": "Height (mm)",
+          "x-label": "records:print.spacer.settings.mm"
+        }
+      },
+      "required": [
+        "mm"
+      ]
+    }
+  },
+  {
+    "type": "print.text",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Text",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Text",
+          "x-label": "records:print.text.settings.text",
+          "x-widget": "printText"
+        },
+        "style": {
+          "title": "Style",
+          "x-label": "records:print.text.settings.style",
+          "type": "string",
+          "enum": [
+            "title",
+            "heading",
+            "body",
+            "muted",
+            "small"
+          ]
+        },
+        "align": {
+          "title": "Alignment",
+          "x-label": "records:print.text.settings.align",
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        },
+        "bold": {
+          "title": "Bold",
+          "x-label": "records:print.text.settings.bold",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    }
+  },
+  {
+    "type": "print.totals",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Totals",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "rows": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "title": "Label",
+                "x-label": "records:print.totals.settings.rows.label",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "fieldId": {
+                "title": "Field",
+                "x-label": "records:print.totals.settings.rows.fieldId",
+                "x-widget": "field",
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "formula": {
+                "title": "Formula",
+                "x-label": "records:print.totals.settings.rows.formula",
+                "x-widget": "formula",
+                "type": "string"
+              },
+              "strong": {
+                "title": "Bold",
+                "x-label": "records:print.totals.settings.rows.strong",
+                "type": "boolean"
+              }
+            }
+          },
+          "title": "Rows",
+          "x-label": "records:print.totals.settings.rows"
+        },
+        "align": {
+          "default": "end",
+          "title": "Alignment",
+          "x-label": "records:print.totals.settings.align",
+          "type": "string",
+          "enum": [
+            "start",
+            "end"
+          ]
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    }
+  },
+  {
+    "type": "print.value",
+    "feature": "print.templates",
+    "version": 1,
+    "title": "Value",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "formula": {
+          "type": "string",
+          "title": "Formula",
+          "x-label": "records:print.value.settings.formula",
+          "x-widget": "formula"
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:print.value.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "formula"
+      ]
+    }
+  },
+  {
+    "type": "report.chart",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report chart",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.chart.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.chart.settings.filter",
+          "x-widget": "expression"
+        },
+        "range": {
+          "title": "Date range",
+          "x-label": "records:report.chart.settings.range",
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Date field",
+              "x-label": "records:report.chart.settings.range.fieldId",
+              "x-widget": "field"
+            },
+            "fromVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "From variable",
+              "x-label": "records:report.chart.settings.range.fromVar",
+              "x-widget": "variable"
+            },
+            "toVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "To variable",
+              "x-label": "records:report.chart.settings.range.toVar",
+              "x-widget": "variable"
+            }
+          },
+          "required": [
+            "fieldId",
+            "fromVar",
+            "toVar"
+          ]
+        },
+        "groupBy": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.chart.settings.groupBy.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.chart.settings.groupBy.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Group by",
+          "x-label": "records:report.chart.settings.groupBy"
+        },
+        "seriesBy": {
+          "title": "Series by",
+          "x-label": "records:report.chart.settings.seriesBy",
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.chart.settings.seriesBy.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.chart.settings.seriesBy.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ]
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:report.chart.settings.measure.fn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:report.chart.settings.measure.field",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:report.chart.settings.measure"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "stackedBar",
+            "line",
+            "pie"
+          ],
+          "title": "Chart type",
+          "x-label": "records:report.chart.settings.kind"
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:report.chart.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "heightPx": {
+          "title": "Height (pixels)",
+          "x-label": "records:report.chart.settings.heightPx",
+          "type": "integer",
+          "minimum": 160,
+          "maximum": 600
+        }
+      },
+      "required": [
+        "typeId",
+        "groupBy",
+        "measure",
+        "kind"
+      ]
+    }
+  },
+  {
+    "type": "report.compare",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report comparison",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.compare.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.compare.settings.filter",
+          "x-widget": "expression"
+        },
+        "dateFieldId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "title": "Date field",
+          "x-label": "records:report.compare.settings.dateFieldId",
+          "x-widget": "field"
+        },
+        "fromVar": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "title": "From variable",
+          "x-label": "records:report.compare.settings.fromVar",
+          "x-widget": "variable"
+        },
+        "toVar": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "title": "To variable",
+          "x-label": "records:report.compare.settings.toVar",
+          "x-widget": "variable"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:report.compare.settings.measure.fn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:report.compare.settings.measure.field",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:report.compare.settings.measure"
+        },
+        "compareWith": {
+          "type": "string",
+          "enum": [
+            "previousPeriod",
+            "previousYear"
+          ],
+          "title": "Compare with",
+          "x-label": "records:report.compare.settings.compareWith"
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:report.compare.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "format": {
+          "title": "Number format",
+          "x-label": "records:report.compare.settings.format",
+          "type": "string",
+          "enum": [
+            "standard",
+            "compact"
+          ]
+        }
+      },
+      "required": [
+        "typeId",
+        "dateFieldId",
+        "fromVar",
+        "toVar",
+        "measure",
+        "compareWith"
+      ]
+    }
+  },
+  {
+    "type": "report.export",
+    "feature": "reports.export",
+    "version": 1,
+    "title": "Report export",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "formats": {
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xlsx"
+            ]
+          },
+          "title": "Formats",
+          "x-label": "records:report.export.settings.formats"
+        },
+        "paper": {
+          "title": "Paper",
+          "x-label": "records:report.export.settings.paper",
+          "type": "string",
+          "enum": [
+            "A4",
+            "Letter"
+          ]
+        },
+        "orientation": {
+          "title": "Orientation",
+          "x-label": "records:report.export.settings.orientation",
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        }
+      },
+      "required": [
+        "formats"
+      ]
+    }
+  },
+  {
+    "type": "report.list",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report list",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.list.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.list.settings.filter",
+          "x-widget": "expression"
+        },
+        "range": {
+          "title": "Date range",
+          "x-label": "records:report.list.settings.range",
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Date field",
+              "x-label": "records:report.list.settings.range.fieldId",
+              "x-widget": "field"
+            },
+            "fromVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "From variable",
+              "x-label": "records:report.list.settings.range.fromVar",
+              "x-widget": "variable"
+            },
+            "toVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "To variable",
+              "x-label": "records:report.list.settings.range.toVar",
+              "x-widget": "variable"
+            }
+          },
+          "required": [
+            "fieldId",
+            "fromVar",
+            "toVar"
+          ]
+        },
+        "sort": {
+          "title": "Sort",
+          "x-label": "records:report.list.settings.sort",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "title": "Field",
+                "x-label": "records:report.list.settings.sort.field",
+                "x-widget": "field"
+              },
+              "dir": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ],
+                "title": "Direction",
+                "x-label": "records:report.list.settings.sort.dir"
+              }
+            },
+            "required": [
+              "field",
+              "dir"
+            ]
+          }
+        },
+        "columns": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "title": "Columns",
+          "x-label": "records:report.list.settings.columns",
+          "x-widget": "field"
+        },
+        "limit": {
+          "default": 100,
+          "title": "Rows per page",
+          "x-label": "records:report.list.settings.limit",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:report.list.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "columns"
+      ]
+    }
+  },
+  {
+    "type": "report.params",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report filters",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "items": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "period",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "fromVar": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "From variable",
+                    "x-label": "records:report.params.settings.items.fromVar",
+                    "x-widget": "variable"
+                  },
+                  "toVar": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "To variable",
+                    "x-label": "records:report.params.settings.items.toVar",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "initial": {
+                    "type": "string",
+                    "enum": [
+                      "thisMonth",
+                      "lastMonth",
+                      "thisQuarter",
+                      "lastQuarter",
+                      "thisYear",
+                      "lastYear",
+                      "last12Months",
+                      "none"
+                    ],
+                    "title": "Initial period",
+                    "x-label": "records:report.params.settings.items.initial"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "fromVar",
+                  "toVar",
+                  "initial"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "record",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "typeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "title": "Record type",
+                    "x-label": "records:report.params.settings.items.typeId",
+                    "x-widget": "recordType"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var",
+                  "typeId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "choice",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "typeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "title": "Record type",
+                    "x-label": "records:report.params.settings.items.typeId",
+                    "x-widget": "recordType"
+                  },
+                  "fieldId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "title": "Field",
+                    "x-label": "records:report.params.settings.items.fieldId",
+                    "x-widget": "field"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var",
+                  "typeId",
+                  "fieldId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "user",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number"
+                    ],
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var"
+                ]
+              }
+            ]
+          },
+          "title": "Parameters",
+          "x-label": "records:report.params.settings.items"
+        }
+      },
+      "required": [
+        "items"
+      ]
+    }
+  },
+  {
+    "type": "report.pivot",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report cross table",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.pivot.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.pivot.settings.filter",
+          "x-widget": "expression"
+        },
+        "range": {
+          "title": "Date range",
+          "x-label": "records:report.pivot.settings.range",
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Date field",
+              "x-label": "records:report.pivot.settings.range.fieldId",
+              "x-widget": "field"
+            },
+            "fromVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "From variable",
+              "x-label": "records:report.pivot.settings.range.fromVar",
+              "x-widget": "variable"
+            },
+            "toVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "To variable",
+              "x-label": "records:report.pivot.settings.range.toVar",
+              "x-widget": "variable"
+            }
+          },
+          "required": [
+            "fieldId",
+            "fromVar",
+            "toVar"
+          ]
+        },
+        "rows": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.rows.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.pivot.settings.rows.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Rows",
+          "x-label": "records:report.pivot.settings.rows"
+        },
+        "columns": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.columns.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.pivot.settings.columns.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Columns",
+          "x-label": "records:report.pivot.settings.columns"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:report.pivot.settings.measure.fn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.measure.field",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:report.pivot.settings.measure"
+        },
+        "rowTotals": {
+          "title": "Row totals",
+          "x-label": "records:report.pivot.settings.rowTotals",
+          "type": "boolean"
+        },
+        "columnTotals": {
+          "title": "Column totals",
+          "x-label": "records:report.pivot.settings.columnTotals",
+          "type": "boolean"
+        },
+        "maxColumns": {
+          "default": 20,
+          "title": "Most columns",
+          "x-label": "records:report.pivot.settings.maxColumns",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:report.pivot.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "rows",
+        "columns",
+        "measure"
+      ]
+    }
+  },
+  {
+    "type": "report.table",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report table",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.table.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.table.settings.filter",
+          "x-widget": "expression"
+        },
+        "range": {
+          "title": "Date range",
+          "x-label": "records:report.table.settings.range",
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Date field",
+              "x-label": "records:report.table.settings.range.fieldId",
+              "x-widget": "field"
+            },
+            "fromVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "From variable",
+              "x-label": "records:report.table.settings.range.fromVar",
+              "x-widget": "variable"
+            },
+            "toVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "To variable",
+              "x-label": "records:report.table.settings.range.toVar",
+              "x-widget": "variable"
+            }
+          },
+          "required": [
+            "fieldId",
+            "fromVar",
+            "toVar"
+          ]
+        },
+        "groupBy": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.table.settings.groupBy.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.table.settings.groupBy.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Group by",
+          "x-label": "records:report.table.settings.groupBy"
+        },
+        "thenBy": {
+          "title": "Then group by",
+          "x-label": "records:report.table.settings.thenBy",
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.table.settings.thenBy.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.table.settings.thenBy.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ]
+        },
+        "measures": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                "title": "Measure key",
+                "x-label": "records:report.table.settings.measures.key"
+              },
+              "fn": {
+                "type": "string",
+                "enum": [
+                  "count",
+                  "sum",
+                  "avg"
+                ],
+                "title": "Measure",
+                "x-label": "records:report.table.settings.measures.fn"
+              },
+              "field": {
+                "title": "Field",
+                "x-label": "records:report.table.settings.measures.field",
+                "x-widget": "field",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "label": {
+                "title": "Heading",
+                "x-label": "records:report.table.settings.measures.label",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "key",
+              "fn"
+            ]
+          },
+          "title": "Measures",
+          "x-label": "records:report.table.settings.measures"
+        },
+        "calculated": {
+          "title": "Calculated columns",
+          "x-label": "records:report.table.settings.calculated",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+                "title": "Column key",
+                "x-label": "records:report.table.settings.calculated.key"
+              },
+              "label": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "title": "Heading",
+                "x-label": "records:report.table.settings.calculated.label"
+              },
+              "formula": {
+                "type": "string",
+                "title": "Formula",
+                "x-label": "records:report.table.settings.calculated.formula",
+                "x-widget": "formula"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "number",
+                  "money",
+                  "percent"
+                ],
+                "title": "Format",
+                "x-label": "records:report.table.settings.calculated.format"
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "formula",
+              "format"
+            ]
+          }
+        },
+        "totalRow": {
+          "title": "Total row",
+          "x-label": "records:report.table.settings.totalRow",
+          "type": "boolean"
+        },
+        "sort": {
+          "title": "Sort",
+          "x-label": "records:report.table.settings.sort",
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "title": "Sort by",
+              "x-label": "records:report.table.settings.sort.by"
+            },
+            "dir": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "x-label": "records:report.table.settings.sort.dir"
+            }
+          },
+          "required": [
+            "by",
+            "dir"
+          ]
+        },
+        "limit": {
+          "default": 100,
+          "title": "Most rows",
+          "x-label": "records:report.table.settings.limit",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:report.table.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "groupBy",
+        "measures"
+      ]
+    }
+  },
+  {
     "type": "tabs",
     "feature": "core",
     "version": 1,
@@ -1516,7 +3664,7 @@
   {
     "type": "timeline",
     "feature": "records.comments",
-    "version": 1,
+    "version": 2,
     "title": "Timeline",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1614,6 +3762,97 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 50
+        },
+        "related": {
+          "title": "Related records",
+          "x-label": "records:timeline.settings.related",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type",
+                "x-label": "records:timeline.settings.relatedTypeId",
+                "x-widget": "recordType"
+              },
+              "fieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Field that points at the record",
+                "x-label": "records:timeline.settings.relatedFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "reference"
+                ]
+              },
+              "dateFieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Date (date or date-time field)",
+                "x-label": "records:timeline.settings.relatedDateFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "date",
+                  "dateTime"
+                ]
+              },
+              "titleFieldId": {
+                "title": "Title",
+                "x-label": "records:timeline.settings.relatedTitleFieldId",
+                "x-widget": "field",
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "typeId",
+              "fieldId",
+              "dateFieldId"
+            ]
+          }
+        },
+        "add": {
+          "title": "Add buttons",
+          "x-label": "records:timeline.settings.add",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "title": "Button label",
+                "x-label": "records:timeline.settings.addLabel"
+              },
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type",
+                "x-label": "records:timeline.settings.addTypeId",
+                "x-widget": "recordType"
+              },
+              "value": {
+                "title": "Value given to the action",
+                "x-label": "records:timeline.settings.addValue",
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "label",
+              "typeId"
+            ]
+          }
         }
       },
       "required": [

@@ -1,14 +1,61 @@
-// What the attacks on the staff procedures of the tests with real visitors share (permissions.test.ts,
-// figures-permissions.test.ts): a member of the staff, the records of a look, and the sessions of a
-// tenant's own app.
+// What the software tests of the staff procedures of the tests with real visitors share: an answer or a
+// refusal and the audit rows it left (procedures.test.ts, procedures-policy.test.ts); for the attacks
+// (permissions.test.ts, figures-permissions.test.ts) a member of the staff, the records of a look, and
+// the sessions of a tenant's own app.
 import { AUDIT_LOG_SOURCE, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createSupportSession } from '@erp/server/auth';
 import { signInAs } from '@erp/server/testing';
+import { expect } from 'vitest';
 import { redeemedSupportHandoff } from '../../../server/test/notifications/support.ts';
 import { tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { type AdminTestApp, adminTestApp } from '../../src/testing.ts';
+
+type Json = Record<string, unknown>;
+type App = Pick<AdminTestApp, 'call'>;
+
+/** What `experiments.<procedure>` answers; fails on a refusal. */
+export async function answerOf<T = Json>(app: App, procedure: string, input: unknown): Promise<T> {
+  const { status, data } = await app.call(`experiments.${procedure}`, input);
+  expect(status, `${procedure}: ${JSON.stringify(data)}`).toBe(200);
+  return data as T;
+}
+
+/** What a refusal says: its code, then its reason or its issues as `path code`. */
+export async function refusalOf(app: App, procedure: string, input: unknown): Promise<string[]> {
+  const { status, data } = await app.call(`experiments.${procedure}`, input);
+  expect(status, `${procedure} was not refused`).toBeGreaterThanOrEqual(400);
+  const { code, data: more } = data as {
+    code: string;
+    data?: { reason?: string; issues?: { path: string; code: string }[] };
+  };
+  return [
+    code,
+    ...(more?.reason ? [more.reason] : []),
+    ...(more?.issues ?? []).map((i) => `${i.path} ${i.code}`),
+  ];
+}
+
+/** The staff audit rows of a member of the staff but the records of a look, the oldest first. */
+export const staffRowsOf = (staffId: string) =>
+  withConn('migrator', 'platform', (c) =>
+    c.query<{ action: string; target: string; detail: Json }>(
+      `select action, target, detail from platform.staff_audit
+        where staff_id = $1::uuid and action <> 'experiments.staff_read' order by id`,
+      [staffId],
+    ),
+  );
+
+/** The rows of the tenant's audit log about a test, or about an apply without one. */
+export const tenantRowsOf = (tenantId: string, objectId: string) =>
+  getTenantDb(tenantId, 'admin').read((tx) =>
+    tx.query<Json>(
+      `select action, actor_user_id, actor_staff_id::text as staff_id from ${AUDIT_LOG_SOURCE} a
+        where tenant_id = $1::uuid and object_id = $2 order by id`,
+      [tenantId, objectId],
+    ),
+  );
 
 /** Someone of the staff with this role of `staff.roles`, whom no log knows yet. */
 export function staffMember(roleKey: string) {

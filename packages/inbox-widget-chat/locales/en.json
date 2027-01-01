@@ -13,6 +13,7 @@
   "connecting": "Connecting…",
   "reconnecting": "The connection was lost. Connecting again…",
   "down": "We cannot connect right now. Please try again later.",
+  "closed": "The chat is closed right now. Please try again later.",
   "wait": "Too many messages at once. Please try again in {time}.",
   "waitStart": "Too many attempts to connect. Please try again in {time}.",
   "again": "Try again",

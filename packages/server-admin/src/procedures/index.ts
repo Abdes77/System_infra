@@ -52,20 +52,29 @@ import {
   creditsSetUptime,
   creditsWaive,
 } from './credits.ts';
+import { databasesList, databasesUpdate } from './databases.ts';
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import {
+  experimentsAppliesList,
   experimentsCreate,
+  experimentsDecide,
   experimentsEvents,
   experimentsForecast,
   experimentsGet,
+  experimentsKindsList,
+  experimentsKindsSetMode,
+  experimentsLimitsGet,
+  experimentsLimitsHistory,
+  experimentsLimitsSave,
   experimentsList,
   experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
   experimentsSwitch,
+  experimentsUndo,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -170,6 +179,7 @@ import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.
 import {
   staffUsersAdd,
   staffUsersList,
+  staffUsersOpenEnrolment,
   staffUsersSetDisabled,
   staffUsersSetRole,
 } from './staff-users.ts';
@@ -209,6 +219,7 @@ import {
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
+import { views } from './views/index.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -259,6 +270,7 @@ export const implemented: Tree = {
     add: staffUsersAdd,
     setRole: staffUsersSetRole,
     setDisabled: staffUsersSetDisabled,
+    openEnrolment: staffUsersOpenEnrolment,
   },
   tenants: {
     list: tenantsList,
@@ -370,6 +382,7 @@ export const implemented: Tree = {
   fleet: { overview: fleetOverview, health: fleetHealth },
   alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
+  databases: { list: databasesList, update: databasesUpdate },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   advertisingFunds: {
     fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
@@ -427,7 +440,16 @@ export const implemented: Tree = {
     start: experimentsStart,
     setShares: experimentsSetShares,
     stop: experimentsStop,
+    decide: experimentsDecide,
+    undo: experimentsUndo,
     switch: experimentsSwitch,
+    kinds: { list: experimentsKindsList, setMode: experimentsKindsSetMode },
+    limits: {
+      get: experimentsLimitsGet,
+      save: experimentsLimitsSave,
+      history: experimentsLimitsHistory,
+    },
+    applies: { list: experimentsAppliesList },
   },
   advertisingManagers: {
     list: advertisingManagersList,
@@ -448,6 +470,7 @@ export const implemented: Tree = {
     putBack: automationsPutBack,
     switch: automationsSwitch,
   },
+  views,
 };
 
 type Implementer = {

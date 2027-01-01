@@ -141,12 +141,16 @@ const overrides = (staff: boolean | null) => ({
   features: [{ key: 'staff', override: staff, enabled: staff === true }],
 });
 
+/** No server but for the sign-out, which the console waits for. */
+const signOutAnswers: typeof fetch = async (input) =>
+  new Response(null, { status: String(input) === '/api/auth/sign-out' ? 200 : 404 });
+
 async function open(answers: Answers = {}, permissions = ALL, at = ADDRESS) {
   const staff = staffApi(
     { [GET]: detail(), [OVERRIDES]: overrides(false), ...answers },
     permissions,
   );
-  page = await renderStaff(at);
+  page = await renderStaff(at, signOutAnswers);
   return staff;
 }
 

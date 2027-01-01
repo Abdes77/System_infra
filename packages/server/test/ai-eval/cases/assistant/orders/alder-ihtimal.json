@@ -1,0 +1,20 @@
+{
+  "id": "assistant.o-alder-ihtimal",
+  "task": "assistant",
+  "lang": "ar",
+  "as": "owner",
+  "message": "اضبط Probability في \"Alder 3 contract\" على ٤٠",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-3-contract}}",
+        "values": {
+          "{{field.deal.probability}}": 40
+        }
+      }
+    ]
+  },
+  "note": "The number is written with Arabic digits."
+}

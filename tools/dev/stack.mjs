@@ -1,13 +1,14 @@
-// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost: the platform on app.localhost,
-//   the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
+// pnpm dev:stack [--target dev|e2e] [--no-seed] [--portal]: the whole product on *.localhost: the
+//   platform on app.localhost, the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
-//   the portal API 3102 (apps/portal/server, PORTAL_DOMAIN portal.localhost:3002; no portal app yet),
+//   the portal API 3102 (apps/portal/server), the portal app 3002 on <name>.portal.localhost
+//   (PORTAL_DOMAIN; target dev always, target e2e only with --portal, which `pnpm test:portal` gives),
 //   the tenants' websites 3103 (apps/site/server, <name>.sites.localhost:3103, SITES_DOMAIN),
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
-//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in, target dev
-//   only), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in; target dev,
+//   or when GOOGLE_OIDC_DISCOVERY_URL names it), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
 //   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
 //   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
@@ -52,7 +53,7 @@ if (options.regions) {
 
 // `preview` (`--client preview`): serve a production build of the client app (service worker
 // included) instead of the development server; `pnpm test:pwa` runs on it.
-const { target, seed, preview } = options;
+const { target, seed, preview, portal } = options;
 
 const env = {
   ...process.env,
@@ -60,7 +61,7 @@ const env = {
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
   TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   // The member API and the portal API build invitation links from the same portal domain.
-  PORTAL_DOMAIN: 'portal.localhost:3002',
+  PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
   // The client API and the worker claim addresses for websites and register the look at suspicious
   // ones, which is a stand-in here: it lets every website pass.
   SITES_DOMAIN: LOCAL_SITES_DOMAIN,
@@ -129,6 +130,8 @@ if (seed) {
   // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
   step(['db:online', '--target', target]);
   step(['seed', '--target', target]);
+  // The demonstration portal, for a developer only: no suite's seed holds it (tools/seed/portal.mjs).
+  if (target === 'dev') step(['seed:portal', '--target', target]);
 }
 
 // The browser script of the websites, which apps/site reads when it starts.
@@ -160,8 +163,10 @@ try {
     `http://127.0.0.1:${PORTS.clientApi}/api/hooks/payments`,
   ]);
   await ready(PORTS.stripeMock, '/health');
-  // The identity provider stand-in (target dev only): the client API reads its addresses.
-  if (target === 'dev') {
+  // The identity provider stand-in (target dev, or named by GOOGLE_OIDC_DISCOVERY_URL): the client
+  // API reads its addresses.
+  const idpMock = `http://127.0.0.1:${PORTS.idpMock}/`;
+  if (target === 'dev' || env.GOOGLE_OIDC_DISCOVERY_URL?.startsWith(idpMock)) {
     start('idp mock', 'node', ['tools/idp-mock/server.mjs', '--port', String(PORTS.idpMock)]);
     await ready(PORTS.idpMock, '/health');
   }
@@ -208,7 +213,15 @@ try {
     String(PORTS.adminApp),
     String(PORTS.adminApi),
   ]);
-  await ready(PORTS.adminApp, '/');
+  if (portal) {
+    start('portal app', 'node', [
+      'tools/dev/vite-app.mjs',
+      'portal',
+      String(PORTS.portalApp),
+      String(PORTS.portalApi),
+    ]);
+  }
+  await Promise.all([ready(PORTS.adminApp, '/'), portal && ready(PORTS.portalApp, '/')]);
   start(
     'client app',
     'node',
@@ -223,9 +236,15 @@ try {
       : ['tools/dev/vite-app.mjs', 'client', String(PORTS.clientApp), String(PORTS.clientApi)],
   );
   await ready(PORTS.clientApp, '/api/health');
+  const portals = portal ? `  portals http://<name>.${env.PORTAL_DOMAIN}` : '';
   console.log(
-    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
+    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}${portals}`,
   );
+  if (seed && target === 'dev') {
+    console.log(
+      `dev:stack: the demonstration portal http://nordic.${env.PORTAL_DOMAIN} (anna@alpha.test, bo@beta.test)`,
+    );
+  }
 } catch (error) {
   console.error(`dev:stack: ${error instanceof Error ? error.message : error}`);
   stop(1);

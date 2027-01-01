@@ -21,6 +21,7 @@ import {
   stopSite,
   withdrawApproval,
 } from '../../src/sites/index.ts';
+import { SAVE_LIMIT } from '../../src/sites/store.ts';
 import { inChange } from './seams-support.ts';
 import {
   clear,
@@ -484,7 +485,16 @@ describe('30 yeses and, apart from them, 30 withdrawals for a site and hour', ()
     expect(DECISIONS_PER_HOUR).toBe(30);
     const siteId = await emptySite(t);
     const versions: Saved[] = [];
-    for (let n = 1; n <= 31; n += 1) versions.push(await save(t, siteId, n));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (let n = 1; n <= 31; n += 1) {
+        // More than `SAVE_LIMIT` takes in a minute.
+        if (n === SAVE_LIMIT.max) vi.setSystemTime(Date.now() + SAVE_LIMIT.windowSeconds * 1_000);
+        versions.push(await save(t, siteId, n));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
     const last = versions[30] as Saved;
     const first = versions[0] as Saved;
     for (const v of versions.slice(0, 30)) {

@@ -1,5 +1,6 @@
 // `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `regions` names the regions a new
-// workspace may choose; `start` validates the company name, the subdomain and the region, judges the
+// workspace may choose; `terms` says what a signup gives and costs and writes nothing
+// (docs/design/part-42.md 4.1); `start` validates the company name, the subdomain and the region, judges the
 // plan and the seats as `billing.checkout` does (`judgeSale` in ../billing/sale.ts), all before the
 // first write, then creates the signup, stores its region (before anything can be paid), records the
 // funnel event `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md
@@ -13,10 +14,12 @@ import {
   CONTROL_PLANE_REGION,
   isRegionalDeployment,
   isReservedSubdomain,
+  type OfferedPlan,
   type PlatformApi,
   PlatformApiError,
+  type PublicPlan,
   platformApi,
-  type SeatBounds,
+  type ShownOffer,
   type SignupStatus,
   type TrialOfferMatch,
 } from '@erp/db';
@@ -27,6 +30,7 @@ import {
   checkSignupCode,
   clientAddressHash,
   founderProof,
+  handoffFrom,
   handoffPolicyFor,
   isMember,
   noteTrialRefused,
@@ -37,15 +41,21 @@ import {
 } from '../auth/index.ts';
 import { afterSpent } from '../auth/unavailable.ts';
 import {
+  applyTrial,
   assertSignupSale,
   BillingError,
   createCheckout,
   finishSignupPayment,
+  isPriceAway,
   judgeSale,
+  limitsWithSeats,
   PLAN_KEY,
   priceObjectOf,
   SaleError,
+  type SalePrice,
   type SaleRefusal,
+  type SaleTax,
+  salePriceOf,
   signupPayment,
   stripeClient,
 } from '../billing/index.ts';
@@ -63,6 +73,12 @@ const SEATS_MAX = 100_000;
 
 type Issue = { path: string; code: string; message?: string };
 
+/** The issue of a number of seats that no plan is sold with; null: the plan's own bounds decide. */
+function seatsIssue(seats: number): Issue | null {
+  if (Number.isInteger(seats) && seats >= 1 && seats <= SEATS_MAX) return null;
+  return { path: 'seats', code: 'out_of_range' };
+}
+
 /** The issues of a signup: path and code, no free text. */
 export function signupIssues(input: {
   workspaceName: string;
@@ -76,9 +92,8 @@ export function signupIssues(input: {
   if (!SUBDOMAIN.test(input.subdomain)) issues.push({ path: 'subdomain', code: 'invalid' });
   else if (isReservedSubdomain(input.subdomain))
     issues.push({ path: 'subdomain', code: 'reserved' });
-  if (!Number.isInteger(input.seats) || input.seats < 1 || input.seats > SEATS_MAX) {
-    issues.push({ path: 'seats', code: 'out_of_range' });
-  }
+  const seats = seatsIssue(input.seats);
+  if (seats) issues.push(seats);
   return issues;
 }
 
@@ -124,18 +139,146 @@ function refusalIssue(error: unknown, named = true): Issue | null {
 }
 
 /**
- * How many signups one user may start in a minute, how many of them with an offer code, and how many
- * tries with a code may come from one client address, whoever is signed in: an account costs a mail
- * address only, so the limit per user alone holds nobody who guesses codes. An office behind one address
- * shares the last one: sixty people a minute who each send their code once, or three who reach their own
- * limit. Every call is counted before anything is looked up, whatever plan or code it names, and above
- * any of the limits there is one answer: neither the count nor the refusal tells that a plan or a code exists. Without a code
- * only an offer for the caller's own proven address can count, so there is nothing to try.
+ * How many signups one user may start in a minute, how often they may ask for the terms of one, how many
+ * of both together may name an offer code, and how many such tries may come from one client address,
+ * whoever is signed in: an account costs a mail address only, so the limit per user alone holds nobody
+ * who guesses codes. A try is a try wherever it is made. One signup with a code makes a few: the terms
+ * when the page opens, again for each change of the plan or the seats, and the start. An office behind
+ * one address shares the last limit: a dozen people a minute who make five tries each, or three who
+ * reach their own limit. Every call is counted before anything is looked up, whatever plan or code it
+ * names, and above any of the limits there is one answer: neither the count nor the refusal tells that a
+ * plan or a code exists. Without a code only an offer for the caller's own proven address can count, so
+ * there is nothing to try.
  */
 export const STARTS_PER_MINUTE = 60;
+export const TERMS_PER_MINUTE = 60;
 export const OFFER_TRIES_PER_MINUTE = 20;
 export const OFFER_TRIES_PER_ADDRESS = 60;
 export const TOO_MANY_TRIES: Issue = { path: 'signup', code: 'too_many_tries' };
+
+/** Counts a call of `signup.start` or `signup.terms`; false: it is above one of the limits. */
+async function withinTries(
+  context: RequestContext,
+  bucket: 'start' | 'terms',
+  userId: string,
+  code: string | null,
+): Promise<boolean> {
+  const store = context.rateStore ?? rateStore();
+  const within = async (key: string, limit: number) => (await store.hit(`signup.${key}`, limit)).ok;
+  const own = bucket === 'start' ? STARTS_PER_MINUTE : TERMS_PER_MINUTE;
+  if (!(await within(`${bucket}:${userId}`, own))) return false;
+  if (!code) return true;
+  if (!(await within(`offer:${userId}`, OFFER_TRIES_PER_MINUTE))) return false;
+  // A request without an address our proxies wrote (`proxiedClientIp`) is not counted here: the host
+  // always sends one, only local runs and tests come without (as ../middleware/route-limiter.ts), and
+  // they are not one office. An address the caller names himself (`x-real-ip`) is none. The limits
+  // per user hold all the same, and the trials of `verify` do count such requests, all together.
+  const address = proxiedClientIp(context.headers) && clientAddressHash(context.headers);
+  return !address || within(`address:${address}`, OFFER_TRIES_PER_ADDRESS);
+}
+
+/** What a visitor may take: the plan they asked for and the offer that applies to it, if any. */
+interface Sold {
+  planKey: string;
+  plan: PublicPlan | OfferedPlan;
+  /** Null: no trial. */
+  offer: TrialOfferMatch | null;
+}
+
+/**
+ * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
+ * or the one issue. It writes nothing.
+ */
+async function soldTo(
+  platform: PlatformApi,
+  email: string,
+  asked: { planKey: string | undefined; code: string | null; seats: number },
+): Promise<Sold | { refused: Issue }> {
+  const { code, seats } = asked;
+  const planKey = asked.planKey ?? PLAN_KEY;
+  const judged = await judgeSale<OfferedPlan>(platform, {
+    planKey,
+    seats,
+    opened: () => platform.plan_by_offer(planKey, code, email),
+  });
+  if ('refused' in judged)
+    return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
+  // Always asked: a plan offer and a prospect offer apply without a code.
+  const offer = await platform.trial_offer_resolve(planKey, code, email);
+  return { planKey, plan: judged.plan, offer };
+}
+
+/** The price of a plan at this moment; `away`: it cannot be read, which is not "no price". */
+interface PriceNow {
+  price: SalePrice | null;
+  away: boolean;
+}
+
+/**
+ * The price a signup is told of and compared with. While the payment service does not answer, a signup
+ * that needs neither a card nor a payment goes on without it; for any other (`pays`) the error stays.
+ */
+async function priceNow(planKey: string, pays: boolean): Promise<PriceNow> {
+  try {
+    return { price: await salePriceOf(planKey), away: false };
+  } catch (error) {
+    if (pays || !isPriceAway(error)) throw error;
+    console.error('signup: the price of a plan could not be read', scrubError(error));
+    return { price: null, away: true };
+  }
+}
+
+/** What `signup.start` is told that the visitor saw; each null where `signup.terms` had none. */
+interface Seen {
+  offerId: string | null;
+  days: number | null;
+  amount: number | null;
+  currency: string | null;
+  interval: string | null;
+  /** Absent: the page did not say, and it is not compared. */
+  tax?: SaleTax | null | undefined;
+}
+
+/** The terms are no longer those the visitor saw: the page asks for them again. */
+export const TERMS_CHANGED: Issue = { path: 'seen', code: 'terms_changed' };
+
+/** Whether what was seen holds now. `seen` is read here and nowhere else; a price that is away is skipped. */
+function stillHolds(seen: Seen, offer: TrialOfferMatch | null, { price, away }: PriceNow): boolean {
+  if (seen.offerId !== (offer?.id ?? null) || seen.days !== (offer?.days ?? null)) return false;
+  if (away) return true;
+  return (
+    seen.amount === (price?.amount ?? null) &&
+    seen.currency === (price?.currency ?? null) &&
+    seen.interval === (price?.interval ?? null) &&
+    (seen.tax === undefined || seen.tax === (price?.tax ?? null))
+  );
+}
+
+/**
+ * An offer as `signup.terms` shows it: what it takes away and the limits in force while it runs, by the
+ * functions the workspace is run by (`limitsWithSeats`, `applyTrial`). With a card there is a
+ * subscription from the first day, and with it the seats bought.
+ */
+function offerTerms(offer: TrialOfferMatch, shown: ShownOffer, seats: number) {
+  const inForce = applyTrial(
+    {
+      features: shown.featuresOff,
+      limits: limitsWithSeats(shown.plan.limits, offer.cardRequired ? seats : null),
+    },
+    { state: 'trialing', trialFeaturesOff: shown.featuresOff, trialLimits: shown.limits },
+  );
+  const limit = (key: string): number | null => {
+    const value: unknown = inForce.limits[key];
+    return typeof value === 'number' ? value : null;
+  };
+  return {
+    id: offer.id,
+    days: offer.days,
+    cardRequired: offer.cardRequired,
+    featuresOff: shown.featuresOff.filter((key) => !inForce.features.includes(key)),
+    limits: { seats: limit('seats'), records: limit('records.count') },
+  };
+}
 
 const isLocal = (hostname: string): boolean =>
   hostname === 'localhost' || hostname.endsWith('.localhost');
@@ -289,24 +432,48 @@ export const signup = {
     return { regions: offered.map((id) => ({ id, default: id === CONTROL_PLANE_REGION })) };
   }),
 
+  terms: impl.signup.terms.handler(async ({ input, context, errors }) => {
+    const user = context.user;
+    if (!user) throw errors.UNAUTHENTICATED();
+    if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
+    const code = input.offer || null;
+    if (!(await withinTries(context, 'terms', user.id, code))) {
+      throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
+    }
+    const seats = input.seats ?? 1;
+    const wrongSeats = seatsIssue(seats);
+    if (wrongSeats) throw errors.VALIDATION({ data: { issues: [wrongSeats] } });
+    const platform = platformApi();
+    const sold = await soldTo(platform, user.email, { planKey: input.planKey, code, seats });
+    if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
+    const { planKey, plan } = sold;
+    // Null: no offer, or one that ended since it was found; then a plan it had opened is none either.
+    const shown = sold.offer && (await platform.offer_get(sold.offer.id));
+    const offer = shown && sold.offer;
+    const said = shown?.plan ?? ('name' in plan ? plan : null);
+    if (!said) {
+      const gone = { path: 'planKey', code: 'plan_not_available' } as const;
+      const issue = saleIssue(gone, input.planKey !== undefined);
+      throw errors.VALIDATION({ data: { issues: [issue] } });
+    }
+    const { price, away } = await priceNow(planKey, !offer || offer.cardRequired);
+    return {
+      plan: { key: planKey, name: said.name, description: said.description },
+      offer: offer && shown && offerTerms(offer, shown, seats),
+      price,
+      seats,
+      total: price && price.amount * seats,
+      ...(away ? { priceUnknown: true as const } : {}),
+      after: offer && { kind: offer.cardRequired ? 'charged' : 'read_only' },
+    };
+  }),
+
   start: impl.signup.start.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const code = input.offer || null;
-    const store = context.rateStore ?? rateStore();
-    const within = async (bucket: string, limit: number) =>
-      (await store.hit(`signup.${bucket}`, limit)).ok;
-    // A request without an address our proxies wrote (`proxiedClientIp`) is not counted here: the host
-    // always sends one, only local runs and tests come without (as ../middleware/route-limiter.ts), and
-    // they are not one office. An address the caller names himself (`x-real-ip`) is none. The two limits
-    // per user hold all the same, and the trials of `verify` do count such requests, all together.
-    const address = proxiedClientIp(context.headers) && clientAddressHash(context.headers);
-    if (
-      !(await within(`start:${user.id}`, STARTS_PER_MINUTE)) ||
-      (code && !(await within(`offer:${user.id}`, OFFER_TRIES_PER_MINUTE))) ||
-      (code && address && !(await within(`address:${address}`, OFFER_TRIES_PER_ADDRESS)))
-    ) {
+    if (!(await withinTries(context, 'start', user.id, code))) {
       throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
     }
     const seats = input.seats ?? 1;
@@ -319,21 +486,23 @@ export const signup = {
     }
     if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
-    const planKey = input.planKey ?? PLAN_KEY;
     const named = input.planKey !== undefined;
     // Everything the plan refuses is refused before the first write.
-    const judged = await judgeSale<SeatBounds>(platform, {
-      planKey,
-      seats,
-      opened: () => platform.plan_by_offer(planKey, code, user.email),
-    });
-    if ('refused' in judged) {
-      throw errors.VALIDATION({ data: { issues: [saleIssue(judged.refused, named)] } });
-    }
-    // Always asked: a plan offer and a prospect offer apply without a code. Null: no trial.
-    const offer = await platform.trial_offer_resolve(planKey, code, user.email);
+    const sold = await soldTo(platform, user.email, { planKey: input.planKey, code, seats });
+    if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
+    const { planKey, offer } = sold;
     const pays = !offer || offer.cardRequired;
-    if (pays && !(await priceObjectOf(stripeClient(), planKey, { fresh: true }))) {
+    let priced: boolean;
+    if (input.seen) {
+      const now = await priceNow(planKey, pays);
+      if (!stillHolds(input.seen, offer, now)) {
+        throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
+      }
+      priced = now.price !== null;
+    } else {
+      priced = !pays || !!(await priceObjectOf(stripeClient(), planKey, { fresh: true }));
+    }
+    if (pays && !priced) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'no_price' }] } });
     }
     let created: Awaited<ReturnType<typeof platform.signup_create>>;
@@ -493,8 +662,8 @@ export const signup = {
     // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
     // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
     // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
-    // A workspace another region serves decides itself: its policy cannot be read here, so the proof
-    // goes as it is, and the URL names the signup, by which its redeem knows the founder
+    // A workspace another region serves decides itself: the proof goes as it is, because its policy
+    // cannot be read here, and the URL names the signup, by which its redeem knows the founder
     // (`founderAtRedeem`).
     const { region, here } = place;
     const effective = await handoffPolicyFor(found.tenantId, region, context.auth);
@@ -503,7 +672,8 @@ export const signup = {
       const verified = await addressVerified(user.id, context.auth);
       carried = founderProof(effective.policy, proof, verified, effective.version);
     }
-    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
+    const ticket = await handoffFrom(context.session?.token, user.id, found.tenantId, carried);
+    if (!ticket) throw errors.UNAUTHENTICATED();
     const by = here ? '' : `&signup=${found.id}`;
     return {
       status: 'provisioned' as const,

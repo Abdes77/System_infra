@@ -2,16 +2,20 @@
 // scenario runs in one of its own (`node --import tsx db-limits.child.ts <scenario> <config>`). It
 // answers one line of JSON; the test beside it counts the connections in `pg_stat_activity` meanwhile.
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import { type AddressInfo, createServer } from 'node:net';
+import { type AddressInfo, connect, createServer } from 'node:net';
+import postgres from 'postgres';
 import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
+  assertSafeDbRole,
   authDb,
   isDbUnavailable,
   pingDb,
   platformApi,
+  reportingState,
   setDbLimits,
   TenantBusyError,
 } from '../src/index.ts';
+import { dropReportingState } from '../src/reporting.ts';
 import { endTenantPools, openTenantPool, tenantDbFor, tenantStatement } from '../src/tenant-db.ts';
 import { setTenantWorkWaitMs } from '../src/tenant-work.ts';
 
@@ -86,6 +90,95 @@ async function hold(tenantId: string) {
   });
   await Promise.race([started, done]);
   return { release, done };
+}
+
+/** One read of a tenant, which has to be answered by its own database. */
+const ask = (tenantId: string): Promise<Outcome> =>
+  outcomeOf(async () => {
+    const [row] = await read(tenantId, (tx) =>
+      tx.query(
+        `select current_setting('app.tenant_id') as tenant, current_setting('application_name') as app`,
+      ),
+    );
+    const own = ['la', 'lb', 'lc'][ids.indexOf(tenantId)];
+    if (row?.tenant !== tenantId || row.app !== own) throw new Error('the answer of another one');
+  });
+/** How many ended in which way: `ok`, or the code of the error. */
+const ends = (of: Outcome[]): Record<string, number> => {
+  const counts: Record<string, number> = {};
+  for (const { ok, code, message } of of) {
+    const how = ok ? 'ok' : (code ?? message ?? '');
+    counts[how] = (counts[how] ?? 0) + 1;
+  }
+  return counts;
+};
+const times = (of: Outcome[]): number[] => of.map(({ ms }) => ms).sort((a, b) => a - b);
+/** Each as it ended, or `HANGS` when it has not 12 s from now. */
+const ended = (of: Promise<Outcome>[]): Promise<Outcome[]> => {
+  const late = sleep(12_000).then((): Outcome => ({ ok: false, ms: 12_000, code: 'HANGS' }));
+  return Promise.all(of.map((one) => Promise.race([one, late])));
+};
+
+/** The new connections that silent ways took, all together, and the most that were open at once. */
+const unheard = { asked: 0, open: 0, atOnce: 0 };
+
+/**
+ * Leads the database `id` (or the one of the variable `name`) over a way of its own that can go silent:
+ * nothing gets through then, in neither direction, and no connection ends. After `speak` new
+ * connections get through again.
+ */
+async function wayTo(id: string, name = `CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`) {
+  const url = new URL(process.env[name] as string);
+  const to = { host: url.hostname, port: Number(url.port || 5432) };
+  let silent = false;
+  let times = 0;
+  // `allowHalfOpen`: a dead way answers a close as little as anything else.
+  const server = createServer({ allowHalfOpen: true }, (near) => {
+    near.on('error', () => {});
+    near.on('end', () => {
+      if (!silent && from === times) near.end();
+    });
+    const from = times;
+    if (silent) {
+      unheard.asked += 1;
+      unheard.open += 1;
+      // A little later: the end of the last one may be read after this one was taken.
+      setTimeout(() => {
+        unheard.atOnce = Math.max(unheard.atOnce, unheard.open);
+      }, 100);
+      near.resume();
+      near.on('end', () => {
+        unheard.open -= 1;
+      });
+      return;
+    }
+    const far = connect(to);
+    far.on('error', () => near.destroy());
+    near.on('data', (data) => {
+      if (!silent && from === times) far.write(data);
+    });
+    far.on('data', (data) => {
+      if (!silent && from === times) near.write(data);
+    });
+    near.on('close', () => far.destroy());
+    far.on('close', () => near.destroy());
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  server.unref();
+  url.hostname = '127.0.0.1';
+  url.port = String((server.address() as AddressInfo).port);
+  process.env[name] = url.toString();
+  return {
+    silence() {
+      silent = true;
+      times += 1;
+    },
+    speak() {
+      silent = false;
+    },
+  };
 }
 
 const scenarios: Record<string, () => Promise<unknown>> = {
@@ -290,6 +383,459 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     return { stuck: await Promise.all(stuck), other };
   },
 
+  /**
+   * One database of three goes silent while all are read, with the limits of the website server, and
+   * answers again later: what was open stays dead, a new connection gets through.
+   */
+  async silent() {
+    const way = await wayTo('lc');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    for (let i = 0; i < 3; i += 1) await Promise.all(ids.map(ask));
+
+    const healthy: Promise<Outcome>[] = [];
+    const gone: Promise<Outcome>[] = [];
+    const load = async (seconds: number) => {
+      const until = performance.now() + seconds * 1000;
+      for (let i = 0; performance.now() < until; i += 1) {
+        healthy.push(ask(ids[i % 2] as string));
+        if (i % 2 === 0) gone.push(ask(ids[2]));
+        await sleep(20);
+      }
+    };
+    way.silence();
+    await load(7);
+    way.speak();
+    const spoke = performance.now();
+    let again = 0;
+    while (again === 0 && performance.now() - spoke < 15_000) {
+      if ((await ask(ids[2])).ok) again = performance.now() - spoke;
+      else await sleep(20);
+    }
+    const [others, silent] = [await ended(healthy), await ended(gone)];
+    return {
+      others: ends(others),
+      slowest: times(others).at(-1),
+      silent: ends(silent),
+      middle: times(silent)[Math.floor(silent.length / 2)],
+      again,
+    };
+  },
+
+  /** Two of three databases are silent from the start: what the third gets once that was noticed. */
+  async twoSilent() {
+    for (const id of ['lb', 'lc']) (await wayTo(id)).silence();
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    await ask(ids[0]);
+    const gone = [ask(ids[1]), ask(ids[2])];
+    await sleep(2500);
+    Object.assign(unheard, { asked: 0, atOnce: 0 });
+    const healthy: Promise<Outcome>[] = [];
+    const until = performance.now() + 9000;
+    for (let i = 0; performance.now() < until; i += 1) {
+      healthy.push(ask(ids[0]));
+      const at = (i % 2) + 1;
+      if (i % 3 === 0) gone.push(ask(ids[at] as string));
+      if (i % 3 === 1) gone.push(outcomeOf(() => statement(at === 1 ? 'lb' : 'lc', 'select 1')));
+      await sleep(20);
+    }
+    const others = await ended(healthy);
+    return {
+      others: ends(others),
+      slowest: times(others).at(-1),
+      silent: ends(await ended(gone)),
+      asked: unheard.asked,
+      atOnce: unheard.atOnce,
+    };
+  },
+
+  /**
+   * A database goes silent while it has both connections the outer ones may have: how the others
+   * fare that come from a moment later on. First in the middle of a transaction and as another
+   * one ends, then in the middle of a transaction and of a statement outside one.
+   */
+  async midway() {
+    const way = await wayTo('lc');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    const healthy: Promise<Outcome>[] = [];
+    const gone: Promise<Outcome>[] = [];
+    let runs = 0;
+    for (const round of ['commit', 'statement']) {
+      way.speak();
+      for (let i = 0; i < 3; i += 1) await Promise.all(ids.map(ask));
+      let begun = 0;
+      let go = () => {};
+      const silenced = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const transaction = (last: boolean) =>
+        outcomeOf(() =>
+          read(ids[2], async (tx) => {
+            runs += 1;
+            await tx.query('select 1');
+            begun += 1;
+            await silenced;
+            if (last) await tx.query('select 1');
+          }),
+        );
+      gone.push(transaction(true));
+      while (begun < 1) await sleep(5);
+      if (round === 'commit') {
+        gone.push(transaction(false));
+        while (begun < 2) await sleep(5);
+      } else {
+        gone.push(outcomeOf(() => statement('lc', 'select pg_sleep(1)')));
+        await sleep(200);
+      }
+      way.silence();
+      go();
+      await sleep(400);
+      const until = performance.now() + 5000;
+      for (let i = 0; performance.now() < until; i += 1) {
+        healthy.push(ask(ids[i % 2] as string));
+        await sleep(20);
+      }
+    }
+    const [others, silent] = [await ended(healthy), await ended(gone)];
+    return {
+      others: ends(others),
+      slowest: times(others).at(-1),
+      silent: ends(silent),
+      retry: silent.filter(({ unavailable }) => unavailable).length,
+      longest: times(silent).at(-1),
+      runs,
+    };
+  },
+
+  /**
+   * A slow database that lives: each of its statements takes 1.9 s of the 2 s it may. It is never
+   * taken for a silent one, and each transaction runs once.
+   */
+  async slow() {
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    await Promise.all(ids.map(ask));
+    let runs = 0;
+    const slow: Promise<Outcome>[] = [];
+    const healthy: Promise<Outcome>[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      slow.push(
+        outcomeOf(() =>
+          read(ids[2], async (tx) => {
+            runs += 1;
+            await tx.query('select pg_sleep(1.9)');
+            await tx.query('select pg_sleep(1.9)');
+          }),
+        ),
+        outcomeOf(() => statement('lc', 'select pg_sleep(1.9)')),
+      );
+      const until = performance.now() + 4200;
+      while (performance.now() < until) {
+        healthy.push(ask(ids[healthy.length % 2] as string));
+        await sleep(20);
+      }
+    }
+    const [others, late] = [await ended(healthy), await ended(slow)];
+    return { others: ends(others), slowest: times(others).at(-1), slow: ends(late), runs };
+  },
+
+  /** The open connections of a database die, a new one gets through: the database is not silent. */
+  async oneDead() {
+    const way = await wayTo('la');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    await ask(ids[0]);
+    way.silence();
+    way.speak();
+    const all = Array.from({ length: 100 }, async (_, i) => {
+      await sleep(i * 20);
+      return ask(ids[0]);
+    });
+    return ends(await ended(all));
+  },
+
+  /**
+   * A database dies under a statement outside a transaction, on a connection nobody used before: what
+   * those are told who come in the next moment, whose question is not sent at all.
+   */
+  async deadStatement() {
+    const way = await wayTo('lc');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    await ask(ids[0]);
+    const first = outcomeOf(() => statement('lc', 'select pg_sleep(1)'));
+    await sleep(500);
+    way.silence();
+    const { code, unavailable } = await first;
+    const next: Outcome[] = [];
+    for (let i = 0; i < 60; i += 1) {
+      next.push(await outcomeOf(() => read(ids[2], (tx) => tx.query('select 1'))));
+      await sleep(20);
+    }
+    return {
+      first: { code, unavailable },
+      next: ends(next),
+      lost: next.filter((o) => !o.unavailable),
+    };
+  },
+
+  /**
+   * The platform's database goes silent while it is asked, and answers again after 9 s: by then the
+   * connections that were open are given up, and the new ones got no answer either.
+   */
+  async platformBack() {
+    const way = await wayTo('platform', 'CLIENT_PLATFORM_DATABASE_URL');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    const switchOf = () => outcomeOf(() => platformApi('client').site_switch());
+    await Promise.all([switchOf(), switchOf()]);
+    way.silence();
+    const during: Promise<Outcome>[] = [];
+    for (let i = 0; i < 90; i += 1) {
+      during.push(switchOf());
+      await sleep(100);
+    }
+    const silent = await ended(during);
+    way.speak();
+    const spoke = performance.now();
+    let again = 0;
+    while (again === 0 && performance.now() - spoke < 35_000) {
+      if ((await switchOf()).ok) again = performance.now() - spoke;
+      else await sleep(20);
+    }
+    return { silent: ends(silent), again };
+  },
+
+  /**
+   * A server goes silent before it told the types of a statement's parameters, for each connection of
+   * the platform and of a tenant's database; when it answers again every connection has to be back.
+   */
+  async untold() {
+    const platform = await wayTo('platform', 'CLIENT_PLATFORM_DATABASE_URL');
+    const tenant = await wayTo('lc');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    const platformOne = () =>
+      outcomeOf(() => authDb('client').query('select $1::int as n, $2::text as t', [1, null]));
+    const tenantOne = () =>
+      outcomeOf(async () =>
+        tenantStatement(
+          await openTenantPool('lc', 'client'),
+          'lc',
+          'client',
+          undefined,
+          'select $1::int as n, $2::text as t',
+          [1, null],
+        ),
+      );
+    const before = [await platformOne(), await tenantOne()];
+    const rounds: Record<string, unknown>[] = [];
+    for (let round = 0; round < 2; round += 1) {
+      await Promise.all([platformOne(), platformOne(), tenantOne(), tenantOne(), tenantOne()]);
+      platform.silence();
+      tenant.silence();
+      const silent = await ended([
+        ...Array.from({ length: 2 }, platformOne),
+        ...Array.from({ length: 3 }, tenantOne),
+      ]);
+      platform.speak();
+      tenant.speak();
+      // One question at a time tests a database that was silent, and each finds one dead connection.
+      const spoke = performance.now();
+      const back = async (all: () => Promise<Outcome>[]): Promise<number> => {
+        while (performance.now() - spoke < 15_000) {
+          if ((await ended(all())).every(({ ok }) => ok)) return performance.now() - spoke;
+          await sleep(20);
+        }
+        return 0;
+      };
+      const [platformBack, tenantBack] = await Promise.all([
+        back(() => Array.from({ length: 2 }, platformOne)),
+        back(() => Array.from({ length: 3 }, tenantOne)),
+      ]);
+      rounds.push({ silent: ends(silent), platformBack, tenantBack });
+    }
+    return { before: ends(before), rounds };
+  },
+
+  /** The door counts two strangers whose rows somebody holds, again and again, while pages ask. */
+  async door() {
+    setDbLimits({ platformConnections: 2, statementMs: 2000 });
+    const api = platformApi('client');
+    const keys = ['a', 'b'].map((one) => `door-share-${process.pid}-${Date.now()}-${one}`);
+    const count = (key: string) => outcomeOf(() => api.door_count(key, 60, 1500));
+    for (const key of keys) await count(key);
+
+    const url = process.env.MIGRATOR_PLATFORM_DATABASE_URL as string;
+    const holder = postgres(url, { max: 1, onnotice: () => {} });
+    const asked: Outcome[] = [];
+    const counts: Outcome[] = [];
+    await holder.begin(async (tx) => {
+      await tx.unsafe('select 1 from platform.door_marks where key = any($1::text[]) for update', [
+        keys,
+      ]);
+      const until = performance.now() + 5000;
+      const strangers = keys.map(async (key) => {
+        while (performance.now() < until) counts.push(await count(key));
+      });
+      while (performance.now() < until) {
+        asked.push(await outcomeOf(() => api.site_switch()));
+        await sleep(20);
+      }
+      await Promise.all(strangers);
+    });
+    await holder.end({ timeout: 5 });
+    return {
+      asked: ends(asked),
+      slowest: times(asked).at(-1),
+      counts: ends(counts),
+      longest: times(counts).at(-1),
+      later: ends(await Promise.all([...keys, ...keys].map(count))),
+      used: await api.door_use(crypto.randomUUID(), new Date(Date.now() + 60_000), 1500),
+    };
+  },
+
+  /** The checks of three reporting copies at once: they ask on connections of the same few. */
+  async copies() {
+    for (const id of ['LA', 'LB', 'LC']) {
+      const url = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id}`] as string);
+      url.searchParams.set('application_name', `copy-${id.toLowerCase()}`);
+      process.env[`REPORTING_TENANT_DATABASE_URL_${id}`] = url.toString();
+    }
+    setDbLimits({ tenantConnections: 2, statementMs: 5000 });
+    setTenantWorkWaitMs(20_000);
+    const databases = ['la', 'lb', 'lc'];
+    const usable: boolean[] = [];
+    // The first check proves the copy with a connection for its role, which does not count
+    // (`setDbLimits`): one after the other, so that there is one of those at most.
+    for (const id of databases) usable.push((await reportingState(id)).usable);
+    for (let i = 0; i < 40; i += 1) {
+      for (const id of databases) dropReportingState(id);
+      const states = await Promise.all(databases.map((id) => reportingState(id)));
+      usable.push(...states.map((state) => state.usable));
+    }
+    return { checks: usable.length, usable: usable.filter(Boolean).length };
+  },
+
+  /**
+   * The role check with one database that refuses the connection, two that never answer and, last in
+   * the order, one whose role is unsafe: two at once, so the last waits for its turn.
+   */
+  async roleCheckBehind() {
+    setDbLimits({ tenantConnections: 2, platformConnections: 2, statementMs: 2_000 });
+    console.error = () => {};
+    const named = (role: string, id: string) => `${role}_TENANT_DATABASE_URL_${id}`;
+    const url = new URL(process.env[named('CLIENT', 'LA')] as string);
+    const listening = (server: ReturnType<typeof createServer>) =>
+      new Promise<number>((resolve) =>
+        server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)),
+      );
+    const shut = createServer();
+    const nobody = await listening(shut);
+    await new Promise((resolve) => shut.close(resolve));
+    const held: { destroy(): void }[] = [];
+    const silent = createServer((near) => {
+      held.push(near);
+      near.on('error', () => {});
+    });
+    const quiet = await listening(silent);
+    url.host = `127.0.0.1:${nobody}`;
+    process.env[named('CLIENT', 'Z1')] = url.toString();
+    url.host = `127.0.0.1:${quiet}`;
+    for (const id of ['Z2', 'Z3']) {
+      url.searchParams.set('application_name', id);
+      process.env[named('CLIENT', id)] = url.toString();
+    }
+    // The owner of the tenant tables is no role for an app.
+    process.env[named('CLIENT', 'Z4')] = process.env[named('MIGRATOR', 'LA')];
+    const { ok, name, ms } = await outcomeOf(() => assertSafeDbRole('client'));
+    for (const near of held) near.destroy();
+    silent.close();
+    return { ok, name, inTime: ms < 9_000 };
+  },
+
+  /** The role check of eight more databases, each behind a way that takes its time. */
+  async roleCheck() {
+    setDbLimits({ tenantConnections: 2, platformConnections: 2, statementMs: 2_000 });
+    // The database whose credential is refused is one line of the check.
+    console.error = () => {};
+    const LA = 'CLIENT_TENANT_DATABASE_URL_LA';
+    const url = new URL(process.env[LA] as string);
+    const to = { host: url.hostname, port: Number(url.port || 5432) };
+    const seen = { asked: 0, open: 0, atOnce: 0 };
+    const server = createServer((near) => {
+      seen.asked += 1;
+      seen.open += 1;
+      seen.atOnce = Math.max(seen.atOnce, seen.open);
+      near.on('error', () => {});
+      near.on('close', () => {
+        seen.open -= 1;
+      });
+      setTimeout(() => {
+        const far = connect(to);
+        far.on('error', () => near.destroy());
+        near.pipe(far).pipe(near);
+      }, 50);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    url.host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (let i = 1; i <= 8; i += 1) {
+      url.searchParams.set('application_name', `w${i}`);
+      process.env[`CLIENT_TENANT_DATABASE_URL_W${i}`] = url.toString();
+    }
+    const { ok, message } = await outcomeOf(() => assertSafeDbRole('client'));
+    server.close();
+    return { ok, message, asked: seen.asked, atOnce: seen.atOnce };
+  },
+
+  /**
+   * A copy that goes silent, and a check of it that gives up while its question to the copy still
+   * waits for a connection: nobody may ask it later, on a connection that then never comes back.
+   */
+  async givenUp() {
+    const id = 'lb';
+    const real = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`] as string);
+    let silent = false;
+    let later = 0;
+    const server = createServer((from) => {
+      if (silent) later += 1;
+      const to = connect(Number(real.port || 5432), real.hostname);
+      for (const socket of [from, to]) socket.on('error', () => {});
+      from.on('data', (data) => {
+        if (!silent) to.write(data);
+      });
+      to.on('data', (data) => from.write(data));
+      from.on('close', () => to.destroy());
+      to.on('close', () => from.destroy());
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    server.unref();
+    const url = new URL(real);
+    url.hostname = '127.0.0.1';
+    url.port = String((server.address() as AddressInfo).port);
+    process.env[`REPORTING_TENANT_DATABASE_URL_${id.toUpperCase()}`] = url.toString();
+    // No `statementMs`: nothing else ends a question to a silent copy.
+    setDbLimits({ tenantConnections: 2 });
+    setTenantWorkWaitMs(20_000);
+    const { usable } = await reportingState(id);
+    dropReportingState(id);
+    await read(ids[0], (tx) => tx.query('select 1'));
+    // In this order for the one connection of the outer ones: a transaction, the check's question to
+    // the database itself, a transaction until the check has given up, its question to the copy.
+    const first = await hold(ids[0]);
+    const check = reportingState(id);
+    await sleep(200);
+    const second = hold(ids[0]);
+    await sleep(200);
+    silent = true;
+    first.release();
+    const { reason } = await check;
+    const holding = await second;
+    holding.release();
+    await Promise.all([first.done, holding.done]);
+    const after = await Promise.race([
+      outcomeOf(() => read(ids[0], (tx) => tx.query('select 1'))),
+      sleep(8000).then(() => 'no connection came free'),
+    ]);
+    return { usable, reason, later, after };
+  },
+
   /** Statements that end just when their cancel leaves; none may hit the statement after it. */
   async cancels() {
     setDbLimits({ platformConnections: 1, statementMs: 100 });
@@ -446,6 +992,145 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       back,
       chain,
       open,
+    };
+  },
+
+  /**
+   * The slots alone, with databases that fall silent and speak again: whoever comes, gives up at
+   * any moment, gives back twice or says nothing of the answer, nothing is lost or given twice.
+   */
+  async silentSlots() {
+    setDbLimits({ tenantConnections: 3, statementMs: 2000 });
+    setTenantWorkWaitMs(300);
+    interface Fake {
+      of: number;
+      busy: boolean;
+      ended: boolean;
+      end(): Promise<void>;
+    }
+    const wrong = new Set<string>();
+    const silent = [false, false, false, false];
+    const pools = silent.map((_, of) =>
+      connectionPlaces(of === 3 ? 2 : 10, (): Fake => {
+        const fake: Fake = {
+          of,
+          busy: false,
+          ended: false,
+          async end() {
+            fake.ended = true;
+            await sleep(Math.random() * 5);
+          },
+        };
+        return fake;
+      }),
+    );
+    const state = (globalThis as Record<symbol, unknown>)[Symbol.for('erp.db.limits')] as {
+      slots: { use: string | null }[];
+      inner: unknown[];
+      outer: unknown[];
+      testing: object | null;
+    };
+    let holding = 0;
+    let served = 0;
+    let told = 0;
+    const work = async (depth: number): Promise<void> => {
+      const of = Math.floor(Math.random() * pools.length);
+      const { taken, withdraw } = (pools[of] as Places<Fake>).take();
+      const early = Math.random();
+      if (early < 0.05) withdraw();
+      else if (early < 0.15) setTimeout(withdraw, Math.random() * 20);
+      let place: Awaited<typeof taken>;
+      try {
+        place = await taken;
+      } catch (error) {
+        if ((error as Error).message === 'nothing came') told += 1;
+        return;
+      }
+      holding += 1;
+      if (holding > 3) wrong.add('more than three at once');
+      if (!silent[of] && Math.random() < 0.2) place.renew();
+      const { connection } = place;
+      if (connection.of !== of) wrong.add('the connection of another database');
+      if (connection.busy) wrong.add('a connection given twice');
+      if (connection.ended) wrong.add('a connection that has ended');
+      connection.busy = true;
+      try {
+        await place.run(async () => {
+          await sleep(Math.random() * 4);
+          if (silent[of]) {
+            // The way of sharingPool: a used connection first gives way to a new one.
+            if (!place.fresh) place.renew();
+            await sleep(Math.random() * 10);
+            if (Math.random() < 0.9) place.silent(new Error('nothing came'));
+            return;
+          }
+          if (Math.random() < 0.9) place.heard();
+          served += 1;
+          if (depth < 3 && Math.random() < 0.3) await work(depth + 1);
+        });
+      } finally {
+        connection.busy = false;
+        holding -= 1;
+        place.release();
+        place.release();
+        if (Math.random() < 0.1) place.silent(new Error('nothing came'));
+      }
+    };
+    const all: Promise<void>[] = [];
+    for (let round = 0; round < 60; round += 1) {
+      if (round % 6 === 0) for (const i of [1, 2, 3]) silent[i] = Math.random() < 0.5;
+      for (let i = 0; i < 12; i += 1) all.push(work(1));
+      await sleep(100);
+    }
+    await Promise.all(all);
+    silent.fill(false);
+    await sleep(1100);
+    // Each can be had again, two at once by outer ones and a third inside.
+    const back: string[] = [];
+    for (const pool of pools) {
+      const first = await pool.take().taken;
+      first.heard();
+      const inside = await first.run(() => pool.take().taken);
+      inside.heard();
+      for (const place of [inside, first]) place.release();
+      back.push('ok');
+    }
+
+    // The first test of a database still has its slot when a second one starts: it does not end
+    // that one, so no other silent database is asked beside it.
+    const [one, another] = pools as [Places<Fake>, Places<Fake>];
+    const hush = async (pool: Places<Fake>) => {
+      const place = await pool.take().taken;
+      place.renew();
+      place.silent(new Error('nothing came'));
+      place.release();
+    };
+    await hush(another);
+    await hush(one);
+    await sleep(1100);
+    const firstTest = await one.take().taken;
+    firstTest.heard();
+    await hush(one);
+    await sleep(1100);
+    const secondTest = one.take().taken;
+    firstTest.release();
+    const second = await secondTest;
+    const beside = (await outcomeOf(() => another.take().taken)).message;
+    second.heard();
+    second.release();
+    const afterIt = await another.take().taken;
+    afterIt.heard();
+    afterIt.release();
+    return {
+      beside,
+      wrong: [...wrong],
+      served: served > 100,
+      told: told > 50,
+      back,
+      testing: state.testing,
+      waiting: state.inner.length + state.outer.length,
+      used: state.slots.filter(({ use }) => use !== null).length,
+      slots: state.slots.length,
     };
   },
 

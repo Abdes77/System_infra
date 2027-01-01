@@ -296,7 +296,8 @@ export async function runsOnRecord(subdomain: string, recordId: string): Promise
 /**
  * Sets the state of a stored calculated field, read and written inside the tenant: the calculation
  * itself is too quick to be seen in a browser. The server remembers a field that is ready, so a
- * test sets `filling` before the field is first sorted, filtered or totalled by.
+ * test sets `filling` before the first list or total of the type and before the first page that
+ * reads its calculated values (`records.computed`).
  */
 export async function setComputedState(
   tenantId: string,
