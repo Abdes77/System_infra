@@ -71,10 +71,12 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError, PlatformTimeout } from './contract.ts';
+import { noteDatabaseId } from './database-ids.ts';
 import { dbLimits, dbLimitsOfNewPool } from './db-limits.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { shareOf } from './platform-share.ts';
 import { storedMap } from './stored-map.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
@@ -172,16 +174,36 @@ function poolOf(role: DbRole, env?: Env): Sql {
   let sql = pools.get(platformUrl);
   if (!sql) {
     const size = dbLimitsOfNewPool()?.platformConnections;
+    const limitMs = platformLimitMs(role);
     sql = postgres(platformUrl, {
       max: size ?? POOL_SIZE,
       idle_timeout: 20,
       onnotice: () => {},
       ...(size === undefined ? {} : ONLY_ITS_CONNECTIONS),
+      // Not the driver's 30 s: as long as one that gets no answer waits, nobody else has its place.
+      ...(limitMs === undefined ? {} : { connect_timeout: limitMs / 1000 }),
       types: JSON_TYPES,
     });
     pools.set(platformUrl, sql);
   }
   return sql;
+}
+
+const doorPools = new WeakMap<Sql, LeasingPool>();
+
+/**
+ * `pool` as the counts of the door get it: in a process with `platformConnections` of two or more
+ * they have all but one at most, else all.
+ */
+function doorPool(pool: Sql): LeasingPool {
+  const size = dbLimits()?.platformConnections;
+  if (size === undefined || size < 2) return pool;
+  let share = doorPools.get(pool);
+  if (!share) {
+    share = shareOf(pool, size - 1);
+    doorPools.set(pool, share);
+  }
+  return share;
 }
 
 /**
@@ -403,7 +425,7 @@ export async function pingDb(
  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
 async function withinLimit(
-  pool: Sql,
+  pool: LeasingPool,
   limitMs: number,
   send: (conn: postgres.ReservedSql) => postgres.PendingQuery<postgres.Row[]>,
 ): Promise<postgres.Row[]> {
@@ -667,19 +689,28 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
-  /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
-  async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
+  /**
+   * The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`).
+   * `strangers`: it counts what strangers send, and leaves a connection to the others (`doorPool`).
+   */
+  async function rows(
+    text: string,
+    params: unknown[] = [],
+    limitMs?: number,
+    strangers = false,
+  ): Promise<Row[]> {
     try {
       const as = role ?? currentDbRole();
       const pool = poolOf(as, env);
+      const from = strangers ? doorPool(pool) : pool;
       const ownMs = platformLimitMs(as);
       const result = await (limitMs !== undefined
-        ? withinLimit(pool, Math.min(limitMs, ownMs ?? limitMs), (conn) =>
+        ? withinLimit(from, Math.min(limitMs, ownMs ?? limitMs), (conn) =>
             conn.unsafe(text, typedTexts(conn, params)),
           )
         : dbLimits() === null
           ? pool.unsafe(text, params as never[])
-          : onOneConnection(pool, ownMs, (run) => run(text, params)));
+          : onOneConnection(from, ownMs, (run) => run(text, params)));
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
@@ -700,8 +731,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return r ? tenantRefOf(r) : null;
     },
     async tenant_runtime(tenantId) {
+      // Read before the question: another role or environment may be the process's own after it.
+      const platformUrl = platformUrlOf(role ?? currentDbRole(), commandEnv(undefined, env));
+      const askedAt = Date.now();
       const r = await first('select * from platform_api.tenant_runtime($1::uuid)', [tenantId]);
       if (!r) return null;
+      noteDatabaseId(platformUrl, tenantId, r.database_id as string, askedAt);
       const runtime: TenantRuntime = {
         status: r.status as TenantRuntime['status'],
         databaseId: r.database_id as string,
@@ -2014,6 +2049,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         'select d.count, d.expires_at from platform_api.door_count($1::text, $2::int) d',
         [key, seconds],
         limitMs,
+        true,
       );
       return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
     },
@@ -2022,6 +2058,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         'select d.count, d.expires_at from platform_api.door_count_all($1::text::jsonb) d order by d.place',
         [jsonText(counters.map(({ key, seconds, max }) => [key, seconds, max]))],
         limitMs,
+        true,
       );
       return counted.map((r) => ({ count: r.count as number, expiresAt: r.expires_at as Date }));
     },
@@ -2030,6 +2067,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         'select platform_api.door_use($1::uuid, $2::timestamptz) as first',
         [ticketId, iso(until)],
         limitMs,
+        true,
       );
       return (r as Row).first as boolean;
     },

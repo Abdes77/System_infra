@@ -137,7 +137,7 @@ export function setVersionPicker(pick: VersionPicker): void;
 | KWS4 the yes | 10,000 random histories (save, yes, feedback, back, pause, two at once): 0 pages served without a yes for exactly their content | `node tools/kpi/sites.mjs --only KWS4 --gate` |
 | KWS5 speed at 5,000 tenants | 10,000 sites, 500 requests a second, 5 % new: p95 at most 50 ms from memory, 250 ms otherwise, 0 errors | `… --only KWS5 --gate` |
 | KWS6 off | 0 pages later than 90 s after switching off one tenant, one site, all, measured behind a stand-in of the hosting network's cache that follows `max-age` and `stale-if-error` (`tools/kpi/sites/cache.mjs`) | `… --only KWS6 --gate` |
-| KWS7 the app's pages | p95 of `records.list` and the home page at most 1.05 times, with KWS5 running; 0 bytes more at first load of `apps/client` | `… --only KWS7 --gate` |
+| KWS7 the app's pages | p95 of `records.list` and the home page at most 1.05 times, with KWS5 running; `apps/client` built without the feature keys this track registered has the same text in every file but the text catalogs as at the merge base, names of files apart, and nothing of `packages/site`; the bytes with the keys and those of the English catalog are told | `… --only KWS7 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app

@@ -3,7 +3,7 @@
 // secret that does not belong there, and answers a request nobody's browser sends without reading
 // it. The second half asks the entry itself, in a process of its own with the limits of the database
 // it sets, over HTTP: the addresses of the files as a browser sends them, two hosts or none, and
-// pages while the door holds both connections of the platform (item 9 of the step).
+// pages while the door asks for both connections of the platform (item 9 of the step).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
@@ -662,14 +662,17 @@ describe('the entry as it is started', () => {
         whileHeld = false;
         return ends;
       });
-      // Both calls stand at the rows: neither connection is free.
-      await pollUntil(async () => {
+      // The door asks for both connections and gets one (TWS1S11b): one call stands at the rows, the
+      // other waits in this process, and the second connection is left to the pages.
+      const standing = async () => {
         const [row] = await c.query(
           'select count(*)::int as n from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))',
         );
-        return row?.n === 2;
-      });
+        return row?.n;
+      };
+      await pollUntil(async () => (await standing()) === 1);
       const asked = await Promise.all([kept.host, unseen.host, freeName()].map(timed));
+      expect(await standing()).toBe(1);
       const ends = await held;
       await c.query('rollback');
       return { pages: asked, door: ends };
@@ -677,11 +680,10 @@ describe('the entry as it is started', () => {
     expect(door.map(({ how }) => how)).toEqual(['DoorUnavailable', 'DoorUnavailable']);
     for (const { ms } of door) expect(ms).toBeGreaterThanOrEqual(TABLE_MS - 20);
     // The host and the switch of the first are kept, so it needs a tenant connection only. The others
-    // wait for one of the platform's, and get it before the 2 s of their own statement are over:
-    // past them the answer would be a 503.
+    // need the platform several times, and none of them waits for the door to end.
     console.log(`door held: ${JSON.stringify({ pages, door })}`);
-    expect(pages[0]).toMatchObject({ status: 200, whileHeld: true });
-    expect(pages.slice(1).map(({ status }) => status)).toEqual([200, 404]);
+    expect(pages.map(({ status }) => status)).toEqual([200, 200, 404]);
+    expect(pages.map((page) => page.whileHeld)).toEqual([true, true, true]);
   });
 });
 

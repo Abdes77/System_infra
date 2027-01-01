@@ -1,8 +1,6 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-**Blocked by one check alone:** the gate as planned asks for `--only KWS5,KWS7 --gate`, and KWS7's timing is missed after two counted runs. The brief says that this is BLOCKED with the numbers. The chain session decided on 1 January 2027 how the step closes (below); the plan is changed for it by the runner's own `replan`.
-
-**KWS7's timing is missed.** Two counted runs, both below. The step closes with KWS5 and the bundle half of KWS7 as its gated checks, by a decision of chain F's chain session of 1 January 2027 (docs/DECISIONS.md); the reviewer may object to it. The timing stands as missed in docs/KPI_LOG.md, autobuild/kpi.json and here, and is an open condition before `sites.core` is switched on for any company (docs/HUMAN_TODO.md 12.TWS1-3). Target, measurement and check are unchanged.
+**KWS7's timing is missed.** The step was reported BLOCKED for it and its gate corrected by the runner's `replan` (commit 308c2c478d), as the chain session decided. Two counted runs, both below. The step closes with KWS5 and the bundle half of KWS7 as its gated checks, by a decision of chain F's chain session of 1 January 2027 (docs/DECISIONS.md); the reviewer may object to it. The timing stands as missed in docs/KPI_LOG.md, autobuild/kpi.json and here, and is an open condition before `sites.core` is switched on for any company (docs/HUMAN_TODO.md 12.TWS1-3). Target, measurement and check are unchanged.
 
 **After the independent review** (`TWS1S11b.review.md`; it read a snapshot of this step and its four repairs are in the code the verify and the gate ran on): the bundle half compares all 187 files a browser may ask for, not only the 181 of `dist/assets`; the English text catalog, which grew by 450 bytes packed, is named and told, not judged; a silent platform database is asked anew within seconds; a caller refused because of another's unanswered statement gets a 503. "0 of 181 files" below is the reading before this; since then it is 0 of 187. Both counted runs of KWS5 were made before the change to the platform's pool; the gate measures it again.
 

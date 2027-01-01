@@ -482,6 +482,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TWS1S11b: a part of the platform's own pool for the counts of the door (`reserve` of the pool
+        // platform-api.ts hands it); it sends nothing, opens no pool and never sees a tenant's.
+        'platform-share.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
         // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
