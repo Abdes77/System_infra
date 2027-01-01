@@ -236,6 +236,17 @@ describe('the repair of limits that are one JSON string (5984)', () => {
     }
   });
 
+  it('a zero of every key that 5984 names is taken out, and the trigger knows the same keys', async () => {
+    const keys = [...(REPAIR.match(/array\[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
+      (found) => found[1] as string,
+    );
+    expect(keys.length).toBeGreaterThan(20);
+    const typed = Object.fromEntries([...keys, 'seats'].map((key) => [key, 0]));
+    const id = await offer({ limits: JSON.stringify(typed) });
+    await sql(`${REPAIR} and id = $1::uuid`, [id]);
+    expect((await read(id)).limits).toEqual({ ...GUARDS, seats: 0 });
+  });
+
   it('`pnpm db:repair-5984` puts them all right', async () => {
     const rows = [];
     for (const [, typed, repaired] of TEXTS) {
