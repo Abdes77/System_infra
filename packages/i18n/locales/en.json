@@ -320,6 +320,7 @@
         "alreadyMember": "That person is a member already.",
         "unknownRole": "One of the roles does not exist.",
         "self": "You cannot remove yourself.",
+        "exceeds": "This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too.",
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again.",
@@ -386,6 +387,7 @@
         "out_of_range": "The workspace has reached the limit of units.",
         "invalid_code": "That code is not valid. Use letters, digits, dot, dash or underscore, up to 40 characters.",
         "invalid_name": "The name must be 1 to 200 characters.",
+        "exceeds_own_rights": "Not saved: the roles of some people would then open more than you may see or do yourself. Ask somebody with wider permissions.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The unit was not saved. Try again."
       }
@@ -422,6 +424,7 @@
         "invalid_name": "The name must be 1 to 200 characters.",
         "archived_group": "An archived group cannot gain members.",
         "out_of_range": "The workspace has reached the limit of groups or members of a group.",
+        "exceeds_own_rights": "Not saved: the roles of the people concerned would then open more than you may see or do yourself. Ask somebody with wider permissions.",
         "NOT_FOUND": "The group or a member no longer exists.",
         "CONFLICT": "Someone changed this group; it was reloaded.",
         "generic": "The group was not saved. Try again."
@@ -449,6 +452,7 @@
         "archived_org_unit": "An archived unit cannot be added.",
         "archived_group": "An archived group cannot be added.",
         "out_of_range": "Too many units or groups for one member.",
+        "exceeds_own_rights": "Not saved: the roles of the people concerned would then open more than you may see or do yourself. Ask somebody with wider permissions.",
         "NOT_FOUND": "The member, a unit or a group no longer exists.",
         "generic": "The units and groups were not saved. Try again."
       }

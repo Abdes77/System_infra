@@ -427,7 +427,7 @@ export async function copyAllowed(
   // Judged on the person's own published access only: under a preview the roles and the version
   // of `ctx` may be others' (a preview as the roles a file was made under would pass the rule).
   if (isPreviewRequest(ctx)) throw downloadRefusal('print_preview');
-  const { config, configVersion, store } = ctx;
+  const { config, configVersion, attributesHash, store } = ctx;
   if (
     row.state !== 'done' ||
     !row.fileId ||
@@ -436,7 +436,7 @@ export async function copyAllowed(
   ) {
     throw downloadRefusal('print_not_ready');
   }
-  if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
+  if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion, attributesHash)) {
     throw downloadRefusal('print_stale');
   }
   // Any file about one record follows that record (permissions.md §5.2), whatever its source: a

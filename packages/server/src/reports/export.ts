@@ -427,6 +427,7 @@ export async function exportReport(
   const permVersion = permissionsVersion(
     found.access.config.heldRoleIds,
     found.access.configVersion,
+    found.access.attributesHash,
   );
 
   if (format === 'xlsx') {

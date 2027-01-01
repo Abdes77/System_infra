@@ -172,7 +172,11 @@ export const reports = {
       if (objectStore() === null || (format === 'pdf' && pdfRendererMode() === null)) {
         throw refuse('pageId', 'print_unavailable');
       }
-      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const permVersion = permissionsVersion(
+        ctx.config.heldRoleIds,
+        ctx.configVersion,
+        ctx.attributesHash,
+      );
       const pageId = page.id;
       const outputId = newId();
       const ids = { outputId, pageId, format };

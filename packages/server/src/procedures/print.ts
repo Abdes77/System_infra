@@ -389,7 +389,11 @@ export const print = {
         throw refuse('pageId', 'print_unavailable');
       }
       const logoFileId = (await brandingOf(ctx.tenant)).logoFileId ?? null;
-      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const permVersion = permissionsVersion(
+        ctx.config.heldRoleIds,
+        ctx.configVersion,
+        ctx.attributesHash,
+      );
       const pageId = found.page.id;
       const recordId = record.id;
       const outputId = newId();

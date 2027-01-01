@@ -111,6 +111,10 @@ export async function renderDocumentPdf(
     pdfa: rendered.pdfa,
     usedFieldIds: built.usedFieldIds,
     html: document.html,
-    permVersion: permissionsVersion(found.access.config.heldRoleIds, found.access.configVersion),
+    permVersion: permissionsVersion(
+      found.access.config.heldRoleIds,
+      found.access.configVersion,
+      found.access.attributesHash,
+    ),
   };
 }
