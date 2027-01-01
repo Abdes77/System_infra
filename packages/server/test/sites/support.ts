@@ -2,9 +2,9 @@
 // the state of its tenant. Names go through the functions of migration 4500, rows of the tenant's
 // database are written as `erp_client` (so the triggers of the yes agree) unless a case plants one
 // the triggers refuse: then as `erp_migrator`, whom they let through.
-import { type DbRole, type JsonObject, platformApi } from '@erp/db';
+import { type DbRole, type JsonObject, platformApi, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { type TestTenant, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 
 export const SHA = 'a'.repeat(64);
 export const OTHER_SHA = 'b'.repeat(64);

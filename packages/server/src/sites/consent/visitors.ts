@@ -15,7 +15,7 @@ import type { SiteRef } from '../host.ts';
 import { cutLanding, type SiteVisitor, type VisitorTrace } from '../visitor.ts';
 import { asksHere, refusesBySignal } from './here.ts';
 
-type Basis = 'yes' | 'yes_over_signal' | 'not_asked';
+export type Basis = 'yes' | 'yes_over_signal' | 'not_asked';
 
 export type VisitorStanding =
   | { state: 'known'; visitor: SiteVisitor; basis: Basis }
@@ -40,7 +40,7 @@ const found = ttlCache<Found>(VISITOR_TTL_MS, () => Date.now(), VISITORS_KEPT);
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 /** The value of the visitor's cookie, or null when there is none of the right form. */
-function tokenOf(request: Request): string | null {
+export function tokenOf(request: Request): string | null {
   const token = parse(request.headers.get('cookie') ?? '', VISITOR_COOKIE)[VISITOR_COOKIE] ?? '';
   return TOKEN.test(token) ? token : null;
 }
@@ -69,6 +69,17 @@ async function find(site: SiteRef, hash: string): Promise<Found | null> {
   const { id, basis, marketing, landing } = row;
   const landingUrl = marketing ? landing : cutLanding(landing);
   return { visitor: { id, marketing, landingUrl }, basis };
+}
+
+/**
+ * The visitor whose cookie this request carries, as the database says now, whatever a signal and the
+ * place say: whoever answers once more is this visitor, and never gets a second one. Null: no cookie
+ * of the right form, or no row (`tokenOf` tells which).
+ */
+export async function holderOf(request: Request, site: SiteRef): Promise<{ id: string } | null> {
+  const token = tokenOf(request);
+  const row = token === null ? null : await find(site, tokenHash(token));
+  return row && { id: row.visitor.id };
 }
 
 /** `remembered`: a row found less than 60 s ago will do. Who is missing is never kept. */

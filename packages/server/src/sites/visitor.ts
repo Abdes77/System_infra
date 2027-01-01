@@ -102,7 +102,8 @@ export function setVisitorReader(read: typeof visitorOf): void {
  * passes them through this first, in its own transaction: it locks the visitor's row, so a consent
  * taken back meanwhile either finds what was written or is found here. No visitor: as given, the
  * landing cut, never `granted`. A visitor who is gone: `{ null, null, 'denied' }`. One without
- * advertising: the visitor, the landing cut, `denied`.
+ * advertising: the visitor, the landing cut, `denied`. One who was not asked, because the law there
+ * does not want it: as given, but told as `unknown`, never as `granted`.
  */
 export async function visitorNow(
   tx: TenantWriteTx,

@@ -207,7 +207,7 @@ export interface PageMaking {
 
 /** The sections whose part is switched on. */
 const shownOf = (
-  { parts }: PageMaking,
+  { parts }: Pick<PageMaking, 'parts'>,
   page: SitePage,
   features: ReadonlySet<string>,
 ): SiteSection[] =>
@@ -215,6 +215,16 @@ const shownOf = (
     const feature = parts.get(part)?.feature ?? null;
     return feature === null || features.has(feature);
   });
+
+/** The document with these sections alone: the frame links to pages by what stands on them. */
+export const shownDoc = (
+  making: Pick<PageMaking, 'parts'>,
+  doc: SiteDoc,
+  features: ReadonlySet<string>,
+): SiteDoc => ({
+  ...doc,
+  pages: doc.pages.map((page) => ({ ...page, sections: shownOf(making, page, features) })),
+});
 
 /** The loaders the parts of these sections name; null: nobody registered it. */
 const wantedOf = ({ parts }: PageMaking, sections: readonly SiteSection[]) =>
@@ -255,13 +265,9 @@ export async function makePage(
   );
   // Last, so that no loader can say it.
   for (const values of Object.values(data)) values[SITE_MODE_KEY] = siteMode(site);
-  // On every page of the document: the frame links to pages by what stands on them.
-  const pages = doc.pages.map((page) => ({
-    ...page,
-    sections: shownOf(making, page, site.features),
-  }));
   const pageKey = there.page.key;
-  const text = renderPage({ doc: { ...doc, pages }, pageKey, language, data, base });
+  const shown = shownDoc(making, doc, site.features);
+  const text = renderPage({ doc: shown, pageKey, language, data, base });
   const html = new TextEncoder().encode(text);
   return {
     html,

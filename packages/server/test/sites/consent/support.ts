@@ -2,8 +2,8 @@
 // browser holds, the visits of one, a request that carries the cookie, and what staff chose for the
 // own domains of a company.
 import { randomBytes } from 'node:crypto';
+import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { TestTenant } from '@erp/db/testing';
 import { VISITOR_COOKIE } from '@erp/site';
 import { tokenHash } from '../../../src/sites/consent/visitors.ts';
 import { ownDomainsDirect, SITES_MODULE } from '../../../src/sites/settings.ts';

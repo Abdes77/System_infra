@@ -41,6 +41,24 @@ async function reachesUsDirectly(tenantId: string): Promise<boolean> {
   return marked;
 }
 
+/** The same for a caller that must go on: what cannot be read is "no", with a line in the log. */
+async function isDirect({ tenantId }: SiteRef): Promise<boolean> {
+  try {
+    return await reachesUsDirectly(tenantId);
+  } catch (error) {
+    const name = error instanceof Error ? error.name : typeof error;
+    console.error('sites.own_domains_unread', { tenantId, error: name });
+    return false;
+  }
+}
+
+/** The country this request comes from, as it is stored with an answer; null when not certain. */
+export async function countryHere(request: Request, site: SiteRef): Promise<string | null> {
+  const ownDomain = isOwnDomain(site.host);
+  const country = countryOf(request, { ownDomain, direct: true });
+  return country === null || !ownDomain || (await isDirect(site)) ? country : null;
+}
+
 /**
  * Whether the law of where this request comes from wants the visitor asked. True whenever it is not
  * certain; it never rejects. The setting is read only for an own domain and a country that is free:
@@ -49,12 +67,5 @@ async function reachesUsDirectly(tenantId: string): Promise<boolean> {
 export async function asksHere(request: Request, site: SiteRef): Promise<boolean> {
   const ownDomain = isOwnDomain(site.host);
   if (asksIn(countryOf(request, { ownDomain, direct: true }))) return true;
-  if (!ownDomain) return false;
-  try {
-    return !(await reachesUsDirectly(site.tenantId));
-  } catch (error) {
-    const name = error instanceof Error ? error.name : typeof error;
-    console.error('sites.own_domains_unread', { tenantId: site.tenantId, error: name });
-    return true;
-  }
+  return ownDomain && !(await isDirect(site));
 }

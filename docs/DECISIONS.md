@@ -19451,3 +19451,15 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S04: `standingOf` asks the database every time, and only `readVisitor` (the pages) uses what is remembered for 60 s: a deleted row can be seen as gone at once only by asking, and only an answer, a beacon or `/_s/c` calls `standingOf`.
 - TWS3S04: a refusal signal beside a cookie whose row is gone is `gone`, not `none`: there is no basis to weigh, and the cookie has to end.
 - TWS3S04: a header `Sec-GPC` sent twice counts as a refusal when one of its values is `1`.
+- TWS3S05: `/_s/c` and `/_s/where` have no feature key: a refusal must work after the feature was switched off.
+- TWS3S05: three rules of the door for one address: automatic "not asked" answers must never use up what a person needs to say yes or no. The automatic one is named in the address, for the rule is chosen before the body is read.
+- TWS3S05: `DoorRule.young` lets a rule take a ticket of under two seconds, and only `unasked` has it: nobody types there, and those two seconds would lose the visit's beginning and its advertisement.
+- TWS3S05: a sending the door calls `suspect` adds no visitor: 20,000 new ones an hour a site, 60,000 a company, and no single network can use that up.
+- TWS3S05: one number beyond the brief makes that true: 9,500 new visitors an hour of one IPv6 /48 over all sites of a company. The door alone lets one network have 19,500 in a window of its own, but its windows and those of the 20,000 begin at different times, so a flood across the end of one would have filled ours.
+- TWS3S05: an answer is claimed with its words, not by the ticket alone: whoever goes back and answers otherwise is asked again.
+- TWS3S05: the visitor's token is made from the ticket's command and never changed: a repeated answer finds the same visitor instead of leaving one behind.
+- TWS3S05: whoever answers with a cookie whose row is there is that visitor, also where a signal or the place hides him or her (`standingOf` then says `none` or `ask`): a second visitor would leave the first one behind.
+- TWS3S05: a yes that comes with the cookie of a visitor who is gone ends as the refusal and writes nothing: it may have been on its way when everything was taken back. The person reads that it was not saved and can say yes again at once.
+- TWS3S05: "not asked" never adds to what a person allowed: it keeps advertising off for a known visitor who chose statistics alone, and it is dropped when the browser still tells of a refusal.
+- TWS3S05: "only statistics" from somebody who allowed both takes advertising back from every table that keeps a trace (`consentTakenBack`) in the same change, although withdrawals come with S06: the row alone would say less than the outcomes still do.
+- TWS3S05: with the signal `unasked` is a refusal before the country is looked at, so it is stored as one everywhere and never answered with the question.

@@ -9,7 +9,8 @@
 // nor do its files, tickets, maps and private links (step S08a2). What shows a picture to everybody
 // is a yes of its own site and tenant (step S08c). What staff chose for a company that does not pay
 // holds for that company alone (step S08d). A visitor of A's website is nobody at B's, and what staff
-// marked for A's own domains frees nobody at B's (track TWS3, step TWS3S04).
+// marked for A's own domains frees nobody at B's (track TWS3, step TWS3S04). An answer given at A's
+// website, its ticket, its cookie and its version count for nothing at B's (step TWS3S05).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -18,7 +19,7 @@ import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing'
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { siteCss } from '@erp/site';
 import { EXAMPLE_SITES } from '@erp/site/examples';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   listDomainsOn,
   removeDomainOn,
@@ -83,6 +84,13 @@ import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { isActiveSiteAddress } from '../../src/tenant-payments/seams.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
+import {
+  Browser,
+  consentsAt,
+  newStand,
+  tracesAt,
+  visitorsAt,
+} from '../sites/consent/answers-support.ts';
 import {
   addVisitor,
   chooseDirect,
@@ -1017,6 +1025,91 @@ describe("K1: a website's visitor is its own tenant's (TWS3S04)", () => {
     for (let round = 0; round < 2; round += 1) {
       expect(await asksHere(request, refOf(a, a.own))).toBe(false);
       expect(await asksHere(request, refOf(b, b.own))).toBe(true);
+    }
+  });
+});
+
+describe("K1: an answer counts at its own tenant's website only (TWS3S05)", () => {
+  const ids = { siteId: newId(), versionId: newId() };
+  const YES = { what: 'all', language: 'en' };
+  /** The same site, version and page in both; B has one more version of its own. */
+  const open = async (s: Side, label: string) => {
+    await setFeatures(s.t.tenantId, { 'sites.tracking': true });
+    await tenantSql(s.t, 'client', [siteStatement(s.t.tenantId, ids.siteId)]);
+    const version = await putVersion(s.t, ids.siteId, docOf(label), { versionId: ids.versionId });
+    const host = await nameSite(s.t.tenantId, ids.siteId, free(label));
+    return { t: s.t, siteId: ids.siteId, ...version, host };
+  };
+  let mine: Awaited<ReturnType<typeof open>>;
+  let theirs: Awaited<ReturnType<typeof open>>;
+  beforeAll(async () => {
+    mine = await open(a, 'k5a');
+    theirs = await open(b, 'k5b');
+  });
+  // Each time: this file takes back what a case stubbed.
+  beforeEach(() => {
+    vi.stubEnv('SITES_SIGNING_KEY', `k1-${run}-0123456789abcdef0123456789`);
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('CLIENT_COUNTRY_HEADER', '');
+  });
+  const rows = async (at: typeof mine) => [
+    await visitorsAt(at),
+    await consentsAt(at),
+    await tracesAt(at),
+  ];
+
+  it("A's ticket opens nothing at B's site of the same id, and A's cookie is nobody there", async () => {
+    const stand = newStand();
+    const browser = new Browser(stand, mine);
+    const ticket = browser.ticket('consent');
+    const stranger = new Browser(stand, theirs);
+    const before = await rows(theirs);
+    const refused = await stranger.deliver(stranger.request(YES, { ticket }));
+    expect(refused.headers.get('x-door')).toBe('confirm');
+    // It is still good where it belongs.
+    expect((await browser.send(YES, { ticket })).status).toBe(200);
+    expect(browser.token).toBeDefined();
+    // The cookie of A's visitor at B: a visitor who is gone, so the refusal, and A keeps its own.
+    const own = await rows(mine);
+    for (const [name, value] of browser.cookies) stranger.cookies.set(name, value);
+    const answer = await stranger.send(YES);
+    expect(await answer.json()).toEqual({ do: 'quiet' });
+    expect(stranger.token).toBeUndefined();
+    expect(await rows(theirs)).toEqual(before);
+    expect(await rows(mine)).toEqual(own);
+    expect(await (await stranger.get('/_s/c')).text()).toContain('You have refused');
+  });
+
+  it("the host decides: A's names in the headers, and A's version in the place, are nothing", async () => {
+    const extra = await putVersion(mine.t, mine.siteId, docOf('k5 extra'), {
+      number: 2,
+      live: false,
+    });
+    const stand = newStand();
+    const before = [await rows(mine), await rows(theirs)];
+    const stranger = new Browser(stand, theirs);
+    const wrong = await stranger.send(YES, { place: { versionId: extra.versionId } });
+    expect(wrong.status).toBe(400);
+    expect([await rows(mine), await rows(theirs)]).toEqual(before);
+    const headers = { 'x-tenant': mine.t.tenantId, 'x-forwarded-host': mine.host };
+    expect(await (await stranger.send(YES, { headers })).json()).toEqual({ do: 'track' });
+    expect(await rows(mine)).toEqual(before[0]);
+    const [visitor] = (await visitorsAt(theirs)).slice(-1);
+    // Nothing of either visitor is in the other's rows.
+    expect(JSON.stringify(await rows(mine))).not.toContain(visitor?.id);
+    expect(JSON.stringify(await rows(theirs))).not.toContain(mine.t.tenantId);
+  });
+
+  it('two sites alike in one process: each shows its own page, from what is kept too', async () => {
+    const stand = newStand();
+    for (let round = 0; round < 2; round += 1) {
+      const shown = await Promise.all(
+        [mine, theirs].map(async (at) => (await new Browser(stand, at).get('/_s/c')).text()),
+      );
+      expect(shown[0]).toContain('Example Consulting k5a');
+      expect(shown[0]).not.toContain('k5b');
+      expect(shown[1]).toContain('Example Consulting k5b');
+      expect(shown[1]).not.toContain('k5a');
     }
   });
 });

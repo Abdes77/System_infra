@@ -1,0 +1,322 @@
+// An answer to the question on visits, stored (track TWS3; autobuild/SPEC.md "Contracts of this
+// track", Q45.304): the visitor, the proof in `tenant.site_consents` and what runs with a yes, in one
+// change. What a stranger causes here leaves ids and codes in the audit row and the event, and
+// neither the visitor's id nor a word of what was sent.
+//
+// Once by the words: the claim holds the ticket's command and the digest of its words, so the same
+// words get the first answer and other ones are asked again. A new visitor's token is made of the
+// command, so the same ticket always finds the same visitor: one whose row is gone was taken back,
+// and is never made again. `suspect` and the numbers below say only whether a visitor may be ADDED.
+import {
+  type Change,
+  claimCommand,
+  commitChange,
+  type JsonObject,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { type Answer, WORDING } from '@erp/site';
+import { countDoor, type DoorDeps, type SiteRef, type Ticket } from '../door/index.ts';
+import { senderOf } from '../door/sender.ts';
+import { consentTakenBack, cutLanding, LANDING_MAX, type SiteVisitor } from '../visitor.ts';
+import { consentGiven } from './given.ts';
+import { type Basis, tokenHash, visitorToken } from './visitors.ts';
+
+export interface GivenAnswer {
+  site: SiteRef;
+  ticket: Ticket;
+  /** Who the browser's cookie says it is (`holderOf`); null for somebody without a visitor. */
+  visitor: { id: string } | null;
+  what: Answer['what'];
+  basis: Basis | 'no' | 'signal';
+  /** Answered by our script. */
+  scripted: boolean;
+  /** Whether a row may be added for somebody without a visitor: a visitor, or a refusal's proof. */
+  mayAdd: boolean;
+  /** One of the document's. */
+  language: string;
+  /** Nothing was typed and the first screen not left behind. */
+  fresh: boolean;
+  /** Path and query of the page, and the address that led to it: a stranger's words. */
+  from: string | null;
+  ref: string | null;
+  country: string | null;
+  now: Date;
+}
+
+export type GivenState =
+  /** `token`: for the cookie of a visitor this ticket made, the same again for the same ticket. */
+  | { state: 'given'; answer: Answer; token: string | null }
+  /** A yes that may not add a visitor: nothing was stored. */
+  | { state: 'full' }
+  /** Other words with a used ticket: nothing was stored, ask again. */
+  | { state: 'reused' };
+
+const HOUR = 3600;
+/**
+ * New visitors in an hour; those nobody asked and those who said yes are counted apart. `block`: of
+ * one IPv6 /48 at all sites of a company. The door lets one network pass unsuspected up to 19,500
+ * times in an hour of its own, but its hours and ours do not begin together: a flood across the end
+ * of one of the door's would fill the site's number. Twice the block's does not.
+ */
+export const NEW_VISITORS = {
+  block: { window: HOUR, max: 9_500 },
+  site: { window: HOUR, max: 20_000 },
+  tenant: { window: HOUR, max: 60_000 },
+} as const;
+/** Refusals without a visitor written down in an hour at a site; above it only the cookie is set. */
+export const REFUSALS = { window: HOUR, max: 2_000 } as const;
+
+/** Counts one more new visitor; false when there were too many. What many share comes last. */
+export async function roomForVisitor(
+  { tenantId, siteId }: SiteRef,
+  kind: 'yes' | 'unasked',
+  ip: string | null,
+  deps?: DoorDeps,
+): Promise<boolean> {
+  const block = senderOf(ip).networks?.block;
+  const name = `consent-new:${kind}`;
+  const held = async (key: string, rule: { window: number; max: number }): Promise<boolean> =>
+    (await countDoor(`${name}:${key}`, rule, deps)).allowed;
+  return (
+    (block === undefined || (await held(`block:${tenantId}:${block}`, NEW_VISITORS.block))) &&
+    (await held(`site:${tenantId}:${siteId}`, NEW_VISITORS.site)) &&
+    (await held(`tenant:${tenantId}`, NEW_VISITORS.tenant))
+  );
+}
+
+/** Counts one more refusal without a visitor; false when its proof is not written any more. */
+export async function roomForRefusal(
+  { tenantId, siteId }: SiteRef,
+  deps?: DoorDeps,
+): Promise<boolean> {
+  return (await countDoor(`consent-no:${tenantId}:${siteId}`, REFUSALS, deps)).allowed;
+}
+
+/** `YYYYMMDD` in UTC. */
+export const dayOf = (at: Date): string => at.toISOString().slice(0, 10).replaceAll('-', '');
+
+/** The answer "no" of today. */
+export const refusalOf = (now: Date): Answer => ({
+  wording: WORDING,
+  day: dayOf(now),
+  what: 'none',
+  basis: 'no',
+});
+
+const SAID: Readonly<Record<Basis, Answer['basis']>> = {
+  yes: 'yes',
+  yes_over_signal: 'over',
+  not_asked: 'unasked',
+};
+
+/** What a visitor's row says, in the words of the cookie. */
+export const answerOf = (row: { basis: Basis; marketing: boolean }, day: string): Answer => ({
+  wording: WORDING,
+  day,
+  what: row.marketing ? 'all' : 'stats',
+  basis: SAID[row.basis],
+});
+
+/** In place of the host, which a page does not send. */
+const HERE = 'https://site.invalid';
+
+function urlOf(text: string | null, base?: string): URL | null {
+  if (text === null) return null;
+  try {
+    return new URL(text, base);
+  } catch {
+    return null;
+  }
+}
+
+/** The landing address as it may be stored: whole only with advertising; null for another site's. */
+function landingOf(from: string | null, marketing: boolean): string | null {
+  const url = urlOf(from, HERE);
+  if (url === null || url.origin !== HERE) return null;
+  const whole = `/${url.pathname.replace(/^\/+/, '')}${url.search}`;
+  return marketing && whole.length <= LANDING_MAX ? whole : cutLanding(whole);
+}
+
+/** The host of the address that led here, or null; the site's own is none. */
+function referrerHost(ref: string | null, own: string): string | null {
+  const url = urlOf(ref);
+  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
+  return url.hostname === own || url.hostname.length > 253 ? null : url.hostname;
+}
+
+type Row = { id: string; basis: Basis; marketing: boolean; landing: string | null };
+
+const ROW = `select id::text as id, basis, marketing, landing from tenant.site_visitors
+  where tenant_id = $1::uuid and site_id = $2::uuid`;
+
+/** Ends the change with this answer and nothing written. */
+class Settled extends Error {
+  constructor(readonly result: GivenState) {
+    super('settled');
+  }
+}
+
+/** The first answer once more: what the row says now, or the refusal when it is gone. */
+async function again(tx: TenantWriteTx, input: GivenAnswer): Promise<GivenState> {
+  const { site, visitor, what, now } = input;
+  const refusal: GivenState = { state: 'given', answer: refusalOf(now), token: null };
+  if (what === 'none') return refusal;
+  const token = visitor === null ? visitorToken(site, input.ticket.command) : null;
+  const [row] =
+    token === null
+      ? await tx.query<Row>(`${ROW} and id = $3::uuid`, [tx.tenantId, site.siteId, visitor?.id])
+      : await tx.query<Row>(`${ROW} and token_hash = $3`, [
+          tx.tenantId,
+          site.siteId,
+          tokenHash(token),
+        ]);
+  return row ? { state: 'given', answer: answerOf(row, dayOf(now)), token } : refusal;
+}
+
+/** Makes the visitor of this ticket. */
+async function add(tx: TenantWriteTx, input: GivenAnswer, basis: Basis): Promise<SiteVisitor> {
+  const { site, ticket, what, from, ref, now } = input;
+  const marketing = what === 'all';
+  const landing = landingOf(from, marketing);
+  const id = newId();
+  const added = await tx.query(
+    `insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing, landing, referrer_host,
+        landed_at, country)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11)
+     on conflict (tenant_id, site_id, token_hash) do nothing
+     returning 1 as added`,
+    [
+      tx.tenantId,
+      id,
+      site.siteId,
+      tokenHash(visitorToken(site, ticket.command)),
+      basis,
+      input.scripted,
+      marketing,
+      landing,
+      referrerHost(ref, site.host),
+      now,
+      input.country,
+    ],
+  );
+  // The log of commands forgets after days; the visitor of this ticket may still be there.
+  if (added.length === 0) throw new Settled(await again(tx, input));
+  return { id, marketing, landingUrl: landing };
+}
+
+/**
+ * Changes the answer of a visitor whose row is locked. Advertising that ends is taken back from
+ * whatever keeps a trace. Where nobody was asked, nothing is added to what this visitor had allowed.
+ */
+async function change(
+  tx: TenantWriteTx,
+  siteId: string,
+  row: Row,
+  basis: Basis,
+  wanted: boolean,
+): Promise<SiteVisitor> {
+  const marketing = wanted && (basis !== 'not_asked' || row.marketing);
+  const landing = marketing ? row.landing : cutLanding(row.landing);
+  await tx.query(
+    `update tenant.site_visitors set basis = $4, marketing = $5, landing = $6
+      where tenant_id = $1::uuid and site_id = $2::uuid and id = $3::uuid`,
+    [tx.tenantId, siteId, row.id, basis, marketing, landing],
+  );
+  if (row.marketing && !marketing) {
+    await consentTakenBack(tx, { siteId, visitorId: row.id, all: false });
+  }
+  return { id: row.id, marketing, landingUrl: landing };
+}
+
+/**
+ * Stores an answer once. A refusal of somebody who has a visitor is a withdrawal and not one of
+ * these: a `TypeError`. It rejects when the database does not answer; the same words sent again then
+ * find what was stored, if anything was.
+ */
+export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<GivenState> {
+  const { site, ticket, visitor, what, basis, mayAdd, now } = input;
+  const { siteId } = site;
+  const yes = basis === 'no' || basis === 'signal' ? null : basis;
+  if ((yes === null) !== (what === 'none'))
+    throw new TypeError('giveAnswer: what and basis differ');
+  if (yes === null && visitor !== null) {
+    throw new TypeError('giveAnswer: who has a visitor takes back, and does not refuse');
+  }
+  const refusal: GivenState = { state: 'given', answer: refusalOf(now), token: null };
+  if (yes === null && !mayAdd) return refusal;
+
+  const actor = { userId: null, staffId: null, requestId: newId() };
+  const action = 'site.consent';
+  const consentId = newId();
+  /** Codes and the id of the proof: this is kept for years. */
+  const detailOf = (answer: Answer): JsonObject => ({ consentId, what: answer.what, basis });
+  let known: Row | undefined;
+  const stored: Change<Answer> = {
+    actor,
+    action,
+    object: { kind: 'site', id: siteId },
+    async authorize(tx) {
+      const object = { kind: 'site.sending', id: `${siteId}:${ticket.digest}` };
+      const claim = await claimCommand(tx, { commandId: ticket.command, actor, action, object });
+      if (claim.replay) throw new Settled(await again(tx, input));
+      if (visitor !== null) {
+        [known] = await tx.query<Row>(`${ROW} and id = $3::uuid for update`, [
+          tx.tenantId,
+          siteId,
+          visitor.id,
+        ]);
+        // Taken back since the request was read: this yes came too late.
+        if (known === undefined) throw new Settled(refusal);
+      } else if (!mayAdd) throw new Settled({ state: 'full' });
+    },
+    validate: async () => {},
+    async apply(tx) {
+      let who: SiteVisitor | null = null;
+      if (yes !== null) {
+        who = known
+          ? await change(tx, siteId, known, yes, what === 'all')
+          : await add(tx, input, yes);
+      }
+      await tx.query(
+        `insert into tenant.site_consents
+           (tenant_id, id, site_id, visitor_id, at, basis, statistics, marketing, wording, language,
+            country)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          tx.tenantId,
+          consentId,
+          siteId,
+          who?.id ?? null,
+          now,
+          basis,
+          who !== null,
+          who?.marketing ?? false,
+          WORDING,
+          input.language,
+          input.country,
+        ],
+      );
+      if (who === null || yes === null) return refusalOf(now);
+      const { versionId, pageKey } = ticket;
+      await consentGiven(tx, { visitor: who, siteId, versionId, pageKey, fresh: input.fresh });
+      return answerOf({ basis: yes, marketing: who.marketing }, dayOf(now));
+    },
+    audit: detailOf,
+    events: (answer) => [{ topic: 'site.consent', payload: { siteId, ...detailOf(answer) } }],
+  };
+  try {
+    const answer = await commitChange(db, stored);
+    const token = yes !== null && visitor === null ? visitorToken(site, ticket.command) : null;
+    return { state: 'given', answer, token };
+  } catch (error) {
+    if (error instanceof Settled) return error.result;
+    if (error instanceof ValidationError && error.issues.some((i) => i.code === 'key_reused')) {
+      return { state: 'reused' };
+    }
+    throw error;
+  }
+}
