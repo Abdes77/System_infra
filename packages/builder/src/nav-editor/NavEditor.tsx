@@ -7,7 +7,7 @@ import { useId, useMemo, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor, RolePicker, type RolePickerRole } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
+import { PortalNote, rolePickerRoles, useNamedNote } from '../portal-notes.tsx';
 import { limitsOf } from '../source.ts';
 import {
   addOps,
@@ -48,10 +48,7 @@ export function NavEditor() {
         .sort((a, b) => a.title.localeCompare(b.title)),
     [store.pages, i18n.language],
   );
-  const roles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
-  );
+  const roles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const pageTitle = (id: string | undefined) => pages.find((p) => p.id === id)?.title;
@@ -219,6 +216,7 @@ function ItemSettings({
   const [label, setLabel] = useState<Record<string, string>>(node.body.label);
   const [pageId, setPageId] = useState(node.body.pageId ?? '');
   const [held, setHeld] = useState<string[]>(node.body.roles ?? []);
+  const note = useNamedNote(roles, held);
   const valid = labelValid(label) && held.length <= rolesPerItem;
   return (
     <section
@@ -252,9 +250,10 @@ function ItemSettings({
           roles={roles}
           value={held}
           max={rolesPerItem}
-          describedBy={`${base}-roles-hint`}
+          describedBy={note ? `${base}-roles-portal ${base}-roles-hint` : `${base}-roles-hint`}
           onChange={setHeld}
         />
+        {note ? <PortalNote id={`${base}-roles-portal`}>{note}</PortalNote> : null}
         <p id={`${base}-roles-hint`} className="m-0 text-xs text-muted-foreground">
           {t('nav.rolesHint')}
         </p>

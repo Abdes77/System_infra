@@ -35,14 +35,6 @@ afterAll(async () => {
   await closeConnections();
   vi.resetModules();
 });
-
-// `dispatchConfigured` answers false: the gate's default opens no real queue.
-const dispatch = vi.hoisted(() => ({ on: false as boolean }));
-vi.mock('@erp/db/queue', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db/queue')>();
-  return { ...real, dispatchConfigured: () => dispatch.on };
-});
-
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const staff = { userId: null, staffId: newId(), requestId: 't11e-gate-test' };
 // Applied late on day 1; the wave ended an hour later; the gate looks on day 2.
@@ -119,7 +111,7 @@ afterAll(async () => {
 }, 30_000);
 
 afterEach(() => {
-  dispatch.on = false;
+  vi.unstubAllEnvs();
 });
 
 const rollout = (over: Partial<GateRollout> = {}): GateRollout => ({
@@ -280,16 +272,31 @@ describe('gateOf', () => {
     await errors(withJob, {});
   });
 
-  it('records job_failures as unchecked without a queue', async () => {
+  it("only-workers: job_failures is checked without the queue's login", async () => {
+    for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+      vi.stubEnv(name, '');
+    }
     await errors(withJob, {});
+    await errors(clean, {});
     await targets(8, [{ tenantId: withJob, state: 'applied' }]);
-    // No dispatch URL: the default opener is not used.
+    expect(await gateOf(rollout(), 8, NOW)).toEqual({
+      due: true,
+      ok: false,
+      reasons: ['job_failures'],
+      unchecked: [],
+    });
+    await targets(8, [{ tenantId: clean, state: 'applied' }]);
     expect(await gateOf(rollout(), 8, NOW)).toEqual({
       due: true,
       ok: true,
       reasons: [],
-      unchecked: ['job_failures'],
+      unchecked: [],
     });
+  });
+
+  it('records job_failures as unchecked without a queue', async () => {
+    await errors(withJob, {});
+    await targets(8, [{ tenantId: withJob, state: 'applied' }]);
     expect(await gateOf(rollout(), 8, NOW, { queueOf: null })).toMatchObject({
       unchecked: ['job_failures'],
     });

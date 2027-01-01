@@ -21,6 +21,7 @@ import {
   lookups,
   type Mounted,
   mount,
+  OTHER_TYPE,
   PAGE,
   PAGE_2,
   PRICE,
@@ -72,6 +73,8 @@ const SAMPLES: Record<string, Settings> = {
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
   'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
+  'print.document': { typeId: TYPE },
+  'email.document': { typeId: TYPE, subject: { en: 'Your invoice' } },
   'datasource.table': {
     dataSourceId: SOURCE,
     params: { city: { value: 'Gent' } },
@@ -99,6 +102,52 @@ const SAMPLES: Record<string, Settings> = {
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  'report.chart': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measure: { fn: 'sum', field: PRICE },
+    kind: 'bar',
+  },
+  'report.list': {
+    typeId: TYPE,
+    columns: [TITLE, PRICE],
+    sort: [{ field: TITLE, dir: 'asc' }],
+    limit: 100,
+  },
+  'report.compare': {
+    typeId: TYPE,
+    dateFieldId: QTY,
+    fromVar: 'from',
+    toVar: 'to',
+    measure: { fn: 'count' },
+    compareWith: 'previousPeriod',
+  },
+  'report.pivot': {
+    typeId: TYPE,
+    rows: { field: STATUS },
+    columns: { field: QTY },
+    measure: { fn: 'sum', field: PRICE },
+    maxColumns: 20,
+  },
+  'report.export': { formats: ['pdf', 'xlsx'], paper: 'A4' },
+  'report.params': {
+    items: [
+      { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'thisMonth' },
+      { kind: 'choice', var: 'status', typeId: TYPE, fieldId: STATUS },
+    ],
+  },
+  'report.table': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measures: [
+      { key: 'n', fn: 'count' },
+      { key: 'price', fn: 'sum', field: PRICE },
+    ],
+    calculated: [{ key: 'each', label: { en: 'Each' }, formula: 'price / n', format: 'money' }],
+    totalRow: true,
+    sort: { by: 'price', dir: 'desc' },
+    limit: 100,
+  },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -148,6 +197,14 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Print template'), PAGE_2);
     return (s) => s.templatePageId;
   },
+  'print.document': async (h) => {
+    await setValue(byLabel(h, 'Paper size'), 'A5');
+    return (s) => s.paper;
+  },
+  'email.document': async (h) => {
+    await setValue(byLabel(h, 'Record type'), OTHER_TYPE);
+    return (s) => s.typeId;
+  },
   'datasource.table': async (h) => {
     await setValue(byLabel(h, 'Rows per page'), '50');
     return (s) => s.pageSize;
@@ -176,6 +233,34 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Place'), 'sale');
     return (s) => s.on;
   },
+  'report.chart': async (h) => {
+    await setValue(byLabel(h, 'Chart type'), 'line');
+    return (s) => s.kind;
+  },
+  'report.list': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.limit;
+  },
+  'report.compare': async (h) => {
+    await setValue(byLabel(h, 'Compare with'), 'previousYear');
+    return (s) => s.compareWith;
+  },
+  'report.pivot': async (h) => {
+    await setValue(byLabel(h, 'Most columns'), '5');
+    return (s) => s.maxColumns;
+  },
+  'report.export': async (h) => {
+    await setValue(byLabel(h, 'Paper'), 'Letter');
+    return (s) => s.paper;
+  },
+  'report.params': async (h) => {
+    await setValue(byLabel(h, 'Initial period'), 'lastYear');
+    return (s) => (s.items as Settings[])[0]?.initial;
+  },
+  'report.table': async (h) => {
+    await setValue(byLabel(h, 'Most rows'), '20');
+    return (s) => s.limit;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -189,13 +274,22 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   'datasource.table': 50,
-  'print.button': PAGE_2,
   calendar: 'week',
+  'print.button': PAGE_2,
+  'print.document': 'A5',
+  'email.document': OTHER_TYPE,
   timeline: 5,
   inboxLeads: { en: 'Leads' },
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
   module_panels: 'sale',
+  'report.chart': 'line',
+  'report.list': 50,
+  'report.compare': 'previousYear',
+  'report.pivot': 5,
+  'report.export': 'Letter',
+  'report.params': 'lastYear',
+  'report.table': 20,
 };
 
 interface Seen {

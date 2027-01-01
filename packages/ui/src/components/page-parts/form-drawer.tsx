@@ -53,11 +53,20 @@ export type FormDrawerProps = {
   cannotSaveReason?: string;
   /** No save button at all: the form cannot be saved here; the reason still stands. */
   noSave?: boolean;
+  /** The text of the button that closes the drawer; `texts.cancel` when left out. */
+  cancelLabel?: string;
+  /**
+   * The question before the drawer closes while `dirty`; the `leave…` of `texts`, which say that
+   * typed text is lost, when left out.
+   */
+  leave?: { title: string; text: string; keep: string; leave: string };
   /** Why the save was refused, in our words; stands above the footer. */
   problem?: ReactNode;
   onSubmit: () => void;
   /** Called when the drawer may close: nothing was typed, or the person leaves it. */
   onClose: () => void;
+  /** What takes the focus after the closing when what opened the drawer is gone. */
+  focusElsewhere?: () => HTMLElement | null;
   children: ReactNode;
 };
 
@@ -72,14 +81,17 @@ export function FormDrawer({
   canSave = true,
   cannotSaveReason,
   noSave = false,
+  cancelLabel,
+  leave,
   problem,
   onSubmit,
   onClose,
+  focusElsewhere,
   children,
 }: FormDrawerProps) {
   const reasonId = useId();
   const [asking, setAsking] = useState(false);
-  const drawerFocus = useReturnFocus();
+  const drawerFocus = useReturnFocus(focusElsewhere);
   // Where the person was in the drawer. The question gives the focus back there: a click outside
   // has already taken it from the page when the question opens.
   const place = useRef<HTMLElement | null>(null);
@@ -151,7 +163,7 @@ export function FormDrawer({
                 className="aria-disabled:opacity-50"
                 onClick={close}
               >
-                {texts.cancel}
+                {cancelLabel ?? texts.cancel}
               </Button>
               {noSave ? null : (
                 <Button
@@ -176,13 +188,13 @@ export function FormDrawer({
             place.current?.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>{texts.leaveTitle}</DialogTitle>
-            <DialogDescription>{texts.leaveText}</DialogDescription>
+          <DialogHeader className="px-6 sm:ps-0">
+            <DialogTitle className="leading-snug">{leave?.title ?? texts.leaveTitle}</DialogTitle>
+            <DialogDescription>{leave?.text ?? texts.leaveText}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col">
             <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-              {texts.leaveKeep}
+              {leave?.keep ?? texts.leaveKeep}
             </Button>
             <Button
               type="button"
@@ -192,7 +204,7 @@ export function FormDrawer({
                 onClose();
               }}
             >
-              {texts.leaveLeave}
+              {leave?.leave ?? texts.leaveLeave}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -3,6 +3,7 @@
 // lifts it, the arrow keys move it, Space or Enter drops it, Escape cancels); the drop calls
 // `updateRecord` through the hooks. The runtime shows the move at once and puts the card back
 // when the server refuses; the block then says so. Without the right to update, cards do not drag.
+// A card that neither drags nor leads anywhere (`cardClick` unbound) is plain text, no button.
 import {
   type Announcements,
   DndContext,
@@ -64,6 +65,9 @@ import {
   totalsOf,
 } from './model.ts';
 import type { BoardSettings } from './settings.ts';
+
+/** Title fields whose stored value is an id: a card is never called by it. */
+const HOLDS_ID = new Set<string>(['reference', 'user', 'orgUnit', 'legalEntity']);
 
 /** The payload of `cardClick`: the card's id and version and its plain values by field id. */
 function payloadOf(row: RecordRow): Record<string, ScopeValue> {
@@ -127,6 +131,7 @@ function Board({
   id,
   settings,
   emit,
+  leads,
   type,
   column,
   convert,
@@ -155,6 +160,7 @@ function Board({
   const dndId = useId();
 
   const canMove = type.access.update.allow && !column.readonly;
+  const canOpen = leads?.('cardClick') !== false;
   const titleField = type.fields.find((f) => f.id === settings.titleFieldId);
   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
   const money = sumField(type, settings, modes);
@@ -175,7 +181,8 @@ function Board({
   );
   const cardName = useCallback(
     (row: RecordRow) => {
-      const v = titleField ? shownValue(computed, row, titleField.id) : undefined;
+      const named = titleField && !HOLDS_ID.has(titleField.type);
+      const v = named ? shownValue(computed, row, titleField.id) : undefined;
       return typeof v === 'string' && v !== '' ? v : t('board.untitled');
     },
     [titleField, computed, t],
@@ -295,6 +302,7 @@ function Board({
                 ) : undefined
               }
               sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
+              stops={!canMove && !canOpen && col.rows.length > 0}
             >
               {col.rows.map((row) => (
                 <Card
@@ -302,7 +310,7 @@ function Board({
                   row={row}
                   draggable={canMove}
                   locked={activeId !== null}
-                  open={() => emit('cardClick', payloadOf(row))}
+                  open={canOpen ? () => emit('cardClick', payloadOf(row)) : undefined}
                 >
                   {card(row)}
                 </Card>
@@ -394,6 +402,7 @@ function Column({
   droppable,
   sum,
   sumLabel,
+  stops,
   children,
 }: {
   column: BoardColumn;
@@ -401,6 +410,8 @@ function Column({
   droppable: boolean;
   sum: React.ReactNode;
   sumLabel: string;
+  /** The cards are no tab stops: the column is one, so that the keyboard can scroll it. */
+  stops: boolean;
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({
@@ -434,7 +445,13 @@ function Column({
           </span>
         ) : null}
       </header>
-      <div className="flex max-h-[calc(100vh-12rem)] min-h-12 flex-col gap-2 overflow-y-auto">
+      <div
+        {...(stops ? { role: 'group', 'aria-label': label, tabIndex: 0 } : {})}
+        className={cn(
+          'flex max-h-[calc(100vh-12rem)] min-h-12 flex-col gap-2 overflow-y-auto',
+          stops && 'focus-visible:ring-ring rounded-md outline-none focus-visible:ring-2',
+        )}
+      >
         {children}
       </div>
     </section>
@@ -452,7 +469,8 @@ function Card({
   draggable: boolean;
   /** A drag is going on: Enter then drops the card instead of opening it. */
   locked: boolean;
-  open(): void;
+  /** Undefined when a click leads nowhere. */
+  open: (() => void) | undefined;
   children: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -461,28 +479,34 @@ function Card({
   });
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (draggable) listeners?.onKeyDown?.(e);
-    if (locked || e.defaultPrevented) return;
+    if (!open || locked || e.defaultPrevented) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       open();
     }
   };
+  // A `div` with a role: the card holds block content (a native button may not) and dnd-kit sets
+  // the same role. A card that does nothing has none of it.
+  const button =
+    draggable || open
+      ? {
+          role: 'button',
+          tabIndex: 0,
+          ...(draggable ? { ...attributes, ...listeners } : {}),
+          onKeyDown,
+          ...(open ? { onClick: open } : {}),
+        }
+      : {};
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the card holds block content (a native button may not) and dnd-kit sets the same role
     <div
       ref={setNodeRef}
-      role="button"
-      tabIndex={0}
-      {...(draggable ? attributes : {})}
-      {...(draggable ? listeners : {})}
-      onKeyDown={onKeyDown}
-      onClick={open}
+      {...button}
       data-slot="board-card"
       data-card-id={row.id}
       data-draggable={draggable ? '' : undefined}
       className={cn(
         'bg-card text-card-foreground focus-visible:ring-ring rounded-md border p-2 text-sm shadow-xs outline-none focus-visible:ring-2',
-        draggable ? 'cursor-grab select-none' : 'cursor-pointer',
+        draggable ? 'cursor-grab select-none' : open && 'cursor-pointer',
         isDragging && 'opacity-40',
       )}
     >

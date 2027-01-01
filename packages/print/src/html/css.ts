@@ -123,8 +123,8 @@ export function documentCss(g: PageGeometry): string {
   return lines.join('\n');
 }
 
-/** The inline style of the `<body>` of a header or footer document. */
-export function marginBodyStyle(g: PageGeometry): string {
+/** The inline style of the element that holds a header or footer (`marginDocument`). */
+export function marginStyle(g: PageGeometry): string {
   const accent = g.accent ? `--accent: ${g.accent}; ` : '';
-  return `${accent}margin: 0; padding-block: 0; padding-inline: ${num(g.margins.start)}mm ${num(g.margins.end)}mm; inline-size: 100%; ${baseText(FONT_STACK_INLINE)}; font-size: 9pt; ${COLOUR_ADJUST}`;
+  return `${accent}box-sizing: border-box; inline-size: 100%; padding-block: 0; padding-inline: ${num(g.margins.start)}mm ${num(g.margins.end)}mm; ${baseText(FONT_STACK_INLINE)}; font-size: 9pt; ${COLOUR_ADJUST}`;
 }
