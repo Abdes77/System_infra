@@ -1,16 +1,17 @@
 # TBLK4: hand-over
 
-State of 1 January 2027, 13:20 UTC, kept current after each step. Branch `claude/final-build-tblk4`, draft pull request 362 (not in the lane, not ready; its text is a placeholder). `autobuild/state.json` says which step is open. Main 954aa3f539 is merged.
+State of 1 January 2027, 13:50 UTC, kept current after each step. Branch `claude/final-build-tblk4`, draft pull request 362 (not in the lane, not ready; its text is a placeholder). `autobuild/state.json` says which step is open. Main 954aa3f539 is merged.
 
-## Where it stands: 5 of 16 steps closed
+## Where it stands: 6 of 16 steps closed
 
 | Step | State |
 | --- | --- |
 | TBLK4S01, S02, S02b | closed |
 | TBLK4S03 | closed: reviewed (six repairs), joined with TBLK2 and TUI02 from main, the join reviewed on its own (no fault), whole run 53128980133 green on 10cd428e09 |
 | TBLK4S06 | closed: reviewed (one repair, the focus after a drawer), its gate green on all packages that use the runtime; S09 needs a small function in `apps/client/src/page-data.ts` that hands out the cached configuration for `loadStandardPage` (its report) |
-| TBLK4S06b | next or open |
-| all others | not begun: S04, S07, S07b, S08, S09, S10, S11, S12, S12b, S13, S14 |
+| TBLK4S06b | closed: reviewed (five gaps in the rules repaired), its gate green |
+| TBLK4S04 | next or open; it owes a whole run after its review |
+| all others | not begun: S07, S07b, S08, S09, S10, S11, S12, S12b, S13, S14 |
 
 ## What the next builder does first
 

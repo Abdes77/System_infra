@@ -88,6 +88,64 @@
     }
   },
   {
+    "name": "device",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.device.title",
+    "page": "/settings/device",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "device:choices"
+      }
+    ],
+    "read": {
+      "procedure": "device.settingsGet",
+      "feature": "device.copy",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "device.settingsSet",
+      "feature": "device.copy",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "email",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.email.title",
+    "page": "/settings/email",
+    "settings": [
+      {
+        "key": "reply_to",
+        "labelKey": "email:settings.replyTo"
+      },
+      {
+        "key": "alert_email",
+        "labelKey": "email:settings.alertEmail"
+      }
+    ],
+    "read": {
+      "procedure": "emailSettings.get",
+      "feature": "email.domains",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "emailSettings.set",
+      "feature": "email.domains",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
     "name": "inbox.leads",
     "kind": "rows",
     "procedure": "views.inbox.leads",
@@ -460,6 +518,65 @@
       }
     },
     "title": "name"
+  },
+  {
+    "name": "schedule",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.schedule.title",
+    "page": "/settings/scheduling",
+    "settings": [
+      {
+        "key": "time_zone",
+        "labelKey": "meetings:settings.zone.label"
+      },
+      {
+        "key": "meeting_minutes",
+        "labelKey": "meetings:settings.lengths.meeting"
+      },
+      {
+        "key": "slot_step_minutes",
+        "labelKey": "meetings:settings.lengths.step"
+      },
+      {
+        "key": "buffer_before_minutes",
+        "labelKey": "meetings:settings.lengths.bufferBefore"
+      },
+      {
+        "key": "buffer_after_minutes",
+        "labelKey": "meetings:settings.lengths.bufferAfter"
+      },
+      {
+        "key": "min_lead_hours",
+        "labelKey": "meetings:settings.limits.notice"
+      },
+      {
+        "key": "max_days_ahead",
+        "labelKey": "meetings:settings.limits.ahead"
+      },
+      {
+        "key": "max_per_day",
+        "labelKey": "meetings:settings.limits.perDay"
+      },
+      {
+        "key": "weekly",
+        "labelKey": "meetings:settings.hours.title"
+      }
+    ],
+    "read": {
+      "procedure": "schedule.settings.get",
+      "feature": "schedule.core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "schedule.settings.set",
+      "feature": "schedule.core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
   },
   {
     "name": "shell",

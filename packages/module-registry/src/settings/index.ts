@@ -3,5 +3,12 @@
 // other settings in packages/server, because a browser runs their `pick` and `input`. The entry is
 // `@erp/module-registry/settings`; names and rights alone stand in the catalogue.
 import { type BoundModule, defineBoundList } from '@erp/settings-registry';
+import { deviceSettings } from './device.ts';
+import { emailSettings } from './email.ts';
+import { scheduleSettings } from './schedule.ts';
 
-export const BOUND_SETTINGS: readonly BoundModule[] = defineBoundList([]);
+export const BOUND_SETTINGS: readonly BoundModule[] = defineBoundList([
+  deviceSettings,
+  emailSettings,
+  scheduleSettings,
+]);

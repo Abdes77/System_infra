@@ -85,15 +85,25 @@ describe('catalogueProcedures', () => {
     expect(catalogueProcedures(registry)).toEqual(new Set());
   });
 
-  it('names nothing of the settings in the whole file of today', () => {
-    expect(BOUND_SETTINGS).toEqual([]);
-    expect(catalogueProcedures(ofSettings)).toEqual(new Set());
+  it('names of the settings in the whole file the two procedures of each bound module alone', () => {
+    const own = [
+      'device.settingsGet',
+      'device.settingsSet',
+      'emailSettings.get',
+      'emailSettings.set',
+      'schedule.settings.get',
+      'schedule.settings.set',
+    ];
+    expect([...catalogueProcedures(ofSettings)]).toEqual(own);
     const others = entries.filter(({ kind }) => kind !== 'settings');
-    expect(catalogueProcedures(entries)).toEqual(catalogueProcedures(others));
+    expect([...catalogueProcedures(entries)].sort()).toEqual(
+      [...catalogueProcedures(others), ...own].sort(),
+    );
   });
 
   it('names read and write of a module that keeps its own, unless it is retired', () => {
-    expect([...catalogueProcedures([bound('desk'), ...ofSettings])]).toEqual([
+    const registry = ofSettings.filter(({ keeps }) => keeps === 'registry');
+    expect([...catalogueProcedures([bound('desk'), ...registry])]).toEqual([
       'desk.get',
       'desk.set',
     ]);
