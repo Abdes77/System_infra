@@ -555,9 +555,10 @@ describe('the restore functions and what a trigger narrows (migration 3812)', ()
           records: 2,
           record_index: 2,
         });
-        await withConn('admin', t.target, (c) =>
-          c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant_id]),
-        );
+        await withConn('admin', t.target, async (c) => {
+          await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant_id]);
+          await c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant_id]);
+        });
         expect(Object.values(await counts()), `${db.id} ${layout}`).toEqual([0, 0, 0, 0, 0]);
       }
     }

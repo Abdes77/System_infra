@@ -34,7 +34,7 @@
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
-// with its bytes in the store, a staged table and a ledger.
+// with its bytes in the store, a staged table, a ledger and a proposed set-up (TIMPCS03).
 // Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
@@ -47,7 +47,7 @@ import { type ConfigDoc, FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { withConn, withTenantConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import {
   listGroups,
@@ -767,7 +767,7 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+  return withTenantConn('migrator', 'tenant', tenantId, (c) => c.query(sql, params));
 }
 
 /**
@@ -1241,6 +1241,14 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // Refused acts of a test of the tenant (TAB3S02a): the test has the id of its record, the code
+    // is the sentinel.
+    await c.query(
+      `insert into platform.experiment_touches
+         (kind, test_id, version, code, day, tenant_id, count, last_at)
+       values ('k1.touch', $1::uuid, 'b', $2, (now() at time zone 'utc')::date, $3::uuid, 3, now())`,
+      [recordId, sentinel, seeded.tenantId],
+    );
     // The payment account of the tenant (TWS9S02), named after the tenant id.
     await c.query(
       `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
@@ -1586,8 +1594,8 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
-  // The owner has a layer of their own (TUP5S02) and two pages in it (TUP3S02), whose titles and
-  // screens carry the sentinel, so an answer that holds one shows it.
+  // The owner has a layer of their own (TUP5S02), arranged the menu (TUP1S05) and has two pages
+  // (TUP3S02), whose titles and screens carry the sentinel, so an answer that holds one shows it.
   const personalPageId = newId();
   const sparePersonalPageId = newId();
   const ownPage = (id: string, title: string, position: number) => ({
@@ -1604,6 +1612,10 @@ async function buildTenant(
     { table: 'personal_users', values: { user_id: ownerId, has_layout: true, has_pages: true } },
     ownPage(personalPageId, 'own page', 0),
     ownPage(sparePersonalPageId, 'spare own page', 1),
+    {
+      table: 'personal_layouts',
+      values: { user_id: ownerId, layout: { root: { order: [sentinel], hidden: [] } } },
+    },
   ]);
   // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
   // carry the sentinel, so an answer that holds them shows it.
@@ -1946,6 +1958,10 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  const assistantTurns = await seedAssistantTurns(seeded.tenantId, sentinel, user(ownerEmail), {
+    assistantTurnId: aiMessageId,
+    conversationId: aiConversationId,
+  });
   // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
   const ssoConnection = await saveSsoConnection(
     db,
@@ -2002,6 +2018,7 @@ async function buildTenant(
     staleFileId,
     keptFileId,
     ...assistantFiles,
+    ...assistantTurns,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
@@ -2129,6 +2146,7 @@ async function buildTenant(
       ids.keptFileId,
       ids.assistantFileId,
       ids.expiredAssistantFileId,
+      ids.assistantWorkingTurnId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
@@ -2394,12 +2412,28 @@ export type IntakeHome = Pick<
 export const intakeCsv = (sentinel: string): Uint8Array =>
   new TextEncoder().encode(`Id,Name\n1,${sentinel} person\n`);
 
+/** The set-up of a tenant's intake project (TIMPCS03): one new record type with the sentinel in its label. */
+function seededSetup(sentinel: string, objectId: string) {
+  const type = { key: 'visit', label: `${sentinel} visit`, pluralLabel: `${sentinel} visits` };
+  const item = {
+    key: `type:${type.key}`,
+    kind: 'type',
+    label: type.label,
+    detail: type.pluralLabel,
+    objectId,
+    choice: 'create',
+    notes: ['needs_roles_grant'],
+  };
+  return { wishes: { language: 'en', types: [type], fields: [], options: [] }, items: [item] };
+}
+
 /**
  * The intake project of a tenant (TIMPS1S03; docs/design/part-40-core.md section 3), plain rows as
  * the import will write them: the project of the owner named after the sentinel, a finished
  * `collect` run, one uploaded source with its `file_objects` row (kind `intake_source`) and its
  * bytes in the active store (size and hash are theirs), one table with one staged row, a key, a page of
- * what the source says about itself, the link of that row to `recordId` and its ledger row.
+ * what the source says about itself, the link of that row to `recordId`, its ledger row, and a set-up
+ * nobody settled (`intake_setup`, TIMPCS03).
  *
  * With `ids` it puts the project of those ids back as it was: every row of the project and of its
  * runs goes first, those a call or a job added too, then the rows and the bytes are written again.
@@ -2491,6 +2525,16 @@ export async function seedIntake(
     ['intake_source_info', { project_id: project, run_id: run, items: [{ name: person }] }],
     ['intake_links', { ...link, ...record, project_id: project, record_version: 1 }],
     ['intake_writes', { ...link, ...record, command_id: newId(), object_no: 1, row_no: 1 }],
+    // The project's own id is its revision, so that the row comes back the same.
+    [
+      'intake_setup',
+      {
+        project_id: project,
+        revision: project,
+        ...seededSetup(subdomain, project),
+        plan_version: 0,
+      },
+    ],
   ];
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
@@ -2506,6 +2550,7 @@ export async function seedIntake(
       [file, project],
     );
     for (const table of [
+      'intake_setup',
       'intake_links',
       'intake_source_info',
       'intake_keys',
@@ -2532,6 +2577,36 @@ export async function seedIntake(
     intakeFileId: file,
     intakeObjectKey: objectKey,
   };
+}
+
+/**
+ * Two turns of the owner with the assistant (TAS1S04), as plain rows, so that building a world asks
+ * no model and does not depend on the stop that staff set for everyone: one that is done, with the
+ * stored answer of `conversationId` to the message of its id, and one that is `working`.
+ */
+async function seedAssistantTurns(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  { assistantTurnId, conversationId }: { assistantTurnId: string; conversationId: string },
+): Promise<{ assistantTurnId: string; assistantWorkingTurnId: string }> {
+  const assistantWorkingTurnId = newId();
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.assistant_turns
+         (tenant_id, id, user_id, conversation_id, state, text, access_digest, created_at, expires_at)
+       select $1::uuid, t.id, $2::uuid, $3::uuid, t.state, t.text, c.access_digest, now(),
+              now() + interval '1 day'
+         from tenant.ai_conversations c,
+              (values ($4::uuid, 'done', ''), ($5::uuid, 'working', $6 || ' turn')) t(id, state, text)
+        where c.tenant_id = $1::uuid and c.id = $3::uuid`,
+      [tenantId, ownerId, conversationId, assistantTurnId, assistantWorkingTurnId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantTurnId, assistantWorkingTurnId };
 }
 
 /**
@@ -2879,9 +2954,15 @@ export async function createWorld(app: TestApp): Promise<World> {
 /**
  * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
  * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
- * every tenant table and partition again, which cost most of a fingerprint.
+ * every tenant table and partition again, which cost most of a fingerprint. Five seconds without a
+ * read, for a longer case between two of them: a new connection plans the one statement over every
+ * table again, which takes as long as five readings.
  */
-const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
+const HELD_MS = 5_000;
+const held = {
+  tenant: heldConn('migrator', 'tenant', HELD_MS),
+  platform: heldConn('migrator', 'platform', HELD_MS),
+};
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
 
@@ -2987,6 +3068,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_overrides x where x.tenant_id = $1::uuid',
     ],
+    // The days its data is kept: staff write them, `workspace_end` answers them (migration 5990).
+    'platform.tenant_retention': [
+      'x::text',
+      'platform.tenant_retention x where x.tenant_id = $1::uuid',
+    ],
     'platform.signups': [
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
@@ -3055,6 +3141,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    // Not `experiment_kinds`: it names no tenant, and other test files write kinds meanwhile.
+    'platform.experiment_touches': [
+      'x::text',
+      'platform.experiment_touches x where x.tenant_id = $1::uuid',
     ],
     // Staff code alone writes it; `tenant_settles` and `settling_tenants` (4534) read it for erp_client.
     'platform.tenant_operations': [

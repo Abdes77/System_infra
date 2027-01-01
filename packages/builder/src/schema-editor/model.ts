@@ -13,7 +13,14 @@ import {
   type RoleBody,
   TENANT_KEY_PREFIX,
 } from '@erp/config';
-import { FIELD_TYPE_KEYS, type FieldTypeKey, parsePattern } from '@erp/records/model';
+import {
+  BUILT_IN_TAGS,
+  FIELD_TAGS_MAX,
+  FIELD_TYPE_KEYS,
+  type FieldTypeKey,
+  parsePattern,
+  TAG_PATTERN,
+} from '@erp/records/model';
 
 export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const TEXT_MAX = 200;
@@ -30,6 +37,9 @@ export interface FieldDraft {
   required: boolean;
   options: FieldOption[];
   targetTypeId: string;
+  /** `orgUnit` only: a new record starts with the creator's primary unit. */
+  orgUnitDefault: boolean;
+  tags: string[];
   computed?: NonNullable<FieldBody['computed']> | undefined;
   /** The mode the last check of the formula answered; it is not part of the body. */
   computedMode?: 'save' | 'read' | 'job' | undefined;
@@ -49,7 +59,8 @@ export type Issue =
   | 'optionId'
   | 'optionIdTaken'
   | 'optionLabel'
-  | 'target';
+  | 'target'
+  | 'tags';
 
 export const fullKey = (shortKey: string, prefix: string = TENANT_KEY_PREFIX): string =>
   `${prefix}${shortKey}`;
@@ -104,11 +115,22 @@ export function fieldIssues(
     if (draft.options.length > OPTIONS_MAX) out.push('options');
   }
   if (draft.type === 'reference' && draft.targetTypeId === '') out.push('target');
+  // The box takes no tag too many, but the tags of two people joined (`rebased`) can be.
+  if (draft.tags.length > FIELD_TAGS_MAX) out.push('tags');
   return out;
 }
 
 export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
-  return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
+  return {
+    shortKey: '',
+    type,
+    name: { en: '' },
+    required: false,
+    options: [],
+    targetTypeId: '',
+    orgUnitDefault: false,
+    tags: [],
+  };
 }
 
 /** The types whose value a formula can give. */
@@ -180,7 +202,11 @@ export function fieldBody(
     ) {
       body.targetTypeId = draft.targetTypeId;
     } else delete body.targetTypeId;
+    if (draft.type === 'orgUnit' && draft.orgUnitDefault) body.orgUnitDefault = 'creator';
+    else delete body.orgUnitDefault;
   }
+  if (draft.tags.length > 0) body.tags = draft.tags;
+  else delete body.tags;
   if (draft.computed) body.computed = draft.computed;
   else delete body.computed;
   if (draft.defaultValue) body.defaultValue = draft.defaultValue;
@@ -215,6 +241,8 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
     required: body.required === true,
     options: body.options ?? [],
     targetTypeId: body.targetTypeId ?? '',
+    orgUnitDefault: body.orgUnitDefault === 'creator',
+    tags: body.tags ?? [],
     ...(body.computed ? { computed: body.computed } : {}),
     ...(body.defaultValue ? { defaultValue: body.defaultValue } : {}),
     ...(body.showWhen ? { showWhen: body.showWhen } : {}),
@@ -222,6 +250,100 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
     ...(body.indexed ? { indexed: true } : {}),
     ...(body.unique ? { unique: true } : {}),
   };
+}
+
+/** The name a typed label becomes as a tag; `undefined` when it cannot be one. */
+export function tagOf(label: string): string | undefined {
+  const tag = label
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return TAG_PATTERN.test(tag) ? tag : undefined;
+}
+
+/** The workspace's own tags, used on any field or in any role rule, sorted. */
+export function tagsInUse(objects: readonly LiveObject[]): string[] {
+  const found = new Set<string>();
+  for (const o of objects) {
+    if (o.kind === 'field') for (const tag of o.body.tags ?? []) found.add(tag);
+    if (o.kind !== 'role') continue;
+    for (const tag of Object.keys(o.body.tagRules ?? {})) found.add(tag);
+    for (const rule of Object.values(o.body.rules)) {
+      for (const tag of Object.keys(rule.tags ?? {})) found.add(tag);
+    }
+  }
+  for (const tag of BUILT_IN_TAGS) found.delete(tag);
+  return [...found].sort();
+}
+
+/** What a change of a field's tags does to one role. */
+export type TagEffect =
+  | 'hidden'
+  | 'readonly'
+  | 'visible'
+  | 'visibleReadonly'
+  | 'writable'
+  | 'willHide'
+  | 'willLock';
+
+export interface TagTouch {
+  roleId: string;
+  name: LocalizedText;
+  effect: TagEffect;
+}
+
+type Access = 'none' | 'readonly' | 'hidden';
+const RANK: Record<Access, number> = { none: 0, readonly: 1, hidden: 2 };
+
+/**
+ * The roles that see or change the field differently once its tags go from `before` to `after`,
+ * judged from the draft's roles alone, as `expandTagRules` does it: the strictest of the role's
+ * explicit entry, its `tagRules` and the type rule's `tags` wins. A role that cannot read the type
+ * is not named, and read-only means nothing to a role that writes nothing. A field not yet added
+ * has no `fieldId`. A computed field also carries the tags of what it reads, which are not known
+ * here, so for one only the stricter effects are said.
+ */
+export function tagTouches(
+  objects: readonly LiveObject[],
+  typeId: string,
+  fieldId: string | undefined,
+  before: readonly string[],
+  after: readonly string[],
+  computed = false,
+): TagTouch[] {
+  const out: TagTouch[] = [];
+  for (const role of objects) {
+    if (role.kind !== 'role') continue;
+    const rule = role.body.rules[typeId];
+    if (!rule?.read?.allow) continue;
+    const writes = rule.create?.allow === true || rule.update?.allow === true;
+    const accessOf = (tags: readonly string[]): Access => {
+      let access: Access = (fieldId && rule.fields?.[fieldId]) || 'none';
+      for (const tag of tags) {
+        for (const map of [role.body.tagRules, rule.tags]) {
+          const byTag = map && Object.hasOwn(map, tag) ? map[tag] : undefined;
+          if (byTag && RANK[byTag] > RANK[access]) access = byTag;
+        }
+      }
+      return access === 'readonly' && !writes ? 'none' : access;
+    };
+    const was = accessOf(before);
+    const is = accessOf(after);
+    if (was === is) continue;
+    const stricter = RANK[is] > RANK[was];
+    if (computed && !stricter) continue;
+    let effect: TagEffect;
+    if (stricter) {
+      const adding = fieldId === undefined;
+      if (is === 'hidden') effect = adding ? 'willHide' : 'hidden';
+      else effect = adding ? 'willLock' : 'readonly';
+    } else if (was === 'hidden') effect = is === 'readonly' ? 'visibleReadonly' : 'visible';
+    else effect = 'writable';
+    out.push({ roleId: role.id, name: role.body.name, effect });
+  }
+  return out;
 }
 
 export interface TypeView {
@@ -359,12 +481,22 @@ function rebasedOptions(mine: FieldOption[], was: FieldOption[], now: FieldOptio
 }
 
 /**
+ * The tags added and removed in `mine` since `was`, over those there are `now`: a tag that somebody
+ * else set meanwhile, which may hide the field from a role, stays.
+ */
+function rebasedTags(mine: string[], was: string[], now: string[]): string[] {
+  const kept = now.filter((tag) => mine.includes(tag) || !was.includes(tag));
+  return [...kept, ...mine.filter((tag) => !was.includes(tag) && !kept.includes(tag))];
+}
+
+/**
  * What was changed in `draft` since the state `was`, on the field as it is `now`: what nobody
- * touched here stays as somebody else has left it in the meantime. The name goes by language and
- * the options by id, as a template update merges them; every other member is one piece.
+ * touched here stays as somebody else has left it in the meantime. The name goes by language,
+ * the options by id, as a template update merges them, and the tags one by one; every other member
+ * is one piece.
  */
 export function rebased(draft: FieldDraft, was: FieldDraft, now: FieldDraft): FieldDraft {
-  const { computedMode, name, options, ...members } = { ...was, ...draft };
+  const { computedMode, name, options, tags, ...members } = { ...was, ...draft };
   const touched = Object.entries(members).filter(
     ([key, value]) => !same(value, was[key as keyof FieldDraft]),
   );
@@ -373,6 +505,7 @@ export function rebased(draft: FieldDraft, was: FieldDraft, now: FieldDraft): Fi
     ...Object.fromEntries(touched),
     name: rebasedText(name, was.name, now.name),
     options: rebasedOptions(options, was.options, now.options),
+    tags: rebasedTags(tags, was.tags, now.tags),
   };
   // The mode belongs to the formula it was answered for.
   return same(out.computed, draft.computed) ? { ...out, computedMode } : out;

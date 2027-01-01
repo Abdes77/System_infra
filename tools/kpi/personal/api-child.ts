@@ -2,10 +2,21 @@
 // real `createApp` with real sessions, without a network. KUP8 starts it twice: one process is the
 // API that has everything warm, the other the staff side and the admin who change something.
 import { performance } from 'node:perf_hooks';
+import {
+  type BlockNode,
+  type ConfigObject,
+  PERSONAL_LIMITS,
+  type PersonalLayout,
+  type PersonalOp,
+  type ResolvedConfig,
+} from '../../../packages/config/src/index.ts';
+import { type Place as Container, placesOf } from '../../../packages/config/src/personal/places.ts';
+import { newId } from '../../../packages/db/src/id.ts';
 import { authDb } from '../../../packages/db/src/index.ts';
 import { withConn } from '../../../packages/db/src/testing.ts';
 import { createRoleCache } from '../../../packages/permissions/src/server/index.ts';
 import type { PersonalCallPart } from '../../../packages/server/src/personal/caller.ts';
+import { NAVIGATION } from '../../../packages/server/src/personal/layouts.ts';
 import { personalCaller } from '../../../packages/server/src/personal/makers.ts';
 import { PERSONAL_MODULE } from '../../../packages/server/src/personal/settings.ts';
 import { impl } from '../../../packages/server/src/procedures/base.ts';
@@ -16,7 +27,13 @@ import {
 } from '../../../packages/server/src/settings-module/store.ts';
 import { type TestApp, testApp } from '../../../packages/server/src/testing.ts';
 import { overrideFeatures } from '../../../packages/server/test/permissions/support.ts';
-import { crmWorkspace, type Workspace } from '../../../packages/server/test/procedures/support.ts';
+import {
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  objectOf,
+  type Workspace,
+} from '../../../packages/server/test/procedures/support.ts';
 import { countStatements } from '../../../packages/server/test/support/statements.ts';
 import { staffAuditScope } from '../../../packages/server-admin/src/audit.ts';
 import { storePersonalSwitch } from '../../../packages/server-admin/src/procedures/personal-switch.ts';
@@ -72,7 +89,14 @@ async function answered(app: TestApp, who: Caller, procedure: string, input?: un
 }
 
 interface Resolved {
-  personal?: { can: Record<string, unknown>; layouts: object; fields: unknown[]; pages: unknown[] };
+  config: ResolvedConfig;
+  personal?: {
+    can: Record<string, unknown>;
+    layouts: Record<string, PersonalLayout>;
+    keep: string[];
+    fields: unknown[];
+    pages: unknown[];
+  };
 }
 interface Me {
   features: string[];
@@ -134,12 +158,167 @@ async function statementsOf(callers: Record<Side, Caller>, countMs: number) {
   return { configOff, meOff, configOn, meOn, meOnMs };
 }
 
+const several = <T>(count: number, make: (i: number) => T): T[] =>
+  Array.from({ length: count }, (_, i) => make(i));
+const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/**
+ * `count` pages of a workspace's own and a group of the menu that opens them: on each a list with
+ * eight columns, a detail with two sections, and ten blocks beside these, four in one of them.
+ */
+function manyPages(count: number): ConfigObject[] {
+  const node = (type: string, settings: unknown, children?: BlockNode[]): BlockNode => ({
+    ...{ id: newId(), type, v: 1, settings: settings as BlockNode['settings'] },
+    ...(children && { children }),
+  });
+  const texts = (n: number) => several(n, () => node('text', { text: { en: 'A text' } }));
+  const fieldsOf = (typeId: string, keys: string) =>
+    keys.split(' ').map((key) => objectOf('field', key, typeId).id);
+  const kinds = [
+    { typeId: COMPANY, fields: 'name website phone email industry size address owner' },
+    { typeId: DEAL, fields: 'name company contact amount stage expected_close probability owner' },
+  ].map(({ typeId, fields }) => ({ typeId, fields: fieldsOf(typeId, fields) }));
+  const more = newId();
+  const group = { id: more, kind: 'nav_item', key: 'x_more', rev: 1 };
+  const pages = several(count, (i) => {
+    const { typeId, fields } = kinds[i % kinds.length] as (typeof kinds)[number];
+    const page = newId();
+    const title = { en: `Page ${i}` };
+    const root = node('text', { text: title }, [
+      node('text', { text: { en: 'A group' } }, texts(4)),
+      node('list', { typeId, pageSize: 25, columns: fields.map((field) => ({ field })) }),
+      node('detail', {
+        ...{ typeId, recordId: { var: 'page.item' } },
+        sections: [
+          { title: { en: 'Main' }, fields: fields.slice(0, 4) },
+          { title: { en: 'Details' }, fields: fields.slice(4) },
+        ],
+      }),
+      ...texts(5),
+    ]);
+    const params = [{ name: 'item', type: 'id' }];
+    const nav = { label: title, order: i, parentId: more, pageId: page };
+    return [
+      {
+        id: page,
+        kind: 'page',
+        key: `x_page_${i}`,
+        rev: 1,
+        body: { title, params, vars: [], root },
+      },
+      { id: newId(), kind: 'nav_item', key: `x_nav_${i}`, rev: 1, body: nav },
+    ];
+  });
+  const all = [{ ...group, body: { label: { en: 'More' }, order: 90 } }, ...pages.flat()];
+  return all as unknown as ConfigObject[];
+}
+
+/** A whole new order of a container, its last one first, and the second one hidden where it may go. */
+function arranged(container: string, place: Container, stays: ReadonlySet<string>): PersonalOp[] {
+  const ids = place.groups.flat();
+  const last = ids.at(-1);
+  if (last === undefined) return [];
+  const second = ids[1] as string;
+  const hide = ids.length > 3 && !stays.has(second) && !stays.has(`${container}/${second}`);
+  return [
+    { op: 'place', container, id: last, after: null },
+    ...(hide ? [{ op: 'hide', container, id: second } as const] : []),
+  ];
+}
+
+/**
+ * Arranges, as the user of `who` would, the menu and one page after the other, until the store takes
+ * no further one. Every id is one of the app the server answers. What stands then: the targets, the
+ * bytes as the store counts them (the larger of `layout` and `previous`).
+ */
+async function arrangeAll(app: TestApp, w: Workspace) {
+  const who = adminOf(w);
+  const { config, personal } = (await answered(app, who, 'config.resolved')).data as Resolved;
+  const stays = new Set(personal?.keep);
+  const own = { fields: [], pages: [] };
+  const bases = [
+    { target: NAVIGATION, base: { nav: config.navigation } },
+    // The generated pages first: the small ones of the template fill what is left.
+    ...[...config.pages].reverse().map((page) => ({ target: page.id, base: { page } })),
+  ];
+  let refused = 0;
+  for (const { target, base } of bases) {
+    const ops = [...placesOf(base, own)].flatMap(([key, place]) => arranged(key, place, stays));
+    if (ops.length === 0) continue;
+    const { status, data } = await call(app, who, 'personal.layout.change', { target, ops });
+    if (status === 422 && JSON.stringify(data).includes('too_large')) refused += 1;
+    else if (status !== 200) throw new Error(`a change answered ${status} ${JSON.stringify(data)}`);
+  }
+  const rows = await w.db.read((tx) =>
+    tx.query<{ layout: unknown; previous: unknown }>(
+      'select layout, previous from tenant.personal_layouts where tenant_id = $1 and user_id = $2',
+      [w.tenantId, w.members.admin.userId],
+    ),
+  );
+  const bytes = rows.reduce(
+    (sum, { layout, previous }) => sum + Math.max(bytesOf(layout), bytesOf(previous ?? {})),
+    0,
+  );
+  if (refused === 0 && rows.length < PERSONAL_LIMITS.layoutTargets) {
+    throw new Error(`the app is too small: all of it is ${rows.length} targets, ${bytes} bytes`);
+  }
+  return { targets: rows.length, bytes };
+}
+
+/** Who is asked first changes with each round. */
+const inTurn = (round: number): readonly Side[] =>
+  round % 2 === 0 ? ['off', 'on'] : ['on', 'off'];
+
+/**
+ * `config.resolved` of two larger workspaces in turn, alike but for the features and the largest
+ * arrangement the store takes, which a member of the one has.
+ */
+async function costOfLargest(app: TestApp, warm: number, rounds: number, pages: number) {
+  const extra = manyPages(pages);
+  const large = {
+    off: await crmWorkspace('standard', extra),
+    on: await crmWorkspace('standard', extra),
+  };
+  await overrideFeatures(large.on.tenantId, allOf(FEATURES));
+  await Promise.all([widen(large.off.tenantId), widen(large.on.tenantId)]);
+  const largest = {
+    ms: { off: [] as number[], on: [] as number[] },
+    stored: await arrangeAll(app, large.on),
+    /** Of all answers the least: what was told of the layer, and how large the app was. */
+    told: { targets: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER },
+    pages: { off: Number.MAX_SAFE_INTEGER, on: Number.MAX_SAFE_INTEGER },
+    /** The answers of the other side with a layer: none may have one. */
+    layerOff: 0,
+  };
+  for (let round = -warm; round < rounds; round += 1) {
+    for (const side of inTurn(round)) {
+      const res = await answered(app, adminOf(large[side]), PROCEDURES.config);
+      if (round < 0) continue;
+      largest.ms[side].push(res.ms);
+      const { config, personal } = res.data as Resolved;
+      largest.pages[side] = Math.min(largest.pages[side], config.pages.length);
+      if (side === 'off') largest.layerOff += personal === undefined ? 0 : 1;
+      else {
+        const { told } = largest;
+        const layouts = personal?.layouts ?? {};
+        const bytes = Object.values(layouts).reduce((sum, layout) => sum + bytesOf(layout), 0);
+        told.targets = Math.min(told.targets, Object.keys(layouts).length);
+        told.bytes = Math.min(told.bytes, bytes);
+      }
+    }
+  }
+  return largest;
+}
+
 /**
  * Two workspaces alike but for the four features. First the statements; then the times:
  * `config.resolved` and `me.get` of the two in turn, call by call, who comes first changing with
- * each round.
+ * each round. Last the largest arrangement, in rounds of its own, so that the larger answers put no
+ * work on these; its workspaces are made after the statements, which must be counted before the
+ * process is as old as what it keeps.
  */
-async function cost({ warm, rounds, countMs }: { warm: number; rounds: number; countMs: number }) {
+async function cost(asked: { warm: number; rounds: number; countMs: number; pages: number }) {
+  const { warm, rounds, countMs, pages } = asked;
   const [off, on] = [await crmWorkspace(), await crmWorkspace()];
   await overrideFeatures(on.tenantId, allOf(FEATURES));
   await Promise.all([widen(off.tenantId), widen(on.tenantId)]);
@@ -154,7 +333,7 @@ async function cost({ warm, rounds, countMs }: { warm: number; rounds: number; c
   const layer = { off: 0, on: 0, bare: 0 };
   for (let round = -warm; round < rounds; round += 1) {
     for (const key of ['config', 'me'] as const) {
-      for (const side of round % 2 === 0 ? (['off', 'on'] as const) : (['on', 'off'] as const)) {
+      for (const side of inTurn(round)) {
         const res = await answered(app, callers[side], PROCEDURES[key]);
         if (round < 0) continue;
         ms[key][side].push(res.ms);
@@ -166,7 +345,8 @@ async function cost({ warm, rounds, countMs }: { warm: number; rounds: number; c
       }
     }
   }
-  return { ms, layer, statements };
+  const largest = await costOfLargest(app, warm, rounds, pages);
+  return { ms, layer, statements, largest };
 }
 
 // ---- QUIET

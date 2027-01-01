@@ -29,13 +29,14 @@ export interface RequestActor {
   requestId: string;
 }
 
-/** Writes the audit row and the outbox row of one change. */
+/** Writes the audit row and the outbox row of one change; `alongside` writes in their transaction. */
 export async function recordChange(
   tenantId: string,
   actor: RequestActor,
   action: ChangeAction,
   objectId: string,
   detail: { [key: string]: Json },
+  alongside?: (tx: TenantWriteTx) => Promise<unknown>,
 ): Promise<void> {
   const kind = action.split('.')[0] as string;
   await commitChange(getTenantDb(tenantId), {
@@ -44,7 +45,10 @@ export async function recordChange(
     object: { kind, id: objectId },
     authorize: async () => {},
     validate: async () => {},
-    apply: async () => detail,
+    apply: async (tx) => {
+      await alongside?.(tx);
+      return detail;
+    },
     audit: (result) => result,
     events: (result) => [{ topic: action, payload: { id: objectId, ...result } }],
   });

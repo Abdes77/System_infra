@@ -369,12 +369,15 @@ describe('a subscription that ended, without self service', () => {
   const ended = { portal: true, subscribed: false };
 
   it.each<StateName>(['active', 'pastDue', 'unpaid', 'shut'])(
-    '%s: "Add payment" is the main action, the payment page stays',
+    '%s: "Add payment" beside the payment page, and one of them the main action',
     async (name) => {
       as('payer', { ...STATES[name](), ...ended });
       await open();
-      expect(filled()).toEqual([ADD]);
-      expect(portalButton()?.dataset.variant).toBe('outline');
+      // With an invoice still open, paying it comes first (TUI26S05); "Add payment" stays.
+      const debt = name !== 'active';
+      expect(filled()).toEqual([debt ? PORTAL_BUTTON : ADD]);
+      expect(portalButton()?.dataset.variant).toBe(debt ? 'default' : 'outline');
+      expect(button(ADD)?.dataset.variant).toBe(debt ? 'outline' : 'default');
       expect(slot('billing-state')).not.toBe(en.billing.page.stateOk);
       // It may be over, or `unpaid` or `paused` and still at Stripe: only that none is active is said.
       if (name === 'active') {
@@ -450,7 +453,7 @@ describe('a subscription that is over or set to end (review E3)', () => {
       });
       await open();
       expect(slot('billing-state')).toBe(
-        `The subscription is cancelled. It ends on ${day(endsAt)}, and nothing is charged after that.`,
+        `The subscription is cancelled. It ends on ${day(endsAt)}, and no further period is charged. Extra use up to that day, if there is any, comes on a last invoice.`,
       );
       expect(slot('billing-payer')).toBe(role === 'payer' ? undefined : contact);
       if (role === 'payer') expect(filled()).toEqual([PORTAL_BUTTON]);

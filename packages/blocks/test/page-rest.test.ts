@@ -74,6 +74,8 @@ const ONE_WAY: Record<string, string | null> = {
   inboxConversation: null,
   inboxLeads: null,
   list: null,
+  // Its activity; without a way the add buttons go and a related record is plain text.
+  timeline: null,
 };
 /**
  * Per setting that names a page, whatever block has it: whether the block is nothing without that

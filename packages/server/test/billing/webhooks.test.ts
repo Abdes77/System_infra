@@ -700,8 +700,8 @@ describe('an event whose work failed or is still running', () => {
         data: [{ ...rig.mock.state.subscriptions.get(sub)?.items.data[0], quantity: 6 }],
       },
     });
-    // Not older than the one the change below sends, whenever a second begins between the two: an event of an
-    // earlier second is dropped before anything is read.
+    // Its time does not show that it is the older one: the stand-in dates the change to 4 itself, and in
+    // the next second that would drop this event before Stripe is asked (events-order.test.ts has that).
     earlier.created += 60;
     await failedRun(earlier.id);
     await rig.mock.setQuantity(sub, 4);
@@ -1244,8 +1244,11 @@ describe('an event whose work failed or is still running', () => {
     const deps = failingOnce('retrieve');
     await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
     expect(await seatsOf(tenantId)).toBe(2);
-    await rig.mock.setQuantity(sub, 5);
+    // Stripe's own event of that change is held back: a second later than ours, it would make ours the
+    // older one, which is dropped (Stripe counts whole seconds).
+    await rig.hold(() => rig.mock.setQuantity(sub, 5));
     expect(await onBillingEvent(change, deps)).toBe(true);
+    expect(await seatsOf(tenantId)).toBe(5);
     expect(await onBillingEvent(change, deps)).toBe(false);
     // A failed payment, through the route: 500, and no clock from the event's own word.
     const unpaid = fixture('invoice.payment_failed');

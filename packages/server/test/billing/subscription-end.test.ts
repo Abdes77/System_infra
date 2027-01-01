@@ -1,6 +1,6 @@
 // A subscription that ends without a failed payment (review E3 of 24 December 2026): what our own row
 // keeps of a cancellation made at Stripe, and what `billing.status` tells the payer and a member. The
-// state and the stage stay as they are; only the texts of the page rest on these two fields.
+// workspace stays open for what was paid and is shut from the last paid day on (migration 5990).
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -47,11 +47,17 @@ async function changed(id: string, fields: Partial<Sub>): Promise<void> {
 }
 const rowOf = async (id: string) => {
   const [row] = await sql(
-    `select status, cancel_at_period_end as ends, period_end, ended_at
+    `select status, cancel_at_period_end as ends, cancel_at, period_end, ended_at
        from auth.subscription where stripe_subscription_id = $1`,
     [id],
   );
-  return row as { status: string; ends: boolean; period_end: Date; ended_at: Date | null };
+  return row as {
+    status: string;
+    ends: boolean;
+    cancel_at: Date | null;
+    period_end: Date;
+    ended_at: Date | null;
+  };
 };
 
 /** Who pays and a member of a workspace, and what each is told. */
@@ -86,9 +92,11 @@ describe('what our row keeps of a cancellation at Stripe', () => {
     const { subscriptionId: id } = await paidTenant(rig);
     await changed(id, { cancel_at: periodEnd(id) });
     expect((await rowOf(id)).ends).toBe(true);
-    // Another day than the end of the period: our row has no place for it, so nothing is claimed.
-    await changed(id, { cancel_at: periodEnd(id) + 40 * DAY });
-    expect((await rowOf(id)).ends).toBe(false);
+    // Another day than the end of the period is no end of the period: the row holds the day itself.
+    const other = periodEnd(id) + 40 * DAY;
+    await changed(id, { cancel_at: other });
+    const row = await rowOf(id);
+    expect([row.ends, row.cancel_at?.toISOString()]).toEqual([false, iso(other)]);
   });
 });
 
@@ -119,9 +127,10 @@ describe('billing.status', () => {
     await rig.mock.cancel(t.subscriptionId);
     for (const who of ['payer', 'member'] as const) {
       const ended = await read(who);
-      // The state and the stage of before: whether it may stay open is not decided here.
+      // Cancelled at once at Stripe: the rest of the period was paid, so it stays open until its end.
       expect(ended).toMatchObject({ state: 'active', stage: 'ok', subscribed: false });
-      expect(ended).not.toHaveProperty('endsAt');
+      expect(ended).toMatchObject({ endsAt });
+      expect(ended).not.toHaveProperty('endedAt');
     }
     expect((await read('member')).payer).toEqual({
       name: expect.any(String),
@@ -190,33 +199,40 @@ describe('billing.status', () => {
     await expectNothingNew('active');
   });
 
-  it('a database without migration 5987 yet: the page answers as before', async () => {
+  it('a subscription cancelled to a day of its own: the page names that day', async () => {
     const t = await paidTenant(rig, 3);
     const read = await people(t);
-    await changed(t.subscriptionId, { cancel_at_period_end: true });
-    const name = 'platform_api.billing_current_subscriptions(uuid)';
-    await sql(`alter function ${name} rename to billing_current_subscriptions_away`);
-    try {
-      const status = await read('payer');
-      expect(status).toMatchObject({ state: 'active', subscribed: true });
-      expect(status).not.toHaveProperty('endsAt');
-    } finally {
-      await sql(
-        `alter function platform_api.billing_current_subscriptions_away(uuid)
-           rename to billing_current_subscriptions`,
-      );
+    const day = periodEnd(t.subscriptionId) + 40 * DAY;
+    await changed(t.subscriptionId, { cancel_at: day });
+    for (const who of ['payer', 'member'] as const) {
+      expect(await read(who)).toMatchObject({ state: 'active', endsAt: iso(day) });
     }
-    expect(await read('payer')).toHaveProperty('endsAt');
+    await changed(t.subscriptionId, { cancel_at: null });
+    expect(await read('payer')).not.toHaveProperty('endsAt');
   });
 });
 
-it('the platform still calls such a workspace active, with full use', async () => {
+it('such a workspace has full use to the end of what was paid, then it is shut', async () => {
   const t = await paidTenant(rig);
   await rig.mock.cancel(t.subscriptionId);
+  const OPEN = { state: 'active', stage: 'ok', restrictedAt: null, shutAt: null };
+  expect(await platformApi().billing_state(t.tenantId)).toMatchObject(OPEN);
+  const [row] = await sql(
+    `update auth.subscription set period_end = now() - interval '1 hour', ended_at = now() - interval '2 hours'
+      where stripe_subscription_id = $1 returning period_end`,
+    [t.subscriptionId],
+  );
+  // No hold: while the pass over Stripe's list is open an end nobody knew of has one (ended-before-release).
+  await sql(
+    `update platform.tenant_billing set end_hold_for = null, end_hold_at = null, end_hold_until = null
+      where tenant_id = $1::uuid`,
+    [t.tenantId],
+  );
   expect(await platformApi().billing_state(t.tenantId)).toMatchObject({
-    state: 'active',
-    stage: 'ok',
+    state: 'shut',
+    stage: 'shut',
     restrictedAt: null,
-    shutAt: null,
+    shutAt: row?.period_end,
+    closeAt: null,
   });
 });

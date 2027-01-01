@@ -39,7 +39,7 @@ describe('the fields of a role condition', () => {
     await click(roleButton(opened.host, 'sales'));
     await setValue(select(opened.host, 'Read: Companies'), 'condition');
     await settle();
-    const editor = () => opened.host.querySelector('[data-slot="expr-editor"]') as HTMLElement;
+    const editor = () => opened.host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
     await click(editor().querySelector('.ruleGroup-addRule'));
     await settle();
     const offered = [...editor().querySelectorAll('select.rule-fields option')].map((o) =>
@@ -50,7 +50,7 @@ describe('the fields of a role condition', () => {
     expect(offered).not.toContain(shownNow);
   });
 
-  it('QU05.33 a stored condition on such a field is kept as it is, as text', async () => {
+  it('QU05.33 a stored condition on such a field is kept as it is, in words that name the field', async () => {
     const source = memorySource();
     const shownNow = newId();
     const when = {
@@ -86,13 +86,15 @@ describe('the fields of a role condition', () => {
     const opened = await openSection('Roles', source);
     view = opened.view;
     await click(roleButton(opened.host, 'sales'));
-    const text = () =>
-      opened.host.querySelector<HTMLTextAreaElement>('[data-slot="expr-editor"] textarea');
-    expect(JSON.parse(text()?.value ?? 'null')).toEqual(when);
+    const kept = () =>
+      opened.host.querySelector(
+        '[data-type-key="company"] [data-action="read"] [data-slot="role-kept"]',
+      )?.textContent;
+    expect(kept()).toContain('Shown now');
     // Another part of the role is saved: the condition goes with it unchanged.
     await click(opened.host.querySelector('[data-slot="role-grants"] input'));
     await settle();
     expect(role().rules[COMPANY]).toEqual({ read: { allow: true, when } });
-    expect(JSON.parse(text()?.value ?? 'null')).toEqual(when);
+    expect(kept()).toContain('Shown now');
   });
 });

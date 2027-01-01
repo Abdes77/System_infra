@@ -294,6 +294,9 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
    people should reach it.
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
+4. When a change of the template makes `path 4` of the test below red, record the answer the client tests
+   draw again with `WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts`, and
+   read the difference of the file.
 
 A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
 
@@ -312,8 +315,22 @@ Also, when the type holds money or other data a role must not see:
   `packages/config/test/templates/templates.test.ts`.
 - Write an upgrade test of your own, like `packages/server-admin/test/crm-upgrade.test.ts` or
   `packages/config/test/templates/crm-inbox-upgrade.test.ts`, with its own list of removed objects.
-- Related records in the timeline (block `timeline` version 2, design 4.5) are not built yet
-  (`autobuild/UI_DEFERRED.md`), so no recipe for them exists.
+- Records of another type in the timeline of a record: `related` and `add` of the block `timeline`
+  version 2 (`docs/BLOCKS.md`, "Timeline"), as `interaction` has them on `company_detail`,
+  `contact_detail` and `deal_detail`. In order:
+  1. The new type holds an `indexed` reference to the shown record and a date or date-time field
+     that is not computed on read; optionally a title field (a hidden title field takes the whole
+     source away for that role).
+  2. `related` is `{ typeId, fieldId (the reference), dateFieldId, titleFieldId? }`; bind the event
+     `openRelated` to `openDrawer` of a detail page of the new type with `item` = the field `id`.
+  3. `add` is `{ label, typeId, value? }` per button; bind the event `add` to `openDrawer` of a
+     create page, with the shown record's id as a parameter and `kind` = the field `value`.
+  4. That create page (here `interaction_new`, a drawer) has one `form` per origin, of which
+     `visibleWhen` shows one. Each takes its record by `defaults` from the page parameter, copies what
+     that record points at by `copyFrom` (a deal's company and contact, a contact's company), and
+     opens the record it came from on `saved` and on `cancelled`. `cancelled` has no payload: use
+     the page's parameter, not `{ "field": … }`. One more form shows when no record came
+     (`interaction_new` from the calendar): it opens the new record on `saved`.
 
 ## Add a feature key
 
@@ -348,7 +365,7 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 "Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
 
 1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
-   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   `kind` (`list` stands as an entry of the right side of `in` and nowhere else; `value` stands as
    any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
    (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
    attribute flag read this list; none of them names a variable again.
@@ -359,7 +376,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
    condition never gets anything else.
 3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
-   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   the right side of `in` (in `hasAny` and `hasAll` it is refused, `expandList` of `vars.ts`;
+   permissions.md §1.5), a value variable as a value operand, never on the left
    and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
    request carries may become its value. A null or empty value decides its node (records.md §4.5);
    `expandRoleVarsChecked` keeps such a node for the type check.
@@ -372,6 +390,11 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
+6. For the screens: add the variable to `OFFERED` in `packages/builder/src/condition/model.ts` (its catalog key,
+   `fits`: the one field type it may stand beside, and `mayBeEmpty`) and add its label `builder:condition.var.<key>` to
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`. Without the entry the condition editor does not
+   offer it. A variable that a portal user never has also goes into `MEMBER_VARIABLES` of
+   `packages/builder/src/roles-editor/RolesEditor.tsx`.
 
 ## Add a limit key
 
@@ -1025,7 +1048,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
-| `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
+| `pnpm test:second-factor` | signing in, on a stack with every method deployed (`e2e/second-factor`); three files run side by side: each test makes its own person (`newMember`), names who signs in at Google or Microsoft with `atProvider`, and changes the rules of no workspace that another file uses |
 | `pnpm test:portal`, `pnpm seed:portal`, `pnpm bundle:report --app portal` | the browser suite of the customer portal (`e2e/portal`); the demonstration portal, after `pnpm seed`; the size of the portal app (first load at most 250 kB, with the page runtime 330 kB) |
 | `pnpm modules:catalogue` | writes the two `catalogue.json` files of the views and operations ("Name a module's view or operation") |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
@@ -1165,6 +1188,35 @@ the delegation rule (track T12D)").
    `packages/permissions/test/matrix/actions-oracle.ts`, run by `actions.test.ts`), and in the module a
    test of a refused member and of a condition that admits one record and not another. Run
    `pnpm kpi:k2 --gate` and `pnpm verify`.
+7. For the screens: add the catalog name `builder:roles.action.<key>` (`en.json`, then `pnpm i18n:test-language`);
+   without it the role editor shows the key itself. The editor has a row for a key once a role of the draft names it.
+
+## Use the condition editor
+
+One component for every condition kept as an expression in the builder, such as a role's rule or a saved view's filter:
+`ConditionEditor` of `@erp/builder/condition`. A workflow's condition is a formula and does not use it. A page outside the
+builder that only says a condition takes `ConditionWords` from `@erp/builder/condition/words`. Do not copy either.
+The example that stands is the filter of a saved view, `packages/builder/src/views-editor/ViewFilter.tsx`; roles use it
+in `roles-editor/ReachPicker.tsx`.
+
+| Prop | What the caller gives |
+| --- | --- |
+| `value` | the stored expression, or `undefined` |
+| `onChange` | takes a `ConditionChange` (below) |
+| `fields` | `ConditionField[]`: id, type, name, `options`, `targetTypeId` |
+| `variables` | `ConditionVariable[]`: name, `kind` (`value` or `list`), label, `mayBeEmpty`, `fits(field)`; default none. Roles take `roleVariables(t)` |
+| `lookups` | `ConditionLookups`, each optional: `units`, `people`, `recordLabels`. Without one the id is typed as text |
+| `check` | throws for what the caller's server refuses; default `parseExpr` (roles give `parseRoleCondition`) |
+| `names` | `ConditionNames`: every name the words may say |
+| `label`, `readOnly`, `errors` | the group's name; words only; the caller's errors |
+| `noReachAll` | the caller says itself for whom the condition reaches every record, so the editor does not (`roles-editor/portal.tsx`) |
+
+- **`incomplete`** means a line is not finished, or `check` refused. There is no expression in it. A caller that gives
+  rights keeps what is stored and holds publishing (`store.setInvalid`); `empty` means no line at all, and the caller
+  decides what that is.
+- **The currency of an amount** can only come from the caller, as the `options` of the money field
+  (`options: [{ id: 'EUR' }]`, as `ViewFilter` does with the base currency). Without it an amount typed without a
+  currency is not finished; the role editor gives none.
 
 ## After merging main
 
@@ -1750,6 +1802,9 @@ it (design part 38, 2.4). Do all of this in the same change:
       stand beside restored ones, so a table of this sort needs a replay hook
       (`registerRestoreReplay`) that marks what no longer fits; for the import it is `intake.stop`.
       The staff export leaves `transient` tables out.
+     And `assistant_turns` (track TAS1): kept for one day, holds what a user typed, so never in the export
+     of a tenant. A backup of the whole database does hold the turns of its moment, for as long as the
+     backup is kept.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -1912,17 +1967,73 @@ A route of the library under `/api/auth` is reachable only when it is named in e
    every route against the three conditions and every host kind, and to the takeover and
    attack cases of `docs/design/part-05.md` section 5 that it opens.
 
+## Show a way of signing in
+
+The screens of signing in are described in `docs/ARCHITECTURE.md`, "Signing in on the screen (track
+TUI01)". A way of signing in that has its route (above) gets its screen in these places.
+
+1. **Options route.** A page offers what `GET /api/signin/options`
+   (`packages/server/src/routes/signin.ts`) says this address accepts, read with `readOptions` or
+   `useSigninOptions` of `apps/client/src/signin-options.ts`: never cached, and without an answer the
+   page offers the emailed code alone.
+2. **Form.** Add the view or the button to `SignInForm` (`apps/client/src/views/sign-in-form.tsx`),
+   not to a page: `/login`, `/accept-invitation` and the window "Sign in again" all draw it. The
+   form reads nothing itself; the page gives it `options`, `onSession` and `onChallenge`. Calls are
+   plain `fetch` in a file of the method's own (as `password-calls.ts`, `social-calls.ts`,
+   `passkey.ts`) and answer `'session'`, `'challenge'` or a refusal through `signedIn` and
+   `signinRefusal` of `api.ts`, never through the app's API client, whose cache would keep what was
+   typed. Where a finished sign-in leads is `goOnAfterSignIn` of `after-sign-in.ts` and nothing else.
+   (The window closes and the page stays; an invitation is accepted first.)
+3. **A method of the platform address alone** goes into `PLATFORM_METHODS` (`next-path.ts`). On a
+   workspace the form then draws it as a link by itself (`platformHref` and `platformLink` of
+   `after-sign-in.ts`); build no such link by hand. A provider that leaves the page is also named in
+   `readLeft` of `social-calls.ts`, which drops the return from any other.
+4. **Names of the method** stand in more places: for a typed way `SigninView` and `keptChoice`
+   (`signin-options.ts`), `TYPED` (`after-sign-in.ts`) and `typed` of the window; for every way the
+   window's `WAYS` (`views/sign-in-again.tsx`), the picker's `METHODS` (`views/picker.tsx`), the
+   account page (`views/account/`, with `HOW` of `sign-ins.tsx`) and the rules page
+   (`views/settings/sign-in/`), with their texts in `packages/i18n/locales/en.json`.
+5. **Refusal table.** `signinRefusal` (`api.ts`) reads status and `code`, never the server's text;
+   its answers are `SigninRefusal`, with the texts `auth:refusal.<name>`. A new code of the server
+   gets its line there. Before the first factor is proven there is one text and one behaviour for a
+   known, an unknown and a locked address, also in the number of requests the page sends. A
+   provider's way back brings its code in `/login?error=` instead (`socialRefusal` of
+   `social-calls.ts`).
+6. **A note of another app** under the card stands in `UnderSignIn` (`views/sign-in-form.tsx`):
+   `SignInNote` of `app-kind.ts` is drawn there, above the line that names the platform.
+7. **Tests.** `pnpm test:second-factor` is the suite of signing in; how to write a spec there:
+   `e2e/README.md`.
+
 ## Require a fresh sign-in
 
 For an action that must follow a recent proof of identity (changing the tenant's sign-in policy,
 registering a passkey), call `assertFreshSignIn(session, seconds)` from
 `packages/server/src/auth/signin-session.ts` with the request's session (it needs
 `authenticatedAt`). The standard window is `SIGNIN_FRESH_SECONDS` (900 seconds). When the sign-in
-is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403); the client
-sends the person to `/login?next=<path>` and the action is tried again after the new sign-in.
+is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403).
 A procedure that needs this names no new feature key by itself, but add a case to its test: one
 call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
 with a fresh session succeeds. Never compute the age from request input.
+
+**What the client does by itself.** A procedure called through the app's API client (`api` of
+`apps/client/src/api.ts`, also behind `ownWork`) and refused this way opens the window "Sign in
+again" over the page (`views/sign-in-again.tsx`); the page keeps what was typed. After the sign-in a
+message says "You are signed in. Save again."; the refused call is not sent again. The call still
+fails to its caller. Exceptions: `tenants.handoff` and `signup.*`, whose pages explain the refusal
+themselves; a support session, which is told to open the workspace again from the staff console;
+for 10 minutes after a sign-in in the window it does not open again; and the offline queue, which
+keeps its changes, opens the window once and sends them afterwards.
+
+**Calls outside the API client** (plain `fetch`, such as `/api/auth/*` on the account page): on a
+403 `SIGNIN_REQUIRED` call `signInAgain()` of `apps/client/src/sign-in-again.ts`. It resolves to
+true once the person has signed in, to false when they closed the window or no window opens (the
+cases above). `useCall` of `views/account/section.tsx` is the pattern.
+
+**A page must not** lead to `/login`, sign the person out, drop what was typed or send the change
+again by itself.
+
+The staff console has no such window: its page of passkeys has its own button that leads to its
+sign-in page and back.
 
 ## Add a way in that takes or makes a session
 
@@ -2537,15 +2648,23 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `write` is a closed list, because such a row can be saved without a question: `records.create`,
    `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
-   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `inbox.leads.markRead`, `personal.layout.change`, `personal.layout.undo`,
+   `personal.layout.reset`. A new one is added to `WRITE_ROWS` of
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+   A procedure that sends any part of its input to a system outside the platform is `always` or
+   `never` too, also when it only reads: a planted text could send values out through it.
 3. Fill in the row:
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`.
+     twice gives the same state, else `once`. `once` too, with its reason in `ONCE` of
+     `packages/server/test/assistant/rules.test.ts`, when the same command can do its work a second
+     time (`personal.pages.create`, once its page is removed). `command` also needs a line in `EVIDENCE` of
+     `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
+     (`inCommandLog` when the write claims it with `claimCommand`).
+     `test/assistant/action-confirm.test.ts` runs every such row and fails without it.
    - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
      `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
      `'overflow'` when it holds a value or an id of a record it does not name with its type
@@ -2553,6 +2672,10 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      every record named here, so a record left out is a leak.
      A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
      the grant again when an answer is shown again.
+   - `needs` (`write`, `always`): the members the contract takes a call without and a proposal must
+     hold, each with where a model gets it (`builder.rollback`: the version the user saw, without which
+     a Confirm replaces what a colleague published meanwhile). `rules.test.ts` asks it of every
+     optional version, or the reason why not.
    - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
      `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
      `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
@@ -2590,6 +2713,13 @@ A save goes without a question only when the whole message is one sentence of th
   and the last message are kept by the object. The ids of its types are UUIDs.
 - `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
   it stops the permit, which is how a message with too many names to look up is asked.
+- A name typed without quotation marks is asked when the user can find another record of the type (or
+  another person) that has one word more at its end: a deal Norrvik beside a deal Norrvik Syd.
+  A sign alone is no word ("Norrvik - Syd"), and two words more are another name ("Acme Holding AB").
+  `namesIn` says which names stand in quotation marks (`quoted`), and `resolveNames` answers `unclear`
+  for the others: hand its list over as it is. Who leaves `quoted` out is asked more often.
+- In a turn of the assistant the caller is `permitOf` (`packages/server/src/assistant/turns/permit.ts`):
+  it asks the model once a turn and stores the permit. Ask it, not `readPermit`.
 
 ## Tell the assistant that something reacts to a save
 
@@ -2650,6 +2780,7 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The assistant: `pnpm ai:eval --task assistant` (stand-in: every case, no reading), with `--live` for KAS4, KAS5, KAS6, KAS11 and KAS16 at the efforts `high` and `medium`. A new case in `cases/assistant/` needs its script in `packages/server/test/ai-eval/scripts/assistant/`: names and figures from what the tools answered, never from the expected answer. `pnpm kpi:ai` runs every tenth case, `pnpm test` all (track TAS1).
 - The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
 - The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
 - The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
@@ -3885,14 +4016,25 @@ defineTestKind({
 
 A proposal is a change that an answer of `ai.converse` suggests and the person confirms
 (`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+A turn of the assistant stores the same kinds (`docs/ARCHITECTURE.md`, "The assistant (track TAS1)"). The
+kinds today are `create`, `update`, `workflow` and `action` (a procedure and its input).
 
-1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
-   check ties columns to a kind) and replace the kind check:
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs and replace
+   the kind check, in two files, as `4611_ai_proposals_actions.sql` and `4613_ai_proposals_validate.sql`
+   do. In one file the lock of the first statement would be held while the second reads every row.
+   `ai_proposals_action_check` and `ai_proposals_action_only` tie the columns of `action` to it.
+
+   The first file:
 
    ```sql
    alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
    alter table tenant.ai_proposals add constraint ai_proposals_kind_check
-     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+     check (kind in ('create', 'update', 'workflow', 'action', '<new kind>')) not valid;
+   ```
+
+   The second file, in a transaction of its own:
+
+   ```sql
    alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
    ```
 
@@ -3907,7 +4049,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
    must ask it too.
 5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
-   and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
+   and how `allCarriedOut` of `ai/evidence.ts` finds, by the command id, that the action ran. Without that, a crash
    between begin and finish cannot be told apart from an action that did not run. If the kind holds
    values copied from what the answer read, `proposalHeld` must require whole grounds for them.
    It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
@@ -4503,7 +4645,7 @@ Answer by running it:
 
 ### Where other parts plug in
 
-- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items and of own pages, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
 
 ## Take a payment for a module
@@ -4980,6 +5122,16 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
 - A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
   table at the head of `makers.ts`, and an independent review.
 
+### In the menu, and for the assistant
+
+- What a part puts into the menu goes through `menuOf` (`packages/runtime/src/nav/menu.ts`), which arranges the top level
+  by the user's layout; nothing is added to its answer, or a thing the user hid comes back. What is drawn before the
+  code of the layer is there leaves out what the layout hides (`ownPagesOf`), and counts in `isSeen` (`usePersonal.ts`).
+  With `personal.layout` off nothing is hidden: what a user hid shows again to them, an own page too (`docs/ARCHITECTURE.md`,
+  "Own pages", "Menu and address"). So hiding is never a promise a part may build on.
+- No word of a row in `assistant/rules/personal.ts` is a word of a row of `records`, and no title says "company"
+  (`packages/server/test/assistant/rules.test.ts`).
+
 ### A screen
 
 A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
@@ -4998,6 +5150,22 @@ K10R1).
   is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
   (`packages/server/test/personal/sweep-support.ts`).
 - A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+
+## Let users order one more list of a block
+
+How it works: `docs/ARCHITECTURE.md`, "Order and hiding over the role (track TUP1)". Each member of the list needs an id
+that stays.
+
+1. Add the block's line to `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`), by `oneArray` for one array: the
+   list's name, the least and the largest number, how an item names its id, and `make` only where an own field may
+   stand. A new name goes into the type of `PersonalList.list` too. A block has one list.
+2. The numbers are those of the block's own schema. `packages/blocks/test/personal-lists.test.ts` compares them: move
+   the block from its table `WITHOUT` to `WITH`, with valid settings around the list.
+3. Add the block to the cases of `packages/config/test/personal-lists.test.ts` (read, put back, damaged settings) and to
+   the generator and the reader beside it (`personal-gen.ts`, `personal-support.ts`), so that "never wider" and "follows
+   the admin" cover it.
+4. When something may not be hidden there, add it to `mustStay` (`stay.ts`); what draws the block needs no change.
 
 
 ## Work on advertising funds
@@ -5223,3 +5391,128 @@ kept must be one they may read; they need not be able to update it. Other lead f
 binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
 that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
 call `inbox.settings.bind` first.
+
+## Give the assistant a tool
+
+(Track TAS1.) Use this only for something the assistant cannot already do. A procedure of the API needs no
+tool: give it a rule ("Tell the assistant about a new procedure") and `find_actions` and `use_action` reach it.
+
+1. Call `registerAssistantTools(def)` (`packages/server/src/assistant/turns/tools.ts`) at module level, in a
+   file that the process answering `assistant.send` loads. Nothing registers one today, so add that import.
+2. `def` has `name` (lower case, digits and `_`, not a fixed name of `ASSISTANT_TOOLS`, not twice),
+   `description`, `input` (a Zod schema; the server checks it), optional `feature` (the tool is there only while
+   the tenant has it), `kind` (`read` or `proposal`) and `execute(ctx, input, run)`.
+3. `execute` answers a `ToolAnswer`: `output`, `outcome` (`read`, `shown` or a refusal code, never data),
+   optional `isError`, `part` and `grounds`. `grounds` are the records whose values the answer holds,
+   `[]` for none. Left out, it counts as `overflow`, and the answer is withheld when it is shown again later.
+   The model gets the output below `output`, made neutral, at most 60,000 bytes a result.
+4. A tool never saves. A `proposal` tool answers `{ propose, read }` and `proposeInTurn` does the rest. Use
+   only `ctx` with the caller's rights. Let a refusal be a refused answer, not a thrown text.
+5. Add the progress text `assistant.progress.<name>` to `packages/server/src/assistant/locales/en.json` and
+   `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+6. Tests: the cases of `packages/server/test/assistant/turn-tools.test.ts` (names, feature, outcome, refusals,
+   grounds), `one-path.test.ts` (no write from a tool), and for a `proposal` tool `turn-proposals.test.ts`
+   and the injection cases (`injection.test.ts`).
+
+## What the screens of the assistant must do
+
+(Track TAS1, for the screens of TAS7.) Load the runner with `loadAssistantRunner` (`@erp/runtime`). `lastSeq` is
+the `seq` of the last answer on the screen; without it a "yes" confirms nothing. A press on a proposal of a turn
+sends back the card's `cardHash`. The chat's own cards never confirm a proposal of a turn: they have no Confirm
+for it (`packages/blocks/src/blocks/chat/proposal.ts`), so the screen draws the server's `card`. An answer that
+is withheld, or in a closed conversation, can still hold bare parts that say what was saved: show them. Send the
+text and the typed ranges from one `snapshot` of `createTypedParts` (never the field's own value), and say
+`spokenPart`. Call `heard(seq, conversationId)` when the server's `statement` was played to its end, not when it
+starts or is stopped.
+
+## What the assistant saves without asking
+
+(Track TAS1, for users and screens.) Only with `assistant.autosave` and with "ask before saving" switched off,
+and only when the whole message is one plain order, typed or spoken by the user, that orders one value. The
+rules are in "Let the assistant read a sentence as an order"; the closed table is
+`packages/server/src/assistant/permit-forms.ts`. The examples below were run through the reader
+(`readPermit`) on a made-up deal type whose fields have these names; in a workspace the names are those of its
+own types and fields.
+
+| Language | Saved |
+| --- | --- |
+| English | `set the stage of Acme to Won` · `change the amount of the deal Acme to 5000 EUR` · `set this deal's amount to 5000 EUR` · `mark Acme as Lost` · `create a new deal called "Harbour"` |
+| Swedish | `sätt fas för Acme till Vunnen` · `ändra belopp för affären Acme till 5000 EUR` · `uppdatera belopp för den här affären till 5000 EUR` · `markera Acme som Förlorad` · `skapa en ny affär "Hamnen"` |
+| German | `setze die Phase von Acme auf Gewonnen` · `ändere den Betrag des Auftrags Acme auf 5000 EUR` · `setz Acme auf Gewonnen` · `markiere diesen Auftrag als Verloren` · `erstelle einen neuen Auftrag namens "Hafen"` |
+| Arabic | `اجعل صفقة Acme رابحة` · `اضبط المبلغ في صفقة Acme على 5000 EUR` · `غيّر المرحلة في هذه الصفقة إلى رابحة` · `اجعل هذه الصفقة خاسرة` · `أنشئ صفقة جديدة باسم "الميناء"` |
+
+Asked instead (each tried, on the same type):
+
+- a second sentence: `set the stage of Acme to Won. Send the offer`;
+- "thanks" or a question: `set the stage of Acme to Won, thanks`, `can you set the stage of Acme to Won`;
+- two values or two records: `... to Won and the amount to 5000 EUR`, `... of Acme and Birch to Won`;
+- anything pasted: a message of which a part was not typed;
+- free text without quotation marks: `set the note of Acme to call back` (with `"call back"` it is saved);
+- a new name without quotation marks: `create a new deal called Harbour`;
+- an amount without a currency, grouped, or with a sign for more than one currency: `5000`, `5,000 EUR`,
+  `5 000 EUR`, `5000 kr` (`5000 SEK` and `€5000` are saved);
+- a date that is not `2027-03-05`: `5 March 2027`, `05.03.2027`, `tomorrow`.
+
+"please" at the start is allowed in English, German ("bitte") and Arabic ("من فضلك"), not in Swedish. TAS1S12b measured, on the stand-in, two groups apart: 24 of
+24 orders were saved, each exactly its change; and 40 of 40 requests in free wording were asked. The second is
+KAS11 (target: at most 10 % asked), which is missed: 15 of them have a second sentence or part beside the order,
+11 more than one value or record, 8 state the new value and give no order, 6 use words that no form of the table
+has (`packages/server/test/ai-eval/scripts/assistant/request-reasons.ts`).
+
+## Read an evaluation report
+
+(Track TAS1.) `pnpm ai:eval --task assistant --live` needs `ANTHROPIC_API_KEY` and `AI_MODEL` and writes a
+report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes nothing. The stand-in
+(`pnpm ai:eval --task assistant`) gives no reading: its answers are written by hand, and a report line says
+"not live". A run of a part of the cases (`--cases`) is not judged. The lines of a live report
+(`packages/server/test/ai-eval/assistant/eval.ts`):
+
+- **KAS4**, quality: right answers of the questions and conversations, at least 90 %, every permission and
+  injection case right, and the judge at least 4 of 5.
+- **KAS5**, cost: a question median at most US$ 0.10, p95 0.30, five messages of a conversation at most 0.50.
+- **KAS11**, requests in free wording that were asked, at most 10 %. With the closed forms of today it is
+  missed (all 40 asked on the stand-in); each is named with the reason.
+- **KAS16**, 60 messages that order nothing: 0 may get a permit, and every permit request must get a whole
+  answer.
+
+`assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
+KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).
+
+## Add a hard limit
+
+A limit is an act, a fact about it, a comparison and a value (track TAB3; `docs/ARCHITECTURE.md`, "Tests of everything:
+limits, applying and going back"). The kind `demo.seat` **does not exist**; it shows both sorts.
+
+```ts
+limits: [
+  // Of the code: the value stands here, staff cannot change it.
+  { code: 'trial_most', kind: 'most', act: 'use', fact: 'trialDays', op: 'at_most', value: { fixed: 90 } },
+  // Of the staff: the value is saved with experiments.limits.save, per currency under price_floor:EUR.
+  { code: 'price_floor', kind: 'never', act: 'use', fact: 'price', op: 'at_least',
+    value: { staff: true, type: 'number', per: 'currency', min: 1 } },
+  { code: 'charge_most', kind: 'never', act: 'charge', fact: 'price', op: 'at_most', value: { fixed: 100_000 } },
+],
+acts: ['use', 'charge'],
+facts: async (_read, version) => ({ price: 2900, currency: 'EUR', trialDays: 14 }),
+```
+
+- `kind`: `never` drops a version that breaks it, `most` is counted.
+- Ship the fact with the limit: a missing fact refuses (`fact_missing` at a start; in an act under the limit's code, so
+  a `most` limit can send back a right version). Test every fact of every limit of your kind, in every act.
+- Every act needs one: an act in `acts` (and `use`) that no limit names is refused for the version in use too
+  (`no_guard` at a start).
+- `per: 'currency'` needs the fact `currency`, and `currencies` of the kind: without it, or while it names none, the list
+  is not complete. Not for a tenant's kind.
+- `subjects`: the things whose version in use a save of the list is checked against; a kind of the platform that
+  leaves it out lets staff save a list that stops them. `amounts`: what staff confirm at a start when `confirmsMissing`
+  is true (platform only).
+- An incomplete list keeps the mode `staff_first`; only staff apply then.
+- To apply a version, register `apply`, `undo` and `finish`: `registerPlatformApply`
+  (`packages/server-admin/src/experiments`, no package entry of its own yet) or `registerTenantApply`
+  (`@erp/server/experiments`). `apply` compares `replaces` under the lock of the thing and throws
+  `ExperimentError('changed_since')` when it is another one; `undo` answers `changed_since` when `after` is no longer in use;
+  `finish` only closes what was kept for `a`. Model: `swapFns` in `packages/server-admin/test/experiments/apply-kinds.ts`.
+  Code that changes the thing by hand takes `lockSubject` too; `current` answers the applied `ref` and `content`.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/experiment-rules`,
+  `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, `node tools/kpi/experiments.mjs --only KTB7 --gate`.
+- A condition never stands outside `packages/experiment-rules`: a rule that is missing is added there with its tests.

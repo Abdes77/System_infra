@@ -22,7 +22,7 @@ import type { ConfigObject, JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, registerPreCommitCheck, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { grantTenantFeature, withTenantConn } from '@erp/db/testing';
 import { type Egress, EgressError, parseUrl } from '@erp/egress';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -593,13 +593,7 @@ export async function accountWorkspace(
     return data;
   };
   const asMigrator: AccountWorkspace['asMigrator'] = (sql, params = []) =>
-    withConn('migrator', 'tenant', async (c) => {
-      await c.query('begin');
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-      const rows = await c.query(sql, [...params]);
-      await c.query('commit');
-      return rows as Record<string, unknown>[];
-    });
+    withTenantConn('migrator', 'tenant', tenantId, (c) => c.query(sql, [...params]));
 
   return {
     tenant,

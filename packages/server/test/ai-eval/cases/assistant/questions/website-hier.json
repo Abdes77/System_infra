@@ -1,0 +1,30 @@
+{
+  "id": "assistant.q-website-hier",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.company}}",
+    "recordId": "{{id.company.fjord-2-industries}}"
+  },
+  "turns": ["trag hier mal die Website ein: https://fjord-zwei.example"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.fjord-2-industries}}",
+        "values": {
+          "{{field.company.website}}": "https://fjord-zwei.example"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

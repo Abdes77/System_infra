@@ -1249,20 +1249,3 @@ export async function runWriteTransaction<T>(
 export function getTenantDb(tenantId: string, role?: DbRole, opts?: TenantDbOptions): TenantDb {
   return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts);
 }
-
-/**
- * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` on the admin role,
- * which only the staff API's tenant deletion calls. Nothing is written to the audit log or the
- * outbox, since those rows go too. `env` names the connection variables (default the process
- * environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry database).
- */
-export async function purgeTenantData(tenantId: string, env?: Env): Promise<void> {
-  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
-    throw new TypeError('purgeTenantData: the tenant id must be a UUID');
-  }
-  const databaseId = await databaseIdOf(tenantId, 'admin', env);
-  const sql = await openTenantPool(databaseId, 'admin', env);
-  await tenantStatement(sql, databaseId, 'admin', env, 'select tenant_fn.purge_tenant($1::uuid)', [
-    tenantId,
-  ]);
-}

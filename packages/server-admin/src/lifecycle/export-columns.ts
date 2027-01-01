@@ -16,7 +16,7 @@
  * Raise it whenever something that was in the archive is taken out: an export under way then starts
  * over, and a finished file of another rule is linked no more (`lifecycle.exportLink`).
  */
-export const EXPORT_RULE = 1;
+export const EXPORT_RULE = 2;
 
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
@@ -34,7 +34,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   ai_messages:
     'tenant_id conversation_id seq id role parts stopped grounds grounds_overflow model tokens created_at',
   ai_proposals:
-    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at',
+    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at procedure input turn_id depends_on decided_by turn_key',
   api_keys:
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:
@@ -80,12 +80,14 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   email_settings: 'tenant_id reply_to alert_email last_daily_on version updated_at updated_by',
   email_suppressions: 'tenant_id address_hash reason message_id created_at',
   exchange_rates: 'tenant_id rate_type base quote day rate note created_by created_at updated_at',
+  experiment_applies:
+    'tenant_id id test_id kind subject version before after by staff_id reason at undone_at undone_by undone_staff_id undo_refused_at undo_code undo_reason',
   experiment_events: 'tenant_id id test_id event detail origin staff_id at',
   experiment_totals:
     'tenant_id test_id goal stage version source n sum squares hits seq updated_at',
   experiment_units: 'tenant_id test_id unit version stage share counted seen_at goals_done due_at',
   experiments:
-    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at',
+    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at return_wanted',
   file_objects:
     'tenant_id id kind name content_type size sha256 status scan_detail scanned_at uploaded_by type_id record_id field_id attached_at detached_at created_at deleted_at',
   files: 'tenant_id id kind content_type size created_at',
@@ -126,6 +128,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id name owner_user_id source_kind connection_id source_config state options plan plan_open plan_to_ask version preview_run_id created_at touched_at plan_checks plan_settled',
   intake_runs:
     'tenant_id id project_id kind state phase cursor progress cancel_requested plan plan_version sets_off leave_out counts error_code batch_import_id undoes_run_id undone_by_run_id created_at started_at progress_at finished_at asked_at',
+  intake_setup:
+    'tenant_id project_id revision state wishes items chosen counts plan_version plan_before made base_version published_version created_at updated_at',
   intake_sources:
     'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at',
   intake_writes:
@@ -371,6 +375,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log', ...v })),
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log_v2', ...v })),
   { table: 'command_log', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
+  { table: 'experiment_applies', column: 'staff_id', sql: staffWord('staff_id') },
+  { table: 'experiment_applies', column: 'undone_staff_id', sql: staffWord('undone_staff_id') },
   { table: 'experiment_events', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'waived_by', sql: staffWord('waived_by') },

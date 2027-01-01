@@ -88,9 +88,13 @@ subscriptions; nothing has to be cancelled by hand. What it needs, how it goes o
 when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
 `pnpm rehearse:restore`.
 
-When to delete: 30 days after the customer closed the account (`docs/REQUIREMENTS.md` section 9,
-B4). Staff do this by hand: no tenant is deleted by itself now, see "Automatic deletion of closed
-tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
+When to delete: not before the tenant's own day. Read it each time: `lifecycle.retention { tenantId }`
+answers it as `deleteAt`. For a customer it is at least 90 days after the closing or after the last day he
+paid for, whichever is later; for a trial that never paid, at least 30 days after its closing. The deletion by
+hand does not check the day, so you do. No `deleteAt`: somebody can still use the tenant, or it owes; do not
+delete it. While its subscription still runs at Stripe the day moves on with each period, and the customer is
+charged: closing a tenant cancels nothing there. Staff delete by hand: no tenant is deleted by itself now, see
+"Automatic deletion of closed tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
 documents the law makes them keep. The invoices posted in the app's own invoices are kept in the
 storage for retained files ("Posted documents of a deleted tenant" below), and you are asked to
 confirm their number. Invoices the customer keeps as records of a type of its own are deleted.
@@ -110,8 +114,8 @@ Only prepaid advertising money goes its own way: read "After reopening, look at 
    a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
    (30), then it closes again.
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
-   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
-   customer subscribes again: agree on that with him first.
+   shut, as before (tab Billing). One whose subscription has ended opens only for the days that are still paid for or
+   that staff gave it; after them it stays shut until the customer subscribes again: tell him so first.
 4. Read what the page says about the subscription. Closing had set it to end with the paid period; opening takes that
    back. "Goes on": the customer is charged again from the next period. "Still ends": the customer had cancelled it
    before, and that stays. "Over": the period ran out while it was closed, so a new plan must be bought. "Stripe did not
@@ -159,7 +163,8 @@ itself; an alert older than two hours needs a person.
 select s.reference_id as tenant_id, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.period_end
   from auth.subscription s join platform.tenants t on t.id = s.reference_id
  where t.status = 'closed' and s.status in ('active', 'trialing', 'past_due', 'unpaid')
-   and not coalesce(s.cancel_at_period_end, false);
+   and not coalesce(s.cancel_at_period_end, false)
+   and not (s.status = 'unpaid' and s.cancel_at is not null);
 ```
 
 An end set by hand in Stripe is not taken back when the workspace is opened again: do that in Stripe too.
@@ -183,7 +188,8 @@ hold it" below). One that nobody paid for has this long, with the standard setti
 | 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
 | 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
 
-So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+So 60 days after the end of the trial at the earliest. A customer's tenant is kept longer: at least 90 days after the
+closing or its last paid day, whichever is later (`deleteAt` of `lifecycle.retention`). Later still when
 staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
 `OPS_S3_BUCKET` nothing is planned, mailed or deleted.
 
@@ -1189,11 +1195,44 @@ the template `crm`.
 3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
 4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
 
-The template `crm` has no quote page yet (`autobuild/UI_DEFERRED.md`, T10DS04) and puts no
-`print.button` on a page, so giving a customer the feature `print.templates` does not by itself give
-its people a quote PDF in the app. The block exists (track TUI10): a builder can put it on a page of
-the customer; without that the quote print template is reached through the print procedures
-(`print.preview`, `print.render`).
+Since track TUI09 the quote page has a "Download PDF" button (`print.button`). A customer's people see it
+once the customer has the feature `print.templates` and its `crm` version holds the quote pages ("Apply
+the CRM upgrade of track TUI09").
+
+## Apply the CRM upgrade of track TUI09
+
+Track TUI09 changed only the pages and the menu of the template `crm`: the drawers of interactions (3
+pages), the quote list, page and drawers (7), the calendar and its entry drawer (2), the menu entries
+"Quotes" and "Calendar", and eight changed pages (the company, contact and deal pages with their
+timeline, and five edit forms whose Cancel opens the record again). No record type, role, migration or
+feature key is new.
+
+1. Deploy both apps first, then run `pnpm seed:templates` (it publishes the new `crm` version; new
+   customers get it at once). The new pages hold blocks and settings that an older build does not
+   know, and how an older build takes them was not tried. When the command answers "refused, nothing
+   was written", the version published last is from before the link rules with `action`: follow "Release
+   the rule that the lines of a quote follow the quote" below, which gives it `--new-build-serves`.
+2. In the staff app open Upgrades and plan for the customers on the older version. A customer's own
+   changes of the same pages show in the change list; read it before Apply. A customer still on the
+   version before track T10D also gets the record types, roles and print template listed in the section
+   above. `packages/server-admin/test/crm-upgrade.test.ts` proves the upgrade from that older version:
+   no conflict, the customer's own field and page change kept.
+3. Give the plan or the customer the features decided on (`docs/HUMAN_TODO.md`, 12.TUI09-1):
+   `records.comments`, `records.history`, `calendar.view`, `print.templates`, `notifications.inbox`.
+4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
+
+## A quote's total stays old
+
+The total of a quote is a stored value (`SUM(quote_line.amount)`), written by the job
+`formula.recompute` after a line is saved or deleted; the lines and their sum are right at once. An
+open quote page shows the new total at its next read (every 30 s; give it 35 s) or on a reload. With the
+change feed (`changes.feed`) the page is not read every 30 s, and whether the feed tells it of a
+recomputed value was not tried: reload. If the total is still old:
+
+1. Look at "Failed jobs" (`jobs.failures`) for `formula.recompute`, and check that a worker is alive.
+2. `formulas.status` shows whether the field `total` is `filling` or `failed` (see "Formulas: a
+   recalculation is slow" and "Formulas: a computed field is failed").
+3. Do not write the total by hand.
 
 ## Release the rule that the lines of a quote follow the quote (chain F repair F3)
 
@@ -2678,8 +2717,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
   host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
-  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
-  (`autobuild/UI_DEFERRED.md`).
+  person signs in with the emailed code and may enrol again. In the admin app it is
+  "Remove authenticator" at the member, on the members of the workspace.
 
 ## Live updates: after a restore or failover
 
@@ -2850,6 +2889,13 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   test ends (looked at every hour).
   For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
   test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), and for one that was in use no more when its 14 days were over (code `undo_blocked`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
@@ -2861,7 +2907,8 @@ it again.
 **Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
-state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
+state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
+`billing_end_refused` (below; it needs no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
 alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
 
@@ -2893,6 +2940,37 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
 
+**`billing_end_refused`: the end of a customer's older subscription is not right at Stripe.** (Track TUI26, migration
+`5994`.) The customer cancelled, and his page says so rightly: his running subscription ends on the last paid day.
+Beside it stands an older one in `unpaid` that holds a debt. It should end an hour after that day, or with its own
+period, so that whoever pays the debt later is not charged for it again every period. Stripe refused that
+(`refused`) or gave no answer (`no_answer`); `code` is Stripe's.
+
+Since migration `5995` the end that was set is followed until that debt is paid or the subscription is over: it is
+set anew when the last paid day moves later, and taken back when the customer buys another plan or goes on. Three more
+reasons say what is wrong with it, each with what to do below: `back_refused`, `back_no_answer`, `ends_too_early`.
+
+- **`refused`, `no_answer`: nothing is lost and nobody is waiting.** The debt stays owed and access is as before. The sweep asks again once a
+  day, and the alert closes by itself when the end is set, the debt is paid, the subscription is over, or the customer
+  takes the cancellation back or buys another plan. Where it has an end already that comes too early, it is asked for
+  every 10 minutes from a day before that end.
+- **`back_refused`, `back_no_answer`: do it the same day.** The customer goes on with another plan, and Stripe did not
+  take back the end we had set on the older subscription. The sweep asks again every 10 minutes. When that end comes
+  first, the debt is no longer held and he is open without having paid. Open the subscription (`sub_...`) in Stripe and
+  remove the planned cancellation ("Don't cancel"); change nothing else. The next sweep closes the alert.
+- **`ends_too_early`: look before that day.** Somebody set an end at Stripe that comes on or before the customer's last
+  paid day. We never touch an end that staff set. Is it meant? Then leave it and close the alert with a note: from that
+  day the debt is no longer held. If not, move it at Stripe to a day after the last paid day, or remove it: with an
+  end that fits the alert closes, and one that is removed is not set again before the customer cancels anew.
+- **After three days, or at once when `code` is `api_key_expired` or the like:** look first whether other calls to Stripe
+  fail too (`STRIPE_SECRET_KEY`, Stripe's status page); then it is not about this customer. Else open the
+  subscription (`sub_...`) in Stripe, "Cancel subscription", "On a custom date", and take a day after the last paid
+  day, without a proration or a refund. A sweep in the next half hour puts it on record and closes the alert.
+- **Never cancel it at once while the debt is open, and do not void its invoice for this:** an ended one beside a paid
+  one no longer holds the debt, so the customer would be open without having paid.
+- If Stripe refuses it in the dashboard too: close the alert with a note, and tell Claude Code Stripe's words. The end is
+  still asked for every day; the same reason raises no new alert.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
 page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
 reading only, on the platform database:
@@ -2917,11 +2995,16 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
          when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
          when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         when 'billing_end_refused refused' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_end_refused back_refused' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused back_no_answer' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused ends_too_early' then 'an end set at Stripe comes before the last paid day: move it to a day after that, or leave it if it is meant and close'
+         when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused')
  order by a.first_seen_at;
 ```
 
@@ -3966,21 +4049,22 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 A workspace with a saved list is reachable for its members only from the listed ranges, also when its
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
-stop. There is no screen yet: the admin of the
-workspace calls `signin.networkGet` and `signin.networkSet` through the API.
+stop. The admin of the workspace
+keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+`signin.networkSet`.
 
 ### A locked-out tenant
 
 1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
    know (their account's address), not on an unverified message: this removes a protection.
 2. Open a support session of that admin in the staff application. It is not checked against the list.
-   There is no screen yet: in it, call `signin.networkGet`, note the ranges it shows, then
-   `signin.networkSet` with `{ cidrs: [], version, reason }`: the `version` it showed and why you do it, in
-   words the workspace may read (it stands in the workspace's own audit log, beside your name). A support
-   session can only empty the list, never save one.
-3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, calls
-   `signin.networkGet`, reads the `address` it shows and saves the corrected list (a sign-in no older than
-   15 minutes). A list that does not hold the caller's own address is refused. This needs the key
+   In it, open `/settings/network` by its address, note the ranges it shows, write why you do it under "Reason", in
+   words the workspace may read (it stands in the workspace's own audit log, beside your name), and press
+   "Remove the list", and confirm. A support session can only remove the list, never save one. The same without the page:
+   `signin.networkSet` with `{ cidrs: [], version, reason }`, the `version` as `signin.networkGet` showed it.
+3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, opens
+   `/settings/network`, reads the address under "Your address now" and saves the corrected list (a sign-in no older
+   than 15 minutes). A list that does not hold the caller's own address is refused. This needs the key
    `signin.network`; without it the workspace stays without a list.
 
 Switching the key off for the tenant does not help: the list stays in force.
@@ -4966,7 +5050,7 @@ After a deletion that failed past the line the same calls answer `CONFLICT` `del
 
 **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
 
-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `posted_unreadable` (an automatic one: the tenant's database could not be asked for posted financial documents; nothing was deleted), `document_file_missing`, `document_file_altered`, `no_file_store` and `documents_incomplete` ("Posted documents of a deleted tenant" below; nothing was deleted, unless `progress.removalStartedAt` is there), `PostgresError` in phase `objects` without `progress.removalStartedAt` (the tenant's writes could not be ended, for example because one of them took longer than 2 seconds; nothing was deleted, and the alert shows the code as `other`), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. What comes then depends on who asked for the deletion that failed (`requestedBy` in `lifecycle.operations`):
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `posted_unreadable` (an automatic one: the tenant's database could not be asked for posted financial documents; nothing was deleted), `document_file_missing`, `document_file_altered`, `no_file_store` and `documents_incomplete` ("Posted documents of a deleted tenant" below; nothing was deleted, unless `progress.removalStartedAt` is there), `PostgresError` in phase `objects` without `progress.removalStartedAt` (the tenant's writes could not be ended, for example because one of them took longer than 2 seconds; nothing was deleted, and the alert shows the code as `other`), `not_closed_for_deletion` ("A tenant that its database does not let go" below), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. What comes then depends on who asked for the deletion that failed (`requestedBy` in `lifecycle.operations`):
 
 - **Nobody, the system started it (`requestedBy` is empty, `reason` is `automatic`).** Do not start it again by hand. With the cause gone a new one is made after 24 hours, with a new email and 7 full days, as long as the feature is on for the tenant, and it asks again for posted financial documents. If the feature has been switched off for the tenant since, no new one comes: go on as for a deletion by staff.
 - **Staff.** Look for invoices of the customer's own record types (next paragraph), then run `tenants.delete` again: it asks for the number of posted documents anew and makes a new operation, which deletes what is left. What an earlier run removed is not removed or counted twice.
@@ -4993,6 +5077,20 @@ Retained files of the failed run stay registered (`lifecycle.archives` lists the
 4. Check that it ended `done` and that `lifecycle.certificate { tenantId }` answers.
 
 Nobody else finishes it: with the automatic deletion off for the tenant nothing starts by itself. The alert `lifecycle_failed` stays open until a later deletion is done, whoever asked for it.
+
+**A tenant that its database does not let go** (`errorCode` `not_closed_for_deletion`). The tenant's database lets rows go only of a tenant that a deletion closed there. Its row says something else. Nothing was removed, unless `progress.removalStartedAt` is there. Read the row as `erp_migrator` on that tenant database:
+
+```
+select set_config('app.tenant_id', '<tenant id>', false);
+select state, closed_for, changed_at from hosting.tenants where tenant_id = '<tenant id>';
+```
+
+- `read_only` with an empty `closed_for`, or `incoming`: a move is under way, or somebody set it by hand. Wait until the move has ended and ask for the deletion again. Is none under way, take the row away with `select hosting.set_state('<tenant id>', null, null);` and ask again: the deletion closes the tenant anew by itself.
+- `moved`: the tenant left this database. Never take the row away: it refuses requests that still come here. Compare `platform.tenants.database_id` with `moved_to`, correct what the platform says, and ask again.
+- `restored`: this is a restored copy, not the database the tenant works in. Correct `platform.tenants.database_id` and ask again.
+- `active`, no row, or `read_only` with `deletion`: the tenant was opened while the deletion ran. Ask again.
+
+Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 
@@ -5112,11 +5210,11 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 **It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
-**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
+**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose day has passed: `deleteAt` of `lifecycle.retention { tenantId }`, at least 90 days after the closing or the last paid day for a customer, 30 days after the closing for a trial that never paid ("Delete one tenant", "When to delete"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
-**What happens where it is on.** The tenant's day is 30 days after it was closed (`tenants.close` sets the date), or later when staff gave more time. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
+**What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself: cancel it at Stripe when the customer is to be charged no more. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
 
 **Switch it on for one tenant (only once the review above is done).**
 
@@ -5151,7 +5249,7 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 **A restore run left open.** While a restore of the tenant is open ("Restore one tenant to a past moment") nothing is deleted: the deletion ends `failed` with `restore_open`, and the alert `lifecycle_failed` names it. Find the run with `tenantRestore.list` and end it with `tenantRestore.cancel { runId }`, or let it finish. Do not leave it open: 24 hours after each such failure a new deletion is made, and the customer gets one more email. A finished restore does not move the day; if the customer needs time to look at the result, give more time (below).
 
 - See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days, but not one that is paused.
-- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (never less than the tenant has anyway: 90 days, or 30 for a trial that never paid, else `too_small`; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
 - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`, also when it is paused. The hold lasts until the tenant is closed again, also when the feature is switched off and on. A deletion that is `running` cannot be cancelled; switch the feature off, which stops an automatic one that has not crossed the line.
 - Delete at once: `tenants.delete` takes the waiting deletion over, paused or not. From then on it is a deletion by staff: no switch, no day and no email count any more.
 
@@ -5159,8 +5257,8 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the 30 days start again |
-| `extended` | staff gave more time | nothing; a new one is made, at the earliest 7 days before the new day |
+| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the days start again, and the day is never earlier than before |
+| `extended` | staff gave more time, or the tenant is kept longer than when it was made | nothing; a new one is made, at the earliest 7 days before the new day |
 | `switched_off` | the feature was switched off | nothing; switched on again, a new one is made with a new email |
 | `not_due` | the last look found the 7 days since the email not over | nothing; a new one is made. If it comes back, compare the clocks |
 | `posted_documents` | the tenant has a posted financial document | "Kept for its posted documents" above; the hold lasts until the tenant is closed again |
@@ -6001,7 +6099,7 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A workspace that took payments is closed or deleted.** Closed, it goes on settling: events about its payments are worked off, open payments are looked at, and a refund that was asked for is sent; the admins are told by mail. Nothing has to be done before a closing, and a workspace opened again carries on as if it had never been closed. No new payment begins and no refund can be asked for while it is closed; the tenant gives money back in Stripe's dashboard, and the events bring it here.
 
-**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting.
+**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting. A refund cannot be settled or cancelled while the workspace's database is held closed by something else (a move): when refunds do not go on, look at the row of `hosting.tenants` as well ("A tenant that its database does not let go" above) and end that first.
 
 1. In the staff application open the workspace, Overview, "Show open refunds". You need the permission "End refunds of closed workspaces", which only `owner` has. Each look leaves a row in the workspace's own log.
 2. Without a code, or with `refund_stuck`: see that the worker runs and that Stripe answers; the refund is tried every hour, an old one once a day.
@@ -6022,17 +6120,19 @@ This ends when the deletion of the workspace begins to remove rows, and stays en
 
 One mode for all tenants, in `platform.assistant_switch`.
 
-**Until TAS1 is in the product this switch stops nothing a user sees:** only `runAction` asks it, and
-nothing calls `runAction` yet. To stop the AI chat that exists today, take `ai.chat` away from the
-tenants concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds): `ai.ask`,
-`ai.converse` and `ai.actionConfirm` all refuse without it.
+The switch stops what asks it: `runAction`, and since track TAS1 the turns of the assistant, a press on a
+proposal of a turn and `assistantFiles.add` (refused in `off` only). It does **not** stop the old AI chat
+(`ai.ask`, `ai.converse` and the proposals of that chat). **In an emergency do both:** set the mode, and take `ai.chat`
+away from each tenant concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds). Without `ai.chat`
+the chat answers nothing and none of its proposals can be confirmed; the assistant of that tenant stops too, as it
+needs the key.
 
-| Mode | Effect on `runAction` | Use it |
+| Mode | Effect | Use it |
 | --- | --- | --- |
 | `on` | as each user chose | normally |
-| `ask_always` | every save is asked; a permit is refused | unasked saves are wrong |
-| `read_only` | only `read` rows run | the assistant changes things it should not |
-| `off` | refuses everything | it must do nothing |
+| `ask_always` | every save is asked; no permit is requested and none saves. A press on a proposal still saves | unasked saves are wrong |
+| `read_only` | turns read and answer; nothing is proposed, and a press on a turn's proposal is refused | the assistant changes things it should not |
+| `off` | `assistant.send` is refused, a running turn stops before its next request, a press on a turn's proposal is refused | it must do nothing |
 
 **Set it.** Staff call `assistantSwitch.set` with `mode` and a `reason` (3 to 500 characters); there
 is no screen yet. It needs the staff permission `jobs.manage`, which of the seeded roles only the
@@ -6042,28 +6142,36 @@ process within 10 seconds.
 
 **See it.** `assistantSwitch.get` gives the mode, reason, who and when.
 
-**One tenant only:** take the feature key `assistant.core` away from the tenant (within 30 seconds).
-Today it guards only the user's own settings (`assistant.settingsGet`, `.settingsSet`); TAS1 asks for
-it for the assistant itself.
+**One tenant only:** take the feature key `assistant.core` away from the tenant (within 30 seconds). Its turns
+stop, and a press on a proposal of a turn is refused at once, because the key is read again for it. The old chat
+goes on here too.
 
 **When the database cannot be read:** a process answers the last value it read for up to 5 minutes,
 then `off`; a process that never read answers `off`. The failure is reported as `assistant-mode`, at
 most once a minute. A missing row reads `off`.
 
-**What the switch does not stop.** Only `runAction` asks `assistantMode()`. These AI features of the
-assistant do not, and each has its own key:
+**What the switch does not stop.** These AI features of the assistant's neighbourhood do not ask it, and each
+has its own key:
 
 | Feature | Key | Procedures |
 | --- | --- | --- |
-| Questions to the AI | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
-| Confirming an open proposal | `ai.actions` | `ai.actionConfirm` |
-| Files given to the assistant | `assistant.files` | `assistantFiles.*` |
+| Questions to the AI (the old chat) | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
+| Confirming a proposal of the old chat | `ai.actions` (or `ai.chat` or `ai.history`: it needs all three) | `ai.actionConfirm` |
+| Files already given (all but `add`) | `assistant.files` | `assistantFiles.*` |
 | Screens made of blocks | `assistant.screens` | `screens.check` |
 
-So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
-To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
-make the change by hand on the record's page. No other AI feature of the product (builder help, inbox
-replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks the switch either.
+**What can still be confirmed after the stop.** In `off` and `read_only`:
+
+- **a proposal of the old chat: yes**, each for 60 minutes after it was made. That holds for those open at the stop
+  and for new ones, because the chat goes on proposing. Waiting an hour therefore stops nothing: take `ai.chat` away
+  (or only `ai.actions`: the chat then still answers but proposes nothing; the tenant's assistant stops too);
+- **a proposal of a turn of the assistant: no**, whatever its kind and whether its save had begun.
+  `ai.actionConfirm` asks the mode and `assistant.core` for it (`refuseWhileStopped` in
+  `packages/server/src/ai/actions.ts`). It is not thrown away: it can be dismissed, and when the mode is `on` or
+  `ask_always` again within its 60 minutes it can be confirmed (one whose save had begun also later).
+
+A save or a workflow that was started before the stop runs to its end. No other AI feature of the product (builder help, inbox replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks
+the switch.
 
 **`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
 and KAS16 at their targets.
@@ -6304,3 +6412,85 @@ They are written by the job `invoicing.recalc`. Check that the worker runs and l
 
 A payment is never changed. Void it (`invoicing.payments.void`, with `id` and `reason`) and record it again. A locked period refuses the void and the new payment: reopen it first (`finance.periods.reopen`). `refund_exceeds` on a void means a refund counts against that money: void the refund first. After an answer that never came, look at `invoicing.payments.list` before recording again.
 
+## The assistant
+
+(Track TAS1. Not yet run against a real model; how it works is `docs/ARCHITECTURE.md`, "The assistant (track
+TAS1)".)
+
+**Costs run up.** Read the tokens in `usage.daily` of the staff API (table `platform.usage_daily`): the metric
+`ai_tokens.assistant` for the turns and `ai_tokens.assistant.permit` for the permit requests; both are also in
+`ai_tokens`. Per turn US$ 0.50 and 200,000 tokens, asked before each
+request, so the last request can go a little over. Per day 200 turns a user (`assistant.user_day`) and
+5,000 a workspace (`assistant.tenant_day`), refused in both modes of the limits; per month the tokens of
+`ai.tokens_month`, which has no value unless a plan, an override or a trial offer sets it (a trial: 200,000 by default,
+about five questions of the assistant) and is refused only where limits are
+enforced (with `ai.overage` the use above it is billed instead). Change one with `overrides.setLimit` or `plans.setLimit`. Figures, calculated from
+`packages/server/src/ai/prices.ts` (Opus 5.5: the assistant uses the model of `AI_MODEL`, which is to be
+`claude-opus-5-5`; another model there, in `AI_FALLBACK_MODEL` or in `AI_TASK_OVERRIDES` has another price) and the token counts of `docs/design/part-46.md`, not measured: a
+question of 3 steps about US$ 0.07, one that finds no cache (the first, or after 5 minutes' pause) about 0.045 more, a conversation of five about
+0.40, a permit about 0.005; the model's own thinking may add half. At 10 questions on 21 days a user costs about
+US$ 15 a month (up to 23 when every question stands alone), and about 8 million tokens of `ai_tokens` (about 38,000 a question, the part read from the cache
+included).
+
+**Stop or slow it down.** `assistantSwitch.set` with `off` ends the costs of the turns ("Stop the assistant for
+everybody" above). `ask_always` is for wrong saves (nothing is saved unasked); of the costs it saves only the permit
+requests. To slow one tenant down, lower its `assistant.user_day` or `assistant.tenant_day`. A process keeps the mode
+for 5 seconds and waits at most 4 for a read, so both modes hold within 10 seconds. A running turn starts no request to
+the model after that (all tenants), or after 30 seconds (one tenant whose `assistant.core` you take away); a request
+under way ends by itself, within 25 seconds of the start of its call. Last measured (KAS10): last model request 4.91 s after `off` for all, 29.82 s
+after the key was taken from one tenant. **`off` does not stop the old chat** (`ai.ask`, `ai.converse` and the
+proposals of the chat, old and new): its stop is the key `ai.chat`.
+
+**The provider is down.** `assistant.send` and `.continue` answer `AI_UNAVAILABLE` and the turn stays `working`
+(a turn whose connection broke in its seventh and last call ends instead). The user goes on later. When the provider is only overloaded (429, 529, 503, 408, 409) the answer is `working`
+with a wait; the browser waits up to 60 seconds in all and then cancels the turn. A turn left for 2 minutes is
+ended by the user's next message, with what was saved told.
+
+**Turns stuck in `working`.** The user can cancel. Otherwise the next message, the job of the turn (15 minutes
+after its first proposal) or the daily job `assistant.turns.expire` ends it. Staff cannot read the table, by
+design. A turn the job cannot end is logged as `assistant.turn_not_ended` with its id; it stays, and a save is
+never deleted untold. Do not delete rows by hand.
+
+**`assistant.autosave`** is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
+KAS16 at their targets. KAS11 cannot reach its target with the closed forms of today, so this is its owner's
+decision (`docs/HUMAN_TODO.md` 46.TAS1-2). The key goes to no account before track TAS1 is in `main`.
+
+**Before limits are enforced** (`LIMITS_ENFORCE=1`), settle item 12.T06C-3: a thinking turn holds a place of the
+requests in flight, so four turns at work keep a tenant's fifth request, also a cancel, waiting.
+
+
+## A version went back (track TAB3)
+
+A test tries a new version of something. The engine can put the winner into use and can bring the old one back by itself.
+These alerts tell staff what happened. **Nothing has to be answered to stay safe.** The test is named by its id, a
+tenant's test also by `tenantId` in the details. Look it up with `experiments.get` and `experiments.events`, and what was
+put into use with `experiments.applies.list` (each with `tenantId` for a tenant's test; looking is recorded in the
+tenant).
+
+The seven alerts of this brake are named in the paragraph beside `experiment_figures_missing`, which has its own text.
+
+- **A winner waits** (`experiment_waits`): the engine found a winner that only staff may put into use; the test goes on
+  as before. Look at the figures (`experiments.report`), then `experiments.decide` with the challenger or `keep`, the
+  `rev` you saw and a reason. Without an answer the test ends as declined after 30 days.
+- **A winner is in use and watched** (`experiment_applied`): it is watched for 14 days and some still get the old version.
+  For a test of the platform the alert stands only when the AI or a kind put it in. Do nothing, or take it back with `experiments.undo` and the id of the apply.
+- **A winner was taken back** (`experiment_returned`): a limit refused it, it turned worse, or staff undid it; the old
+  version is in use again. Read the events to see why. If it was a limit that is wrong, look at the list
+  (`experiments.limits.get`, `experiments.limits.history`). The alert goes after 7 days.
+- **A winner turned worse** (`experiment_worse`): staff put it into use, so it stays. Take it back with
+  `experiments.undo` if you want the old one.
+- **It could not be changed back or put into use** (`experiment_undo_blocked`): somebody changed the thing since, and
+  that change stays. An undo refused this way answers `changed_since`. Look at what is in use now and set by hand what
+  you want; the engine will not overwrite it. The alert goes after 7 days.
+- **A limit refused the old version** (`experiment_none_allowed`, critical) means one of two things. Either nothing could
+  be given out at all, or a watched winner stood in for the old version: people are served, but there is nothing to go
+  back to. In both cases correct the list (`experiments.limits.save`, with the `rev` from `experiments.limits.get` and a
+  reason), or change the thing itself so that it keeps the limit.
+- **The watch is silent** (`experiment_watch_silent`, critical): no watch confirmed a test of the platform in time, so
+  everybody has the old version. Check that the platform's tick runs (part `experiments`) and its error reports; a test
+  that cannot get on can be ended with `experiments.stop`. A tenant's silent watch has no alert.
+
+**Switch testing off.** `experiments.switch` with `scope` `all`, `kind:<key>` or `tenant:<id>`, `off: true` and a reason
+(permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
+wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
+(`off: false`).

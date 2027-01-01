@@ -1,6 +1,5 @@
 // Stand-in kinds of test whose results the engine measures: one per home, with the answers a test sets.
 import type { Scope } from '@erp/experiments';
-import { passGatesForTests } from '../../src/experiments/gates.ts';
 import {
   defineTestKind,
   removeTestKindForTests,
@@ -43,17 +42,15 @@ export function measuredKinds() {
 /** How many callers of this worker use the kinds now. */
 let users = 0;
 
-/** Defines both kinds and opens their gates; answers the undo. The last undo forgets the answers too. */
+/** Defines both kinds; answers the undo. The last undo forgets the answers too. */
 export function useMeasuredKinds(): () => void {
   const all = [platform, tenant];
   for (const kind of all) if (!testKind(kind.key)) defineTestKind(kind);
-  const closers = all.map((kind) => passGatesForTests(kind.key));
   users += 1;
   let done = false;
   return () => {
     if (done) return;
     done = true;
-    for (const close of closers) close();
     users -= 1;
     if (users > 0) return;
     answers.clear();
