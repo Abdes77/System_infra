@@ -36,11 +36,9 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
  * writing of the device copy. A file of re-exports in the runtime must have no code of its own: used
  * at the start, it would bring all it names (`device/load-boot-offline.ts`).
  *
- * `settings`: the start and the lazy components share the settings files of `@erp/print` and
- * `@erp/blocks`, which the bundler would cut into a dozen small files that compress badly.
- * `contracts`: a group also takes what its files import. In a file of their own the contracts that
- * nearly every chunk names stay as they are when a settings file changes; in one file with the
- * settings each such change would replace 582 kB of the client, not 249.
+ * `contracts`: nearly every chunk names them, so in a file of their own they stay as they are when
+ * something else of the start changes, and the other chunks with them. The settings of the blocks
+ * are no part of the start any more (`@erp/blocks/standard`), so they need no group.
  */
 const SHELL = [
   { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
