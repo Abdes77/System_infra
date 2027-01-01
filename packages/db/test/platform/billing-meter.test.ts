@@ -5,23 +5,44 @@
 // rolled back and assert only on the tenants planted there. The cases with two connections commit
 // tenants of their own and delete them. The calendar cannot be moved: a month ends in these
 // tests by moving a tenant's rows and use one month back.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeterDue, SqlRunner } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
 import { closeConnections, newTenantId as uuid, withConn } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS } from '../dated/scratch.ts';
 import { feedCopies } from '../feed-copy.ts';
+import { heldConn } from '../held-conn.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
 // On GitHub everything here stands still for about 5 s in some runs, each time in another case (F-KEEPER55-1,
-// its cause is not known). No case measures time, so that pause is no verdict on one.
+// its cause is not known). No case measures time, so that pause is no verdict on one. In a case that takes
+// over 2 s the server writes twice a second into its own log what each session of this database does or waits
+// for; GitHub prints that log at the end of the job. To be removed with the finding.
 vi.setConfig({ testTimeout: 30_000 });
+const watcher = heldConn('migrator', 'platform', 60_000);
+const NOTE = `do $note$ declare s record; begin
+  for s in select * from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() loop
+    raise log 'billing-meter stands still: pid % (%), %, waits for % %, statement since %: %', s.pid, s.backend_type,
+      s.state, s.wait_event_type, s.wait_event, clock_timestamp() - s.query_start, left(s.query, 200);
+  end loop;
+  raise log 'billing-meter stands still: that was all at %', clock_timestamp();
+end $note$`;
+let watching: ReturnType<typeof setInterval> | undefined;
+beforeEach(() => {
+  const start = performance.now();
+  watching = setInterval(() => {
+    if (performance.now() - start > 2000) void watcher.run((c) => c.query(NOTE)).catch(() => {});
+  }, 500);
+});
+afterEach(() => clearInterval(watching));
 const copies = feedCopies('erp_meter_');
 beforeAll(async () => {
   (await copies.make()).stubOnly();
+  await watcher.run((c) => c.query('select 1'));
 }, SCRATCH_TIMEOUT_MS);
 afterAll(async () => {
+  watcher.close();
   vi.unstubAllEnvs();
   await closeConnections();
   vi.resetModules();
