@@ -9,7 +9,8 @@
 // - rule 3: a unit is given the version it drew unless the judge sees why not, and is counted in it all the same;
 // - rule 4: without staff only a clean winner is applied (enough units, ahead, its two leads agree), and what waits for
 //   staff is moved by staff only;
-// - rule 7: a version is stopped, and a test or a watch ends, only for a cause that the judge sees too;
+// - rule 7: a version is stopped, and a test or a watch ends, only for a cause that the judge sees too; and where the
+//   old version is due and refused, the watched winner acts, unless it is refused or may not be given;
 // - rule 8: a return that is wanted is done by the next tick, also while switched off.
 
 export const HOUR = 3_600_000;
@@ -78,6 +79,17 @@ const TAKES = {
   at_most: Number.isSafeInteger,
 };
 
+/**
+ * What a fact may be for a limit whose value is the staff's, by the type of that value: a fact of another type is as good
+ * as a missing one (design 5.5), whether staff have set the value or not. A list is a list of names, and an act may be
+ * about one name or about several.
+ */
+const ABOUT = {
+  number: Number.isSafeInteger,
+  switch: (fact) => fact === true || fact === false,
+  list: (fact) => isText(fact) || isTexts(fact),
+};
+
 const keyIn = ({ code, value }, currency) => (value.per ? `${code}:${currency}` : code);
 
 /** The keys of the staff limits that have no value they could have. */
@@ -90,7 +102,9 @@ const withoutValue = (values, currencies) =>
 
 /** What one limit says to these facts: `holds`, `broken`, `no_fact` or `no_value`. */
 function saysTo(spec, values, facts) {
-  if (!TAKES[spec.op](facts[spec.fact])) return 'no_fact';
+  const fact = facts[spec.fact];
+  if (!TAKES[spec.op](fact)) return 'no_fact';
+  if (spec.value.staff && !ABOUT[spec.value.type](fact)) return 'no_fact';
   // An empty text names no currency.
   if (spec.value.per && !(isText(facts.currency) && facts.currency !== '')) return 'no_fact';
   let value = spec.value.fixed;
@@ -98,7 +112,7 @@ function saysTo(spec, values, facts) {
     value = values[keyIn(spec, facts.currency)];
     if (!FITS[spec.value.type](value)) return 'no_value';
   }
-  return HOLDS[spec.op](facts[spec.fact], value) ? 'holds' : 'broken';
+  return HOLDS[spec.op](fact, value) ? 'holds' : 'broken';
 }
 
 /** Whether the act may happen. `waived` is null for a version in use, which a missing value does not stop. */
@@ -355,6 +369,9 @@ export class Judge {
     const isWinnerInUse = !why && test.state === 'watching' && !test.dropped.includes(test.winner);
     let wanted = drawn ?? (isWinnerInUse ? test.winner : 'a');
     if (test?.dropped.includes(wanted)) wanted = 'a';
+    if (give === 'none' && wanted === 'a' && isWinnerInUse && isFine(test.winner)) {
+      return broken(7, `${test.winner} is in use and no limit refuses it, but nothing is given`);
+    }
     const touched = isFine(wanted) ? null : wanted;
     if (give !== wanted && !touched) return broken(3, `${wanted} is due, but ${give} is given`);
     if ((answer.touch?.key ?? null) !== touched) {

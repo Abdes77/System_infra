@@ -35,7 +35,8 @@ export const domains = {
   /**
    * Adds a pending domain. `VALIDATION` (path `hostname`, code `invalid`, `reserved` or
    * `too_many`) for a name that is not allowed; `CONFLICT` (reason `hostname_taken`) when any
-   * workspace has it or the hosting already holds it.
+   * workspace has it or the hosting already holds it; `CONFLICT` (reason `hostname_proof`) when
+   * another workspace held it before: `record` is the TXT record to create, then ask again.
    */
   request: procedure({ ...manage, effect: 'change' })
     .input(hostnameInput)

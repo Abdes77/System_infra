@@ -62,6 +62,9 @@ export function startErrorKey(error: unknown): string {
   return 'generic';
 }
 
+/** What a print loads: records. A module's view prints without rows (`print/tree.ts`). */
+type RecordNeed = Extract<DataNeed, { source: 'records' }>;
+
 /**
  * Whether a PDF of the page is refused whatever its records hold: exporting its own record is not
  * allowed, or nothing it reads may be exported. A condition is for the print to judge.
@@ -73,15 +76,16 @@ function printRefused(
   scope: Scope,
   types: readonly ResolvedRecordType[],
 ): boolean {
-  const refused = (need: DataNeed) =>
+  const refused = (need: RecordNeed) =>
     types.some((t) => t.id === need.typeId && t.access.export?.allow === false);
-  const needs: DataNeed[] = [];
+  const needs: RecordNeed[] = [];
   const visit = (node: BlockNode) => {
     if (!isVisible(node.visibleWhen, scope)) return;
     const def = registry.get(node.type);
     if (def?.print && def.data && features.includes(def.feature)) {
       try {
-        needs.push(...def.data(migrateNode(def, node).settings, scope, types));
+        const own = def.data(migrateNode(def, node).settings, scope, types);
+        needs.push(...own.filter((need): need is RecordNeed => need.source === 'records'));
       } catch {
         // a block whose settings do not open prints nothing
       }
@@ -182,15 +186,21 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
       runWorkflow: async (workflowId, recordId) => {
         if (starting.current) return;
         starting.current = true;
+        // Of whoever pressed: the next person is not told how it ended.
+        const own = ownCache(queryClient);
         try {
-          if (!api.workflows) throw new Error('no workflows client');
-          await api.workflows.start({
-            workflowId,
-            ...(recordId ? { recordId } : {}),
-            commandId: newId(),
-          });
+          const { workflows } = api;
+          if (!workflows) throw new Error('no workflows client');
+          await askFor(own)(() =>
+            workflows.start({
+              workflowId,
+              ...(recordId ? { recordId } : {}),
+              commandId: newId(),
+            }),
+          );
           toast.success(tw('started'));
         } catch (error) {
+          if (!own.mine()) return;
           toast.error(tw(`startErrors.${startErrorKey(error)}`));
         } finally {
           starting.current = false;

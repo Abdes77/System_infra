@@ -1,8 +1,11 @@
 // The CRM template end to end on acme: as sales, create a company, a contact for it and a deal,
 // move the deal on the board and see the dashboard figures change; as viewer, the amount of a
-// deal is nowhere on the page and the "Settings" group is absent (it is the admin's).
+// deal is nowhere on the page and the "Settings" group is absent (it is the admin's). The page of a
+// deal: its name, its stage and the way back in the head, and what a person sees there who may not
+// read the name.
+import { randomUUID } from 'node:crypto';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { apiSignIn, browserFetch, call, signIn, tenantHost, unique } from './helpers';
 
 const ACME = tenantHost('acme');
 const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
@@ -66,6 +69,7 @@ test.use({ viewport: { width: 2400, height: 1000 } });
 const created: { type: string; labelKey: string; name: string }[] = [];
 
 test.afterEach(async ({ browser }) => {
+  if (created.length === 0) return;
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
@@ -92,8 +96,9 @@ test('sales: a company, a contact and a deal; the deal moves on the board; the d
   );
 
   // The sidebar: Today first, then Dashboard; Inbox; Sales with Deals (Board, List), Companies and
-  // Contacts; Tasks; Meetings; Notes; no Settings. The seed switches the features of Inbox and
-  // Meetings on for acme.
+  // Contacts; Tasks; Meetings; Notes; Notifications, whose text goes on with the count of what is
+  // unread; no Settings. The seed switches the features of Inbox, Meetings and Notifications on for
+  // acme.
   await page.goto(url(s.pageId('dashboard')));
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   for (const name of ['Today', 'Dashboard', 'Inbox', 'Tasks', 'Meetings', 'Notes']) {
@@ -106,6 +111,7 @@ test('sales: a company, a contact and a deal; the deal moves on the board; the d
     'Tasks',
     'Meetings',
     'Notes',
+    /^Notifications(\s*\d|$)/,
   ]);
   await sidebar(page).getByText('Sales', { exact: true }).click();
   for (const name of ['Companies', 'Contacts']) {
@@ -270,4 +276,160 @@ test('viewer: the amount of a deal is nowhere, and the Settings group is absent'
   await admin.goto(`http://${ACME}/`);
   await expect(sidebar(admin).getByText('Settings', { exact: true })).toBeVisible();
   await adminContext.close();
+});
+
+/** The head of the open page: its title, its status and the way back. */
+const head = (page: Page) => page.locator('article [data-slot="page-header"]');
+const badge = (page: Page) => head(page).locator('[data-slot="page-badge"] [data-type="choice"]');
+
+test('the page of a deal: its name as the title, its stage, the way back; an edit shows at once', async ({
+  page,
+}) => {
+  const s = await setup(page, 'sales@acme.test');
+  const [name, renamed] = [unique('Page'), unique('Renamed')];
+  const made = await call(page, ACME, 'records.create', {
+    typeId: s.typeId('deal'),
+    values: { [s.fieldId('deal', 'name')]: name, [s.fieldId('deal', 'stage')]: 'proposal' },
+  });
+  expect(made.status).toBe(200);
+
+  try {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/rpc/records/get')) asked.push(request.postData() ?? '');
+    });
+    await page.goto(`${url(s.pageId('deal_detail'))}?item=${made.data.id}`);
+    const title = page.getByRole('heading', { level: 1 });
+    await expect(title).toHaveText(name);
+    await expect(title).toHaveCount(1);
+    await expect(badge(page)).toHaveText('Proposal');
+    await expect(page.locator('article [data-slot="detail-block"]')).toContainText(name);
+    // The head shows what the block reads and asks for nothing itself: the record is read by the
+    // page's loader and once more by the block, as before the head had a name.
+    expect(asked.length).toBeLessThanOrEqual(2);
+
+    // Edited in the drawer over the page: the head has the new name and stage without a reload.
+    await page.evaluate(() => Object.assign(window, { notReloaded: true }));
+    await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(drawer(page).getByRole('heading', { name: 'Edit deal' })).toBeVisible();
+    await field(drawer(page), s.fieldId('deal', 'name')).locator('input').fill(renamed);
+    await field(drawer(page), s.fieldId('deal', 'stage')).locator('select').selectOption('won');
+    await drawer(page).getByRole('button', { name: 'Save' }).click();
+    await expect(drawer(page).locator('[data-slot="detail-block"]')).toContainText(renamed);
+    // The drawer keeps the title of its page.
+    await expect(drawer(page).getByRole('heading', { name: 'Deal', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer(page)).toHaveCount(0);
+    await expect(title).toHaveText(renamed);
+    await expect(badge(page)).toHaveText('Won');
+
+    // The way back: the page's own title, which leads to the deals in the app.
+    const back = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
+    await expect(back).toHaveText('Deal');
+    await back.click();
+    await expect(page).toHaveURL(url(s.pageId('deal_list')));
+    await expect(title).toHaveText('Deals');
+    expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
+  } finally {
+    // Here and not after the test: this page is signed in already.
+    for (const label of [name, renamed]) {
+      await removeNamed(page, s.typeId('deal'), s.fieldId('deal', 'name'), label);
+    }
+  }
+});
+
+test('who may not read the name of a deal sees the title of the page', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await apiSignIn('admin@acme.test', ACME);
+  /** The data of an answer that must be 200. */
+  const ask = async (procedure: string, input: unknown = {}) => {
+    const { status, data } = await admin.call(procedure, input);
+    expect(status, `${procedure}: ${JSON.stringify(data)}`).toBe(200);
+    return data;
+  };
+  const { config } = (await ask('config.resolved')) as { config: Config };
+  const deal = config.recordTypes.find((t) => t.key === 'deal');
+  const idOf = (key: string) => deal?.fields.find((f) => f.key === key)?.id as string;
+  const [nameId, stageId] = [idOf('name'), idOf('stage')];
+  const typeId = deal?.id as string;
+  const name = unique('Secret');
+  const versionBefore = (await ask('builder.versions')).versions[0].version as number;
+  const made = await ask('records.create', {
+    typeId,
+    values: { [nameId]: name, [stageId]: 'proposal' },
+  });
+
+  // A role from which the name is hidden, and a page of a deal that this role may open.
+  const mark = unique('x_nameless').replaceAll('-', '_');
+  const [roleId, pageId] = [randomUUID(), randomUUID()];
+  const add = (kind: string, id: string, key: string, body: unknown) => ({
+    op: 'add',
+    object: { id, kind, key: `${mark}_${key}`, body },
+  });
+  const settings = {
+    typeId,
+    recordId: { var: 'page.item' },
+    sections: [{ fields: [nameId, stageId] }],
+  };
+  const context = await browser.newContext();
+  let userId: string | undefined;
+  try {
+    const { draft } = await ask('builder.draftGet');
+    if (draft.open) await ask('builder.draftDiscard', { expectedRev: draft.rev });
+    const applied = await ask('builder.draftApply', {
+      expectedRev: (await ask('builder.draftGet')).draft.rev,
+      ops: [
+        add('role', roleId, 'role', {
+          name: { en: mark },
+          grants: {},
+          rules: { [typeId]: { read: { allow: true }, fields: { [nameId]: 'hidden' } } },
+        }),
+        add('page', pageId, 'page', {
+          title: { en: 'One deal' },
+          params: [{ name: 'item', type: 'id', required: true }],
+          vars: [],
+          root: { id: randomUUID(), type: 'detail', v: 1, settings },
+        }),
+        add('nav_item', randomUUID(), 'nav', { label: { en: 'One deal' }, order: 1, pageId }),
+      ],
+    });
+    await ask('builder.publish', { baseVersion: applied.baseVersion, expectedRev: applied.rev });
+
+    const email = `${unique('nameless')}@example.test`;
+    const invitation = await ask('members.invite', { email, roleIds: [roleId] });
+    const page = await context.newPage();
+    await signIn(page, email, ACME);
+    const accepted = await browserFetch(page, ACME, '/api/auth/organization/accept-invitation', {
+      invitationId: invitation.id,
+    });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    // The server keeps the roles of a member for up to half a minute.
+    await expect
+      .poll(
+        async () => {
+          const { data } = await call(page, ACME, 'me.get');
+          userId = data?.user?.id;
+          return data?.roles?.map((r: { id: string }) => r.id);
+        },
+        { timeout: 45_000, intervals: [250] },
+      )
+      .toEqual([roleId]);
+
+    await page.goto(`${url(pageId)}?item=${made.id}`);
+    // The record is there, with its stage; its name is nowhere.
+    await expect(badge(page)).toHaveText('Proposal');
+    await expect(page.locator('article [data-slot="detail-block"]')).toContainText('Proposal');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('One deal');
+    await expect(page.locator('body')).not.toContainText(name);
+    await expect(head(page)).not.toContainText(made.id);
+  } finally {
+    await context.close();
+    if (userId) await admin.call('members.remove', { userId });
+    await admin.call('records.remove', { typeId, id: made.id, expectedVersion: made.version });
+    const { draft } = await ask('builder.draftGet');
+    if (draft.open) await ask('builder.draftDiscard', { expectedRev: draft.rev });
+    if ((await ask('builder.versions')).versions[0].version > versionBefore) {
+      await ask('builder.rollback', { toVersion: versionBefore });
+    }
+  }
 });

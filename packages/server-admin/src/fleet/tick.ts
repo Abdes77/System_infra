@@ -52,6 +52,11 @@ export interface FleetContext {
   cursorPrefix: string;
   /** Seam: only these tenants. */
   tenantIds?: readonly string[];
+  /**
+   * Seam: only the platform's own tests of these kinds. With `tenantIds` and without this a step over
+   * such tests looks at none.
+   */
+  kinds?: readonly string[];
 }
 
 export interface FleetPartReport {
@@ -78,6 +83,7 @@ export interface FleetTickOptions {
   /** Default `fleet`. */
   cursorPrefix?: string;
   tenantIds?: readonly string[];
+  kinds?: readonly string[];
   /** Default `defaultFleetParts()`. */
   parts?: readonly FleetPart[];
 }
@@ -296,6 +302,7 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
     left,
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+    ...(options.kinds ? { kinds: options.kinds } : {}),
   });
   const parts = options.parts ?? defaultFleetParts();
   const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };

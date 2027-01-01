@@ -4,10 +4,11 @@
 // is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
 // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
 // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
-// `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
-// and `knowledge` with those of TUI18, `network` and `audit-log` with those of TUI02, `portal` with
-// that of TUI23, and `workflows` with the page of TUI04S12. The menu entry `approvals` (TUI04S11) is
-// every member's with `workflows.approvals`, with the number of the approvals that wait for them.
+// `shared` with that of TAS5, `usage` and `modules` with those of TUI08, `channels`, `ai-replies`
+// and `knowledge` with those of TUI18, `sign-in` and `notifications` with part B of TUI01,
+// `network` and `audit-log` with those of TUI02, `portal` with that of TUI23, and
+// `workflows` with the page of TUI04S12. The menu entry `approvals` (TUI04S11) is every member's with
+// `workflows.approvals`, with the number of the approvals that wait for them.
 // `personal` came with the page of TUP5; its own cases are personal.test.ts.
 // `chat` with that of TUI16, and `print.outputs` ("My files") with that of TUI10: one entry of two
 // features.
@@ -37,6 +38,7 @@ afterAll(async () => {
 /** The features the entries and the Ask button name, but `core`, which every workspace has. */
 const KEYS = [
   'builder',
+  'signin.policy',
   'org.units',
   'money.entities',
   'money.currencies',
@@ -60,6 +62,7 @@ const KEYS = [
   'assistant.share',
   'device.copy',
   'ai.chat',
+  'notifications.inbox',
   'signin.network',
   'audit.log',
   'print.templates',
@@ -78,11 +81,12 @@ const ROWS: Row[] = [
     'all',
     KEYS,
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   ['none', [], '', 'members usage', false],
   ['only builder', ['builder'], 'builder', 'members usage', false],
+  ['only signin.policy', ['signin.policy'], '', 'members sign-in usage', false],
   ['only org.units', ['org.units'], '', 'members usage organisation groups', false],
   ['only money.entities', ['money.entities'], '', 'members usage legal-entities', false],
   ['only money.currencies', ['money.currencies'], '', 'members usage currencies', false],
@@ -103,6 +107,7 @@ const ROWS: Row[] = [
   ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
   ['only device.copy', ['device.copy'], '', 'members usage device', false],
   ['only ai.chat', ['ai.chat'], 'chat', 'members usage', true],
+  ['only notifications.inbox', ['notifications.inbox'], '', 'members usage', false],
   ['only print.templates', ['print.templates'], 'print.outputs', 'members usage', false],
   ['only reports.export', ['reports.export'], 'print.outputs', 'members usage', false],
   ['only workflows.approvals', ['workflows.approvals'], '', 'members usage', false],
@@ -111,20 +116,27 @@ const ROWS: Row[] = [
     'all but workflows.core',
     without('workflows.core'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but workflows.approvals',
     without('workflows.approvals'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but builder',
     without('builder'),
     'chat print.outputs',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    true,
+  ],
+  [
+    'all but signin.policy',
+    without('signin.policy'),
+    'chat builder print.outputs',
     'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
@@ -132,161 +144,168 @@ const ROWS: Row[] = [
     'all but org.units',
     without('org.units'),
     'chat builder print.outputs',
-    'members network audit-log usage legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but money.entities',
     without('money.entities'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but money.currencies',
     without('money.currencies'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but portal',
     without('portal'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but portal.links',
     without('portal.links'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but portal.domains',
     without('portal.domains'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but inbox.core',
     without('inbox.core'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but imports.scheduled',
     without('imports.scheduled'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but inbox.ai.reply',
     without('inbox.ai.reply'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but schedule.core',
     without('schedule.core'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies knowledge workflows voice shared device',
     true,
   ],
   [
     'all but knowledge.core',
     without('knowledge.core'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling workflows voice shared device',
     true,
   ],
   [
     'all but assistant.voice',
     without('assistant.voice'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows shared device',
     true,
   ],
   [
     'all but assistant.share',
     without('assistant.share'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
     'builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     false,
   ],
   [
     'all but print.templates',
     without('print.templates'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but reports.export',
     without('reports.export'),
     'chat builder print.outputs',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but print.templates and reports.export',
     KEYS.filter((k) => k !== 'print.templates' && k !== 'reports.export'),
     'chat builder',
-    'members network audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    true,
+  ],
+  [
+    'all but notifications.inbox',
+    without('notifications.inbox'),
+    'chat builder print.outputs',
+    'members network audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   ['only signin.network', ['signin.network'], '', 'members network usage', false],
@@ -295,14 +314,14 @@ const ROWS: Row[] = [
     'all but audit.log',
     without('audit.log'),
     'chat builder print.outputs',
-    'members network usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members network sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
   [
     'all but signin.network',
     without('signin.network'),
     'chat builder print.outputs',
-    'members audit-log usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+    'members audit-log sign-in usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
     true,
   ],
 ];
@@ -316,7 +335,7 @@ const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
   ],
   manageMembers: [
     'chat print.outputs',
-    'members network audit-log usage organisation groups portal portal-links voice shared',
+    'members network audit-log sign-in usage organisation groups portal portal-links voice shared',
   ],
   'config.edit.pages': ['chat builder print.outputs', 'portal-links voice shared'],
   'config.edit.data': ['chat builder print.outputs', 'portal-links voice shared'],
@@ -374,9 +393,10 @@ describe('me.get shell', () => {
         ).toEqual({
           user: admin ? user : mine,
           settings: admin ? settings : own,
-          // "Approvals" for every member; no "Settings" for a member who has none.
+          // "Approvals" and the own notifications for every member; no "Settings" for a member who has none.
           menu: [
             ...(on.includes('workflows.approvals') ? ['approvals'] : []),
+            ...(on.includes('notifications.inbox') ? ['notifications'] : []),
             ...(admin || own !== '' ? ['settings'] : []),
           ].join(' '),
           numbers: [],
@@ -397,7 +417,7 @@ describe('me.get shell', () => {
       expect([keysOf(shell.user), keysOf(shell.settings), keysOf(shell.menu)], set).toEqual([
         user,
         settings,
-        settings === '' ? 'approvals' : 'approvals settings',
+        settings === '' ? 'approvals notifications' : 'approvals notifications settings',
       ]);
     }
   }, 60_000);
@@ -421,6 +441,7 @@ describe('me.get shell', () => {
         to('members', 'members', 'shell:members.menu', 'users'),
         to('network', 'network', 'access:network.menu', 'shield'),
         to('audit-log', 'audit-log', 'access:audit.menu', 'clipboard-list'),
+        to('sign-in', 'sign-in', 'signin:menu', 'shield'),
         to('usage', 'usage', 'billing:links.usage', 'gauge'),
         to('organisation', 'organisation', 'shell:organisation.menu', 'network'),
         to('groups', 'groups', 'shell:userGroups.menu', 'users-round'),
@@ -452,6 +473,12 @@ describe('me.get shell', () => {
           labelKey: 'workflows:approvals.menu',
           to: '/approvals',
           icon: 'clipboard-list',
+        },
+        {
+          key: 'notifications',
+          labelKey: 'notifications:menu',
+          to: '/inbox',
+          icon: 'bell',
         },
         {
           key: 'settings',
@@ -582,7 +609,7 @@ describe('me.get shell', () => {
       await overdue(15);
       const readOnly = await meOf(session, g.ws.host);
       expect(readOnly.locked).toBe(false);
-      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('approvals settings');
+      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('approvals notifications settings');
     } finally {
       await overdue(null);
     }

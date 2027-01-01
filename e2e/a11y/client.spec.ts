@@ -1,11 +1,11 @@
 // Accessibility scans of the client app (step S080, R27): every main screen, in the default
 // language and in the test language. See e2e/a11y/scan.ts.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from '../db';
 import { ACME as DEVICE_HOST, setDeviceCopy } from '../device/helpers';
 import { call, expectToday, signIn, tenantHost, unique } from '../helpers';
 import { emailedCode, signInOnPage } from '../ui';
-import { scanBoth } from './scan';
+import { scan, scanBoth } from './scan';
 
 const APP = 'app.localhost:3000';
 const ACME = tenantHost('acme');
@@ -17,7 +17,7 @@ type Config = {
   recordTypes: { id: string; key: string; fields: { id: string; key: string }[] }[];
 };
 
-async function configOf(page: import('@playwright/test').Page): Promise<Config> {
+async function configOf(page: Page): Promise<Config> {
   return (await call(page, ACME, 'config.resolved')).data.config as Config;
 }
 const pageUrl = (config: Config, key: string, query = ''): string =>
@@ -287,6 +287,69 @@ async function paymentFails(subdomain: string): Promise<void> {
   expect(failed.status).toBe(200);
 }
 
+/**
+ * The end of a subscription by its payer (TUI26), in the real shell: the dialog by the keyboard
+ * alone, then `/billing` and the shell's banner of a cancelled one, at phone width too. Takes the
+ * cancellation back at its end.
+ */
+async function endedByKeyboard(page: Page, host: string): Promise<void> {
+  const fits = (at: string) =>
+    expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const { scrollWidth, clientWidth } = document.documentElement;
+            return [clientWidth, scrollWidth - clientWidth];
+          }),
+        { message: `${at}: scrolls sideways` },
+      )
+      .toEqual([360, 0]);
+  await page.goto(`http://${host}/billing`);
+  const end = page.getByRole('button', { name: 'End subscription' });
+  const dialog = page.getByRole('dialog');
+  // The same key twice: the second press is on "Cancel", never on what ends the subscription.
+  await end.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(end).toBeFocused();
+  // The focus stays inside, Escape closes and gives it back.
+  await page.keyboard.press('Enter');
+  const confirm = dialog.getByRole('button', { name: /^End the subscription on/ });
+  for (const key of ['Tab', 'Tab', 'Shift+Tab']) await page.keyboard.press(key);
+  await expect(confirm).toBeFocused();
+  await scanBoth(page, 'the dialog that ends a subscription');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(end).toBeFocused();
+  // Confirmed on purpose.
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-slot="billing-cancelled"]')).toBeVisible();
+
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await scanBoth(page, 'billing, cancelled, phone');
+  await fits('billing, cancelled');
+  await page.goto(`http://${host}/`);
+  const banner = page.locator('[data-slot="ending-banner"]');
+  const keep = banner.getByRole('button', { name: 'Keep the subscription' });
+  await expect(keep).toBeVisible();
+  await scanBoth(page, 'the shell with the banner of a cancelled subscription, phone');
+  await fits('the banner');
+  if (wide) await page.setViewportSize(wide);
+  await scan(page, 'the shell with the banner of a cancelled subscription');
+  // Taken back: the button is gone, and the focus is on what says so.
+  await keep.focus();
+  await page.keyboard.press('Enter');
+  await expect(banner).toContainText('The cancellation is taken back.');
+  await expect(banner).toBeFocused();
+}
+
 test('a read-only workspace with its banner, and the payment page of a shut one', async ({
   page,
 }) => {
@@ -306,6 +369,7 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
   await expectToday(page, host, company, 45_000);
+  await endedByKeyboard(page, host);
   await paymentFails(subdomain);
   owing = subdomain;
   const stageIs = (stage: string) =>

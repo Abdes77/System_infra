@@ -3310,6 +3310,52 @@ export const intakeWrites = tenantSchema.table(
   ],
 );
 
+/** What the workspace lacks for a project's plan and what the person chose (TIMPC, migration 4010). */
+export const intakeSetup = tenantSchema.table(
+  'intake_setup',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    /** The lock of a save: a new id with every write; no `version`, which a restore would raise. */
+    revision: uuid('revision').notNull(),
+    state: text('state').notNull(),
+    wishes: jsonb('wishes').notNull(),
+    items: jsonb('items').notNull(),
+    /** Keys of the items the person set. */
+    chosen: jsonb('chosen').notNull().default(sql`'[]'`),
+    /** `{ more, passedOver }`. */
+    counts: jsonb('counts').notNull().default(sql`'{}'`),
+    /** The `version` of the project the proposal was made for. */
+    planVersion: integer('plan_version').notNull(),
+    planBefore: jsonb('plan_before'),
+    /** What the last settled round made: `{ item, objectId?, options?, look? }` each. */
+    made: jsonb('made').notNull().default(sql`'[]'`),
+    /** Versions of the configuration: before the last settled round, and found at settling. */
+    baseVersion: integer('base_version'),
+    publishedVersion: integer('published_version'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId] }),
+    check('intake_setup_state_check', sql`${t.state} in ('proposed', 'settled')`),
+    check(
+      'intake_setup_wishes_check',
+      sql`jsonb_typeof(${t.wishes}) = 'object' and octet_length(${t.wishes}::text) <= 1048576`,
+    ),
+    check(
+      'intake_setup_items_check',
+      sql`case when jsonb_typeof(${t.items}) = 'array' then jsonb_array_length(${t.items}) <= 500 and octet_length(${t.items}::text) <= 2097152 else false end`,
+    ),
+    check('intake_setup_chosen_check', sql`jsonb_typeof(${t.chosen}) = 'array'`),
+    check('intake_setup_counts_check', sql`jsonb_typeof(${t.counts}) = 'object'`),
+    check(
+      'intake_setup_made_check',
+      sql`jsonb_typeof(${t.made}) = 'array' and octet_length(${t.made}::text) <= 2097152`,
+    ),
+  ],
+);
+
 // Legal entities, enabled currencies and manual exchange rates (part 14, migrations
 // 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
 export const legalEntities = tenantSchema.table(
@@ -3393,6 +3439,82 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+/**
+ * What a test, or staff without one, put into use in the tenant, and its undo (track TAB3,
+ * migration 4322); no app role deletes a row.
+ */
+export const experimentApplies = tenantSchema.table(
+  'experiment_applies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    testId: uuid('test_id'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    version: text('version').notNull(),
+    before: jsonb('before').notNull(),
+    after: jsonb('after').notNull(),
+    by: text('by').notNull(),
+    staffId: uuid('staff_id'),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+    undoneAt: at('undone_at'),
+    undoneBy: text('undone_by'),
+    undoneStaffId: uuid('undone_staff_id'),
+    undoRefusedAt: at('undo_refused_at'),
+    undoCode: text('undo_code'),
+    undoReason: text('undo_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'experiment_applies_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_applies_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiment_applies_version_len', sql`char_length(${t.version}) between 1 and 200`),
+    check('experiment_applies_before_size', sql`octet_length(${t.before}::text) <= 65536`),
+    check('experiment_applies_after_size', sql`octet_length(${t.after}::text) <= 65536`),
+    check('experiment_applies_by_check', sql`${t.by} in ('ai', 'kind', 'staff', 'watch')`),
+    check('experiment_applies_staff_check', sql`(${t.by} = 'staff') = (${t.staffId} is not null)`),
+    check('experiment_applies_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'experiment_applies_undone_check',
+      sql`(${t.undoneAt} is null) = (${t.undoneBy} is null)`,
+    ),
+    check(
+      'experiment_applies_undone_by_check',
+      sql`${t.undoneBy} in ('ai', 'kind', 'staff', 'watch')`,
+    ),
+    check(
+      'experiment_applies_undone_staff_check',
+      sql`(${t.undoneBy} is not distinct from 'staff') = (${t.undoneStaffId} is not null)`,
+    ),
+    check(
+      'experiment_applies_undo_code_check',
+      sql`(${t.undoCode} is not null) = (${t.undoneAt} is not null or ${t.undoRefusedAt} is not null)`,
+    ),
+    check('experiment_applies_undo_code_len', sql`char_length(${t.undoCode}) between 1 and 80`),
+    check(
+      'experiment_applies_undo_reason_check',
+      sql`${t.undoReason} is null or ${t.undoCode} is not null`,
+    ),
+    check(
+      'experiment_applies_undo_reason_len',
+      sql`char_length(${t.undoReason}) between 1 and 500`,
+    ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
+    uniqueIndex('experiment_applies_test_idx')
+      .on(t.tenantId, t.testId)
+      .where(sql`${t.testId} is not null`),
+    index('experiment_applies_subject_idx').on(t.tenantId, t.kind, t.subject, t.at.desc()),
   ],
 );
 
@@ -3734,6 +3856,8 @@ export const experiments = tenantSchema.table(
     rev: integer('rev').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The code of the limit for which the watched winner goes back (track TAB3). */
+    returnWanted: text('return_wanted'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -3782,6 +3906,7 @@ export const experiments = tenantSchema.table(
       'experiments_ended_outcome_check',
       sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
     ),
+    check('experiments_return_wanted_len', sql`char_length(${t.returnWanted}) between 1 and 80`),
   ],
 );
 
@@ -4912,6 +5037,24 @@ export const personalUsers = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.userId] }),
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
+);
+
+/**
+ * How a user arranged the app for themselves (track TUP1, part 47, migration 4710): one row per
+ * target, `navigation` or a page id; `previous` is what undo goes back to.
+ */
+export const personalLayouts = tenantSchema.table(
+  'personal_layouts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    target: text('target').notNull(),
+    layout: jsonb('layout').notNull(),
+    previous: jsonb('previous'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.target] })],
 );
 
 /**

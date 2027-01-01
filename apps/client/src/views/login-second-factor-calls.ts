@@ -19,7 +19,14 @@ export type Refusal =
   /** No answer, or a failure of the server: what was asked may have been done all the same. */
   | { is: 'lost' };
 export type Outcome = { is: 'ok' } | Refusal;
-export type EndedWhy = 'expired' | 'tooMany' | 'locked' | 'networkRefused' | 'elsewhere';
+export type EndedWhy =
+  | 'expired'
+  | 'tooMany'
+  | 'locked'
+  | 'networkRefused'
+  | 'elsewhere'
+  /** Of a set-up of one's own free will: the sign-in is not recent enough for it. */
+  | 'tooOld';
 
 /** What a new authenticator needs, shown once. */
 export interface Enrolment {
@@ -42,7 +49,7 @@ const ANSWER_LIMIT_MS = 20_000;
 const WAIT_SECONDS = 60;
 
 /** The answer, or null without one. */
-async function call(path: string, body?: unknown): Promise<Response | null> {
+export async function call(path: string, body?: unknown): Promise<Response | null> {
   try {
     const res = await fetch(path, {
       cache: 'no-store',
@@ -60,7 +67,7 @@ async function call(path: string, body?: unknown): Promise<Response | null> {
  * The `code` of a refusal. The sign-in routes answer it at the top; what stands before every route
  * (a build too old, a busy server) answers in the form of the API, under `json`.
  */
-async function codeOf(res: Response): Promise<string | undefined> {
+export async function codeOf(res: Response): Promise<string | undefined> {
   try {
     const body: unknown = await res.json();
     const said = body as { code?: unknown; json?: { code?: unknown } | null } | null;
@@ -72,7 +79,7 @@ async function codeOf(res: Response): Promise<string | undefined> {
 }
 
 /** This build is too old for the server: nothing was done, and the app offers the reload. */
-function tooOld(code: string | undefined): boolean {
+export function tooOld(code: string | undefined): boolean {
   if (code !== 'REFRESH_REQUIRED') return false;
   emitAppEvent('refresh-required');
   return true;
@@ -132,6 +139,33 @@ export async function readSession(): Promise<SessionState | null> {
     return { session, authenticator: authenticator === true };
   } catch {
     return null;
+  }
+}
+
+/** Whose session this browser has here, and whether that person has an authenticator already. */
+export interface Account {
+  id: string;
+  email: string;
+  authenticator: boolean;
+}
+
+/** That person; null for nobody, undefined without an answer. The session in the answer is not kept. */
+export async function readAccount(): Promise<Account | null | undefined> {
+  const res = await call('/api/auth/get-session');
+  if (!res) return undefined;
+  if (res.status === 401) return null;
+  if (!res.ok) {
+    tooOld(await codeOf(res));
+    return undefined;
+  }
+  try {
+    const answer = await res.json();
+    if (answer === null) return null;
+    const { id, email, twoFactorEnabled } = answer.user;
+    if (typeof id !== 'string' || typeof email !== 'string') return undefined;
+    return { id, email, authenticator: twoFactorEnabled === true };
+  } catch {
+    return undefined;
   }
 }
 

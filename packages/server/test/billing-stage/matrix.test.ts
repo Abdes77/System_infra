@@ -10,6 +10,7 @@ import { FEATURE_KEYS } from '@erp/config';
 import { BILLING_STAGES, type BillingStageName, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
+import { MODULE_PARTS } from '@erp/module-registry';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   authRouter,
@@ -172,6 +173,8 @@ describe('the classification of the contract', () => {
       screens.check webhooks.events webhooks.list webhooks.deliveries
       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
       intake.plan.get
+      intake.setup.get
+      intake.setup.ops
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list
@@ -180,8 +183,12 @@ describe('the classification of the contract', () => {
       payments.account.get
       screens.sharedGet screens.sharedList
       personal.pages.list personal.pages.get`.split(/\s+/);
+    // Every declared view, a retired one too: by its name, never by the meta judged here.
+    for (const { views } of MODULE_PARTS) {
+      for (const view of views) reads.push(`views.${view.fullName}`);
+    }
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+    // 4.3), taking a cancellation back (it renews), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
@@ -190,6 +197,7 @@ describe('the classification of the contract', () => {
       'assistant.continue',
       'billing.change',
       'billing.checkout',
+      'billing.resume',
       'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',

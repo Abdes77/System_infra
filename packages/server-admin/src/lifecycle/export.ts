@@ -47,7 +47,8 @@
 // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
 // to the customer, whose admin does not get these rows in the log either. Left out are the audit
 // rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
-// name a member; the tables that say who has such a layer and hold the pages people made are out
+// name a member; the tables that say who has such a layer, how they arranged the app and which pages
+// they made are out
 // whole (`UNEXPORTED_PERSONAL_TABLES`).
 // Also out is a proposal of the assistant that stands in no conversation yet (TAS1S03d), and one of a
 // procedure `personal.*`: its input is a member's own page, or what they wanted to change of it.
@@ -231,6 +232,33 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     table: 'tenant_billing',
     column: 'clock_event_at',
     reason: 'when the clock of non-payment was last written, to order the writes',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_for',
+    reason:
+      'the last paid day the hold of an ended workspace counts for; the day itself is Stripe’s',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_at',
+    reason: 'when the server set that hold, to weigh it against a date staff gave',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_until',
+    reason:
+      'how long the server keeps an ended workspace open before it was told (infinity: no day yet)',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_pressed_at',
+    reason: 'the server’s own note beside a closing by staff; the press itself is in the audit log',
+  },
+  {
+    table: 'tenant_overrides',
+    column: 'gone_floor',
+    reason: 'the server’s own note, so that a corrected date never brings the deletion forward',
   },
 ] as const;
 

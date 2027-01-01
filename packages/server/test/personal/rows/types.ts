@@ -53,6 +53,12 @@ export interface PersonalRow {
     colleague?: Differs & { changesOwner?: true };
     otherTenant?: Differs;
   };
+  /**
+   * Only for a change that answers everybody the same, so that no `control` can tell the owner's
+   * answer from the one to a wrong id: why it does, in a sentence. The matrix then shows by `state`
+   * that a wrong id sent by the owner changes nothing and that the owner's own call does.
+   */
+  sameAnswer?: string;
 }
 
 /** The rows of a track by the procedure's path (`personal.fields.list`). */

@@ -88,6 +88,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.events',
   'experiments.report',
   'experiments.forecast',
+  'experiments.kinds.list',
+  'experiments.limits.get',
+  'experiments.limits.history',
+  'experiments.applies.list',
   'finder.catalogue.list',
   'finder.changes.list',
   'finder.removals.list',
@@ -99,6 +103,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'automations.versions',
   'automations.differences',
   'automations.events',
+  'views.plans.all',
+  'views.tenants.all',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

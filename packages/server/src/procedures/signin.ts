@@ -86,6 +86,19 @@ registerShellEntries({
   order: 22,
 });
 
+// The page opens without the feature too, for rules that were set before (`policyGet`): the members
+// page leads there.
+registerShellEntries({
+  key: 'sign-in',
+  place: 'settings',
+  labelKey: 'signin:menu',
+  icon: 'shield',
+  opens: { route: '/settings/sign-in' },
+  feature: 'signin.policy',
+  right: 'manageMembers',
+  order: 25,
+});
+
 const MINUTE = 60;
 const HOUR = 3600;
 const DAY = 86400;

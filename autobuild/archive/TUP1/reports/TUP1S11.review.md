@@ -1,0 +1,32 @@
+# TUP1S11, review: who comes back counts anew
+
+The repair of TUP5-F6 is right and every way in passes it. The restore half had two faults of this step, both repaired with a case that was red before.
+
+## Found and changed
+
+1. Medium, repaired (`packages/server-admin/src/restore/access.ts`). The auth phase of a restore took the note off in the tenant's database before it narrowed the access, and a failure there stopped the phase. Until this step that phase wrote to the platform database only, so whoever the restore takes out would have kept their membership and sessions for as long as the tenant's database refused a write (being moved, unreachable, over its time). Now the note still comes first, but when it fails the access is applied all the same and the note is tried again after it (`applyCounted`). A second failure keeps the run in `auth`, and the next call writes it from the plan in the cursor. Case: "takes the access away although the note cannot be written, and writes it when it goes on".
+2. Low, repaired (same file). The plan in the run's cursor left out `ownersKept`, so a run that stopped after saving its plan no longer took the note off for an owner it leaves in place. The cursor keeps the list now, and the report of a resumed run names them too. Case: "remembers the owner it leaves in place, who came back after the restore point".
+3. Low, not repaired, now written down. A joining whose `member.add` the tenant's database refuses fails with the membership standing (as before this step), and the old date stays with it until the next day's run. Case: "a joining the database refuses leaves the note, and the next run takes it off a member". In docs/THREAT_MODEL.md and docs/DECISIONS.md.
+
+Added without a fault behind it: a case that the restore's `personal.changed` row is not in the workspace's log and names nobody.
+
+## The questions asked
+
+- A joining when the statement fails, waits or finds no free place: it is in the transaction `member.add` already had, so it needs no second place and no second connection. It waits only when there is a note and another transaction holds that row, which a forgetting does for its last short transaction; the limit is the 5 s of every transaction. A swap under way already held every joining back by the tenant's records lock, so nothing is slower there. If that transaction fails, the audit row and the note fail together (point 3).
+- A restore and a free place: the cap counts the role `client` only, and a restore writes as `admin`, so it never meets `TenantBusyError`.
+- Repeating a restore: run for a stop after the plan is saved, a stop with the access applied and the note not written, and a repeat after the end. The last writes no second row. A stop between the note and the access was judged by reading only: the note is then gone already and the access is applied by the next call.
+- The `personal.changed` row: not in the tenant's page of the log, in that of the staff with `{ did: 'mark' }` and no user. The archive leaves it out by the same condition (`hiddenFromTenant`) and its event by the topic `personal.`; I read that code and ran personal-layer.test.ts, which uses rows of the same form, not an archive of a restored tenant.
+- The two gaps left open are low. The race with the sweep puts the date at most at the day of the return, and the next day's run takes it off a member. The older date after a restore needs a return and a second leaving after the restore point, and costs an arrangement of somebody who is no member. Judge that one again when own values (TUP2) and own pages (TUP4) are in the layer, for a deletion cannot be undone; the line stands in docs/DECISIONS.md.
+- As a change of permissions: nobody gets access by it, no other tenant's or user's row is touched, and a deletion is put off only for somebody who was made a member again or whom a restore gives back, takes out or leaves as owner. No way in is missing on `Ways in:`: `auth.member` is inserted by `platform_api.auth_member_insert` (the library's adapter alone) and by tenant-restore.ts.
+
+Ran: `tup1-checks.mjs cases packages/server/test/personal/return.test.ts 'return=3'` (9 cases passed, 5 before my change); one `pnpm test` with packages/server/test/personal, packages/db/test/personal-users-table.test.ts, the joining files of the grep, six restore files and export-delete/personal-layer.test.ts (41 files, 585 tests passed); `tools/verify.mjs --only typecheck`, `lint` and `check` (exit 0 each); `frozen.mjs --reviewed`, `surface TUP1S11`, `surface track`, `owed` and `lines` (pass). `pnpm verify` was not started, as the brief says.
+
+Planted: each alone, with return.test.ts run, then put back (the diff is the same as before). Of the brief, all red: the repair taken back (8 cases), without the tenant (`return 3`), without the user (`return 3`), not for invitations (`return 2`), not in `afterAddMember` (`return 1`, `return 2`), not in the restore (`return 2` and four more), an insert that makes a row (`return 2`, `return 3` and more). My own, all red: `swept_at` taken off too, the second failure of the note swallowed, the access waiting for the note, `ownersKept` left out of the cursor, another action on the restore's row, whoever is taken out left out. None stayed green.
+
+Callers: `countLeavingAnew`: `recordJoining` and `countLeaversAnew`. `recordJoining`: `afterAddMember` and `afterAcceptInvitation`, the only places that record `member.add`. `recordChange`: its calls in instance.ts, auth/index.ts, scim/provision.ts and procedures/members.ts; only `recordJoining` gives the new parameter. `countLeaversAnew`: now `applyCounted` alone, which both branches of `authPhase` call. `planJson` and `savedPlan`: `authPhase` alone. `authPhase`: the phase table of engine.ts.
+
+Read: the brief and the diff before the builder's report; restore/access.ts, engine.ts, the head of swap.ts, auth/tenant-restore.ts; personal/sweep.ts, forget.ts, batch.ts, makers.ts; db/src/personal.ts, write-path.ts, tenant-work.ts, the transaction of tenant-db.ts, `hiddenFromTenant` in logs.ts; lifecycle/export.ts; sso/membership.ts, scim/provision.ts and the hooks of instance.ts.
+
+Also changed: packages/server-admin/src/restore/access.ts: both faults of the restore stand in this file, which the builder's step already changed for the reason in its report.
+
+No protected file and no frozen contract file was changed. Nothing was copied from elsewhere.

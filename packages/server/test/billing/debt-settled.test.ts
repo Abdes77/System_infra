@@ -790,7 +790,7 @@ describe('the reads at Stripe', () => {
     expect(await clockOf(made.tenantId)).toBeNull();
   });
 
-  it('three while it runs, each bounded: the subscription, its open and its written-off invoices; none for a one-off', async () => {
+  it('four while it runs, each bounded: the subscription, its open and its written-off invoices, then whether it is over; none for a one-off', async () => {
     const { tenantId, owed, ...of } = await overdue();
     const oneOff = await invoice({ tenantId, ...of }, {}, null);
     const asked = reads();
@@ -799,7 +799,8 @@ describe('the reads at Stripe', () => {
     expect(await rig.post(pay(oneOff, -30))).toBe(200);
     for (const read of Object.values(asked)) expect(read).not.toHaveBeenCalled();
     expect(await rig.post(pay(owed, -20))).toBe(200);
-    expect(asked.retrieve.mock.calls).toEqual([[of.sub, {}, EVENT_READ]]);
+    const one = [of.sub, {}, EVENT_READ];
+    expect(asked.retrieve.mock.calls).toEqual([one, one]);
     expect(asked.list).not.toHaveBeenCalled();
     expect(asked.invoices.mock.calls).toEqual(lists({ subscription: of.sub }));
   });

@@ -1,7 +1,8 @@
 // `/settings/members`: the people of the workspace, their roles and open invitations, the seats
-// used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
-// not-found page. Data comes only from `api.members.*`; every change is shown at once and put
-// back when the API refuses it.
+// used and the limit; a member can be signed out of the workspace (`signin.sessionsEnd`). Only for a
+// user who holds `manageMembers`; everyone else gets the not-found page. Data comes only from
+// `api.members.*` and `api.signin.*`; every change of the listing is shown at once and put back when
+// the API refuses it.
 import { isMemberRole, isPortalRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
@@ -16,6 +17,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Input,
   Label,
   Table,
@@ -33,7 +38,9 @@ import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { Question } from '../question';
 import { orgDeps } from './org-deps';
+import { rulesQuery } from './sign-in/queries';
 
 type Listing = Awaited<ReturnType<typeof api.members.list>>;
 type Member = Listing['members'][number];
@@ -119,7 +126,15 @@ const afterChoice = (said: RolesRefused, roleId: string): RolesRefused => ({
   above: [],
 });
 
-type Notice = { kind: 'error'; error: unknown } | { kind: 'done'; email: string } | null;
+type Notice =
+  | { kind: 'error'; error: unknown }
+  | { kind: 'done'; email: string }
+  | { kind: 'signedOut'; name: string; ended: number }
+  | null;
+
+const nameOf = (member: Member): string => member.name || member.email;
+/** The button that opens a member's menu: it gets the keyboard back after a question. */
+const menuId = (member: Member): string => `member-menu-${member.userId}`;
 
 /** A change to the listing: shown at once, put back when the call fails, refetched afterwards. */
 function useChange<V, R>(
@@ -226,6 +241,11 @@ export function MembersPage() {
     { ...membersQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
     queryClient,
   );
+  // The sign-in rules, with the feature or kept from before: only then is there a page to lead to.
+  const rules = useQuery(
+    { ...rulesQuery(), enabled: allowed, refetchOnMount: true, retryOnMount: true },
+    queryClient,
+  );
   const [notice, setNotice] = useState<Notice>(null);
   const [email, setEmail] = useState('');
   const [inviteRoles, setInviteRoles] = useState<string[]>([]);
@@ -238,6 +258,7 @@ export function MembersPage() {
   const dialogOf = useRef<Member | null>(null);
   dialogOf.current = editing;
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [signingOut, setSigningOut] = useState<Member | null>(null);
   const [orgFor, setOrgFor] = useState<Member | null>(null);
 
   const roles: Role[] = config.data?.config.roles ?? [];
@@ -306,6 +327,13 @@ export function MembersPage() {
       );
     },
   );
+  // It changes nothing in the listing, so nothing is shown before the answer or read after it.
+  const signOut = useMutation({
+    mutationFn: (member: Member) => api.signin.sessionsEnd({ userId: member.userId }),
+    onSuccess: ({ ended }, member) => setNotice({ kind: 'signedOut', name: nameOf(member), ended }),
+    onError: (error) => setNotice({ kind: 'error', error }),
+    onSettled: () => setSigningOut(null),
+  });
 
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
@@ -371,6 +399,13 @@ export function MembersPage() {
             {t('staffAccess.link')}
           </Link>
         </p>
+        {rules.data ? (
+          <p className="text-sm">
+            <Link to={'/settings/sign-in' as string} className="underline">
+              {t('members.signInRules')}
+            </Link>
+          </p>
+        ) : null}
       </div>
 
       {problem ? (
@@ -381,6 +416,13 @@ export function MembersPage() {
       {notice?.kind === 'done' ? (
         <p role="status" className="text-sm">
           {t('members.invited', { email: notice.email })}
+        </p>
+      ) : null}
+      {notice?.kind === 'signedOut' ? (
+        <p role="status" className="text-sm">
+          {notice.ended > 0
+            ? t('members.signedOut', { name: notice.name, count: notice.ended })
+            : t('members.notSignedIn', { name: notice.name })}
         </p>
       ) : null}
       {listing.isError ? (
@@ -505,6 +547,32 @@ export function MembersPage() {
                           >
                             {t('members.remove')}
                           </Button>
+                        )}
+                        {own ? null : (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                id={menuId(m)}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label={t('members.moreFor', { name: nameOf(m) })}
+                              >
+                                {t('members.more')}
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                className="max-md:min-h-11"
+                                onSelect={() => {
+                                  setNotice(null);
+                                  setSigningOut(m);
+                                }}
+                              >
+                                {t('members.signOut')}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </TableCell>
                     </TableRow>
@@ -650,6 +718,27 @@ export function MembersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {signingOut ? (
+        <Question
+          title={t('members.signOutTitle', { name: nameOf(signingOut) })}
+          text={
+            <span className="flex flex-col gap-2">
+              <span>{t('members.signOutText', { name: nameOf(signingOut) })}</span>
+              <span>{t('members.signOutAgain', { name: nameOf(signingOut) })}</span>
+            </span>
+          }
+          confirm={t('members.signOutConfirm')}
+          busy={signOut.isPending}
+          opener={() => document.getElementById(menuId(signingOut))}
+          onConfirm={() => {
+            if (!signOut.isPending) signOut.mutate(signingOut);
+          }}
+          onClose={() => {
+            if (!signOut.isPending) setSigningOut(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

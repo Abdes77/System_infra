@@ -7,7 +7,9 @@ import {
   AppRuntime,
   FEED_ME_POLL_MS,
   onFeed,
+  ownPagesOf,
   pageIdOf,
+  personalLayer,
   RuntimeShell,
   useFeedSubject,
   useOwnerOf,
@@ -36,6 +38,7 @@ import {
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
+import { goTo } from '../outgoing';
 import {
   cachedMe,
   holdRuntimeClient,
@@ -47,9 +50,10 @@ import { isChunkLoadError } from '../pwa/chunk-errors';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { EndingBanner } from './billing/ending-banner';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { showSwitch } from './login';
 import { SearchBox } from './search';
+import { showSwitch } from './show-switch';
 import { SupportBanner } from './support-banner';
 
 /** Asked of few and once: no part of the first load, and without it the page is whole. */
@@ -122,7 +126,8 @@ const FEED_FEATURE = 'changes.feed';
 /**
  * The shell's `me` query follows the runtime while the change feed runs: read again when an
  * answer of the feed carries other versions, and every `FEED_ME_POLL_MS`; without the feed every
- * `ME_POLL_MS`.
+ * `ME_POLL_MS`. The window's focus and another tab's sign-in read it too, with or without the feed:
+ * `followSession` of session-signal.ts, which `Root` runs.
  */
 function useMe() {
   const me = useQuery({
@@ -268,9 +273,11 @@ export function TenantShell() {
     [runtimeQueries],
   );
   const locked = me.data?.locked === true;
-  // A workspace that locks while it is open goes to the payment page.
+  // A workspace that locks while it is open goes to the payment page, but for a page of the sign-in
+  // that is being opened: this shell is drawn until it is there.
   useEffect(() => {
-    if (locked && pathname !== '/billing') void router.navigate({ to: '/billing' });
+    if (locked && pathname !== '/billing' && !pathname.startsWith('/login'))
+      void router.navigate({ to: '/billing' });
   }, [locked, pathname, router]);
 
   // Paid again while looking at the payment page: the workspace opens on its first page.
@@ -310,6 +317,8 @@ export function TenantShell() {
     );
   }
   if (!config.data) return null;
+  // What the user made of the app for themselves, each part by its own key.
+  const personal = personalLayer(config.data, me.data.features);
   const name = branding.data?.name ?? me.data.tenant.name;
   const logoUrl = branding.data?.logoUrl;
 
@@ -318,6 +327,7 @@ export function TenantShell() {
       // A runtime keeps the client it began with: another user gets a runtime of their own.
       key={`${me.data.tenant.id} ${me.data.user.id}`}
       config={config.data.config}
+      {...(personal ? { personal } : {})}
       registry={registry}
       api={api}
       location={href}
@@ -334,9 +344,7 @@ export function TenantShell() {
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
         {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
-        {...(me.data.features.includes('personal.pages') && config.data.personal?.pages
-          ? { ownPages: [...new Map(config.data.personal.pages.map((p) => [p.id, p])).values()] }
-          : {})}
+        ownPages={ownPagesOf(personal)}
         bottomNavLabel={t('shell:navigation.label')}
         moreLabel={t('common:more')}
         brand={
@@ -360,6 +368,16 @@ export function TenantShell() {
             label: texts.t(labelKey),
             onSelect: () => router.history.push(to),
           })),
+          // On the platform's address, so not one of the server's entries; a support session has none.
+          ...(me.data.signIn?.accountUrl && !me.data.support
+            ? [
+                {
+                  key: 'account-security',
+                  label: t('auth:account.menu'),
+                  onSelect: () => goTo(me.data.signIn?.accountUrl),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
@@ -399,6 +417,7 @@ export function TenantShell() {
         {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
+        {pathname !== '/billing' ? <EndingBanner endsAt={me.data.subscriptionEndsAt} /> : null}
         {me.data.askName && pageIdOf(pathname) === homePageId(config.data.config) ? (
           <Suspense fallback={null}>
             <OwnName userId={me.data.user.id} />
