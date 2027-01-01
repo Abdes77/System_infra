@@ -2,17 +2,19 @@
 // index, the record index, the link rows and the history row, in the write's own transaction.
 // `create`, `update` and `remove` of `write.ts` and every system write (`applyDeleteRules` of
 // `links.ts`) call these two functions and nothing of the four steps on their own, so a step added
-// later (files) is added here once and runs on every path. T03S08 added the unique keys: a save
+// later (files) is added here once and runs on every path. An erasure (`erase.ts`)
+// calls `afterErase`. T03S08 added the unique keys: a save
 // writes the keys of its changed unique fields (and is refused with `not_unique` when another
 // record holds the value), a delete frees the record's keys.
 import { type TenantWriteTx, ValidationError } from '@erp/db';
 import type { FieldValue, RecordTypeDef, Values } from '../contract.ts';
-import { claimFiles, detachFiles } from './attachments.ts';
+import { claimFiles, detachFiles, letFilesGo } from './attachments.ts';
+import { indexTableOf } from './get.ts';
 import { type VersionRow, writeVersion, writeVersions } from './history.ts';
 import { maintainIndex, maintainIndexMany } from './index-entries.ts';
 import { removeLinks, syncLinks, syncLinksMany } from './links.ts';
 import { removeSearchIndex, syncSearchIndex, syncSearchIndexMany } from './search.ts';
-import { freeUniqueKeys, syncUniqueKeys, syncUniqueKeysMany } from './unique.ts';
+import { freeKeysOf, freeUniqueKeys, syncUniqueKeys, syncUniqueKeysMany } from './unique.ts';
 
 /** Field id to `[old, new]`, stored forms: the `changes` of the write's audit row. */
 export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]>;
@@ -124,4 +126,50 @@ export async function afterRemove(
   await removeSearchIndex(tx, type.id, id);
   await maintainIndex(tx, type, id);
   await writeVersion(tx, version);
+}
+
+/** Fields whose values left a record. */
+export interface ErasedFields {
+  /** Fields by id, of the type or not. */
+  ids: readonly string[];
+  /** When given: every field that is not one of these too. */
+  known: readonly string[] | null;
+}
+
+/**
+ * After an erasure (`eraseRecordValues`) emptied `fields` of record `id` of `type`, live or deleted:
+ * their link rows, unique keys and files are released and, with `index`, the search row and the index
+ * entries follow the stored values `values` (`null`: a deleted record, which has neither). Resolves
+ * to the ids of the files whose bytes are still stored. The history row is written by the caller: an
+ * erasure that finds nothing writes none, and its side tables are brought in line all the same.
+ */
+export async function afterErase(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  change: { fields: ErasedFields; values: Values | null; index: boolean },
+): Promise<string[]> {
+  const { fields, values } = change;
+  const params = [tx.tenantId, type.id, id, fields.ids, fields.known];
+  await tx.query(
+    `delete from tenant.record_links
+      where tenant_id = $1::uuid and from_type_id = $2::uuid and from_record_id = $3::uuid
+        and (field_id = any($4::uuid[]) or field_id <> all($5::uuid[]))`,
+    params,
+  );
+  await freeKeysOf(tx, type, id, fields);
+  const files = await letFilesGo(tx, type, id, fields);
+  if (!change.index) return files;
+  if (values === null) await removeSearchIndex(tx, type.id, id);
+  else await syncSearchIndex(tx, type, id, values);
+  // `maintainIndex` leaves the entry of a field the type no longer has; the other fields get theirs
+  // again from the row.
+  await tx.query(
+    `delete from ${indexTableOf()}
+      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+        and (field_id = any($4::uuid[]) or field_id <> all($5::uuid[]))`,
+    params,
+  );
+  await maintainIndex(tx, type, id);
+  return files;
 }

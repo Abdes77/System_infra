@@ -1,0 +1,10 @@
+[
+  {
+    "files": "packages/server/src/privacy/**",
+    "reason": "erasing a person: the procedure asks for the rights before it empties a record"
+  },
+  {
+    "files": "packages/server-admin/src/restore/privacy.ts",
+    "reason": "a restore empties again what was erased since, inside the swap"
+  }
+]
