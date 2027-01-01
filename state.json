@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T06:37:25.573Z",
+   "beat": "2027-01-01T06:37:37.947Z",
    "slots": 13,
    "read": 1383
   },
@@ -528,15 +528,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 377,
-   "what": "Chain E's bundle 5: repairs 16 fourth piece (SR-8) and 22",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "no migration of its own; everybody signs in once more; server and worker, then client, portal, staff app",
-   "at": "2027-01-01T06:37:22.821Z",
-   "repair": true
   },
   {
    "pr": 376,
