@@ -315,6 +315,11 @@ function useReturnFocus() {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
+      // While it closed the focus went on, to a field that was refused after the question, say: that
+      // is the place to be, and not the button the question was asked from.
+      const at = document.activeElement;
+      const closed = event.target instanceof Node ? event.target : null;
+      if (at !== null && at !== document.body && !closed?.contains(at)) return;
       const back = opener.current;
       if (back && canFocus(back)) {
         back.focus();
