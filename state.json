@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T14:21:04.014Z",
+   "beat": "2027-01-01T14:22:07.981Z",
    "slots": 27,
-   "read": 1494
+   "read": 1495
   }
  },
  "homes": {
@@ -12471,6 +12471,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, T12I: THE PLAN IS REVIEWED: 41b62c11cb on claude/final-build-t12i-f, 16 steps, about 67 hours on one machine, 50 on two. S01 to S03 (about 10 hours) need nothing of T12H and are being built from now on by chain F; the rest starts the hour T12H is in main (autobuild/handoff/T12I/CONDITIONS.md is gone through first). NUMBERS: platform 6006 and tenant 6006 are T12I's; next free: platform 6007, tenant 6007. NOTES: TUI03 owns its screens, new procedure privacy.erasePreview; A12-54-2's redactLater gets an optional fourth field 'writer'; the register of erasers in the form of TSAL0 and TPREP1, whoever merges second adapts; TWS3: tenant.site_steps is emptied by nothing yet, T12I calls eraseSitePerson only; order 525's tenant_fn.staff_role() is really staff_reach.staff_role()."
+  },
+  {
+   "n": 1495,
+   "at": "2027-01-01T14:22:07.981Z",
+   "by": "f",
+   "scope": "owner",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (erasing a person, not urgent): after 13 months the log of who changed what is put away in files for seven years. When somebody asks to be erased, should their name be taken out of those old files too? That makes the files useless as proof. DEFAULT until the owner says otherwise: no. The name stays there until the files expire, and we say so in the answer to the person."
   }
  ],
  "parts": {
