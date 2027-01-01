@@ -32,7 +32,6 @@ import {
   EndRefused,
   endFacts,
   endRecorder,
-  isPriceless,
   judgeSale,
   mayGoOn,
   nextOfferOf,
@@ -48,6 +47,7 @@ import {
   recordOffer,
   resumeWorkspace,
   type ShownPrice,
+  shownOrNone,
   shownPrice,
   stripeClient,
   subscriptionSeats,
@@ -188,11 +188,10 @@ async function toPay(t: TenantContext, used: number) {
     const read = async () => {
       const stripe = stripeClient();
       const choice = await priceFor({ tenantId, planKey: plan, subscribed: null }, { stripe });
-      const price = await shownPrice(choice, { stripe });
-      return { price, noPrice: price === null && (await isPriceless(choice, { stripe })) };
+      return shownOrNone(choice, { stripe });
     };
     const shown = await within(TO_PAY_WAIT_MS, read());
-    if (shown?.noPrice) return { noPrice: true as const };
+    if (shown?.none) return { noPrice: true as const };
     // A rounded amount times the users is not what the payment page asks for.
     if (!shown?.price || shown.price.rounded) return null;
     const { unitAmount, currency, interval, tax, seller } = shown.price;

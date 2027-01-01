@@ -277,6 +277,18 @@ function Payment({
   // A plan without a price cannot be paid for: with the choice of plans that stands in its place.
   const priceless = status.noPrice === true;
   const canAdd = mayPay && !priceless && (!selfService || plansFailed);
+  // The button, or the form with the keyboard in it, went because there is no price: on at the heading.
+  const payWorked = useRef(false);
+  const addShown = useRef(false);
+  useEffect(() => {
+    const left = addShown.current && !canAdd;
+    addShown.current = canAdd;
+    if (!left || !priceless || !payWorked.current) return;
+    const active = document.activeElement;
+    if (!active?.isConnected || active === document.body) {
+      document.getElementById('billing-title')?.focus();
+    }
+  }, [canAdd, priceless]);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
   const choosing = selfService && !processing && (subscribed || (!held && !paid));
   // The payment page is offered where there is something to manage there.
@@ -396,7 +408,13 @@ function Payment({
       ) : null}
       {portalMissing && !processing ? (
         <p role="status" className="m-0 text-sm">
-          {t(selfService && !plansFailed ? 'change.noPortal' : 'page.noPortal')}
+          {t(
+            selfService && !plansFailed
+              ? 'change.noPortal'
+              : priceless
+                ? 'page.noPortalOnly'
+                : 'page.noPortal',
+          )}
         </p>
       ) : null}
       {paid ? (
@@ -453,6 +471,9 @@ function Payment({
                 max={SEATS_MAX}
                 className="w-32"
                 value={seats}
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
                 aria-invalid={seatsWrong || undefined}
                 aria-describedby={problem ? 'billing-seats-problem' : undefined}
                 onChange={(event) => setSeats(event.target.value)}
@@ -495,6 +516,9 @@ function Payment({
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
                 onClick={start}
               >
                 {t('page.addPayment')}

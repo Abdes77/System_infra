@@ -155,7 +155,7 @@ export const billingStatusSchema = z.object({
     })
     .optional(),
   /**
-   * `true`: the plan of the workspace has no price, so `billing.checkout` cannot sell it. Given to whom
+   * `true`: there is no price for the plan of the workspace, so `billing.checkout` cannot sell it. Given to whom
    * `toPay` is given, never beside it; absent in every other case, also when the price is only not known now.
    */
   noPrice: z.literal(true).optional(),

@@ -369,8 +369,12 @@ describe('billing.status: what is to pay', () => {
 
     const priceless = await plan();
     const without = await company(priceless.key);
+    const list = vi.spyOn(stripeClient().prices, 'list');
     expect(await without.status()).toMatchObject({ billingUser: true, noPrice: true });
     expect(await without.status()).not.toHaveProperty('toPay');
+    // An open page asks every few seconds: the payment service is asked once.
+    expect(list).toHaveBeenCalledTimes(1);
+    list.mockRestore();
     const refused = await without.call('billing.checkout', { planKey: priceless.key, seats: 1 });
     expect(refused.data).toMatchObject({ data: { issues: [{ code: 'no_price' }] } });
     // Neither amount nor mark for a member, or for a support session.
