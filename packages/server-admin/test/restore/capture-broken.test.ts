@@ -33,7 +33,7 @@ const CAPTURE = fileURLToPath(
 /** One value the local superuser reads in the database of a capture. */
 const ask = (capture: string, query: string): string =>
   execFileSync('psql', ['-XAtqc', query], {
-    env: { PATH: process.env.PATH, ...fakeServerPgEnv(capture) },
+    env: { ...process.env, ...fakeServerPgEnv(capture) },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
