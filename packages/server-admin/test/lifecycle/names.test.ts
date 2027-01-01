@@ -14,6 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import '../../src/index.ts';
 import { hostnameHash } from '../../../server/src/domain-proof.ts';
 import { type DomainReleaseHosting, domainReleaseJob } from '../../../server/src/domain-release.ts';
+import { endOf } from '../../src/auth/subscription-end.ts';
 import { DELETION_NAMES_RULE } from '../../src/lifecycle/alert-rules.ts';
 import { createDeleteRunner, removalBegun } from '../../src/lifecycle/delete.ts';
 import { releasesNames } from '../../src/lifecycle/names.ts';
@@ -111,6 +112,18 @@ const progressOf = async (id: string) =>
   ((await operationRow(id)) as { progress: Record<string, unknown> }).progress;
 
 describe('a deletion and the names the workspace connected', () => {
+  it('names no day the data is kept until once it is gone, while it holds for the names', async () => {
+    const { tenantId } = await newTenant('names');
+    await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    const said = await endOf({ id: tenantId, status: 'closed' });
+    expect(said.keep).toMatchObject({ days: expect.any(Number), until: expect.any(String) });
+
+    expect(await look(id)).toBe('running');
+    expect(await progressOf(id)).toMatchObject({ phase: 'names' });
+    expect(await endOf({ id: tenantId, status: 'closed' })).not.toHaveProperty('keep');
+  });
+
   it('leaves no name at the hosting, and keeps the note of each connected one', async () => {
     const { tenantId } = await newTenant('names');
     const names = [await connect(tenantId, 'client'), await connect(tenantId, 'portal')];

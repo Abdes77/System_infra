@@ -5,7 +5,7 @@
 import type { KeptData, SubscriptionEnd } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner, type WorkspaceEnd } from '@erp/db';
 import { NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
-import { autoDeleteOnSql, switchedOffSql } from '../lifecycle/operations.ts';
+import { autoDeleteOnSql, removalBegunSql, switchedOffSql } from '../lifecycle/operations.ts';
 
 const iso = (time: Date | null): string | null => time?.toISOString() ?? null;
 
@@ -28,13 +28,22 @@ export function subscriptionOf(end: WorkspaceEnd): SubscriptionEnd | undefined {
   };
 }
 
-/** How long the data of a closed or ended workspace is kept, and the deletion that waits. */
-async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData> {
+/**
+ * How long the data of a closed or ended workspace is kept, and the deletion that waits. Undefined once a deletion
+ * has begun to remove it, on whatever day: none is kept any more, and it may wait for hours in its last phases.
+ */
+async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | undefined> {
   // Not one its switch holds, and not one that waits for refunds or money: its next look is no day of a
   // deletion. An automatic one never runs before the day of its tenant, whatever it was made for. Nor
   // sooner than 7 days after its notice: while nobody was told, a day less than 7 days away cannot hold.
-  const [row] = await authDb('admin').query<{ pending: Date | null; auto_delete: boolean }>(
+  const [row] = await authDb('admin').query<{
+    pending: Date | null;
+    auto_delete: boolean;
+    begun: boolean;
+  }>(
     `select ${autoDeleteOnSql('$1::uuid')} as auto_delete,
+            exists (select 1 from platform.tenant_operations o
+                     where o.tenant_id = $1::uuid and ${removalBegunSql('o')}) as begun,
             (select case when o.requested_by is not null then o.not_before
                          when o.notice_sent_at is not null or d.day >= now() + d.lead
                          then greatest(d.day, o.notice_sent_at + d.lead) end
@@ -46,6 +55,7 @@ async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData> {
               limit 1) as pending`,
     [tenantId, iso(end.deleteAt)],
   );
+  if (row?.begun) return undefined;
   return {
     days: end.keepDays,
     until: iso(end.keepUntil),
@@ -61,12 +71,9 @@ export async function endOf(tenant: {
 }): Promise<{ subscription?: SubscriptionEnd; keep?: KeptData }> {
   const end = await platformApi('admin').workspace_end(tenant.id);
   const subscription = subscriptionOf(end);
-  return {
-    ...(subscription ? { subscription } : {}),
-    ...(tenant.status === 'closed' || subscription?.ended
-      ? { keep: await keptOf(tenant.id, end) }
-      : {}),
-  };
+  const keep =
+    tenant.status === 'closed' || subscription?.ended ? await keptOf(tenant.id, end) : undefined;
+  return { ...(subscription ? { subscription } : {}), ...(keep ? { keep } : {}) };
 }
 
 /**
