@@ -864,6 +864,10 @@ interface InvoicingRead {
  * however often they are sent: one that failed without an answer may be called again with the same
  * input, and answers what the first one made. Only while the page stays open: after a reload, or with
  * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
+ * The code of all this is loaded at its first use: a hook suspends meanwhile, and a failed load throws
+ * a `BlockChunkError`; a change then rejects with `noAnswer: false` (`BlockDataError` and that
+ * member): nothing was sent. Without the member, a refusal with a code of the API did nothing either;
+ * after any other failure nobody knows whether the change was made.
  */
 export interface InvoicingRuntime {
   /**
