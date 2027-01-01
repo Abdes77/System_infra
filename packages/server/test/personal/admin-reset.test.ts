@@ -29,6 +29,18 @@ import {
 } from './support.ts';
 
 /**
+ * The clock of what this process keeps for a while (the switches, the network rules, the flag of the log),
+ * which a case can hold: what runs out between two readings is read again, and that says nothing about them.
+ * Set before any module takes `Date.now` for its own.
+ */
+const held = vi.hoisted(() => {
+  const real = Date.now;
+  const clock = { at: null as number | null, real };
+  Date.now = () => clock.at ?? real();
+  return clock;
+});
+
+/**
  * The texts of the statements this process sends, in their order, read at the sockets. A prepared
  * statement sends its text once for each connection, so its name is kept from the first one on:
  * this stands from before the first connection of the file until its end.
@@ -105,10 +117,12 @@ beforeAll(async () => {
 
 afterAll(() => {
   Socket.prototype.write = realWrite;
+  Date.now = held.real;
 });
 afterAll(removeSupportStaff);
 afterEach(() => {
   vi.restoreAllMocks();
+  held.at = null;
 });
 
 const arrange = async (userId: string, of: TenantDb = db) => {
@@ -201,7 +215,8 @@ async function tracesOf(userId: string) {
 describe('personal.admin.reset', () => {
   it('admin reset 1: with an arrangement and without one, the answer, what is written and every statement are the same', async () => {
     const { userId } = member;
-    // What a process reads once is read.
+    // What a process reads once, and what it keeps for a while, is read, and none of it runs out.
+    held.at = held.real();
     await reset(admin, userId);
     await asMigrator(
       admin.tenantId,
