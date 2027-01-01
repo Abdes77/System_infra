@@ -1797,7 +1797,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           break;
         }
         case 'names': {
-          const names = holdsForNames ? await ownNames(tenantId) : [];
+          // Whatever this process's settings say: one that holds put it here, and another that took it over
+          // and went on would leave the names at the hosting.
+          const names = await ownNames(tenantId);
           if (names.length === 0) {
             c.waiting = null;
             await enter('platform');
@@ -1816,10 +1818,13 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           const tenant = c.tenant;
           if (!tenant) return { failed: 'cursor_lost' };
           // Here and not after `purge`, so that one of an earlier release, already past it, holds too.
-          if (holdsForNames && (await ownNames(tenantId)).length > 0) {
+          const named = (await ownNames(tenantId)).length;
+          if (named > 0 && holdsForNames) {
             await enter('names');
             break;
           }
+          // Right in a local run; on a hosted staff process it says that `APP_ENV` is missing.
+          if (named > 0) console.warn(`lifecycle: deletion.domains_not_awaited ${named}`);
           if (!c.revenue.done) {
             // While every row it needs is there: they go in the transaction of `deleteTenant`.
             const stripe = options.revenue ?? (cancelSubscriptions && createStripeClient());

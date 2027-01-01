@@ -331,6 +331,9 @@ describe('a deletion and the names the workspace connected', () => {
     );
     expect(said).toEqual({ begun: true, sealed: true });
     await cursor('cursor = $2::text::jsonb', [JSON.stringify(kept?.cursor)]);
+    // A process that would not hold by its own settings leaves it held.
+    expect(await look(id, false)).toBe('running');
+    expect(hosted()).toHaveLength(1);
     await release(tenantId);
     expect(await look(id)).toBe('done');
   });
@@ -379,6 +382,11 @@ describe('a deletion and the names the workspace connected', () => {
     const work = await createOperation(plain.tenantId, 'delete', { requestedBy: null });
     const runner = createDeleteRunner({ cancelSubscriptions: false, releaseNames: true });
     later += 120_000;
+    // Last in the order of the claims: the two that hold come first.
+    await rows(
+      'update platform.tenant_operations set created_at = $2::timestamptz where id = $1::uuid',
+      [work.id, new Date(Date.now() + later).toISOString()],
+    );
     const tick = await runLifecycleTick({
       budgetMs: 60_000,
       now: new Date(Date.now() + later),
@@ -391,6 +399,12 @@ describe('a deletion and the names the workspace connected', () => {
       },
     });
     expect(tick.operation).toEqual({ kind: 'delete', outcome: 'done' });
+    const looked = await rows<{ n: number }>(
+      `select count(*)::int as n from platform.tenant_operations
+        where id = any($1::uuid[]) and state = 'running' and lease_until > $2::timestamptz`,
+      [ids, new Date(Date.now() + later).toISOString()],
+    );
+    expect(looked).toEqual([{ n: 2 }]);
     expect(((await operationRow(work.id)) as { state: string }).state).toBe('done');
     for (const { tenantId } of holding) await release(tenantId);
     for (const id of ids) expect(await look(id)).toBe('done');

@@ -10,7 +10,8 @@
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
 //     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
 //     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
-//     not hold back the notices, the expiries and the archive copies until it ends;
+//     not hold back the notices, the expiries and the archive copies until it ends; one that only
+//     holds (`hold`) is passed by and the next one due has its turn, HOLDING_LOOKS of them at most;
 //   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
 //     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
 //     finds and goes on at the next tick, while an hourly part cut short waits an hour;
