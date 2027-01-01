@@ -1,5 +1,5 @@
 // The reference model of what a preview and a load do for a role (docs/design/part-40-core.md C4, C18,
-// 5.2 to 5.4 and section 6; autobuild/steps/TIMPSS02.md), written from the design and
+// 5.2 to 5.4 and section 6; autobuild/archive/TIMPS/steps/TIMPSS02.md), written from the design and
 // docs/contracts/permissions.md, before the code and never from it:
 //
 //   a new row is written as `records.create` would (permissions.md 4.2), whatever the role may read;

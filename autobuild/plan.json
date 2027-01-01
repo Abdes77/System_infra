@@ -1,2401 +1,2196 @@
 {
-  "version": 1,
-  "project": "erp-final-TIMPS",
-  "branch": "claude/final-build-timps-e",
-  "verify": "pnpm verify",
-  "verify_timeout_s": 1000,
-  "models": [
-    "haiku",
-    "sonnet",
-    "opus"
-  ],
-  "max_attempts": 4,
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro94x5LaWcbWrp9BeANg",
-  "requirements": {
-    "Q40.130": "One row step: prepareRow is the only code that turns a staged row into cells; preview and load both call it; empty cells follow C10",
-    "Q40.131": "Row identity: source ids, content keys and duplicates as C12",
-    "Q40.132": "References, people and options resolved as 5.4, each failure with its own code; no target of another project, workspace or beyond the person's reading is written",
-    "Q40.133": "Preview: procedures and job as 5.3; writes only staging and its run; says what it could not judge; a change of plan, options or staging makes it outdated",
-    "Q40.134": "Hand-over: batches of at most 1,000 rows with their ledger rows in one transaction, read by T06C's real job",
-    "Q40.135": "Load: load.start with its refusals in order; settle, stop, prepare, hand over in two commits; self references in a second pass",
-    "Q40.136": "Every row ends once as created, updated, unchanged or skipped with a reason, after a stop at any point",
-    "Q40.137": "Never over a person's work: C11 with both values of onChangedHere; an edit in between is counted as changed_during",
-    "Q40.138": "Rights of the moment: plan, targets and access checked again at every hand-over",
-    "Q40.139": "Quotas and billing stage: records.count at the start, no write while the stage is restricted or shut",
-    "Q40.140": "Report: sums agree; source money beside money read back; skipped rows corrected and sent again become records once",
-    "Q40.141": "Notices intake.finished and intake.failed, once a run",
-    "Q40.142": "Isolation and permissions: K1 rows, attack cases 2, 4 to 7, 13, 14, 16 to 18, the K2 matrix for preview and load",
-    "Q40.143": "The whole path from a file through proposal, preview, load and report; no workflow ran (S10b). Undo over it is TIMPS2's closing: autobuild/handoff/TIMPS2",
-    "Q40.144": "Documents: architecture, how-to, decisions, the owner's list, the build report",
-    "Q40.145": "What has no home is named with its counts in preview and report, and load.start refuses until the person confirms"
+ "version": 1,
+ "project": "erp-final-TUI26",
+ "branch": "claude/final-build-tui26-f",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98wq4veWER5seYkyRG",
+ "requirements": {
+  "R1": "A workspace whose subscription ended because it was cancelled is shut from the end of what was paid, at every door, by Stripe's own end",
+  "R2": "No workspace that never subscribed, runs on another subscription, has a later date from staff, or owes is touched",
+  "R3": "Who cancels reads the last day and what follows before confirming; page and shell say it; taking it back is one press",
+  "R4": "The billing user of a shut workspace reaches /billing until the deletion; buying again opens everything; the data is sent on request",
+  "R5": "The data is kept 90 days from the last paid day or the closing, 30 for an unpaid trial; one value in one place; nobody is deleted earlier than told",
+  "R6": "Staff see cancelled, ended and deleted with their days and can give a later end with right and audit",
+  "R7": "Workspaces that ended before the release are listed, told first, and open until their time ran out",
+  "R8": "One place decides what an ended workspace falls to; the free version is not built",
+  "R9": "The documents follow, with the owner's words quoted"
+ },
+ "kpis": [
+  {
+   "id": "K1",
+   "name": "Isolation",
+   "target": "0 leaks, every new function and procedure covered",
+   "how": "pnpm kpi:k1 --gate in S01a, S01b, S03 and S08",
+   "step": "TUI26S08"
   },
-  "kpis": [
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "100 %",
+   "how": "pnpm kpi:k2 --gate in S03 and S08",
+   "step": "TUI26S08"
+  },
+  {
+   "id": "K4",
+   "name": "Upgrade without a failed request",
+   "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+   "how": "pnpm kpi:k4 --gate in S08, because migrations were added",
+   "step": "TUI26S08"
+  },
+  {
+   "id": "KTUI26-1",
+   "name": "Nobody who pays is shut",
+   "target": "0 wrong answers over the whole table of ended-workspace.test.ts and at least 2000 generated lives",
+   "how": "the model in packages/db/test/platform/ended-workspace.test.ts, which shares no code with the rule",
+   "step": "TUI26S01a"
+  },
+  {
+   "id": "KTUI26-2",
+   "name": "Browser time added",
+   "target": "<= 45 s",
+   "how": "Playwright's own time of e2e/nonpayment.spec.ts before and after, in the report of S07",
+   "step": "TUI26S07"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The end: the rule, what runs by itself, what the customer does"
+  },
+  {
+   "id": "M2",
+   "title": "The ninety days and the deletion"
+  },
+  {
+   "id": "M3",
+   "title": "The pages"
+  },
+  {
+   "id": "M4",
+   "title": "Walked, measured, written down"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TUI26S01a",
+   "title": "The rule in the database: ended because cancelled, who is gone, 90 days, the holds",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Who may still use what he paid for: the state every reader takes, in SQL, so opus at high with an opus review that did not see the work.",
+   "depends_on": [],
+   "covers": [
+    "R1",
+    "R2",
+    "R5",
+    "R7",
+    "R8"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-workspace.test.ts packages/db/test/platform/ended-before-release.test.ts packages/db/test/platform/ended-cost.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
     {
-      "id": "KIMP1b",
-      "name": "Every row ends",
-      "target": "100 % of the rows of the fixture files; sums agree",
-      "how": "pnpm test packages/server/test/intake/report.test.ts",
-      "step": "TIMPSS13a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform/ended-workspace.test.ts packages/db/test/platform/ended-before-release.test.ts packages/db/test/platform/ended-cost.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "KIMP3",
-      "name": "Rights: isolation and permissions",
-      "target": "0 leaks, matrix 100 %, every attack case refused",
-      "how": "pnpm kpi:k1 --gate; pnpm kpi:k2 --gate",
-      "step": "TIMPSS12a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform/billing-state.test.ts packages/db/test/platform/billing-notices.test.ts packages/db/test/platform/billing-races.test.ts packages/db/test/platform/billing-checkout-once.test.ts packages/db/test/platform/billing-fixed-dates.test.ts packages/db/test/platform/billing-event-order.test.ts packages/db/test/platform/billing-meter.test.ts packages/db/test/platform/billing-offers.test.ts packages/db/test/platform/billing-unmatched.test.ts packages/db/test/platform/closed-workspace.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "KIMP4",
-      "name": "Exactly once",
-      "target": "100 seeded stops in a load of 5,000 rows: 0 duplicates, 0 lost",
-      "how": "node autobuild/steps/timps-gate.mjs run TIMPSS13a KIMP4 KIMP5 --detach, judged by \"measured\"",
-      "step": "TIMPSS13a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/db/test/platform/billing-notices.slow.test.ts packages/db/test/platform/billing-state-mapping.slow.test.ts packages/db/test/platform/billing-races.slow.test.ts",
+     "timeout_s": 900
     },
     {
-      "id": "KIMP5",
-      "name": "Speed",
-      "target": "100,000 records with references within 60 minutes, their preview within 10",
-      "how": "node autobuild/steps/timps-gate.mjs run TIMPSS13a KIMP4 KIMP5 --detach, judged by \"measured\"",
-      "step": "TIMPSS13a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_CONTRACT=1 pnpm test packages/db/test/contract/platform-api.test.ts packages/db/test/security packages/db/test/regions/functions.test.ts packages/db/test/auth-functions.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "KIMP7",
-      "name": "Effort",
-      "target": "at most 3 decisions from file to finished preview",
-      "how": "pnpm test packages/server/test/intake/load-path.test.ts",
-      "step": "TIMPSS13a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/billing/subscription-end.test.ts packages/server/test/billing-stage packages/server-admin/test/tenants/subscription-end.test.ts packages/server-admin/test/overrides/fixed-dates.test.ts packages/server-admin/test/export-delete/export-delete.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "KIMP17",
-      "name": "Silence over a real load",
-      "target": "0 workflow runs, 0 webhook deliveries",
-      "how": "pnpm test packages/server/test/intake/load-path.test.ts",
-      "step": "TIMPSS13a"
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
     },
     {
-      "id": "K3",
-      "name": "Speed at volume",
-      "target": "not worse than at the start",
-      "how": "pnpm kpi:k3 --gate",
-      "step": "TIMPSS13a"
-    }
-  ],
-  "milestones": [
-    {
-      "id": "M1",
-      "title": "From a staged row to a preview"
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "M2",
-      "title": "The load, its report and the way through them"
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "M3",
-      "title": "Measured, reviewed, documented: everything that needs no undo"
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S01a.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/i18n",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src/auth",
+    "packages/server-admin/src/lifecycle/auto.ts",
+    "packages/server-admin/src/lifecycle/delete.ts",
+    "packages/server-admin/src/lifecycle/operations.ts",
+    "packages/server-admin/src/procedures",
+    "packages/server-admin/test/contract",
+    "packages/server/src",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S01b",
+   "title": "The sweep and the notices in the database, what Stripe is asked about, no payment page for a closed workspace",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It stores who is shut and decides who is told and asked about, in SQL, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S01a"
+   ],
+   "covers": [
+    "R1",
+    "R5",
+    "R7"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-sweep.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform/ended-sweep.test.ts packages/db/test/platform/ended-workspace.test.ts packages/db/test/platform/ended-before-release.test.ts packages/db/test/platform/ended-cost.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "M4",
-      "title": "Acceptance, without undo"
-    }
-  ],
-  "steps": [
-    {
-      "id": "TIMPSS01",
-      "title": "What exists",
-      "milestone": "M1",
-      "kind": "design",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Reading and collecting facts with lines, which COORDINATION section 13 gives to Sonnet at medium; the review on Opus at high checks the sections later briefs lean on against the code.",
-      "depends_on": [],
-      "covers": [
-        "Q40.139"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/limits",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/quota-sites.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS01 \"## C3 table\" \"## Load path\" \"## Ends of an import\" \"## Noise\" \"## Account\" \"## Quota\" \"## Reused\" \"## For the briefs\"",
-          "timeout_s": 60
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform/billing-state.test.ts packages/db/test/platform/billing-notices.test.ts packages/db/test/platform/billing-races.test.ts packages/db/test/platform/billing-checkout-once.test.ts packages/db/test/platform/billing-fixed-dates.test.ts packages/db/test/platform/billing-event-order.test.ts packages/db/test/platform/billing-meter.test.ts packages/db/test/platform/billing-offers.test.ts packages/db/test/platform/billing-unmatched.test.ts packages/db/test/platform/closed-workspace.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS02",
-      "title": "Attack cases and matrix first",
-      "milestone": "M1",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "Rights and isolation cases written before the code; a weak case would hide a leak, so opus at high on both sides.",
-      "depends_on": [
-        "TIMPSS01"
-      ],
-      "covers": [
-        "Q40.142"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs red",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/intake.test.ts packages/permissions/test/matrix/part-40-load.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS02 \"Red:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS02",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/src",
-        "packages/api-contract/src"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/db/test/platform/billing-notices.slow.test.ts packages/db/test/platform/billing-state-mapping.slow.test.ts packages/db/test/platform/billing-races.slow.test.ts",
+     "timeout_s": 900
     },
     {
-      "id": "TIMPSS03",
-      "title": "The row step",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "What a person sees and what is written hang on one function across three packages; opus at high.",
-      "depends_on": [
-        "TIMPSS02"
-      ],
-      "covers": [
-        "Q40.130",
-        "Q40.131",
-        "Q40.132"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/rows.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS03",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_CONTRACT=1 pnpm test packages/db/test/contract/platform-api.test.ts packages/db/test/security packages/db/test/regions/functions.test.ts packages/db/test/auth-functions.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS07a",
-      "title": "An import stays silent, and a person's own change does not",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Decides what becomes quiet, for every workspace and every webhook; small, but a mistake hides a person's change. Opus at high.",
-      "depends_on": [
-        "TIMPSS02"
-      ],
-      "covers": [
-        "Q40.137"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/mark.test.ts packages/server/test/webhooks/fanout.test.ts packages/server/test/isolation/intake.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS07a \"F3:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS07a",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/billing/advance-notices.test.ts packages/server/test/billing/subscription-end.test.ts packages/server/test/billing/checkout-once.test.ts packages/server-admin/test/export-delete/export-delete.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS06",
-      "title": "The hand-over",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Writes many records with a person's rights through another module's job; opus at high.",
-      "depends_on": [
-        "TIMPSS03"
-      ],
-      "covers": [
-        "Q40.134"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/hand-over.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS06",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
     },
     {
-      "id": "TIMPSS07",
-      "title": "Settling a load",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Races between a slice, a sweep and a restore, and the hash that decides whether a later import writes; opus at high.",
-      "depends_on": [
-        "TIMPSS06"
-      ],
-      "covers": [
-        "Q40.136",
-        "Q40.137"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/isolation/intake.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS07 \"F5:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS07",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS04",
-      "title": "The preview job",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Database, slices and concurrency with earlier runs; opus at high.",
-      "depends_on": [
-        "TIMPSS07"
-      ],
-      "covers": [
-        "Q40.133",
-        "Q40.137",
-        "Q40.145"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/preview.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts packages/api-contract",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS04",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS05",
-      "title": "The preview procedures, and the full run of S02 to S05",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "Handlers after an existing pattern, so medium; the review is high because the answers show record values under a person's rights.",
-      "depends_on": [
-        "TIMPSS04",
-        "TIMPSS07a"
-      ],
-      "covers": [
-        "Q40.133",
-        "Q40.145",
-        "Q40.142"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/preview-procedures.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs cases preview:7 preview:13 preview:16",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs matrix preview",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS05",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs verify TIMPSS05",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S01b.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/i18n",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src/auth",
+    "packages/server-admin/src/lifecycle/auto.ts",
+    "packages/server-admin/src/lifecycle/delete.ts",
+    "packages/server-admin/src/lifecycle/operations.ts",
+    "packages/server-admin/src/procedures",
+    "packages/server-admin/test/contract",
+    "packages/server/src",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02a",
+   "title": "What Stripe says of an end: the cancellation date, the late payment, the sweep that asks",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It touches events.ts, which passed a closed money review, and decides when Stripe is asked, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S01b"
+   ],
+   "covers": [
+    "R1",
+    "R2",
+    "R7"
+   ],
+   "checks": [
+    "for f in packages/server/test/billing/ended-sweep.test.ts packages/server/test/billing/ended-paid-late.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/ended-sweep.test.ts packages/server/test/billing/ended-paid-late.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS08b",
-      "title": "How a load ends",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Every end with its race against the sweep, a restore and an unpaid account, in a file other jobs run on; opus at high.",
-      "depends_on": [
-        "TIMPSS05"
-      ],
-      "covers": [
-        "Q40.136",
-        "Q40.138",
-        "Q40.139"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake packages/server-admin/test/restore/intake.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS08b \"F7:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS08b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/advance-notices.test.ts packages/server/test/billing/advance-support.test.ts packages/server/test/billing/subscription-end.test.ts packages/server/test/billing/clock-model.test.ts packages/server/test/billing/clock.test.ts packages/server/test/billing/events-order.test.ts packages/server/test/billing/events-again.test.ts packages/server/test/billing/ended-debt.test.ts packages/server/test/billing/debt-settled.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS08a",
-      "title": "May this load start",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "One function with ordered refusals after a written list, so medium; the review is high because it is the only place where a person's consent is checked.",
-      "depends_on": [
-        "TIMPSS08b"
-      ],
-      "covers": [
-        "Q40.135",
-        "Q40.139",
-        "Q40.145"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/load-start.test.ts packages/server/test/limits",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS08a",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/nonpayment.test.ts packages/server/test/billing/deleted-workspace.test.ts packages/server/test/billing/checkout-once.test.ts packages/server/test/billing/checkout-tenant.test.ts packages/server/test/billing/region-webhook.test.ts packages/server/test/regions/loops.test.ts packages/server-admin/test/overrides/fixed-dates.test.ts tools/stripe-mock",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS09",
-      "title": "What a load tells: sums, skipped rows, notices",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Sums and a file that show record values under a person's rights; opus at high.",
-      "depends_on": [
-        "TIMPSS08b"
-      ],
-      "covers": [
-        "Q40.140",
-        "Q40.141"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/report-parts.test.ts packages/server/test/notifications packages/i18n",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS09",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/server/test/billing/advance-notices.slow.test.ts",
+     "timeout_s": 900
+    },
+    "node tools/checks/frozen.mjs --reviewed",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS08",
-      "title": "The load",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Two commits a turn, levels and rights read anew; the heart of the track, opus at high.",
-      "depends_on": [
-        "TIMPSS08a",
-        "TIMPSS09"
-      ],
-      "covers": [
-        "Q40.135",
-        "Q40.136",
-        "Q40.138",
-        "Q40.139"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS08",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS09b",
-      "title": "Load and report, from outside, and the full run of S08b to S09b",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The attack cases and the matrix meet the load here for the first time; opus at high.",
-      "depends_on": [
-        "TIMPSS08"
-      ],
-      "covers": [
-        "Q40.135",
-        "Q40.140",
-        "Q40.142",
-        "Q40.145"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/load-procedures.test.ts packages/server/test/intake/report.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs matrix preview load",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/checks/quota-sites.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS09b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs verify TIMPSS09b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02a.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/src",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/src/emails",
+    "packages/server/src/jobs",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02c",
+   "title": "Cancelled, a debt or not; and a debt we never heard of",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides from the subscription rows who left and who is shut without a word, in the function every reader of access takes, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02a"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-cancelled.test.ts packages/server/test/billing/ended-unpaid.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
     },
     {
-      "id": "TIMPSS10b",
-      "title": "The way from a file to the report, in one test",
-      "milestone": "M2",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "medium",
-      "why": "Joins finished parts in one test with small seam repairs; medium is enough, the parts were each reviewed at high.",
-      "depends_on": [
-        "TIMPSS09b"
-      ],
-      "covers": [
-        "Q40.143"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/server/test/intake/load-path.test.ts packages/server/test/isolation/intake.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS10b \"Seams:\" \"KIMP7:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS10b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenants/subscription-end.test.ts",
+     "timeout_s": 1200
+    },
+    "if [ -e autobuild/reports/TUI26S02c.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS10",
-      "title": "Exactly once, and speed",
-      "milestone": "M3",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "Finding a lost or doubled row under random stops, and repairing it, is database and concurrency work; opus at high.",
-      "depends_on": [
-        "TIMPSS10b"
-      ],
-      "covers": [
-        "Q40.136"
-      ],
-      "checks": [
-        {
-          "cmd": "grep -q '\"kpi:intake\": \"node tools/kpi/intake-load.mjs\"' package.json",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS10 \"Trials:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS10",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs measured TIMPSS10 KIMP4 KIMP5",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "tools/kpi/intake.ts",
-        "tools/kpi/lib.mjs",
-        "tools/kpi/k1.mjs",
-        "tools/kpi/k2.mjs",
-        "tools/kpi/k3.mjs",
-        "tools/kpi/k6.mjs",
-        "packages/server/test/isolation/intake-cases/ready.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS12a",
-      "title": "The independent review",
-      "milestone": "M3",
-      "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "NOT OPTIONAL (REQUIREMENTS section 12): by an agent that did not see the work, with the Fable review the session runs before it (reports/TIMPSS12a.fable.md) and one line in FABLE_OWED.md; before undo, because it needs nothing of it.",
-      "depends_on": [
-        "TIMPSS10"
-      ],
-      "covers": [
-        "Q40.130",
-        "Q40.131",
-        "Q40.132",
-        "Q40.133",
-        "Q40.134",
-        "Q40.135",
-        "Q40.136",
-        "Q40.137",
-        "Q40.138",
-        "Q40.139",
-        "Q40.140",
-        "Q40.141",
-        "Q40.142",
-        "Q40.145"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs matrix preview load",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs switched",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owed",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs untouched",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS12a \"Examined:\" \"Findings:\" \"K1:\" \"K2:\" \"Tenants:\" \"Verdict:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS12a",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts"
-      ],
-      "skip_verify": true
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02c.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/src",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02b",
+   "title": "What the customer is told: it ends, open until, ended, and the order of telling",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "What was mailed decides until when a workspace stays open, so the order of telling and storing is an access question, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02c"
+   ],
+   "covers": [
+    "R3",
+    "R7"
+   ],
+   "checks": [
+    "for f in packages/server/test/billing/ended-notices.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/ended-notices.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS13a",
-      "title": "Figures and documents, everything that does not need undo",
-      "milestone": "M3",
-      "kind": "docs",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Runs named commands and writes documents from reports; sonnet at medium, with an opus review of what is claimed.",
-      "depends_on": [
-        "TIMPSS12a"
-      ],
-      "covers": [
-        "Q40.136",
-        "Q40.140",
-        "Q40.144"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs measured TIMPSS13a KIMP4 KIMP5",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake/report.test.ts packages/server/test/intake/load-path.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm kpi:k3 --gate",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "grep -qE '^## .*\\(track TIMPS\\)' docs/ARCHITECTURE.md && grep -qE '^## Load many records from the server' docs/HOWTO.md && grep -qE '^## .*\\(track TIMPS\\)' docs/HUMAN_TODO.md && grep -qE '^## Final build, track TIMPS$|^## Final build, track TIMPS[^0-9]' docs/BUILD_REPORT.md && grep -qE 'TIMPSS[0-9]' docs/DECISIONS.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS13a \"KPIs:\" \"Before:\" \"Screens owed:\" \"Findings closed:\" \"Not verified:\" \"Still open until undo:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS13a",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages"
-      ],
-      "skip_verify": true
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/advance-notices.test.ts packages/server/test/billing/advance-support.test.ts packages/server/test/billing/ended-sweep.test.ts packages/server/test/billing/ended-paid-late.test.ts packages/server/test/billing/nonpayment.test.ts packages/server/test/jobs/accounts.test.ts packages/server/test/email/union.test.ts packages/db/test/platform/billing-notices.test.ts",
+     "timeout_s": 600
     },
     {
-      "id": "TIMPSS13",
-      "title": "Acceptance of the server half",
-      "milestone": "M4",
-      "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Main merged by the session. Undo (S11) went to TIMPS2's closing (chain session, 1 January 2027). One whole run and the message to the chain session; sonnet at medium, the claims reviewed on opus at high.",
-      "depends_on": [
-        "TIMPSS13a"
-      ],
-      "covers": [
-        "Q40.130",
-        "Q40.131",
-        "Q40.132",
-        "Q40.133",
-        "Q40.134",
-        "Q40.135",
-        "Q40.136",
-        "Q40.137",
-        "Q40.138",
-        "Q40.139",
-        "Q40.140",
-        "Q40.141",
-        "Q40.142",
-        "Q40.144",
-        "Q40.145"
-      ],
-      "checks": [
-        {
-          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "git merge-base --is-ancestor 954aa3f539 HEAD",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "git diff --quiet 9adaaa8442 HEAD -- packages apps templates e2e package.json pnpm-lock.yaml && test -z \"$(git status --porcelain -- packages apps templates e2e package.json pnpm-lock.yaml)\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS13 \"Whole run:\" \"Condition for undo:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs untouched",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs deleted",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS13",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS13 \"Requirements:\" \"Ready:\" \"Deploy:\" \"Deleted files:\" \"Screens owed:\" \"Not verified:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts",
-        "packages"
-      ],
-      "skip_verify": true
-    }
-  ]
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/server/test/billing/advance-notices.slow.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:billing --gate",
+     "timeout_s": 600
+    },
+    "node tools/checks/frozen.mjs --reviewed",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02b.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/src/billing",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02d",
+   "title": "Given up by Stripe is not cancelled, and is told first",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides who is shut without a word and whose website goes offline, in the function every reader of access takes, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02b"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-cancelled.test.ts packages/server/test/billing/ended-unpaid.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenants/subscription-end.test.ts",
+     "timeout_s": 1200
+    },
+    "if [ -e autobuild/reports/TUI26S02d.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02d.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/src",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02e",
+   "title": "Never shut out by the first message",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "One rule about who is shut and when, in the function every event of a subscription writes through, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02d"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-cancelled.test.ts packages/server/test/billing/ended-unpaid.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenants/subscription-end.test.ts",
+     "timeout_s": 1200
+    },
+    "if [ -e autobuild/reports/TUI26S02e.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02e.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/src",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S03",
+   "title": "What the customer does: cancel, take it back, and what the app is told of an ended workspace",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "New procedures that change what a customer pays, and the proof that every door shuts and opens, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02e"
+   ],
+   "covers": [
+    "R1",
+    "R3",
+    "R4",
+    "R8"
+   ],
+   "checks": [
+    "for f in packages/server/test/billing/cancel.test.ts packages/server/test/billing-stage/ended.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/cancel.test.ts packages/server/test/billing-stage/ended.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/procedures.test.ts packages/server/test/billing/subscription-end.test.ts packages/server/test/billing/self-service.test.ts packages/server/test/billing/change-race.test.ts packages/server/test/billing/stripe-calls.test.ts packages/server/test/billing/checkout-tenant.test.ts packages/server/test/procedures/me.test.ts packages/server/test/assistant/rules.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing-stage packages/server/test/isolation/billing.test.ts packages/server/test/request-path/shared-parts.test.ts packages/server/test/shell/entries.test.ts packages/server/test/shell/locks.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract tools/stripe-mock",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    "node tools/checks/frozen.mjs --reviewed",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S03.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/src/billing/events.ts",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S02f",
+   "title": "Only the invoice that was paid counts",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It changes events.ts, which every payment goes through and which a money review had closed, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S03"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-cancelled.test.ts packages/server/test/billing/ended-unpaid.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenants/subscription-end.test.ts packages/server-admin/test/trials",
+     "timeout_s": 1200
+    },
+    "if [ -e autobuild/reports/TUI26S02f.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S02f.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts",
+    "packages/db/migrations/platform/5990_workspace_end.sql",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/src/advertising",
+    "packages/server/src/emails",
+    "packages/server/src/procedures"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S03a",
+   "title": "A debt whose end Stripe refuses is seen and tried again",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It asks Stripe to end subscriptions by itself, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S02f"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "test -s packages/server/test/billing/cancel.test.ts",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/fleet packages/server-admin/test/trials tools/stripe-mock",
+     "timeout_s": 1500
+    },
+    "if [ -e autobuild/reports/TUI26S03a.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S03a.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts",
+    "packages/db/migrations/platform/5990_workspace_end.sql",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/src/advertising",
+    "packages/server/src/emails",
+    "packages/server/src/billing/events.ts",
+    "packages/db/migrations/platform/5993_paid_invoice.sql",
+    "packages/server/src/middleware"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S03b",
+   "title": "The end we set on an older subscription fits what comes after it",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides whether a debt counts and whether a payer has access, across the database and Stripe, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S03a"
+   ],
+   "covers": [
+    "R1",
+    "R2"
+   ],
+   "checks": [
+    "test -s packages/server/test/billing/cancel.test.ts",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/fleet packages/server-admin/test/trials tools/stripe-mock",
+     "timeout_s": 1500
+    },
+    "if [ -e autobuild/reports/TUI26S03b.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S03b.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S01b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S01b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S01br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/server/test/billing/ended-sweep.test.ts",
+    "packages/server/test/billing/ended-paid-late.test.ts",
+    "packages/db/migrations/platform/5990_workspace_end.sql",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/server/src/advertising",
+    "packages/server/src/emails",
+    "packages/server/src/billing/events.ts",
+    "packages/db/migrations/platform/5993_paid_invoice.sql",
+    "packages/server/src/middleware",
+    "packages/db/migrations/platform/5994_end_refused.sql",
+    "packages/server-admin/src",
+    "packages/server/src/procedures"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S05",
+   "title": "The customer's page and shell: cancel with the days before the eyes, take it back, buy again",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One app after a written brief with its tests named, on existing pages and parts, so sonnet at medium; the opus review reads the words against the server's answers.",
+   "depends_on": [
+    "TUI26S03b"
+   ],
+   "covers": [
+    "R3",
+    "R4"
+   ],
+   "checks": [
+    "for f in apps/client/test/billing-cancel.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pnpm test apps/client/test/billing-cancel.test.tsx",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test apps/client packages/i18n",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S05.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps/admin",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server",
+    "packages/server-admin",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S04a",
+   "title": "Ninety days: the lifecycle and staff's procedures take the days from the one place",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It moves the day on which data may be deleted for good, for every closed workspace, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S03b"
+   ],
+   "covers": [
+    "R5",
+    "R6"
+   ],
+   "checks": [
+    "for f in packages/db/test/platform/ended-closed-paid.test.ts packages/db/migrations/platform/5996_closed_paid_days.sql packages/server-admin/test/lifecycle/ended-days.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/ended-days.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/auto.test.ts packages/server-admin/test/lifecycle/auto-switch.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/procedures.test.ts packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/lifecycle/line.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/tenants packages/server-admin/test/overrides packages/server-admin/test/trials packages/api-contract-admin",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/lifecycle/refunds.test.ts packages/server-admin/test/revenue/deletion.test.ts",
+     "timeout_s": 600
+    },
+    "if [ -e autobuild/reports/TUI26S04a.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S04a.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract/src",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/src",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts",
+    "packages/db/migrations/platform/5990_workspace_end.sql",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/db/migrations/platform/5993_paid_invoice.sql",
+    "packages/db/migrations/platform/5994_end_refused.sql",
+    "packages/db/migrations/platform/5995_end_follows.sql"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S06",
+   "title": "Staff's page of a customer: cancelled, ended, kept until, and a later end",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One app after a written brief with its tests named, on existing tabs and forms, so sonnet at medium; the opus review compares every day shown with the server's.",
+   "depends_on": [
+    "TUI26S04a",
+    "TUI26S05"
+   ],
+   "covers": [
+    "R6"
+   ],
+   "checks": [
+    "for f in apps/admin/test/tenant-ended.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pnpm test apps/admin/test/tenant-ended.test.tsx",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test apps/admin packages/i18n",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S06.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps/client",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server",
+    "packages/server-admin",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S04c",
+   "title": "Prepaid advertising money of a workspace that ended",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides when customers get money back, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S04a"
+   ],
+   "covers": [
+    "R5"
+   ],
+   "checks": [
+    "find packages/server/test/advertising -name \"ended.test.ts\" -size +0 | grep -q . || { echo \"ended.test.ts is missing\"; exit 1; }",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/advertising packages/server/test/billing/ended-debt.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S04c.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/src",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/src/advertising/funds-port.ts",
+    "packages/server/src/advertising/funds/agreement.ts",
+    "packages/server/src/advertising/funds/alarm.ts",
+    "packages/server/src/advertising/funds/alarmed.ts",
+    "packages/server/src/advertising/funds/amounts.ts",
+    "packages/server/src/advertising/funds/attempt.ts",
+    "packages/server/src/advertising/funds/book.ts",
+    "packages/server/src/advertising/funds/charges.ts",
+    "packages/server/src/advertising/funds/coverage.ts",
+    "packages/server/src/advertising/funds/currencies.ts",
+    "packages/server/src/advertising/funds/customer.ts",
+    "packages/server/src/advertising/funds/deletion.ts",
+    "packages/server/src/advertising/funds/deps.ts",
+    "packages/server/src/advertising/funds/dispute.ts",
+    "packages/server/src/advertising/funds/events.ts",
+    "packages/server/src/advertising/funds/failure.ts",
+    "packages/server/src/advertising/funds/fee.ts",
+    "packages/server/src/advertising/funds/index.ts",
+    "packages/server/src/advertising/funds/invoice.ts",
+    "packages/server/src/advertising/funds/key-off.ts",
+    "packages/server/src/advertising/funds/ledger.ts",
+    "packages/server/src/advertising/funds/locales",
+    "packages/server/src/advertising/funds/loss.ts",
+    "packages/server/src/advertising/funds/port.ts",
+    "packages/server/src/advertising/funds/refund-rows.ts",
+    "packages/server/src/advertising/funds/refund.ts",
+    "packages/server/src/advertising/funds/renewal.ts",
+    "packages/server/src/advertising/funds/set-budget.ts",
+    "packages/server/src/advertising/funds/share.ts",
+    "packages/server/src/advertising/funds/spend.ts",
+    "packages/server/src/advertising/funds/staff.ts",
+    "packages/server/src/advertising/funds/stop.ts",
+    "packages/server/src/advertising/funds/sync.ts",
+    "packages/server/src/advertising/funds/tell-staff.ts",
+    "packages/server/src/advertising/funds/tell.ts",
+    "packages/server/src/advertising/funds/text.ts",
+    "packages/server/src/advertising/funds/types.ts",
+    "packages/server/src/advertising/platforms",
+    "packages/server/src/advertising/share-port.ts",
+    "packages/server/src/advertising/transport",
+    "packages/server/src/billing",
+    "packages/server/src/emails",
+    "packages/server/src/jobs",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/stripe-mock",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S04b",
+   "title": "The line of the deletion: an ended workspace is deleted on its day, and never one just paid for",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides what is deleted for good, beside a customer who may be paying at that moment, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S04a",
+    "TUI26S06",
+    "TUI26S04c"
+   ],
+   "covers": [
+    "R4",
+    "R5"
+   ],
+   "checks": [
+    "for f in packages/server-admin/test/lifecycle/ended.test.ts packages/server-admin/test/lifecycle/ended-line.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/ended.test.ts packages/server-admin/test/lifecycle/ended-line.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/ended-days.test.ts packages/server-admin/test/lifecycle/auto.test.ts packages/server-admin/test/lifecycle/auto-switch.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/procedures.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/lifecycle/line.test.ts packages/server-admin/test/lifecycle/line-pool.test.ts packages/server-admin/test/lifecycle/documents.test.ts packages/server-admin/test/lifecycle/refunds.test.ts packages/server-admin/test/lifecycle/settles.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/tick.test.ts packages/server-admin/test/lifecycle/runners.test.ts packages/server-admin/test/lifecycle/purge-late.test.ts packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/export-delete/export-delete.test.ts packages/server-admin/test/tenants/reopen.test.ts packages/server/test/billing/checkout-once.test.ts packages/server/test/billing/deleted-workspace.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/export-delete/delete-advertising.test.ts packages/server-admin/test/export-delete/delete-cancels.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/revenue/deletion.test.ts packages/server-admin/test/payments-cancel.test.ts packages/server/test/billing/procedures.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S04b.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/src/advertising",
+    "packages/server/src/billing/events.ts",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S07",
+   "title": "The two walks: cancels, is shut, buys again; and is deleted after ninety days with one notice",
+   "milestone": "M4",
+   "kind": "accept",
+   "model": "opus",
+   "effort": "high",
+   "why": "It proves money, access and deletion end to end and repairs what the walks find, so opus at high with an opus review that did not see the work.",
+   "depends_on": [
+    "TUI26S04b"
+   ],
+   "covers": [
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6",
+    "R7"
+   ],
+   "checks": [
+    "for f in packages/server-admin/test/lifecycle/ended-walk.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/ended-walk.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/nonpayment.spec.ts e2e/plan-and-settings.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:a11y",
+     "timeout_s": 1200
+    },
+    "node tools/checks/e2e-gate.mjs --reviewed",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S07.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S04b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S04b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S04br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/REQUIREMENTS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TUI26S08",
+   "title": "KPIs, documents and the release list, with the owner's words",
+   "milestone": "M4",
+   "kind": "accept",
+   "model": "opus",
+   "effort": "high",
+   "why": "It measures the merged code and writes what the release does to customers, so opus at high; the opus review also reads the frozen records and the list.",
+   "depends_on": [
+    "TUI26S07"
+   ],
+   "covers": [
+    "R7",
+    "R8",
+    "R9"
+   ],
+   "checks": [
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+     "timeout_s": 1800
+    },
+    "grep -q '90 days' docs/REQUIREMENTS.md && grep -qF 'but we might offer a version of the app that is very limited for free' docs/REQUIREMENTS.md && grep -qF 'access stops completely on the last paid day, no read-only time' docs/REQUIREMENTS.md && grep -q 'end_hold_until' docs/RUNBOOK.md && grep -q 'TUI26' docs/ARCHITECTURE.md && grep -q 'TUI26' docs/BUILD_REPORT.md && grep -q 'TUI26' docs/THREAT_MODEL.md || { echo 'a document lacks its part'; exit 1; }",
+    "sed -n '/12.T11F-2/,/Confirm/p' docs/HUMAN_TODO.md | grep -q 'Kept until' || { echo 'docs/HUMAN_TODO.md 12.T11F-2 still counts 30 days by hand'; exit 1; }",
+    "node tools/checks/frozen.mjs --reviewed",
+    "node tools/checks/e2e-gate.mjs --reviewed",
+    "node tools/checks/findings.mjs --report",
+    "test -z \"$(git diff HEAD --name-only -- docs/OPEN_QUESTIONS.md docs/plan docs/design)\"",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "f=autobuild/reports/TUI26S08.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S04b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S04b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S04br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    "apps",
+    "autobuild/SPEC.md",
+    "autobuild/UI_DEFERRED.md",
+    "autobuild/archive",
+    "autobuild/designs",
+    "autobuild/kit",
+    "autobuild/specs",
+    "autobuild/steps",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "e2e",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks/test/contract",
+    "packages/config/src/features.ts",
+    "packages/config/test/contract",
+    "packages/db/migrations/platform/0641_billing_state.sql",
+    "packages/db/migrations/platform/0642_billing_offers.sql",
+    "packages/db/migrations/platform/0644_billing_notices.sql",
+    "packages/db/migrations/platform/3110_regions.sql",
+    "packages/db/migrations/platform/5980_billing_checkout_once.sql",
+    "packages/db/migrations/platform/5981_billing_signup_once.sql",
+    "packages/db/migrations/platform/5982_billing_alert_settled.sql",
+    "packages/db/migrations/platform/5983_billing_event_order.sql",
+    "packages/db/migrations/platform/5984_trial_limits_repair.sql",
+    "packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql",
+    "packages/db/migrations/platform/5986_billing_plan_by_offer.sql",
+    "packages/db/migrations/platform/5987_billing_unmatched.sql",
+    "packages/db/migrations/platform/5988_billing_own_plan.sql",
+    "packages/db/migrations/platform/5989_closed_workspace.sql",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "packages/db/src",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/src",
+    "packages/server-admin/test/contract",
+    "packages/server/src",
+    "packages/server/test/billing/clock-model.test.ts",
+    "packages/server/test/contract",
+    "packages/ui",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "templates",
+    "tools/checks",
+    "tools/contract-frozen.json",
+    "tools/e2e-gate-allow.json",
+    "tools/kpi",
+    "tools/verify-run.mjs",
+    "tools/verify.mjs",
+    "vitest.config.ts"
+   ],
+   "skip_verify": true
+  }
+ ]
 }

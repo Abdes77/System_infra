@@ -1,5 +1,5 @@
 // The permission matrix of the preview and the load of an import: docs/design/part-40-core.md section
-// 6 (autobuild/steps/TIMPSS02.md; KPI K2), written before their code. For roles with every mix of the
+// 6 (autobuild/archive/TIMPS/steps/TIMPSS02.md; KPI K2), written before their code. For roles with every mix of the
 // rights to read, create and update a type, on every record or on their own, with a hidden or a
 // read-only field, on both storage settings: what a preview says of a row and what a load makes of
 // it is what `records.create` and `records.update` give that role. `part-40-load-oracle.ts` says what

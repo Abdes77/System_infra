@@ -1,102 +1,60 @@
-# Review of the plan of track TIMPS
+# Review of the plan of TUI26, round 1 (30 December 2026)
 
-Round 1, 29 December 2026: three critics (architecture 15, step design 14, cost 15 findings). Every architecture finding was read against the code before it was applied; all 15 hold. "Tried" means on made-up inputs, not on the repository's suites.
+Three read-only critics (opus, high) read the plan at 409313e99. A = completeness and architecture, B = step design, C = model, effort, cost and scope.
+Every finding is applied except where a ruling below says otherwise.
 
-## Rulings of the chain session
+## A: completeness and architecture
+1 MUST. A debt paid after the subscription ended: shut in the same second, and its 90 days may be over already. RULING: (a) `gone_at` is the greater of the end of
+  access and the moment the debt clock stopped; (b) REQUIREMENTS section 9 says paying restores access, so the payment opens the workspace for 14 days by the same dated hold as the
+  migration's, with the notice that says until when and that a new plan has to be bought; pages and mails say so before he pays. Tests: paid 100 days after the end; paid twice; an invoice
+  voided is not a payment and gives no hold. Goes to "For the owner" as a default.
+2 MUST. A debt that begins at or after the end must not open a shut workspace: the stage stays `shut`; a debt from before keeps its stages. The page offers paying it. Such a workspace counts as gone; the
+  deletion still waits for what an open debt or refund makes it wait for today. In the table and the model.
+3 MUST. The stored Checkout session is often the old, paid one: under way only if its subscription has no row yet or an `incomplete` one.
+4 MUST. Reopening, clearing a staff date and the trigger of 5985 never move the day of deletion to an earlier one than told: a stored floor for `gone_at`, ignored for access.
+5 MUST. `docs/HUMAN_TODO.md` 12.T11F-2 tells staff to delete by hand after 30 days: goes into correction 5 and the documents step, with "Kept until" of the staff page as the day.
+  RULING on top: `tenants.delete` (by hand) shows the kept-until day before the confirmation if a field for it is there; it is not refused (staff's right is unchanged).
+6 SHOULD. An unpaid period that was voided or forgiven counts as paid: a known limit, on the release list and in the RUNBOOK.
+7 SHOULD. A lost end event: Stripe is also asked about current rows whose `period_end` passed more than 3 days ago. No answer shuts nobody.
+8 SHOULD. Rows already set to end on another day before the release are found by the first sweep and get the notice and the 14 days.
+9 SHOULD. A leftover `unpaid` or `paused` row beside a `canceled` one, without a clock: RULING: `billing.cancel` ends them too, and D2 ignores them when another row is `canceled` and no clock runs.
+10 SHOULD. The website chat reads no stage: refuse `shut` in `loadChannel`; the widget, workflow hooks, SCIM and the pay page join `ended.test.ts`.
+11 SHOULD. No `closed` notice while the removal runs.
+12 SHOULD. A date of staff replaces an infinite hold; the notice can be sent again.
+13 SHOULD. A purchase saved onto a workspace just closed: look once more for a current row between the closing and the first removal and undo the closing. `billing_subscription_save` is not changed (closed money review).
+14 SHOULD. S01 measures the time per call before and after; the ended rule is computed only when no current subscription was found.
 
-1. **Full verify.** Only steps that own different files, each reviewed, share one full `pnpm verify`, on the commit that holds them all (board order 159). The TIMPVJ precedent does not widen this. The full verify at acceptance on merged `main` stays.
-2. **Two pull requests.** A is the server and lands alone, with its own acceptance, K1 and documents. B is the import page, after A, blocks first.
-3. **The pause** before S11 stays until TIMPS2 is in `main`. If all else of A is done and TIMPS2 is not, the coordinator tells the chain session.
+## B: step design
+1 MUST. `workspace_end` also gives the day a cancellation would end and the day data is kept until while the workspace is open; same names in every brief.
+2, 3 MUST. Whole runs. RULING: only GitHub's run on the pushed head counts; no whole run here. At the end of a group (S01; S02 with S03; both parts of S04; S05 to the last step) the track session pauses the run before the
+  last gate, waits for GitHub, writes the line and resumes. A red run gets a repair step (`TUI26S03r`) by `replan` before `resume`, with its own review. Protect lists name old files, so that a repair migration is possible.
+4 MUST, 5 MUST. S07 and S04 are each split in two: S04a days and staff procedures, S04b the deletion's line; S07 the walks (product repairs allowed, reviewed), S08 KPIs, documents, the release list.
+6 MUST. The stand-in's `period-end` moves the end of the period to the moment of the end; a test that the state is then `shut`.
+7 to 14 SHOULD. Applied.
 
-Effect: 19 steps in A, three full runs (at S05, S09b, S13) instead of 12 certain and 2 conditional ones. `SPEC.md`, "Steps, files and full runs", has the table; `timps-gate.mjs` (`groups`, `owns`, `owner`) enforces it.
+## C: model, effort, cost, scope
+1 MUST. The tiers of the plan are haiku, sonnet, opus: the retry ladder never reaches fable.
+2, 3 MUST. `billing-notices.test.ts` belongs to S02, `read-only-banner.test.tsx` to S05; S05 and S06 run the whole tests of their app and of `packages/i18n`.
+4 MUST, 5 SHOULD. See B 2.
+6 MUST. See B 5.
+7 SHOULD. Leave the automatic deletion of a workspace that is still shut to a later track. RULING: not taken. R5 is the owner's word (order 976) and stays whole; it is S04b, after the staff's page can be built, so nothing waits for it.
+8 to 14 SHOULD. Applied; the money and access review before the merge is arranged by the chain session, with its line in `autobuild/FABLE_OWED.md`.
 
-## Architecture
+# Round 2 (30 December 2026), one critic on the parts that round 1 added. The last round.
 
-| # | Result | Where, and what the code says |
-| --- | --- | --- |
-| 1 MUST | applied | `startIntakeRun` and `moveRun` never touch `preview_run_id`. S08a clears it in the commit of the run; test after done, cancelled, outdated; fault for the reviewer |
-| 2 MUST | applied | The chunks go in each terminal commit and the ledger has no hash. S07 `known.ts`: run's own plan, a mark of options and collect run in the cursor, else hash null; the load prepares with the run's copy of the options; tests in S07 and S04 |
-| 3 MUST | applied | `setLinks` takes the hash of pass 1 only. S03 hashes both passes, S07 stores null while pass 2 is open, dropped or refused, S04 judges both passes; the three tests |
-| 4 MUST | applied | `slice()` and the last attempt end the run before `work`; `runIdIn` reads `runId` only. New step S08b owns `intake-run.ts`: lookup by `batch_import_id`, `beforeEnd` for all three ends, `finishLoad` |
-| 5 MUST | applied | 5 s a transaction; `deleteRows` pages. Phase `clear` in pages in S04, test with a small page and a stop; size proof in S10 (250,000 rows) |
-| 6 MUST | applied | `unusedTables` beside `unusedColumns`, both from `unusedOf` (S04); settled only by `plan_settled` (`column: null` is the table); refusal and test in S08a; line in B's Confirm |
-| 7 SHOULD | applied | The gate asks `meta.quota` before the handler. `checkQuota` alone; S01, S08a, SPEC, DECISIONS changed |
-| 8 SHOULD | applied | `endFailed` writes `{ row: from + 2, 'rows_missing' }` after up to 99 errors. `errorsOfImport` in S07 takes the ending entry out first |
-| 9 SHOULD | applied | `setRefused` takes reason and issues; the new function is `settleImport` |
-| 10 SHOULD | applied | C9 word for word, reason `not_written`, no counter |
-| 11 SHOULD | applied | The rule and its four tests in S09 |
-| 12 SHOULD | applied | `noteDropped('load')` finds the run by the import, S08b, test in `closed-account.test.ts` |
-| 13 SHOULD | applied | Decided: a support session may not start a load |
-| 14 SHOULD | applied | `settleEarlier` in S07, used by S04 and S08 |
-| 15 SHOULD | applied | Second load with `setsOff` in S10b; the copy tested in S08a and S10b |
-| extra | passed on | TIMPS2's SPEC names migration `4006`, which TIMPS1 has used: for the chain session |
+1 MUST. The clock of a debt is stopped on three occasions, not only by `invoice.paid`. RULING: `billing_end_hold` before every stop of a running clock, except for `invoice.voided` and `invoice.marked_uncollectible`.
+  When another event stops the clock after a voided invoice, 14 days too many are accepted.
+2 MUST. The trigger of 5985 clears a later end that staff promised. RULING: 5990 gives `platform.billing_clock_turned` a new body (5985 is not edited): at a stop with every subscription over it clears only dates that have passed.
+3 MUST. Asking Stripe about every current row starves the sweep and leaves people without notice. RULING: one pass over Stripe's list, 100 a call, acting only on rows whose `cancel_at` ours does not hold; it remembers its place.
+  All asking runs after the notices, with a cap per run. The migration gives a dated hold also to current rows with `canceled_at` set and no `cancel_at_period_end`. What Stripe fills in for an own date cannot be tried
+  here (no key): a line in `docs/HUMAN_TODO.md`; nothing may depend on it for safety. `tenants.plan_key` set by staff must not be reset by a check that found no new state.
+4 SHOULD. Order: mails, `billing_end_told`, `billing_notice_sent`; a death between each pair is a test.
+5 SHOULD. The hold only while the debt's rule decides (one condition with `pay_opens_days`).
+6 SHOULD. `gone_at` stands for `closed_at` in every place of the deletion that compares with it; the two tests named.
+7 SHOULD. The floor is `least(old day, now())`.
+8 SHOULD. The period of a row that was `unpaid` or `paused` when it ended gives no day; the day shown is the day kept.
+9 SHOULD. While the hold is infinite, a date of staff counts, but never less than 14 days from the setting of the hold.
 
-## Step design
-
-| # | Result | How |
-| --- | --- | --- |
-| 1 MUST | applied | Each file of cases and each part of the matrix always registers one ordinary test |
-| 2 MUST | applied | `matrix preview [load]`, at least 100 passing tests a part. The flags became files a step adds (`ready/*.json`); `switched` checks in S12a that nothing of them is left |
-| 3 MUST | applied | `cases preview:16 load:16`, matched on the group's title |
-| 4 MUST | applied | `measured` passes on a miss only with a line `KIMP5 missed:` |
-| 5 MUST | applied | `_common.md`, "The procedures, exactly"; S02, S05, S08a and S09b refer to it |
-| 6 MUST | applied | A builder never edits a case: `STATUS: BLOCKED`; a reviewer may |
-| 7 SHOULD | applied | `red` reads the failure texts (404 and the path), every TIMPS1 case, and the matrix |
-| 8 SHOULD | applied | The run keeps commit and hash of every changed file: edits during or after it, new and deleted files are all seen |
-| 9 SHOULD | applied, other figure | 90,000 is out of date: the count baseline at HEAD holds 145,460. The floor is 90 % of the baseline |
-| 10 SHOULD | applied in another form | S10 and S10b claim no verify at all any more; `owns` proves that no file of theirs was changed by two steps before S13's run. A `Verify: not run` line is gone |
-| 11 SHOULD | applied | S08 is now S08b (ends), S08a (start), S08 (turn) and S09b (procedures and cases) |
-| 12 SHOULD | applied | The session makes the clone whole before S12a and S13; a shallow clone is `BLOCKED` |
-| 13 SHOULD | applied | `_common.md`, Reviews, and one line in each brief |
-| 14 SHOULD | applied | Three seeds inside the file; `KIMP4_SEED` for one |
-
-## Cost
-
-| # | Result | How |
-| --- | --- | --- |
-| 1 MUST | replaced by ruling 1 | Three runs by exact ownership, not four by the TIMPVJ precedent |
-| 2 MUST | applied | `main` merged before S13; its run is the closing run |
-| 3 MUST | applied | The builder starts the run and ends; `wait <id>` is the session's one command |
-| 4 MUST | applied | Of the SPEC only named lines; what binds builders moved to `_common.md` |
-| 5 MUST | **rejected** by the coordinator | The orchestrator's script runs one agent at a time, and the machine has 4 cores. No worktrees |
-| 6 MUST | applied by ruling 2 | B is `autobuild/specs/TIMPSB/` |
-| 7 MUST | applied | S01 on Sonnet, medium; review Opus, high |
-| 8 SHOULD | applied | A mark of the load's code instead of a commit, so that a document commit asks for no new measurement |
-| 9 SHOULD | applied | S12 is part of S11; review Opus, high |
-| 10 SHOULD | applied | One line for the track |
-| 11, 12 SHOULD | applied | See step design 11; S07a |
-| 13 SHOULD | applied | B: only the download and a sentence; the block variant is one line, "stop and ask", which agrees with "blocks first" |
-| 14 SHOULD | applied | All reviews at high |
-| 15 SHOULD | answered by ruling 3 | The pause stays. That the contract is stable after S09b is told to the chain session |
-
-## What was tried of `timps-gate.mjs`
-
-In a made-up repository with a stand-in `pnpm` and database helper: 104 calls, good and bad, all as expected.
-
-- `run-verify`, `run`, `wait`, `verify`: no record, no report, unknown step or run, green, red (names in the report, then gone after a green run), too few tests, no vitest report, a file edited during the run, the prune failing, a forged line, a file changed, added or deleted afterwards, in a build and in a review (unnamed, no `Rerun:`, named), `--final`, a dirty tree in the name of another step, detached, a second run beside it, a run killed.
-- `owns`, `owner`, `groups`: own file, outside unnamed and named, a file of a later and of an earlier step of the group, free after a full run, a review's change stays open, an overlap planted in the lists, a brief that does not name its file.
-- `measured`, `e2e`: never measured, green, red, missed with and without its line, no reading, the load's code changed, undo's file ignored.
-- `red`, `cases`, `matrix`: half of case 16 missing, passing or failing for another reason, a red case of TIMPS1, 99 and 0 matrix tests, no report, wrong arguments. `report`, `owed`, `undo`, `untouched`, `deleted`, `switched`: one good and one bad each.
-
-Not tried: a real `pnpm verify`, the real prune and vacuum, and the real vitest output of files that do not exist yet.
-
-## Corrections after TIMPSS01
-
-S01 compared the plan with the code (`reports/TIMPSS01.md`, `reports/TIMPSS01.review.md`). Changed in the briefs, 29 December 2026:
-
-| What S01 found | Where it stands now |
-| --- | --- |
-| `upsert` refuses every row to a role that may create but not read (tried with the real job) | C4 changed: new rows `create`, updates `upsert`, one action a batch. `_common.md`, SPEC "Decisions", S02 (matrix, case 4), S04, S06, S07, S08, S09b, S10, S10b, S11, S12a; DECISIONS by S13a |
-| A `create` with an id that exists | `id_taken`, read in `write.ts` and `system-fields.ts`. History first, then the errors; never `upsert`. S06, S07, S08 |
-| Pass 2 is an update; the dry check would judge it as a create | S03 (role without update), S04 (`exists: true`) |
-| An ending without a code; errors are entries, not rows | S07 (`code: null`), S08b (`import_failed`) |
-| F5: which ends still write; a restore that takes import and ledger away | S07: rule and test; the limit is stated in SPEC, S07 and S13a |
-| `writeImport` cannot be used, `prepareImport` judges no bytes | S06; `row_too_large` in S03; S12a |
-| Lines of a document of the same import; `legalEntity` | S04 |
-| `checkQuota` with 0 rows; needs `limits.enforce` | S08a |
-| No event after a cancel, `expired`, `restored`; `records.csv` off strands an import | S08, S08b |
-| `def.subject` has no version; no other noisy reader | S07a |
-| Migrations | none planned; if needed 4008 (TIMPS2 has 4007) |
-| The hash of the handed cells makes the same file again an `update` that clears defaults | the row as a create, plus the dropped columns: S03, S04, S07, S08, S12a, SPEC "Decisions" |
-
-No file changed its owner; `timps-gate.mjs` and `plan.json` are unchanged.
+All nine are applied.
+The planner's four additions (a row brought up to date before the hold, the day fixed at the first claim of a notice, the note of an unpaid period, 14 days for ends without a stored day until the pass is through) are accepted.
+S01 and S02 are split in two. The plan is closed; no third round.

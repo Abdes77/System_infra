@@ -40,7 +40,7 @@ The import of S10b is undone and the workspace is as before it, nothing in it no
 - `pnpm test packages/server/test/intake packages/server/test/isolation/intake.test.ts` passes on the merged tree: KIMP6 (as before), KIMP17 (0 runs, 0 deliveries), KIMP7 (at most 3)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass on the merged tree, after the prune; typecheck, lint and check pass
 - The report has `Ledger compared:`, `KIMP6:`, `Attacks:` (each point above, what was tried), `K1:`, `K2:`, `Tenants:`
-- Report first, then `node autobuild/steps/timps-gate.mjs run TIMPSS11 KIMP4 --detach`, and end: once more exactly once, with undo in the tree. The gate then asks `… measured TIMPSS11 KIMP4`
+- Report first, then `node autobuild/archive/TIMPS/steps/timps-gate.mjs run TIMPSS11 KIMP4 --detach`, and end: once more exactly once, with undo in the tree. The gate then asks `… measured TIMPSS11 KIMP4`
 - The reviewer did not see S12a or this step: it tries the attack points anew before it reads the report; if it changed the load, it starts the KIMP4 run again, detached, as its last act. It never runs the full verify
 
 ## Out of scope
