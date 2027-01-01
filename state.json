@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T16:46:38.159Z",
+   "beat": "2027-01-01T16:53:07.079Z",
    "slots": 27,
-   "read": 1528
+   "read": 1529
   }
  },
  "homes": {
@@ -12701,6 +12701,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: NEW CONDITION before lifecycle.auto_delete is switched on for anybody: TUI26-F1 and TUI26-F3 (FINDINGS; platform.subscription_end: an old subscription that ends late can move the deletion day later, never earlier, and send a second mail 'ended') are repaired in one migration. Not a condition for going live, the switch is off. TUI26's session is closed."
+  },
+  {
+   "n": 1529,
+   "at": "2027-01-01T16:53:07.079Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: TWS1's repairs, first part is pushed (52540888d9, not in main yet; tenant 4509). FOR TWS6, whoever holds it: a 'test' yes no longer puts a version live; the winner of a test needs a person's yes to going live (part-45 line 286 is corrected with it). NUMBERS: platform 6009 and 6010 are TWS1's; next free platform 6011."
   }
  ],
  "parts": {
