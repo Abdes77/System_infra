@@ -5,7 +5,7 @@
 // more at the yes, outside any transaction, because the check may take its time.
 //
 // Every change locks the site's row first, so decisions, flags and pointers of one site stand in one
-// order (the triggers of 4502 to 4508 take the same lock and have the last word). Refusals are
+// order (the triggers of 4502 to 4509 take the same lock and have the last word). Refusals are
 // `SiteStoreError`; a site or version the tenant or the site does not have is `NotFoundError`, and a
 // value of a wrong form is `ValidationError`. Audit rows and events hold ids and codes only.
 //
@@ -457,6 +457,7 @@ const WORDS: Readonly<Record<string, SiteStoreErrorCode>> = {
   SITE_ROW_FIXED: 'site_changed',
   SITE_STOPPED: 'site_stopped',
   SITE_STAFF_ONLY: 'site_stopped',
+  SITE_PERSON_ONLY: 'site_not_a_person',
   SITE_FLAGGED: 'site_waits_for_staff',
   SITE_VERSION_LIVE: 'site_version_live',
 };
@@ -796,9 +797,7 @@ async function judgeYes(
   const version = await versionRow(run, input.siteId, input.versionId, lock);
   if (version.sha256 !== input.sha256) throw new SiteStoreError('site_other_content');
   if (version.waits) throw new SiteStoreError('site_waits_for_staff');
-  if (input.purpose === 'go_live' && riskCheck === null) {
-    throw new SiteStoreError('site_check_missing');
-  }
+  if (riskCheck === null) throw new SiteStoreError('site_check_missing');
   return { site, version };
 }
 
@@ -848,9 +847,9 @@ function onlyAPerson(actor: Actor): void {
 
 /**
  * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online in the same
- * change; `test` moves no pointer and only allows showing it in a test. What stands already is
- * answered with its yes and nothing is written: the version that is live on a live site, and a yes
- * for a test.
+ * change; `test` moves no pointer and only allows showing it in a test. Both take the look first.
+ * What stands already is answered with its yes and nothing is written: the version that is live on a
+ * live site, and a yes for a test.
  */
 export async function approveVersion(
   db: TenantDb,
@@ -859,7 +858,7 @@ export async function approveVersion(
 ): Promise<SiteState & { approvalId: string }> {
   onlyAPerson(actor);
   const { siteId, versionId, purpose } = input;
-  if (purpose === 'go_live') await lookAgain(db, actor, input);
+  await lookAgain(db, actor, input);
   const approvalId = newId();
   try {
     const row = await changeSite(db, actor, siteId, {

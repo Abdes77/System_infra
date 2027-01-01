@@ -19007,18 +19007,18 @@ The server of the tenants' websites: which company and site a host means, whethe
 | tenant `site_images` | pictures of a site, once each under their SHA-256, the stored files in `sizes` |
 | tenant `site_outcomes` | what a visit led to (form, booking, order, chat), with page and section |
 
-Tenant migrations 4502 to 4508; platform 4500 to 4503 and 6001.
+Tenant migrations 4502 to 4509; platform 4500 to 4503 and 6001.
 
 ### The yes, and who proves what
 
 A site goes online only by a person's yes to exactly the content (the hash) the person saw.
 
 1. **The procedures** (`sites.approve`, `back`, `resume`, and `previewLink`) refuse a support session and a role preview. None is open to API keys. No assistant action says a yes or makes a private link (`resume` and `back` it may, after asking the person).
-2. **The store** (`sites/store.ts`, the only code that changes a site's state) asks for a person for `approveVersion`, `goBack` and `resumeSite` (staff, jobs, roles and keys are refused), locks the site's row, and takes the look at suspicious websites when a version is saved and again at a `go_live` yes. With no look set, no `go_live` yes is taken (`site_check_missing`). `goBack` and `resumeSite` take no new look: they only bring back a version whose yes still holds and that no open flag stops.
-3. **The database** (triggers of 4502 to 4504 and 4508) refuses a pointer without a `yes` for this content, a withdrawn or flagged version, a yes written by `erp_admin`, a clearing by anybody else, any change of a version, and the deletion of one that was decided about or flagged.
+2. **The store** (`sites/store.ts`, the only code that changes a site's state) asks for a person for `approveVersion`, `goBack` and `resumeSite` (staff, jobs, roles and keys are refused), locks the site's row, and takes the look at suspicious websites when a version is saved and again at a yes, to going live and for a test alike. With no look set, no yes is taken (`site_check_missing`). `goBack` and `resumeSite` take no new look: they only bring back a version whose yes still holds and that no open flag stops.
+3. **The database** (triggers of 4502 to 4504, 4508 and 4509) refuses a pointer without a `yes` of purpose `go_live` for this content, a withdrawn or flagged version, a pointer to a yes and the status `live` from `erp_admin` (`SITE_PERSON_ONLY`: staff stop a site, change what the stop says and end it as `paused`, or as `new` when it was never live; a person of the company resumes it), a yes written by `erp_admin`, a clearing by anybody else, any change of a version, and the deletion of one that was decided about or flagged.
 4. **The server** asks once more when it shows a page (`YES_HOLDS` of `sites/holds.ts`).
 
-A yes of purpose `test` moves no pointer and takes no look: whoever lets a test winner become the site takes the look first. A yes covers the ids of the pictures the document names, not their bytes.
+A yes of purpose `test` moves no pointer, and no pointer takes it: whoever lets a test winner become the site needs a yes of purpose `go_live` for it. A yes covers the ids of the pictures the document names, not their bytes.
 
 Audit rows and events hold ids and codes only.
 
@@ -19033,6 +19033,7 @@ Every "off" is the same plain 404. An error of ours is a 5xx that nobody keeps, 
 | What | Where | For |
 | --- | --- | --- |
 | a website name | process | 30 s |
+| that a name is no website's (1,000 names); that a website has no version of an id (1,000 ids) | process | 5 s; a name that becomes one in this process is known at once. That a version may not be shown yet is never kept |
 | features, limits, billing stage, the staff's choice, whether a company cancelled | process | 20 s |
 | the switch; a site's status and live version | process | 10 s |
 | which pictures may be shown | process | 20 s |
@@ -19071,7 +19072,7 @@ A page's parts read the mode in `data[sectionId]['site.mode']`, for `SiteBase` h
 
 ### What the role check refuses
 
-`assertSafeDbRole('client')` refuses a role that is a superuser, may bypass row security, owns a tenant table or holds a right on platform tables. `apps/site` started by `start` ends; the hosted function answers 503 on every address once the role is found unsafe, and a new process holds its first pages until the role is known, 1 s at most. `/api/health` answers `database` for it and for a database that gives no answer.
+`assertSafeDbRole('client')` refuses a role that is a superuser, may bypass row security, owns a tenant table or holds a right on platform tables. `apps/site` started by `start` ends; the hosted function answers 503 on every address from the moment a role is found unsafe, also while the check still waits for other databases, and a new process holds its first pages until the role is known, 1 s at most. Later no page waits: a finding older than a minute (`ROLE_TTL_MS`) is checked again beside the pages, one check at a time, and after 5 s (`ROLE_UNSEEN_MS`) when the check could not see every database or the registry's list. That alone refuses nobody, and it lifts no refusal about a database it did not see. What a check did not see or found early reaches a caller through the second argument of `assertSafeDbRole` (`RoleHearer`); without it the function is as it was. A dedicated database this process used in the last 5 minutes is looked at like one that was written to; one that is asleep is not woken. `/api/health` answers `database` for it and for a database that gives no answer.
 
 ### Seams
 

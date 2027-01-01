@@ -1,4 +1,4 @@
-// The yes of a website, kept by the database (migrations 4502, 4503, 4504, 4508; step TWS1S02;
+// The yes of a website, kept by the database (migrations 4502, 4503, 4504, 4508, 4509; step TWS1S02;
 // autobuild/SPEC.md Q45.103; docs/design/part-45.md section 4): what the triggers refuse to somebody
 // who holds the app's role (`erp_client`), by insert and by update of `tenant.sites`, one after the
 // other and two at once, and what staff (`erp_admin`) may do. Every refusal is SQLSTATE 42501 with one
@@ -16,6 +16,7 @@ const STOPPED = '42501:SITE_STOPPED';
 const FLAGGED = '42501:SITE_FLAGGED';
 const FIXED = '42501:SITE_ROW_FIXED';
 const STAFF_ONLY = '42501:SITE_STAFF_ONLY';
+const PERSON_ONLY = '42501:SITE_PERSON_ONLY';
 const VERSION_LIVE = '42501:SITE_VERSION_LIVE';
 const ROUNDS = 50;
 const SHA = 'a'.repeat(64);
@@ -239,11 +240,16 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
   const all = (word: string) => Object.fromEntries(ways.map(([name]) => [name, word]));
 
   describe('a pointer names a valid yes', () => {
-    it('is taken in every way when the yes is valid, for going live and for a test', async () => {
+    it('is taken in every way when the yes is valid and to going live, from the company alone', async () => {
       const { site, version, yes } = await agreed();
       expect(await tryAll(site, yes)).toEqual(all('ok'));
       const test = await decide(site, version, 'yes', { purpose: 'test' });
-      expect(await tryAll(site, test)).toEqual(all('ok'));
+      expect(await tryAll(site, test)).toEqual(all(NO_YES));
+      for (const approval of [yes, test]) {
+        const word = approval === yes ? PERSON_ONLY : NO_YES;
+        expect(await tryAll(site, approval, 'admin')).toEqual(all(word));
+      }
+      expect(await siteNow(site)).toEqual({ status: 'new', live: null, previous: null });
       await must('client', site.tenant, goLive(site.id, yes));
       expect(await siteNow(site)).toEqual({ status: 'live', live: yes, previous: null });
     });
@@ -517,9 +523,19 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
       expect(await change('admin', `stopped_code = 'other'`)).toBe('ok');
       expect(await change('admin', `${free} 'paused'`)).toBe('ok');
       expect(await as('client', site.tenant, goLive(site.id, yes))).toBe('ok');
+      // One that was live ends its stop in the pause and in no other state.
+      await must('admin', site.tenant, stop(site.id));
+      expect(await change('admin', `${free} 'new'`)).toBe(PERSON_ONLY);
+      expect(await change('admin', `${free} 'new', live_approval_id = null`)).toBe(PERSON_ONLY);
+      expect(await change('admin', `${free} 'live'`)).toBe(PERSON_ONLY);
+      expect(await siteNow(site)).toMatchObject({ status: 'stopped', live: yes });
+      // One that never was ends it as `new` too.
+      const other = await agreed();
+      await must('admin', other.site.tenant, stop(other.site.id));
+      await must('admin', other.site.tenant, setSite(other.site.id, `${free} 'new'`));
     });
 
-    it('goes back online by staff only with a yes that still holds', async () => {
+    it('goes back online by a person of the company, after the stop, with a yes that holds', async () => {
       const { site, version, yes } = await agreed();
       await must('client', site.tenant, goLive(site.id, yes));
       await must('admin', site.tenant, stop(site.id));
@@ -529,7 +545,12 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
       expect(await as('admin', site.tenant, live)).toBe(FLAGGED);
       await decide(site, version, 'staff_cleared');
       expect(await as('client', site.tenant, live)).toBe(STAFF_ONLY);
-      expect(await as('admin', site.tenant, live)).toBe('ok');
+      expect(await as('admin', site.tenant, live)).toBe(PERSON_ONLY);
+      // Nor in two steps, out of the pause.
+      await must('admin', site.tenant, setSite(site.id, `status = 'paused', stopped_code = null`));
+      expect(await as('admin', site.tenant, live)).toBe(PERSON_ONLY);
+      expect(await as('client', site.tenant, live)).toBe('ok');
+      await must('admin', site.tenant, setSite(site.id, `name = 'Renamed'`));
     });
   });
 

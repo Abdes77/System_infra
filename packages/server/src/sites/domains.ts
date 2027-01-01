@@ -74,7 +74,9 @@ export function siteDomainsOn(siteId: string): DomainSurface {
         activate: async (tenantId, hostname) => {
           if (!(await has(tenantId, hostname))) return list(tenantId);
           try {
-            return ofSite(await api.site_domain_activate(tenantId, hostname));
+            const all = await api.site_domain_activate(tenantId, hostname);
+            dropSiteHost(hostname);
+            return ofSite(all);
           } catch (error) {
             if (error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND') {
               return list(tenantId);
@@ -185,6 +187,7 @@ export async function claimSiteSubdomain(
     const hostname = `${label}.${domain}`;
     try {
       await api.site_domain_request(tenantId, siteId, hostname, 'subdomain');
+      dropSiteHost(hostname);
       return hostname;
     } catch (error) {
       if (!(error instanceof PlatformApiError)) throw error;

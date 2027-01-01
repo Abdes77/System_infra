@@ -1,7 +1,7 @@
 // Which website a hostname means (TWS1S03, packages/server/src/sites/host.ts; autobuild/SPEC.md
 // Q45.106, Q45.107, Q45.114): an active name of either kind is found with its site, its main and its
 // free address; pending, unknown and removed names, and names of workspaces and portals, are not; a
-// found name is kept 30 s, nothing else ever; `isOwnSite`; every answer of `sitesDomainProblem`.
+// found name is kept 30 s, that there is none 5 s; `isOwnSite`; every answer of `sitesDomainProblem`.
 // Time and reader are injected, never a module mock. Tenants and names of this file only.
 import { platformApi, type SiteHostRow } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -11,6 +11,8 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import {
   dropSiteHost,
   isOwnSite,
+  NO_SITE_MAX,
+  NO_SITE_TTL_MS,
   resolveSiteHost,
   SITE_HOST_TTL_MS,
   type SiteHostRead,
@@ -190,7 +192,7 @@ describe('resolveSiteHost', () => {
 });
 
 describe('what is kept', () => {
-  it('a found name for 30 s, counted from the question; nothing of the others', async () => {
+  it('a found name for 30 s, counted from the question', async () => {
     const { resolver, asked, clock } = counted();
     await resolver.get(names.free);
     clock.now += SITE_HOST_TTL_MS - 1;
@@ -199,12 +201,6 @@ describe('what is kept', () => {
     clock.now += 1;
     await resolver.get(names.free);
     expect(asked).toHaveLength(2);
-    asked.length = 0;
-    const random = Array.from({ length: 5 }, () => own(newId().slice(-12)));
-    for (const host of [...random, ...random, names.pending, names.pending]) {
-      expect(await resolver.get(host)).toBeNull();
-    }
-    expect(asked).toHaveLength(12);
 
     // A slow answer is not kept longer than a fast one.
     const slow = counted(async (hostname) => {
@@ -215,6 +211,51 @@ describe('what is kept', () => {
     slow.clock.now += SITE_HOST_TTL_MS - 5_000;
     await slow.resolver.get(names.free);
     expect(slow.asked).toHaveLength(2);
+  });
+
+  it('that there is no such name for 5 s, counted from the question', async () => {
+    const { resolver, asked, clock } = counted();
+    const random = Array.from({ length: 5 }, () => own(newId().slice(-12)));
+    for (const host of [...random, ...random, names.pending, names.pending.toUpperCase()]) {
+      expect(await resolver.get(host)).toBeNull();
+    }
+    expect(asked).toEqual([...random, names.pending]);
+    clock.now += NO_SITE_TTL_MS - 1;
+    await resolver.get(names.pending);
+    expect(asked).toHaveLength(6);
+    clock.now += 1;
+    await resolver.get(names.pending);
+    expect(asked).toHaveLength(7);
+
+    const slow = counted(async () => {
+      slow.clock.now += NO_SITE_TTL_MS;
+      return null;
+    });
+    await slow.resolver.get(names.pending);
+    await slow.resolver.get(names.pending);
+    expect(slow.asked).toHaveLength(2);
+  });
+
+  it('a name that becomes one is there after 5 s at the latest, or at once after dropSiteHost', async () => {
+    for (const dropped of [true, false]) {
+      const { resolver, clock } = counted();
+      const host = own(`later-${dropped}`);
+      expect(await resolver.get(host)).toBeNull();
+      await nameSite(b.tenantId, newId(), host, 'custom');
+      expect(await resolver.get(host)).toBeNull();
+      if (dropped) dropSiteHost(host);
+      else clock.now += NO_SITE_TTL_MS;
+      expect((await resolver.get(host))?.site).toMatchObject({ tenantId: b.tenantId, host });
+    }
+  });
+
+  it('of the names that are none the newest only', async () => {
+    const { resolver, asked } = counted(async () => null);
+    const many = Array.from({ length: NO_SITE_MAX + 1 }, (_, i) => `n${i}.example.test`);
+    for (const host of many) await resolver.get(host);
+    asked.length = 0;
+    for (const host of [many.at(-1), many[1], many[0]]) await resolver.get(host ?? '');
+    expect(asked).toEqual([many[0]]);
   });
 
   it('a removed name is gone after dropSiteHost, and no other name leads to it', async () => {
@@ -244,7 +285,7 @@ describe('what is kept', () => {
       freeHostname: names.free,
     };
     let answer: (row: SiteHostRow | null) => void = () => {};
-    const { resolver, asked } = counted(
+    const { resolver, asked, clock } = counted(
       () =>
         new Promise((resolve) => {
           answer = resolve;
@@ -259,6 +300,8 @@ describe('what is kept', () => {
     expect(await after).toBeNull();
     answerOld(row);
     expect(await underWay).not.toBeNull();
+    // Once the second answer is no longer kept either.
+    clock.now += NO_SITE_TTL_MS;
     const again = resolver.get(names.own);
     answer(null);
     expect(await again).toBeNull();

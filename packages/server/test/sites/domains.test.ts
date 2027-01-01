@@ -228,6 +228,14 @@ describe("a website's own domain", () => {
     expect(await verify(a, site, n)).toBeNull();
   });
 
+  it('a free address is there at once in this process, also when it was asked for before', async () => {
+    const host = `at-once-${run}.${SITES}`;
+    expect(await resolveSiteHost(host)).toBeNull();
+    const site = newId();
+    expect(await claimSiteSubdomain(a.tenantId, site, `At once ${run}`)).toBe(host);
+    expect((await resolveSiteHost(host))?.site).toMatchObject({ siteId: site });
+  });
+
   it('takes three names for one site, and not a fourth', async () => {
     const site = newId();
     const names = [1, 2, 3].map((i) => name(`three${i}`));

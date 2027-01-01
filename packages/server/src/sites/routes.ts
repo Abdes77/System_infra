@@ -11,6 +11,7 @@
 import { getTenantDb } from '@erp/db';
 import { type SiteDoc, siteCss } from '@erp/site';
 import { getPath } from 'hono/utils/url';
+import { ttlCache } from '../middleware/cache.ts';
 import { contentHash, type OwnFile, ownFileAt } from './addresses.ts';
 import { type SiteAssets, siteAssets } from './assets.ts';
 import type { DoorDeps } from './door/index.ts';
@@ -43,17 +44,34 @@ export const TICKET_LIMIT = { windowSeconds: 60, max: 120 } as const;
  */
 export const STYLE_LIMIT = { windowSeconds: 60, max: 600 } as const;
 
-/** The design of a version visitors may see: the live one, or one with a yes that still holds. */
-async function designOf(site: LiveSite, versionId: string): Promise<SiteDoc['design'] | null> {
-  if (versionId !== site.versionId && !(await mayBeShown(site, versionId))) return null;
-  const [row] = await getTenantDb(site.tenantId).read((tx) =>
-    tx.query<{ design: SiteDoc['design'] }>(
-      `select v.doc -> 'design' as design from tenant.site_versions v
-        where v.tenant_id = $1::uuid and v.site_id = $2::uuid and v.id = $3::uuid`,
-      [tx.tenantId, site.siteId, versionId],
-    ),
-  );
-  return row?.design ?? null;
+/** How long and for how many versions a process keeps that a site has none of this id. */
+const NO_VERSION_TTL_MS = 5_000;
+const NO_VERSION_MAX = 1_000;
+
+/**
+ * The design of a version visitors may see: the live one, or one with a yes that still holds. Kept is
+ * only that there is no such version, which no yes changes: a draft is asked about each time, for its
+ * page may go out right after its yes and names its style.
+ */
+function designs(now?: () => number) {
+  const none = ttlCache<true>(NO_VERSION_TTL_MS, now, NO_VERSION_MAX);
+  return async (site: LiveSite, versionId: string): Promise<SiteDoc['design'] | null> => {
+    const key = `${site.tenantId}:${site.siteId}:${versionId}`;
+    if (none.get(key)) return null;
+    const [row] = await getTenantDb(site.tenantId).read((tx) =>
+      tx.query<{ design: SiteDoc['design'] }>(
+        `select v.doc -> 'design' as design from tenant.site_versions v
+          where v.tenant_id = $1::uuid and v.site_id = $2::uuid and v.id = $3::uuid`,
+        [tx.tenantId, site.siteId, versionId],
+      ),
+    );
+    if (!row) {
+      none.set(key, true);
+      return null;
+    }
+    if (versionId !== site.versionId && !(await mayBeShown(site, versionId))) return null;
+    return row.design;
+  };
 }
 
 type FileOf<K extends OwnFile['kind']> = Extract<OwnFile, { kind: K }>;
@@ -87,10 +105,11 @@ const fileRoute = <K extends OwnFile['kind']>(
   },
 });
 
-/** The style, the fonts, the script and the pictures; `mayShow` decides about a picture. */
+/** The style, the fonts, the script and the pictures; `mayShow` decides about a picture, `designOf` about a style. */
 const fileRoutes = (
   assets: () => SiteAssets,
   mayShow: ReturnType<typeof shownPictures>,
+  designOf: ReturnType<typeof designs>,
 ): readonly SiteRoute[] => [
   fileRoute(
     '/_s/style/:file',
@@ -145,7 +164,11 @@ const ticketRoute = (deps?: DoorDeps): SiteRoute => ({
 export const siteRoutes = (
   deps: PreviewDeps & { door?: DoorDeps; now?: () => number } = {},
 ): readonly SiteRoute[] => [
-  ...fileRoutes(deps.assets ?? siteAssets, shownPictures(deps.now ? { now: deps.now } : {})),
+  ...fileRoutes(
+    deps.assets ?? siteAssets,
+    shownPictures(deps.now ? { now: deps.now } : {}),
+    designs(deps.now),
+  ),
   ticketRoute(deps.door),
   previewRoute(deps),
 ];

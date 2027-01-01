@@ -14,6 +14,7 @@ import { errorFields, type ListWait, roleCheckIds } from './region-sweep.ts';
 import { appRegionProblem } from './regions.ts';
 import { databaseUrl, listDatabases } from './registry.ts';
 import { unsafeReason } from './role-check.ts';
+import { databaseUsedAt, noteDatabaseUse } from './tenant-db.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export { unsafeReason, unsafeRoleReason } from './role-check.ts';
@@ -25,9 +26,30 @@ const ORDER: UnsafeDbRoleReason[] = [
   'platform-privilege',
 ];
 
+/**
+ * What a check says while it runs, beside its answer. `unsafe`: a role is unsafe; the answer, which
+ * waits for other databases a little longer, will be the refusal. `unseen`: something was not looked
+ * at, which refuses nobody: the answer speaks for the rest only. `databaseId` is a database that only
+ * the registry knows; null is, for `unsafe`, one the environment names, and for `unseen` whatever the
+ * registry's list would have named. A dedicated database left out because it is asleep, and one
+ * whose credential does not open, are not told: this process reads neither.
+ */
+export interface RoleWord {
+  found: 'unsafe' | 'unseen';
+  databaseId: string | null;
+}
+export type RoleHearer = (word: RoleWord) => void;
+
+interface Running {
+  done: Promise<void>;
+  /** What was said so far, for those who come later, and who hears the next. */
+  said: RoleWord[];
+  hearers: RoleHearer[];
+}
+
 // Checks that are running, by kind and connection URLs. Callers that arrive while one runs
 // share it, so a burst of health requests opens one set of connections, not one per request.
-const running = new Map<string, Promise<void>>();
+const running = new Map<string, Running>();
 
 type Look = (signal: AbortSignal) => Promise<UnsafeDbRoleReason | null>;
 
@@ -185,10 +207,13 @@ async function lookAll(
 const CHECK_MS = 10_000;
 
 const lookAt =
-  (kind: 'client' | 'admin') =>
+  (kind: 'client' | 'admin', say: RoleHearer = () => {}) =>
   (url: string): Look =>
-  (signal) =>
-    unsafeReason(url, kind, CHECK_MS, signal);
+  async (signal) => {
+    const reason = await unsafeReason(url, kind, CHECK_MS, signal);
+    if (reason) say({ found: 'unsafe', databaseId: null });
+    return reason;
+  };
 
 /** Each URL once, in order. */
 const distinct = (named: readonly (readonly [string, string])[]): string[] => [
@@ -209,22 +234,29 @@ function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
 const REGISTRY_CHECK_MS = 3000;
 
 /**
- * How long after its last write a dedicated database still counts as in use here, in milliseconds.
+ * How long after its last use a dedicated database still counts as in use here, in milliseconds.
  * An idle one suspends itself after five minutes without a query (Neon, hosts/neon.ts) and would be
  * woken by this check, which every new process and every look at the health routes makes.
  */
 const IN_USE_MS = 300_000;
+const lately = (at: number | undefined): boolean =>
+  at !== undefined && Math.abs(Date.now() - at) < IN_USE_MS;
 
 /**
- * `ids` without the dedicated databases of `listed` nobody wrote to lately (`touched_at`, touch.ts):
- * they are asleep or about to be. One that is used again is touched, and the next check looks at it.
+ * `ids` without the dedicated databases of `listed` nobody wrote to lately (`touched_at`, touch.ts)
+ * and this process did not use lately either: they are asleep or about to be. One that is used again
+ * is looked at by the next check.
  */
-function withoutIdle(ids: readonly string[], listed: readonly DatabaseEntry[]): string[] {
-  const now = Date.now();
+function withoutIdle(
+  kind: 'client' | 'admin',
+  ids: readonly string[],
+  listed: readonly DatabaseEntry[],
+): string[] {
   const idle = listed.filter(
     (entry) =>
       entry.kind === 'dedicated' &&
-      !(entry.touchedAt && Math.abs(now - entry.touchedAt.getTime()) < IN_USE_MS),
+      !lately(entry.touchedAt?.getTime()) &&
+      !lately(databaseUsedAt(entry.id, kind)),
   );
   return ids.filter((id) => !idle.some((entry) => entry.id === id));
 }
@@ -248,7 +280,9 @@ async function checkAll(
   kind: 'client' | 'admin',
   { platformUrl, tenantUrls }: DbEnv,
   env: Env,
+  say: RoleHearer,
 ): Promise<void> {
+  const look = lookAt(kind, say);
   const own = Object.entries(tenantUrls).filter(([, url]) => url !== platformUrl);
   const listed =
     (id: string): Look =>
@@ -257,10 +291,17 @@ async function checkAll(
       try {
         url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, kind, env));
         const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS, signal);
-        if (reason) console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
+        if (reason) {
+          say({ found: 'unsafe', databaseId: id });
+          console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
+          // Who is refused for it uses it no more: it still counts as used, so that the next check
+          // looks at it again and does not pass without it.
+          if (lately(databaseUsedAt(id, kind))) noteDatabaseUse(id, kind);
+        }
         return reason;
       } catch (error) {
         if (url === '' && error instanceof NoAnswerError) throw error;
+        say({ found: 'unseen', databaseId: id });
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
@@ -273,6 +314,7 @@ async function checkAll(
       limitMs: CHECK_MS,
       onListFailed: (error) => {
         if (error instanceof NoAnswerError) late.push(() => Promise.reject(error));
+        else say({ found: 'unseen', databaseId: null });
       },
     };
     // The one question that `roleCheckIds` asks too; a list that cannot be read leaves nothing out.
@@ -283,14 +325,11 @@ async function checkAll(
     const others = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
     return [
       ...late,
-      ...(kind === 'client' ? distinct(named).map(lookAt(kind)) : []),
-      ...(others.length > 0 ? withoutIdle(others, await list) : []).map(listed),
+      ...(kind === 'client' ? distinct(named).map(look) : []),
+      ...(others.length > 0 ? withoutIdle(kind, others, await list) : []).map(listed),
     ];
   };
-  await lookAll(
-    [platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(lookAt(kind)),
-    lookUp(),
-  );
+  await lookAll([platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(look), lookUp());
 }
 
 /**
@@ -298,9 +337,10 @@ async function checkAll(
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
  * `platform` or `staff`. Checks the platform connection, every tenant connection of the environment
  * and the registry's databases, for the client those its region serves (`checkAll`). The
- * environment is read at call time. Nothing is remembered once a check has finished.
+ * environment is read at call time. No answer is remembered once a check has finished. `hear` is told
+ * what the answer does not say or says later (`RoleWord`), also of a check that was running already.
  */
-export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
+export function assertSafeDbRole(kind: 'client' | 'admin', hear?: RoleHearer): Promise<void> {
   // A copy: the check reads it again after its first wait.
   const env: Env = { ...process.env };
   let urls: DbEnv;
@@ -311,15 +351,29 @@ export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
   }
   const all = [urls.platformUrl, ...Object.values(urls.tenantUrls)];
   const key = [kind, env.APP_REGION, env.DATABASE_SECRET_KEYS, ...all].join('\n');
-  let pending = running.get(key);
-  if (!pending) {
-    const started = checkAll(kind, urls, env).finally(() => {
-      if (running.get(key) === started) running.delete(key);
-    });
+  let check = running.get(key);
+  if (!check) {
+    const said: RoleWord[] = [];
+    const hearers: RoleHearer[] = [];
+    const say: RoleHearer = (word) => {
+      said.push(word);
+      for (const hearer of hearers) hearer(word);
+    };
+    const started: Running = {
+      done: checkAll(kind, urls, env, say).finally(() => {
+        if (running.get(key) === started) running.delete(key);
+      }),
+      said,
+      hearers,
+    };
     running.set(key, started);
-    pending = started;
+    check = started;
   }
-  return pending;
+  if (hear) {
+    check.said.forEach(hear);
+    check.hearers.push(hear);
+  }
+  return check.done;
 }
 
 /**

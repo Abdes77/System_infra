@@ -6636,7 +6636,7 @@ Ask `https://<any website address>/api/health`. `200` with `"ok":true` is health
 | `app_region_invalid` | `APP_REGION` is no region with a deployment of its own | `eu`, empty or `na` |
 | `database_keys_missing` | a deployment of another region than `eu` without `DATABASE_SECRET_KEYS`, or with keys that cannot be read | set the same keys as the client project of that region |
 | `foreign_key:<NAME>` | a secret or a database address that must not be in this project | remove the variable, then change the secret where it belongs, for this project could read it |
-| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client`; else look at the database's own status at the hosting provider |
+| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client` (pages are served again at most about a minute after the role is right); else look at the database's own status at the hosting provider |
 
 Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).
 
