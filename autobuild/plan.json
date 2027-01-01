@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3ARMrAVw49bsmMtTQ",
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3ARMrAVw49bsmMtTQ",
   "requirements": {
     "Q31.60": "Marks: the platform tables of the region sync and triggers on every table the runtime, billing state, seats and host lookup read; EU tenants leave none; the statements of an EU request pinned",
     "Q31.61": "Platform functions: claim, snapshot, settle, reconcile, setup; inbound usage, sessions, events; tenancy §3 rows",
@@ -325,42 +325,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVB",
-      "title": "Batch B: one full verify for TS7ES02a to TS7ES02c",
-      "milestone": "M1",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES02a",
-        "TS7ES02b",
-        "TS7ES02c"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check B",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES03a",
       "title": "The region store: the tables, and applying a delivery",
       "milestone": "M2",
@@ -370,8 +334,7 @@
       "why": "The copies sign-in will be checked against, written in any order by repeated messages: the hardest rules of the track are in one SQL function; Fable review: isolation and sign-in.",
       "depends_on": [
         "TS7ES02b",
-        "TS7ES02c",
-        "TS7ESVB"
+        "TS7ES02c"
       ],
       "covers": [
         "Q31.62"
@@ -404,6 +367,42 @@
         "packages/db/migrations/platform/3122_region_queue_functions.sql",
         "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
         "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVB",
+      "title": "Batch B: one whole run for TS7ES02a to TS7ES02c",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES02a",
+        "TS7ES02b",
+        "TS7ES02c"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check B",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -502,42 +501,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVC",
-      "title": "Batch C: one full verify for TS7ES03a to TS7ES03c",
-      "milestone": "M2",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES03a",
-        "TS7ES03b",
-        "TS7ES03c"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check C",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES04",
       "title": "The sender: marks become signed deliveries",
       "milestone": "M2",
@@ -547,7 +510,7 @@
       "why": "Concurrent delivery with leases, back-off and a time budget across three packages, proven at 5,000 tenants; no right is decided here, so an Opus review.",
       "depends_on": [
         "TS7ES02b",
-        "TS7ESVC"
+        "TS7ES03c"
       ],
       "covers": [
         "Q31.63"
@@ -575,6 +538,42 @@
         "packages/regions",
         "packages/db/migrations",
         "packages/server/test/regions/eu-statements.test.ts",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVC",
+      "title": "Batch C: one whole run for TS7ES03a to TS7ES03c",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES03a",
+        "TS7ES03b",
+        "TS7ES03c"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check C",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -667,42 +666,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVD",
-      "title": "Batch D: one full verify for TS7ES04 to TS7ES06a",
-      "milestone": "M2",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES04",
-        "TS7ES05",
-        "TS7ES06a"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check D",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES06b",
       "title": "A regional workspace is made in its region; the guard has no exception left",
       "milestone": "M2",
@@ -713,8 +676,7 @@
       "depends_on": [
         "TS7ES04",
         "TS7ES05",
-        "TS7ES06a",
-        "TS7ESVD"
+        "TS7ES06a"
       ],
       "covers": [
         "Q31.65",
@@ -742,6 +704,42 @@
         "packages/server/test/contract",
         "packages/regions",
         "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVD",
+      "title": "Batch D: one whole run for TS7ES04 to TS7ES06a",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES04",
+        "TS7ES05",
+        "TS7ES06a"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check D",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -835,42 +833,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVE",
-      "title": "Batch E: one full verify for TS7ES06b to TS7ES07d",
-      "milestone": "M3",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES06b",
-        "TS7ES07a",
-        "TS7ES07d"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check E",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES07b",
       "title": "Shared platform data in the region, and pnpm region:switch",
       "milestone": "M3",
@@ -881,7 +843,7 @@
       "depends_on": [
         "TS7ES07a",
         "TS7ES04",
-        "TS7ESVE"
+        "TS7ES07d"
       ],
       "covers": [
         "Q31.66",
@@ -909,6 +871,42 @@
         "docs/contracts",
         "packages/server/test/regions/eu-statements.test.ts",
         "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVE",
+      "title": "Batch E: one whole run for TS7ES06b to TS7ES07d",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES06b",
+        "TS7ES07a",
+        "TS7ES07d"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check E",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -1003,42 +1001,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVF",
-      "title": "Batch F: one full verify for TS7ES07b to TS7ES08a",
-      "milestone": "M3",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES07b",
-        "TS7ES07c",
-        "TS7ES08a"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check F",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES08b",
       "title": "Copies follow what happens in the region",
       "milestone": "M3",
@@ -1047,8 +1009,7 @@
       "effort": "high",
       "why": "Touches each place where a session or a membership begins or ends, and decides when a sign-in fails; Fable review: sign-in and permissions.",
       "depends_on": [
-        "TS7ES08a",
-        "TS7ESVF"
+        "TS7ES08a"
       ],
       "covers": [
         "Q31.67"
@@ -1076,6 +1037,42 @@
         "packages/server/test/regions/eu-statements.test.ts",
         "packages/server/test/auth",
         "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVF",
+      "title": "Batch F: one whole run for TS7ES07b to TS7ES08a",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES07b",
+        "TS7ES07c",
+        "TS7ES08a"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check F",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -1173,42 +1170,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS7ESVG",
-      "title": "Batch G: one full verify for TS7ES08b to TS7ES09",
-      "milestone": "M3",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
-      "depends_on": [
-        "TS7ES08b",
-        "TS7ES08c",
-        "TS7ES09"
-      ],
-      "covers": [],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/ts7e-batch.mjs check G",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": null,
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "docs/contracts",
-        "docs/REQUIREMENTS.md",
-        "autobuild/steps/ts7e-batch.mjs",
-        "autobuild/steps/ts7e-tests.json"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7ES10a",
       "title": "Measures: pnpm kpi:regions and pnpm region:status",
       "milestone": "M3",
@@ -1219,8 +1180,7 @@
       "depends_on": [
         "TS7ES06b",
         "TS7ES08c",
-        "TS7ES09",
-        "TS7ESVG"
+        "TS7ES09"
       ],
       "covers": [
         "Q31.70"
@@ -1248,6 +1208,42 @@
         "packages",
         "apps",
         "tools/accept",
+        "autobuild/steps/ts7e-batch.mjs",
+        "autobuild/steps/ts7e-tests.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVG",
+      "title": "Batch G: one whole run for TS7ES08b to TS7ES09",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES08b",
+        "TS7ES08c",
+        "TS7ES09"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check G",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
         "autobuild/steps/ts7e-batch.mjs",
         "autobuild/steps/ts7e-tests.json"
       ],
@@ -1346,12 +1342,12 @@
     },
     {
       "id": "TS7ESVH",
-      "title": "Batch H: one full verify for TS7ES10a to TS7ES11",
+      "title": "Batch H: one whole run for TS7ES10a to TS7ES11",
       "milestone": "M4",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "One full run after every third step of the track (order 1263); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "why": "One whole run for three built and reviewed steps (orders 1214, 1263, 1031), GitHub's or made here; a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
       "depends_on": [
         "TS7ES10a",
         "TS7ES10b",

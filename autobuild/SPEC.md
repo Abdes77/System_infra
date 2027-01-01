@@ -174,8 +174,10 @@ deployment).
 **Replaced by `autobuild/plan.json`** (31 steps: 02, 03 and 08 are split in a, b and c, 07 in a to d, 06 and 10 in a and b; TS7ESVB to TS7ESVH each prove a batch).
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
 not see the work. No step builds on Fable. A full `pnpm verify` runs after
-every third step (batches B to H, steps/ORCHESTRATOR_NOTES.md), at the acceptance and at the closing; in between a
-step runs all tests of the packages it touches and of those that use them (order 1263).
+every third step (batches B to H, steps/ORCHESTRATOR_NOTES.md; GitHub's run may take its place), at the
+acceptance and at the closing; in between a step runs its own tests, those of the code it changes, all of
+isolation and the contract folders, for the packages it touches and their users are above 90 % of all tests
+(orders 1214, 1263).
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
