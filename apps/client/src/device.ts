@@ -389,6 +389,7 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
  * its stored rows in the first render; one that is not shows a loading placeholder, and React then
  * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
  * never longer than `START_BLOCKS_WAIT_MS`, past which the placeholder costs no more than waiting.
+ * (Definitions that are not there by then are waited for by the signed-in area itself, router.tsx.)
  * Only code is loaded; nothing is read or asked for. Resolves at once without a boot, without a
  * stored configuration, or for an address that is no page; never rejects. With `definitions`, the
  * promise of a registry that is still being filled, it waits for that first, within the same time.

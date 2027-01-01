@@ -329,7 +329,7 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     expect(fake.registries[0]).toBe(registry);
   });
 
-  it('draws the signed-in area once the standard blocks are there, the sign-in page without them', async () => {
+  it('draws the signed-in area once the standard blocks are there', async () => {
     let arrive = () => {};
     fake.blocks = () => new Promise((resolve) => (arrive = resolve));
     const shown = () => root.querySelector('[data-slot="sidebar"]');
@@ -427,6 +427,17 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     const reason = new TypeError('Failed to fetch dynamically imported module: /assets/x.js');
     window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
     await until(() => expect(prompt()).not.toBeNull());
+  });
+
+  it.each([
+    'Failed to fetch dynamically imported module: /assets/x.js',
+    'error loading dynamically imported module: /assets/x.js',
+    'Importing a module script failed.',
+    "'text/html' is not a valid JavaScript MIME type.",
+  ])('takes "%s" for a file that did not come', async (message) => {
+    const { isChunkLoadError } = await import('../src/pwa/chunk-errors.ts');
+    expect(isChunkLoadError(new TypeError(message))).toBe(true);
+    expect(isChunkLoadError(new TypeError('x is not a function'))).toBe(false);
   });
 
   it('a workspace app registers no service worker and says at sign-in where the other ways are', async () => {

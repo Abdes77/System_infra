@@ -290,5 +290,9 @@ describe('preloadStartScreen', () => {
     const { reg, loaded } = registry();
     await device.preloadStartScreen(reg, `/p/${PAGE_ID}`);
     expect(loaded()).toEqual([]);
+    // Definitions that fail then are nobody's error here either (an unhandled one fails the run).
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, Promise.reject(new Error('away')));
+    await new Promise((r) => setTimeout(r));
+    expect(loaded()).toEqual([]);
   });
 });
