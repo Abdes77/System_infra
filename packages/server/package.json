@@ -22,6 +22,7 @@
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
     "./intake/settings": "./src/intake/settings.ts",
+    "./intake/template-setup": "./src/intake/template-setup.ts",
     "./knowledge/restore": "./src/knowledge/restore.ts",
     "./payments/settling": "./src/tenant-payments/settling.ts",
     "./portal": "./src/portal/index.ts",
