@@ -4,7 +4,8 @@
 -- alone; the client's job `domain-notes` (packages/server/src/domain-notes.ts) walks this list instead,
 -- so that no name that was connected before 2090 stays without its note.
 --
--- A later kind of name of a customer's own adds its table here, as in `hostnames_leaving` (2091).
+-- The names of websites (4500, track TWS1) are among them: only a customer's own, not the free addresses.
+-- A later kind of name of a customer's own adds its table here, as in `hostnames_leaving` (4503).
 --
 -- Additive: one function, no table; no existing function is re-created.
 
@@ -38,6 +39,10 @@ begin
       select p.tenant_id, p.hostname
         from platform.portal_domains p
        where p.status = 'active'
+      union all
+      select s.tenant_id, s.hostname
+        from platform.site_domains s
+       where s.kind = 'custom' and s.status = 'active'
     ), page as (
       select t.id
         from platform.tenants t

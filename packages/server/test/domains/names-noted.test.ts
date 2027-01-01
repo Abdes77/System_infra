@@ -23,7 +23,15 @@ afterAll(() => rows('delete from platform.job_cursors where name = $1', [cursorN
 async function named(status: 'active' | 'closed') {
   const { tenantId } = await createTestTenant();
   const name = () => `${newId()}.example.test`;
-  const names = { workspace: name(), portal: name(), asked: name(), portalAsked: name() };
+  const names = {
+    workspace: name(),
+    portal: name(),
+    site: name(),
+    asked: name(),
+    portalAsked: name(),
+    siteAsked: name(),
+    siteFree: name(),
+  };
   await rows(
     `insert into platform.tenant_domains (hostname, tenant_id, kind, status)
      values ($1, $3::uuid, 'custom', 'active'), ($2, $3::uuid, 'custom', 'pending')`,
@@ -32,6 +40,12 @@ async function named(status: 'active' | 'closed') {
   await rows(
     `insert into platform.portal_domains (hostname, tenant_id, status) values ($1, $2::uuid, 'active')`,
     [names.portal, tenantId],
+  );
+  await rows(
+    `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+     values ($1, $4::uuid, $5::uuid, 'custom', 'active'), ($2, $4::uuid, $5::uuid, 'custom', 'pending'),
+            ($3, $4::uuid, $5::uuid, 'subdomain', 'active')`,
+    [names.site, names.siteAsked, names.siteFree, tenantId, newId()],
   );
   await rows('update platform.tenants set status = $2 where id = $1::uuid', [tenantId, status]);
   return { tenantId, ...names };
@@ -66,8 +80,12 @@ describe('the job domain-notes', () => {
     for (const w of all) {
       expect(await held(w.workspace)).toEqual([w.tenantId]);
       expect(await held(w.portal)).toEqual([w.tenantId]);
+      expect(await held(w.site)).toEqual([w.tenantId]);
       expect(await held(w.asked)).toEqual([]);
       expect(await held(w.portalAsked)).toEqual([]);
+      expect(await held(w.siteAsked)).toEqual([]);
+      // Our own address: nobody else can connect it.
+      expect(await held(w.siteFree)).toEqual([]);
     }
     // Another workspace that asks for it is asked for the proof.
     const { tenantId: other } = await createTestTenant();
