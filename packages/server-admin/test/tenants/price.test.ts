@@ -465,6 +465,18 @@ describe('another price given', () => {
     expect(await give(trial, low)).toMatchObject({ held: said(now), heldBy: 'signup', open: null });
     expect(issuesOf(await ask(free, low.id))).toEqual(PRICE('price_differs'));
   });
+
+  it('a price it pays of the plan it was on before staff moved it: named, it takes the open one back and is never given', async () => {
+    const [one, two] = [await priced(), await priced()];
+    const { tenantId } = await payer(one.p, one.now);
+    expect((await call('overrides.setPlan', { tenantId, planKey: two.p.key })).status).toBe(200);
+    expect(await read(tenantId)).toMatchObject({ plan: two.p.key, held: { id: one.now.id } });
+    expect(issuesOf(await ask(tenantId, one.now.id))).toEqual(PRICE('same_price'));
+    expect(issuesOf(await ask(tenantId, one.low.id))).toEqual(PRICE('other_plan'));
+    await give(tenantId, two.low);
+    expect(await give(tenantId, one.now)).toMatchObject({ held: { id: one.now.id }, open: null });
+    expect(await rows(tenantId)).toEqual([{ price: two.low.id, why: 'taken_back', open: false }]);
+  });
 });
 
 describe('what is refused', () => {
