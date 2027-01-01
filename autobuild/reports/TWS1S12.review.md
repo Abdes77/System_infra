@@ -82,3 +82,7 @@ Read-only and shut, the preview of a role and an API key are in the new case of 
 **Ran.** `packages/server/test/procedures/site-domains.test.ts`, `packages/server/test/isolation/sites.test.ts`, `packages/api-contract` and `packages/server/test/assistant`: 48 files, 1,964 passed. Typecheck, lint and check were not run: no code was changed.
 
 **Only read.** docs/ARCHITECTURE.md, docs/DECISIONS.md, `packages/server/test/billing-stage/matrix.test.ts`, the keeper's branch. The runs the builder names were not repeated.
+
+## Third read: the statement that is cancelled early
+
+Note of the track session: the repair of this step's last point (`untold` in `packages/db/src/platform-api.ts`, the cancel in `sharingPool` of `packages/db/src/tenant-db.ts`, its case in `packages/db/test/db-limits.test.ts`) was made after the two reads above. It was part of the snapshot of the required isolation review, by an agent that did not see the work (`TWS1-isolation.review.md`, point 5): held; nothing changed by it. It **read** `onOneConnection`, `untold` and `heldTransaction` and **tried** the connection layer with three programs of its own; it did not repeat the silent server, which the new case does (red with either half of the repair taken out). After the review no code changed; all tests of the touched packages ran on it: exit 0, 88,645 passed (`autobuild/handoff/TWS1/packages-S12.txt`).
