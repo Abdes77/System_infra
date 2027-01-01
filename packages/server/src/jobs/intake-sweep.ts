@@ -38,6 +38,8 @@ import {
   change,
   deleteRows,
   EVENT_DROPPED,
+  KEPT_MS as KEPT,
+  ledgerOver,
   projectChanged,
   RUN_JOBS,
   type RunKind,
@@ -60,8 +62,6 @@ export const IMPORT_SETTLES_SECONDS = 300;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-/** How long what nobody uses is kept: staging and an active run by `touched_at`, a ledger by its run. */
-const KEPT = 30 * DAY;
 /** Projects, runs or files read at a time. */
 const PAGE = 100;
 
@@ -730,13 +730,9 @@ const sweepStale: Part = async (s) => (await emptyStale(s)) && (await deleteOrph
 /**
  * Part 5: the ledger of runs that finished more than 30 days ago, of a removed project too. The
  * writes of an undo stand in the ledger of the load it takes back, so that ledger stays until 30
- * days after the undo as well. A row nobody settled yet is left for part 1.
+ * days after the undo as well (`ledgerOver`, by which `startUndo` refuses too). A row nobody settled yet is left for part 1.
  */
 const sweepLedger: Part = (s) => {
-  const over = (n: number) => `r.state not in ${ACTIVE} and r.finished_at < $${n}::timestamptz
-    and not exists (select 1 from tenant.intake_runs u
-                     where u.tenant_id = r.tenant_id and u.undoes_run_id = r.id
-                       and (u.state in ${ACTIVE} or u.finished_at >= $${n}::timestamptz))`;
   const settled = `state not in ('open', 'handed')`;
   return each(
     s,
@@ -744,7 +740,7 @@ const sweepLedger: Part = (s) => {
       tx.query<{ id: string; projectId: string; state: RunState }>(
         `select r.id::text as id, r.project_id::text as "projectId", r.state
            from tenant.intake_runs r
-          where r.tenant_id = $1::uuid and r.id > $2::uuid and ${over(3)}
+          where r.tenant_id = $1::uuid and r.id > $2::uuid and ${ledgerOver(3)}
             and exists (select 1 from tenant.intake_writes w
                          where w.tenant_id = r.tenant_id and w.run_id = r.id and w.${settled})
           order by r.id limit ${PAGE}`,
@@ -761,7 +757,7 @@ const sweepLedger: Part = (s) => {
               tx,
               'intake_writes',
               `t.run_id = $3::uuid and t.${settled} and exists (select 1 from tenant.intake_runs r
-                 where r.tenant_id = $1::uuid and r.id = $3::uuid and ${over(4)})`,
+                 where r.tenant_id = $1::uuid and r.id = $3::uuid and ${ledgerOver(4)})`,
               [run.id, s.ago(KEPT)],
               SWEEP_ROWS,
             );

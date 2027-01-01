@@ -2,7 +2,8 @@
 // Q40.165): what a load created goes again, newest first, with the rights the project's owner has
 // now, and only when nobody else wrote the record and nothing points at it; a record it changed gets
 // its old values back (`undo-update.ts`). The job is `../jobs/intake-undo.ts`; it calls `undoStep`
-// until its slice is over, then `closeUndo`.
+// until its slice is over, then `closeUndo`. Its run is made by `startUndo` (`store.ts`) and by
+// nothing else. What was kept is listed by `keptRecords`, at the end of this file.
 //
 // The phases, kept in the cursor of the run:
 //
@@ -46,7 +47,15 @@ import type { MemberAccess } from '../context.ts';
 import { IMPORT_SETTLES_SECONDS } from '../jobs/intake-sweep.ts';
 import { commitInSlice } from './collect.ts';
 import { CANCELLED_WRITES_MS, moveLinks, settleRun } from './settle.ts';
-import { change, type RunAtWork, type RunCounts, runChanged, saveCursor, touch } from './store.ts';
+import {
+  change,
+  ownRun,
+  type RunAtWork,
+  type RunCounts,
+  runChanged,
+  saveCursor,
+  touch,
+} from './store.ts';
 import {
   holdsLocked,
   leftToWrite,
@@ -820,3 +829,86 @@ export const startOver = (s: UndoSlice): Promise<void> =>
   save(s, 'progress', async (tx) => ({
     place: { phase: 'settle', ...(await rowsOf(tx, s.loadId)) },
   }));
+
+// ---------- what was kept (`intake.undo.kept`) ----------
+
+/** The records of one page of `keptRecords`, the hidden ones too; `getMany` takes 200. */
+export const KEPT_PAGE = 100;
+
+export interface KeptPage {
+  kept: { typeId: string; recordId: string; reason: KeptReason }[];
+  /** How many more of the page there are, which the reader may not be told of by name. */
+  hidden: number;
+  nextCursor: string | null;
+}
+
+/**
+ * Where a page ended: the `seq` of its last row and nothing else, for that row may be of a record the
+ * reader must not hear of. In one run every row has a `seq` of its own (design section 3).
+ */
+function seqOf(cursor: string): string {
+  const seq = Buffer.from(cursor, 'base64url').toString('latin1');
+  if (!/^\d{1,16}$/.test(seq)) {
+    throw new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
+  }
+  return seq;
+}
+
+/**
+ * The records of a load that its undo kept, a page at a time, in the order the load wrote them;
+ * `runId` is the load or its undo. A record stands once, with the reason of its first kept row, as in
+ * the counts of the run (`takenOf`). `store` is the reader's own and decides what is named: a record
+ * that is gone, that they may not read, or whose type is gone only counts.
+ */
+export async function keptRecords(
+  db: TenantDb,
+  store: RecordStore,
+  userId: string,
+  at: { projectId: string; runId: string; cursor?: string | undefined },
+): Promise<KeptPage> {
+  const run = await ownRun(db, userId, at.projectId, at.runId);
+  const after = at.cursor === undefined ? '0' : seqOf(at.cursor);
+  const rows = await db.read((tx) =>
+    tx.query<{ seq: string; typeId: string; recordId: string; reason: KeptReason }>(
+      `select w.seq::text as seq, w.type_id::text as "typeId", w.record_id::text as "recordId",
+              w.kept_reason as reason
+         from tenant.intake_writes w
+        where w.tenant_id = $1::uuid and w.run_id = $2::uuid and w.state = 'kept'
+          and w.seq > $3::bigint
+          and not exists (
+            select 1 from tenant.intake_writes e
+             where e.tenant_id = w.tenant_id and e.type_id = w.type_id
+               and e.record_id = w.record_id and e.run_id = w.run_id and e.state = 'kept'
+               and e.seq < w.seq)
+        order by w.seq limit $4::int`,
+      [tx.tenantId, run.undoesRunId ?? run.id, after, KEPT_PAGE + 1],
+    ),
+  );
+  const page = rows.slice(0, KEPT_PAGE);
+  const readable = new Set<string>();
+  for (const [typeId, ids] of idsByType(page)) {
+    for (const id of await readableOf(store, typeId, ids)) {
+      readable.add(recordKey({ typeId, recordId: id }));
+    }
+  }
+  const kept = page
+    .filter((row) => readable.has(recordKey(row)))
+    .map(({ typeId, recordId, reason }) => ({ typeId, recordId, reason }));
+  const last = page.at(-1);
+  return {
+    kept,
+    hidden: page.length - kept.length,
+    nextCursor:
+      rows.length > page.length && last ? Buffer.from(last.seq).toString('base64url') : null,
+  };
+}
+
+/** Those of `ids` the store gives; none of a type its schema does not hold any more. */
+async function readableOf(store: RecordStore, typeId: string, ids: string[]): Promise<string[]> {
+  try {
+    return (await store.getMany(typeId, ids)).map((record) => record.id);
+  } catch (error) {
+    if (error instanceof NotFoundError) return [];
+    throw error;
+  }
+}

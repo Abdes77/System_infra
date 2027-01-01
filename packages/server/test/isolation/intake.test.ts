@@ -16,8 +16,6 @@
 //   undo.ts              1, 5, 12 and 13 at the undo of a load
 //
 // The last two are titled `TIMPS2 …` (docs/design/part-40-core.md 5.6; autobuild/SPEC.md Q40.167).
-// They were written before their code too: a file named in `WAITING` runs with `INTAKE_CASES=all` only,
-// until the step that builds what it asks takes its name out, as it did for `undo-mark.ts`.
 //
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
@@ -104,11 +102,6 @@ const CASES: Record<string, Cases> = {
   'undo-mark': undoMark,
   undo,
 };
-/** The files whose code is not built yet; nothing else may be left out. */
-const WAITING: readonly string[] = ['undo'];
-const MOUNTED = Object.entries(CASES).filter(
-  ([name]) => process.env.INTAKE_CASES === 'all' || !WAITING.includes(name),
-);
 
 let world: IntakeWorld;
 const at = () => world;
@@ -281,16 +274,14 @@ describe("the world's intake rows", () => {
   });
 });
 
+// None is waiting; the title is the one the count of all tests knows (tools/test/count-baseline.json).
 it('runs every file of `intake-cases/` but those that are named as waiting', () => {
   const files = readdirSync(new URL('./intake-cases/', import.meta.url))
     .map((file) => file.replace(/\.ts$/, ''))
     .filter((name) => name !== 'support');
-  const mounted = MOUNTED.map(([name]) => name);
-  expect([...new Set([...mounted, ...WAITING])].sort()).toEqual(files.sort());
-  // One that waits is imported all the same, so the switch finds it.
   expect(Object.keys(CASES).sort()).toEqual(files.sort());
 });
 
-for (const [name, cases] of MOUNTED) {
+for (const [name, cases] of Object.entries(CASES)) {
   describe(`attack cases: ${name}`, () => cases(at));
 }

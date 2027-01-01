@@ -3,7 +3,8 @@
 // the ledger. It needs a tenant and its database and nothing of a workspace, so it works for the
 // workspace of `undo-support.ts` and for a tenant of the restore suite.
 //
-// The undo is started with `startIntakeRun`, since the procedure that starts one is a later step.
+// The undo is started with `startIntakeRun` and none of the refusals of `intake.undo.start`, which are
+// the matter of `undo-start.test.ts`.
 import { commitChange, registerPreCommitCheck, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -20,7 +21,7 @@ export interface UndoPlace {
 
 // ---------- the undo ----------
 
-/** Starts an undo of `run`, as the procedure will. */
+/** Makes the run of an undo of `run`, as `startUndo` of `store.ts` does. */
 export const startUndo = (
   ws: UndoPlace,
   run: Pick<LoadedRun, 'projectId'> & { runId?: string },

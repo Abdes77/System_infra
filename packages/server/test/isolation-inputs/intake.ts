@@ -26,6 +26,26 @@ const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   }
 };
 
+/**
+ * As seeded, but the finished run is a load with a written row in its ledger. The row names a record
+ * that stands nowhere: a job that came to the undo later must not take the world's own record.
+ */
+const loaded = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_runs set kind = 'load' where id = $1::uuid`,
+    [t.intakeRunId],
+  );
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_writes
+        set state = 'written', action = 'create', written_version = 1, record_id = $2::uuid
+      where run_id = $1::uuid`,
+    [t.intakeRunId, newId()],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -103,6 +123,8 @@ export const procedures: ProcedureInputs = {
     }),
     PROJECT,
   ),
+  'intake.undo.start': { ...entry(byRun, RUN), prepare: loaded },
+  'intake.undo.kept': { ...entry(byRun, RUN), prepare: loaded },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

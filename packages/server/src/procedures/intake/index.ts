@@ -4,5 +4,6 @@ import { files } from './files.ts';
 import { plan } from './plan.ts';
 import { projects, runs } from './projects.ts';
 import { tables } from './tables.ts';
+import { undo } from './undo.ts';
 
-export const intake = { projects, runs, files, collect, tables, plan };
+export const intake = { projects, runs, files, collect, tables, plan, undo };

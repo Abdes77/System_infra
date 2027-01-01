@@ -386,6 +386,22 @@ const ACTIVE_STATES = `('queued', 'running', 'paused')`;
 const isActive = (state: RunState): boolean =>
   state === 'queued' || state === 'running' || state === 'paused';
 
+/**
+ * How long what nobody uses is kept, in milliseconds (C20): staging and an active run by
+ * `touched_at`, a ledger by its run (`ledgerOver`).
+ */
+export const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * The ledger of the run `r` may be swept: it ended before `$n`, the time `KEPT_MS` ago, and no undo
+ * of it is active or ended since. `intake.sweep` deletes by it and `startUndo` refuses by it: a
+ * ledger that is only half there still has rows, so nobody may ask whether there are any.
+ */
+export const ledgerOver = (n: number): string => `r.state not in ${ACTIVE_STATES}
+  and r.finished_at < $${n}::timestamptz
+  and not exists (select 1 from tenant.intake_runs u
+                   where u.tenant_id = r.tenant_id and u.undoes_run_id = r.id
+                     and (u.state in ${ACTIVE_STATES} or u.finished_at >= $${n}::timestamptz))`;
+
 /** A whole number of 0 or more, else null. */
 const whole = (n: number | null): number | null =>
   n !== null && Number.isSafeInteger(n) && n >= 0 ? n : null;
@@ -1256,6 +1272,89 @@ export async function startPropose(
     if (error instanceof ProposalActive) return error.runId;
     throw error;
   }
+}
+
+/**
+ * Refuses a load that cannot be taken back, and answers what it was allowed to set off. Asked with
+ * the project locked and none of its runs active, so that none of this can change before the run of
+ * the undo is there.
+ */
+async function undoable(tx: TenantWriteTx, load: IntakeRun): Promise<NoiseKind[]> {
+  // It has ended: no run of the project is active.
+  if (load.kind !== 'load') throw new IntakeConflictError('nothing_to_undo');
+  if (load.undoneByRunId !== null) throw new IntakeConflictError('already_undone');
+  const [is] = await tx.query<{
+    setsOff: NoiseKind[];
+    over: boolean;
+    wrote: boolean;
+    newer: boolean;
+  }>(
+    `select r.sets_off as "setsOff", (${ledgerOver(3)}) as over,
+            exists (select 1 from tenant.intake_writes w
+                     where w.tenant_id = r.tenant_id and w.run_id = r.id
+                       and w.state <> 'refused') as wrote,
+            exists (select 1 from tenant.intake_runs n
+                     where n.tenant_id = r.tenant_id and n.project_id = r.project_id
+                       and n.kind = 'load' and n.undone_by_run_id is null
+                       and (n.created_at, n.id) > (r.created_at, r.id)
+                       and exists (select 1 from tenant.intake_writes w
+                                    where w.tenant_id = n.tenant_id and w.run_id = n.id
+                                      and w.state in ('written', 'open', 'handed'))) as newer
+       from tenant.intake_runs r
+      where r.tenant_id = $1::uuid and r.id = $2::uuid`,
+    [tx.tenantId, load.id, new Date(Date.now() - KEPT_MS).toISOString()],
+  );
+  if (!is) throw new NotFoundError();
+  if (is.over) throw new IntakeConflictError('too_old');
+  // Rows that are all `undone` or `kept`: an undo broke off before its end, and another one ends it.
+  if (!is.wrote) throw new IntakeConflictError('nothing_to_undo');
+  // A later load may have changed the very records this one made. One that wrote nothing can never
+  // be undone itself, so it must not stand in the way.
+  if (is.newer) throw new IntakeConflictError('newer_run');
+  return is.setsOff;
+}
+
+/**
+ * Starts to take back what the load `runId` wrote, and answers the run of the undo. A closed
+ * project may be undone; one on its way out is `project_removing`. Then, in this order: `run_active`
+ * and the refusals of `undoable`.
+ *
+ * The preview goes in the same commit: an undo that stops half-way has removed records all the same,
+ * and no load may start from what was previewed before.
+ */
+export async function startUndo(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  projectId: string,
+  runId: string,
+): Promise<string> {
+  const seen = await ownRun(db, userId, projectId, runId);
+  return commitChange(db, {
+    ...change(actor, 'undo.start', 'project', seen.projectId),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.projectId);
+      const load = await runOfProject(tx, project.id, seen.id, '');
+      if (project.state === 'removing') throw new IntakeConflictError('project_removing');
+      await refuseActiveRun(tx, project.id);
+      const setsOff = await undoable(tx, load);
+      const id = await startIntakeRun(tx, {
+        projectId: project.id,
+        kind: 'undo',
+        undoesRunId: load.id,
+        setsOff,
+      });
+      await tx.query(
+        `update tenant.intake_projects set preview_run_id = null
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, project.id],
+      );
+      return id;
+    },
+    audit: (id) => ({ projectId: seen.projectId, runId: id, undoesRunId: seen.id }),
+    events: (id) => [runChanged(seen.projectId, id, 'queued'), jobEvent(UNDO_JOB, { runId: id })],
+  });
 }
 
 /**

@@ -1,25 +1,33 @@
-# TIMPS2 (undo of an import): hand-over, 30 December 2026, 22:15 UTC
+# TIMPS2 (undo of an import): hand-over, 1 January 2027, 03:05 UTC
 
-Branch `claude/final-build-timps2`. Main 4695771d6c is merged. The run rests until Tuesday 5 January, 21:03 UTC, when chain D's chain session wakes it with main's newest id.
+Branch `claude/final-build-timps2-f` (chain F; it replaces `claude/final-build-timps2`). Main 07ecfa14fa is merged. The track rests by order 1343, until Tuesday 5 January (chains A, C, D) or Thursday 7 January, 13:00 UTC (chain F). No pull request is open. Nothing is online.
 
-**Closed:** S01, S02 (both reviewed).
+**Closed and reviewed:** S01, S02, S02b, S03, S04 (5 of 9).
 
-**Half built:** S02b (the mark of an undo's own write; migration 4007), open in attempt 2 of 4. Its gate was not started, so no attempt was lost since.
-- First whole run: red on one test by its own fault: the query in `mark.ts` used the name `owner_id`, which `packages/records/test/owner/callers.test.ts` keeps for the owner of a record. Renamed.
-- Second whole run (tree f174bf59, ended 22:05 UTC): 173,491 passed, 5 red, all in `apps/client/test/inbox-setup/routes.test.tsx`, which S02b does not touch. The first case ran out of the 1,000 ms that `vi.waitFor` gives by default (line 84; the whole case took 1.2 s in the run before). The four after it found the router still on `/`, 11 s each. Alone the file is green (10 of 10), and it was green in the run before. Not a fault of S02b. Not known: whether `unmount` of `harness.tsx`, which this track changed in f378b3b8a4, has a part in the four that followed.
-- In a fresh checkout the work is in `autobuild/handoff/TIMPS2S02b-work.patch`: `git apply` it once. `autobuild/state.json` with the count of attempts is then the pushed one, which knows of no attempt.
+**Open: S05** (starting an undo, and the list of what was kept), attempt 1 of 4. Built; the last commit of the branch holds it as unfinished work. Its own checks passed: `beside` (1,992 tests), `green case matrix mark`, `mounted`, `prepare`, K2 at 100 percent, `fences`. Not done: the whole verify (started at 03:00 UTC and stopped after a minute by order 1343, so it says nothing), the gate, the independent review.
 
-**Owed, in this order** (`node autobuild/ab.mjs resume` first)
-1. The whole run of S02b again on the same files (`setsid nohup node autobuild/steps/timps2-gate.mjs run TIMPS2S02b`), with the reason above in the report; compare the counts; the gate; then its independent review.
-2. `routes.test.tsx`: tell the keeper or repair it between two steps (the first case waits 1,000 ms at most, and a failed case leaves the router in the middle of its way).
-3. Main merged between two steps, the test counts compared, one whole run.
-4. `next`: S03, S04, S05, S05b, S06, S07, then the closing by CHAIN.md.
+**Next, in this order**
+1. `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:setup`. The run is paused, and its runner is the session of chain F: another session takes it over first (`node autobuild/ab.mjs takeover`), then `node autobuild/ab.mjs resume`. Do not start a builder for S05: `next` says the action was issued and its report is there.
+2. `mkdir -p .tmp/timps2; setsid nohup node autobuild/steps/timps2-gate.mjs run TIMPS2S05 > .tmp/timps2/start-TIMPS2S05.log 2>&1 &` (the whole verify, 75 to 90 minutes).
+3. Before the gate, compare the counts by hand: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/timps2/<tree>.vitest.json`. The baseline was joined file by file when main was merged and no whole run has judged it yet. Every lost title must be one that main renamed or removed, in a file this branch did not change; only then write the baseline again.
+4. `node autobuild/ab.mjs gate --wait 540`, then the review it prints. Then S05b, S06 (Fable review owed, line in `autobuild/FABLE_OWED.md`), S07, and the closing by CHAIN.md step 6.
 
-**Remember**
-- Before every gate compare the test counts: `node tools/test/count.mjs --compare tools/test/count-baseline.json <report>`. Every lost title must be a rename of main in a file this branch did not change; only then write the baseline again.
-- Merge main only between two steps, with the run paused (`ab.mjs pause` before the last gate of a step), never by putting `state.json` back.
-- For S03 and S04 (from S02's review): ids go to `isPointedAt` and `liveAmong` as the database writes them, in lower case. A badly written id answers "nothing points at it".
-- S03: at the end of an undo TIMPC reads `undone_by_run_id` (a run that is `done`) and its `counts.undo.kept`; the undo does not clear `batch_import_id`. TIMPS clears it when a load is settled (its S10b).
-- S05: `intake.undo.start` clears the project's old preview when it starts (its brief says so).
-- S06 writes the line in `autobuild/FABLE_OWED.md`; S07 names the owed undo screen.
-- Delete the patch file and this note when the track closes.
+**For the reviewer of S05**
+- The builder took no condition out of the source to see a test fail; most of that work is left.
+- No procedure may answer `undo_command_id`, and nothing may start the job past the refusal `newer_run` (reviews of S03 and S04; they stand in the brief).
+- The query plan of `kept` was not read; its paging was tried with 300 rows.
+
+**Traps**
+- Everything under `autobuild/steps/` is protected while a step is open, and an edit there costs an attempt. Briefs, the step gate and main's merge only between two steps: `ab.mjs pause` before the last gate of a step.
+- Order 1263 is in `timps2-gate.mjs`: S05 and S07 run everything; S05b and S06 run the packages changed since the last whole green run and their users. That run is looked for in `.tmp/timps2`, which a new machine does not have: there it runs everything until one whole run has passed.
+- The gate deletes the report of a step when it fails: keep a copy outside `autobuild/reports`. The report goes back, with what happened, when there is nothing to build.
+- At the last merge of main only `docs/DECISIONS.md` (both sides kept) and the count baseline were in conflict. The baseline: for each file main's entry where main changed it, else ours; then the sums again.
+- `vcard.test.ts:54` of `packages/intake-files` is a test of time that was red once under load; it is with the keeper.
+
+**Numbers taken:** tenant migration 4007 (an index on the ledger). No feature key, no dependency.
+
+**Owed to others**
+- To the merge with TIMPS, by whoever lands second: the case that `intake.load.start` refuses the preview from before an undo (`run_active` while it runs, `preview_outdated` after it stopped).
+- TIMPC reads `undone_by_run_id` (a run that is `done`) and its `counts.undo.kept`. The undo does not clear `batch_import_id`; TIMPS does when a load is settled (its S10b).
+- S07 names the owed undo screen.
+- This note goes when the track closes.

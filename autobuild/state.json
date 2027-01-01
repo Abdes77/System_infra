@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "016RdqYiXUrxwgqEVFr9tUim",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS2S05",
+    "phase": "build",
+    "attempt": 1,
+    "base": "8b666038dd1e673863948a3901ce9b0eee47f4c1",
+    "issued": true,
+    "issued_at": "2027-01-01T02:42:46Z"
+  },
   "steps": {
     "TIMPS2S01": {
       "status": "done",
@@ -51,7 +58,7 @@
     },
     "TIMPS2S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPS2S05b": {
       "status": "todo",
@@ -80,5 +87,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-29T22:10:24Z",
   "taken_over_at": "2026-12-31T13:22:12Z",
-  "reason": "between S04 and S05: main with bundle 22 merged in"
+  "reason": "order 1343: the track rests, S05 open (built, whole run and review owed)"
 }

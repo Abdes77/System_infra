@@ -8,7 +8,8 @@
 // middle of its undo; `inside`, a load that is still at work. Then all three go on to their end, and
 // the tenant goes back through the staff job. A third tenant is never restored.
 //
-// The undo is started with `startIntakeRun`: the procedure that starts one is a later step.
+// The undo that is made again is started by its procedure, as its person would; the others with
+// `startIntakeRun`, as `undo-run.ts` does.
 import type { ConfigDoc } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
@@ -20,6 +21,7 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { setUserRoles } from '@erp/permissions/server';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
+import { signInAs } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../../server/src/inbox/binding.ts';
 import {
@@ -28,7 +30,7 @@ import {
   type LoadRow,
   loadedRun,
 } from '../../../server/test/intake/loaded-run.ts';
-import { sql } from '../../../server/test/intake/support.ts';
+import { call, okOf, sql } from '../../../server/test/intake/support.ts';
 import {
   during,
   endedLongAgo,
@@ -512,7 +514,11 @@ describe.each(LAYOUTS)('TIMPS2 case 18, records in the %s layout', (layout) => {
       ...{ old2: 'old2 before', new2: null, new3: null },
     });
     await endedLongAgo(ws, first);
-    const undoRun = await startUndo(ws, loads.middle.run);
+    const { projectId, runId } = loads.middle.run;
+    const { host, ownerEmail } = ws.tenant;
+    const owner = await signInAs(ownerEmail, host);
+    const started = await call({ host }, owner, 'intake.undo.start', { projectId, runId });
+    const undoRun: string = okOf(started).runId;
     await finish(ws, undoRun);
     expect(await runRow(ws, undoRun)).toMatchObject({
       state: 'done',

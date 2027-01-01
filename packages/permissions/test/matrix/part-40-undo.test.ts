@@ -7,9 +7,6 @@
 //   the record store: a role removes and updates the very records an import would leave;
 //   the undo, through the whole client app and its job: a person with full rights makes a load, gets
 //   the role of the case, and takes the load back.
-//
-// The undo is not built yet (TIMPS2S01): its cases run with `INTAKE_CASES=all` until it is.
-
 import { type Actor, ForbiddenError, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
@@ -239,7 +236,7 @@ const PLAN = {
   })),
 };
 
-function undoMatrix(): void {
+describe('the undo gives each row the same end', () => {
   const actor: Actor = { userId: null, staffId: null, requestId: 'k2-undo' };
   const app = testApp();
   const full: RoleDef = {
@@ -430,7 +427,4 @@ function undoMatrix(): void {
     },
     30_000,
   );
-}
-
-if (process.env.INTAKE_CASES === 'all')
-  describe('the undo gives each row the same end', undoMatrix);
+});
