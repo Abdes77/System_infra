@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "a202eb9f715947a0fb83f0cf7babb03a4ef0d5a9",
-    "issued": true,
+    "issued": false,
     "issued_at": "2027-01-01T01:54:54Z"
   },
   "steps": {
@@ -173,6 +173,6 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2027-01-01T01:28:49Z",
+  "taken_over_at": "2027-01-01T02:46:57Z",
   "reason": "main is merged before S23 is built"
 }
