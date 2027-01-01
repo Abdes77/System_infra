@@ -36,7 +36,10 @@ export function openablePage(
 export interface PageViewProps {
   /** The page to show; by default the one of the address (`/p/<pageId>`). */
   pageId?: string;
-  /** The page's own title also on the page of a record: `AppRuntime` without content, the preview. */
+  /**
+   * The page's own title also on the page of a record: `AppRuntime` without content, the preview,
+   * and the customer portal (its pages and the page behind a public link).
+   */
   ownTitle?: boolean;
 }
 
