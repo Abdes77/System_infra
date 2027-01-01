@@ -31,6 +31,21 @@ test('the owner signs in with the email code and the authenticator code', async 
   expect((await call(page, ADMIN, 'staff.me')).status).toBe(401);
 });
 
+test('a sign-out without an answer says so, and the button asks again', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  await page.goto(`http://${ADMIN}/tenants`);
+  await page.route('**/api/auth/sign-out', (route) => route.abort());
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'You may still be signed in' })).toBeVisible();
+  await expect(page.locator('[data-slot="sidebar"]')).toHaveCount(0);
+  expect((await call(page, ADMIN, 'staff.me')).status).toBe(200);
+  await page.unroute('**/api/auth/sign-out');
+  await page.getByRole('button', { name: 'Sign out again' }).click();
+  await expect(page).toHaveURL(`http://${ADMIN}/login`);
+  expect((await call(page, ADMIN, 'staff.me')).status).toBe(401);
+});
+
 test('a wrong authenticator code is refused and leaves no session', async ({ page }) => {
   await emailStep(page, STAFF.support.email);
   const right = totpCode(STAFF.support.totpSecret);
