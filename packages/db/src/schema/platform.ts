@@ -147,6 +147,8 @@ export const plans = platformSchema.table('plans', {
   limits: jsonb('limits').notNull().default({}),
   /** The currency a visitor is shown, kept by `plan_price_use` and `plan_price_stop` (migration 4220). */
   saleCurrency: text('sale_currency'),
+  /** The family of the offer a company can go on with once its plan has ended (migration 4247); null: none. */
+  nextFamily: uuid('next_family'),
 });
 
 /** Who sells (migration 4220): only read; a second company is a second row, by migration. */
@@ -297,6 +299,11 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   endHoldUntil: at('end_hold_until'),
   /** When the customer last cancelled, or took that back, while a closing was not settled (migration 5997). */
   endPressedAt: at('end_pressed_at'),
+  /**
+   * The ids of its subscriptions, all of them over, when it went on with an offer after its plan (migrations 4247
+   * and 6190); null: it did not, or bought again since.
+   */
+  leftSubscriptions: text('left_subscriptions').array(),
 });
 
 /**

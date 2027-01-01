@@ -408,6 +408,7 @@ Fable stood above 70 % of the account's week (board orders 1420 and 1455), so th
 | TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |
 | TOF3 | TOF3S03b (review) | money and sign-up: the last place of an offer, taking over one's own place, the page that is ended, how many places may be held unpaid. `autobuild/reports/TOF3S03b.review.md` | git log --oneline --grep '^TOF3S03b' |
 | TOF3 | TOF3S05 (review) | money and sign-up: the price of an offer as staff choose and save it, `unsold` of `signup.terms`, the way on without the offer after a refused trial. `autobuild/reports/TOF3S05.review.md` | git log --oneline --grep '^TOF3S05' |
+| TOF3 | TOF3S09 (review) | money and who may use a workspace: an offer after a plan that has ended; `billing_state`, `workspace_end`, `tenant_take_offer`, `tenant_next_offer`, the token meter and the price held (`4247`, `6190`); done on Opus at high (board order 1420). `autobuild/reports/TOF3S09.review.md` | git log --oneline --grep '^TOF3S09' |
 
 ## Track TOF1: offers, second half
 

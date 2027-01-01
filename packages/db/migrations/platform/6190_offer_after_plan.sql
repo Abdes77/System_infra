@@ -14,7 +14,7 @@
 -- counts towards a deletion.
 --
 -- The bodies replaced, each from its newest version: `billing_state` and `meter_note` (5998), `tenant_take_offer`
--- (4242), `tenant_next_offer` (4248). `workspace_end` is not copied but asked: whatever body stands when this
+-- (4242), `tenant_next_offer` (4248), `tenant_held_line` (4245). `workspace_end` is not copied but asked: whatever body stands when this
 -- file runs goes on answering as `platform.workspace_end_by_plan`, so nothing that was repaired in it is lost.
 -- WHOEVER CHANGES IT LATER replaces `platform.workspace_end_by_plan`, not `platform_api.workspace_end`.
 --
@@ -40,6 +40,8 @@ as $fn$
 $fn$;
 
 revoke all on function platform.offer_after_plan(pg_catalog.uuid) from public;
+-- Staff's page asks `tenant_held_line` with its own rights, and that one asks this.
+grant execute on function platform.offer_after_plan(pg_catalog.uuid) to erp_admin;
 
 -- A subscription that runs ends the offer for good. Security definer: the client's role writes that table and not
 -- this one. Before the write it only takes the row, so that it comes before the lock of the token meter
@@ -427,6 +429,55 @@ begin
 end;
 $$;
 
+-- The price a company holds without a subscription that runs (body of 4245, which says the rules; `tenant_held_price`
+-- answers the line of it). Only the last condition differs: the price that the version of an offer names is also
+-- held by a company that took it after its plan. One that staff gave still comes before it, and what the signup
+-- stored is not held again: a version that names none is paid at the price of now.
+create or replace function platform.tenant_held_line(
+  p_tenant_id pg_catalog.uuid,
+  p_livemode pg_catalog.bool
+) returns table (held_by pg_catalog.text, price_id pg_catalog.uuid)
+language sql
+stable
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+  select held.by_what, held.price_id
+    from platform.tenants t
+    cross join lateral (
+      select 1 as rule, 'given' as by_what, p.price_id,
+             null::pg_catalog.timestamptz as made, null::pg_catalog.uuid as signup
+        from platform.tenant_prices p
+       where p.tenant_id = t.id and p.stripe_subscription_id is null
+         and p.applied_at is null and p.ended_at is null
+      union all
+      select 2, 'offer', o.price_id, null, null
+        from platform.tenant_billing b
+        join platform.trial_offers o on o.id = b.trial_offer_id
+       where b.tenant_id = t.id and b.offer_taken_at is not null and o.price_id is not null
+      union all
+      select 3, case when came.price_id = u.price_id then 'offer' else 'signup' end,
+             u.price_id, u.created_at, u.id
+        from platform.signups u
+        left join platform.trial_offers came on came.id = u.trial_offer_id
+        left join platform.tenant_billing b on b.tenant_id = t.id
+       where u.tenant_id = t.id
+         and (came.price_id is distinct from u.price_id
+              or b.trial_offer_id is not distinct from came.id)
+    ) held
+    join platform.plan_prices l on l.id = held.price_id
+   where t.id = p_tenant_id
+     and l.plan_key = t.plan_key
+     and l.livemode = p_livemode
+     and not exists (
+       select 1 from auth.subscription s
+        where s.reference_id = p_tenant_id
+          and case when held.rule = 1 then s.status in ('active', 'trialing', 'past_due')
+                   when held.rule = 2 and platform.offer_after_plan(p_tenant_id) then false
+                   else s.status not in ('incomplete', 'incomplete_expired', 'paused') end)
+   order by held.rule, held.made desc, held.signup desc
+   limit 1
+$fn$;
+
 -- Whose offer it is, for "once per person": the address of the company's newest use of an offer; of one that never had
 -- any, that of its signup, else that of its billing user. Null: nobody is known.
 create function platform.company_email_hash(p_tenant_id pg_catalog.uuid)
@@ -591,6 +642,11 @@ begin
     (id, offer_id, email_hash, ip_hash, card_required, tenant_id, no_end)
   values (gen_random_uuid(), v_next.id, v_email_hash, null, false, p_tenant_id, v_next.days is null);
   update platform.trial_offers o set uses = o.uses + 1 where o.id = v_next.id;
+  if v_after_plan then
+    -- What it used until now is noted by the rule of the plan that ended, and stays owed where it is. (Every row
+    -- this function writes from here on is locked already, so the meter's lock is still the last one.)
+    perform platform.meter_note(array[p_tenant_id]);
+  end if;
   -- The trigger `tenant_billing_offer_taken` clears a date to shut that is not after the new end.
   update platform.tenant_billing b
      set trial_offer_id = v_next.id, offer_taken_at = now(), updated_at = now(),

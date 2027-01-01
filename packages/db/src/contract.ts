@@ -159,7 +159,8 @@ export interface BillingState {
   /**
    * The features the offer in force switches off; null: none is in force. In force is the offer of a
    * running trial (`trialing`), and one without an end of a company that never had a subscription, which
-   * is `active` without a date (migration 5998). `offerInForce` asks for it, never the state alone.
+   * is `active` without a date (migration 5998), or that took it after its plan had ended, in whatever state
+   * (migration 6190). `offerInForce` asks for it, never the state alone.
    */
   trialFeaturesOff: string[] | null;
   /**
@@ -549,6 +550,11 @@ export interface NextOffer {
   /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
   features: string[];
   planLimits: Record<string, number>;
+  /**
+   * ISO UTC, the day access ends: of a company that is cancelled and still open, which can take the offer from then
+   * on (migration 6190). Absent: now.
+   */
+  from?: string;
 }
 /** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
 export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
@@ -715,12 +721,13 @@ export interface PlatformApi {
    * Goes on with the offer that follows the tenant's present one, from the version the caller read, and
    * counts its use; the tenant's people are not counted here (migration 4201). `TENANT_NOT_FOUND`,
    * `HAS_SUBSCRIPTION`, `NOT_OPEN`, `NO_OFFER`, `OFFER_CHANGED`, `OFFER_NEEDS_CARD`, `ALREADY_USED`:
-   * nothing was written.
+   * nothing was written. A company whose plan ended goes on with the offer its plan names (migration 6190),
+   * and may also be refused `NOT_ENDED`, `HAS_DEBT`, `DELETION_STARTED`.
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
   /**
-   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248). It takes no lock.
-   * `TENANT_NOT_FOUND`.
+   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248, 6190); with `from`,
+   * the one it would give from that day on. It takes no lock. `TENANT_NOT_FOUND`.
    */
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
   /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
@@ -2526,6 +2533,9 @@ export type PlatformErrorCode =
   | 'OFFER_CHANGED'
   | 'OFFER_NEEDS_CARD'
   | 'ALREADY_USED'
+  | 'NOT_ENDED'
+  | 'HAS_DEBT'
+  | 'DELETION_STARTED'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
   | 'INVALID_METER'

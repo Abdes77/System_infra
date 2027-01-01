@@ -263,23 +263,100 @@ describe('a company whose plan ended', () => {
         [[w.id, other.id]],
       );
       expect(rows.map((r) => r.id)).toEqual([other.id]);
-      // What it used until it buys stays free, also when it buys in the same month.
-      await c.query(
-        `insert into platform.usage_daily (tenant_id, metric, day, value)
-         values ($1::uuid, 'ai_tokens', (now() at time zone 'utc')::date, 5000)`,
-        [w.id],
-      );
-      await save(c, [[w, sub('active', { periodEnd: days(30) })]]);
-      await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
-        w.id,
+    });
+  });
+
+  it('owes what it used beyond its plan before it took the offer, and nothing of what it uses on it', async () => {
+    await rolledBack(async (c) => {
+      await ground(c);
+      await c.query('update platform.plans set limits = $2::jsonb where key = $1', [
         LEFT_PLAN,
+        JSON.stringify(OVERAGE),
       ]);
-      const [bought] = await c.query(
-        'select allowance, owed::int as owed from platform.meter_reports where tenant_id = $1::uuid',
-        [w.id],
+      const version = await named(c);
+      const uses = (w: World, tokens: number) =>
+        c.query(
+          `insert into platform.usage_daily (tenant_id, metric, day, value)
+           values ($1::uuid, 'ai_tokens', (now() at time zone 'utc')::date, $2)
+           on conflict (tenant_id, metric, day) do update
+             set value = platform.usage_daily.value + excluded.value`,
+          [w.id, tokens],
+        );
+      const owes = async (w: World) => {
+        const [row] = await c.query(
+          'select allowance::int as allowance, owed::int as owed from platform.meter_reports where tenant_id = $1::uuid',
+          [w.id],
+        );
+        return row;
+      };
+      const [went, stayed] = [await company(c, [ended()]), await company(c, [ended()])];
+      await c.query('select platform_api.meter_open()');
+      for (const w of [went, stayed]) await uses(w, 300);
+      expect(await take(c, went, version)).toMatchObject({ taken: true });
+      await uses(went, 5000);
+      await c.query('select platform_api.meter_open()');
+      expect(await owes(went)).toMatchObject({ allowance: null });
+      // Both buy in the same month: the one that took the offer owes what the other does, 200 over its 100.
+      for (const w of [went, stayed]) {
+        await save(c, [[w, sub('active', { periodEnd: days(30) })]]);
+        await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+          w.id,
+          LEFT_PLAN,
+        ]);
+        await c.query('select platform_api.meter_open()');
+        expect(await owes(w)).toEqual({ allowance: 100, owed: 200 });
+      }
+    });
+  });
+
+  it('holds the price that the version names, after one that staff gave; without one the price of now', async () => {
+    await rolledBack(async (c) => {
+      await ground(c);
+      const line = async (amount: number) => {
+        const id = uuid();
+        await c.query(
+          `select platform_api.plan_price_add($1::uuid, $2, 'us', false, 'EUR', $3::int8, 'month', 'exclusive', null)`,
+          [id, PLAN, amount],
+        );
+        await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [id, `price_${id}`]);
+        return id;
+      };
+      const [own, other] = [await line(700), await line(300)];
+      const priceOf = async (w: World) => {
+        const [row] = await c.query(
+          `select h.id, (select l.held_by from platform.tenant_held_line($1::uuid, false) l) as by
+             from platform_api.tenant_held_price($1::uuid, false) h`,
+          [w.id],
+        );
+        return row;
+      };
+      // A version says its price from the start and never another one.
+      const version = uuid();
+      await c.query(
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, limits, price_id, created_by)
+         values ($1::uuid, 'campaign', $2, $3, null, false, '{}', $4::uuid, $1::uuid)`,
+        [version, `state-${version.slice(-12)}`, PLAN, own],
       );
-      expect(bought).toMatchObject({ owed: 0 });
-      expect(bought?.allowance).not.toBeNull();
+      await c.query('update platform.plans set next_family = $2::uuid where key = $1', [
+        LEFT_PLAN,
+        version,
+      ]);
+      const w = await company(c, [ended()]);
+      expect(await priceOf(w)).toBeUndefined();
+      expect(await take(c, w, version)).toMatchObject({ taken: true });
+      expect(await priceOf(w)).toEqual({ id: own, by: 'offer' });
+      await c.query(
+        `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+         values (gen_random_uuid(), $1::uuid, $2::uuid, 'test', $1::uuid)`,
+        [w.id, other],
+      );
+      expect(await priceOf(w)).toEqual({ id: other, by: 'given' });
+      // A version without a price of its own names none.
+      const plain = await company(c, [ended()]);
+      const without = await named(c);
+      expect(await take(c, plain, without)).toMatchObject({ taken: true });
+      expect(await priceOf(plain)).toBeUndefined();
     });
   });
 
@@ -577,7 +654,80 @@ describe('tenant_take_offer and tenant_next_offer', () => {
         [nobody.id],
       );
       await neither(c, nobody, version, 'NO_OFFER');
+      // One who pays for two companies is one person.
+      const [one, two] = [await company(c, [ended()]), await company(c, [ended()])];
+      await c.query(
+        `update platform.tenant_billing b set billing_user_id = o.billing_user_id
+           from platform.tenant_billing o where b.tenant_id = $1::uuid and o.tenant_id = $2::uuid`,
+        [two.id, one.id],
+      );
+      expect(await take(c, one, version)).toMatchObject({ taken: true });
+      await neither(c, two, version, 'ALREADY_USED');
     });
+  });
+
+  it('never disagree: what is shown without a day is taken, and what is taken was shown', async () => {
+    const SUBS: (() => Sub[])[] = [
+      () => [],
+      () => [sub('incomplete')],
+      () => [sub('paused')],
+      () => [sub('active', { periodEnd: days(5) })],
+      () => [sub('active', { periodEnd: days(5), atPeriodEnd: true })],
+      () => [sub('past_due', { periodEnd: days(5), atPeriodEnd: true })],
+      () => [sub('unpaid', { periodEnd: days(-3) })],
+      () => [ended()],
+      () => [ended({ periodEnd: days(9) })],
+      () => [ended({ ended: null, periodEnd: null })],
+      () => [ended(), sub('unpaid', { periodEnd: days(-2) })],
+      () => [ended(), sub('paused')],
+      () => [ended(), sub('incomplete')],
+      () => [ended(), sub('active', { periodEnd: days(5) })],
+    ];
+    const MORE: Partial<World>[] = [
+      {},
+      { since: days(-3) },
+      { since: days(-40) },
+      { closedAt: days(-1) },
+      { trialEnds: days(5) },
+      { trialEnds: days(-3) },
+      { hold: { for: days(-20), at: days(-20), until: Infinity } },
+      { shut: days(60) },
+      { deletion: { started: days(-1), finished: null } },
+    ];
+    const worlds = SUBS.flatMap((subs) => MORE.map((more) => world(subs(), more)));
+    const seen = { taken: 0, refused: 0, later: 0 };
+    await rolledBack(async (c) => {
+      await ground(c);
+      const version = await named(c);
+      // Each also on an offer that names the same one as the next: what a company without a plan goes on with.
+      const present = await offer(c, { days: 14, nextFamily: version });
+      await companies(c, worlds);
+      await c.query(
+        `update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = any($1::uuid[])`,
+        [worlds.map((w) => w.id), present],
+      );
+      await c.query(
+        `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id, no_end)
+         select gen_random_uuid(), $2::uuid, x::text, false, x, false from unnest($1::uuid[]) x`,
+        [worlds.map((w) => w.id), present],
+      );
+      for (const w of worlds) {
+        const told = await next(c, w);
+        const said = await take(c, w, version);
+        const taken = typeof said === 'object';
+        expect(told !== null && !('from' in told), `${JSON.stringify(w)}: ${String(said)}`).toBe(
+          taken,
+        );
+        if (told && 'from' in told) {
+          seen.later += 1;
+          expect(['HAS_SUBSCRIPTION', 'NOT_ENDED']).toContain(said);
+        } else if (taken) seen.taken += 1;
+        else seen.refused += 1;
+      }
+    });
+    expect(seen.taken).toBeGreaterThan(15);
+    expect(seen.refused).toBeGreaterThan(40);
+    expect(seen.later).toBeGreaterThan(5);
   });
 });
 
@@ -695,7 +845,7 @@ describe('at the same time, on two connections', () => {
 });
 
 describe('who may run what', () => {
-  it('the rule and its trigger are nobody’s; the client’s role writes a subscription and the list goes', async () => {
+  it('the rule is staff’s alone to ask, the rest nobody’s; the client’s role writes a subscription and the list goes', async () => {
     await onDatabase(async (c) => {
       const rows = await c.query(
         `select p.proname as name, r.rolname as role
@@ -706,7 +856,7 @@ describe('who may run what', () => {
                               'company_email_hash')
             and has_function_privilege(r.oid, p.oid, 'execute')`,
       );
-      expect(rows).toEqual([]);
+      expect(rows).toEqual([{ name: 'offer_after_plan', role: 'erp_admin' }]);
     });
     await stored(async (w, version) => {
       await asClient(async (c) => {
