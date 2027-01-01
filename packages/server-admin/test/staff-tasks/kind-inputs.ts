@@ -4,20 +4,34 @@
 // something of that tenant and of no other; it runs with the tenant's own side at hand (role `client`
 // or `admin`, and the addresses of `erp_dispatch`). It is also the input of the procedure of that name.
 //
-// The kinds of `experiments.*` need the stand-in kinds of test (`useStandInKinds`) in the process, and those
-// of the links a local ops store (`stubStores`). Those of `payments.refunds.*` leave the tenant closed.
+// The kinds of `experiments.*` need the stand-in kinds of test (`useStandInKinds`) in the process,
+// `experiments.undo` what puts them into use too (`useStandInApplies`), and those of the links a local ops store (`stubStores`). Those of `payments.refunds.*` leave the tenant closed.
 import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { authDb, commitChange, type DbTarget, failEvent, getTenantDb, writeEvent } from '@erp/db';
+import {
+  authDb,
+  commitChange,
+  type DbTarget,
+  failEvent,
+  getTenantDb,
+  type TenantWriteTx,
+  writeEvent,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { openQueue } from '@erp/db/queue';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { RecordTypeDef } from '@erp/records';
 import { ACTIVE, setRollupState, storedRollups } from '@erp/records/rollup-maintenance';
 import { publishedConfigOf } from '@erp/server';
-import { createTenantTest, startTenantTest } from '@erp/server/experiments';
+import {
+  type ApplyFns,
+  createTenantTest,
+  registerTenantApply,
+  startTenantTest,
+} from '@erp/server/experiments';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { definition, inChange, startRollup } from '../../../records/test/rollup/support.ts';
+import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
 import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { exportKeyOf } from '../../src/lifecycle/export.ts';
 import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
@@ -29,7 +43,7 @@ export interface KindInput {
   /** What the tenant's log says of it: `staff_access.<access>`. */
   access: string;
   /** The member that names something in the tenant, for an input that names the tenant beside it. */
-  names?: 'testId' | 'rollupId' | 'refundId';
+  names?: 'testId' | 'applyId' | 'rollupId' | 'refundId';
   /** The table of the platform whose row, named by the input, says which tenant it is about. */
   row?: 'tenant_operations' | 'retained_archives';
   input(tenantId: string): Promise<unknown>;
@@ -130,6 +144,28 @@ async function running(tenantId: string): Promise<{ tenantId: string; testId: st
   const ref = await draft(tenantId);
   await startTenantTest(getTenantDb(tenantId), actor(), ref.testId, { rev: 1 });
   return ref;
+}
+
+/** What an apply of the stand-in kind does: nothing is in use anywhere, so an undo is always done. */
+const IN_USE: ApplyFns<TenantWriteTx> = {
+  apply: async () => ({ before: null, after: null }),
+  undo: async () => 'done',
+};
+/** Lets the stand-in kind of a tenant be put into use; answers the undo. */
+export function useStandInApplies(): () => void {
+  const { key } = standIns().tenant;
+  registerTenantApply(key, IN_USE);
+  return () => void tenantApplies.removeForTests(key);
+}
+/** What staff put into use for the tenant, without a test. */
+async function applied(tenantId: string): Promise<{ tenantId: string; applyId: string }> {
+  const applyId = newId();
+  const row = {
+    ...{ tenant_id: tenantId, id: applyId, kind: standIns().tenant.key, subject: `s ${applyId}` },
+    ...{ version: 'ref', before: {}, after: {}, by: 'staff', staff_id: newId(), reason: 'planted' },
+  };
+  await plant(tenantId, [{ table: 'experiment_applies', row }]);
+  return { tenantId, applyId };
 }
 
 const platform = (text: string, params: unknown[]) =>
@@ -301,6 +337,24 @@ export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
       shares: { a: 8000, b: 2000 },
       rev: 2,
     }),
+  },
+  'experiments.applies.list': {
+    access: 'tests_read',
+    input: async (tenantId) => ({ tenantId: (await applied(tenantId)).tenantId }),
+  },
+  'experiments.decide': {
+    ...testMove,
+    input: async (tenantId) => ({
+      ...(await running(tenantId)),
+      use: 'keep',
+      rev: 2,
+      reason: 'a staff task',
+    }),
+  },
+  'experiments.undo': {
+    access: 'tests_write',
+    names: 'applyId',
+    input: async (tenantId) => ({ ...(await applied(tenantId)), reason: 'a staff task' }),
   },
   'lifecycle.exportLink': { access: 'export', row: 'tenant_operations', input: finishedExport },
   'lifecycle.archiveLink': { access: 'audit_read', row: 'retained_archives', input: retainedFile },

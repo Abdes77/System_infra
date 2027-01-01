@@ -288,7 +288,7 @@ async function countLeaversAnew(ctx: PhaseContext, plan: TenantAccessPlan): Prom
     ...(plan.ownersKept ?? []),
   ]);
   if (users.length === 0) return;
-  await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {
+  await commitChange(getTenantDb(ctx.run.tenantId), {
     actor: { userId: null, staffId: null, requestId: ctx.run.id },
     action: 'personal.changed',
     object: { kind: 'personal', id: 'restore' },

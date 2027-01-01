@@ -149,6 +149,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `the count of the refunds a deletion waits for: ${DELETION}`,
   },
   {
+    file: 'lifecycle/delete.ts',
+    expression: '(await tenantIsOpen(tenantId).catch((error: unknown) => {',
+    kind: 'exempt',
+    reason: `askAgain: whether the tenant's database takes writes, no row read: ${DELETION}`,
+  },
+  {
     file: 'lifecycle/open-refunds.ts',
     expression: 'return (await sealedOnce(tenantId)) && !(await tenantIsOpen(tenantId));',
     kind: 'exempt',
@@ -353,7 +359,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'restore/access.ts',
-    expression: "await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {",
+    expression: 'await commitChange(getTenantDb(ctx.run.tenantId), {',
     kind: 'own-change',
     reason: `countLeaversAnew of the access phase: its one change reads and writes only the dates of leaving and logs itself without a name, with the id of the run as request: ${PHASE}`,
   },
@@ -529,7 +535,7 @@ const BY_TASK = [
 const REQUEST_PATHS = [
   {
     procedure: 'tenants.reopen',
-    file: 'procedures/reopen.ts',
+    file: 'lifecycle/waiting-events.ts',
     name: 'rebuildPointers',
     verdict: 'exempt',
     reason:

@@ -6,13 +6,17 @@
 
 import { getTenantDb } from '@erp/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import {
+  standIns,
+  standInUses,
+  useStandInKinds,
+} from '../../../server/test/experiments/stand-in-kinds.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { staffTaskKinds } from '../../src/staff-tasks/index.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { fund } from '../advertising/support.ts';
 import { goal, testInput } from '../experiments/stories/input.ts';
-import { KIND_INPUTS, publishedType } from './kind-inputs.ts';
+import { KIND_INPUTS, publishedType, useStandInApplies } from './kind-inputs.ts';
 import { type Answer, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
 
 const WORD = `w${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
@@ -30,7 +34,10 @@ let ask: (procedure: string, input: object, headers?: Record<string, string>) =>
 const reported: unknown[] = [];
 
 beforeAll(async () => {
-  undoKinds = useStandInKinds();
+  const undo = [useStandInApplies(), useStandInKinds()];
+  undoKinds = () => {
+    for (const one of undo) one();
+  };
   t = await makeTasks('B');
   const owner = await t.staff();
   tenantId = await t.tenant();
@@ -101,9 +108,8 @@ async function minutesLater(): Promise<void> {
   await t.pass();
 }
 
-const newTest = (over: object = {}) => ({
-  tenantId,
-  ...testInput(standIns().tenant.key, {
+function newTest(over: object = {}) {
+  const input = testInput(standIns().tenant.key, {
     name: `The name ${WORD}`,
     subject: `${WORD} ${crypto.randomUUID()}`,
     key: `${WORD} ${crypto.randomUUID()}`,
@@ -112,9 +118,12 @@ const newTest = (over: object = {}) => ({
       { ref: 'second', content: { [WORD]: ['deep', { in: WORD }] } },
     ],
     goals: [goal(`goal_${WORD}`)],
-  }),
-  ...over,
-});
+  });
+  // A test starts only from what is in use.
+  const [inUse] = input.versions;
+  if (inUse) standInUses(input.subject, inUse);
+  return { tenantId, ...input, ...over };
+}
 
 describe('a tenant’s words in the staff tasks', () => {
   it(
@@ -142,8 +151,25 @@ describe('a tenant’s words in the staff tasks', () => {
         expect(status, `${procedure}: ${JSON.stringify(data)}`).toBe(200);
         expect(JSON.stringify(data).includes(WORD), procedure).toBe(tells);
       }
+      // A version of another test is put into use, listed by the subject it is about, and taken back.
+      const second = { tenantId, testId: (await ask('experiments.create', newTest())).data.testId };
+      expect((await ask('experiments.start', { ...second, rev: 1 })).status).toBe(200);
+      const use = { ...second, use: 'b', rev: 2, reason: 'it is better' };
+      expect(await ask('experiments.decide', use)).toMatchObject({
+        ...{ status: 200, data: { state: 'watching', rev: 3 } },
+      });
+      const list = await ask('experiments.applies.list', { tenantId, testId: second.testId });
+      const [apply, ...none] = list.data.rows as { id: string; subject: string }[];
+      expect([list.status, none, apply?.subject.includes(WORD)]).toEqual([200, [], true]);
+      const back = { tenantId, applyId: apply?.id, reason: 'it is not' };
+      expect(await ask('experiments.undo', back)).toMatchObject({
+        ...{ status: 200, data: { result: 'done' } },
+      });
       // Every kind that reads a tenant's test, its configuration or its totals was asked.
-      const asked = new Set(['experiments.create', ...calls.map(([procedure]) => procedure)]);
+      const asked = new Set([
+        ...['create', 'decide', 'applies.list', 'undo'].map((name) => `experiments.${name}`),
+        ...calls.map(([procedure]) => procedure),
+      ]);
       const rest = staffTaskKinds().filter(
         ({ name }) => /^(experiments|recordStorage|totalsRollups)\./.test(name) && !asked.has(name),
       );
@@ -156,6 +182,7 @@ describe('a tenant’s words in the staff tasks', () => {
       // The input goes with the end of the task, the result stays for the answer of a repeated call.
       expect(await tasksWith('input')).toEqual([]);
       expect(await tasksWith('result')).toEqual([
+        'experiments.applies.list',
         'experiments.get',
         'experiments.list',
         'experiments.report',

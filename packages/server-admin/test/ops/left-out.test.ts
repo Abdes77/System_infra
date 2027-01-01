@@ -138,7 +138,7 @@ describe('a deletion whose database turns off after the claim', () => {
     const { tenantId } = await createTestTenant({ database: 'b', status: 'closed' });
     await sql(`update platform.tenants set closed_at = $2 where id = $1::uuid`, [
       tenantId,
-      iso(-40 * DAY),
+      iso(-100 * DAY),
     ]);
     if (kind === 'automatic') await setAutoDelete(tenantId);
     const op = await createOperation(

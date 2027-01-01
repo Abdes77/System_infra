@@ -8,7 +8,8 @@
 // whose rights count in the database: in state B `erp_admin` holds none, and every restore was refused.
 // tenant/4582_experiments_and_stage_narrowed.sql (T12H repair 8) does what 4535 does for 3810, 4301 and
 // 4305, and tenant/4585_invoicing_payments_narrowed.sql for 1520. 4583_restore_rule_payments.sql makes the
-// rule once more as 4581, because main's 3816 had made it from 3815. 4582's last case compares a database that was in state B before every later file with a new one.
+// rule once more as 4581, because main's 3816 had made it from 3815. 4587_experiment_applies_narrowed.sql and
+// 4699_assistant_turns_narrowed.sql do what 4535 does for 4322 and 4610. 4582's last case compares a database that was in state B before every later file with a new one.
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/id.ts';
 import { flipToOps, giveBack, lostRights, reachState } from '../../src/ops-reach.ts';
@@ -221,6 +222,76 @@ describe('4585 and 4583: what came with the payments of invoices', () => {
   );
 });
 
+describe.each([
+  {
+    file: '4587_experiment_applies_narrowed.sql',
+    /** What the file of the table and those after it that need it are. */
+    late: /^(?:4322|4324|4328|458[67])_/,
+    table: 'experiment_applies',
+    meant: ['INSERT', 'SELECT', 'UPDATE'],
+  },
+  {
+    file: '4699_assistant_turns_narrowed.sql',
+    late: /^461[0-3]_/,
+    table: 'assistant_turns',
+    meant: [],
+  },
+])('$file: the rights that came with tenant.$table', ({ file, late, table, meant }) => {
+  const held = async (sql: Parameters<typeof tenantRights>[0], role: string) =>
+    (await tenantRights(sql, role)).filter((r) => r.endsWith(` on tenant.${table}`)).sort();
+  const words = (rights: readonly string[]) => rights.map((r) => `${r} on tenant.${table}`);
+  const ALL = words(['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+  const ruleOf = (url: string) =>
+    on(url, async (sql) => {
+      const [row] = await sql.unsafe('select tenant_fn.rule_of_restore($1) as rule', [table]);
+      return row?.rule;
+    });
+
+  it(
+    'are taken from erp_ops in state B, no restore takes the table, and a give-back hands none of them on',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => name < file && !late.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      await applyTenant(db.env, (name) => name < file);
+      // The gap: the default privileges gave erp_ops what the file of the table meant to take.
+      await on(url, async (sql) => expect(await held(sql, 'erp_ops')).toEqual(ALL));
+      expect(await ruleOf(url)).toBe('replace');
+      expect(await applyTenant(db.env, (name) => name <= file)).toEqual([file]);
+      expect(await ruleOf(url)).toBe('refuse');
+      await on(url, async (sql) => {
+        expect(await held(sql, 'erp_ops')).toEqual(words(meant));
+        expect(await held(sql, 'erp_admin')).toEqual([]);
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+        await giveBack(sql, 'main');
+        for (const role of ['erp_admin', 'erp_ops']) {
+          expect([role, await held(sql, role)]).toEqual([role, words(meant)]);
+        }
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'changes no right in state A',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => name < file);
+      const url = tenantUrl(db.env);
+      const rights = () =>
+        on(url, async (sql) => [await reachOf(sql, 'erp_admin'), await reachOf(sql, 'erp_ops')]);
+      const was = await rights();
+      await on(url, async (sql) => expect(await held(sql, 'erp_ops')).toEqual(words(meant)));
+      expect(await applyTenant(db.env, (name) => name <= file)).toEqual([file]);
+      expect(await rights()).toEqual(was);
+      await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
 describe('4581: whose rights the rule of the restore functions asks for', () => {
   const RULE = '4581_restore_rule_staff_role.sql';
   /** 3811 to 3815, which make the rule and the two functions that ask it. */
@@ -314,7 +385,7 @@ describe('4581: whose rights the rule of the restore functions asks for', () => 
 describe('4582: the rights 3810, 4301 and 4305 took by name', () => {
   const NARROWED = '4582_experiments_and_stage_narrowed.sql';
   /** The three, and those that change what they made. */
-  const LATER = /^(?:381[0-9]|43[01][0-9]|4581)_/;
+  const LATER = /^(?:381[0-9]|43[0-2][0-9]|4581)_/;
   const before = (name: string) => name < NARROWED;
   const withIt = (name: string) => name <= NARROWED;
   const TABLES = ['experiment_events', 'experiments', 'restore_stage'];

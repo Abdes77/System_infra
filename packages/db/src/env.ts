@@ -350,11 +350,11 @@ function holdsRegionalUrls(env: Env): boolean {
 }
 
 /**
- * The addresses of a role with more rights than the client's, of the owner's finder, and those the
+ * The addresses of a role with more rights than the client's (the staff side has two), of the owner's finder, and those the
  * operator's shell holds for a switch-over (`SWITCH_<TARGET>_<VARIABLE>`).
  */
 const FOREIGN_URL =
-  /^(?:ADMIN|MIGRATOR|DISPATCH|BACKUP|FINDER|SWITCH)_(?:[A-Z0-9]+_)*DATABASE_URL(?:_|$)/;
+  /^(?:ADMIN|OPS|MIGRATOR|DISPATCH|BACKUP|FINDER|SWITCH)_(?:[A-Z0-9]+_)*DATABASE_URL(?:_|$)/;
 
 /**
  * The names of the database addresses set in `env` that a process of the role `client` has no use

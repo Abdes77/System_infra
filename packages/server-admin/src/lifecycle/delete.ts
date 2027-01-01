@@ -1196,7 +1196,7 @@ async function giveBackFailed({ id, tenantId }: Operation): Promise<void> {
     );
     return openAgain(tx, tenantId, op.closings);
   });
-  if (opened) await sendWaitingEvents(tenantId);
+  if (opened) await sendWaitingEvents(tenantId, true);
 }
 
 /**
@@ -1515,7 +1515,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       });
       given.kept();
       await options.afterGivenBack?.(operation.id);
-      if (given.opened) await sendWaitingEvents(tenantId);
+      if (given.opened) await sendWaitingEvents(tenantId, true);
     };
     const billingOf = () => ({
       platform: platformApi('admin'),
@@ -1575,7 +1575,13 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         console.error(`lifecycle: subscription.unanswered tenant ${tenantId} ${scrubError(error)}`);
       }
       if (uses === false) return null;
-      const open = c.sealedAt === undefined || (await tenantIsOpen(tenantId).catch(() => false));
+      const open =
+        c.sealedAt === undefined ||
+        (await tenantIsOpen(tenantId).catch((error: unknown) => {
+          // Not for this host to say: the operation goes to one that reaches the database.
+          if (error instanceof TenantReachOffError) throw error;
+          return false;
+        }));
       if (uses === null && !open) return { more: true };
       if (open) delete c.sealedAt;
       if (uses) {

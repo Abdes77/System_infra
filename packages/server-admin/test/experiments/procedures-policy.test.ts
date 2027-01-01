@@ -34,7 +34,8 @@ import { readPlatformTest } from '../../src/experiments/store.ts';
 import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
 import { watchPlatformTest } from '../../src/experiments/watch.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
-import { type AdminTestOptions, adminTestApp } from '../../src/testing.ts';
+import type { AdminTestOptions } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import { recordFaults } from './faulty-record.ts';
 import {
@@ -60,6 +61,8 @@ import {
   tenantRowsOf,
 } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
+
+useOwnDatabase();
 
 /**
  * What happens in a tenant, in its order while somebody asks; a transaction the case rolls back; and the
@@ -635,7 +638,11 @@ describe.each(HOMES)('the way back, %s', (home) => {
   // its transaction would hang here for ever, with the other seven.
   it('answers 8 decisions and 8 undos at once, also about one test', async () => {
     const tests = await eight(() => running(own, WAITS));
-    const decide = (one: Case | undefined) => ({ ...one?.ref, rev: 2, use: 'b', reason: REASON });
+    const decide = (one: Case | undefined, n = 0) => ({
+      ...{ ...one?.ref, rev: 2, use: 'b' },
+      // Of its own: equal requests of one member of the staff at once are one staff task.
+      reason: `${REASON} ${n}`,
+    });
     expect(await eight((n) => ok('decide', decide(tests[n]), member().app))).toEqual(
       tests.map(() => ({ state: 'watching', rev: 3 })),
     );
@@ -644,7 +651,7 @@ describe.each(HOMES)('the way back, %s', (home) => {
       tests.map(() => ({ result: 'done', breaks: [] })),
     );
     const one = await running(own, WAITS);
-    const decisions = await eight(() => owner.app.call('experiments.decide', decide(one)));
+    const decisions = await eight((n) => owner.app.call('experiments.decide', decide(one, n)));
     expect(decisions.map(({ status }) => status).sort()).toEqual([200, ...Array(7).fill(409)]);
     const [apply] = await appliesOf(one);
     const undos = await eight(() => ok('undo', undoOf({ applyId: apply?.id as string })));
@@ -1255,8 +1262,15 @@ describe('a start while testing is off', () => {
 });
 
 describe('who may', () => {
-  const only = (...permissions: string[]) =>
-    member('custom', { rolePermissions: () => permissions });
+  /** Someone with a role of these permissions, which the runner of the staff tasks reads too. */
+  async function only(...permissions: string[]) {
+    const role = `custom_${newId()}`;
+    await sql('insert into staff.roles (key, permissions) values ($1, $2::text[])', [
+      role,
+      permissions,
+    ]);
+    return member(role, { rolePermissions: () => permissions });
+  }
   /** The writes of the guard in `home`, by the permission they need, and all they could change. */
   async function writes(home: Home) {
     const own = await kindOf(home);
@@ -1306,9 +1320,9 @@ describe('who may', () => {
     async (home) => {
       const { key, manage, limits, all } = await writes(home);
       const before = await all();
-      const manager = only('experiments.read', 'experiments.manage');
+      const manager = await only('experiments.read', 'experiments.manage');
       await allRefused(manager, limits);
-      const keeper = only('experiments.limits');
+      const keeper = await only('experiments.limits');
       await allRefused(keeper, manage);
       const reads: [string, Json][] = [
         ['kinds.list', {}],

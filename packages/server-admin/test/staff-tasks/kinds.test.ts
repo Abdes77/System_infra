@@ -20,7 +20,7 @@ import {
   setStaffTenantAccessForTests,
 } from '../../src/tenant-access.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
-import { KIND_INPUTS } from './kind-inputs.ts';
+import { KIND_INPUTS, useStandInApplies } from './kind-inputs.ts';
 import { type Answer, gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
 
 const KINDS = Object.entries(KIND_INPUTS);
@@ -34,7 +34,10 @@ const NAMING = KINDS.flatMap(([name, { names, access }]) =>
 const BY_ROW = KINDS.flatMap(([name, { row, access }]) =>
   row ? [[name, { row, access }] as const] : [],
 );
-const LOOKS = KINDS.filter(([, { access }]) => access === 'tests_read').map(([name]) => name);
+/** The reads of a tenant's tests, and the two moves that say how a test stands. */
+const LOOKS = KINDS.filter(([, { access }]) => access === 'tests_read')
+  .map(([name]) => name)
+  .concat('experiments.decide', 'experiments.undo');
 /** The action of the record of a look. */
 const LOOK = 'experiments.staff_read';
 /** Several staff requests one after the other, each with its task. */
@@ -59,7 +62,10 @@ const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
   });
 
 beforeAll(async () => {
-  undoKinds = useStandInKinds();
+  const undo = [useStandInApplies(), useStandInKinds()];
+  undoKinds = () => {
+    for (const one of undo) one();
+  };
   stores = stubStores();
   t = await makeTasks('B');
   owner = await t.staff();
@@ -125,7 +131,7 @@ async function goes(tenantId: string): Promise<void> {
 async function rowsOf(tenantId: string): Promise<unknown[]> {
   const tables = [
     ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done', 'notifications'],
-    ...['totals_rollups', 'experiments', 'experiment_events'],
+    ...['totals_rollups', 'experiments', 'experiment_events', 'experiment_applies'],
     ...['payments', 'payment_refunds'],
     ...['ads_funding', 'ads_funds', 'ads_charges', 'ads_refunds'],
   ]
@@ -322,8 +328,12 @@ describe('the record of a look at a tenant’s own tests', () => {
         const input = await planted(kind, tenantId);
         expect((await ask(kind, input)).status, kind).toBe(200);
       }
-      expect(LOOKS).toHaveLength(5);
-      expect(await left(tenantId)).toEqual({ tenant: [ROW, LOOK, ROW, ROW, ROW, ROW], staff: 1 });
+      expect(LOOKS).toHaveLength(8);
+      const moves = ['experiments.stop', 'experiments.returned'].flatMap((move) => [
+        ...['staff_access.tests_write', move],
+      ]);
+      const tenant = [ROW, LOOK, ROW, ROW, ROW, ROW, ROW, ...moves];
+      expect(await left(tenantId)).toEqual({ tenant, staff: 1 });
     },
     CASE_MS,
   );

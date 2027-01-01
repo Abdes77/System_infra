@@ -1,7 +1,14 @@
 // The home of one tenant as the stories of the guard see it (track TAB3): the tests are rows of the
 // tenant, moved by packages/server/src/experiments/tenant-store.ts; the staff's list is the
 // platform's. What both homes share is in platform-guard-home.ts.
-import { type Actor, commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  getTenantDb,
+  type TenantDb,
+  type TestTenant,
+  withTickReach,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import type { Key, LimitSpec, Origin } from '@erp/experiment-rules';
@@ -185,7 +192,8 @@ export class TenantGuardHome extends StoredGuardHome {
     return {
       tick: async () => {
         const now = new Date(this.now());
-        if (!this.hasFeature) return void (await closeTenantTests(tenantId, now));
+        if (!this.hasFeature)
+          return void (await withTickReach(() => closeTenantTests(tenantId, now)));
         const { ctx } = jobContext(tenantId, {
           db: this.ofStaff,
           commit: commit as JobContext['commit'],

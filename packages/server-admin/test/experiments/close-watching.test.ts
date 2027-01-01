@@ -1,7 +1,7 @@
 // A tenant that lost the feature while a winner is in use and watched (TAB3S08b): closing takes the
 // winner back first and ends the test in the same change. Closed twice, killed after each write, with
 // something else in use by then, and by a process that does not know the kind.
-import { getTenantDb, type TestTenant } from '@erp/db';
+import { getTenantDb, type TestTenant, withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
@@ -82,9 +82,12 @@ afterAll(async () => {
   );
 });
 
-const close = () => closeTenantTests(t.tenantId, new Date());
+/** As the fleet's tick does it: by the reach of the database. */
+const close = () => withTickReach(() => closeTenantTests(t.tenantId, new Date()));
 const runStep = (step: PlatformTickStep, now = new Date()) =>
-  step.run({ now, left: () => MINUTE, cursorPrefix: prefix, tenantIds: [t.tenantId] });
+  withTickReach(() =>
+    step.run({ now, left: () => MINUTE, cursorPrefix: prefix, tenantIds: [t.tenantId] }),
+  );
 const CLOSED = { state: 'ended', outcome: 'stopped', outcomeCode: 'feature_off' };
 const all = async (one: Case) => ({ ...(await writtenFor(t)), inUse: await one.inUse() });
 /** What the guard gives for an act while the tenant is without the feature. */

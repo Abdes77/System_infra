@@ -40,7 +40,8 @@
 // database this process does not reach is not claimed, so it loses no attempt and never stands before
 // the others; one whose database stops being reached after the claim gets its attempt back and its lease
 // is released, whatever step it was at. `unreached` of the summary names the databases left out. The
-// owed cleanup of step 0 opens no tenant database, so it runs for them too.
+// owed cleanup of step 0 runs for them too: what it must do is on the platform. Only the events that
+// waited in a workspace it opens again need the database; where it is not reached the log says so.
 import { authDb, type SqlRunner, TenantReachOffError, withTickReach } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';

@@ -297,7 +297,8 @@ describe('tenantReach, by the state of the database', () => {
         expect(error.message).not.toMatch(/postgres/);
       }
       expect(await auditRows(a, tenantId)).toBe(before);
-      // The same purge by the right addresses.
+      // The same purge by the right addresses, of a tenant that a deletion closed (3002).
+      await closeTenantToChanges(tenantId, a);
       await purgeTenantData(tenantId, a);
       expect(await auditRows(a, tenantId)).toBe(0);
     },
@@ -310,6 +311,10 @@ describe('tenantReach, by the state of the database', () => {
     await commitChange(tenantDbFor(tenantId, 'ops', env), change());
     expect(await auditRows(env, tenantId)).toBeGreaterThan(0);
     expect(await purgeOrder('main', env)).not.toEqual([]);
+    expect(await rejection(purgeTenantData(tenantId, env))).toMatchObject({
+      name: 'TenantNotBeingDeletedError',
+    });
+    expect(await closeTenantToChanges(tenantId, env)).toBe(true);
     await purgeTenantData(tenantId, env);
     expect(await auditRows(env, tenantId)).toBe(0);
   });
@@ -319,9 +324,10 @@ describe('tenantReach, by the state of the database', () => {
       const tenantId = await on(platformUrl(env), tenantIn);
       const db = tenantDbFor(tenantId, 'ops', env);
       await commitChange(db, change());
-      const held = await tenantRowsLeft(tenantId, undefined, env);
-      expect(held.length).toBeGreaterThan(0);
-      expect(await auditRows(env, tenantId)).toBeGreaterThan(0); // the look removed nothing
+      // No look at the rows of a tenant that no deletion closed: it is a purge, taken back.
+      expect(await rejection(tenantRowsLeft(tenantId, undefined, env))).toMatchObject({
+        name: 'TenantNotBeingDeletedError',
+      });
 
       const roles: string[] = [];
       const kept = (keep: boolean) =>
@@ -341,6 +347,9 @@ describe('tenantReach, by the state of the database', () => {
         name: 'TenantMovingError',
       });
       expect(await closeTenantToChanges(tenantId, env)).toBe(false); // closed already
+      const held = await tenantRowsLeft(tenantId, undefined, env);
+      expect(held.length).toBeGreaterThan(0);
+      expect(await auditRows(env, tenantId)).toBeGreaterThan(0); // the look removed nothing
 
       await purgeTenantData(tenantId, env);
       expect(await tenantRowsLeft(tenantId, undefined, env)).toEqual([]);
@@ -577,10 +586,10 @@ describe('a state that changes under a running process', () => {
     };
     for (const part of [
       async () => expect(await closeTenantUnless(gone, keep)).toBe(false),
-      async () => expect(await tenantRowsLeft(gone)).not.toEqual([]),
       async () => expect(await tenantIsOpen(gone)).toBe(true),
       async () => expect(await closeTenantToChanges(gone)).toBe(true),
       async () => expect(await tenantIsOpen(gone)).toBe(false),
+      async () => expect(await tenantRowsLeft(gone)).not.toEqual([]),
     ]) {
       await policy(env, 'without');
       forgetReach('main');
@@ -595,13 +604,13 @@ describe('a state that changes under a running process', () => {
     expect(asked).toBe(1);
   });
 
-  it('the purge of the test helpers follows it in both directions', async () => {
+  it('the purge of the test helpers works in both states: it goes as the owner', async () => {
     processEnv(env);
     for (const turn of [flip, back]) {
       const gone = await on(platformUrl(env), tenantIn);
       await commitChange(tenantDbFor(gone, 'client', env), change());
       expect(await auditRows(env, gone)).toBe(1);
-      await purgeTenant(gone); // in state A, then, with the role of the last purge, in state B
+      await purgeTenant(gone); // in state A, then in state B
       expect(await auditRows(env, gone)).toBe(0);
       await turn();
     }

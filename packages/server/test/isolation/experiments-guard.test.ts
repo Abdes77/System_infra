@@ -87,9 +87,13 @@ import {
   type PlatformTickStep,
 } from '../../../server-admin/src/experiments/tick.ts';
 import { deleteTenant } from '../../../server-admin/src/procedures/delete.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { putThing, swapFns, thingsOf } from '../../../server-admin/test/experiments/apply-kinds.ts';
 import { goal } from '../../../server-admin/test/experiments/figure-stories/home.ts';
+import {
+  adminTestApp,
+  clearTasks,
+  useOwnDatabase,
+} from '../../../server-admin/test/staff-tasks/beside.ts';
 import { policySeamForTests } from '../../src/experiments/policy.ts';
 import { returnTenantTest } from '../../src/experiments/tenant-apply.ts';
 import { tenantTick } from '../../src/experiments/tenant-tick.ts';
@@ -161,6 +165,7 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
 vi.setConfig({ testTimeout: 60_000 });
+useOwnDatabase();
 
 type Json = Record<string, unknown>;
 const RUN = newId().replaceAll('-', '').slice(-12);
@@ -933,7 +938,8 @@ describe('attack 24, one kind and one subject in both tenants', () => {
 
   it('TAB3 attack 24: the loss of the feature in A takes A’s winner back and leaves B’s in use', async () => {
     const [ofA, ofB] = await twins(watched);
-    await untouched(() => closeTenantTests(w.a.ids.tenantId, new Date()), w.b);
+    const close = () => closeTenantTests(w.a.ids.tenantId, new Date());
+    await untouched(() => inStaffProcess(close), w.b);
     expect(await rowOf(ofA)).toMatchObject({ state: 'ended', outcomeCode: 'feature_off' });
     expect(await rowOf(ofB)).toMatchObject({ state: 'watching', winner: 'b' });
     expect([await inUse(w.a, ofA.subject), await inUse(w.b, ofA.subject)]).toEqual(['old', 'new']);
@@ -1186,13 +1192,15 @@ describe('attack 25, a mark in A', () => {
     );
     expect(failed.length).toBeGreaterThan(0);
 
+    // The staff tasks held what they were asked and what they answered until now.
+    await clearTasks();
     const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
       expect.arrayContaining([
         ...['touches', 'index', 'applies', 'kinds', 'limit_history'].map(
           (name) => `platform.experiment_${name}`,
         ),
-        ...['platform.staff_audit', 'jobs.failures'],
+        ...['platform.staff_audit', 'platform.staff_tenant_tasks', 'jobs.failures'],
       ]),
     );
     expect(found).toEqual([]);

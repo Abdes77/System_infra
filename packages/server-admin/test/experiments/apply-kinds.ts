@@ -23,15 +23,20 @@ export function thingsTable(target: Target = 'platform'): Promise<void> {
   if (known) return known;
   const making = withConn('migrator', target, async (c) => {
     await c.query(`select pg_advisory_lock(hashtextextended('${TABLE}', 0))`);
-    const [there] = await c.query(`select 1 where to_regclass('${TABLE}') is not null`);
+    // The grants too: a database of an earlier run may hold the table without the second one.
+    const [there] = await c.query(
+      `select 1 from pg_class where oid = to_regclass('${TABLE}')
+          and has_schema_privilege('erp_ops', relnamespace, 'usage')`,
+    );
     if (there) return;
     await c.query('begin');
     await c.query('create schema if not exists things_of_tests');
-    await c.query('grant usage on schema things_of_tests to erp_admin');
+    // Either role of the staff side: a staff task reaches the database as the second one.
+    await c.query('grant usage on schema things_of_tests to erp_admin, erp_ops');
     await c.query(
-      `create table ${TABLE} (kind text, subject text, ref text not null, primary key (kind, subject))`,
+      `create table if not exists ${TABLE} (kind text, subject text, ref text not null, primary key (kind, subject))`,
     );
-    await c.query(`grant select, insert, update on ${TABLE} to erp_admin`);
+    await c.query(`grant select, insert, update on ${TABLE} to erp_admin, erp_ops`);
     await c.query('commit');
   });
   made.set(target, making);

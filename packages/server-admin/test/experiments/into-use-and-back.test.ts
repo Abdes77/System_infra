@@ -3,7 +3,7 @@
 // `TAB3 attack <n>` are those of the step, and those found while reading the code stand under one of the
 // numbers. Every case runs in both homes where both have it, on real rows, real totals and the real steps of
 // the ticks (into-use-homes.ts).
-import { platformApi, type SqlRunner } from '@erp/db';
+import { platformApi, type SqlRunner, withTickReach } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { type By, defineTestKind, ExperimentError, type TestKind } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -84,6 +84,8 @@ const said = () => vi.mocked(console.error).mock.calls.map(([line]) => String(li
 /** The home of a case: a tenant's job looks at every open test, so each case has a tenant of its own. */
 const homeOf = async (name: (typeof NAMES)[number]): Promise<Home> =>
   name === 'platform' ? platformHome(said) : tenantHome();
+/** The closing as the fleet's tick does it: by the reach of the database. */
+const closing = (tenantId: string) => withTickReach(() => closeTenantTests(tenantId, new Date()));
 const later = (ms: number, from = new Date()) => new Date(from.getTime() + ms);
 const lockOf = (home: Home, one: One) =>
   'tenantId' in home ? { id: one.id, tenantId: home.tenantId as string } : { id: one.id };
@@ -1022,13 +1024,13 @@ it.each(NAMES)(
     await agree(changed, 'by hand');
     if ('tenantId' in home) {
       const closed = await wanted();
-      await closeTenantTests(home.tenantId as string, new Date());
+      await closing(home.tenantId as string);
       expect(await closed.row()).toMatchObject({ outcome: 'stopped', outcomeCode: 'feature_off' });
       await agree(closed);
       // Something else in use blocks it: the job of the tenant does not run any more, so the closing tells staff.
       const blocked = await wanted();
       await blocked.put('by hand');
-      for (let i = 0; i < 2; i += 1) await closeTenantTests(home.tenantId as string, new Date());
+      for (let i = 0; i < 2; i += 1) await closing(home.tenantId as string);
       expect(await blocked.row()).toMatchObject({
         outcome: 'stopped',
         outcomeCode: 'undo_blocked',

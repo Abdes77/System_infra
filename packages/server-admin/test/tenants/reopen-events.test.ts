@@ -32,3 +32,17 @@ it('a workspace of another region: its staff events are sent, and the log names 
     ['tenants.reopen_events_failed', { tenantId, role: 'client', code: 'WRONG_REGION' }],
   ]);
 });
+
+it('background work sends both halves by the reach of the database, each on its own', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  rebuildPointers.mockReset();
+  rebuildPointers.mockRejectedValueOnce(new Error('the database is away'));
+  const tenantId = newId();
+  await sendWaitingEvents(tenantId, true);
+  const byReach = { tenantId, role: 'admin', tenantRole: 'reach' };
+  expect(rebuildPointers.mock.calls).toEqual([
+    [{ ...byReach, topics: 'tenant' }],
+    [{ ...byReach, topics: 'staff' }],
+  ]);
+  expect(log).toHaveBeenCalledOnce();
+});

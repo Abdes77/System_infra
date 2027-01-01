@@ -133,7 +133,7 @@ async function dueTenant(id: 'main' | 'b', now: Date): Promise<{ tenantId: strin
   const { tenantId } = await createTestTenant({ database: id, status: 'closed' });
   await sql('update platform.tenants set closed_at = $2 where id = $1::uuid', [
     tenantId,
-    new Date(now.getTime() - 40 * DAY),
+    new Date(now.getTime() - 100 * DAY),
   ]);
   await setAutoDelete(tenantId);
   return { tenantId, mail: await giveBillingUser(tenantId) };

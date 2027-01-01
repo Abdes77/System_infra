@@ -4342,6 +4342,8 @@ the same row, one per task (T12HS07b, T12HS08a, T12HS08b, T12HS08c): for `job_re
 `storage_read`, `totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`,
 `payments_write`, the two links and the advertising money of one tenant (`advertisingFunds.fees.setTenant`,
 `funds.get`, `list`, `adjust`, `refund`) no request opens the tenant any more. `funds.compare` still does.
+The tasks that show a tenant's test, `experiments.decide` and `undo` among them, write the record of the
+look (`noteStaffRead`) after that row and before anything else.
 
 **Background work opens a tenant by the reach of its database** (track T12H; `packages/db/src/reach.ts`).
 The fleet, rollout and lifecycle ticks, the staff jobs of the worker and of the cron route, and a

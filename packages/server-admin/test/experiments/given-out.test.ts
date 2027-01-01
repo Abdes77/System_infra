@@ -3,7 +3,15 @@
 // or decide a test without the right to, or to keep staff from hearing of it. `TAB3 attack <n>` are those of the
 // step, and those found while reading the code stand under one of the numbers. Every case runs in both homes
 // where both have it, on real rows, real totals and the real steps of the ticks (into-use-homes.ts).
-import { authDb, commitChange, getTenantDb, platformApi, type SqlRunner, setDbRole } from '@erp/db';
+import {
+  authDb,
+  commitChange,
+  getTenantDb,
+  platformApi,
+  type SqlRunner,
+  setDbRole,
+  withTickReach,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { Facts } from '@erp/experiment-rules';
@@ -680,7 +688,7 @@ it('TAB3 attack 54: a tenant that lost the feature, before the tick closes its t
   expect((await askNew(home, one)).version).toBe('a');
   kind.facts.delete('new');
   // The tick closes them all, and from then on both ways say the same.
-  await closeTenantTests(home.tenantId, new Date());
+  await withTickReach(() => closeTenantTests(home.tenantId, new Date()));
   for (const test of [one, wanted, running]) {
     expect(await test.inUse()).toBe('old');
     expect(await askNew(home, test)).toMatchObject({ testId: null, ref: 'old' });
@@ -1211,16 +1219,18 @@ it('TAB3 attack 58: staff hear of a winner that a closing could not take back, a
   const one = await won(home, kind);
   await one.put('by hand');
   dbFaults.touch = () => Promise.reject(new Error('the platform is away'));
-  await expect(closeTenantTests(tenantId, new Date())).rejects.toThrow();
+  await expect(withTickReach(() => closeTenantTests(tenantId, new Date()))).rejects.toThrow();
   dbFaults.touch = null;
   expect(await one.row()).toMatchObject({ state: 'ended', outcomeCode: 'undo_blocked' });
   expect(await alertsOf(home, one)).toEqual([]);
   // The job of the tenant does not run any more; the pass of the next day tells it, once.
   const pass = (now: Date) =>
-    upkeepStep.run({
-      ...{ now, left: () => 60_000, tenantIds: [tenantId], kinds: [] },
-      cursorPrefix: `tab3s14a_upkeep_${tenantId}`,
-    });
+    withTickReach(() =>
+      upkeepStep.run({
+        ...{ now, left: () => 60_000, tenantIds: [tenantId], kinds: [] },
+        cursorPrefix: `tab3s14a_upkeep_${tenantId}`,
+      }),
+    );
   for (const now of [later(23 * HOUR), later(47 * HOUR)]) {
     await pass(now);
     expect(await alertsOf(home, one)).toEqual(['experiment_undo_blocked']);
