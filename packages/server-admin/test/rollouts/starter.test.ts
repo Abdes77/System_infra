@@ -95,8 +95,8 @@ async function template(): Promise<string> {
 }
 
 /** A rollout over two new tenants, started by a new person; ready to upgrade at the next tick. */
-async function started() {
-  const starter = await signInStaff('owner');
+async function started(roleKey = 'owner') {
+  const starter = await signInStaff(roleKey);
   const templateId = await template();
   const mine: string[] = [];
   for (let i = 0; i < 2; i += 1) {
@@ -163,6 +163,27 @@ describe('a rollout whose person is no longer staff', () => {
   it('stops when their role may not run upgrades any more', async () => {
     const r = await started();
     await call('staffUsers.setRole', { staffId: r.starter.staffId, roleKey: 'support' }, keeper);
+    expect((await rowOf(r.id))?.state).toBe('paused');
+    await expectStopped(r.id, r.tenants);
+  });
+
+  it('stops when the role itself loses the right, and staff cannot give that reason themselves', async () => {
+    const key = `waves_${unique()}`;
+    const permissions = ['tenants.read', 'upgrades.run'];
+    await call('staffRoles.save', { key, name: 'Waves', permissions }, keeper);
+    const r = await started(key);
+    const own = await app.call(
+      'rollouts.pause',
+      { rolloutId: r.id, reason: 'starter_gone' },
+      r.starter.cookie,
+    );
+    expect(own.status).toBe(422);
+    expect((await rowOf(r.id))?.state).toBe('running');
+    await call(
+      'staffRoles.save',
+      { key, name: 'Waves', permissions: ['tenants.read'], version: 1 },
+      keeper,
+    );
     expect((await rowOf(r.id))?.state).toBe('paused');
     await expectStopped(r.id, r.tenants);
   });

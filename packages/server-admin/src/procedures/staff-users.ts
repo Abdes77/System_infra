@@ -185,7 +185,7 @@ export async function applyStaffUserChange(
     }
     const paused = given?.grants.includes('upgrades.run')
       ? []
-      : await pauseRolloutsOf(tx, person.staffId);
+      : await pauseRolloutsOf(tx, [person.staffId]);
     return {
       ok: true,
       staffId: person.staffId,
@@ -211,7 +211,7 @@ export async function applyStaffUserChange(
     await setStaffUserDisabled(tx, person.staffId, `disabled by staff ${editor.staffId}`);
     await endStaffSessions(tx, person.staffId);
     await endSupportAccess(tx, { staffId: person.staffId });
-    paused = await pauseRolloutsOf(tx, person.staffId);
+    paused = await pauseRolloutsOf(tx, [person.staffId]);
   } else {
     await setStaffUserDisabled(tx, person.staffId, null);
   }

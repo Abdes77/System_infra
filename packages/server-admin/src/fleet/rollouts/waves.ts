@@ -26,7 +26,7 @@
 import { getPublished, listVersions } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { editorRights } from '../../auth/index.ts';
-import { applyUpgrade, type UpgradeOutcome } from '../../config/upgrade.ts';
+import { applyUpgrade, KNOWN_CODES, type UpgradeOutcome } from '../../config/upgrade.ts';
 import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { raiseAlert } from '../alerts.ts';
 import { mapLimit } from '../health.ts';
@@ -311,9 +311,9 @@ async function applyTarget(
     target.tenantId,
     outcome.code,
     // The words of an error nobody foresaw can hold what the customer wrote, and this row outlives them.
-    outcome.code === 'ERROR'
-      ? null
-      : String(outcome.message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX),
+    KNOWN_CODES.has(outcome.code)
+      ? String(outcome.message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX)
+      : null,
   ]);
   if (failed.length > 0) report.failed++;
 }

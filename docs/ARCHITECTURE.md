@@ -10202,7 +10202,7 @@ The rule is evaluated by the rollout tick and not by the fleet tick's `FLEET_RUL
 the alert once the rollout is resumed or cancelled. It matches on `pause_reason`, so a staff pause
 whose free text is exactly one of the three codes also raises it. The same alert, with the code
 `rollout_starter_gone`, is raised for the reason `starter_gone`: the person the rollout runs for (`cursor.actor`)
-was disabled or lost `upgrades.run`. `staffUsers.setDisabled` and `setRole` pause their rollouts in the same
+was disabled or lost `upgrades.run`. `staffUsers.setDisabled`, `staffUsers.setRole` and `staffRoles.save` pause their rollouts in the same
 transaction (`pauseRolloutsOf`), and the tick asks anew before each batch. A resume after a gate pause
 records who overrode the gate and goes on to the next wave; failed targets are not tried again.
 
