@@ -40,6 +40,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
+import { setSiteBuilder } from '@erp/server/sites';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
@@ -73,6 +74,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+afterAll(() => setSiteBuilder(null));
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -1130,6 +1132,16 @@ const CASES: Case[] = [
       expectedRev: 1,
       reason: 'a logged end',
     }),
+  },
+  // Only with an automation that makes websites is the company's database opened.
+  {
+    procedure: 'staff.sites.build',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => {
+      setSiteBuilder(async () => ({ buildId: 'never' }));
+      return { tenantId: a.tenantId, siteId: newId() };
+    },
   },
   // Given to a company that may not have the names it is refused before its database is opened
   // (../sites/main-domain.test.ts); taken, as here, the company's log has its row.

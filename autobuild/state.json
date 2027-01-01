@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS12S07b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "738c21cdb9138b3a072087f39a2777a0a7152e40",
+    "issued": false,
+    "issued_at": "2027-01-01T07:32:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -67,8 +76,11 @@
     },
     "TWS12S07b": {
       "status": "todo",
-      "attempts": 0,
-      "rescued": true
+      "attempts": 1,
+      "rescued": true,
+      "flaky_checks": [
+        "test -f packages/db/test/site-measures.test.ts && test -f packages/server/test/sites/measures.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/fleet packages/db/test/site-measures.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/sites/measures.test.ts packages/server/test/sites/app.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/revenue/daily.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/automations/part.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server/test/sites/store.test.ts packages/server/test/email/union.test.ts packages/server/test/isolation/jobs.test.ts"
+      ]
     },
     "TWS12S08": {
       "status": "todo",

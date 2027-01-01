@@ -1430,6 +1430,35 @@ export const siteReports = platformSchema.table(
 );
 
 /**
+ * How the websites do, as numbers by website and hour, kept 72 hours (migration 4568): erp_client
+ * adds to it through `platform_api.site_measures_add`.
+ */
+export const siteMeasures = platformSchema.table(
+  'site_measures',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    hour: at('hour').notNull(),
+    kind: text('kind', {
+      enum: ['requests', 'errors', 'slow', 'refused', 'failed_entries'],
+    }).notNull(),
+    count: bigint('count', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.siteId, t.hour, t.kind] }),
+    check(
+      'site_measures_kind_check',
+      sql`${t.kind} in ('requests', 'errors', 'slow', 'refused', 'failed_entries')`,
+    ),
+    check('site_measures_count_check', sql`${t.count} > 0`),
+    index('site_measures_hour_idx').on(t.hour),
+  ],
+);
+
+/**
  * The stop of an account at an advertising platform, or of the whole platform (account `*`), over
  * all processes (migration 4100): reached by erp_client only through `platform_api.ads_hold_*`.
  */

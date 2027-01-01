@@ -318,6 +318,7 @@
   "EXECUTE on platform_api.site_states_of",
   "EXECUTE on platform_api.site_look_note",
   "EXECUTE on platform_api.site_report_put",
+  "EXECUTE on platform_api.site_measures_add",
   "SELECT, INSERT, UPDATE, DELETE on tenant.sites",
   "SELECT, INSERT, UPDATE, DELETE on tenant.site_versions",
   "SELECT, INSERT, UPDATE, DELETE on tenant.site_approvals",

@@ -196,10 +196,10 @@ describe('site_state_put', () => {
         late = refusal(api.site_state_put(gone.tenantId, siteId, reading(2)));
         // Until the writer stands before the tenant's row.
         for (let i = 0; i < 200; i++) {
-          const waiting = await asMigrator(
-            `select 1 from pg_stat_activity
-              where wait_event_type = 'Lock' and query like '%site_state_put%'
-                and pid <> pg_backend_pid()`,
+          // Asked of the locks: what another role waits for is hidden in `pg_stat_activity`.
+          const waiting = await c.query(
+            `select 1 from pg_locks w
+              where not w.granted and pg_backend_pid() = any(pg_blocking_pids(w.pid))`,
           );
           if (waiting.length > 0) break;
           await new Promise((r) => setTimeout(r, 10));

@@ -147,6 +147,10 @@ describe('no record data in a staff answer', () => {
       'staff.sites.stop': { tenantId, siteId: newId(), code: 'other', reason: 'sentinel test' },
       'staff.sites.endStop': { tenantId, siteId: newId(), expectedRev: 1, reason: 'sentinel test' },
       'staff.sites.giveMainDomain': { tenantId, siteId: newId(), on: false, reason: 'sentinel' },
+      // No automation makes websites: refused without a write.
+      'staff.sites.build': { tenantId },
+      'staff.sites.reports.list': { tenantId },
+      'staff.sites.reports.close': { id: newId(), note: 'sentinel test' },
       'staff.sites.getSwitch': undefined,
       'staff.sites.switch': { on: false, expected: false, reason: 'sentinel test' },
       // Refused without a write: owner is fixed, and no role has this key.

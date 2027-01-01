@@ -1257,6 +1257,48 @@ describe('tenant export and deletion', () => {
     expect(await reportsOfB()).toEqual(before);
   });
 
+  it('deletes the numbers of the websites of the tenant (TWS12S07b), exports none of them, and keeps B’s', async () => {
+    const subdomain = unique('xm');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('m')}@example.test`],
+    });
+    const siteId = newId();
+    for (const owner of [tenantId, b.tenantId]) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.site_measures (tenant_id, site_id, hour, kind, count)
+           values ($1::uuid, $2::uuid, date_trunc('hour', now()), 'requests', 7)`,
+          [owner, siteId],
+        ),
+      );
+    }
+    const numbersOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select x::text as r from platform.site_measures x where x.tenant_id = $1::uuid and x.site_id = $2::uuid',
+          [b.tenantId, siteId],
+        ),
+      );
+    const before = await numbersOfB();
+    expect(before).toHaveLength(1);
+
+    const { entries } = await downloaded(tenantId, subdomain);
+    expect(entries.size).toBeGreaterThan(1);
+    for (const [name, bytes] of entries) {
+      expect(name).not.toContain('site_measures');
+      expect(bytes.includes(siteId) || bytes.includes('site_measures'), name).toBe(false);
+    }
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_measures where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await numbersOfB()).toEqual(before);
+  });
+
   it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),

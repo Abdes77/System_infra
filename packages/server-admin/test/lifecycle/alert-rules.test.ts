@@ -417,7 +417,9 @@ describe('the rules of the data lifecycle', () => {
     // figures of track TAB2, the foreign advertising account of track TADH, the two of the
     // advertising money (track TADY) and the main domain with a company that may not have it
     // (`sites_main_domain`, track TWS12), and the three of websites that wait for staff or could not be
-    // looked at (`sites_flagged_live`, `sites_flagged`, `sites_look_failed`, track TWS12).
+    // looked at (`sites_flagged_live`, `sites_flagged`, `sites_look_failed`, track TWS12), and the one of
+    // reported websites and the three of all websites together (`sites_reported`, `sites_failing`,
+    // `sites_refusing`, `sites_entries_failing`, track TWS12).
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -425,7 +427,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(32);
+    expect(report?.units).toBe(36);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

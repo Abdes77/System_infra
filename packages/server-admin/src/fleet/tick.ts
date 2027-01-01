@@ -14,6 +14,7 @@
 // `experiments` in `../experiments/tick.ts` (TAB1S08).
 // `automations` in `../automations/part.ts` (TSI1S05).
 // `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
+// `sites` (the cleaning of reports and numbers of the websites) in `../sites/part.ts` (TWS12S07b).
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
@@ -23,6 +24,7 @@ import { runMonthlyCredits } from '../credits/run.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
 import { revenuePart } from '../revenue/index.ts';
+import { sitesPart } from '../sites/part.ts';
 import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
@@ -38,6 +40,7 @@ export type FleetPartName =
   | 'credits'
   | 'automations'
   | 'revenue'
+  | 'sites'
   | 'health'
   | 'sweep';
 
@@ -271,6 +274,7 @@ export function defaultFleetParts(): FleetPart[] {
     creditsPart(),
     automationsPart(),
     revenuePart(),
+    sitesPart(),
     healthPart(),
     sweepPart(),
   ];

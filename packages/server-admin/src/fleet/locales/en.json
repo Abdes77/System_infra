@@ -88,6 +88,22 @@
       "title": "Versions of a website could not be looked at last night",
       "body": "Tenant {{tenantId}}, website {{siteId}}: the nightly look at suspicious websites failed for {{count}} versions of this website. None of them was marked suspicious for it, and what is online stays online. The next night looks again by itself. If this alert stays for more than one night, search the server's log for sites.look_failed: it names the version and the kind of error."
     },
+    "sites_reported": {
+      "title": "Several visitors reported a website",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: {{count}} reports of different senders are open, and at least three of them came within 24 hours. Nothing was taken off, and the company was not told. Open Websites in the staff console and read the reports: stop the website if it deceives or harms people, or mark the reports as done if it does not. This alert ends within minutes after either."
+    },
+    "sites_failing": {
+      "title": "The websites of the companies fail or are slow",
+      "body": "All websites together in the last 60 minutes: {{requests}} requests, {{errors}} of them ended in an error of ours ({{errorsPercent}} %) and {{slow}} took longer than a second ({{slowPercent}} %). {{sites}} websites are concerned. Look at the error reports of the site app and at the databases. What one website had in the last 24 hours stands on its page in the staff console. The alert ends by itself when the shares are small again."
+    },
+    "sites_refusing": {
+      "title": "The websites refuse very many requests as robots",
+      "body": "All websites together in the last 60 minutes: {{count}} sendings were refused as those of robots, on {{sites}} websites. The door does its work and nothing was stored. Somebody is trying the forms: see whether honest visitors are refused too, and whether one website is the target. The alert ends by itself when it stops."
+    },
+    "sites_entries_failing": {
+      "title": "Entries from websites are not stored",
+      "body": "All websites together in the last 60 minutes: {{count}} entries of visitors could not be stored, on {{sites}} websites. People filled in a form and it did not arrive. Look at the error reports of the site app and at the databases at once. The alert ends by itself when entries are stored again."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."

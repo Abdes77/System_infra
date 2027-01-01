@@ -2227,6 +2227,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).noted as boolean;
     },
+    async site_measures_add(measures, limitMs) {
+      const [r] = await rows(
+        'select platform_api.site_measures_add($1::text::jsonb) as added',
+        [jsonText(measures)],
+        limitMs,
+      );
+      return (r as Row).added as number;
+    },
     async site_report_put(tenantId, siteId, report) {
       const { id, commandId, versionId, page, reason, text, email, suspect, newSender } = report;
       const r = await first(

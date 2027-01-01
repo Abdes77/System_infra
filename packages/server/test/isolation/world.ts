@@ -1291,6 +1291,13 @@ async function buildTenant(
        values ($1::uuid, $2::uuid, 'live', false, now(), now(), current_date, 0)`,
       [seeded.tenantId, siteId],
     );
+    // Its numbers of an hour that is over (TWS12S07b).
+    await c.query(
+      `insert into platform.site_measures (tenant_id, site_id, hour, kind, count)
+       select $1::uuid, $2::uuid, date_trunc('hour', now()) - interval '2 hours', k, 5
+         from unnest(array['requests', 'errors']) k`,
+      [seeded.tenantId, siteId],
+    );
     // What a visitor reported of it (TWS12S07a).
     await c.query(
       `insert into platform.site_reports
@@ -2956,6 +2963,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
     'platform.site_states': ['x::text', 'platform.site_states x where x.tenant_id = $1::uuid'],
+    'platform.site_measures': ['x::text', 'platform.site_measures x where x.tenant_id = $1::uuid'],
     'platform.site_reports': ['x::text', 'platform.site_reports x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',

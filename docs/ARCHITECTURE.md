@@ -3407,6 +3407,14 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - A report is a row of `platform.site_reports` (migration `4565`), unique by `ticket.command`, written by `platform_api.site_report_put`; `erp_client` can read none. Kept of the sender: the text, the optional e-mail address, and `new_sender` (this address, or the /56 of an IPv6 one, was not counted at this site that day). No address, no hash of one, no user agent, and no audit row or event of the company, whose export leaves the table out.
 - The page carries its style inside, allowed by its hash: a site that is not live serves no style sheet.
 
+**Reports for staff, and the numbers of the websites (track TWS12, step S07b).**
+
+- `packages/server-admin/src/sites/reports.ts` lists the reports and works them off. Their text, e-mail address and note stand in no alert, mail, audit row or log line.
+- The part `sites` of the fleet tick (`sites/part.ts`) empties an e-mail address 90 days after its report and deletes every report after 24 months, open or done, once a day; numbers older than 72 hours once an hour. Batches of 1,000, by the clock of the database; a day or an hour is noted as done only after its last batch.
+- `measured(app)` (`packages/server/src/sites/measures.ts`) stands around the site app in `apps/site/server/index.ts` and hands on the very answer. It counts `requests`, `errors` (status 500 and above), `slow` (over 1 s until the answer begins) and `refused` (the header `x-door` says `refused`, `too_many` or `proof_needed`) in memory, at most 2,000 websites, and starts at most one `platform_api.site_measures_add` in 30 s, at most 500 rows and 1.5 s, which nobody waits for. A failed write is tried once more; what is lost is logged as `sites.measures.lost` with a number. A host is only counted when the gate knows its website (`keptSiteHost`), so made-up hosts cost nothing. `addSiteMeasures` adds from elsewhere (`failed_entries`).
+- `platform.site_measures` (migration `4568`): tenant, website, hour, kind and count; no path, address or host.
+- `packages/server/src/sites/builder.ts` (`setSiteBuilder`, `siteBuilder`) is the seam of the automation that makes websites. What it makes is a version like any other: only a person's yes puts it online.
+
 ## 11. Sign-in, sessions, hand-off
 
 - Client instance (`packages/server/src/auth`): Better Auth with the email-code,
@@ -3862,6 +3870,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 | `staff.sites.list` (every tenant's websites from `platform.site_states`, by tenant, state, flag or one whole address; opens no tenant), `get` (one website, named by tenant and site id: addresses, state, versions, the last yes without the person, what waits, sums of 30 days; writes `staff_access.sites_read`), `getSwitch` (track TWS12) | `sites.read` (owner, support) |
+| `staff.sites.reports.list` (what visitors reported, 50 a page, by state, tenant or website; platform rows only, so the company's log gets no row) | `sites.read` (owner, support) |
+| `staff.sites.reports.close` (works one off with a note; once), `staff.sites.build` (asks the automation for a website; `automation_missing` while `setSiteBuilder` was never called) | `sites.manage` (owner) |
 | `staff.sites.stop` (with one of seven codes; the company's admins are told by the job `sites.tell`), `endStop` (into `paused` or `new`, never `live`; the live version is looked at first), `look` (a flagged version as text, in bounds), `clear` (lets the version go on whose newest flag it names; puts nothing online, and the admins are told) (track TWS12) | `sites.manage` (owner) |
 | `staff.sites.giveMainDomain` (the main domain `APP_DOMAIN` and its `www.`, and no other name, for one website of the owner's own company, or back; track TWS12, `packages/server-admin/src/sites/main-domain.ts`). Asked in this order: a sign-in of the last 15 minutes (`assertFresh`, `procedures/fresh.ts`), the ids, with `on` the hosting project `site`, which must say that both names are connected (`not_connected`, `hosting_unavailable`: the staff project needs `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID` for it; nothing is connected here), then `platform_api.site_domain_give_main`, which alone decides who the owner is: the one active company whose overrides switch on `staff`. The names change before the company's database is opened, so a company that may not have them is refused without a row in its log, and they can be taken from one whose database takes no writes any more. Rows: `site.domain.give_main` or `site.domain.take_main` in the company's log, and the staff audit with the reason | `sites.mainDomain` (owner) |
 | `staff.sites.switch` (every website of every company on or off, the one row of `platform.site_switch`, with the state the person saw and a reason; track TWS12) | `sites.switch` (owner) |
@@ -4200,7 +4210,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
 | `sites_read` | `sites.get`, `sites.look` of `staff` |
-| `sites_write` | `sites.stop`, `sites.clear`, `endStop`, `giveMainDomain` of `staff` |
+| `sites_write` | `sites.stop`, `sites.clear`, `sites.build`, `endStop`, `giveMainDomain` of `staff` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -8040,7 +8050,7 @@ and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/
 tenant record.
 
 **The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
-`rules`, `credits`, `revenue`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+`rules`, `credits`, `revenue`, `sites`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
 unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
 a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
 part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
@@ -8056,7 +8066,7 @@ stops its ticks before its jobs.
 (`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
 so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
 are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
-lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.sites`, `fleet.sites_measures`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
@@ -8109,7 +8119,12 @@ main domain or its `www.` and its company is not active, lost the entitlement `s
 one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`),
 `sites_flagged_live` (critical: a website that is online waits for staff), `sites_flagged` (warning: one that is
 not) and `sites_look_failed` (warning: last night's look failed for `count` of its versions; all three TWS12, tenant,
-every 5 minutes, the same file, from `platform.site_states` alone, one a website) and
+every 5 minutes, the same file, from `platform.site_states` alone, one a website), `sites_reported` (critical,
+tenant, every 5 minutes: three open reports of new senders within 24 hours on a website that is not stopped; key
+`sites_reported:<tenantId>:<siteId>`), and for all websites together over the last 60 minutes, from
+`platform.site_measures`, warning, platform, every 5 minutes: `sites_failing` (500 requests or more, and errors of
+2 % or slow ones of 10 %), `sites_refusing` (1,000 refused as robots) and `sites_entries_failing` (20 failed
+entries), and
 `signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
 rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public

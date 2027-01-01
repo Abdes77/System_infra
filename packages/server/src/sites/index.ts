@@ -8,6 +8,12 @@
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
 export {
+  type SiteBuilder,
+  type SiteBuildRequest,
+  setSiteBuilder,
+  siteBuilder,
+} from './builder.ts';
+export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
   SiteDomainMissingError,
@@ -56,6 +62,13 @@ export {
   sitePictureOf,
 } from './images.ts';
 export { registerSiteLoader, type SiteLoader, siteLoader } from './loaders.ts';
+export {
+  addSiteMeasures,
+  measured,
+  type SiteCount,
+  type SiteMeasures,
+  siteMeasures,
+} from './measures.ts';
 export { LookFailedError, lookAtVersion } from './night-look.ts';
 export {
   changeSiteOutcome,
