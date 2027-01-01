@@ -3140,7 +3140,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`, `askName`); not lock-exempt: `setName` (the signed-in member gives their account its first name, once: over an empty name only, `signin_user_name_first`; never in a preview or a support session) and `nameLater` (the member is not asked again in this workspace, `tenant.personal_users.name_later`), both in `packages/server/src/personal/name-ask.ts` |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`, `askName`) |
+| `me` (for a member without a name) | `setName`, `nameLater` (the signed-in member gives their account its first name, once: over an empty name only, `signin_user_name_first`; or is not asked again in this workspace, `tenant.personal_users.name_later`. Never in a preview or a support session; both in `packages/server/src/personal/name-ask.ts`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
