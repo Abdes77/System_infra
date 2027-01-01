@@ -114,8 +114,8 @@ interface Terms {
   override?: number;
   /** The seats bought, on a subscription that is paid or in its trial (`card`). */
   bought?: number;
-  /** A running trial: without a card, or with one (`card`, with `bought`). */
-  trial?: { seats: OfferSeats; card?: boolean };
+  /** An offer: a running trial without a card or with one (`card`, with `bought`), or without an end. */
+  trial?: { seats: OfferSeats; card?: boolean; noEnd?: boolean };
 }
 
 interface Company {
@@ -170,15 +170,15 @@ async function company(terms: Terms): Promise<Company> {
     await sql(
       `insert into platform.trial_offers (id, scope, plan_key, days, card_required, created_by,
          features_off, limits)
-       values ($1::uuid, 'plan', $2, 14, $3, $1::uuid, '{}', $4::text::jsonb)`,
-      [offer, plan, trial.card === true, limitsOf(trial.seats)],
+       values ($1::uuid, 'plan', $2, $5::int, $3, $1::uuid, '{}', $4::text::jsonb)`,
+      [offer, plan, trial.card === true, limitsOf(trial.seats), trial.noEnd ? null : 14],
     );
     await sql(
       `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
        values ($1::uuid, case when $3 then null else now() + interval '10 days' end, $2::uuid, now())
        on conflict (tenant_id) do update
          set trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id`,
-      [tenantId, offer, trial.card === true],
+      [tenantId, offer, trial.card === true || trial.noEnd === true],
     );
   }
   const db = getTenantDb(tenantId);
@@ -300,13 +300,44 @@ describe('the number of users in a running trial', () => {
 
   it.each<[string, Terms, number]>([
     ['more users than the plan', { plan: 2, trial: { seats: 3 } }, 3],
-    ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 3],
+    // With a card an offer never allows more users than the seats bought (TOF1S09a).
+    ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 2],
+    ['a card and the seats of the offer', { bought: 3, trial: { seats: 3, card: true } }, 3],
+    ['a card and more seats bought', { bought: 4, trial: { seats: 3, card: true } }, 3],
     ['fewer users than the plan', { plan: 3, trial: { seats: 2 } }, 2],
+    ['an offer without an end', { plan: 5, trial: { seats: 3, noEnd: true } }, 3],
     ['an offer that says no number', { plan: 2, trial: { seats: 'none' } }, 2],
   ])(
     '%s: inviting and joining hold one number',
     async (_name, terms, limit) => {
       await bothHold(await company(terms), limit);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seats that change while a trial with a card runs', () => {
+  it(
+    'fewer: the next person is refused and nobody is put out; more again: the person comes',
+    async () => {
+      const c = await company({ bought: 3, trial: { seats: 3, card: true } });
+      const seats = (n: number) =>
+        sql('update auth.subscription set seats = $2::int where reference_id = $1::uuid', [
+          c.tenantId,
+          n,
+        ]);
+      expect(await joins(c, await invited(c))).toEqual(JOINED);
+      const waits = await invited(c);
+      await seats(2);
+      expect(await joins(c, waits)).toEqual(NO_PLACE);
+      expect((await invite(c)).data).toMatchObject({ code: 'SEAT_LIMIT', data: { limit: 2 } });
+      expect(await memberIds(c)).toHaveLength(2);
+      // The request path, as it reads the company anew, says the same number.
+      c.app = testApp();
+      expect(await seatsShown(c)).toMatchObject({ limit: 2 });
+      await seats(3);
+      expect(await joins(c, waits)).toEqual(JOINED);
+      expect(await memberIds(c)).toHaveLength(3);
     },
     TIMEOUT,
   );

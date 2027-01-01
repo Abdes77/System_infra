@@ -228,18 +228,20 @@ export async function tenantLimits(
 
 /**
  * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
- * trial's own where its offer names one, else the one of the plan, the overrides and the bought
- * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
- * Null: no number, or no such tenant.
+ * trial's own where its offer names one, with a card never above the bought seats, else the one of the
+ * plan, the overrides and the bought seats. Put together as the request path does (`runtimeReader`),
+ * but read now, not from its copy. Null: no number, or no such tenant.
  */
 export async function seatsInForce(tenantId: string): Promise<number | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (!runtime) return null;
-  const [limits, billing] = await Promise.all([
-    tenantLimits(tenantId, runtime),
+  const [bought, billing] = await Promise.all([
+    subscriptionSeats(tenantId),
     platformApi().billing_state(tenantId),
   ]);
-  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
+  const limits = limitsWithSeats(runtime.limits, bought);
+  const current = { features: [...runtime.features], limits };
+  return allowanceIn(current, billing, bought).limits.seats ?? null;
 }
 
 /**
@@ -251,10 +253,11 @@ export async function tenantLimitsAndEnd(
   tenantId: string,
   runtime: Pick<TenantRuntime, 'limits'>,
   billing: Promise<Pick<BillingState, 'stage'>>,
-): Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }> {
+): Promise<{ limits: Record<string, number>; bought: number | null; end: WorkspaceEnd | null }> {
   const [{ seats, cancelled }, { stage }] = await Promise.all([seatsAndEnd(tenantId), billing]);
   return {
     limits: limitsWithSeats(runtime.limits, seats),
+    bought: seats,
     end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
   };
 }

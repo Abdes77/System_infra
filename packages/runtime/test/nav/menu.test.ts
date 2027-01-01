@@ -134,22 +134,22 @@ describe('the menu', () => {
       HOME,
       'Sales',
       '  Deals -> /p/deals',
-      '  Planning -> /module/calendar ! Not in the free trial',
-      'Agenda -> /module/calendar ! Not in the free trial',
+      '  Planning -> /module/calendar ! Not in your present offer',
+      'Agenda -> /module/calendar ! Not in your present offer',
     ]);
     // An item that has subpages keeps them: only its own page is locked.
     const parent = item('c-top', 'Agenda', 'cal', [item('c-day', 'Day', 'day')]);
     expect(drawn(menu([parent], shell))).toEqual([
       '[main]',
       'Agenda',
-      '  Agenda -> /module/calendar ! Not in the free trial',
+      '  Agenda -> /module/calendar ! Not in your present offer',
       '  Day -> /p/day',
     ]);
     // The company's app has no item for the page: the module stands behind the others.
     expect(drawn(menu([company[0] as ResolvedNavItem], shell))).toEqual([
       '[main]',
       HOME,
-      'calendar -> /module/calendar ! Not in the free trial',
+      'calendar -> /module/calendar ! Not in your present offer',
     ]);
   });
 

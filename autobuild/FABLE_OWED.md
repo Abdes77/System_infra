@@ -411,3 +411,10 @@ Fable stood above 70 % of the account's week (board orders 1420 and 1455), so th
 | --- | --- | --- | --- |
 | TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
 | TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
+
+
+## Track TOF1, second half: an offer without an end
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/reports/TOF1S09a.review.md` |

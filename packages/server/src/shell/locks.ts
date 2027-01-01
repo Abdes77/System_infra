@@ -4,7 +4,7 @@
 // locked module answers cannot differ. Only a module that a public plan contains is offered. The
 // reads are the public plans, one setting and the ids of pages: never a record, never a count.
 import { loadAccess } from '@erp/config/server';
-import type { PublicPlan } from '@erp/db';
+import { offerInForce, type PublicPlan } from '@erp/db';
 import { offerKinds } from '../limits/offer-kinds.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
@@ -17,7 +17,7 @@ type SoldApart = ShellEntry & Required<Pick<ShellEntry, 'soldApart'>>;
 
 export interface ShellLock {
   entry: SoldApart;
-  /** `plan`: the plan lacks the module. `trial`: the plan has it, the free trial leaves it out. */
+  /** `plan`: the plan lacks the module. `trial`: the plan has it, the offer in force leaves it out. */
   reason: 'plan' | 'trial';
   /** The public plans with the module, by `sort`; for `trial` the plan in force alone. */
   plans: readonly PublicPlan[];
@@ -28,8 +28,9 @@ export interface ShellLock {
 /**
  * Why the workspace lacks the module of `entry`; null when nothing is said: no public plan has it,
  * or the plan in force has it and staff switched it off for this workspace. A plan has the module
- * when it contains one of the entry's features. A feature the trial leaves out is a reason only
- * when the plan in force contains it: otherwise the module would not come with the plan either.
+ * when it contains one of the entry's features. A feature the offer in force leaves out (a trial's, or
+ * one without an end; the reason is `trial` for both) is a reason only when the plan in force
+ * contains it: otherwise the module would not come with the plan either.
  *
  * What a plan that is not public contains cannot be known here: only `plans_public` tells the client
  * role what a plan holds, and a feature the plan lacks and one staff switched off look the same in
@@ -47,7 +48,7 @@ function lockOf(
   const inForce = plans.find((plan) => plan.key === planKey);
   if (inForce && has(inForce)) {
     const byTrial =
-      billing.state === 'trialing' &&
+      offerInForce(billing) &&
       keys.some(
         (key) => inForce.features.includes(key) && billing.trialFeaturesOff?.includes(key) === true,
       );

@@ -13,7 +13,6 @@ export function TermsSection({
   waiting,
   invalidSeats,
   changed,
-  codeGivesNothing,
   onRetry,
 }: {
   ref: Ref<HTMLElement>;
@@ -25,8 +24,6 @@ export function TermsSection({
   invalidSeats: boolean;
   /** `start` refused the terms shown before. */
   changed: boolean;
-  /** The form holds a code, and the answer is that without one. */
-  codeGivesNothing: boolean;
   onRetry: () => void;
 }) {
   const { t } = useTranslation('billing');
@@ -51,8 +48,8 @@ export function TermsSection({
           {t('signup.termsChanged')}
         </p>
       ) : null}
-      {codeGivesNothing ? (
-        <p className="font-medium text-destructive">{t('signup.offerGone')}</p>
+      {terms?.codeUnused ? (
+        <p className="font-medium text-destructive">{t('signup.codeUnused')}</p>
       ) : null}
       {invalidSeats ? <p>{t('signup.seatsInvalid')}</p> : null}
       {waiting ? (

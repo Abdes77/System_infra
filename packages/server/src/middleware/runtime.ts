@@ -34,18 +34,24 @@ export type LimitsOf = (
 
 /**
  * The limits, and the end of a workspace that is cancelled or shut (null: any other), for a reader that tells
- * it: the member API's. `billing` is on its way while this is asked.
+ * it: the member API's. `bought`: the seats of its subscription, null without one. `billing` is on its way
+ * while this is asked.
  */
 export type LimitsAndEndOf = (
   tenantId: string,
   runtime: Pick<TenantRuntime, 'limits'>,
   billing: Promise<BillingState>,
-) => Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }>;
+) => Promise<{
+  limits: Record<string, number>;
+  bought?: number | null;
+  end: WorkspaceEnd | null;
+}>;
 
 /** The features and limits a tenant's context holds once its billing state is applied. */
 export type AllowanceOf = (
   current: { features: string[]; limits: Record<string, number> },
   billing: BillingState,
+  bought: number | null,
 ) => { features: string[]; limits: Record<string, number> };
 
 /**
@@ -70,12 +76,12 @@ export function runtimeReaderWith(
       return null;
     }
     const asked = platformApi().billing_state(tenantId);
-    const [{ limits, end }, billing] = await Promise.all([
+    const [{ limits, bought = null, end }, billing] = await Promise.all([
       limitsAndEndOf(tenantId, found, asked),
       asked,
     ]);
     const current = { features: [...found.features], limits };
-    const allowed = allowanceOf ? allowanceOf(current, billing) : current;
+    const allowed = allowanceOf ? allowanceOf(current, billing, bought) : current;
     const runtime: TenantState = {
       ...found,
       status: billing.state === 'closed' ? 'closed' : found.status,

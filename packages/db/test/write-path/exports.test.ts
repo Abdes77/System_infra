@@ -162,6 +162,9 @@ const ENTRY_FUNCTIONS = [
   'normaliseHost',
   'noteHostChange',
   // TS6AS03: pure (see credentialAad).
+  // TOF1S09a (design part 42, 3.5): a pure reading of a `BillingState` the caller already has
+  // (whether an offer is in force); it reaches no database.
+  'offerInForce',
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',

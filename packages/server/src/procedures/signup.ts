@@ -183,12 +183,27 @@ async function withinTries(
 interface Sold {
   planKey: string;
   plan: PublicPlan | OfferedPlan;
-  /** Null: no trial. */
-  offer: EndingOffer | null;
+  /** Null: no offer. `days` null: it has no end. */
+  offer: TrialOfferMatch | null;
+  /** What a visitor may see of `offer`; null without one, and when it ended since it was found. */
+  shown: ShownOffer | null;
+  /** The offer that applies without the code that was sent; absent: no code was sent. */
+  withoutCode?: TrialOfferMatch | null;
 }
 
-/** An offer with an end, the only kind a signup gets so far. */
-type EndingOffer = TrialOfferMatch & { days: number };
+/**
+ * The issue of an offer with a card that allows more users than the seats of this signup, with the
+ * smallest number that goes as `message`: such an offer is sold with the seats it allows.
+ */
+function offerSeatsIssue(
+  offer: TrialOfferMatch,
+  shown: ShownOffer | null,
+  seats: number,
+): Issue | null {
+  const allowed: unknown = shown?.limits.seats;
+  if (!offer.cardRequired || typeof allowed !== 'number' || allowed <= seats) return null;
+  return { path: 'seats', code: 'offer_seats', message: String(allowed) };
+}
 
 /**
  * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
@@ -209,12 +224,21 @@ async function soldTo(
   });
   if ('refused' in judged)
     return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
-  if (withoutOffer) return { planKey, plan: judged.plan, offer: null };
+  if (withoutOffer) return { planKey, plan: judged.plan, offer: null, shown: null };
   // Always asked: a plan offer and a prospect offer apply without a code.
-  const found = await platform.trial_offer_resolve(planKey, code, email);
-  // An offer without an end is given to nobody at signup yet: `start` has no way to say it.
-  const offer = found?.days == null ? null : { ...found, days: found.days };
-  return { planKey, plan: judged.plan, offer };
+  const offer = await platform.trial_offer_resolve(planKey, code, email);
+  // With any code, whatever became of it: the work is the same for one that gives an offer.
+  const withoutCode = code ? await platform.trial_offer_resolve(planKey, null, email) : undefined;
+  const shown = offer && (await platform.offer_get(offer.id));
+  const tooFew = offer && offerSeatsIssue(offer, shown, seats);
+  if (tooFew) return { refused: tooFew };
+  return {
+    planKey,
+    plan: judged.plan,
+    offer,
+    shown,
+    ...(withoutCode === undefined ? {} : { withoutCode }),
+  };
 }
 
 /**
@@ -320,7 +344,7 @@ function offerTerms(offer: TrialOfferMatch, shown: ShownOffer, seats: number) {
       features: shown.featuresOff,
       limits: limitsWithSeats(shown.plan.limits, offer.cardRequired ? seats : null),
     },
-    { state: 'trialing', trialFeaturesOff: shown.featuresOff, trialLimits: shown.limits },
+    { trialFeaturesOff: shown.featuresOff, trialLimits: shown.limits },
   );
   const limit = (key: string): number | null => {
     const value: unknown = inForce.limits[key];
@@ -332,7 +356,20 @@ function offerTerms(offer: TrialOfferMatch, shown: ShownOffer, seats: number) {
     cardRequired: offer.cardRequired,
     featuresOff: shown.featuresOff.filter((key) => !inForce.features.includes(key)),
     limits: { seats: limit('seats'), records: limit('records.count') },
+    ...(shown.title ? { title: shown.title } : {}),
+    ...(shown.description ? { description: shown.description } : {}),
+    ...(shown.recordTypes ? { kinds: shown.recordTypes } : {}),
   };
+}
+
+/**
+ * What follows an offer. With a card there is a subscription, so the price is charged whatever offer is
+ * named as the next; without an end nothing follows.
+ */
+function whatFollows(offer: TrialOfferMatch, shown: ShownOffer) {
+  if (offer.cardRequired) return { kind: 'charged' };
+  if (offer.days === null) return null;
+  return shown.next ? { kind: 'next_offer', title: shown.next } : { kind: 'read_only' };
 }
 
 const isLocal = (hostname: string): boolean =>
@@ -390,15 +427,16 @@ async function placeOf(found: { tenantId: string | null }, host: string): Promis
 async function storeOffer(
   platform: PlatformApi,
   signupId: string,
-  offer: EndingOffer,
-): Promise<{ days: number; cardRequired: boolean } | null> {
+  offer: TrialOfferMatch,
+): Promise<{ days?: number; cardRequired: boolean } | null> {
   try {
     await platform.signup_set_offer(signupId, offer.id);
   } catch (error) {
     if (error instanceof PlatformApiError && error.code === 'OFFER_NOT_VALID') return null;
     throw error;
   }
-  return { days: offer.days, cardRequired: offer.cardRequired };
+  // `days` absent: no end.
+  return { ...(offer.days === null ? {} : { days: offer.days }), cardRequired: offer.cardRequired };
 }
 
 /** The issue of a sixth code to one address within the hour (`CODES_PER_ADDRESS`). */
@@ -504,9 +542,8 @@ export const signup = {
     const asked = { planKey: input.planKey, code, seats, withoutOffer };
     const sold = await soldTo(platform, user.email, asked);
     if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
-    const { planKey, plan } = sold;
+    const { planKey, plan, shown, withoutCode } = sold;
     // Null: no offer, or one that ended since it was found; then a plan it had opened is none either.
-    const shown = sold.offer && (await platform.offer_get(sold.offer.id));
     const offer = shown && sold.offer;
     const said = shown?.plan ?? ('name' in plan ? plan : null);
     if (!said) {
@@ -532,7 +569,10 @@ export const signup = {
       seats,
       total: price && !price.rounded ? price.amount * seats : null,
       ...(away ? { priceUnknown: true as const } : {}),
-      after: offer && { kind: offer.cardRequired ? 'charged' : 'read_only' },
+      ...(withoutCode !== undefined && (!offer || offer.id === withoutCode?.id)
+        ? { codeUnused: true as const }
+        : {}),
+      after: offer && shown && whatFollows(offer, shown),
     };
   }),
 
@@ -612,7 +652,7 @@ export const signup = {
       if (sent !== 'sent') throw errors.VALIDATION({ data: { issues: [TOO_MANY_CODES] } });
       return {
         signupId: created.id,
-        trial: { days: trial.days, cardRequired: false },
+        trial,
         verify: true,
       };
     }
@@ -622,7 +662,7 @@ export const signup = {
       return {
         signupId: created.id,
         checkoutUrl,
-        trial: { days: trial.days, cardRequired: true },
+        trial,
         verify: false,
       };
     } catch (error) {

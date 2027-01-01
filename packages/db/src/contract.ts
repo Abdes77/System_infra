@@ -156,11 +156,15 @@ export interface BillingState {
   reminderDays: number[];
   /** Feature keys that stay on in `restricted`; null means all of them. */
   readonlyFeatures: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
+  /**
+   * The features the offer in force switches off; null: none is in force. In force is the offer of a
+   * running trial (`trialing`), and one without an end of a company that never had a subscription, which
+   * is `active` without a date (migration 5998). `offerInForce` asks for it, never the state alone.
+   */
   trialFeaturesOff: string[] | null;
   /**
-   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
-   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   * The limits of the offer in force, as they are stored; null: none is in force. Read them through
+   * `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
    */
   trialLimits: Record<string, number> | null;
 }

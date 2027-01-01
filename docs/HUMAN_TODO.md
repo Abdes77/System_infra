@@ -613,6 +613,14 @@ itself.
      end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
      ends, and a third user is refused with a sentence that says why.
    - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
+7.TOF1-3 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
+   **Look at the offers that ask for a card.** From that release on, such an offer never allows more
+   people than the seats the customer pays for. An offer that allows more refuses whoever signs up
+   with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
+   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+   - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
+     `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
+     the offer allows users.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
