@@ -2167,7 +2167,7 @@
         "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S04b: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S04b: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S04br?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [
