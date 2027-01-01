@@ -22,6 +22,8 @@ The page views of a company become visits and sums of the day, every one counted
 
 ## Interfaces
 
+From the steps before: a reload, and a way back that loads the page anew, tell the source again, because `document.referrer` stays (S08). The fold does not count that as a second arrival of the same visit: the first source of a visit stands until a new one with a campaign or a click id comes. A case for a reload, one for a way back, one for a second advertisement in the same visit.
+
 From the steps before: visits/folded.ts (S04) holds the list `onVisitsFolded` and its keys, not yet a function that runs it: it comes here, with its first caller; this step owns that file too.
 
 From the steps before: `counted` of `site_visits` must be an object (emptied: `{}`) and holds at most 65,536 bytes. Stop at the cap of the spec BEFORE writing: a row above the limit fails the whole change, and with it the same beacons again and again. A case with a visit at the cap.

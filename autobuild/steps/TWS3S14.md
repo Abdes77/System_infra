@@ -18,6 +18,8 @@ One browser test takes real visitors through a real site: asked, not asked, refu
 
 ## Interfaces
 
+From the steps before: two seams from S08 and its review. (1) A yes given by hand when only the SCRIPT sees the browser signal (an extension without the header `Sec-GPC`) is stored as an ordinary `yes`, which the next page takes back, so such a person can never agree; Q45.303 says that a yes by hand wins. Let the script say so with one field of `POST /_s/c`, have the server store `yes_over_signal` and the cookie say `over`, and write the field into "Contracts". The field may only lead to that stricter-marked yes, never turn a refusal into anything. (2) These were fixed without a real browser: question open, link followed, yes given there, back button: ONE view; a yes pressed while a no is on its way: a new view. Try both in the browser test.
+
 From the steps before: The six tables of S02 have a foreign key to `sites`: the browser test that leaves rows in them adds them to the deletion of a website in e2e/db.ts, before `sites`.
 
 1. **First** see that Chromium takes a `__Host-` cookie with `Secure` on `http://<name>.sites.localhost:3103` (it counts as a safe origin). If not, the report says so and the stack serves the test another way; the cookies' names and attributes are never changed for a test.
