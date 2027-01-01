@@ -4,22 +4,20 @@
 import { z } from 'zod';
 import {
   chars,
+  firstVersion,
   labeller,
   localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
+  PRINT_FORMULA_MAX,
 } from '../../blocks/settings/common.ts';
-import { PRINT_FORMULA_MAX } from '../../blocks/settings/value.ts';
 import {
   groupSchema,
   MEASURE_KEY_PATTERN,
   measureNeedsField,
   measureShape,
   REPORT_FEATURE,
-  rangeSchema,
-  reportFilter,
+  rangedOf,
   SORT_BY_KEY,
+  titleOf,
 } from './common.ts';
 
 const label = labeller('report.table');
@@ -62,11 +60,7 @@ export type TableCalculated = z.output<typeof tableCalculated>;
 
 export const tableSettings = z
   .object({
-    typeId: uuid().meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
-    filter: reportFilter()
-      .optional()
-      .meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
-    range: rangeSchema(label).optional().meta(label('range', 'Date range')),
+    ...rangedOf(label),
     groupBy: groupSchema(label, 'groupBy').meta(label('groupBy', 'Group by')),
     thenBy: groupSchema(label, 'thenBy').optional().meta(label('thenBy', 'Then group by')),
     measures: z
@@ -94,7 +88,7 @@ export const tableSettings = z
       .max(REPORT_TABLE_ROWS_MAX)
       .default(REPORT_TABLE_ROWS_DEFAULT)
       .meta(label('limit', 'Most rows')),
-    title: localizedText().optional().meta(label('title', 'Title')),
+    title: titleOf(label),
   })
   .refine(
     (s) => {
@@ -113,10 +107,4 @@ export const tableSettings = z
   );
 export type TableSettings = z.output<typeof tableSettings>;
 
-export const tableSettingsDef = {
-  type: 'report.table',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: tableSettings,
-  migrate: parseWith(tableSettings),
-} satisfies PrintSettingsDef<TableSettings>;
+export const tableSettingsDef = firstVersion('report.table', REPORT_FEATURE, tableSettings);

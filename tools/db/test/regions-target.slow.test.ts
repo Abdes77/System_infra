@@ -37,8 +37,8 @@ function expectClean(text: string): void {
   }
 }
 
-/** Runs a tool of the repository as a process of its own. */
-function command(args: string[], env: Record<string, string> = {}) {
+/** Runs a tool of the repository as a process of its own; a variable that is undefined is removed. */
+function command(args: string[], env: Record<string, string | undefined> = {}) {
   const r = spawnSync(join(root, 'node_modules/.bin/tsx'), args, {
     cwd: root,
     encoding: 'utf8',
@@ -187,6 +187,88 @@ describe('the local target regions', () => {
       const ran = command(['packages/db/src/migrate.ts', '--target', 'regions']);
       expect(ran).toMatchObject({ code: 0, err: '' });
       expect(ran.out).toContain('migrate: ok, 0 file(s) applied');
+    },
+    RUN_MS,
+  );
+
+  it(
+    'pnpm db:migrate --target regions --all takes na1 too, through its sealed credential',
+    () => {
+      const all = ['packages/db/src/migrate.ts', '--target', 'regions', '--all'];
+      const withKey = { DATABASE_SECRET_KEYS: LOCAL_DATABASE_SECRET_KEYS, NEON_API_KEY: undefined };
+      const ran = command(all, withKey);
+      expect(ran).toMatchObject({ code: 0, err: '' });
+      expect(ran.out).toContain('migrate: ok, 0 file(s) applied');
+
+      const versions = command(['tools/db/versions.mjs', '--target', 'regions', '--gate'], withKey);
+      expect(versions).toMatchObject({ code: 0, err: '' });
+      expect(versions.out).toMatch(/^main .*status=ok$/m);
+      expect(versions.out).toMatch(/^na1 .*status=ok$/m);
+
+      // It does visit na1: without the key it cannot, and says so.
+      const locked = command(all, { ...withKey, DATABASE_SECRET_KEYS: undefined });
+      expect(locked.code).toBe(1);
+      expect(locked.err).toMatch(/^migrate: database na1 failed: .*DATABASE_SECRET_KEYS/m);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'a run that fails at na1 alone says why and opens nothing; the next one makes it good',
+    async () => {
+      const set = (sql: string, db = 'erp_reg_platform') => psql(sql, { db });
+      set(`update platform.databases set state = 'draining', accepts_new = false where id = 'na1';
+           update platform.regions set open = false where id = 'na'`);
+      const closed = {
+        ...READY,
+        databases: [READY.databases[0], ['na1', 'na', 'shared', 'local', 'draining', false]],
+        open: ['eu'],
+      };
+
+      // The database behind the credential is another one.
+      const ownId = (id: string) =>
+        set(`update hosting.settings set value = '${id}' where key = 'database_id'`, 'erp_reg_na');
+      ownId('na2');
+      await expect(ensureRegionsTarget({ log })).rejects.toThrow(
+        /^database na1 of target regions failed: .*holds the id of another database$/,
+      );
+      expect(registry()).toEqual(closed);
+      ownId('na1');
+
+      // It is missing: the sentence is that of the platform and main.
+      psql('drop database erp_reg_na with (force)');
+      const missing = 'a database of target regions does not exist; run pnpm db:setup';
+      const ran = command(['tools/db/regions-target.mjs']);
+      expect(ran).toMatchObject({ code: 1, err: `regions-target: ${missing}` });
+      expect(registry()).toEqual(closed);
+
+      psql('create database erp_reg_na owner erp_migrator');
+      const said: string[] = [];
+      await ensureRegionsTarget({ log: (line: string) => void said.push(line) });
+      expect(registry()).toEqual(READY);
+      await expectMigrated();
+      // The phase of the generated tables ran after na1 had its files, and reached it.
+      expect(said.filter((line) => line.startsWith('migrate: generated'))).toEqual([
+        'migrate: generated ok, 0 applied, 0 failed',
+      ]);
+      expectClean(said.join('\n'));
+    },
+    RUN_MS,
+  );
+
+  it(
+    'a missing platform or main is said in the same sentence',
+    async () => {
+      const missing = 'a database of target regions does not exist; run pnpm db:setup';
+      for (const db of ['erp_reg_eu', 'erp_reg_platform']) {
+        // Renamed, not dropped: the cases after this one use its rows.
+        psql(`alter database ${db} rename to ${db}_away`);
+        try {
+          await expect(ensureRegionsTarget({ log })).rejects.toThrow(missing);
+        } finally {
+          psql(`alter database ${db}_away rename to ${db}`);
+        }
+      }
     },
     RUN_MS,
   );

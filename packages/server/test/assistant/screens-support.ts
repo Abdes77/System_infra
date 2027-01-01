@@ -492,6 +492,7 @@ function standInStore(role: WorldRole): StandInStore {
     history: notHere,
     computed: notHere,
     recompute: notHere,
+    allows: notHere,
   };
 }
 

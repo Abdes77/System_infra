@@ -3,7 +3,12 @@
 // template after, the tenant's); staff keep the tenant's change (the start), take the template's
 // value, or drop a unit whose place the template removed. "Apply" sends exactly the choices that
 // differ from the start, for this tenant only. Needs the permission `upgrades.run`.
-import type { ChangeItem, MergeUnit, UpgradeApplyResult } from '@erp/api-contract-admin';
+import type {
+  ChangeItem,
+  MergeUnit,
+  UpgradeApplyResult,
+  UpgradeNotice,
+} from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +19,7 @@ import { ChangeGroup, GROUPS } from './change-list';
 import { allowedTakes, applyChoices, type Picks, setBackUnits, type Take, takeOf } from './choices';
 import { planQuery } from './queries';
 import { describeUnit, foldedHead, isFolded, valueText } from './unit-label';
+import { UpgradeNotices } from './upgrade-notices';
 
 export interface ReviewTarget {
   tenantId: string;
@@ -27,6 +33,7 @@ type Outcome =
       version: number;
       config: number;
       setBack: ReturnType<typeof setBackUnits>;
+      notices?: UpgradeNotice[];
     }
   | { kind: 'refused'; code: string; message: string; issues: { path: string; code: string }[] };
 
@@ -35,6 +42,7 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
   const queryClient = useQueryClient();
   const me = useQuery(meQuery());
   const allowed = me.data?.permissions.includes('upgrades.run') ?? false;
+  const canEdit = me.data?.permissions.includes('config.edit') ?? false;
   const complete = tenantId !== '' && templateId !== '' && version > 0;
   const tenant = useQuery({ ...tenantQuery(tenantId), enabled: allowed && complete });
   const plan = useQuery({
@@ -165,6 +173,15 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
             ))}
           </div>
 
+          {outcome === null && issues.length === 0 ? (
+            <UpgradeNotices
+              tenantId={tenantId}
+              notices={planned.notices}
+              about="planned"
+              canEdit={canEdit}
+            />
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" disabled={!canApply} onClick={() => apply.mutate()}>
               {t('upgradeReview.apply')}
@@ -174,6 +191,14 @@ export function ReviewPage({ tenantId, templateId, version }: ReviewTarget) {
       ) : null}
 
       {outcome ? <OutcomeNote outcome={outcome} /> : null}
+      {outcome?.kind === 'done' ? (
+        <UpgradeNotices
+          tenantId={tenantId}
+          notices={outcome.notices}
+          about="upgraded"
+          canEdit={canEdit}
+        />
+      ) : null}
       {done ? (
         <p className="m-0 text-sm">
           <Link to="/upgrades" className="underline">
@@ -192,6 +217,7 @@ function outcomeOf(result: UpgradeApplyResult | undefined): Outcome {
       version: result.to.version,
       config: result.version,
       setBack: setBackUnits(result.items),
+      ...(result.notices ? { notices: result.notices } : {}),
     };
   }
   return {

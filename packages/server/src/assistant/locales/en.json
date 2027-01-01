@@ -393,6 +393,15 @@
           "disconnect": "Disconnect the Stripe account"
         }
       },
+      "personal": {
+        "pages": {
+          "list": "List your own pages",
+          "get": "Open a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
+      },
       "views": {
         "inbox": {
           "leads": "Show the leads of the inbox, as a view"
@@ -680,6 +689,7 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "ownPage": "Your own page",
       "map": "Fields"
     },
     "statement": {

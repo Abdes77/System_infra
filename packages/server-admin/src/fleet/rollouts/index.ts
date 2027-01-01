@@ -48,6 +48,7 @@ export {
   type RolloutTargetSummary,
   rolloutConflict,
   rolloutOf,
+  type StoredTargetSummary,
   type TargetState,
 } from './plan.ts';
 export {

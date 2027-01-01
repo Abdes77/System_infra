@@ -178,7 +178,8 @@ describe('the classification of the contract', () => {
       finance.periods.list
       voice.recordingList
       payments.account.get
-      screens.sharedGet screens.sharedList`.split(/\s+/);
+      screens.sharedGet screens.sharedList
+      personal.pages.list personal.pages.get`.split(/\s+/);
     // Every declared view, a retired one too: by its name, never by the meta judged here.
     for (const { views } of MODULE_PARTS) {
       for (const view of views) reads.push(`views.${view.fullName}`);

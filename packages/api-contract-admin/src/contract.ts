@@ -543,6 +543,26 @@ const upgradeFailure = z.object({
   message: z.string(),
   issues: z.array(issue).optional(),
 });
+/**
+ * What an upgrade or a rollback says and does not refuse (configuration.md §10.7, TUI04S01e):
+ * `role_condition_hidden`, a role whose own condition for `action` on `typeId` names `fieldId`,
+ * which the write makes hidden from that role, and what acts as the role: a workflow (`workflowId`),
+ * or an API key or an outgoing webhook (`acting`, TUI04S01f: `kind` `api_key` or `webhook`, its id,
+ * and its name, which the targets of a rollout leave out). Never both, and nothing else of a key or
+ * a webhook. `reaches` are the hidden fields the condition's field reads. A result has `notices`
+ * only when there are some.
+ */
+export const upgradeNoticeSchema = z.object({
+  code: z.string(),
+  workflowId: z.string().optional(),
+  acting: z.object({ kind: z.string(), id: z.string(), name: z.string().optional() }).optional(),
+  roleId: z.string(),
+  typeId: z.string(),
+  action: z.string(),
+  fieldId: z.string(),
+  reaches: z.array(z.object({ typeId: z.string(), fieldId: z.string() })),
+});
+const upgradeNotices = z.array(upgradeNoticeSchema).optional();
 /** The change list of one tenant; `issues` are what would refuse the upgrade for it. */
 export const upgradePlanResultSchema = z.union([
   z.object({
@@ -554,6 +574,7 @@ export const upgradePlanResultSchema = z.union([
     issues: z.array(issue),
     hasDraft: z.boolean(),
     draftIssues: z.array(issue),
+    notices: upgradeNotices,
   }),
   upgradeFailure,
 ]);
@@ -565,6 +586,7 @@ export const upgradeApplyResultSchema = z.union([
     from: pin,
     to: pin,
     items: z.array(changeItemSchema),
+    notices: upgradeNotices,
   }),
   upgradeFailure,
 ]);
@@ -579,6 +601,7 @@ export const upgradeCandidateSchema = z.object({
 export type ChangeItem = z.infer<typeof changeItemSchema>;
 export type MergeUnit = z.infer<typeof mergeUnitSchema>;
 export type UpgradeChoicesInput = z.infer<typeof upgradeChoicesSchema>;
+export type UpgradeNotice = z.infer<typeof upgradeNoticeSchema>;
 export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
 export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
 export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
@@ -598,7 +621,14 @@ const upgrades = {
   /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
   rollback: adminProcedure('upgrades.run')
     .input(tenantId)
-    .output(z.object({ tenantId: z.string(), version: z.number().int(), pins: z.array(pin) })),
+    .output(
+      z.object({
+        tenantId: z.string(),
+        version: z.number().int(),
+        pins: z.array(pin),
+        notices: upgradeNotices,
+      }),
+    ),
 };
 
 /**
@@ -1822,6 +1852,75 @@ const isolation = {
   run: adminProcedure('alerts.manage').output(isolationCheckSchema),
 };
 
+// The registry of tenant databases (docs/design/part-30.md 2.13 and 4.2, Q30.30): each row of
+// `platform.databases` with its number of tenants and what the last migration left there. Never a
+// credential, and never the reference the host gave the database.
+export const databaseEntrySchema = z.object({
+  id: z.string(),
+  kind: z.enum(['shared', 'dedicated', 'restore']),
+  host: z.enum(['neon', 'postgres', 'local']),
+  region: z.string(),
+  state: z.enum(['preparing', 'active', 'draining', 'disabled', 'retired']),
+  /** Whether new tenants are placed on it (while it is `active`). */
+  acceptsNew: z.boolean(),
+  maxTenants: z.number(),
+  maxBytes: z.number(),
+  /** The tenants on it, closed ones included. */
+  tenants: z.number(),
+  /** Null until it was measured; `sizeMeasuredAt` is the ISO time of that. */
+  sizeBytes: z.number().nullable(),
+  sizeMeasuredAt: z.string().nullable(),
+  /** ISO time of its last activity; null when none was noted. */
+  touchedAt: z.string().nullable(),
+  /**
+   * Its migrations against those of the database that has the most: the same files (`ok`), fewer
+   * (`behind`) or others (`changed`). Null when no migration run noted its version.
+   */
+  schema: z
+    .object({
+      status: z.enum(['ok', 'behind', 'changed']),
+      applied: z.number(),
+      latest: z.string(),
+      migratedAt: z.string(),
+    })
+    .nullable(),
+  note: z.string().nullable(),
+});
+export type DatabaseEntry = z.infer<typeof databaseEntrySchema>;
+
+export const databaseUpdateInputSchema = z
+  .object({
+    id: z.string(),
+    acceptsNew: z.boolean().optional(),
+    state: z.enum(['active', 'draining', 'disabled']).optional(),
+    maxTenants: z.number().int().min(1).max(2_147_483_647).optional(),
+    maxBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
+    note: z.string().max(500).optional(),
+  })
+  .refine(({ id: _, ...changes }) => Object.values(changes).some((v) => v !== undefined), {
+    message: 'Name at least one change',
+  });
+export type DatabaseUpdateInput = z.infer<typeof databaseUpdateInputSchema>;
+
+const databases = {
+  /** Every database of the registry, by id, whatever its state. */
+  list: adminProcedure('databases.read').output(z.object({ rows: z.array(databaseEntrySchema) })),
+  /**
+   * Changes the given settings of one row, with a staff audit row of what they were and are. An id
+   * that is not there is `VALIDATION` `unknown_database`; a note with the `user:password@` of a URL is
+   * `holds_credentials`. `CONFLICT` with `DATABASE_IN_USE` (disabling
+   * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
+   * a database that is `preparing` or `retired`, but for giving a creation up: `preparing` to
+   * `disabled`; or bringing one into service that never passed the gate of the operator's command, or
+   * whose credentials changed since: `pnpm db:databases set --state active` runs it) or
+   * `DATABASE_BEHIND` (bringing one into service, or letting it take new tenants, while its schema is
+   * not `ok`). Closing a database is refused for its tenants only.
+   */
+  update: adminProcedure('databases.manage')
+    .input(databaseUpdateInputSchema)
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 // The platform's default design pack (QDSN.3, QDSN.6; track TDSNS): the pack every workspace
 // shows unless it has its own choice and the feature `design.packs`. Every role that can open the
 // admin app reads it; `design.manage` changes it.
@@ -2186,6 +2285,8 @@ export const rolloutTargetSchema = z.object({
     })
     .nullable(),
   issues: z.array(issue),
+  /** Of the upgrade as planned, once written of that write, once rolled back of the rollback. */
+  notices: upgradeNotices,
   errorCode: z.string().nullable(),
   errorMessage: z.string().nullable(),
   appliedAt: z.string().nullable(),
@@ -2195,6 +2296,10 @@ export const rolloutRollbackResultSchema = z.object({
   refused: z.array(z.object({ tenantId: z.string(), code: z.string() })),
   /** Applied targets matching the filter this call did not take: call again. */
   left: z.number().int(),
+  /** What the rollback says of tenants it rolled back; only when there is some. */
+  notices: z
+    .array(z.object({ tenantId: z.string(), notices: z.array(upgradeNoticeSchema) }))
+    .optional(),
 });
 export type RolloutEntry = z.infer<typeof rolloutSchema>;
 export type RolloutDetail = z.infer<typeof rolloutDetailSchema>;
@@ -2697,6 +2802,7 @@ export const adminContract = {
   fleet,
   alerts,
   isolation,
+  databases,
   design,
   advertisingFunds,
   assistantSwitch,

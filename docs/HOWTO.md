@@ -209,7 +209,8 @@ Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, on
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
 
 A block whose page can be opened from the menu names what it reads first, so that the read starts
-when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+when the menu item is hovered: records in `data` (or in `lazyData`, when the code that works them out may
+not be in the first load), anything else by name in the optional `ahead`.
 The part of the data layer that owns the read offers that name (`offerAhead`,
 `packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
 
@@ -247,6 +248,13 @@ Return only nodes of the document model; HTML comes only from `buildDocument`, n
 
 Where the definitions live now (track T10A): the pure halves are in `packages/print/src/blocks/` (one file per block; its settings half in `settings/`, entry `@erp/print/blocks/settings`). Add the definition to `printBlockDefs` in `packages/print/src/blocks/index.ts`; `registerPrintBlocks(registry)` registers every entry of that list, and the server calls it once (`packages/server/src/print/build.ts`). Every settings property has a `title` and an `x-label` that is a key of the screen catalog (`records:<type>.settings.<key>`, under `records.print` of `packages/i18n/locales/en.json`); every paper text a definition asks `ctx.t` for is in `packages/server/src/print/locales/en.json`; `packages/print/test/blocks/labels.test.ts` fails on a missing one. The printed record is `page.id` and its type `page.$typeId` in the scope (`printedRecord`, `recordNeed`). `needs` returns members the walk loads for you: `fields` (field ids of the printed record), `via` (a path of reference fields to a related record) and `formulas` (formula texts evaluated on the records the person sees). Add a test per block beside the others in `packages/print/test/blocks/`, built on `fake-ctx.ts` (a fake `PrintCtx` with maps of types, records, formulas and catalog texts).
 
+**An inner print block on screen** (track TUI10). It has no folder under `packages/blocks/src/blocks/`: `registerTemplateParts` (`@erp/blocks/template-parts`) registers every entry of `printBlockSettings` but the two roots, for the builder and the AI's block catalogue only.
+
+1. Add its settings half to `printBlockSettings` (`@erp/print/blocks/settings`).
+2. Add its `case` in `packages/blocks/src/template-parts/summary.ts`: the one line the canvas draws after the block's name. A field or type that is not among `recordTypes` leaves the name alone, and a formula is never quoted.
+3. Add the name `builder.pages.block.<type>` and the settings labels to `packages/i18n/locales/en.json`, run `pnpm i18n:test-language` and `pnpm ai:catalogue`, and extend `packages/blocks/test/template-parts/parts.test.tsx`.
+4. If its printed HTML writes a new element, attribute, CSS function or at-rule, allow it in `packages/blocks/src/document/allow.ts`, else the preview refuses the whole document.
+5. If it has a list that hidden fields can empty, or settings that name another element by its key, add its line to `packages/config/src/setting-ties.ts`.
 
 ## How to print from a job
 
@@ -261,16 +269,22 @@ Use this when a background job or a part of the server needs a PDF or an e-mail 
 
 ## How to build a report page
 
-A report is an ordinary page with `report.*` blocks; there is no report object (track T10B, `docs/ARCHITECTURE.md`, "Report pages and exports"). The screens for it are deferred (`autobuild/UI_DEFERRED.md`), so today a page is written as configuration data and tested through the API and the print path.
+A report is an ordinary page with `report.*` blocks; there is no report object (track T10B, `docs/ARCHITECTURE.md`, "Report pages and exports"). A builder makes one from "New page", "Report page", in the page list and edits it in the page editor (track TUI10); it can also be written as configuration data, as `e2e/fixtures/gallery/report.json` is.
 
-1. **Variables.** In the page body declare the parameters as `vars` (`PageVariable`: `name`, `type` of `text`, `number`, `boolean`, `date` or `id`, optional `initial`). A period is two `date` variables (for example `from` and `to`). The block `report.params` sets them (items of kind `period`, `record`, `choice`, `user`, `text` or `number`; a period item names `fromVar`, `toVar` and an `initial` period such as `last12Months`, which applies only while both are null). The export sends the values of these variables and nothing else.
+1. **Variables.** In the page body declare the parameters as `vars` (`PageVariable`: `name`, `type` of `text`, `number`, `boolean`, `date` or `id`, optional `initial`). A period is two `date` variables (for example `from` and `to`). The block `report.params` sets them (items of kind `period`, `record`, `choice`, `user`, `text` or `number`; a period item names `fromVar`, `toVar` and an `initial` period such as `last12Months`, which applies only while both are null and, in an export, only when the request sent neither). The export sends the values of these variables and nothing else; send every variable of the page, the empty ones too, so that "All time" on the page is all time in the file.
 2. **Blocks.** Put the blocks under the page root: `report.table` (`groupBy`, optional `thenBy`, `measures` of `count`, `sum` or `avg` with a `key`, `calculated` columns, `sort`, `totalRow`), `report.pivot` (`groupBy`, `thenBy`, one `measure`, `maxColumns`, at most 50), `report.chart`, `report.compare` (this period against the earlier one), `report.list` and `report.export`. Each names a `typeId` and an optional `filter` (JSON, never code). Every settings property has a title and a label key; use the settings files in `packages/print/src/report/settings/` as the list of what a block accepts.
 3. **Range.** To limit a block by a period, set its `range` to `{ fieldId, fromVar, toVar }`: a `date` or `date-time` field and the two variables. Both days are included. The block adds the two conditions after its own filter; do not write them into `filter`. `report.compare` reads the same range and compares it with the earlier one (`comparisonRange`).
 4. **Measures and calculated columns.** A measure is `{ key, fn, field?, label? }` as the block `figure` has it. A calculated column is `{ key, label, formula, format }` (`number`, `money` or `percent`) and its formula uses the measure keys as names (lower case with digits and underscores: a key with capitals cannot be named). A column that is wrong prints empty and the export counts it.
 5. **Export block.** `report.export` lists `formats` (`pdf`, `xlsx`) and the paper of the PDF (`A4` by default, or `Letter`; `orientation`). It prints nothing; it is what the screen offers, and the export reads the page's paper from it.
-6. **Export from code.** Call the procedure `reports.export` with `{ pageId, vars, format }` (feature `reports.export`); it queues the job `reports.export.pdf` or `reports.export.xlsx` and answers `{ outputId }`; the person is told by the notification `report.ready` or `report.failed` and finds the file in their files. From a block use `useReports().exportPage({ format })`. From server code you may create the output row (`source = 'report'`) and queue the job in your own change, as part 8 may; never write `tenant.print_outputs` any other way, and never call `exportReport` as the system.
+6. **Export from code.** Call the procedure `reports.export` with `{ pageId, vars, format }` (feature `reports.export`); it queues the job `reports.export.pdf` or `reports.export.xlsx` and answers `{ outputId }`; the file holds the page as the person sees it (`reportPageOf`), so what names a field hidden from them is not in it and nothing says so; the person is told by the notification `report.ready` or `report.failed` and finds the file in their files. From a block use `useReports().exportPage({ format })`. From server code you may create the output row (`source = 'report'`) and queue the job in your own change, as part 8 may; never write `tenant.print_outputs` any other way, and never call `exportReport` as the system.
 7. **Texts.** The words a report prints come from the paper catalog (`reports` in `packages/server/src/print/locales/en.json`) and its settings labels, notices and errors from the screen catalog (`reports` and `records:report.<name>.settings.<key>` under `records.report` of `packages/i18n/locales/en.json`); add both for a new setting. `packages/print/test/report/labels.test.ts` fails on a missing one.
 8. **Tests to copy.** `packages/print/test/report/table.test.ts` (settings, needs, print, sheet, hidden column), `range.test.ts`, `calc.test.ts` and `sheets.test.ts`, built on the fake context of `packages/print/test/blocks/fake-ctx.ts` and `packages/print/test/report/fixtures.ts`; for the server side `packages/server/test/reports/export.test.ts` and `support.ts`. Then run `pnpm verify`.
+
+**A report block on screen** (track TUI10; `report.table` is the exemplar). First the definition in `@erp/print/report` (settings half in `settings/`, `print` and `sheet`), and its needs and model exported by `screen-entry.ts`. Then:
+
+1. `packages/blocks/src/blocks/report.<name>/`: `settings.ts` (re-export of the settings half), `definition.ts` (the settings definition, the feature as a literal, `component` and `lazyData` as one `import()`), `query.ts` (what it reads, keyed the same for the component and the prefetch; nothing when the person does not see a type or field it names), `Component.tsx`. Register it in `standard.ts`. The definition imports nothing but settings, so that the first load does not grow (`pnpm bundle:report`).
+2. Read through `Load`, draw in `ReportFrame` (loading, empty, error, "As of") with the printed model; see `docs/BLOCKS.md`, "Report blocks". Texts of the screen are under `reports:screen` and errors come from `report/errors.ts`, by code.
+3. Add it to the tables of `packages/config/src/setting-ties.ts` and `page-rest.ts` as far as they apply, and give it a sample in `packages/builder/test/forms/settings-form.test.tsx`, a line in `packages/blocks/test/page-rest.test.ts` and in the list of `tools/ai/test/block-catalogue.test.ts`; run `pnpm ai:catalogue`.
 
 ## Add a record type to the CRM template
 
@@ -559,8 +573,61 @@ of `docs/WORKFLOWS.md`. Add its feature key as in "Add a feature key".
 In `src/steps/index.ts` the type goes, after its import, into both lists there (the definitions
 and `stepSchemas`) at the same position; loading the module throws when the two differ.
 
-The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
-not built yet). The runner in the engine is `defineStepRunner(type, run)` in
+The form in the editor (track TUI04) is one file `packages/builder/src/workflow-editor/steps/<Type>.tsx` with a
+`default` export, and one line in `packages/builder/src/workflow-editor/steps/index.ts`. It gets `step` (a copy),
+`onChange(next)` and `body` (`StepFormProps`, `steps/types.ts`); the drawer (`StepDrawer.tsx`) draws the name,
+checks the copy and saves. A form saves nothing itself, writes only what the person chose and keeps members it
+does not know; problems of the check come from `useIssues('steps.<id>.<member>')`; a formula is `StepFormula`
+inside `FormBodyProvider`. An example, cut from `steps/Wait.tsx` (`// …` marks what is left out):
+
+```tsx
+export default function Wait({ step, onChange, body }: StepFormProps<WaitStep>) {
+  const { t, i18n } = useTranslation('workflowEditor');
+  const id = useId();
+  const hoursIssues = useIssues(`steps.${step.id}.hours`);
+  // …
+  return (
+    <FormBodyProvider value={body}>
+      // …
+          <Label htmlFor={`${id}-amount`}>{t('steps.wait.amount')}</Label>
+          <Input
+            id={`${id}-amount`}
+            inputMode="numeric"
+            value={amount}
+            aria-invalid={errors.length > 0 || undefined}
+            aria-describedby={errors.length > 0 ? `${id}-problem` : undefined}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              onChange(withHours(step, e.target.value, unit));
+            }}
+          />
+          // …
+          <ErrorList id={`${id}-problem`} errors={errors} />
+        // …
+        <StepFormula
+          label={t('steps.wait.date')}
+          hint={t('steps.wait.dateHint')}
+          value={step.until?.formula ?? ''}
+          path={`steps.${step.id}.until`}
+          stepId={step.id}
+          required
+          onChange={(formula) => onChange({ ...step, until: { ...step.until, formula } })}
+        />
+      // …
+    </FormBodyProvider>
+  );
+}
+```
+
+Beside the form: the line of its card in `words` of `workflow-editor/step-words.ts`; its icon in `ICONS` of
+`workflow-editor/StepCard.tsx`; its texts in the catalog namespace `workflowEditor` (`steps.<type>.name` and the
+form's own, then `pnpm i18n:test-language`); where a fresh step needs a preset text or an answer first,
+`workflow-editor/AddStep.tsx`; where the run history should show a part of its output, `reducedOutput` in
+`packages/server/src/procedures/workflows.ts`. Its test is a table of stored steps, each shown and saved untouched
+with nothing changed (as "saving an untouched %s step changes nothing" in
+`packages/builder/test/workflow-editor/steps-records.test.tsx`), and what each control writes.
+
+The runner in the engine is `defineStepRunner(type, run)` in
 `packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there. A runner file calls `defineStepRunner` once and
 gets a `StepContext`; it writes records through `ctx.principal.store` with `commandId: ctx.stepRun.commandId`
 (a repeated job then replays the same write), calls the outside only through `callConnector` or
@@ -585,7 +652,7 @@ The `ai` step (track T13F) shows each part of a step type: the `Step` member `ai
 
 An outside system starts a workflow whose trigger is `webhook` with a signed call:
 `POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made with `workflowHooks.create`
-(in Settings, Workflows once that screen is built, `autobuild/UI_DEFERRED.md`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
+(in Settings, Workflows, "Addresses" of a workflow that starts by an incoming call); its secret is shown once (`workflowHooks.rotate` makes a new one). The
 tenant needs the keys `workflows.core` and `workflows.incoming`.
 
 Sign the raw body: the header `x-erp-signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256 of
@@ -960,12 +1027,14 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:portal`, `pnpm seed:portal`, `pnpm bundle:report --app portal` | the browser suite of the customer portal (`e2e/portal`); the demonstration portal, after `pnpm seed`; the size of the portal app (first load at most 250 kB, with the page runtime 330 kB) |
 | `pnpm modules:catalogue` | writes the two `catalogue.json` files of the views and operations ("Name a module's view or operation") |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm db:create --id <id> --kind dedicated\|shared --region <region> --host neon\|postgres\|local`, `pnpm db:create --remove <id> --confirm <id>` | makes a tenant database, or removes a retired one (track TS6B; "Create a dedicated database") |
+| `pnpm db:versions [--gate] [--json] [--target <t>]` | the migration status of every database: `ok`, `behind`, `changed`, `ahead`, `unreachable`; `--gate` exits 1 on `behind`, `changed` or `unreachable` |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
 | `pnpm dev:workspace [--target dev\|e2e]` | the staff workspace app on `http://work.localhost:5175` with its API on 3005, beside the stack (database migrated and seeded); it stands for `WORKSPACE_TENANT_HOST` (default acme), which needs the feature `staff`, else everything but `/api/health` is 404 |
-| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until track TS6B has landed) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -2926,6 +2995,37 @@ A data source kind is where rows come from. `connector` is the one there is (`pa
 4. Copy `packages/server/test/datasources/procedure.test.ts` for the refusals and the answer, and `cache.test.ts` and `leak.test.ts` for the cache across tenants and for secrets.
 5. Source and quota: a kind that calls through `connectorRows` records its call with a `source` (`connector_calls.source`; the types of `connectorRows` allow `datasource` and `import`, the column also holds `script`). The procedure counts every call that left the platform in the quota `datasources.calls_month`; if your kind has error codes of its own for calls it made, add them to `callLeft` in `limits.ts`.
 
+## Create a dedicated database
+
+Track TS6B. One command makes the database, its login roles and its credentials, migrates it and checks it. What must hold before it takes a tenant: `docs/RUNBOOK.md`, "Create a dedicated database". The variables are those of the commands under "Register a database and its credentials", and `NEON_API_KEY` for Neon.
+
+- Neon (`eu` or `na`): `pnpm db:create --id <id> --kind dedicated --region eu --host neon`
+- Another PostgreSQL 16 host, an empty database made by hand (Canada: `--region ca`): `printf '%s' "$OWNER_URL" | pnpm db:create --id <id> --kind dedicated --region ca --host postgres --owner-url-stdin`
+- A local stand-in (after `pnpm db:setup`; refused in production): `pnpm db:create --id <id> --kind dedicated --region eu --host local --target dev`
+
+A run that stopped is resumed by the same command with the same `--id`, `--kind`, `--region` and `--host`. It prints a line for each stage:
+
+| Line | The stage did |
+| --- | --- |
+| `<id>: registered` | the registry row, state `preparing`, takes no tenant |
+| `<id>: empty database at <host>` | the host made the database, or the owner's URL was checked |
+| `<id>: roles ready` | the login roles of `DATABASE_ROLES` |
+| `<id>: credentials stored` | one sealed URL per role (the queue's only with its key ring) |
+| `<id>: migrated` | the tenant migrations and the database's own id |
+| `<id>: roles checked` | the client and admin logins were judged safe |
+| `<id>: active in <n> s` | state `active`, still closed to tenants |
+
+Then `pnpm db:versions` shows it `ok`.
+
+## Add a login role
+
+A new login role of a tenant database (track TS6B). It changes permissions, so it needs the independent review of `CLAUDE.md`.
+
+1. One line in `DATABASE_ROLES` (`packages/db/src/hosts/database-roles.ts`): name, credential, pooled or direct, attributes.
+2. The same role in `roles` of `tools/db/lib.mjs`, so that `pnpm db:setup` makes it locally; `packages/db/test/hosts/roles.test.ts` compares the two lists.
+3. Every database that exists already needs the role made by hand, with its password, **before** the migration that grants to it: `pnpm db:create` does not revisit an `active` database.
+4. The grants come by a migration. The standby's fence lets in `erp_migrator`, `erp_replicator` and `erp_backup` only (`tools/standby/fence.mjs`).
+
 ## Register a database and its credentials
 
 A further tenant database (track TS6A; `docs/ARCHITECTURE.md` section 3). The commands run as
@@ -2934,15 +3034,18 @@ addresses) and `DATABASE_SECRET_KEYS`, or pass `--target <t>` for a local target
 prints a URL, password or key.
 
 1. Create the database and its roles as for `main` (`docs/HUMAN_TODO.md` section 3).
+   Since track TS6B, `pnpm db:create` does steps 1 to 5 in one command ("Create a dedicated database").
 2. `pnpm db:databases add --id <id> --kind shared --region eu --host neon` (also `--note`; kinds
    `shared`, `dedicated`, `restore`; hosts `neon`, `postgres`, `local`). The row is `preparing`
    and does not accept tenants. The id is lower case, digits and `_`, at most 31 characters.
+   Since track TS6B `--region` must be a row of `platform.regions` (today `eu`, `ca`, `na`); another one is refused and nothing is written.
 3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
    address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
    database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
    credentials, so every later release needs this variable too: the CI job `migrate`
    (`.github/workflows`) passes only the platform URL and `main`'s, so store the address as a
    GitHub Actions secret and add it to the `env` of that job before the database takes tenants.
+   Since track TS6B: `pnpm db:migrate --all` reads the sealed `migrator` credential, so a registered database needs no variable, for a release neither. The sentences above about the CI job `migrate` and its GitHub secret no longer hold: the job runs `pnpm standby:migrate --all` (which is `pnpm db:migrate --all` without a standby) and needs `DATABASE_SECRET_KEYS` only.
 4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
    URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
    that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
@@ -2957,6 +3060,7 @@ prints a URL, password or key.
 5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
    refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
    pending tenant migration.
+   Since track TS6B opening also logs in with every other stored credential (`client`, `admin`, `backup`, and `dispatch`, which needs `DATABASE_DISPATCH_SECRET_KEYS` in the shell) and refuses an unsafe or wrong login, or one that reaches another database than the migrator's. For a hosted database, store no `dispatch` credential before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS` (`docs/RUNBOOK.md`, "Create a dedicated database": Store no `dispatch` credential for a hosted database before that); until then `DISPATCH_TENANT_DATABASE_URL_<ID>` names the queue.
 6. `pnpm db:databases list` shows every row with the roles that have a credential.
    `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
    new database (the start-up role check covers only environment URLs). It connects as the role
@@ -2982,7 +3086,25 @@ the direct address:
   restart the workers.
   That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
   sleeping one;
+  no longer since step TS6BS14c: it asks the registry's shared databases in service only, whatever a
+  variable names. The client and staff API projects need the variable only until the workers run
+  (`docs/RUNBOOK.md`, "Run the job workers", item 5);
+  since step TS6BS14d the sentence "For a hosted database do not store this one yet" no longer holds.
+  This credential has a key ring of its own, `DATABASE_DISPATCH_SECRET_KEYS`, which only the two job
+  workers and your machine hold. Store it **once both workers run with that ring, not before**:
+  `set-credential --role dispatch` (refused without the ring), then `pnpm db:databases set --id <id>
+  --state active` (below; it needs the ring too). It then takes the place of the variable. While no
+  worker runs, the scheduled calls of the two projects cannot open it: there the database keeps its
+  variable. `pnpm db:create` stores it by itself when the ring is set, and says what to do when not;
 - `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
+
+After a new `dispatch` credential of an `active` database (as after one of `client`, `admin` or
+`migrator`) run `pnpm db:databases set --id <id> --state active`, without `--accepts-new`: step 5 as
+it stands would let new tenants into a database you had closed to them. It runs the gate, which has
+not looked at the new credential yet. The database goes on serving without it, but until then staff
+can neither open it again once it was closed nor switch `accepts_new` on while it is open. A
+`draining` database passes the gate again only when it goes back to `active`. A new `backup`
+credential needs nothing.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
@@ -2995,13 +3117,14 @@ setup migrates it once per run, registers `b` and sets the run's `logs` flag on 
 
 ## Add a region
 
-A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until track TS6B has landed.
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed (`docs/RUNBOOK.md`, "Open the North American region").
 
 1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
 2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
 3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
-4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the steps of the EU client, the admin and the North American project only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
 5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+   Since track TS6B: the region has its entry in `NEON_REGIONS` of that file when Neon is to host it (`eu`, `na`); a region the host lacks is refused there, and takes `--host postgres`.
 
 Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 
@@ -4724,7 +4847,10 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
 ## Add a part of the personal layer
 
 For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
-separated from a colleague's by your code alone.
+separated from a colleague's by your code alone. The first part that is built, and the example to follow, is own pages
+("Own pages" there): migration `4730_personal_pages.sql`, the statements in `packages/server/src/personal/pages.ts`,
+the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the rows
+`packages/server/test/personal/rows/tup3.ts`.
 
 ### The table
 
@@ -4743,6 +4869,11 @@ separated from a colleague's by your code alone.
    table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`
    (`packages/server-admin/src/restore/versions.ts`) when its rows are deleted for good. Call no other column
    `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
+   `REMOVALS` goes by the audit action, which is `personal.changed` for every part and for the sweep: the audit
+   function of the removal names the row's last version, `{ version }`, as `removeOwnPage` does. An entry with an
+   empty detail does not do: the restore then has only the number of all entries of that member to go by. That is
+   high enough while no restore has raised the versions (higher than needed does no harm). After one it can be too low,
+   and a removed row comes back under a version a browser may still hold for other content.
 
 ### The code
 
@@ -4754,10 +4885,12 @@ separated from a colleague's by your code alone.
 - Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
   and `$2`.
 - Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
-  stands. Without it an erasure can miss rows; called later it can deadlock. `part` is `layout`, `fields` or `pages`:
+  stands (`changePages` of `pages.ts` does it for all three changes). Without it an erasure can miss rows; called later
+  it can deadlock. Changes of more than one row read them `order by id for update`, as the batches of `forget` do. `part` is `layout`, `fields` or `pages`:
   `share` has no mark, so a change of a share marks `pages`, whose page it shows (`on` is true, the page is there).
 - A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
-  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
+  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out, as it leaves out a
+  row of the change feed with the subject `personal` and a user (give `feed` that subject and no other). The batches of the
   sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
   topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
   in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).

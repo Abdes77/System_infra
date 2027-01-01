@@ -5,10 +5,10 @@
 // people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
 // unit lookup of `org-units.ts`; with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
-// and that feature the history of a record (`history.ts`); with `print.*` the printing of
-// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
-// `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
-// (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
+// and that feature the history of a record (`history.ts`); with `print.*` the printing, made files
+// and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
+// computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
+// meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
 // (`files.ts`); with `call` of its own the views of the modules (`modules.ts`). A read that names a
 // view of the configuration (`viewId`) is expanded by `views.ts` to the view's ordinary query first
 // (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
@@ -33,6 +33,7 @@ import {
   type MoneyState,
   type PageScope,
   type PeopleLookup,
+  type PeopleNamesState,
   type PeopleState,
   type RecordOpener,
   type RecordState,
@@ -156,7 +157,13 @@ import {
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
 import { askFor } from './own.ts';
-import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+import {
+  createEmailTemplatesRuntime,
+  createOutputsRuntime,
+  createPrintRuntime,
+  type PrintApi,
+  PrintLanguage,
+} from './print.ts';
 import {
   CURRENCIES_FEATURE,
   labelsOptions,
@@ -361,6 +368,8 @@ export interface RuntimeDataProviderProps {
    * one listed here; without them every data source is `data_source_unavailable`.
    */
   dataSources?: readonly ResolvedDataSource[];
+  /** The builder's preview as oneself (`BlockRuntime.building`). */
+  building?: boolean;
   /**
    * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
    * it on. Without it nothing is read from the device and no change waits in a queue.
@@ -717,7 +726,9 @@ function useRecordsImpl(
         nextPage(client, listKey(tenantId, asked), fetchNextPage);
       }
     },
-    refetch: () => void refetch(),
+    refetch: async () => {
+      await refetch();
+    },
   };
 }
 
@@ -758,7 +769,13 @@ function useTotalsImpl(
     enabled: read.error === null,
   });
   if (read.error) {
-    return { status: 'error', groups: [], truncated: false, error: read.error, refetch: noop };
+    return {
+      status: 'error',
+      groups: [],
+      truncated: false,
+      error: read.error,
+      refetch: async () => {},
+    };
   }
   const shown = shownOf(q, client, totalsKey(tenantId, asked), view);
   const data = shown.withheld ? undefined : q.data;
@@ -771,7 +788,9 @@ function useTotalsImpl(
     ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
     ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
-    refetch: () => void q.refetch(),
+    refetch: async () => {
+      await q.refetch();
+    },
   };
 }
 
@@ -884,7 +903,7 @@ function usePeopleImpl(query: string): PeopleState {
   return { status: mapStatus(q.status), people: q.data ?? [] };
 }
 
-function useNamesImpl(ids: readonly string[]): Record<string, string> {
+function useNamesStateImpl(ids: readonly string[]): PeopleNamesState {
   const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
   // The remembered names have no observer: this hook is told when a refusal took them.
@@ -933,10 +952,18 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
   }
   // The same object while the names are the same, so that a block's effects do not run again.
   const signature = JSON.stringify(names);
-  return useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  const same = useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  // The names of an earlier answer (`placeholderData`) are not yet the answer for these ids.
+  const waits = missing.length > 0 && (q.isPlaceholderData || q.isPending);
+  const status = missing.length === 0 ? 'success' : waits ? 'pending' : mapStatus(q.status);
+  return { status, names: same };
 }
 
-const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
+const peopleLookup: PeopleLookup = {
+  usePeople: usePeopleImpl,
+  useNames: (ids) => useNamesStateImpl(ids).names,
+  useNamesState: useNamesStateImpl,
+};
 
 // ---------- org units ----------
 
@@ -1403,6 +1430,7 @@ export function RuntimeDataProvider({
   views,
   recordTypes,
   dataSources,
+  building = false,
   offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
@@ -1443,6 +1471,7 @@ export function RuntimeDataProvider({
         views={views}
         recordTypes={recordTypes}
         dataSources={dataSources}
+        building={building}
         offline={offline}
       >
         {children}
@@ -1461,6 +1490,7 @@ function MeGate({
   views,
   recordTypes,
   dataSources,
+  building,
   offline,
 }: {
   api: RuntimeApi;
@@ -1472,6 +1502,7 @@ function MeGate({
   views: readonly ResolvedView[] | undefined;
   recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
+  building: boolean;
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
@@ -1568,8 +1599,9 @@ function MeGate({
   // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
   const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
+  /** What a press asks for: for this user, and for nobody after them. */
+  const ask = useMemo(() => askFor(cache), [cache]);
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    const ask = askFor(cache);
     /** The call for the user who asks, with its refusal in the runtime's words. */
     const own = <T,>(call: () => Promise<T>): Promise<T> =>
       ask(call).catch((error: unknown) => {
@@ -1594,7 +1626,7 @@ function MeGate({
           ...(jobs ? { jobs } : {}),
         }
       : undefined;
-  }, [hasCsv, api, client, cache, tenantId, jobs]);
+  }, [hasCsv, api, client, cache, ask, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1625,39 +1657,54 @@ function MeGate({
     }
     return runner;
   }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
-  // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
-  // preview also needs `print.emails`.
-  // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
+  // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
+  // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
+  // `print.templates` alone; each also needs its part of `print.*` in the client.
+  // The memos hang on `api`, not on `api.print`: an oRPC client answers each property read with a
   // new proxy, which would make a new member (and runtime) on every render.
-  const hasPrint =
-    (features?.includes('print.templates') ?? false) && api.print?.templates !== undefined;
-  const hasEmail =
-    hasPrint &&
-    (features?.includes('print.emails') ?? false) &&
-    api.print?.emailPreview !== undefined;
+  const withTemplates = features?.includes('print.templates') ?? false;
+  const withExport = features?.includes('reports.export') ?? false;
+  const hasOutputs = (withTemplates || withExport) && api.print?.outputGet !== undefined;
+  const hasEmails =
+    (features?.includes('print.emails') ?? false) && api.print?.emailPreview !== undefined;
+  const hasPrint = withTemplates && api.print?.templates !== undefined;
+  const outputs = useMemo(
+    () =>
+      hasOutputs && api.print
+        ? createOutputsRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
+        : undefined,
+    [hasOutputs, api, cache],
+  );
+  const emails = useMemo(
+    () =>
+      hasEmails && api.print
+        ? createEmailTemplatesRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
+        : undefined,
+    [hasEmails, api, cache],
+  );
   // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
   // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
-  const hasReports =
-    (features?.includes('reports.export') ?? false) && api.reports?.export !== undefined;
+  const hasReports = withExport && api.reports?.export !== undefined;
   const printLang = useRef<string | null>(null);
   const reporter = useMemo(
     () =>
       hasReports && api.reports
-        ? createReportsRuntime(api.reports, { language: () => printLang.current })
+        ? createReportsRuntime(api.reports, { language: () => printLang.current, ask })
         : undefined,
-    [hasReports, api],
+    [hasReports, api, ask],
   );
   const printer = useMemo(
     () =>
-      hasPrint && api.print
+      hasPrint && api.print && outputs
         ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
-            withEmail: hasEmail,
             mine: cache.mine,
+            outputs,
+            emails,
           })
         : undefined,
-    [hasPrint, hasEmail, api, cache],
+    [hasPrint, outputs, emails, api, cache],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
@@ -1780,6 +1827,8 @@ function MeGate({
             ...(timeline ? { timeline } : {}),
             ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(outputs ? { outputs } : {}),
+            ...(emails ? { emails } : {}),
             ...(recordFiles && { recordFiles }),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
@@ -1788,6 +1837,7 @@ function MeGate({
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
+            ...(building ? { building } : {}),
             ...(modules ? { modules } : {}),
             ...(hasChat
               ? {
@@ -1838,6 +1888,8 @@ function MeGate({
       timeline,
       hasRecordHistory,
       printer,
+      outputs,
+      emails,
       recordFiles,
       formulasAccess,
       reporter,
@@ -1845,6 +1897,7 @@ function MeGate({
       dataSourcesAccess,
       inbox,
       meetings,
+      building,
       modules,
     ],
   );
