@@ -40,6 +40,7 @@ import {
   openBillingEvents,
 } from '../../src/fleet/billing-events.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
+import { staffNotEnrolledRule } from '../../src/fleet/staff-enrolment.ts';
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
 
@@ -346,6 +347,7 @@ describe('the rules', () => {
         },
       ],
       ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
+      ['staff_not_enrolled', 'warning', 'platform', 3600, { staffId: 'uuid' }],
       [
         'experiment_figures_missing',
         'warning',
@@ -654,7 +656,11 @@ describe('rulesPart', () => {
     const billing = billingEventOpenRule(
       async () => (await openBillingEvents()).filter((id) => id.includes(SUFFIX)).length,
     );
-    const rules = FLEET_RULES.map((r) => (r === BILLING_EVENT_OPEN_RULE ? billing : r));
+    // The staff users of other files are not this one's to count either: that rule gets nobody.
+    const rules = FLEET_RULES.map((rule) => {
+      if (rule === BILLING_EVENT_OPEN_RULE) return billing;
+      return rule.code === 'staff_not_enrolled' ? staffNotEnrolledRule(async () => []) : rule;
+    });
     expect(rules).toContain(billing);
     const part = rulesPart(rules, {
       queueOf,
@@ -671,7 +677,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 18 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

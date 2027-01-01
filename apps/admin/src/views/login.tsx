@@ -15,7 +15,13 @@ import {
 import { QrCode, secretOf } from '../qr';
 
 type Step = 'email' | 'code' | 'authenticator' | 'enrol';
-type Problem = 'sendFailed' | 'codeRefused' | 'authenticatorRefused' | 'enrolFailed' | null;
+type Problem =
+  | 'sendFailed'
+  | 'codeRefused'
+  | 'authenticatorRefused'
+  | 'enrolFailed'
+  | 'enrolClosed'
+  | null;
 
 export function LoginPage() {
   const { t } = useTranslation('admin');
@@ -39,6 +45,7 @@ export function LoginPage() {
       } else if (step === 'code') {
         const next = await verifyEmailCode(email.trim(), code.trim());
         if (next === 'refused') setProblem('codeRefused');
+        else if (next === 'closed') setProblem('enrolClosed');
         else if (next === 'authenticator') setStep('authenticator');
         else {
           const found = await startEnrolment();
