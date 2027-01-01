@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Package tests: owed, with TWS12S10
+Package tests: owed, GitHub run 53112814102 on commit 1e66628abc8a123bda70c32965259a1590537cda goes on
 
 Joined: built on the second machine, claude/final-build-tws12-b 9ac08457f35aef1de2bceb8e28b38629740f444b (with the commits below it: 1cb6375d3bf2dd891cecb8ea9a03d642b8869b15, 9c90216242fc406b01209007e7fcab09477494d7), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on fa3152c6690eb8a597250473e5a2fef81f865986; changed on both sides and put together by Git: packages/server-admin/test/sites/support.ts
 

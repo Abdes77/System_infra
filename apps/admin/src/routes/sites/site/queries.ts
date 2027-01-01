@@ -29,15 +29,24 @@ export const lookQuery = ({ tenantId, siteId }: SiteName, versionId: string, ope
     refetchOnReconnect: false,
   });
 
+/** Ends the wait for the sign-in of an earlier press. */
+let forgetWay = (): void => {};
+
 /**
  * Signs out and, once the same person has signed in again in this page, goes back to `back`. The
- * sign-in lands on the list of customers; from there the way leads on. Somebody else stays there.
+ * sign-in lands on the list of customers, whatever the role; from there the way leads on. Somebody
+ * else stays there. Whoever gets past the sign-in page to another page (signed in in another tab,
+ * then "Back") has gone a way of their own: nothing leads them anywhere later.
  */
 export async function signInAgain(router: ReturnType<typeof useRouter>, back: string) {
   const mine = knownStaffId();
-  const stop = router.subscribe('onResolved', ({ toLocation }) => {
+  // A sign-out that did not arrive leaves the session: the sign-in page then leads straight back.
+  await signOut().catch(() => {});
+  forgetWay();
+  forgetWay = router.subscribe('onResolved', ({ toLocation }) => {
+    if (toLocation.pathname === '/login') return;
+    forgetWay();
     if (toLocation.pathname !== '/tenants') return;
-    stop();
     void queryClient
       .fetchQuery(meQuery())
       .then((me) => {
@@ -45,7 +54,5 @@ export async function signInAgain(router: ReturnType<typeof useRouter>, back: st
       })
       .catch(() => {});
   });
-  // A sign-out that did not arrive leaves the session: the sign-in page then leads straight back.
-  await signOut().catch(() => {});
   await router.navigate({ to: '/login' });
 }

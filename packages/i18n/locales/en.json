@@ -5749,13 +5749,13 @@
           "button": "Stop the website",
           "change": "Change the reason of the stop",
           "title": "Stop this website?",
-          "text": "It goes off the web at once, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again.",
+          "text": "It goes off the web within 90 seconds, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again.",
           "titleAgain": "Change why it is stopped?",
           "textAgain": "It stays off the web. With another reason the admins are told the new one; with the same reason nothing changes and nobody is told.",
           "code": "Reason the company is told",
           "choose": "Choose a reason",
           "confirm": "Stop",
-          "done": "The website is stopped."
+          "done": "The website is stopped. Its last pages are gone within 90 seconds."
         },
         "endStop": {
           "button": "End the stop",
@@ -5783,7 +5783,8 @@
           "confirm": "Put on the main domain",
           "done": "The website has the main domain now.",
           "notHere": "The main domain can only be given to the website of your own company.",
-          "unknown": "Your role cannot read whether this is your own company. The server refuses the main domain for any other.",
+          "unknown": "It is not known here whether this is your own company. The server refuses the main domain for any other.",
+          "noName": "The main domain can be given or taken only at the console's own address, which begins with \"admin.\". At this address its name is not known.",
           "refused": {
             "deletion_running": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses.",
             "deletion_begun": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses."

@@ -135,7 +135,14 @@ function Addresses({ site }: { site: StaffSiteDetail }) {
           {site.addresses.map((address) => (
             <li key={address.hostname} className="flex min-w-0 flex-col gap-0.5 text-sm">
               <span className="font-semibold">
-                <SiteAddress hostname={address.hostname} site={site} />
+                {address.status === 'active' && address.failingSince === null ? (
+                  <SiteAddress hostname={address.hostname} site={site} />
+                ) : (
+                  // It does not lead to this website: whoever has the name may show anything there.
+                  <bdi dir="ltr" className="wrap-anywhere">
+                    {address.hostname}
+                  </bdi>
+                )}
               </span>
               <span className="text-muted-foreground">
                 {t(`sites.one.addressKind.${address.kind}`)}

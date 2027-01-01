@@ -28,12 +28,13 @@ export function SitesReports({
   const list = useInfiniteQuery(reportsQuery(show));
   const [told, setTold] = useState<ToldMessage | null>(null);
 
-  const close = useQuestion<string, StaffSiteReport>({
+  const close = useQuestion<{ id: string; from: ReportsShow }, StaffSiteReport>({
     field: 'note',
-    send: (id, note) => api.staff.sites.reports.close({ id, note }),
-    done: (report) => {
-      // The report stays where it is, as the server now tells it; the other choices are read anew.
-      client.setQueryData<Pages>(reportsKey(show), (data) =>
+    send: ({ id }, note) => api.staff.sites.reports.close({ id, note }),
+    done: (report, { from }) => {
+      // The report stays where it is, as the server now tells it; the other choices are read anew,
+      // also the one that Back led to while this was sent.
+      client.setQueryData<Pages>(reportsKey(from), (data) =>
         data
           ? {
               ...data,
@@ -45,7 +46,9 @@ export function SitesReports({
           : data,
       );
       for (const other of ['open', 'done', 'all'] as const) {
-        if (other !== show) client.removeQueries({ queryKey: reportsKey(other) });
+        if (other === from) continue;
+        client.removeQueries({ queryKey: reportsKey(other), type: 'inactive' });
+        void client.invalidateQueries({ queryKey: reportsKey(other) });
       }
       return t('sites.reports.closed');
     },
@@ -83,7 +86,7 @@ export function SitesReports({
             }
           : null
       }
-      onClose={mayClose ? (id) => close.ask(id) : null}
+      onClose={mayClose ? (id) => close.ask({ id, from: show }) : null}
       question={close.state}
     />
   );
