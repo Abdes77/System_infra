@@ -25,6 +25,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/builder` | editors for pages, navigation, record types, fields, roles; version history | browser, lazy |
 | `apps/client` | tenant single-page app, its API entry (`server/index.ts`), service worker | static files + one Node function |
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
+| `apps/site` | the server of the tenants' websites, a hosting project of its own with no staff, member or portal route; its code is `packages/server/src/sites/` (track TWS1, "Websites (track TWS1)" below) | one Node function |
 | `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
@@ -126,6 +127,7 @@ blocks-staff  -> blocks
 jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
 regions       -> db (/id only)   (track TS7D; server and server-admin may import it)
 apps/worker   -> db, jobs, server  (track T02A, section 20; no app imports it)
+apps/site     -> db, server, site  (track TWS1; never blocks-staff, api-contract-admin, server-admin, apps/admin or builder)
 ai-evals      -> print (/html only)  (track TEVL; server-only like `egress`; no package imports it yet)
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
@@ -3326,7 +3328,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `sites` (feature `sites.core`, grant `customize`, lock-exempt) | `get`, `pause`, `withdraw` (track TWS1, S09, `packages/server/src/procedures/sites.ts`: what only shows or ends something goes on in every payment stage; `get` answers the site with its addresses, its live and previous version, whether one of them or the newest waits for staff, and the code of a stop; `withdraw` is refused for the live version, `site_version_live`) |
 | `sites` (feature `sites.core`, grant `customize`) | `list`, `create`, `rename`, `versions`, `previewLink`, `approve`, `feedback`, `resume`, `back` (track TWS1, S09: every change answers the site as `get` does; the refusals of a site's state are `CONFLICT` with the code of `SiteStoreError` as the reason, `site_limit` is `VALIDATION`; `approve` names the hash of the content the person saw and the `rev` of the site; `approve`, `back` and `resume` put something online and `previewLink` makes an address that outlives the session: the four are `FORBIDDEN` in a support session and in a preview; a yes, a withdrawal, a `pause` or a `resume` that changes nothing writes nothing; a site takes 30 yeses and, counted apart, 30 withdrawals an hour, else `VALIDATION` `rate_limited`; the address of a private link is in the answer of `previewLink` only; without a fit `SITES_DOMAIN` `create` is a logged error of ours; `versions` never holds a document) |
 | `sites` (feature `sites.edit`, grant `customize`) | `saveVersion` (track TWS1, S09: a document as the site's next version; what `@erp/site` refuses is `VALIDATION` with paths under `doc`, and `notes` say what is only worth a look) |
-| `siteImages` (feature `sites.edit`, grant `customize`) | `add` (track TWS1, S09: a picture from the caller's own scanned upload that no record holds, any other file is `NOT_FOUND`; made and stored by `safePicture` and `putSitePicture` with no transaction open, after the quota `storage.bytes` was asked for the bytes of all sizes; a picture the site has answers its id, writes nothing and needs no room of its own; the codes of a picture are `VALIDATION` at `fileId`; the function that runs it needs 1 GB of memory) |
+| `siteImages` (feature `sites.edit`, grant `customize`) | `add` (track TWS1, S09: a picture from the caller's own scanned upload that no record holds, any other file is `NOT_FOUND`; made and stored by `safePicture` and `putSitePicture` with no transaction open, after the quota `storage.bytes` was asked for the bytes of all sizes; `CONFLICT` `files_not_configured`, or `site_image_gone` when another call took the same picture away twice in a row; a picture the site has answers its id, writes nothing and needs no room of its own; the codes of a picture are `VALIDATION` at `fileId`; the function that runs it needs 1 GB of memory) |
 | `siteDomains` (feature `core`, grant `customize`) | `list`, `remove` (track TWS1, S12: a workspace without `sites.domains` still sees its names and gives them back) |
 | `siteDomains` (feature `sites.domains`, grant `customize`) | `request`, `verify` (track TWS1, S09: the own names of one website, inputs, outputs and errors as `portalDomains.*` with the site beside; one implementation, the surface `siteDomainsOn(siteId)` of `packages/server/src/sites/domains.ts`; each asks first whether the site is the tenant's; `request` and `verify` answer `NOT_FOUND` while the hosting project `site` is unavailable) |
 | `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
@@ -18981,3 +18983,106 @@ What the import core (TIMPS1, "Intake core" above) left out: the preview says wh
 | KIMP4 exactly once | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/load-once.slow.test.ts` (`KIMP4_SEED=<n>` for one seed) | 100 seeded stops in a load of 5,000 rows, three seeds: 0 twice, 0 lost |
 | KIMP5 speed | `pnpm kpi:intake --gate` | 100,000 records with references load within 60 minutes, their preview within 10 |
 | KIMP7 effort, KIMP17 silence | `pnpm test packages/server/test/intake/load-path.test.ts` | at most 3 decisions from file to finished preview; a load sets off nothing unless asked |
+
+## Websites (track TWS1)
+
+The server of the tenants' websites: which company and site a host means, whether it may be shown, its pages, and the one way to change it. The document, the parts and `renderPage` are `packages/site` ("Sites: format, check and renderer (track TWS7)" above); the ticket door and `safePicture` are TWS18's (`sites/door/`, `images/`). Everything is off until staff give a company `sites.core` (with `sites.domains` for its own domains and `sites.edit` for saving by hand). Design: `docs/design/part-45.md` 4 and 5. Recipe: `docs/HOWTO.md`, "Add an address to sites". Operation: `docs/RUNBOOK.md`.
+
+### The app and its variables
+
+`apps/site` is a Hono app that knows neither a workspace nor a session (`createSiteApp` of `sites/app.ts`, behind `siteEntry` of `sites/health.ts`; hosted by `server/hosted.ts` as one function, every path of every host). It runs with the database role `erp_client` under `setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 })`. Its routes are `GET /_s/style/:file`, `/_s/style/fonts/:file`, `/_s/script/:file`, `/_s/i/:id/:file`, `/_s/ticket` and `/_s/preview/:token/*`, then `robots.txt`, `sitemap.xml`, the pages, and a plain 404 for the rest; `/api/health` is answered before the app on every host. The hosting project holds: `SITES_DOMAIN` (the domain of the free addresses, apart from the app's, the workspaces' and the portals'), `APP_ENV`, `APP_REGION`, `PLATFORM_DATABASE_URL` and (EU only) `TENANT_DATABASE_URL` of `erp_client`, `DATABASE_SECRET_KEYS`, `FILES_S3_*`, `SITES_SIGNING_KEY` (with TWS15 also `VISITOR_TOKEN_KEY`). Every other secret is a `foreign_key` in the health answer (`sites/secrets.json`, and `foreignDbUrls` of `@erp/db` for the addresses of other roles). The client app holds `SITES_DOMAIN` and `HOSTING_SITE_PROJECT_ID`; it decodes the pictures, so its function needs 1 GB of memory where `sites.edit` is on.
+
+### Tables and functions
+
+| Where | What |
+| --- | --- |
+| platform `site_domains` (4500) | every website name: `subdomain` (free address, active at once) or `custom` (pending until verified, at most 3 a site). One hostname is a workspace, a portal or a website, never two (every function that writes a name takes one lock and looks at all three tables; 4502 keeps the check in `provision_tenant`: whoever replaces that function starts from 4502's body) |
+| platform `site_switch` (4501) | one row, `on`: every website of every tenant |
+| `platform_api` | `site_domain_list`, `_request`, `_activate`, `_check_record`, `_deactivate`, `_due`, `site_host` (active names only), `site_switch`; 4503 puts a company's own website names into `hostnames_leaving` (a deletion waits for them to leave the hosting), 6001 puts them into `hostnames_connected` (the job `domain-notes`). `erp_client` has no right on the tables |
+| tenant `sites` | one row a website: `status` `new`, `live`, `paused`, `stopped`; `live_approval_id`, `previous_approval_id`, `rev` |
+| tenant `site_versions` | the whole site as one document with the SHA-256 of its canonical text; never changed |
+| tenant `site_approvals` | `yes` (purpose `go_live` or `test`), `feedback`, `withdrawn`, `staff_cleared`; rows are only added |
+| tenant `site_flags` | what the look at suspicious websites found, as codes; only added |
+| tenant `site_previews` | private links: only the hash of the token, version, end |
+| tenant `site_images` | pictures of a site, once each under their SHA-256, the stored files in `sizes` |
+| tenant `site_outcomes` | what a visit led to (form, booking, order, chat), with page and section |
+
+Tenant migrations 4502 to 4508; platform 4500 to 4503 and 6001.
+
+### The yes, and who proves what
+
+A site goes online only by a person's yes to exactly the content (the hash) the person saw.
+
+1. **The procedures** (`sites.approve`, `back`, `resume`, and `previewLink`) refuse a support session and a role preview. None is open to API keys. No assistant action says a yes or makes a private link (`resume` and `back` it may, after asking the person).
+2. **The store** (`sites/store.ts`, the only code that changes a site's state) asks for a person for `approveVersion`, `goBack` and `resumeSite` (staff, jobs, roles and keys are refused), locks the site's row, and takes the look at suspicious websites when a version is saved and again at a `go_live` yes. With no look set, nothing goes online (`site_check_missing`).
+3. **The database** (triggers of 4502 to 4504 and 4508) refuses a pointer without a `yes` for this content, a withdrawn or flagged version, a yes written by `erp_admin`, a clearing by anybody else, and any change of a decided version.
+4. **The server** asks once more when it shows a page (`YES_HOLDS` of `sites/holds.ts`).
+
+A yes of purpose `test` moves no pointer and takes no look: whoever lets a test winner become the site takes the look first. A yes covers the ids of the pictures the document names, not their bytes.
+
+Audit rows and events hold ids and codes only.
+
+### The order every address passes
+
+`sites/serve.ts` is the one place: **host** (`site_host`, active names; a preview name or header never counts) → **switch** → **region** (a tenant of another region is unknown) → **feature** (`sites.core`, for an own domain also `sites.domains`) → **company closed** → **billing stage** → **the site's status** → **the version**. `createSiteGate` gives `open` (up to the status, refusing `stopped`: a private link works for a `new` or `paused` site) and `live` (visitors: `live` only, with the version of the yes). Every route under `/_s/` is wrapped by `aroundSite`, every page by `aroundPage`; before an answer the network may keep is returned, the gate is asked again.
+
+Every "off" is the same plain 404. An error of ours is a 5xx that nobody keeps, so the network goes on showing the page it has (`stale-if-error=600`): while a company's database gives no answer, an "off" that stands in its own rows (pause, stop, withdrawal) can take about 11 minutes instead of 90 seconds.
+
+### What is kept, and for how long
+
+| What | Where | For |
+| --- | --- | --- |
+| a website name | process | 30 s |
+| features, limits, billing stage, the staff's choice, whether a company cancelled | process | 20 s |
+| the switch; a site's status and live version | process | 10 s |
+| which pictures may be shown | process | 20 s |
+| a page with no loader; documents | process | while there is room (64 MB) |
+| a page with loaders | process | 60 s; never with a `live` loader |
+| pages, style, pictures | hosting network | 60 s, and 600 s more while we answer errors |
+| our script and fonts | hosting network | 1 h |
+| the tenant's files | browser | 1 year under an address that names the content |
+| 404 and sent-on answers | network | 60 s |
+| everything below `/_s/preview/`, the ticket, errors, `/api/health` | nowhere | `no-store` |
+
+An answer the network may keep never carries a cookie. `sealAnswer` (`sites/headers.ts`) puts the security headers on every answer; a page's `Content-Security-Policy` adds only the fixed sources of `PART_SOURCES`, one for each part key.
+
+### Private links, pictures, versions
+
+A private link (`/_s/preview/<token>`) shows one version for 7 days; a flagged version gets none and a link made before opens nothing until staff clear it. A link outlives a restore of the company. A picture is answered at its public address only while it is named by a version visitors may see: the live one, the previous one, then those with the newest yes, **20 versions at most**, and only in the widths 480, 960, 1440 and 1920 (`SITE_IMAGE_WIDTHS`); any other width is a 404 that reads nothing. The job `sites.clean` deletes versions older than 180 days that nobody decided about and no look flagged (never a site's newest), ended links, and addresses of sites that were never made; `sites.forget` takes a deleted record out of the outcomes.
+
+### Limits
+
+- **Database:** in this process 3 tenant connections and 2 platform connections, 2 s a statement; a tenant that gets no connection is a 503 with `Retry-After`.
+- **Addresses:** 120 tickets, 600 style sheets and 600 private-link answers a minute for one client address at one host.
+- **Changes:** 30 saves a minute for one tenant and website in one process (`SAVE_LIMIT`, answer `rate_limited`, nothing checked or saved); 30 yeses and, apart, 30 withdrawals an hour for a site; 3 sites a company (`sites.max`) until staff raise it.
+- The look at suspicious websites is asked at a yes before the 30 an hour are counted, and has no time limit of its own.
+
+### What the site takes: `siteMode`
+
+| Mode | When | Means |
+| --- | --- | --- |
+| `open` | the company pays | everything |
+| `presentation` | the company is `restricted` | the site is served; a route takes nothing new that its owner could not serve (its own check, nothing refuses it for you) |
+| `pages` | access is shut and staff chose `keep` | to be looked at only: `aroundSite` refuses every `POST` with `403` `site_presentation_only`, except a route marked `goesOn` (it only ends or gives back) |
+
+A page's parts read the mode in `data[sectionId]['site.mode']`, for `SiteBase` has no place for it.
+
+**A company that does not pay** is a setting of staff, `sites.unpaid.website` (`until_shut` without a choice, `keep`, `until_restricted`), declared in `sites/settings.ts` with `staffOnly`: chosen for a plan or a company in the admin app's `/setting-presets`, never seen by the company. The gate asks it only at `restricted` and `shut`, after "closed" and before the site's status. **A company that cancelled** is offline once its paid time is over, whatever was chosen: asked only at `shut` with `keep`, `platform_api.workspace_end(tenant).cancelled`.
+
+### What the role check refuses
+
+`assertSafeDbRole('client')` refuses a role that is a superuser, may bypass row security, owns a tenant table or holds a right on platform tables. `apps/site` started by `start` ends; the hosted function answers 503 on every address once the role is found unsafe, and a new process holds its first pages until the role is known, 1 s at most. `/api/health` answers `database` for it and for a database that gives no answer.
+
+### Seams
+
+All are set in one place, `registerSites()` of `sites/register.ts` (every process that needs them calls it), and `siteSeamKeys()` names what is set: `registerSiteLoader` (data of a part), `setVersionPicker`, `setVisitorReader` with `setVisitorNow`, `onConsentBack`, `onSitePersonErased`, `setRiskCheck`.
+
+| Track | Its seam |
+| --- | --- |
+| TWS2 | `siteMode`: takes something new only in `open` |
+| TWS3 | `setVisitorReader` and `setVisitorNow` together, `onConsentBack`, `onSitePersonErased` |
+| TWS6 | `setVersionPicker`: a picked version is shown only with a valid yes and no open flag; `keep: true` puts it into the network for everybody |
+| TWS8 | the door (`sites/door/`) and `recordSiteOutcome`; no form in `pages` |
+| TWS10 | `siteMode`, `goesOn` for a withdrawal or a cancelling, `recordSiteOutcome`, `eraseSitePerson` (returns nothing), `isActiveSiteAddress` for payments (`tenant-payments/seams.ts`, already filled) |
+| TWS12 | `setRiskCheck`, `flagVersion`, `stopSite`, the row of `site_switch`; no function yet clears a flag or ends a stop (both need `getTenantDb(id, 'admin')`) |
+| TWS17 | `PART_SOURCES` holds fixed addresses only: a workspace's own host in `form-action` does not fit |

@@ -6602,3 +6602,44 @@ The staff audit says who set which setting in which preset, not the value.
 **How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site, or until the company cancels and its paid time is over (`platform_api.workspace_end`, `cancelled`). A subscription that ended because nobody paid is no cancellation.
 
 **A log line `settings.module.invalid_value`** with the module `sites`: the stored value is none of the three, and `until_shut` applies. Set it again.
+
+## Switching websites off (track TWS1)
+
+A website that is off is the plain 404 on every address; nothing is deleted. The times are the longest the measurement saw (KWS6, `docs/KPI_LOG.md`), all under the 90 seconds allowed.
+
+| What | How | Seen for at most | Undo |
+| --- | --- | --- | --- |
+| **All websites** of all companies | the row of `platform.site_switch` (below) | 66 s | set it back |
+| **All websites of one company** | admin app: the company, **Overrides**, `sites.core` off ("Turn a feature on or off for one customer (feature overrides)" above) | 78 s | remove the override |
+| **One website**, by its company | the API `sites.pause` (right `customize`; no screen yet); `sites.resume` brings it back | 67 s | `sites.resume` |
+| **One website**, by staff | no button yet (track TWS12 builds it). Until then switch the company's `sites.core` off, which takes all its websites | 78 s | as above |
+| A company that does not pay or has cancelled | happens by itself ("The website of a company that does not pay" below) | 78 s | payment |
+
+**All websites.** With the platform database address of the **admin** project:
+
+```
+psql "$PLATFORM_DATABASE_URL" -c 'update platform.site_switch set "on" = false, changed_at = now() where id = 1'
+```
+
+Set `"on" = true` to bring them back. Until TWS12 there is no staff page for it, and this statement leaves no line in the staff audit: note who did it and why.
+
+**When a company's database gives no answer,** pause and staff stop cannot be read, and the hosting network goes on showing the page it holds for up to about 11 minutes. The switch and `sites.core` stand in the platform's data and do not depend on that database: use these if it must be gone for sure. A visitor's browser keeps style sheets and pictures it has already loaded.
+
+## The website server answers 503 (track TWS1)
+
+Ask `https://<any website address>/api/health`. `200` with `{"ok":true}` is healthy; `503` names what is wrong in `problems`. A page answers 503 for the first three words below and for an unsafe database role; the other words make only the health answer 503.
+
+| In `problems` | Meaning | Do |
+| --- | --- | --- |
+| `sites_domain_missing` | `SITES_DOMAIN` is not set in the project `site` | set it (`docs/HUMAN_TODO.md` 12.TWS1-1) |
+| `sites_domain_invalid` | it is no hostname, or, in production, not a domain apart from the app's, the workspaces' and the portals' | correct it |
+| `app_region_invalid` | `APP_REGION` is no region with a deployment of its own | `eu`, empty or `na` |
+| `database_keys_missing` | a deployment of another region than `eu` without `DATABASE_SECRET_KEYS` | set the same keys as the client project of that region |
+| `foreign_key:<NAME>` | a secret or a database address that must not be in this project | remove the variable, then change the secret where it belongs, for this project could read it |
+| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client`; else look at the database's own status at the hosting provider |
+
+Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).
+
+**A single page answers 503 while health is fine:** with `Retry-After`, the company had no free database connection or its database is being moved; with `X-Request-Id`, the database did not answer. Nothing keeps such an answer, and the network shows the page it had.
+
+**A website is a 404 and should not be:** that is every "off" at once. Look in this order: the switch above; `sites.core` (and `sites.domains` for an own domain); whether the company is closed, behind with payment or cancelled; whether the site is paused, stopped or was never approved.

@@ -112,6 +112,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 165.6 | reading of `docs/acceptance/suites.json` of 2027-01-01T01:00:06Z, track T15I after the merge of bundle 22: first load 349.1 kB, p95 87.7 ms; the older rows of this id stay |
 | kpi:k6 | `pnpm kpi:k6` | pass | 158.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k7 | `pnpm kpi:k7` | pass | 10.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: pass at the second run, 70 of 70; the first was stopped at 40 s while clearing tenants left by K1 and K2 |
+| test:e2e | `pnpm test:e2e` | fail | 2400 | track TWS1 (step TWS1S13a), record of `docs/acceptance/suites.json` of 2027-01-01T14:14:22Z: stopped at its limit, no result; missed on time in both runs of the gate, no failed test known. GitHub's run 53133594869 on the same product code (`de0a27dde6`): browser (1) to (3) green, and every other job; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 2239.9 | reading of `docs/acceptance/suites.json` of 2026-12-31T21:21:23Z, main's entry since bundle 22, not run again by track T15I; the older rows of this id stay |
 | test:e2e | `pnpm test:e2e` | fail | 2400 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, stopped at 2,400 s; reached test 268, no failure in the recorded end (whether an earlier test failed cannot be seen); GitHub's run 53010338824 passed browser (1) to (3), by the coordinator's decision |
 | test:a11y | `pnpm test:a11y` | pass | 552.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
@@ -11275,3 +11276,25 @@ Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row
 **Not verified:** a whole green run on the final code (the three browser jobs of GitHub's run were green); speed with `fsync` on, with a database across a network, beside other workspaces, and of an import that updates records; two workers on one load; any screen (there is none); K6 (no client code).
 
 **Screens owed** (no row in `autobuild/UI_DEFERRED.md`): the import page of TIMPSB (preview, confirm, progress, report); and, which TIMPSC builds, "start a new import", Files, Mapping (with the sentences on a column that waits for the person, `column_not_used`, and on `replaced`, in both locales), "What the AI may see", and Undo.
+
+## Final build, track TWS1
+
+Built: the server of the tenants' websites. A website is reached by its own address, shows only a version a person of the company said yes to, and can be paused, taken back and resumed; private preview links, pictures, the company's own domains, what a visit led to, the rules for a company that does not pay or has cancelled, and a separate app (`apps/site`) that holds no key of the product. Described in `docs/ARCHITECTURE.md`, "Websites (track TWS1)"; `docs/HOWTO.md`, "Add an address to sites"; `docs/RUNBOOK.md`. Nothing changes for people until staff switch `sites.core` on; no screen was built and nothing was deployed. The code is in `main` (5a021f0f7d, pull request 359; GitHub's run 53133594869, every job green).
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KWS4 pages without a yes | 0 of 32,223 pages served, over 10,000 random histories | 0 | met |
+| KWS5 speed of pages | p95 4.3 ms from memory, 17.4 ms new; 0 errors; 4 connections; 500 requests a second over 10,000 websites | 50 and 250 ms, 0 errors | met |
+| KWS6 "off" within 90 s | none late; last seen after at most 78.4 s | 90 s | met |
+| KWS7 the websites do not slow the app | record list 1.204 times, home page 1.029 times with the websites beside them (the control load, which does nothing of ours, 1.073 and 0.979); first load 17 bytes more with the track's feature keys, no file differs without them | 1.05 times | **missed** (the speed half) |
+| K1 isolation | 0 leaks in 5,604 cases | 0 leaks | met |
+| K2 permissions | 28,214 of 28,214 | 100 % | met |
+| K4 upgrade under load | 0 failed of 5,951; no job lost or run twice | 0 failed | met |
+
+- **KWS7** was read on a machine where the database shares the processors with the app. It stays recorded as missed; `sites.core` stays off and in no plan until it is measured again with the database on a machine of its own and met (`docs/HUMAN_TODO.md` 12.TWS1-3). The half of the reading that the last gate ran (the size of the first load) says little since the track is in `main`.
+- **K4 answers were slow** during the upgrade (p50 14 to 20 s in the readings of the day). Main before the track (19a0e5aa2d) and with it (5a021f0f7d) were then compared on one machine, in turns, two readings each, 1 January 2027: p50 21.3 and 25.8 s without it, 18.7 and 12.9 s with it; no failed request in all four. No sign that the track slows an upgrade; the readings scatter too much to say more.
+- **Review:** isolation, sign-in and permissions were reviewed by agents that did not see the work; each says "may merge" (`autobuild/reports/TWS1-isolation.review.md`, `TWS1-merge-14.review.md`, `TWS1M15.review.md`). Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS1-F3 to F8).
+
+**Not verified:** nothing was run against a real hosting network, domain or store; no screen; the browser suite did not finish in its time on the build machine (row above).
+
+Deploy: platform migrations 4500 to 4503 and 6001 and tenant migrations 4502 to 4508 before the new build, additive; a new hosting project for `apps/site` (`docs/HUMAN_TODO.md` 12.TWS1-1 to 3).

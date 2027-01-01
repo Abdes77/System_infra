@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "016RdqYjYvDoenFRKhqWD1aQ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS1S13b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0b0c78805ddaf93d611e56e861fb861b287f326d",
+    "issued": false,
+    "issued_at": "2027-01-01T15:10:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -156,7 +165,15 @@
     },
     "TWS1S13b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "at": "2027-01-01T15:21:49Z"
+        }
+      }
     },
     "TWS1S08a3": {
       "status": "done",

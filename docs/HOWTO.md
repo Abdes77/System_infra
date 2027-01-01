@@ -3561,6 +3561,48 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
 8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
    work (`CLAUDE.md`).
 
+## Add an address to sites
+
+An address of ours under `/_s/` on every website (a sending, a file, a look-up). Design: `docs/ARCHITECTURE.md`, "Websites (track TWS1)". An address that takes what a stranger sends also follows "Add a public endpoint to sites" below (the door).
+
+1. **The route** is a `SiteRoute` (`sites/serve.ts`), written in `packages/server/src/sites/` and exported from its `index.ts`:
+
+```ts
+export const cancelRoute: SiteRoute = {
+  method: 'POST',                    // `GET` answers `HEAD` too
+  path: '/_s/cancel',                // always below `/_s/`
+  needs: 'live',                     // 'open': also a new or paused site (a private preview)
+  feature: 'schedule.core',          // the part's own key; without it the address is a 404. null: none
+  limit: { windowSeconds: 60, max: 30 }, // for one client address at one host, in one process
+  goesOn: true,                      // only for a sending that only ends something or gives it back
+  async handle(request, site, params) {
+    // `site` is the one of the host: tenant and site come from nowhere else. Data only through
+    // `getTenantDb(site.tenantId)`, writes through `commitChange`.
+    return Response.json({ done: true });
+  },
+};
+```
+
+2. **One line** in `apps/site/server/routes/index.ts`, in the order of the path: `export const routes: readonly SiteRoute[] = [...BASE_SITE_ROUTES, cancelRoute];`. That is the only way into the app.
+
+**Why it cannot go round the order.** `createSiteApp` wraps every route in `aroundSite`: host, switch, region, feature `sites.core`, company, billing stage, status and version as for a page, then your `feature`, then the mode, then `limit`. The finished app's type has no `get`, `post` or `use`; every other `/_s/` address is a 404; a path outside `/_s/` or given twice is a `TypeError`. Do not register anything on the app by hand.
+
+**Caching.** An answer without its own `Cache-Control` leaves as `no-store`, which is right for every sending and for anything about a person. The network may keep only a `GET` answer that is the same for everybody who asks that address, whatever their headers and cookies: use `keptAnswer` with `KEPT_HEADERS` (`sites/headers.ts`). The network keeps by the whole address, so refuse other writings of it (`fileRoute` in `sites/routes.ts` does) or answer `no-store`. A kept answer is shown for up to 60 s after a switch-off, 10 minutes more while we answer errors.
+
+**What the site takes** (`siteMode(site)`):
+
+- `open`: everything.
+- `presentation` (the company is behind with its payment): nothing refuses for you. A route that takes something new which the company could not serve (an order, a booking) answers `403` with the body `{ "code": "site_presentation_only" }` and `Cache-Control: no-store` itself.
+- `pages` (kept online after access is shut): `aroundSite` refuses every `POST` with that same answer. Set `goesOn: true` only on a sending that only ends or gives back (a withdrawal, a visitor's cancelling). Draw no form there.
+
+**Data in a page.** A part that shows the company's data names a loader in `PartDef.data` (`packages/site`). Register it with `registerSiteLoader(key, { live, load(site, section, language) })`, where `section` is `SiteSection` of `@erp/site`, by one line in `registerSites()` (`sites/register.ts`). `site` may be new or paused (a preview). Return only what everybody may see: the page goes to every visitor. `live: true` means the page is never kept, else it is kept 60 s. A loader that fails or takes over 3 s leaves the page without its value, and that page is not kept. The value is read by the part with a schema.
+
+**An outside source** for a part's pages (a script, a frame target) is one line in `PART_SOURCES` (`sites/headers.ts`): one fixed source for a part key. A document or a company never adds one.
+
+**Consent and erasure.** Every change that writes a visitor's id, landing address or consent passes them through `visitorNow(tx, siteId, trace)` first, in its own transaction. A table that keeps them adds `onConsentBack(key, clear)`; a table that keeps something of a person adds `onSitePersonErased(key, erase)`; both in `register.ts`. What a visit led to is written with `recordSiteOutcome` only.
+
+3. **Tests to extend.** `packages/server/test/sites/order.test.ts` (your route in `ROUTES`, without `real`, so it is asked with every "off"; the list is kept by hand, nothing adds your line for you); `packages/server/test/isolation/sites.test.ts` (two companies alike, each sees only its own); `packages/server/test/sites/register.test.ts` (your seam key among those every process must have). A route added to `BASE_SITE_ROUTES` instead also has to be named in `routes.test.ts`, `search.test.ts` (is it for search engines?) and `attacks.test.ts`. A new secret needs its line in `sites/secrets.json`.
+
 ## Add a public endpoint to sites
 
 `openDoor` (`@erp/server/sites/door`) goes first, before anything else reads the body. An endpoint needs a line in `DOOR_RULES` (`sites/door/rules.ts`; `openDoor` throws `TypeError` without it or for another `usedBy`) and **a driver** with exactly that rule in `DRIVERS` (`packages/server/test/sites/door/drivers.ts`), through which `rules.test.ts` sends one ticket twice; it fails for a line without one. Lines stand in the order of the name.
