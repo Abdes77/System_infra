@@ -154,7 +154,7 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
-import { askFor } from './own.ts';
+import { type Ask, askFor } from './own.ts';
 import {
   createEmailTemplatesRuntime,
   createOutputsRuntime,
@@ -431,14 +431,16 @@ function toAskError(error: unknown): RuntimeDataError {
   return failure;
 }
 
-/** Runs one call of the chat; it rejects with the block's error. */
-async function askCall<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw toAskError(error);
-  }
-}
+/** `ask` for the calls of the chat: they reject with the block's error. */
+const chatAsk =
+  (ask: Ask): Ask =>
+  async (call) => {
+    try {
+      return await ask(call);
+    } catch (error) {
+      throw toAskError(error);
+    }
+  };
 
 type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
 type HistoryApi = Pick<
@@ -465,33 +467,33 @@ function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
 /** The members of the chat's runner on the user's stored conversations. */
 function historyMembers(
   ai: HistoryApi,
+  ask: Ask,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
   return {
-    converse: (input) =>
-      askCall(async () => {
-        const { conversationId, title, message } = await ai.converse(input);
-        return {
-          conversationId,
-          title,
-          seq: message.seq,
-          createdAt: message.createdAt,
-          stopped: message.stopped,
-          parts: message.parts,
-          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
-        };
-      }),
-    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
-    get: (id) => askCall(() => ai.conversationGet({ id })),
-    remove: (id) =>
-      askCall(async () => {
-        await ai.conversationRemove({ id });
-      }),
+    converse: async (input) => {
+      const { conversationId, title, message } = await ask(() => ai.converse(input));
+      return {
+        conversationId,
+        title,
+        seq: message.seq,
+        createdAt: message.createdAt,
+        stopped: message.stopped,
+        parts: message.parts,
+        answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+      };
+    },
+    list: (cursor) => ask(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => ask(() => ai.conversationGet({ id })),
+    remove: async (id) => {
+      await ask(() => ai.conversationRemove({ id }));
+    },
   };
 }
 
 /** The members of the chat's runner on the changes an answer proposed. */
 function actionMembers(
   ai: ActionsApi,
+  ask: Ask,
   client: QueryClient,
   cache: OwnCache,
   tenantId: string,
@@ -499,7 +501,7 @@ function actionMembers(
   return {
     confirm: async (proposalId) => {
       try {
-        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        const outcome = await ask(() => ai.actionConfirm({ proposalId }));
         // A started workflow names no type: its changes arrive as any other person's.
         if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
         return outcome;
@@ -508,10 +510,9 @@ function actionMembers(
         throw error;
       }
     },
-    dismiss: (proposalId) =>
-      askCall(async () => {
-        await ai.actionDismiss({ proposalId });
-      }),
+    dismiss: async (proposalId) => {
+      await ask(() => ai.actionDismiss({ proposalId }));
+    },
   };
 }
 
@@ -1640,21 +1641,21 @@ function MeGate({
     hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
   const asker = useMemo<AskRunner | undefined>(() => {
     const ai = api.ai;
-    const ask = ai?.ask;
-    if (!hasChat || !ask) return undefined;
+    const question = ai?.ask;
+    if (!hasChat || !question) return undefined;
+    const own = chatAsk(ask);
     const runner: AskRunner = {
-      ask: (messages) =>
-        askCall(async () => {
-          const result = await ask({ messages: [...messages] });
-          return { answer: result.answer, stopped: result.stopped };
-        }),
+      ask: async (messages) => {
+        const { answer, stopped } = await own(() => question({ messages: [...messages] }));
+        return { answer, stopped };
+      },
     };
-    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, own));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
-      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
+      Object.assign(runner, actionMembers(ai, own, client, cache, tenantId));
     }
     return runner;
-  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
+  }, [hasChat, hasHistory, hasActions, api, ask, client, cache, tenantId]);
   // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
   // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
   // `print.templates` alone; each also needs its part of `print.*` in the client.
