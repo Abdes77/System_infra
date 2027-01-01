@@ -1,36 +1,48 @@
 // `billing`: the subscription of the workspace. Every procedure is lock-exempt (contract), so a
-// read-only or shut workspace can still see why and pay. `portal`, `checkout`, `plans`, `preview`
-// and `change` are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
+// read-only or shut workspace can still see why and pay. `portal`, `checkout`, `cancel`, `resume`, `plans`,
+// `preview` and `change` are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
 // made in the Stripe portal never reach the audit, so a support session (R22: every change audited
 // with both identities) cannot open it (finding F-05), nor change the plan (design part 6, 4.3).
 // `plans`, `preview` and `change` need the feature `billing.self_service` (design 2.16).
 // `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
+// `cancel` and `resume` (feature `core`: leaving must not depend on a plan) end the subscription for its last
+// paid day and take that back (../billing/cancel.ts).
 
 import { customerFeatures } from '@erp/config';
 import { commitChange, platformApi } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
-import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
   BillingError,
+  cancelWorkspace,
   checkPlanChange,
   createPortalLink,
   createTenantCheckout,
   currentSubscription,
   customerOfTenant,
+  END_ASKED,
+  END_TAKEN_BACK,
+  type EndAction,
+  EndRefused,
+  endFacts,
+  endRecorder,
   openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
   priceObjectOf,
+  priceView,
+  type RecordEnd,
+  resumeWorkspace,
   sameCurrency,
   stripeClient,
-  subscriptionEndsAt,
   subscriptionSeats,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
+  WorkspaceClosedError,
+  workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -54,33 +66,6 @@ registerShellEntries({
 export function billingUserOnly(t: TenantContext, forbidden: () => Error): void {
   if (t.runtime.billingUserId !== t.user.id) throw forbidden();
   if (t.actor.staffId) throw forbidden();
-}
-
-const INTERVALS = ['month', 'year'] as const;
-
-/**
- * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
- * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
- * with the plan's key, so staff can tell it from a plan without a price).
- */
-export function priceView(
-  planKey: string,
-  price: Awaited<ReturnType<typeof priceObjectOf>>,
-): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
-  const recurring = price?.recurring;
-  if (!price || price.unit_amount === null || !recurring || recurring.interval_count !== 1) {
-    return null;
-  }
-  const interval = INTERVALS.find((i) => i === recurring.interval);
-  if (!interval) return null;
-  try {
-    const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
-    return { unitAmount, currency: price.currency, interval };
-  } catch (error) {
-    if (!(error instanceof StripeCurrencyError)) throw error;
-    console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
-    return null;
-  }
 }
 
 /**
@@ -119,6 +104,30 @@ function returnUrlOf(headers: Headers, hostname: string): string {
   return `${local ? 'http' : 'https'}://${host}/`;
 }
 
+/**
+ * What `billing.status` tells of the end: each day that is known. What a cancellation would come to is told
+ * only who can make one.
+ */
+async function endStatus(tenantId: string, billingUser: boolean) {
+  const end = await workspaceEndOf(tenantId);
+  if (!end) return {};
+  const facts = endFacts(end);
+  const day = <K extends string>(key: K, at: Date | null) =>
+    (at ? { [key]: iso(at) } : {}) as { [P in K]?: string };
+  const cancelled = facts.endsAt !== null || facts.endedAt !== null;
+  return {
+    ...day('endsAt', facts.endsAt),
+    ...day('endedAt', facts.endedAt),
+    ...day('openUntil', facts.openUntil),
+    ...(billingUser ? day('cancelEndsAt', facts.cancelEndsAt) : {}),
+    ...((billingUser || cancelled) && facts.keptUntil
+      ? { keptUntil: iso(facts.keptUntil), keepDays: facts.keepDays }
+      : {}),
+    ...(facts.endedDayUnknown ? { endedDayUnknown: true } : {}),
+    ...(facts.payOpensDays === null ? {} : { payOpensDays: facts.payOpensDays }),
+  };
+}
+
 export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -130,7 +139,6 @@ export const billing = {
     // payment service.
     const portal = (await customerOfTenant(t.tenant.id)) !== null;
     const subscribed = (await subscriptionSeats(t.tenant.id)) !== null;
-    const endsAt = subscribed ? await subscriptionEndsAt(t.tenant.id) : null;
     return {
       // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
       plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
@@ -145,7 +153,7 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      ...(endsAt ? { endsAt: iso(endsAt) } : {}),
+      ...(await endStatus(t.tenant.id, billingUser)),
       // A member hears of a subscription only that it is over, so that the page does not call the
       // workspace paid up. Without a payment customer there never was one.
       ...(billingUser
@@ -181,8 +189,26 @@ export const billing = {
       });
       return { url: session.url };
     } catch (error) {
+      // As every route answers for a closed workspace, which this one was not yet when the request came.
+      if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
       throw refusalOf(error, errors);
     }
+  }),
+
+  cancel: impl.billing.cancel.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    billingUserOnly(t, () => errors.FORBIDDEN());
+    const { endsAt, keptUntil } = await endOrRefuse(t, END_ASKED, errors, (record) =>
+      cancelWorkspace(t.tenant.id, new Date(input.endsAt), record),
+    );
+    return { endsAt: iso(endsAt), keptUntil: keptUntil ? iso(keptUntil) : null };
+  }),
+
+  resume: impl.billing.resume.handler(async ({ context, errors }) => {
+    const t = tenantContext(context);
+    billingUserOnly(t, () => errors.FORBIDDEN());
+    await endOrRefuse(t, END_TAKEN_BACK, errors, (record) => resumeWorkspace(t.tenant.id, record));
+    return {};
   }),
 
   plans: impl.billing.plans.handler(async ({ context, errors }) => {
@@ -303,6 +329,22 @@ export const billing = {
 };
 
 type BillingErrors = Parameters<Parameters<typeof impl.billing.change.handler>[0]>[0]['errors'];
+
+/** Runs a change of the subscription's end with its audit row; a refusal becomes `VALIDATION`. */
+async function endOrRefuse<T>(
+  t: TenantContext,
+  action: EndAction,
+  errors: BillingErrors,
+  change: (record: RecordEnd) => Promise<T>,
+): Promise<T> {
+  try {
+    return await change(await endRecorder(t.db, t.actor, action));
+  } catch (error) {
+    if (!(error instanceof EndRefused)) throw error;
+    const { path, code } = error;
+    throw errors.VALIDATION({ data: { issues: [{ path, code }] } });
+  }
+}
 
 /**
  * The answer of a refused change or Checkout: `VALIDATION` with one issue, or `SEAT_LIMIT`;

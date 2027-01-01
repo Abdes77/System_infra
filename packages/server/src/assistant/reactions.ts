@@ -32,6 +32,7 @@ export const REACTION_NAMES = [
   'api.keys',
   'formula.recompute',
   'inbox',
+  'invoicing.recalc',
   'records.links.apply',
   'schedule',
   'schedule.calendars',

@@ -616,6 +616,11 @@ describe.each(tenantDatabases())('the tables of consent and visits, database $id
     // Not a way round the triggers for the app: it may not call it.
     await expect(purge('client')).rejects.toMatchObject({ code: DENIED });
     for (const rows of Object.values(await rowsOf(gone))) expect(rows).toHaveLength(1);
+    // Nor for staff while the company is in use: a deletion closes it before it removes anything.
+    await expect(purge('admin')).rejects.toMatchObject({ message: 'not_closed_for_deletion' });
+    await withConn('admin', target, (c) =>
+      c.query('select tenant_fn.close_tenant_writes($1::uuid)', [gone]),
+    );
     await purge('admin');
     expect(await rowsOf(gone)).toEqual(Object.fromEntries(ALL.map((t) => [t, []])));
     expect(await rowsOf(stays)).toEqual(before);

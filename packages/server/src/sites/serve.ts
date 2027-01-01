@@ -9,7 +9,10 @@
 // A company that does not pay: `restricted` shows its sites as a presentation, `shut` takes them off,
 // unless staff chose otherwise for its plan or for it (`settings.ts`, order 977). The choice is asked
 // after `closed` and before the site's own status, so it brings back neither a closed company nor a
-// paused or stopped site, and only when the stage is one of these two.
+// paused or stopped site, and only when the stage is one of these two. No choice keeps the website of
+// a company that cancelled: once its paid time is over it is as closed (orders 974 and 976). Whether
+// it is over because it cancelled says the database (`workspace_end`), asked only where `keep` would
+// show the site of a company that is `shut`.
 //
 // An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
 // the caller answers 5xx, so that the network goes on showing the page it has.
@@ -42,8 +45,8 @@ export const SITES_FEATURE = 'sites.core';
 export const SITES_DOMAINS_FEATURE = 'sites.domains';
 
 /**
- * How long a tenant's features, limits and billing stage are kept, and what staff chose for a company
- * that does not pay.
+ * How long a tenant's features, limits and billing stage are kept, what staff chose for a company that
+ * does not pay, and whether one that is shut is over because it cancelled.
  */
 export const SITE_RUNTIME_TTL_MS = 20_000;
 
@@ -194,6 +197,7 @@ export function createSiteGate(
   const switches = ttlCache<{ on: boolean }>(SITE_SWITCH_TTL_MS, deps.now);
   const rows = ttlCache<{ row: SiteRow | null }>(SITE_POINTER_TTL_MS, deps.now);
   const unpaid = ttlCache<UnpaidWebsite>(SITE_RUNTIME_TTL_MS, deps.now);
+  const ends = ttlCache<{ cancelled: boolean }>(SITE_RUNTIME_TTL_MS, deps.now);
 
   async function switchedOn(): Promise<boolean> {
     const kept = switches.get('');
@@ -231,6 +235,15 @@ export function createSiteGate(
     return choice;
   }
 
+  /** Whether a company that is `shut` is over because it cancelled, whether it owes or not. */
+  async function cancelledOf(tenantId: string): Promise<boolean> {
+    const kept = ends.get(tenantId);
+    if (kept) return kept.cancelled;
+    const { cancelled } = await platformApi().workspace_end(tenantId);
+    ends.set(tenantId, { cancelled });
+    return cancelled;
+  }
+
   /** The order up to the status, with the row the version is taken from. */
   async function pass(
     hostname: string,
@@ -262,6 +275,9 @@ export function createSiteGate(
       const choice = await unpaidOf(tenantId, runtime.planKey);
       const online = stage === 'shut' ? choice === 'keep' : choice !== 'until_restricted';
       if (!online) return { answer: 'off', why: stage };
+      if (stage === 'shut' && (await cancelledOf(tenantId))) {
+        return { answer: 'off', why: 'closed' };
+      }
       mode = stage === 'shut' ? 'pages' : 'presentation';
     }
     const row = await siteRow(tenantId, siteId, within);

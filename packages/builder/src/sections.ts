@@ -1,7 +1,7 @@
-// The sections of the builder: one tab each: pages, navigation, saved views, theme, data (record types and
-// fields), data sources, roles and the version history. Each names the grant that opens it, and may name a
-// feature it also needs; a section whose grant the user lacks, or whose feature is off, is not
-// shown.
+// The sections of the builder: one tab each: pages, navigation, saved views, theme, data (record types
+// and fields), data sources, roles, workflows and the version history. Each names the grant that opens
+// it, and may name a feature it also needs; a section whose grant the user lacks, or whose feature is
+// off, is not shown.
 import { CONFIG_GRANT_KEYS, type GrantKey } from '@erp/config';
 import type { ComponentType } from 'react';
 import { DataSourceEditor } from './datasource-editor/DataSourceEditor.tsx';
@@ -14,6 +14,7 @@ import { SchemaEditor } from './schema-editor/SchemaEditor.tsx';
 import { THEME_FEATURE } from './theme-editor/model.ts';
 import { ThemeEditor } from './theme-editor/ThemeEditor.tsx';
 import { VersionsSection } from './versions/VersionsSection.tsx';
+import { WorkflowsSection } from './workflow-editor/Section.tsx';
 
 // Loaded when the tab is first opened: none of it is in the builder's first chunk.
 const ViewsSection = lazySection(() =>
@@ -48,5 +49,11 @@ export const defaultSections: readonly BuilderSection[] = [
     feature: DATA_SOURCES_FEATURE,
   },
   { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
+  {
+    key: 'workflows',
+    Component: WorkflowsSection,
+    grant: 'config.edit.workflows',
+    feature: 'workflows.core',
+  },
   { key: 'versions', Component: VersionsSection, grant: CONFIG_GRANT_KEYS },
 ];

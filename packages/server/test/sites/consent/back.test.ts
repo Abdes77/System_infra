@@ -62,7 +62,7 @@ afterAll(async () => {
 
 const ran: string[] = [];
 let leads: unknown[] = [];
-/** The errors PostgreSQL raises in the next withdrawals. */
+/** The errors PostgreSQL raises in the next withdrawals; `NO_ANSWER`: it says nothing any more. */
 const raises: string[] = [];
 const stop = gate();
 let site: Online;
@@ -84,6 +84,7 @@ beforeAll(async () => {
     ran.push('b');
     leads = [...given];
     const code = raises.shift();
+    if (code === 'NO_ANSWER') throw Object.assign(new Error('no answer'), { code });
     if (code) await tx.query(`do $$ begin raise exception using errcode = '${code}'; end $$`);
     await stop.pass();
   });
@@ -513,7 +514,7 @@ describe('a database that ended the change', () => {
         await tracesAt(site),
       ];
       const there = await rows();
-      for (const codes of [['40P01', '40001', '40P01'], ['57014'], ['55P03']]) {
+      for (const codes of [['40P01', '40001', '40P01'], ['57014'], ['55P03'], ['NO_ANSWER']]) {
         for (const script of [true, false]) {
           raises.push(...codes);
           const browser = holding(token, { script });
@@ -527,7 +528,7 @@ describe('a database that ended the change', () => {
           expect(await rows()).toEqual(there);
         }
       }
-      expect(error.mock.calls.map(([what]) => what)).toEqual(Array(6).fill('sites.consent_undone'));
+      expect(error.mock.calls.map(([what]) => what)).toEqual(Array(8).fill('sites.consent_undone'));
       expect(JSON.stringify(error.mock.calls)).not.toContain(id);
       // And the next one is done.
       await holding(token).send(NO);

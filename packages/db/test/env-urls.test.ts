@@ -62,6 +62,16 @@ const ENVS: Env[] = [
     DISPATCH_TENANT_DATABASE_URL_MAIN: u('dmain'),
   },
   { DISPATCH_TENANT_DATABASE_URL: '', TENANT_DATABASE_URL: u('t'), PLATFORM_DATABASE_URL: u('p') },
+  // `dispatch` reads only its own names: a database that has the plain form alone is none of its.
+  {
+    PLATFORM_DATABASE_URL: u('p'),
+    DISPATCH_TENANT_DATABASE_URL: u('dt'),
+    TENANT_DATABASE_URL: u('t'),
+    TENANT_DATABASE_URL_B: u('tb'),
+    TENANT_DATABASE_URL_MAIN: u('tmain'),
+    CLIENT_TENANT_DATABASE_URL_B: u('ctb'),
+    ADMIN_TENANT_DATABASE_URL_B: u('atb'),
+  },
   // TS7BS02: a regional deployment names no main tenant database; `eu` and an empty value are the
   // control plane's, an unfit value is regional.
   { APP_REGION: 'na' },

@@ -21,7 +21,13 @@ import {
 import { startFundsPort } from './advertising/funds/index.ts';
 import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
-import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
+import {
+  AUTH_BASE_PATH,
+  authRouter,
+  authWorkspaceOf,
+  type ClientAuth,
+  createAuth,
+} from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
 import { workspaceResolver } from './domain.ts';
@@ -33,6 +39,7 @@ import {
   bodyLimitStage,
   ORIGIN_EXEMPT_ROUTES,
   originStage,
+  procedureMethodStage,
   requestIdStage,
   securityHeadersStage,
   settingsRefusalStage,
@@ -47,6 +54,7 @@ import {
   tooLarge,
 } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
+import { cookieNamesStage } from './middleware/host-cookie.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
@@ -206,6 +214,9 @@ function appAuth(
   return given;
 }
 
+/** The sign-out: refused neither for an old build nor for what the workspace may no longer use. */
+const LEAVING: readonly string[] = [`POST ${AUTH_BASE_PATH}/sign-out`];
+
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   registerSites();
   const app = new Hono<AppEnv>();
@@ -218,6 +229,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // One tenant-state reader for the staff gate and the oRPC stage, so one clock moves both.
   const runtime = paymentAwareReader(deps.now);
 
+  // 0. cookies whose name only looks like one of ours (middleware/host-cookie.ts).
+  app.use('/api/*', cookieNamesStage(['__Secure-erp.session_token']));
   // 1. request id and error mapping.
   app.use('/api/*', requestIdStage());
   // The public API answers plain JSON, also what the stages below refuse.
@@ -246,6 +259,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // Meta's webhook counts only refused signatures: before any body is read (route-limiter.ts).
   app.use('/api/*', signedRouteLimiter());
   app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
+  app.use(`${RPC_PREFIX}/*`, procedureMethodStage());
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {
@@ -266,7 +280,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 
   // 2. build check.
-  app.use('/api/*', buildCheck());
+  app.use('/api/*', buildCheck(LEAVING));
 
   // 2a. the open routes' limits per address, in memory, for every method: before the host stage,
   // any database read and the route's handler (route-limiter.ts). On the workspace's address
@@ -285,7 +299,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // The workspace's address serves a tenant only while it is active and holds `staff`; a refused
   // request writes no usage.
-  if (alias) app.use('/api/*', staffGate(runtime));
+  if (alias) app.use('/api/*', staffGate(runtime, LEAVING));
 
   // The app's own request buckets, when it was given some, for `chargeRate`.
   const rate = deps.rateStore;

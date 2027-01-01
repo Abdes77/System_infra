@@ -85,14 +85,33 @@ const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** The assistant's turns of the last day hold what a user typed (TAS1): left out. */
+const TURNS = ['assistant_turns'];
 /** The hashes of private links to a website's version (TWS1, `transient`): left out too. */
 const PREVIEWS = ['site_previews'];
 /** Page views not yet made visits of (TWS3, `transient`): working rows of at most 25 hours. */
 const BEACONS = ['site_beacons'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
-/** Who has a personal layer (part 47): the archive tells nobody of a colleague's. */
-const MEMBERS_OWN = ['personal_users'];
+/** Who has a personal layer, how they arranged the app, and their own pages (part 47): the archive tells nobody. */
+const MEMBERS_OWN = ['personal_users', 'personal_layouts', 'personal_pages'];
+
+/** Waits until a call waits for the connection `pid`. */
+const somebodyWaitsFor = (pid: unknown) =>
+  expect
+    .poll(
+      () =>
+        withConn('migrator', 'platform', async (c) => {
+          const [row] = await c.query<{ n: number }>(
+            `select count(*)::int as n from pg_stat_activity
+              where $1::int = any(pg_blocking_pids(pid))`,
+            [pid],
+          );
+          return row?.n ?? 0;
+        }),
+      { timeout: 20_000, interval: 20 },
+    )
+    .toBeGreaterThan(0);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -360,9 +379,16 @@ describe('tenant export and deletion', () => {
   // The deletion cancels the tenant's subscriptions first (T06BS10): a Stripe stand-in answers;
   // the planted subscription ids are unknown to it, so each is `not_found` and the deletion goes on.
   let mock: StripeMock;
+  let knowCustomer: (tenant: Tenant) => void;
 
   beforeAll(async () => {
     mock = await startStripeMock({ port: 0 });
+    // Closing asks Stripe about the subscription; that it has none is only believed of a customer it knows.
+    knowCustomer = ({ stripeCustomerId: id }) =>
+      void (mock.state as unknown as { customers: Map<string, unknown> }).customers.set(id, {
+        id,
+        object: 'customer',
+      });
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     vi.stubEnv('STRIPE_MOCK_URL', mock.url);
     vi.stubEnv('FILES_S3_BUCKET', '');
@@ -446,6 +472,7 @@ describe('tenant export and deletion', () => {
       ...STAGING,
       ...MOVE_NOTES,
       ...TOTALS,
+      ...TURNS,
       ...SPEAKERS_OWN,
       ...MEMBERS_OWN,
       ...PREVIEWS,
@@ -608,6 +635,111 @@ describe('tenant export and deletion', () => {
     for (const id of notLive) expect(bText, id).not.toContain(id);
   });
 
+  it('holds neither the table of the assistant’s turns nor a word of what was typed in one', async () => {
+    const d = await makeTenant('xd', [`${unique('d')}@example.test`]);
+    const typed = unique('typed-in-a-turn-');
+    const noted = unique('noted-in-a-proposal-');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [d.tenantId]);
+      const turns = await c.query(
+        `update tenant.assistant_turns
+            set text = $2::text, calls = jsonb_build_array(jsonb_build_object('input', $2::text))
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, typed],
+      );
+      expect(turns).toHaveLength(1);
+      // Control: a word in a table the archive does hold is found by the same search.
+      const kept = await c.query(
+        `update tenant.ai_proposals set "values" = jsonb_build_object('t', $2::text)
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, noted],
+      );
+      expect(kept).toHaveLength(1);
+      await c.query('commit');
+    });
+    const { entries } = await archiveOf(d.tenantId, d.subdomain, 'legacy');
+    expect([...entries.keys()].filter((k) => k.includes('assistant_turns'))).toEqual([]);
+    const said = (names: string[]) => names.map((k) => entries.get(k)?.toString('utf8')).join('\n');
+    const text = said([...entries.keys()]);
+    expect(text).toContain(noted);
+    expect(text).not.toContain(typed);
+    // The manifest names the table among those that are left out; nothing else speaks of it.
+    const manifest = JSON.parse(said(['manifest.json'])) as { leftOut: unknown[] };
+    expect(manifest.leftOut).toContainEqual({ table: 'tenant.assistant_turns', column: null });
+    expect(said([...entries.keys()].filter((k) => k !== 'manifest.json'))).not.toContain(
+      'assistant_turns',
+    );
+  });
+
+  /** The rows of one statement as the table owner, `$1` the tenant's id, committed. */
+  const asRows = (tenantId: string, sql: string, params: unknown[] = []) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const rows = await conn.query<{ id: string }>(sql, [tenantId, ...params]);
+      await conn.query('commit');
+      return rows;
+    });
+
+  it('holds a proposal of the assistant only once a conversation tells of it', async () => {
+    const e = await makeTenant('xe', [`${unique('e')}@example.test`]);
+    const untold = unique('proposed-in-a-turn-');
+    const told = await asRows(
+      e.tenantId,
+      `select id::text as id from tenant.ai_proposals
+        where tenant_id = $1::uuid and conversation_id is not null`,
+    );
+    expect(told).toHaveLength(1);
+    const added = await asRows(
+      e.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, user_id, kind, procedure, input, command_id, expires_at, turn_id)
+       values ($1::uuid, $2::uuid, $3::uuid, 'action', 'records.create',
+               jsonb_build_object('t', $4::text), $5::uuid, now() + interval '1 hour', $6::uuid)
+       returning id::text as id`,
+      [newId(), newId(), untold, newId(), newId()],
+    );
+    expect(added).toHaveLength(1);
+    const operation = await createOperation(e.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const manifest = JSON.parse(String(entries.get('manifest.json')));
+    expect(tableLines(entries, 'ai_proposals').map((r) => r.id)).toEqual(told.map((r) => r.id));
+    expect(manifest.counts['tenant.ai_proposals']).toBe(1);
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(untold);
+    expect(text).not.toContain(String(added[0]?.id));
+  });
+
+  it('holds no proposal about a page a member made for themselves, and the others of the conversation', async () => {
+    const f = await makeTenant('xf', [`${unique('f')}@example.test`]);
+    const own = unique('own-page-by-the-assistant-');
+    // Beside the one of the world, which names no procedure.
+    const added = await asRows(
+      f.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, conversation_id, message_seq, user_id, kind, procedure, input, command_id,
+          expires_at)
+       select p.tenant_id, gen_random_uuid(), p.conversation_id, p.message_seq, p.user_id, 'action',
+              v.procedure, jsonb_build_object('title', v.title), gen_random_uuid(), p.expires_at
+         from tenant.ai_proposals p,
+              (values ('personal.pages.create', $2::text), ('personal.pages.update', $2::text),
+                      ('comments.create', 'a comment')) v (procedure, title)
+        where p.tenant_id = $1::uuid
+       returning id::text as id, procedure`,
+      [own],
+    );
+    expect(added).toHaveLength(3);
+    const operation = await createOperation(f.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const procedures = tableLines(entries, 'ai_proposals').map((r) => r.procedure);
+    expect(procedures).toHaveLength(2);
+    expect(new Set(procedures)).toEqual(new Set([null, 'comments.create']));
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(own);
+    expect(text).not.toContain('personal.pages.');
+  });
+
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
     // The ops store stays (production would have neither here); only the object store is gone.
     const operation = await createOperation(a.tenantId, 'export', { notBefore: new Date() });
@@ -641,6 +773,7 @@ describe('tenant export and deletion', () => {
     const active = await del(owner, a.tenantId, a.subdomain);
     expect(active.status).toBe(422);
     expect(active.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    knowCustomer(a);
     expect((await app.call('tenants.close', { tenantId: a.tenantId }, owner.cookie)).status).toBe(
       200,
     );
@@ -668,6 +801,7 @@ describe('tenant export and deletion', () => {
         bytes: new TextEncoder().encode('kept'),
         contentType: 'text/plain',
       });
+      knowCustomer(far);
       const closed = await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie);
       expect(closed.status).toBe(200);
       before = await tenantCounts(far.tenantId);
@@ -685,13 +819,14 @@ describe('tenant export and deletion', () => {
       'refuses to export or delete a tenant another region serves, before anything is written: %s',
       async (region) => {
         await inRegion(region);
-        const deletions = `platform.tenant_operations where kind = 'delete' and tenant_id = $1::uuid`;
-        const asked = await platformCount(deletions, far.tenantId);
+        // Of either kind; the runner's part below leaves two in the first round.
+        const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+        const asked = await platformCount(operations, far.tenantId);
         const refused = await del(owner, far.tenantId, far.subdomain);
         expect(refused.status).toBe(409);
         expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
         // Refused by the procedure itself, not by the runner of an operation it wrote first.
-        expect(await platformCount(deletions, far.tenantId)).toBe(asked);
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const archive = await exportOf(owner, far.tenantId);
         expect(archive.status).toBe(409);
         expect(archive.headers.get('content-disposition')).toBeNull();
@@ -704,6 +839,8 @@ describe('tenant export and deletion', () => {
         for (const action of ['tenants.delete', 'tenants.export']) {
           expect(await auditRows(action, far.tenantId)).toEqual([]);
         }
+        // No operation either, which the lifecycle tick would take up.
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const subscriptions = 'auth.subscription where reference_id = $1::uuid';
         expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
         // An operation made in another way (a tool, a release from before) ends the same in its runner.
@@ -1275,6 +1412,50 @@ describe('tenant export and deletion', () => {
     expect(await routesOfB()).toEqual(before);
   });
 
+  it('deletes the refused acts of the tenant, with and without a test (TAB3S02a), and no other row', async () => {
+    const subdomain = unique('xt');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    const kind = `xt.${newId().replaceAll('-', '')}`;
+    const NIL = '00000000-0000-0000-0000-000000000000';
+    const touch = (owner: string | null, testId: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_touches
+             (kind, test_id, version, code, day, tenant_id, count, last_at)
+           values ($1, $2::uuid, 'b', 'floor', '2030-01-07', $3::uuid, 2, now())`,
+          [kind, testId, owner],
+        ),
+      );
+    await touch(tenantId, newId());
+    // An act without an open test stands under the tenant's id.
+    await touch(tenantId, tenantId);
+    await touch(b.tenantId, newId());
+    await touch(b.tenantId, b.tenantId);
+    // The platform's own: a test, and an act without one under the nil uuid.
+    await touch(null, newId());
+    await touch(null, NIL);
+    const others = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.experiment_touches x
+            where x.kind = $1 and x.tenant_id is distinct from $2::uuid order by 1`,
+          [kind, tenantId],
+        ),
+      );
+    const before = await others();
+    expect(before).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.experiment_touches where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await others()).toEqual(before);
+  });
+
   it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
     const subdomain = unique('xa');
     const { tenantId } = await seedTenant({
@@ -1623,22 +1804,6 @@ describe('tenant export and deletion', () => {
       });
     const rowsOf = (tenantId: string) =>
       platformCount('platform.experiment_index where tenant_id = $1::uuid', tenantId);
-    /** Waits until a call waits for the connection `pid`. */
-    const somebodyWaitsFor = (pid: unknown) =>
-      expect
-        .poll(
-          () =>
-            withConn('migrator', 'platform', async (c) => {
-              const [row] = await c.query<{ n: number }>(
-                `select count(*)::int as n from pg_stat_activity
-                  where $1::int = any(pg_blocking_pids(pid))`,
-                [pid],
-              );
-              return row?.n ?? 0;
-            }),
-          { timeout: 20_000, interval: 20 },
-        )
-        .toBeGreaterThan(0);
 
     // A move was committed just before the purge, and its index row is on its way.
     const { tenantId } = await seed();
@@ -1675,6 +1840,59 @@ describe('tenant export and deletion', () => {
       await somebodyWaitsFor(own?.pid);
     });
     await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await rowsOf(next)).toBe(0);
+  });
+
+  it('leaves no refused act that was counted while the tenant was deleted (TAB3S02c)', async () => {
+    const seed = async () =>
+      (
+        await seedTenant({
+          subdomain: unique('xu'),
+          plan: 'standard',
+          users: [`${unique('u')}@example.test`],
+        })
+      ).tenantId;
+    const rowsOf = (tenantId: string) =>
+      platformCount('platform.experiment_touches where tenant_id = $1::uuid', tenantId);
+
+    // The touch first: the deletion waits for it and takes its rows, with a test and without one.
+    const tenantId = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      for (const test of [newId(), null]) {
+        await c.query(
+          `select platform_api.experiment_touch(
+             'test.kind', $1::uuid, 'b', 'floor', true, $2::uuid)`,
+          [test, tenantId],
+        );
+      }
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await rowsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // The deletion first: the touch waits, and is refused.
+    const next = await seed();
+    let touch: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      touch = platformApi('client').experiment_touch(
+        'test.kind',
+        newId(),
+        'b',
+        'floor',
+        true,
+        next,
+      );
+      touch.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(touch).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
     expect(await rowsOf(next)).toBe(0);
   });
 

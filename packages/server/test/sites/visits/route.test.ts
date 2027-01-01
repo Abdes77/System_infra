@@ -376,7 +376,7 @@ describe('the site as it is', () => {
   it('a write the database ended, as one that waited too long for a lock, is 503 too', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { id, token } = await addVisitor(site.t, site.siteId);
-    for (const code of ['55P03', '57014', 'TRANSACTION_TIMEOUT']) {
+    for (const code of ['55P03', '57014', 'TRANSACTION_TIMEOUT', 'NO_ANSWER']) {
       const ended = () => Promise.reject(Object.assign(new Error('ended'), { code }));
       expect(await told(await send(appOf({ insert: ended }), message(), { token }))).toEqual(
         bare(503),

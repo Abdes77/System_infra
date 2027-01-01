@@ -19,7 +19,7 @@ import type { InboxLayer } from './layer.ts';
 import { changePages } from './pages.ts';
 
 export function createChanges(layer: InboxLayer) {
-  const { api, client, cache, tenantId, userId, inbox } = layer;
+  const { api, ask, client, cache, tenantId, userId, inbox } = layer;
 
   /** A write of a record at its version: `show` puts the row it leaves on screen, also at a conflict. */
   const change = async <T>(
@@ -121,7 +121,8 @@ export function createChanges(layer: InboxLayer) {
           typeId,
           () =>
             repeated(
-              () => api.records.update({ typeId, id, expectedVersion, values, commandId }),
+              () =>
+                ask(() => api.records.update({ typeId, id, expectedVersion, values, commandId })),
               cache.mine,
             ),
           (next) => next,

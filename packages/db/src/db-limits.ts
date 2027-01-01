@@ -14,9 +14,21 @@
 // a slot as an inner one ends without waiting for a slot, and whoever waits as an inner one waits
 // for such a holder: nothing waits in a circle.
 //
+// A database that says nothing must not take the slots of the others, so with `statementMs` as well
+// (without it nobody gives up on a silent database, and nothing of this applies):
+// - Until a database has answered since it was last asked, it gets no further slot: those behind its
+//   next one in the line go first. One that answers does so within a round trip.
+// - One that gave no answer on a new connection within the limit is not asked for a second
+//   (silence.ts): who comes for it is told the same error at once. Then one question asks for all,
+//   and of all such databases one at a time. The first answer ends it. One that refuses is no such
+//   database.
+// - One that falls silent while it has slots keeps them for the limit of what was last sent, and no
+//   longer (`answersUntil` of tenant-db.ts). Until then it may as well be slow.
+//
 // The state lives on `globalThis` under a `Symbol.for` key, as that of tenant-work.ts does, so a
 // second copy of this package in one process (an online step) shares the limits and the slots.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { SILENCE_REST_MS, type Silence, sameAgain } from './silence.ts';
 import { TenantBusyError, tenantWorkWaitMs } from './tenant-work.ts';
 
 /** The limits of a process; a value left out is as without the call. Whole numbers from 1. */
@@ -45,6 +57,8 @@ interface Slot {
   use: 'outer' | 'inner' | 'closing' | null;
   /** A count, not a time: the larger, the later it was used. */
   usedAt: number;
+  /** When who has it got it, or later when its database fell silent (`performance.now()`). */
+  askedAt: number;
 }
 
 interface Waiter {
@@ -67,6 +81,8 @@ interface Shared {
   inner: Waiter[];
   outer: Waiter[];
   uses: number;
+  /** The one question to a silent database that is under way, whichever database it is. */
+  testing: object | null;
   holders: AsyncLocalStorage<Holder> | null;
 }
 
@@ -81,6 +97,7 @@ function shared(): Shared {
     inner: [],
     outer: [],
     uses: 0,
+    testing: null,
     holders: null,
   };
   return holder[LIMITS_KEY];
@@ -96,7 +113,8 @@ const MAX_LIMIT = 2_147_483_647;
 
 /**
  * Holds this process to a few database connections and to a time per statement. Called once,
- * before the first connection of the process (the check of `assertSafeDbRole` does not count);
+ * before the first connection of the process (the check of `assertSafeDbRole` does not count: its
+ * connections are its own, as many at once as `tenantConnections` and no more);
  * later, a second time or with anything but whole numbers from 1 it throws a `TypeError`.
  */
 export function setDbLimits(limits: DbLimits): void {
@@ -132,9 +150,20 @@ export function dbLimitsOfNewPool(): Readonly<DbLimits> | null {
 
 /** A slot taken for one transaction or statement. */
 export interface TakenPlace<C> {
-  connection: C;
+  readonly connection: C;
+  /** Whether nobody used the connection before. */
+  readonly fresh: boolean;
+  /** Closes the connection, which gave no answer, and takes a new one in the same slot. */
+  renew(): void;
   /** Runs `fn` so that a transaction opened inside it is known as an inner one. */
   run<T>(fn: () => T): T;
+  /** Notes that the database answered. */
+  heard(): void;
+  /**
+   * Notes that the database gave no answer within the limit, and closes the connection. That is all
+   * when only this connection may be dead: it was used before, or somebody else got an answer.
+   */
+  silent(error: Error): void;
   /** Gives the slot back, once however often it is called. */
   release(): void;
 }
@@ -144,18 +173,31 @@ export interface Places<C> {
   /** At most this many slots at once. */
   readonly size: number;
   readonly ended: boolean;
+  /** When the database last answered (`performance.now()`). */
+  readonly heardAt: number;
   open(): C;
   /**
-   * Asks for a slot. `taken` rejects with `TenantBusyError` when none came free in time, and with
-   * a plain error at once where waiting could never end; `withdraw` leaves the line.
+   * Asks for a slot. `taken` rejects with `TenantBusyError` when none came free in time, with a
+   * plain error at once where waiting could never end, and with the last one of a silent database
+   * while it is left alone; `withdraw` leaves the line.
    */
   take(): { taken: Promise<TakenPlace<C>>; withdraw(): void };
-  /** Closes its connections, those in use once given back or after `timeout` seconds. */
+  /**
+   * Closes its connections, those in use once given back or after `timeout` seconds. Those that
+   * wait still get one, but with 0: then they are refused at once, as nobody wants their answer.
+   */
   end(timeout: number): Promise<void>;
 }
 
 /** How long an idle connection that makes room may take to close, in seconds. */
 const CLOSE_SECONDS = 5;
+
+/**
+ * `CLOSE_SECONDS`, or half of `statementMs` when that is shorter: whoever gets the slot waits for the
+ * close, which a silent database does not answer.
+ */
+const closeSeconds = (state: Shared): number =>
+  Math.min(CLOSE_SECONDS, (state.limits?.statementMs ?? Number.POSITIVE_INFINITY) / 2000);
 
 const ignore = (): void => {};
 
@@ -163,6 +205,9 @@ const noConnectionLeft = (): Error =>
   new Error(
     'no database connection is left for a transaction inside another one (setDbLimits, tenantConnections)',
   );
+
+const poolEnded = (): Error =>
+  Object.assign(new Error('the database pool has ended'), { code: 'CONNECTION_ENDED' });
 
 /** Whether one more of its kind may have one of `max` slots: the outer ones leave the last. */
 function hasRoom(slots: readonly Slot[], max: number, inner: boolean): boolean {
@@ -183,12 +228,30 @@ function pickSlot(state: Shared, max: number, owner: Places<Closable>): Slot {
   const empty = free.find((slot) => slot.owner === null);
   if (empty) return empty;
   if (state.slots.length < max) {
-    const slot: Slot = { owner: null, connection: null, closing: null, use: null, usedAt: 0 };
+    const slot: Slot = {
+      owner: null,
+      connection: null,
+      closing: null,
+      use: null,
+      usedAt: 0,
+      askedAt: 0,
+    };
     state.slots.push(slot);
     return slot;
   }
   return free.sort((a, b) => a.usedAt - b.usedAt)[0] as Slot;
 }
+
+/**
+ * Whether a database has said nothing since one of those that have its slots got theirs. One that
+ * waits for the last connection of its slot to close has not asked it yet.
+ */
+const isAwaited = (state: Shared, own: readonly Slot[], { heardAt }: Places<Closable>): boolean =>
+  state.limits?.statementMs !== undefined &&
+  own.some(
+    ({ use, askedAt, closing }) =>
+      (use === 'outer' || use === 'inner') && closing === null && askedAt > heardAt,
+  );
 
 /** Hands free slots to those who wait: the inner ones first, each line in order of arrival. */
 function serve(state: Shared): void {
@@ -199,18 +262,19 @@ function serve(state: Shared): void {
       const { owner, inner, grant } = line[at] as Waiter;
       if (!hasRoom(state.slots, max, inner)) break;
       const own = state.slots.filter((slot) => slot.owner === owner);
-      if (!hasRoom(own, owner.size, inner)) {
-        // Its database has all the connections it may have: those behind it do not wait for that.
+      if (!hasRoom(own, owner.size, inner) || isAwaited(state, own, owner)) {
+        // Its database has all the connections it may have now: those behind it do not wait for that.
         at += 1;
         continue;
       }
       line.splice(at, 1);
       const slot = pickSlot(state, max, owner);
       if (slot.owner !== owner && slot.connection) {
-        slot.closing = slot.connection.end({ timeout: CLOSE_SECONDS }).catch(ignore);
+        slot.closing = slot.connection.end({ timeout: closeSeconds(state) }).catch(ignore);
         slot.connection = null;
       }
       slot.owner = owner;
+      slot.askedAt = performance.now();
       slot.use = inner ? 'inner' : 'outer';
       grant(slot);
     }
@@ -280,6 +344,33 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
   state.holders ??= new AsyncLocalStorage<Holder>();
   const { holders } = state;
   let ended = false;
+  /** Whether it ended with no time left: no connection is opened any more. */
+  let cut = false;
+  let heardAt = Number.NEGATIVE_INFINITY;
+  let silence: Silence | null = null;
+  /** Lets each of its own that waits in a line leave it. */
+  const waiting = new Set<(error: Error) => void>();
+
+  /** Closes the connection of a slot without waiting for the server. */
+  const drop = (slot: Slot): void => {
+    void slot.connection?.end({ timeout: 0 }).catch(ignore);
+    slot.connection = null;
+  };
+
+  const fallSilent = (error: Error): void => {
+    const now = performance.now();
+    silence = { error, until: now + SILENCE_REST_MS };
+    for (const slot of state.slots) {
+      if (slot.owner !== places || slot.use === 'closing') continue;
+      // Those that asked it before and still wait count as unanswered again.
+      if (slot.use !== null) slot.askedAt = now;
+      else {
+        drop(slot);
+        slot.owner = null;
+      }
+    }
+    for (const leave of [...waiting]) leave(sameAgain(silence));
+  };
 
   /** The slot with its connection, once what it held before has closed. */
   const ready = async (slot: Slot, until: number): Promise<C> => {
@@ -293,8 +384,11 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
         throw new TenantBusyError();
       }
       slot.closing = null;
+      // Only now is its database asked.
+      slot.askedAt = performance.now();
     }
     try {
+      if (cut) throw poolEnded();
       slot.connection ??= open();
     } catch (error) {
       giveBack(state, slot);
@@ -308,14 +402,23 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
     get ended() {
       return ended;
     },
+    get heardAt() {
+      return heardAt;
+    },
     open,
     take() {
-      if (ended) {
-        const error = Object.assign(new Error('the database pool has ended'), {
-          code: 'CONNECTION_ENDED',
-        });
-        return { taken: Promise.reject(error), withdraw: ignore };
+      const refused = (error: Error) => ({ taken: Promise.reject(error), withdraw: ignore });
+      if (ended) return refused(poolEnded());
+      /** This question, if it tests a silent database; a later test of the same one is another. */
+      let test: object | null = null;
+      if (silence) {
+        if (state.testing || performance.now() < silence.until) return refused(sameAgain(silence));
+        test = {};
+        state.testing = test;
       }
+      const tested = (): void => {
+        if (test && state.testing === test) state.testing = null;
+      };
       const parent = holderAround(state);
       const around = countHolding(parent);
       const line = around > 0 ? state.inner : state.outer;
@@ -331,6 +434,7 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
           inner: around > 0,
           grant(slot) {
             clearTimeout(timer);
+            waiting.delete(leave);
             resolve(slot);
           },
         };
@@ -339,8 +443,10 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
           if (at === -1) return;
           line.splice(at, 1);
           clearTimeout(timer);
+          waiting.delete(leave);
           reject(error);
         };
+        waiting.add(leave);
         line.push(waiter);
         serve(state);
         if (!line.includes(waiter)) return;
@@ -348,22 +454,57 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
         else timer = setTimeout(() => leave(new TenantBusyError()), waitMs);
       });
       const taken = granted.then(async (slot): Promise<TakenPlace<C>> => {
-        const connection = await ready(slot, until);
+        const before = slot.connection;
+        let connection = await ready(slot, until);
+        let fresh = connection !== before;
         const holder: Holder = { parent, holding: true };
         return {
-          connection,
+          get connection() {
+            return connection;
+          },
+          get fresh() {
+            return fresh;
+          },
+          renew() {
+            drop(slot);
+            // The ended one stays, and refuses what is asked of it.
+            if (cut) return;
+            connection = open();
+            slot.connection = connection;
+            fresh = true;
+          },
           run: (fn) => holders.run(holder, fn),
+          heard() {
+            heardAt = performance.now();
+            silence = null;
+            tested();
+            serve(state);
+          },
+          silent(error) {
+            if (!holder.holding) return;
+            // The driver opens a connection anew when it had closed the last one, being idle.
+            const opened = fresh || (error as { code?: unknown }).code === 'CONNECT_TIMEOUT';
+            const alone = slot.askedAt > heardAt;
+            drop(slot);
+            if (opened && alone) fallSilent(error);
+          },
           release() {
             if (!holder.holding) return;
             holder.holding = false;
+            tested();
             giveBack(state, slot);
           },
         };
       });
+      taken.catch(tested);
       return { taken, withdraw: () => leave(new Error('the wait for a connection was given up')) };
     },
     async end(timeout) {
       ended = true;
+      if (timeout === 0) {
+        cut = true;
+        for (const leave of [...waiting]) leave(poolEnded());
+      }
       const own = state.slots.filter((slot) => slot.owner === places && slot.use !== 'closing');
       await Promise.all(
         own.map((slot) =>

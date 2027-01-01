@@ -9,14 +9,16 @@ import { parseEnv } from 'node:util';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
- * client app, admin app, client API, admin API, portal API, the websites (apps/site), the Stripe stand-in (tools/stripe-mock), the PDF
- * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
- * router by region (tools/dev/region-router.mjs) and the North American client API behind it;
- * the staff workspace's app and API are started by tools/dev/workspace.mjs, not by the stack
+ * client app, admin app, portal app, client API, admin API, portal API, the websites (apps/site),
+ * the Stripe stand-in (tools/stripe-mock), the PDF renderer stand-in (tools/print/renderer.mjs),
+ * the identity provider stand-in (tools/idp-mock), the Neon stand-in (tools/neon-mock), the router by region
+ * (tools/dev/region-router.mjs) and the North American client API behind it; the staff workspace's
+ * app and API are started by tools/dev/workspace.mjs, not by the stack
  */
 export const PORTS = {
   clientApp: 3000,
   adminApp: 3001,
+  portalApp: 3002,
   clientApi: 3100,
   adminApi: 3101,
   portalApi: 3102,
@@ -24,6 +26,7 @@ export const PORTS = {
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
+  neonMock: 12113,
   workspaceApp: 5175,
   workspaceApi: 3005,
   regionRouter: 3200,
@@ -45,7 +48,9 @@ export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDE
 
 /**
  * The options of `tools/dev/stack.mjs`: `{ regions, seed }` with `--regions`, which stands alone or
- * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview }`.
+ * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview, portal }`:
+ * `portal` is whether the portal app starts, for the target `dev` always and for `e2e` only with
+ * `--portal`, so that no suite but `pnpm test:portal` waits for it.
  */
 export function parseStackArgs(argv) {
   const seed = !argv.includes('--no-seed');
@@ -55,11 +60,13 @@ export function parseStackArgs(argv) {
     return { regions: true, seed };
   }
   const at = argv.indexOf('--target');
+  const target = at >= 0 ? argv[at + 1] : 'dev';
   return {
     regions: false,
     seed,
-    target: at >= 0 ? argv[at + 1] : 'dev',
+    target,
     preview: argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview',
+    portal: target === 'dev' || argv.includes('--portal'),
   };
 }
 

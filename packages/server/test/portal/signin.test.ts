@@ -751,7 +751,7 @@ describe('signin verify', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     expect(res.headers.getSetCookie()).toHaveLength(1);
-    expect(res.headers.getSetCookie()[0]).toMatch(/^erp_portal=[A-Za-z0-9_-]{43};/);
+    expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-erp_portal=[A-Za-z0-9_-]{43};/);
 
     const [code] = await tsql<{ attempts: number; used_at: Date | null }>(
       main,

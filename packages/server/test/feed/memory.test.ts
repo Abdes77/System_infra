@@ -10,9 +10,12 @@
 // versions (`sinceProcedure`), so a time that decides a result is read through an injected clock.
 import type { DbRole, TenantDb, TenantReadTx } from '@erp/db';
 import { bumpFeedEpoch } from '@erp/db';
+import { newId } from '@erp/db/id';
 import {
   closeConnections,
   createTestTenant,
+  HORIZON_CASE_MS,
+  HORIZON_MS,
   pollUntil,
   purgeTenant,
   tenantDatabases,
@@ -61,6 +64,8 @@ afterAll(async () => {
 
 // ---------- the counting wrapper ----------
 
+/** A case waits for the horizon twice at most. */
+const CASE_MS = HORIZON_MS + HORIZON_CASE_MS;
 const counted = vi.hoisted(() => ({
   /** Statements (and read transactions) on a tenant database, by tenant id. */
   tenants: new Map<string, number>(),
@@ -121,8 +126,6 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 // ---------- the workspace and the calls ----------
 
-const CASE_MS = 15_000;
-const KPI_MS = 18_000;
 const POLLS = 1_000;
 const PARALLEL = 10;
 const actor = { userId: null, staffId: null, requestId: 'feed-memory-test' };
@@ -185,7 +188,10 @@ async function costed(
   return { answer, cost: tenantStatements(ws.tenantId) - before };
 }
 
-/** Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. */
+/**
+ * Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. There is none
+ * before the horizon passed what the tenant wrote last.
+ */
 async function untilMemory(app: App, m: Member, cursor: string, tick = () => {}) {
   let at = cursor;
   return pollUntil(async () => {
@@ -194,7 +200,7 @@ async function untilMemory(app: App, m: Member, cursor: string, tick = () => {})
     if (cost === 0) return answer;
     at = answer.cursor;
     return null;
-  });
+  }, HORIZON_MS);
 }
 
 const me = async (app: App, m: Member) =>
@@ -222,26 +228,31 @@ async function settledDatabase(): Promise<void> {
   await waitForHorizonPast(databaseId, String(row?.txid));
 }
 
+/** An app whose `changes.since` reads these heads, versions and clock. */
+const appWith = (own: { heads: FeedHeads; versions: FeedVersions; now: () => number }) =>
+  testApp({
+    router: {
+      ...procedures,
+      changes: { since: sinceProcedure(own) },
+    } as unknown as Router<never, RequestContext>,
+  });
+
 /** An app whose `changes.since` has its own clock, heads and versions. */
 function clockedApp() {
   const state = { clock: Date.now() };
   const now = () => state.clock;
   const heads: FeedHeads = createFeedHeads({ now });
   const versions: FeedVersions = createFeedVersions();
-  const app = testApp({
-    router: {
-      ...procedures,
-      changes: { since: sinceProcedure({ heads, versions, now }) },
-    } as unknown as Router<never, RequestContext>,
-  });
-  return { app, heads, versions, state };
+  return { app: appWith({ heads, versions, now }), heads, versions, state, now };
 }
 
 /**
  * A clocked app whose remembered versions are settled: the heads are read first, the first poll
  * comes `FEED_VERSIONS_SETTLE_MS` later, then polls a second apart until one is a memory answer.
+ * What the tenant wrote before is below the horizon by then: seen later, it would end the memory answer.
  */
 async function settledClockedApp(m: Member) {
+  await settledDatabase();
   const c = clockedApp();
   await c.heads.fresh(databaseId);
   c.state.clock += FEED_VERSIONS_SETTLE_MS;
@@ -297,7 +308,7 @@ describe('changes.since from memory', () => {
       const head = feedHeads.headOf(ws.tenantId);
       expect(head === null || head < (parseCursor(memory.cursor)?.txid ?? 0n)).toBe(true);
     },
-    KPI_MS,
+    CASE_MS,
   );
 
   it(
@@ -316,7 +327,7 @@ describe('changes.since from memory', () => {
           return null;
         }
         return answer.types.find((t) => t.typeId === DEAL)?.ids.includes(id) ? answer : null;
-      });
+      }, HORIZON_MS);
       expect(named.reset).toBe(false);
       expect(named.cursor).not.toBe(memory.cursor);
     },
@@ -343,7 +354,7 @@ describe('changes.since from memory', () => {
       const moved = await pollUntil(async () => {
         const { answer } = await costed(app, mover, memory.cursor);
         return answer.permissionsVersion === after.permissionsVersion ? answer : null;
-      });
+      }, HORIZON_MS);
       // The next memory answer carries the new version too.
       const again = await untilMemory(app, mover, moved.cursor);
       expect(again.permissionsVersion).toBe(after.permissionsVersion);
@@ -420,7 +431,7 @@ describe('changes.since from memory', () => {
         state.clock += FEED_HEADS_MS;
         expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
         return heads.headOf(other.tenantId) !== null;
-      });
+      }, HORIZON_MS);
       // The other tenant's head is above this cursor; this tenant's answer is the same.
       expect((heads.headOf(other.tenantId) ?? 0n) >= (parseCursor(answer.cursor)?.txid ?? 0n)).toBe(
         true,
@@ -487,6 +498,87 @@ describe('changes.since from memory', () => {
       expect(await costed(app, admin, memory.cursor)).toEqual({ answer: memory, cost: 0 });
       state.clock += 11 * 1000;
       expect((await costed(app, admin, memory.cursor)).cost).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  // THREAT_MODEL FD-6: the versions are remembered per tenant and user, and the cursor is of the
+  // caller's database and of the kept epoch. Each case starts from a cursor memory does answer.
+  it(
+    'versions remembered for the same user in another company are never used here',
+    async () => {
+      const admin = ws.members.admin;
+      const { heads, state, now, answer } = await settledClockedApp(admin);
+      // A process that knows this person from another company only.
+      const versions = createFeedVersions();
+      const elsewhere = { permissionsVersion: 987_654, configVersion: 876_543, at: state.clock };
+      const other = newId();
+      versions.set(other, admin.userId, elsewhere);
+      expect(versions.get(ws.tenantId, admin.userId)).toBeNull();
+      const app = appWith({ heads, versions, now });
+      const first = await costed(app, admin, answer.cursor);
+      expect(first.cost).toBeGreaterThan(0);
+      expect(first.answer.permissionsVersion).toBe(answer.permissionsVersion);
+      expect(first.answer.configVersion).toBe(answer.configVersion);
+      // Nor do this company's take the place of the other's.
+      expect(versions.get(other, admin.userId)).toEqual(elsewhere);
+      expect(versions.get(ws.tenantId, admin.userId)).toMatchObject({
+        permissionsVersion: answer.permissionsVersion,
+        configVersion: answer.configVersion,
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
+    "a colleague's remembered versions are never used for another member of the company",
+    async () => {
+      const { admin, sales } = ws.members;
+      const { app, versions, answer } = await settledClockedApp(admin);
+      const own = await me(app, sales);
+      expect(own.permissionsVersion).not.toBe(answer.permissionsVersion);
+      expect(versions.get(ws.tenantId, sales.userId)).toBeNull();
+      // The cursor is the company's: memory would answer it if it knew this member.
+      const first = await costed(app, sales, answer.cursor);
+      expect(first.cost).toBeGreaterThan(0);
+      expect(first.answer.permissionsVersion).toBe(own.permissionsVersion);
+      // Nor does the colleague's poll change what the first member is told.
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a cursor of another database takes the database way and gets its reset, not "nothing new"',
+    async () => {
+      const admin = ws.members.admin;
+      const { app, answer } = await settledClockedApp(admin);
+      const parts = parseCursor(answer.cursor);
+      if (!parts) throw new Error('unreadable cursor');
+      const foreign = formatCursor({ ...parts, databaseId: `${parts.databaseId}_other` });
+      const moved = await costed(app, admin, foreign);
+      expect(moved.cost).toBeGreaterThan(0);
+      expect(moved.answer.reset).toBe(true);
+      expect(parseCursor(moved.answer.cursor)?.databaseId).toBe(parts.databaseId);
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a cursor of another epoch takes the database way and gets its reset, not "nothing new"',
+    async () => {
+      const admin = ws.members.admin;
+      const { app, answer } = await settledClockedApp(admin);
+      const parts = parseCursor(answer.cursor);
+      if (!parts) throw new Error('unreadable cursor');
+      for (const epoch of [parts.epoch + 1, parts.epoch - 1].filter((e) => e >= 0)) {
+        const before = await costed(app, admin, formatCursor({ ...parts, epoch }));
+        expect(before.cost).toBeGreaterThan(0);
+        expect(before.answer.reset).toBe(true);
+        expect(parseCursor(before.answer.cursor)?.epoch).toBe(parts.epoch);
+      }
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
     },
     CASE_MS,
   );

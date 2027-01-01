@@ -23,6 +23,7 @@ const TRANSIENT = [
   'record_type_move_dirty',
   'totals_rollup_rows',
   'totals_rollup_members',
+  'assistant_turns',
   'site_previews',
   // TWS3: page views that wait to be made visits of.
   'site_beacons',
@@ -114,6 +115,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
   // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
   // connected source says about itself), working rows that can be read again from their source.
+  // TINB4S01 adds two `restore` tables derived from the lead records, `inbox_lead_assessments` and
+  // `inbox_merge_suggestions`.
   // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
   // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
   // directory_groups, directory_group_members, directory_group_map) as `keep`.
@@ -121,6 +124,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TINB4S04 adds the keep table `inbox_identity_confirmations`, kept as the identities it names.
   // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
   // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
   // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
@@ -133,7 +137,10 @@ describe('the kinds of design part 38, 2.4', () => {
   // which version are a record of what happened outside. TAB2S02b adds their figures, `keep` too.
   // T20DS01 adds the public links, `portal_links`, as `keep` (a credential: a restore must not bring
   // back a revoked link).
+  // TAB3S02a adds `experiment_applies` as `keep`: what a test put into use is not forgotten.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
+  // TAS1S01b: the assistant's turns, `assistant_turns`, are `transient`: what a user typed is kept
+  // for a day and never in the export of a tenant.
   // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
   // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
@@ -142,8 +149,12 @@ describe('the kinds of design part 38, 2.4', () => {
   // must not come back, one made after the snapshot must stay listed for the sweep.
   // TAS8S02 adds the users' `assistant_settings` as `keep` (a restore must never switch a user's
   // "ask before saving" off again).
+  // TIMPCS02 adds the set-up of an import project, `intake_setup`, as `restore`: it never says that
+  // something was made which the restore took back.
   // TAS5S01 adds the two `keep` tables of shared screens: a share that was taken back, or a mail that
   // was sent, must not come back with a restore.
+  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
+  // T15IS02b adds the payments of invoices, `invoicing_payments` (`guard`).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -151,6 +162,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // rows and members are `transient` (derived, rebuilt from the restored records).
   // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
   // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
+  // TUP1S05 adds `personal_layouts` as `restore`: how a user arranged the app, with that row.
+  // TUP3S02 adds `personal_pages` as `restore`: the pages users made for themselves.
   // TWS1S02 adds the websites: six keep tables and the transient `site_previews`.
   // TWS3S02 adds consent and visits of websites: five keep tables (a restore must never bring back
   // what a person had taken back) and the transient `site_beacons`, rows of at most 25 hours.
@@ -163,17 +176,20 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 91 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TWS1, TWS3)', () => {
+  it('keeps the change log and the feed epoch, 93 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TAB3, TWS1, TWS3)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(91);
+    expect(of('keep')).toHaveLength(93);
   });
 
-  it('has 66 restore, 86 keep, two counters, eleven transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(66);
+  it('has 72 restore, 88 keep, two counters, twelve transient and eight guard', () => {
+    expect(of('restore')).toHaveLength(72);
+    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
+    expect(TENANT_TABLES.personal_layouts).toEqual({ restore: 'restore' });
+    expect(TENANT_TABLES.personal_pages).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(86);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(88);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -204,7 +220,11 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_lead_assessments?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_merge_suggestions?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_identity_confirmations?.restore).toBe('keep');
     expect(TENANT_TABLES.automation_units?.restore).toBe('keep');
+    expect(TENANT_TABLES.experiment_applies?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
     expect(TENANT_TABLES.period_locks?.restore).toBe('keep');
@@ -228,6 +248,7 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
+    expect(TENANT_TABLES.intake_setup).toEqual({ restore: 'restore', pageRows: 3 });
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
     expect(of('guard')).toEqual([
       'storage_state',
@@ -237,6 +258,7 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'invoicing_payments',
     ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(

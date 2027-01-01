@@ -2,7 +2,6 @@
 // with 1 to 12 columns, sorted, with totals in the foot (design part 10, section 4.2).
 import { z } from 'zod';
 import {
-  alignSchema,
   chars,
   labeller,
   localizedText,
@@ -10,6 +9,7 @@ import {
   parseWith,
   uuid,
 } from './common.ts';
+import { alignSchema } from './parts.ts';
 import { PRINT_FORMULA_MAX } from './value.ts';
 
 const label = labeller('print.lines');

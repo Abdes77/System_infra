@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T07:50:19Z",
+  "runner": "016RdqYkcqe6DEDqu8GucHCx",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAB3S02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:40:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:25:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB3S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:30:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S02c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:02:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T16:01:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S03c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:06:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:03:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T19:25:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:20:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:08:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:12:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:06:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:09:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:07:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:00:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:17:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S10b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T07:38:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S11": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db"
+      ],
+      "done_at": "2026-12-25T15:48:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:49:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tab3-checks.mjs",
+        "autobuild/steps/tab3-verify.sh",
+        "docs/contracts/tenancy.md",
+        "packages/db/test/contract/platform-api.test.ts",
+        "tools/contract-frozen.json"
+      ]
+    },
+    "TAB3S13": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:33:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json"
+      ]
+    },
+    "TAB3S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:07:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB3S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T21:46:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB3S09c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:34:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T12:11:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T16:07:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB3S09d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:17:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAB3S02a",
+    "TAB3S03a",
+    "TAB3S01",
+    "TAB3S02c",
+    "TAB3S03b",
+    "TAB3S03c",
+    "TAB3S04",
+    "TAB3S05",
+    "TAB3S06a",
+    "TAB3S06b",
+    "TAB3S07",
+    "TAB3S08a",
+    "TAB3S08b",
+    "TAB3S09a",
+    "TAB3S09b",
+    "TAB3S09c",
+    "TAB3S09d",
+    "TAB3S10b",
+    "TAB3S10a",
+    "TAB3S11",
+    "TAB3S12",
+    "TAB3S13",
+    "TAB3S14a",
+    "TAB3S14b",
+    "TAB3S15",
+    "TAB3S16"
+  ],
+  "watchdog": "trig_01Vrw4i2NiELf8Hg3AsG1Nbx",
+  "runner_started_at": "2026-12-23T07:50:22Z",
+  "taken_over_at": "2026-12-31T13:24:06Z",
+  "push_failures": 0,
+  "finished_at": "2026-12-31T21:46:58Z"
+}

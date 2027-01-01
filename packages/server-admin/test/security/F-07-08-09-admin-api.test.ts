@@ -63,6 +63,20 @@ describe('F-08: the staff API checks the origin of state-changing calls', () => 
   });
 });
 
+describe('SR-7: a procedure of the staff API answers POST only', () => {
+  it('SR-7: every other method answers 404 before the gate, with or without an origin', async () => {
+    const { app, sessions } = counting();
+    for (const method of ['HEAD', 'GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
+      for (const path of ['staff/me', 'isolation/run']) {
+        const res = await app.fetch(new Request(`${ADMIN}/api/rpc/${path}`, { method }));
+        expect([method, path, res.status]).toEqual([method, path, 404]);
+      }
+    }
+    expect(sessions).toEqual([]);
+    expect((await app.fetch(rpc())).status).toBe(200);
+  });
+});
+
 describe('F-09: the staff API limits request bodies to 2 MB', () => {
   it('F-09: 2 MB plus one byte answers 413 and no handler runs; 100 kB reaches the gate', async () => {
     const { app, sessions } = counting();

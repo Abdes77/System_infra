@@ -35,6 +35,25 @@ vi.mock('@orpc/client/fetch', () => ({
       fake.sent.push({ path: name, input });
       if (!fake.session) throw Object.assign(new Error('no'), { code: 'UNAUTHENTICATED' });
       switch (name) {
+        case 'signup.terms': {
+          const { offer, seats } = input as { offer?: string; seats: number };
+          return {
+            plan: { key: 'pro', name: 'Pro', description: {} },
+            offer: offer
+              ? {
+                  id: 'o1',
+                  days: 14,
+                  cardRequired: false,
+                  featuresOff: [],
+                  limits: { seats: null, records: null },
+                }
+              : null,
+            price: { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' },
+            seats,
+            total: 900 * seats,
+            after: offer ? { kind: 'read_only' } : null,
+          };
+        }
         case 'signup.start':
           return { signupId: 's1', trial: { days: 14, cardRequired: false }, verify: true };
         case 'signup.verify':
@@ -174,6 +193,14 @@ describe('signup through the app', () => {
           seats: 2,
           offer,
           planKey: 'pro',
+          seen: {
+            offerId: 'o1',
+            days: 14,
+            amount: 900,
+            currency: 'eur',
+            interval: 'month',
+            tax: 'exclusive',
+          },
         },
       ]);
     });
@@ -184,7 +211,19 @@ describe('signup through the app', () => {
     expect(host.querySelector('#offer')).toBeNull();
     await toCodeStep(host);
     expect(sent('signup.start')).toEqual([
-      { workspaceName: 'Acme Ltd', subdomain: 'acme-ltd', seats: 1 },
+      {
+        workspaceName: 'Acme Ltd',
+        subdomain: 'acme-ltd',
+        seats: 1,
+        seen: {
+          offerId: null,
+          days: null,
+          amount: 900,
+          currency: 'eur',
+          interval: 'month',
+          tax: 'exclusive',
+        },
+      },
     ]);
   });
 
@@ -202,7 +241,10 @@ describe('signup through the app', () => {
     expect(sent('signup.verify')).toEqual([{ signupId: 's1', code: '123456' }]);
     expect(window.location.pathname).toBe('/signup');
     expect(host.textContent).not.toContain(words.settingUp);
-    expect(sent('signup.status')).toEqual([]);
+    // Once, when the form opened, and not about this signup.
+    const asked = sent('signup.status');
+    expect(asked).toHaveLength(1);
+    expect(asked).not.toContainEqual({ signupId: 's1' });
     answer(undefined);
     await vi.waitFor(async () => {
       await settle();
@@ -210,7 +252,7 @@ describe('signup through the app', () => {
     });
     expect(window.location.pathname).toBe('/signup/done');
     expect(sent('signup.verify')).toHaveLength(1);
-    expect(sent('signup.status')[0]).toEqual({ signupId: 's1' });
+    expect(sent('signup.status')[1]).toEqual({ signupId: 's1' });
   });
 });
 

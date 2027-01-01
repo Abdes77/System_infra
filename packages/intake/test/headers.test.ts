@@ -151,6 +151,7 @@ describe('kinds', () => {
     multiReference: [],
     attachment: [],
     orgUnit: [],
+    legalEntity: [],
   };
   const EACH = Object.entries(FITS) as [FieldType, ColumnKind[]][];
 

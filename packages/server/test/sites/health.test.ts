@@ -3,7 +3,7 @@
 // secret that does not belong there, and answers a request nobody's browser sends without reading
 // it. The second half asks the entry itself, in a process of its own with the limits of the database
 // it sets, over HTTP: the addresses of the files as a browser sends them, two hosts or none, and
-// pages while the door holds both connections of the platform (item 9 of the step).
+// pages while the door asks for both connections of the platform (item 9 of the step).
 import { type ChildProcess, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
@@ -245,6 +245,29 @@ describe('what is answered before the websites', () => {
     );
   });
 
+  it("the owner's addresses a database gives its project by itself are named, each alone", async () => {
+    for (const name of [
+      'DATABASE_URL',
+      'DATABASE_URL_UNPOOLED',
+      'PGPASSWORD',
+      'POSTGRES_PASSWORD',
+      'POSTGRES_PRISMA_URL',
+      'POSTGRES_URL',
+      'POSTGRES_URL_NON_POOLING',
+      'POSTGRES_URL_NO_SSL',
+    ]) {
+      await withEnv({ [name]: 'postgres://owner:made-up@db.example.test/main' }, async () => {
+        const text = await (await entry()(get())).text();
+        expect(JSON.parse(text).problems, name).toEqual([`foreign_key:${name}`]);
+        expect(text).not.toMatch(/made-up|db\.example/);
+      });
+    }
+    // Names of the same kind that open nothing.
+    expect(
+      foreignSecrets({ PGHOST: 'x', PGUSER: 'x', POSTGRES_USER: 'x', POSTGRES_DATABASE: 'x' }),
+    ).toEqual([]);
+  });
+
   it('every secret of .env.example is in one of the two lists, and none in both', () => {
     const example = readFileSync(resolve(root, '.env.example'), 'utf8');
     // Also one that stands there as a comment, as the secrets of some connectors do.
@@ -314,7 +337,8 @@ describe('what is answered before the websites', () => {
 
   it('an unsafe role is refused on every address; a database that is away is not', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.useFakeTimers({ toFake: ['Date'] });
+    // Both clocks: the check goes by the one nobody can set, and `advanceTimersByTime` moves both.
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     try {
       const ping = vi.fn(async () => {});
       const role = vi.fn(async (): Promise<void> => {
@@ -328,7 +352,7 @@ describe('what is answered before the websites', () => {
       role.mockImplementation(async () => {
         throw new UnsafeDbRoleError('bypassrls');
       });
-      vi.setSystemTime(Date.now() + ROLE_RETRY_MS);
+      vi.advanceTimersByTime(ROLE_RETRY_MS);
       served.mockClear();
       for (const path of ['/', '/legal', '/_s/style/x.css', `${PREVIEW_PATH}x`]) {
         const answer = await ask(get(path));
@@ -340,14 +364,60 @@ describe('what is answered before the websites', () => {
       expect(await problemsOf(await ask(get()))).toEqual(['database']);
       // Still refused while it is asked again, and until that says it is safe.
       role.mockImplementation(async () => {});
-      vi.setSystemTime(Date.now() + 60_000);
+      vi.advanceTimersByTime(60_000);
       expect((await ask(get('/'))).status).toBe(503);
       expect(served).not.toHaveBeenCalled();
       await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(200));
       // Once safe, no visitor's request asks again.
-      vi.setSystemTime(Date.now() + 600_000);
+      vi.advanceTimersByTime(600_000);
       await ask(get('/'));
       expect(role).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a page waits one second for the role, and asks again after one', () => {
+    expect([ROLE_WAIT_MS, ROLE_RETRY_MS]).toEqual([1_000, 1_000]);
+  });
+
+  it('a clock that is set back or forth stops no retry and keeps no finding longer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      const role = vi.fn(async (): Promise<void> => {
+        throw new Error('connect ECONNREFUSED 10.0.0.1');
+      });
+      const ask = entry({ role, ping: async () => {} });
+      await ask(get('/'));
+      // A day back, right after a check that found nothing out: the next second asks again.
+      vi.setSystemTime(Date.now() - 86_400_000);
+      vi.advanceTimersByTime(ROLE_RETRY_MS);
+      role.mockImplementation(async () => {
+        throw new UnsafeDbRoleError('bypassrls');
+      });
+      expect((await ask(get('/'))).status).toBe(503);
+      expect(role).toHaveBeenCalledTimes(2);
+
+      // Nor does a clock that jumps forth make each visitor ask.
+      for (let day = 0; day < 3; day += 1) {
+        vi.setSystemTime(Date.now() + 86_400_000);
+        expect((await ask(get('/'))).status).toBe(503);
+      }
+      expect(role).toHaveBeenCalledTimes(2);
+
+      // What was found is kept a minute, not until the clock comes back to where it was.
+      role.mockImplementation(async () => {});
+      vi.setSystemTime(Date.now() - 30 * 86_400_000);
+      vi.advanceTimersByTime(60_000);
+      await vi.waitFor(async () => expect((await ask(get())).status).toBe(200));
+      role.mockImplementation(async () => {
+        throw new UnsafeDbRoleError('superuser');
+      });
+      vi.setSystemTime(Date.now() - 86_400_000);
+      vi.advanceTimersByTime(60_000);
+      expect(await problemsOf(await ask(get()))).toEqual(['database']);
+      expect((await ask(get('/'))).status).toBe(503);
     } finally {
       vi.useRealTimers();
     }
@@ -662,14 +732,17 @@ describe('the entry as it is started', () => {
         whileHeld = false;
         return ends;
       });
-      // Both calls stand at the rows: neither connection is free.
-      await pollUntil(async () => {
+      // The door asks for both connections and gets one (TWS1S11b): one call stands at the rows, the
+      // other waits in this process, and the second connection is left to the pages.
+      const standing = async () => {
         const [row] = await c.query(
           'select count(*)::int as n from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))',
         );
-        return row?.n === 2;
-      });
+        return row?.n;
+      };
+      await pollUntil(async () => (await standing()) === 1);
       const asked = await Promise.all([kept.host, unseen.host, freeName()].map(timed));
+      expect(await standing()).toBe(1);
       const ends = await held;
       await c.query('rollback');
       return { pages: asked, door: ends };
@@ -677,11 +750,10 @@ describe('the entry as it is started', () => {
     expect(door.map(({ how }) => how)).toEqual(['DoorUnavailable', 'DoorUnavailable']);
     for (const { ms } of door) expect(ms).toBeGreaterThanOrEqual(TABLE_MS - 20);
     // The host and the switch of the first are kept, so it needs a tenant connection only. The others
-    // wait for one of the platform's, and get it before the 2 s of their own statement are over:
-    // past them the answer would be a 503.
+    // need the platform several times, and none of them waits for the door to end.
     console.log(`door held: ${JSON.stringify({ pages, door })}`);
-    expect(pages[0]).toMatchObject({ status: 200, whileHeld: true });
-    expect(pages.slice(1).map(({ status }) => status)).toEqual([200, 404]);
+    expect(pages.map(({ status }) => status)).toEqual([200, 200, 404]);
+    expect(pages.map((page) => page.whileHeld)).toEqual([true, true, true]);
   });
 });
 

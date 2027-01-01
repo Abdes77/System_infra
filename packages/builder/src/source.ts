@@ -21,8 +21,21 @@ type TenantApi = ContractRouterClient<TenantContract>;
  * The part of the tenant API the builder calls. `config` says what of the published configuration
  * the person sees; without it (the staff app) nothing is hidden from them.
  */
-export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
-  Partial<Pick<TenantApi, 'config' | 'members' | 'aiBuilder' | 'formulas' | 'connections'>>;
+export type BuilderApi = Pick<TenantApi, 'builder'> & {
+  me: Pick<TenantApi['me'], 'get'>;
+} & Partial<
+    Pick<
+      TenantApi,
+      | 'config'
+      | 'members'
+      | 'aiBuilder'
+      | 'formulas'
+      | 'workflows'
+      | 'people'
+      | 'connections'
+      | 'org'
+    >
+  >;
 
 type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
 
@@ -40,6 +53,8 @@ export interface DraftIssue {
   path: string;
   code: string;
   message?: string | undefined;
+  /** The field that a role opens (`field_opened`). */
+  fieldId?: string | undefined;
 }
 
 /** The document being edited, the template layers under it and the version it stands on. */
@@ -111,7 +126,7 @@ export interface DraftSource {
   /** The published versions, newest first. Absent for a document without versions (a template). */
   versions?(): Promise<VersionEntry[]>;
   /** Writes a new version that copies `toVersion`; an open draft is rebased onto it. */
-  rollback?(toVersion: number, note?: string): Promise<void>;
+  rollback?(toVersion: number, expectedVersion: number, note?: string): Promise<void>;
   /**
    * Proposes operations for the state's draft; applies nothing (applying is `apply`). Absent when
    * the source does not offer it (the workspace lacks `ai.builder`).
@@ -214,8 +229,8 @@ export function tenantSource(
         author: v.createdBy ? (names.get(v.createdBy) ?? null) : null,
       }));
     },
-    async rollback(toVersion, note) {
-      await api.builder.rollback({ toVersion, ...(note ? { note } : {}) });
+    async rollback(toVersion, expectedVersion, note) {
+      await api.builder.rollback({ toVersion, expectedVersion, ...(note ? { note } : {}) });
     },
     ...(proposes
       ? {

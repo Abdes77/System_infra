@@ -1,0 +1,1 @@
+members.seats: a view only reads, but the effect of "views.members.seats" is "change"

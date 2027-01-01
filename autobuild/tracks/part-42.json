@@ -1,20 +1,24 @@
 {
- "about": "The tracks of part 42, offers, plans and trials (docs/REQUIREMENTS.md sections 1, 9 and 17; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain B. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-42.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 42, plans, prices and offers (docs/REQUIREMENTS.md sections 1, 9 and 17; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md; orders 1264 and 1270 to 1272). Cut by the design of 31 December 2026 (docs/design/part-42.md, section 9), corrected by its independent review (docs/design/part-42-review.md). NEEDED TO GO LIVE: TOF1S01 to S05 (a first pull request) and TOF2S01 (may be merged by itself). TOF2S02 to S10 are needed before a price is changed for the first time; the second half of TOF1 before the free version is offered. TOF1 and TOF2 need only the FIRST PART of TUI26 (migrations 5990 to 5995 and the customer's billing page in main), and only for their later steps (TOF1S09a, S09b and S10, TOF2S06 to S10): claim them with --early and start with the others from main today (TOF1S01, S03, S06; TOF2S01, S02). Nothing of them waits for TUI26's staff page or its deletion. An offer after a cancelled plan is TOF3's and waits for TUI26's deletion (it changes workspace_end). Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TOF1",
    "part": 42,
-   "name": "Signup completes a free trial without a card (server and client), with the reminders and the end of trial already built",
-   "needs": [],
-   "steps_estimate": 8,
+   "name": "Signup says plan, price and offer before anything is confirmed, with the first trial's values; then offers of any kind made by staff: with or without an end, versions, kinds of record, what comes after (the free version is one of them)",
+   "needs": [
+    "TUI26"
+   ],
+   "steps_estimate": 11,
    "branch": "claude/final-build-tof1",
    "priority": 2
   },
   {
    "id": "TOF2",
    "part": 42,
-   "name": "Several plans: create, change, retire; several prices per plan; who keeps which price",
-   "needs": [],
+   "name": "Prices as lines of our own that never change: made, taken over and put in use by staff; the signup and the paying company keep theirs",
+   "needs": [
+    "TUI26"
+   ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tof2",
    "priority": 2
@@ -22,7 +26,7 @@
   {
    "id": "TOF3",
    "part": 42,
-   "name": "Offers and trials worked by staff: the missing procedures and plain staff pages",
+   "name": "Running trials and figures per offer, an offer with a price of its own, another price for one company, an offer after a cancelled plan",
    "needs": [
     "TOF1",
     "TOF2"

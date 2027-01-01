@@ -407,6 +407,24 @@ describe('the delegation rule judges a portal role as any other', () => {
     expect(roleDefChanged(own(...base, narrow), own(...base, narrow), PORTAL)).toBe(false);
   });
 
+  // Repairs 17 of chain E: a rollback can turn the one into the other (`audience_changed` is asked
+  // of drafts only).
+  it('the same rules for other people are a change, also of the role the publisher holds', () => {
+    const when = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'a' } } };
+    const linkRule = { [INVOICE]: { read: { allow: true, when, via: [{ field: NAME }] } } };
+    const [asMember, asPortal] = [role(PORTAL, 'x_p', { rules: linkRule }), portal(linkRule)];
+    expect(roleDefChanged(own(...base, asMember), own(...base, asPortal), PORTAL)).toBe(true);
+    const LINKER = id(31);
+    const linker = role(LINKER, 'x_linker', { rules: linkRule });
+    expect(refused([linker, asMember], [linker, asPortal], [LINKER])).toEqual(at);
+    expect(refused([asMember], [asPortal], [PORTAL])).toEqual(at);
+    expect(refused([asPortal], [asMember], [PORTAL])).toEqual(at);
+    expect(refused([asMember], [asPortal], [PUBLISHER])).toEqual([]);
+    // Naming `members` says what saying nothing says.
+    const named = role(PORTAL, 'x_p', { audience: 'members', rules: linkRule });
+    expect(refused([asMember], [named], [LINKER])).toEqual([]);
+  });
+
   it('the id of a portal role among those of the publisher gives them no right', () => {
     const other = role(PLAIN, 'x_q', { rules: { [TICKET]: READ } });
     expect(refused([wide], [wide, other], [PUBLISHER, PORTAL])).toEqual([

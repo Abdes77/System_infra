@@ -3,7 +3,12 @@
 // The parts, in the order they run:
 //
 //   1. runs       a run that stands still gets its event again, and ends when that did not help; a
-//                 pause nobody ends is cancelled; what ended runs wrote is settled (`settleRun`).
+//                 pause nobody ends is cancelled; what ended runs wrote is settled (`settleRun`), a
+//                 load before the sweep ends it. A load whose import is at work is left alone, but
+//                 for one without `records.csv`: its import does not go on and never wakes it, so
+//                 the load gets its event and ends itself as `imports_off`. The commit that ends a load
+//                 here closes it and tells its person (`closeLoad`, `loadNotice`), as its job does; one
+//                 that ended before its rows were settled is closed after them
 //                 For an account that is not open nothing is sent, but a run of a project nobody
 //                 touched for 30 days ends, else parts 3 and 6 would never come to the project
 //   2. uploads    uploads never completed, files no source names, bytes of dropped files
@@ -32,14 +37,24 @@ import {
 } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
 import { commitInSlice } from '../intake/collect.ts';
+import {
+  closeLoad,
+  LEDGER_TOLD,
+  loadNotice,
+  type UnclosedLoad,
+  unclosedLoads,
+} from '../intake/report.ts';
 import { settleRun } from '../intake/settle.ts';
 import {
   COUNTS_AT_END,
   change,
   deleteRows,
+  ENDING,
   EVENT_DROPPED,
+  endingOf,
   projectChanged,
   RUN_JOBS,
+  type RunEnd,
   type RunKind,
   type RunState,
   runChanged,
@@ -48,6 +63,7 @@ import {
 } from '../intake/store.ts';
 import { dropSourceFile, removeSourceBytes, SOURCE_FILE_KIND } from '../intake/uploads.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
+import { importsOn } from './intake-load.ts';
 import { accountNow } from './intake-run.ts';
 
 /** Once a day per workspace. */
@@ -178,47 +194,142 @@ const ACTIVE = `('queued', 'running', 'paused')`;
 /** The import `i` is over, or gone. */
 const IMPORT_OVER = `(i.id is null or i.status not in ('queued', 'running'))`;
 
-type StuckRun = {
+/** A run the sweep may end, as it is now. */
+type DueRun = {
   id: string;
   projectId: string;
   kind: RunKind;
+  state: RunState;
+  /** The end a load was already on its way to (`ENDING`). */
+  ending: JsonObject | null;
+};
+const DUE_RUN = `r.id::text as id, r.project_id::text as "projectId", r.kind, r.state,
+    r.cursor->'${ENDING}' as ending`;
+
+type StuckRun = DueRun & {
   cancelled: boolean;
   /** 8 days without progress. */
   spent: boolean;
   /** The sweep of the day before sent its event, and the run has not moved since. */
   asked: boolean;
+  /** Its import is not over: only while the imports of the workspace are switched off. */
+  importing: boolean;
 };
 
 /**
  * Runs that have not moved for an hour, and were not asked within the hour, and at once those whose
- * event was dropped for the account (`noteDropped`); not those whose import is still at work. `$3` is
- * an hour ago, `$4` 8 days, `$5` 2 days.
+ * event was dropped for the account (`noteDropped`); not those whose import is still at work, unless
+ * the imports are switched off (`$6`). `$3` is an hour ago, `$4` 8 days, `$5` 2 days.
  */
-const STUCK = `select r.id::text as id, r.project_id::text as "projectId", r.kind,
+const STUCK = `select ${DUE_RUN},
     r.cancel_requested as cancelled, m.moved < $4::timestamptz as spent,
-    coalesce(r.asked_at >= $5::timestamptz, false) as asked
+    coalesce(r.asked_at >= $5::timestamptz, false) as asked, not ${IMPORT_OVER} as importing
   from tenant.intake_runs r
   cross join lateral (select greatest(r.created_at, r.started_at, r.progress_at) as moved) m
   left join tenant.imports i on i.tenant_id = r.tenant_id and i.id = r.batch_import_id
  where r.tenant_id = $1::uuid and r.state in ('queued', 'running')
    and (m.moved < $3::timestamptz or r.asked_at = ${EVENT_DROPPED})
-   and (r.asked_at is null or r.asked_at < $3::timestamptz) and ${IMPORT_OVER}`;
+   and (r.asked_at is null or r.asked_at < $3::timestamptz) and (${IMPORT_OVER} or $6::boolean)`;
+
+/** A run that stood still too long fails as `stalled`. */
+const endAs = (state: 'cancelled' | 'failed'): RunEnd =>
+  state === 'failed' ? { state, code: 'stalled' } : { state };
 
 /** Ends a run as the sweep does: no use of the project, so `touched_at` stays. */
-const endRun = (
-  tx: TenantWriteTx,
-  runId: string,
-  state: RunState,
-  code: string | null,
-  now: string,
-) =>
+const endRun = (tx: TenantWriteTx, runId: string, end: RunEnd, now: string) =>
   tx.query(
     `update tenant.intake_runs
         set state = $3, error_code = $4, finished_at = $5::timestamptz, asked_at = null,
             counts = ${COUNTS_AT_END}
       where tenant_id = $1::uuid and id = $2::uuid`,
-    [tx.tenantId, runId, state, code, now],
+    [tx.tenantId, runId, end.state, end.state === 'failed' ? end.code : null, now],
   );
+
+/**
+ * Settles what is over of a run, 1,000 rows a commit. `waits`: an import may still write, and the
+ * sweep comes back for it in some minutes. `later`: the slice ended first.
+ */
+async function settle(s: Sweep, runId: string): Promise<'settled' | 'waits' | 'later'> {
+  for (;;) {
+    const { done, written, refused } = await settleRun(s.ctx.db, s.ctx.actor, runId, {
+      sliceMs: 0,
+    });
+    if (written + refused > 0) s.worked = true;
+    if (done) return 'settled';
+    if (written + refused === 0) {
+      s.waiting = true;
+      return 'waits';
+    }
+    if (sliceOver(s)) return 'later';
+  }
+}
+
+/**
+ * Settles a load the sweep is about to end, so that no staging goes and no preview begins before its
+ * links are there; `isDue` asks again, with the project locked, whether it still is to end, and so
+ * whether its import is over. The end stands in its cursor first: a turn that comes in between ends
+ * the load too, instead of writing rows that were refused. `progress_at` stays: this is no progress.
+ * `left`: it is not due any more.
+ */
+async function settleLoad(
+  s: Sweep,
+  run: DueRun,
+  end: RunEnd,
+  isDue: (tx: TenantWriteTx) => Promise<boolean>,
+): Promise<'settled' | 'waits' | 'later' | 'left'> {
+  let due = false;
+  await sweepCommit(
+    s,
+    { action: 'run.stop', kind: 'run', id: run.id },
+    async (tx) => {
+      await lockProject(tx, run.projectId);
+      due = await isDue(tx);
+      if (!due) return { runs: 0 };
+      const marked = await tx.query(
+        `update tenant.intake_runs set cursor = cursor || jsonb_build_object($3::text, $4::jsonb)
+          where tenant_id = $1::uuid and id = $2::uuid and not cursor ? $3::text returning 1`,
+        [tx.tenantId, run.id, ENDING, JSON.stringify(end)],
+      );
+      return { runs: marked.length };
+    },
+    () => [runChanged(run.projectId, run.id, run.state)],
+  );
+  return due ? settle(s, run.id) : 'left';
+}
+
+/**
+ * Ends `run` as `end` when `isDue` still says so, a load once it is settled (`settleLoad`), and as
+ * what it was already ending for, unless it is cancelled. Answers whether the sweep is through with
+ * it, as `each` asks.
+ */
+async function settleAndEnd(
+  s: Sweep,
+  run: DueRun,
+  due: RunEnd,
+  isDue: (tx: TenantWriteTx) => Promise<boolean>,
+): Promise<boolean> {
+  let end = due;
+  if (run.kind === 'load') {
+    if (due.state !== 'cancelled') end = endingOf({ [ENDING]: run.ending }) ?? due;
+    const settled = await settleLoad(s, run, end, isDue);
+    if (settled !== 'settled') return settled !== 'later';
+  }
+  await sweepCommit(
+    s,
+    { action: 'run.end', kind: 'run', id: run.id },
+    async (tx) => {
+      await lockProject(tx, run.projectId);
+      if (!(await isDue(tx))) return { runs: 0 };
+      const { id, projectId } = run;
+      if (run.kind === 'load') await closeLoad(tx, { projectId, runId: id });
+      await endRun(tx, id, end, s.ago(0));
+      if (run.kind === 'load') await loadNotice(tx, { id, projectId, state: end.state });
+      return { runs: 1 };
+    },
+    () => [runChanged(run.projectId, run.id, end.state)],
+  );
+  return true;
+}
 
 /**
  * Runs that stand still. A run whose event was lost, or that was cut off on its last attempt, goes
@@ -226,15 +337,29 @@ const endRun = (
  * the event of the sweep before brought nothing: a workspace that was `restricted` for weeks has
  * old runs that are still to be asked, and an event dropped for the account does not count as asked.
  * A kind without a job is not asked, there is nothing to send; it ends after the 8 days all the same.
+ *
+ * A load whose import waits while the imports are switched off is asked too, and never ended here: its
+ * rows are settled only once that import is cancelled, which its own turn does (`finishLoad`).
  */
-const askOrEndStuck: Part = (s) => {
-  const ages = () => [s.ago(HOUR), s.ago(8 * DAY), s.ago(2 * DAY)];
+const askOrEndStuck: Part = async (s) => {
+  const importsOff = !(await importsOn(s.ctx));
+  const params = () => [s.ago(HOUR), s.ago(8 * DAY), s.ago(2 * DAY), importsOff];
   /** What is due for the run: its end, else its event, else nothing. */
-  const next = (run: StuckRun | undefined): RunState | 'ask' | null => {
+  const next = (run: StuckRun | undefined): 'cancelled' | 'failed' | 'ask' | null => {
     if (!run) return null;
     const job = RUN_JOBS[run.kind];
-    if (run.spent && (run.asked || !job)) return run.cancelled ? 'cancelled' : 'failed';
+    if (run.spent && !run.importing && (run.asked || !job))
+      return run.cancelled ? 'cancelled' : 'failed';
     return job ? 'ask' : null;
+  };
+  /** Whether that is what is due for the run now; the caller holds its project. */
+  const isStill = async (tx: TenantWriteTx, run: StuckRun, due: string): Promise<boolean> => {
+    const [now] = await tx.query<StuckRun>(`${STUCK} and r.id = $2::uuid for update of r`, [
+      tx.tenantId,
+      run.id,
+      ...params(),
+    ]);
+    return next(now) === due;
   };
   return each(
     s,
@@ -242,60 +367,50 @@ const askOrEndStuck: Part = (s) => {
       tx.query<StuckRun>(`${STUCK} and r.id > $2::uuid order by r.id limit ${PAGE}`, [
         tx.tenantId,
         after,
-        ...ages(),
+        ...params(),
       ]),
     async (run) => {
       const due = next(run);
       if (due === null) return true;
+      if (due !== 'ask') return settleAndEnd(s, run, endAs(due), (tx) => isStill(tx, run, due));
       await sweepCommit(
         s,
-        { action: due === 'ask' ? 'run.ask' : 'run.end', kind: 'run', id: run.id },
+        { action: 'run.ask', kind: 'run', id: run.id },
         async (tx) => {
           await lockProject(tx, run.projectId);
-          const [now] = await tx.query<StuckRun>(`${STUCK} and r.id = $2::uuid for update of r`, [
-            tx.tenantId,
-            run.id,
-            ...ages(),
-          ]);
-          if (next(now) !== due) return { runs: 0 };
-          if (due === 'ask') {
-            await tx.query(
-              `update tenant.intake_runs set asked_at = $3::timestamptz
-                where tenant_id = $1::uuid and id = $2::uuid`,
-              [tx.tenantId, run.id, s.ago(0)],
-            );
-          } else {
-            await endRun(tx, run.id, due, due === 'failed' ? 'stalled' : null, s.ago(0));
-          }
+          if (!(await isStill(tx, run, due))) return { runs: 0 };
+          await tx.query(
+            `update tenant.intake_runs set asked_at = $3::timestamptz
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [tx.tenantId, run.id, s.ago(0)],
+          );
           return { runs: 1 };
         },
-        () =>
-          due === 'ask'
-            ? [jobEvent(RUN_JOBS[run.kind] as string, { runId: run.id })]
-            : [runChanged(run.projectId, run.id, due)],
+        () => [jobEvent(RUN_JOBS[run.kind] as string, { runId: run.id })],
       );
       return true;
     },
   );
 };
 
-type UnusedRun = { id: string; projectId: string; state: RunState; cancelled: boolean };
+type UnusedRun = DueRun & { cancelled: boolean };
 
 /**
  * Paused runs wait for a person; after 30 days without a sign of one they are cancelled. While the
  * account is not `open` nothing moves a queued or running run either: after the same 30 days it
- * fails as `stalled`, the code of a run that stood still too long, which a person starts anew.
+ * fails as `stalled`, the code of a run that stood still too long, which a person starts anew. No
+ * run ends while its import is at work, a paused one neither: the staging goes with its end.
  */
 const endUnused = (s: Sweep, open: boolean): Promise<boolean> => {
-  const waits = open ? '' : ` or r.state in ('queued', 'running') and ${IMPORT_OVER}`;
-  const due = `select r.id::text as id, r.project_id::text as "projectId", r.state,
+  const waits = open ? '' : ` or r.state in ('queued', 'running')`;
+  const due = `select ${DUE_RUN},
         r.cancel_requested as cancelled
       from tenant.intake_runs r
       join tenant.intake_projects p on p.tenant_id = r.tenant_id and p.id = r.project_id
       left join tenant.imports i on i.tenant_id = r.tenant_id and i.id = r.batch_import_id
      where r.tenant_id = $1::uuid and p.touched_at < $3::timestamptz
-       and (r.state = 'paused'${waits})`;
-  const endOf = (run: UnusedRun): RunState =>
+       and (r.state = 'paused'${waits}) and ${IMPORT_OVER}`;
+  const endOf = (run: UnusedRun) =>
     run.state === 'paused' || run.cancelled ? 'cancelled' : 'failed';
   return each(
     s,
@@ -307,23 +422,14 @@ const endUnused = (s: Sweep, open: boolean): Promise<boolean> => {
       ]),
     async (run) => {
       const end = endOf(run);
-      await sweepCommit(
-        s,
-        { action: 'run.end', kind: 'run', id: run.id },
-        async (tx) => {
-          await lockProject(tx, run.projectId);
-          const [now] = await tx.query<UnusedRun>(`${due} and r.id = $2::uuid for update of r`, [
-            tx.tenantId,
-            run.id,
-            s.ago(KEPT),
-          ]);
-          if (!now || endOf(now) !== end) return { runs: 0 };
-          await endRun(tx, run.id, end, end === 'failed' ? 'stalled' : null, s.ago(0));
-          return { runs: 1 };
-        },
-        () => [runChanged(run.projectId, run.id, end)],
-      );
-      return true;
+      return settleAndEnd(s, run, endAs(end), async (tx) => {
+        const [now] = await tx.query<UnusedRun>(`${due} and r.id = $2::uuid for update of r`, [
+          tx.tenantId,
+          run.id,
+          s.ago(KEPT),
+        ]);
+        return now !== undefined && endOf(now) === end;
+      });
     },
   );
 };
@@ -357,13 +463,29 @@ const settleEnded: Part = (s) =>
         s.waiting = true;
         return true;
       }
-      return repeat(s, async () => {
-        const settled = await settleRun(s.ctx.db, s.ctx.actor, run.id, { sliceMs: 0 });
-        const some = settled.written + settled.refused > 0;
-        if (some) s.worked = true;
-        else if (!settled.done) s.waiting = true;
-        return some && !settled.done;
-      });
+      return (await settle(s, run.id)) !== 'later';
+    },
+  );
+
+/**
+ * Loads that ended and are settled, but have no counts or still name a batch (`unclosedLoads`): what
+ * `settleEnded` settled just now, and what somebody settled who died before the counts.
+ */
+const closeEnded: Part = (s) =>
+  each(
+    s,
+    (tx, after) => unclosedLoads(tx, { after, limit: PAGE }),
+    async ({ id, projectId, state }: UnclosedLoad) => {
+      await sweepCommit(
+        s,
+        { action: 'run.close', kind: 'run', id },
+        async (tx) => {
+          await lockProject(tx, projectId);
+          return { runs: (await closeLoad(tx, { projectId, runId: id })) ? 1 : 0 };
+        },
+        () => [runChanged(projectId, id, state)],
+      );
+      return true;
     },
   );
 
@@ -375,7 +497,7 @@ const sweepRuns: Part = async (s) => {
   const { open } = await accountNow(s.ctx.tenantId);
   if (open && !(await askOrEndStuck(s))) return false;
   // Settling last: the runs that ended just now have rows too.
-  return (await endUnused(s, open)) && (await settleEnded(s));
+  return (await endUnused(s, open)) && (await settleEnded(s)) && (await closeEnded(s));
 };
 
 // ---------- 2. uploads and files ----------
@@ -504,6 +626,10 @@ async function refuseBytesLeft(s: Sweep): Promise<void> {
 const STAGED = ['intake_source_info', 'intake_rows', 'intake_keys', 'intake_objects'] as const;
 const NO_ACTIVE_RUN = `not exists (select 1 from tenant.intake_runs r
   where r.tenant_id = p.tenant_id and r.project_id = p.id and r.state in ${ACTIVE})`;
+/** Every row the runs of the project handed over has its end: settling reads the staged rows. */
+const ALL_SETTLED = `not exists (select 1 from tenant.intake_runs r
+    join tenant.intake_writes w on w.tenant_id = r.tenant_id and w.run_id = r.id
+   where r.tenant_id = p.tenant_id and r.project_id = p.id and w.state in ('open', 'handed'))`;
 /** Something of the project `p` stands in one of the tables. */
 const standsIn = (tables: readonly string[]): string =>
   tables
@@ -569,13 +695,15 @@ async function cutProgress(tx: TenantWriteTx, projectId: string): Promise<number
 
 /**
  * Part 3: everything raw of a project nobody touched for 30 days, or that was removed. A project
- * with an active run is not touched; part 1 ends those that stand still. The first commit drops the
+ * with an active run is not touched; part 1 ends those that stand still. Nor is one with rows that
+ * are not settled yet, as those of an ended run whose import is at work. The first commit drops the
  * files and makes every table `stale`, so that somebody who comes back between two commits never
  * imports half a table; part 4 then deletes what is left of them.
  */
 const sweepStaging: Part = (s) => {
   const unused = (n: number) =>
-    `(p.state = 'removing' or p.touched_at < $${n}::timestamptz) and ${NO_ACTIVE_RUN}`;
+    `(p.state = 'removing' or p.touched_at < $${n}::timestamptz) and ${NO_ACTIVE_RUN}
+      and ${ALL_SETTLED}`;
   return each(
     s,
     (tx, after) =>
@@ -730,10 +858,12 @@ const sweepStale: Part = async (s) => (await emptyStale(s)) && (await deleteOrph
 /**
  * Part 5: the ledger of runs that finished more than 30 days ago, of a removed project too. The
  * writes of an undo stand in the ledger of the load it takes back, so that ledger stays until 30
- * days after the undo as well. A row nobody settled yet is left for part 1.
+ * days after the undo as well. A row nobody settled yet is left for part 1, and with it all rows of
+ * its load: the counts part 1 gives that load may come from the ledger alone (`closeLoad`).
  */
 const sweepLedger: Part = (s) => {
   const over = (n: number) => `r.state not in ${ACTIVE} and r.finished_at < $${n}::timestamptz
+    and ${LEDGER_TOLD}
     and not exists (select 1 from tenant.intake_runs u
                      where u.tenant_id = r.tenant_id and u.undoes_run_id = r.id
                        and (u.state in ${ACTIVE} or u.finished_at >= $${n}::timestamptz))`;
@@ -809,6 +939,8 @@ const sweepRemoved: Part = (s) => {
             const runs = await deleteRows(tx, 'intake_runs', mine, [id], SWEEP_ROWS - links);
             // As many as fit: the rest, and the project itself, come with the next commit.
             if (links + runs >= SWEEP_ROWS) return { ...none, links, runs };
+            // The set-up goes with its project, never in an earlier commit; its entry is the project's.
+            await deleteRows(tx, 'intake_setup', mine, [id], 1);
             const projects = await deleteRows(tx, 'intake_projects', 't.id = $3::uuid', [id], 1);
             return { links, runs, projects };
           },

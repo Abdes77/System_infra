@@ -118,6 +118,39 @@ describe('the open refunds of a closed tenant', () => {
     }
   });
 
+  it('have the digits of the platform, whatever those of the browser are, in the list and the question', async () => {
+    // As Chromium 159 has it for the dinar of Serbia, which is stored with two digits; and a browser
+    // that gives the yen two, which has none.
+    class Browser extends Intl.NumberFormat {
+      constructor(language?: string, options: Intl.NumberFormatOptions = {}) {
+        super(language, {
+          ...(options.currency === 'RSD' ? { maximumFractionDigits: 0 } : {}),
+          ...(options.currency === 'JPY' ? { maximumFractionDigits: 2 } : {}),
+          ...options,
+        });
+      }
+    }
+    const spy = vi.spyOn(Intl, 'NumberFormat').mockImplementation(Browser as never);
+    try {
+      for (const [currency, amountMinor, shown] of [
+        ['RSD', 123_456, '1,234.56'],
+        ['JPY', 1_234, '1,234'],
+      ] as const) {
+        const askedAt = '2026-02-02T03:04:05.000Z';
+        fake.open = [{ id: 'r1', amountMinor, currency, code: 'refund_stuck', askedAt }];
+        await mount('closed', true);
+        await press(texts.show);
+        const exactly = new RegExp(`(?<![\\d,.])${shown.replace('.', '\\.')}(?![\\d,.]\\d)`);
+        expect(document.body.textContent, currency).toMatch(exactly);
+        await press(texts.cancelOpen);
+        expect(document.querySelector('[role="dialog"]')?.textContent, currency).toMatch(exactly);
+        await act(async () => mounted?.root.unmount());
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('are listed on the button, and one is cancelled with a reason', async () => {
     await mount('closed', true);
     expect(document.body.textContent).not.toContain('124.75');

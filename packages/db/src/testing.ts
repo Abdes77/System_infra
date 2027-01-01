@@ -40,6 +40,7 @@ export { setStaffChangeWaitForTests } from './platform-api.ts';
 export { setReportingProbeForTests } from './reporting.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
+export type { TestTenant };
 export { endReportingPools };
 
 /**
@@ -84,7 +85,8 @@ function openConn(url: string) {
 /**
  * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
  * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open. `env` names the databases (default: the environment of the run).
+ * whatever was left open (in K1 it is made as good as new instead, `onKeptConn`). `env` names the
+ * databases (default: the environment of the run).
  */
 export async function withConn<T>(
   role: DbRole,
@@ -92,7 +94,9 @@ export async function withConn<T>(
   fn: (conn: SqlRunner) => Promise<T>,
   env?: Env,
 ): Promise<T> {
-  const { conn, end } = openConn(urlOf(role, target, env));
+  const url = urlOf(role, target, env);
+  if (handsOn(url)) return onKeptConn(url, false, fn);
+  const { conn, end } = openConn(url);
   try {
     return await fn(conn);
   } finally {
@@ -222,8 +226,126 @@ const RUN_DATABASE = /^erp_test(?:_platform|_tenant(?:_b)?)?$/;
 const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
 
 type Kept = ReturnType<typeof openConn> & { idle?: ReturnType<typeof setTimeout> };
-/** By URL (so by role and database): the connection that waits for its next use, at most one. */
-const kept = new Map<string, Kept>();
+/**
+ * The connections that wait for their next use, by their URL (so by role and database); those on which
+ * a tenant was once set under `SEEN` and the URL. PostgreSQL never forgets such a setting: put back, it is
+ * empty and no longer missing, and a rule can treat the two differently. Only a caller that sets the
+ * tenant itself before it reads may have one of those.
+ */
+const kept = new Map<string, Kept[]>();
+const SEEN = 'tenant once set: ';
+
+function takeKept(key: string): Kept | undefined {
+  const waiting = kept.get(key)?.pop();
+  stopTimer(waiting?.idle);
+  return waiting;
+}
+
+/** Keeps `mine` for the next use, for `ms` at most; closes it when `most` wait under `key` already. */
+async function keep(key: string, mine: Kept, most: number, ms: number): Promise<void> {
+  const waiting = kept.get(key) ?? [];
+  if (waiting.length >= most) return mine.end();
+  kept.set(key, [...waiting, mine]);
+  mine.idle = startTimer(() => {
+    kept.set(
+      key,
+      (kept.get(key) ?? []).filter((other) => other !== mine),
+    );
+    void mine.end();
+  }, ms);
+  mine.idle.unref();
+}
+
+/**
+ * Whether `withConn` hands its connection on to the next caller: off, but for K1
+ * (tools/kpi/k1.vitest.config.ts). Its cases opened 13,000 connections, and each starts a server
+ * process that checks a password and reads the catalog anew, longer than most of what is asked on it.
+ */
+const handsOn = (url: string): boolean =>
+  process.env.ERP_TEST_KEEP_CONNS === '1' && K1_DATABASE.test(new URL(url).pathname.slice(1));
+/** The databases of K1: those of a run, and the copy of its self-test, dropped after the last process. */
+export const K1_DATABASE = /^erp_(?:test(?:_platform|_tenant(?:_b)?)?|k1_scratch)$/;
+
+/**
+ * `withConn` on a connection an earlier call may have used. Between two calls it is made as good as
+ * new: what was left open is rolled back, and `discard all` drops the role, the settings, the
+ * session's locks, its prepared statements and its temporary tables; the counts of what it read and
+ * wrote go to the server's. What cannot be undone is a tenant that was once set (`SEEN`): such a
+ * connection goes on only to a caller that `setsTenant`. It is closed instead when the call failed, or
+ * ended while a statement of its own still ran, or when nobody could take it (`cleaned`).
+ */
+async function onKeptConn<T>(
+  url: string,
+  setsTenant: boolean,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const mine = (setsTenant ? takeKept(SEEN + url) : takeKept(url)) ?? openConn(url);
+  let running = 0;
+  let over = false;
+  const conn: SqlRunner = {
+    async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+      if (over) throw new Error('withConn: the connection was used after its call had ended');
+      running += 1;
+      try {
+        return await mine.conn.query<R>(text, params);
+      } finally {
+        running -= 1;
+      }
+    },
+  };
+  /** Where the connection waits next; null: it is closed. */
+  let next: string | null = null;
+  try {
+    const result = await fn(conn);
+    over = true;
+    if (running === 0) next = await cleaned(mine, url).catch(() => null);
+    return result;
+  } finally {
+    over = true;
+    await (next === null ? mine.end() : keep(next, mine, 3, 2_000));
+  }
+}
+
+/** The roles of the callers that set the tenant themselves (`withTenantConn`, `withKeptConn`). */
+const SET_TENANT_ROLES = /^erp_(?:migrator|admin)$/;
+
+/**
+ * Takes from a connection what a call left on it; the key of `kept` it belongs under then, null when
+ * it is to be closed: once `erp.document_write` was set on it, or a tenant for a role no caller of
+ * `SEEN` has. Both settings the migrations know are asked here; a third one belongs here too.
+ */
+async function cleaned({ conn }: Kept, url: string): Promise<string | null> {
+  await conn.query('rollback');
+  const [row] = await conn.query<{ no_tenant: boolean; no_write: boolean; role: string }>(
+    `select pg_stat_force_next_flush(), session_user as role,
+            current_setting('app.tenant_id', true) is null as no_tenant,
+            current_setting('erp.document_write', true) is null as no_write`,
+  );
+  if (!row?.no_write || !(row.no_tenant || SET_TENANT_ROLES.test(row.role))) return null;
+  await conn.query('discard all');
+  return row.no_tenant ? url : SEEN + url;
+}
+
+/**
+ * `withConn` for a transaction of one tenant: sets `app.tenant_id` first, commits when `fn` is done.
+ * In K1 it may run on a connection that worked for another tenant before (`onKeptConn`).
+ */
+export async function withTenantConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  tenantId: string,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const url = urlOf(role, target);
+  const inTenant = async (c: SqlRunner): Promise<T> => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const result = await fn(c);
+    await c.query('commit');
+    return result;
+  };
+  return handsOn(url) ? onKeptConn(url, true, inTenant) : withConn(role, target, inTenant);
+}
 
 /**
  * `withConn` for the helpers of this file, which run once or more for nearly every tenant of a
@@ -232,7 +354,7 @@ const kept = new Map<string, Kept>();
  * statements). Two helpers at once have a connection each, one of them is kept. `fn` ends every
  * transaction it begins and sets the tenant itself wherever it needs one: the last use may have
  * left `app.tenant_id` empty. No test statement runs here, so a test's own `withConn` stays a
- * fresh session. When `fn` fails the connection is closed, as `withConn` does.
+ * fresh session (in K1 one as good as new). When `fn` fails the connection is closed, as `withConn` does.
  */
 async function withKeptConn<T>(
   role: DbRole,
@@ -240,13 +362,9 @@ async function withKeptConn<T>(
   fn: (conn: SqlRunner) => Promise<T>,
 ): Promise<T> {
   const url = urlOf(role, target);
+  if (handsOn(url)) return onKeptConn(url, true, fn);
   if (!RUN_DATABASE.test(new URL(url).pathname.slice(1))) return withConn(role, target, fn);
-  const waiting = kept.get(url);
-  if (waiting) {
-    kept.delete(url);
-    stopTimer(waiting.idle);
-  }
-  const mine: Kept = waiting ?? openConn(url);
+  const mine = takeKept(SEEN + url) ?? openConn(url);
   let result: T;
   try {
     result = await fn(mine.conn);
@@ -254,16 +372,7 @@ async function withKeptConn<T>(
     await mine.end();
     throw error;
   }
-  if (kept.has(url)) {
-    await mine.end();
-    return result;
-  }
-  kept.set(url, mine);
-  mine.idle = startTimer(() => {
-    kept.delete(url);
-    void mine.end();
-  }, KEEP_MS);
-  mine.idle.unref();
+  await keep(SEEN + url, mine, 1, KEEP_MS);
   return result;
 }
 
@@ -329,10 +438,13 @@ export function tenantDatabases(): TenantDatabase[] {
   }));
 }
 
-/** Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`). */
+/**
+ * Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`), as the owner: the
+ * admin role may empty only a tenant that a deletion closed (docs/contracts/tenancy.md §2.5).
+ */
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
-    await withKeptConn('admin', db.target, async (conn) => {
+    await withKeptConn('migrator', db.target, async (conn) => {
       await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
     });
   }
@@ -340,17 +452,22 @@ export async function purgeTenant(tenantId: string): Promise<void> {
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** How long a test waits for the open transactions of other files: some of them take half a minute. */
+export const HORIZON_MS = 60_000;
+/** The limit of a case or hook that waits for the horizon: that wait, and its own work. */
+export const HORIZON_CASE_MS = 90_000;
+
 /**
- * Resolves once the horizon of the change feed in one tenant database (the lowest transaction
- * still running there) is above `txid`, so a poll returns what that transaction wrote. The
- * horizon is shared by the whole database: another test file's open transaction holds it back,
- * so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
+ * Resolves once the horizon of the change feed (the lowest writing transaction still running) is
+ * above `txid`, so a poll of that tenant database returns what that transaction wrote. The horizon
+ * is one for the whole PostgreSQL server: another test file's open transaction holds it back, also
+ * from a database of its own, so a test waits here instead of asserting its first poll. Polls every 50 ms on one connection
  * of the migrator, outside any transaction; rejects after `timeoutMs`.
  */
 export async function waitForHorizonPast(
   databaseId: string,
   txid: bigint | string,
-  timeoutMs = 10_000,
+  timeoutMs = HORIZON_MS,
 ): Promise<void> {
   const wanted = BigInt(txid);
   const db = tenantDatabases().find((d) => d.id === databaseId.toLowerCase());

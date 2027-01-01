@@ -522,6 +522,8 @@ export interface ManagerRow {
   externalId?: string;
   state?: 'ready' | 'failed';
   /** For the refreshable three: when the access token ends; default in an hour. */
+  /** Who pays for the accounts below it; nobody is configured without it. */
+  billingId?: string | null;
   endsInMs?: number;
   verified?: boolean;
 }
@@ -529,7 +531,13 @@ export interface ManagerRow {
 /** Our manager's row as the client side leaves it, replacing the one there; answers its secrets. */
 export async function putManager(
   platform: BuiltAdsPlatform,
-  { externalId, state = 'ready', endsInMs = 60 * 60_000, verified = false }: ManagerRow = {},
+  {
+    externalId,
+    billingId = null,
+    state = 'ready',
+    endsInMs = 60 * 60_000,
+    verified = false,
+  }: ManagerRow = {},
 ): Promise<{ access: string; refresh: string }> {
   const access = markPlain('manager');
   const refresh = mark('managerrefresh');
@@ -542,9 +550,9 @@ export async function putManager(
     c.query(
       `insert into platform.ads_managers
          (platform, external_id, billing_id, box, expires_at, state, last_error, verified_at)
-       values ($1, $2, 'billing-1', $3::jsonb, $4::timestamptz, $5, $6, $7::timestamptz)
+       values ($1, $2, $8, $3::jsonb, $4::timestamptz, $5, $6, $7::timestamptz)
        on conflict (platform) do update
-         set external_id = excluded.external_id, box = excluded.box,
+         set external_id = excluded.external_id, billing_id = excluded.billing_id, box = excluded.box,
              expires_at = excluded.expires_at, state = excluded.state,
              last_error = excluded.last_error, verified_at = excluded.verified_at,
              inbox = null, lease_id = null, lease_until = null, check_requested_at = null`,
@@ -556,6 +564,7 @@ export async function putManager(
         state,
         state === 'failed' ? 'sign_in_again' : null,
         verified ? new Date().toISOString() : null,
+        billingId,
       ],
     ),
   );

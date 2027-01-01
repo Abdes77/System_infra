@@ -230,6 +230,22 @@ characters; otherwise to `/`.
 Support hand-offs are outside the policy. They keep their one-hour limit, never extend, and
 get the methods `{support}`.
 
+**Signing out ends the whole sign-in** (keeper repairs 16, 1 January 2027; platform migration
+`1291`). Every session names the sign-in it belongs to in its browser (`auth.session.browser_id`);
+a hand-off carries it (`signin_handoff_from`), so the session at `app.<domain>` and every workspace
+opened from it share one. `POST /sign-out` at any of them ends them all in one transaction
+(`signin_sign_out`), so nothing is left that leads back in. The person's other browsers stay signed
+in; "sign out everywhere" is the page of the devices. A person who signs in again where an
+earlier sign-in of theirs still has sessions (the platform session ran out while a workspace was in
+use) joins it: the host-only cookie `erp.browser` names it (and the three before it, for people
+who take turns), and a name counts only for a person who has a session of it (`signin_browser_join`). The picker takes that name along when it sends somebody to
+sign in at a workspace's own address (`GET /api/handoff/signin`, a signed link good for two minutes). A sign-in at a workspace the person
+went to by themselves is one of its own, for no address sees the cookies of another; company sign-on
+too: our session ends, the company's own login is not touched, and no page
+says it is. A support session ends alone. A workspace session from before the migration names no
+sign-in and ends alone. What another workspace's address still keeps in the browser goes when that
+address is opened next and learns that its session is over, as after any session that ended.
+
 ### 2.10 The second factor
 
 - **How it is asked.** Through the library's own challenge: after a correct emailed code or
@@ -1052,8 +1068,8 @@ is not one. T06B decides which plans hold the two keys.
 - **Split.** One track is right. The steps share the session rule and two frozen files; two
   tracks would collide there.
 - **Roadmap, F11:** "confirm library quality first, E1" is step T05S01. Decision 014's
-  `__Host-` cookie prefix (also in decision 015) is not adopted: the build uses the prefix
-  `erp`, and a rename signs everyone out. Decision 014's "passkey required for staff" is not
+  `__Host-` cookie prefix (also in decision 015) was not adopted here and is since 1 January 2027
+  (`__Host-erp`, keeper repairs 16); everybody signed in once more at that release. Decision 014's "passkey required for staff" is not
   adopted (section 2.14). Decision 014's "two-factor for chosen roles" and "fresh credentials"
   stay out (section 1).
 - **`autobuild/audit/code-facts-and-contracts.md`** says F11 changes tenancy §7.1, §1.3 and §6

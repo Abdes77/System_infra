@@ -79,7 +79,7 @@ afterAll(async () => {
         await platform`update platform.tenants set status = 'closed', closed_at = now()
                                        where subdomain = ${subdomain} returning id::text as id`;
       if (!tenant) continue;
-      const sql = open('admin', DATABASES[region]);
+      const sql = open('migrator', DATABASES[region]);
       await sql`select tenant_fn.purge_tenant(${tenant.id}::uuid)`;
     }
   } finally {

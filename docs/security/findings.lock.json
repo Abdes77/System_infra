@@ -276,6 +276,42 @@
     "fix": "Closed in the independent review TAS9S07: a line of a text or table file kept the line separators U+2028 and U+2029, so the sender of a file could write what looks like a further line numbered by the server (`3: ...`), inside the file's own `<file>` block, and a model that names the line a value came from would name a forged one. No block could be closed or opened and no access changed. `limitContent`, the one place every reader's lines pass, now makes each of the two a space, so only the server's numbers start a line; the other line ends were removed or split there before."
   },
   {
+    "id": "F-TAS1-01",
+    "step": "TAS1S13",
+    "severity": "low",
+    "fix": "The card of a change looks the name of a file up through `files.info`, which needs the id of the field; it was asked without one, so the card was hidden and the change was refused. It failed safe: nothing was shown or saved. Closed by TAS1S13: the card passes the id of the field, and the change is proposed as any other."
+  },
+  {
+    "id": "F-TAS1-02",
+    "step": "TAS1S13",
+    "severity": "medium",
+    "fix": "Before a save without a question everything is asked once more. The turn and the user's own switch were read first, and several reads came after them, so a user who pressed stop, or switched \"ask before saving\" on, in that time still got the save. Closed by TAS1S13: both are read again as the last thing, and the change is an open card then."
+  },
+  {
+    "id": "F-TAS1-03",
+    "step": "TAS1S13",
+    "severity": "low",
+    "fix": "When a press took over a change while the call of the switch was still saving it, the row of that call named the action `ai.action_auto` beside `decidedBy: user`: the action came from the row as it was read, the person from the row as it was then. Closed by TAS1S13: both come from the locked row. One that was opened again meanwhile names nobody, and is told as saved by the switch that came with it."
+  },
+  {
+    "id": "F-TAS1-04",
+    "step": "TAS1S13",
+    "severity": "low",
+    "fix": "A call killed between the start of an unasked save and the save left the change begun. Its card could be confirmed and never put away, though the user had never said yes to it. Closed by TAS1S13: once that call must be over (40 seconds, as for a press) turning it down opens it again and dismisses it; one that was saved after all is told as saved."
+  },
+  {
+    "id": "F-TAS1-05",
+    "step": "TAS1S13",
+    "severity": "low",
+    "fix": "Opening a begun change again looked only at whether it was begun, not at who had begun it. When the user pressed Confirm on a change the switch had begun, while another call of the turn (which had read it before) opened it again, the card was open while the press was saving it, and could be turned down although it was saved. Nothing was saved twice: the command id is one. Closed by TAS1S13: who holds the change is compared under the lock, and the switch leaves one that a press has taken over."
+  },
+  {
+    "id": "F-TAS1-06",
+    "step": "TAS1S13",
+    "severity": "low",
+    "fix": "The runner in the browser kept one conversation for each number of an answer, though the numbers count inside one conversation. With two conversations at the same number, the end of the sentence of the first marked the sentence of the second as heard, so a spoken yes there could confirm what the user had read but not heard. No screen uses it yet. Closed by TAS1S13: the caller may name the conversation, and a number that two conversations have answered counts as heard in neither without it."
+  },
+  {
     "id": "F-TAS10-1",
     "step": "TAS10S08",
     "severity": "low",
@@ -760,5 +796,41 @@
     "step": "TSHO18S06",
     "severity": "medium",
     "fix": "Names and identifiers are compared without case, but by lower case alone: a name with a sharp s in capitals (`GROSSMANN`), or one with a dotless i, was another text, so a seller who hides the name could give it away in capitals. Closed by TSHO18S06: every letter goes through its capital, so both forms are one."
+  },
+  {
+    "id": "F-TINB4-1",
+    "step": "TINB4S09",
+    "severity": "medium",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts."
+  },
+  {
+    "id": "F-TINB4-2",
+    "step": "TINB4S09",
+    "severity": "medium",
+    "fix": "When a rule of the workspace that names no field, or one the kept lead broke already, refused what the merged lead gives, step 6 of a merge failed on every run: people, bookings and conversations had moved, the merged lead was not marked, and both leads were refused for any other merge. Closed by the review of TINB4S09: the kept lead stays as it is then and the merge ends."
+  },
+  {
+    "id": "F-TINB4-12",
+    "step": "TINB4S09",
+    "severity": "medium",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member is refused the unread leads as the list of every lead refuses them, whatever the cursor."
+  },
+  {
+    "id": "F-TINB4-13",
+    "step": "TINB4S09",
+    "severity": "medium",
+    "fix": "The last attempt of a run of `inbox.reply` gave its lease back before it wrote its failure and told staff. When that write failed, or the worker ended in between, nothing was left for the sweep to find, and nobody was told. Closed by TINB4S09: the last attempt gives its lease back only once staff were told; else the sweep finds the conversation as that of a run that died."
+  },
+  {
+    "id": "F-TINB4-14",
+    "step": "TINB4S11r",
+    "severity": "medium",
+    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. It also joined the member's own lead with one whose conversations or message texts they may not read, from which the AI then answered. Closed by the review before the merge of TINB4: the merge is refused without those rights and without the right to read the conversations of both leads and the text of messages, alike for every reason, and a value for a field the member may not write stays on the merged lead."
+  },
+  {
+    "id": "F-TINB4-15",
+    "step": "TINB4S11r",
+    "severity": "medium",
+    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only while the lead is one person's, ends with its status when a second visitor joins, and on a lead with unproven emails only when a message comes in another conversation than the marked one."
   }
 ]

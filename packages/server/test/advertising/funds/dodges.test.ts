@@ -78,6 +78,9 @@ afterAll(async () => {
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];
+/** The alarms of this tenant, or of none: a case that ran out of time still raises its own. */
+const alarmsOf = ({ tenantId }: Pick<FundsTenant, 'tenantId'>) =>
+  alarms.filter((alarm) => alarm.tenantId === null || alarm.tenantId === tenantId);
 beforeAll(async () => {
   rig = await fundsRig({ webhooks: true });
 });
@@ -240,7 +243,7 @@ describe('advertising funds: dodges', () => {
     await run(tenant);
     expect(await ledgerRows(tenant.db)).toEqual([]);
     expect(await present(tenant)).toBeNull();
-    expect(alarms.length).toBeGreaterThan(0);
+    expect(alarmsOf(tenant).length).toBeGreaterThan(0);
   });
 
   it('TADY dodge 8: an old void invoice, marked paid later, brings nothing', async () => {
@@ -879,8 +882,9 @@ describe('advertising funds: dodges', () => {
   ] as const)(
     'TADY dodge %i: more than 20 refunds that have arrived meanwhile: one call with time asks after all, by %s',
     async (_, by, ask) => {
-      const tenant = await rich(24);
+      const tenant = await rich(1);
       const { db } = tenant;
+      const [paid] = tenant.paid as [PaidCharge];
       await staffRefund(db, staff(), rig.deps());
       await change(db, (tx) =>
         tx.query(`update tenant.ads_refunds set state = 'waiting' where tenant_id = $1::uuid`, [
@@ -888,12 +892,11 @@ describe('advertising funds: dodges', () => {
         ]),
       );
       // Read a moment ago, so that nothing but the refunds themselves is asked after.
-      for (const { chargeId } of tenant.paid) {
-        await change(db, (tx) => saveCharge(tx, chargeId, { syncedAt: rig.now() }));
-      }
+      await change(db, (tx) => saveCharge(tx, paid.chargeId, { syncedAt: rig.now() }));
+      await copyPaid(rig, tenant, paid, 23, rig.now());
       if (by === 'a deletion') await closeTenant(tenant.tenantId);
       await ask(tenant);
-      expect(new Set((await refundRows(db)).map(({ state }) => state))).toEqual(new Set(['done']));
+      expect((await refundRows(db)).map(({ state }) => state)).toEqual(Array(24).fill('done'));
     },
   );
 
@@ -908,22 +911,23 @@ describe('advertising funds: dodges', () => {
     for (const calls of [1, 2]) {
       await staffRefund(tenant.db, staff(), { ...rig.deps(), stripe });
       expect(await refundRows(tenant.db)).toHaveLength(1 + 5 * calls);
-      expect(alarms).toHaveLength(5 * calls);
+      expect(alarmsOf(tenant)).toHaveLength(5 * calls);
     }
   });
 
   it('TADY dodge 52: many invoices of a stopped tenant whose newest card is closed: staff reach the older ones', async () => {
-    const tenant = await stoppedLongAgo(Array.from({ length: 12 }, () => 10_000));
+    const tenant = await stoppedLongAgo([10_000]);
     const { db, customer } = tenant;
+    const [paid] = tenant.paid as [PaidCharge];
     // Every card refund came back, so staff have to try each again.
     await staffRefund(db, staff(), rig.deps());
-    for (const { id } of moneyBackAt(rig, customer).refunds) {
-      await rig.control(`/mock/refunds/${id}/fail`, { reason: 'insufficient_funds' });
-    }
-    for (const { invoiceId } of tenant.paid) await syncInvoice(invoiceId, rig.deps());
+    const [refund] = moneyBackAt(rig, customer).refunds;
+    await rig.control(`/mock/refunds/${refund?.id}/fail`, { reason: 'insufficient_funds' });
+    await syncInvoice(paid.invoiceId, rig.deps());
+    const copies = await copyPaid(rig, tenant, paid, 11, rig.now());
     expect(await leftOf(db)).toBe(120_000);
     // The card of the newest eight fails again at once; one call has time for four.
-    const closed = new Set(tenant.paid.slice(-8).map(({ chargeId }) => chargeId));
+    const closed = new Set(copies.slice(-8).map(({ chargeId }) => chargeId));
     const call = async () => {
       let sent = 0;
       const stripe = withCall(rig.stripe, 'refunds.create', async (create, args) => {
@@ -939,7 +943,8 @@ describe('advertising funds: dodges', () => {
     };
     const back: number[] = [];
     for (const _ of [1, 2, 3]) back.push((await call()).refundMinor);
-    expect(back).toEqual([0, 0, 40_000]);
+    // The oldest was tried before its copies, so it goes with the first three of the closed card.
+    expect(back).toEqual([10_000, 0, 30_000]);
     expect(await leftOf(db)).toBe(80_000);
     await expectAgreed(tenant);
   });
@@ -971,7 +976,7 @@ describe('advertising funds: dodges', () => {
         return { ...((await call(...args)) as Stripe.CreditNote), total };
       });
       await run(tenant, { ...rig.deps(), stripe });
-      expect(alarms).toEqual([]);
+      expect(alarmsOf(tenant)).toEqual([]);
       expect(await refundRows(tenant.db)).toMatchObject([
         { via: 'refund', state: 'done', mediaMinor: 83_478, feeMinor: 12_522, taxMinor: 24_000 },
       ]);
@@ -1010,7 +1015,7 @@ describe('advertising funds: dodges', () => {
       });
       expect(await staffRefund(db, staff(), { ...rig.deps(), stripe })).toEqual({ refundMinor: 0 });
       expect(await refundRows(db)).toMatchObject([{ via: 'credit_note', state: 'failed' }]);
-      expect(alarms).toMatchObject([{ code: 'refund_failed' }]);
+      expect(alarmsOf(tenant)).toMatchObject([{ code: 'refund_failed' }]);
       expect(await leftOf(db)).toBe(leftMinor);
       expect(moneyBackAt(rig, customer).refunds).toHaveLength(1);
       await expectAgreed(tenant);
@@ -1259,7 +1264,7 @@ describe('advertising funds: dodges', () => {
     await rig.control(`/mock/refunds/${refund?.id}/fail`);
     await run(tenant);
     expect(await leftOf(tenant.db)).toBe(100_000);
-    expect(alarms).toMatchObject([{ code: 'refund_failed', invoiceId: paid.invoiceId }]);
+    expect(alarmsOf(tenant)).toMatchObject([{ code: 'refund_failed', invoiceId: paid.invoiceId }]);
   });
 
   it('TADY dodge 56: a refund that waited for 44 days comes back 28 days after it arrived, and no event tells', async () => {
@@ -1281,7 +1286,7 @@ describe('advertising funds: dodges', () => {
     await rig.control(`/mock/refunds/${refund?.id}/fail`);
     await run(tenant);
     expect(await leftOf(tenant.db)).toBe(100_000);
-    expect(alarms).toMatchObject([{ code: 'refund_failed' }]);
+    expect(alarmsOf(tenant)).toMatchObject([{ code: 'refund_failed' }]);
   });
 
   it('TADY dodge 48: a dispute decided long after the payment, and no event tells', async () => {

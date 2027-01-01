@@ -9,7 +9,7 @@ import { withConn } from '@erp/db/testing';
 import { ROLES_PER_USER_KEY, rolesPerUserLimit } from '@erp/permissions';
 import { DEFAULT_WORKFLOW_LIMITS, workflowLimitsOf } from '@erp/server';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   ADMIN_ROLE,
@@ -202,6 +202,60 @@ describe('plan and limits', () => {
     expect(JSON.stringify(bad.data)).toContain('unknown_plan');
   });
 
+  it('puts no workspace on a retired plan, also one retired at that moment; one on it may stay', async () => {
+    const retired = `ret_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const sql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const planOf = async () =>
+      (await sql('select plan_key from platform.tenants where id = $1::uuid', [ws.tenantId]))[0]
+        ?.plan_key as string;
+    const before = await planOf();
+    const set = (planKey: string) => call('overrides.setPlan', { tenantId: ws.tenantId, planKey });
+    const refused = async (answer: ReturnType<typeof set>) => {
+      const res = await answer;
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: 'planKey', code: 'plan_retired' }] },
+      });
+      expect(await planOf()).toBe(before);
+    };
+    await sql(`insert into platform.plans (key, name, status) values ($1, 'Old', 'retired')`, [
+      retired,
+    ]);
+    try {
+      await refused(set(retired));
+      // Retired while the change is under way: it waits for that and finds the plan retired.
+      await sql(`update platform.plans set status = 'active' where key = $1`, [retired]);
+      let asked: ReturnType<typeof set> | undefined;
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        await c.query(`update platform.plans set status = 'retired' where key = $1`, [retired]);
+        asked = set(retired);
+        await vi.waitFor(async () => {
+          const waiting = await c.query(
+            'select 1 from pg_stat_activity a where pg_backend_pid() = any(pg_blocking_pids(a.pid))',
+          );
+          expect(waiting.length).toBeGreaterThan(0);
+        }, 5_000);
+        await c.query('commit');
+      });
+      await refused(asked as ReturnType<typeof set>);
+      // On it already: saying so again changes nothing and is no fault.
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        retired,
+      ]);
+      expect((await set(retired)).status).toBe(200);
+    } finally {
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        before,
+      ]);
+      await sql('delete from platform.plans where key = $1', [retired]);
+    }
+    // Longer than the wait for the lock, so that a failure still cleans up.
+  }, 15_000);
+
   it('sets and removes a limit', async () => {
     const key = 'projects';
     const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 7 });
@@ -311,6 +365,22 @@ describe('plan and limits', () => {
       callsPerMonth: 9_000,
       emailsPerDay: 400,
       active: 75,
+    });
+    // 0 is a value, not "unset": it allows none, for staff and for the server alike.
+    for (const key of Object.keys(values)) {
+      const none = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 0 });
+      expect(none.status, JSON.stringify(none.data)).toBe(200);
+      expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+        override: 0,
+        effective: 0,
+      });
+    }
+    const zero = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(workflowLimitsOf(zero?.limits ?? {})).toEqual({
+      runsPerMonth: 0,
+      callsPerMonth: 0,
+      emailsPerDay: 0,
+      active: 0,
     });
     for (const key of Object.keys(values)) {
       expect(

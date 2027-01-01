@@ -36,17 +36,61 @@ export function billingState(billing: Billing): StateWord {
   return ended ? 'trialEnded' : billing.billingState;
 }
 
+export type Subscription = NonNullable<Billing['subscription']>;
+export type EndWords = {
+  key: 'cancelled' | 'over' | 'closing' | 'ended' | 'endedNoDate' | 'held';
+  at: string | null;
+};
+
+/** The day an overdue payment makes it read-only; null too when it ended, for such a debt decides nothing. */
+export const lockDay = (billing: Billing): string | null =>
+  billing.subscription?.ended ? null : billing.lockAt;
+
 /**
- * The words of a customer whose subscription is over or set to end; null for any other, and while a
- * payment is overdue. Its state and stage are those of one that goes on paying.
+ * The words of a subscription that is over or set to end, for the tab and for the overview; null
+ * where there is none, and where a debt or the closing has the say. `shut` and `openUntil` are the
+ * server's: a later day of staff is still to come while the workspace is not shut. "Cancelled" only of an
+ * end that somebody asked for: not where Stripe ended it by itself, nor while the end may be the closing's.
  */
-export function subscriptionState(
-  billing: Billing,
-): 'ended' | 'endedNoDate' | 'paidEnds' | 'trialEnds' | null {
-  const { subscription, billingState: state } = billing;
-  if (!subscription || (state !== 'active' && state !== 'trialing')) return null;
-  if (subscription.ended) return subscription.at ? 'ended' : 'endedNoDate';
-  return state === 'active' ? 'paidEnds' : 'trialEnds';
+export function endWords(
+  subscription: Subscription | undefined,
+  { shut, debt, closed }: { shut: boolean; debt: boolean; closed: boolean },
+): EndWords | null {
+  if (!subscription) return null;
+  const { ended, at, openUntil, held, cancelled, closing } = subscription;
+  if (!ended) {
+    const until = openUntil ?? at;
+    if (debt || closed || !until) return null;
+    return closing ? { key: 'closing', at: at ?? until } : { key: 'cancelled', at: until };
+  }
+  if (openUntil && !shut) return { key: cancelled === false ? 'over' : 'cancelled', at: openUntil };
+  if (!at) return { key: 'endedNoDate', at: null };
+  return { key: held ? 'held' : 'ended', at };
+}
+
+/** `endWords` of the answer of `overrides.get`; a closed workspace stays "Closed" in the tab. */
+export function subscriptionState(billing: Billing): EndWords | null {
+  if (billing.billingState === 'closed') return null;
+  return endWords(billing.subscription, {
+    shut: billing.stage === 'shut',
+    debt: billing.pastDueSince !== null,
+    closed: false,
+  });
+}
+
+/** What is said of the data of a closed or ended workspace; only days that the server has. */
+export function keptLines(
+  keep: Billing['keep'],
+  t: ReturnType<typeof useTranslation<'admin'>>['t'],
+  when: (iso: string) => string,
+): string[] {
+  if (!keep) return [];
+  return [
+    ...(keep.until ? [t('billingTab.keptUntil', { date: when(keep.until) })] : []),
+    ...(keep.pending ? [t('billingTab.deletedOn', { date: when(keep.pending) })] : []),
+    // One that waits although the key is off was asked for by staff: its day says enough.
+    ...(keep.autoDelete || keep.pending ? [] : [t('billingTab.notByItself')]),
+  ];
 }
 
 /** A trial without a card, running or just ended: the only one `trials.extend` takes. */
@@ -80,6 +124,21 @@ export function stageAfter(
     const next = change[field] === undefined ? billing[field] : change[field];
     return next ? Date.parse(next) : null;
   };
+  // Before the debt: an ended workspace that a debt does not decide about is open until the
+  // latest of its own day and the two dates.
+  const { subscription } = billing;
+  if (subscription?.ended) {
+    // Held, or ended on a day nobody knows: it stays open.
+    if (subscription.held || !subscription.at) return 'ok';
+    // Without its own day (closed, an older server) nothing is known to change.
+    if (!subscription.ownUntil) return billing.stage;
+    const end = Math.max(
+      Date.parse(subscription.ownUntil),
+      until('graceUntil') ?? 0,
+      until('shutUntil') ?? 0,
+    );
+    return now < end ? 'ok' : 'shut';
+  }
   if (billing.pastDueSince) {
     const grace = days('graceDays');
     const restricted = until('graceUntil') ?? Date.parse(billing.pastDueSince) + grace * DAY_MS;
@@ -141,6 +200,7 @@ export function useMoment(): (iso: string | null) => string {
 
 /** Whole days left: of a payment that is due, else of a running trial, rounded up. */
 function daysLeftOf(billing: Billing): number | null {
+  if (billing.subscription?.ended) return null;
   if (billing.daysLeft !== null) return billing.daysLeft;
   if (billing.billingState !== 'trialing' || !billing.trialEndsAt) return null;
   return Math.max(0, Math.ceil((Date.parse(billing.trialEndsAt) - Date.now()) / DAY_MS));
@@ -179,13 +239,15 @@ export function BillingFacts({
   const { t } = useTranslation('admin');
   const when = useMoment();
   const last = billing.override;
+  const ending = subscriptionState(billing);
+  const data = keptLines(billing.keep, t, when);
   const facts: [string, string, ReactNode][] = [
     [
       'state',
       'billing-state',
-      t(`billingTab.states.${subscriptionState(billing) ?? billingState(billing)}`, {
-        date: when(billing.subscription?.at ?? null),
-      }),
+      ending
+        ? t(`billingTab.states.${ending.key}`, { date: when(ending.at) })
+        : t(`billingTab.states.${billingState(billing)}`),
     ],
     ['stage', 'billing-stage', t(`billingTab.stages.${billing.stage}`)],
     [
@@ -198,7 +260,7 @@ export function BillingFacts({
     ['trialEndsAt', 'billing-trial-ends', when(billing.trialEndsAt)],
     ['pastDueSince', 'billing-past-due', when(billing.pastDueSince)],
     // `lockAt` is the same day, but only of a payment that is due.
-    ['restrictedAt', 'billing-restricted-at', when(billing.restrictedAt ?? billing.lockAt)],
+    ['restrictedAt', 'billing-restricted-at', when(billing.restrictedAt ?? lockDay(billing))],
     ['shutAt', 'billing-shut-at', when(billing.shutAt)],
     ['daysLeft', 'billing-days-left', daysLeftOf(billing) ?? t('pageParts.none')],
     ['graceDays', 'billing-grace-days', billing.graceDays],
@@ -213,6 +275,15 @@ export function BillingFacts({
           {value}
         </Fact>
       ))}
+      {data.length > 0 ? (
+        <Fact label={t('billingTab.data')} slot="billing-data-kept">
+          {data.map((line) => (
+            <span key={line} className="block">
+              {line}
+            </span>
+          ))}
+        </Fact>
+      ) : null}
       <Fact label={t('billingTab.lastChange')} slot="billing-last-change">
         {last ? (
           <>

@@ -1,6 +1,15 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
+// archived month (T11FS02), for the same reason: only the shape of the look it is handed is.
+export type {
+  ArchivedMonth,
+  ArchiveFault,
+  LookAtArchive,
+  PlatformQuery,
+} from './archive-drop.ts';
 // The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
 export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
@@ -29,9 +38,6 @@ export {
 } from './command-log.ts';
 export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
-// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
-// archived month (T11FS02), for the same reason.
 export {
   type DatedPartAction,
   type DatedPartStatus,
@@ -94,6 +100,7 @@ export {
   AUDIT_LOG_SOURCE,
   AUDIT_PART_ROWS_MAX,
   AUDIT_TABLES,
+  AUDIT_VIEW,
   type AuditCursor,
   type AuditLogRow,
   type AuditPage,
@@ -104,6 +111,7 @@ export {
   auditDateOf,
   auditListQuery,
   auditPartRows,
+  auditRowStaffNames,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
@@ -136,6 +144,8 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  countLeavingAnew,
+  markNameLater,
   markPersonal,
   type OwnParams,
   ownColumns,
@@ -152,6 +162,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {
@@ -159,6 +170,8 @@ export {
   closeTenantUnless,
   purgeOrder,
   purgeTenantBatch,
+  purgeTenantData,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
   tenantRowsLeft,
@@ -218,7 +231,6 @@ export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
-  purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
 export {
@@ -242,7 +254,7 @@ export {
 // The touch of a dedicated database (TS6CS06, part 30 2.15), what a worker needs of it; the note
 // after a write and the test seams stay internal.
 export { type TouchDatabaseOptions, touchDatabase, withoutTouch } from './touch.ts';
-export { URL_CREDENTIALS } from './url-scrub.ts';
+export { holdsCredentials, URL_CREDENTIALS } from './url-scrub.ts';
 export {
   type AuditEntry,
   commitChange,

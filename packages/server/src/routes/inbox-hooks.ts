@@ -173,7 +173,11 @@ async function findChannel(account: string): Promise<FoundChannel | null> {
   };
 }
 
-/** Whether the channel's tenant is active and has the test channel's features. */
+/**
+ * Whether the channel's tenant is active and has the test channel's features. The plan's, on purpose:
+ * what the billing state takes away for now never loses a message a provider delivers. It is recorded,
+ * and nothing acts on it meanwhile (`inbox/channel-allowance.ts`).
+ */
 async function tenantTakesHooks(tenantId: string): Promise<boolean> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (runtime?.status !== 'active') return false;
@@ -285,7 +289,9 @@ class MetaLookups {
     return found;
   }
 
-  /** The features of an active tenant, or null. */
+  /**
+   * The features of an active tenant, or null. The plan's, on purpose: see `tenantTakesHooks`.
+   */
   private tenantFeatures(tenantId: string): Promise<readonly string[] | null> {
     let found = this.features.get(tenantId);
     if (found === undefined) {

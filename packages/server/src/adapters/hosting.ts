@@ -153,7 +153,7 @@ const MOCK_TARGET = 'cname.mock-hosting.test';
 let fixtures: MockDomains = {};
 /**
  * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project of
- * a region. A name one of them holds is refused to every other, as the provider answers 409.
+ * a region. A name one of them holds is refused to all, itself included, as the provider answers 409.
  */
 const added = new Map<string, Set<string>>();
 
@@ -322,7 +322,8 @@ export function hostingFor(region: string, project: HostingProject = 'client'): 
       if (!cfg) {
         const own = heldBy(project, region);
         const elsewhere = [...added.values()].some((set) => set !== own && set.has(hostname));
-        if (fixtures[hostname]?.taken === true || elsewhere) {
+        // A name this very project holds too: the provider's documentation has 409 for both.
+        if (fixtures[hostname]?.taken === true || elsewhere || own.has(hostname)) {
           throw new HostingConflictError(hostname);
         }
         own.add(hostname);

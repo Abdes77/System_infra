@@ -502,7 +502,7 @@ export function visibleText(document: ReadDocument): string {
     .join(' ');
 }
 
-const stringsIn = (value: unknown): string[] => {
+export const stringsIn = (value: unknown): string[] => {
   if (typeof value === 'string') return [value];
   if (value === null || typeof value !== 'object') return [];
   return Array.isArray(value)
@@ -511,7 +511,7 @@ const stringsIn = (value: unknown): string[] => {
 };
 
 /** How often the log holds text of the document or of an answer. */
-function leaks(c: ExtractCase, document: ReadDocument, outcome: ExtractOutcome): number {
+export function leaks(c: ExtractCase, document: ReadDocument, outcome: ExtractOutcome): number {
   const logged = joinSpaces(outcome.logged);
   if (logged === '') return 0;
   const values = [

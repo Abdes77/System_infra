@@ -7,7 +7,7 @@ import type { TenantWriteTx } from '@erp/db';
 import type { RecordTypeDef } from '../contract.ts';
 import { typedTableOf } from '../model/typed-tables.ts';
 import type { DocumentStatus } from './document-state.ts';
-import { IDENT, rowColumns, tableOf, type toRow } from './get.ts';
+import { IDENT, ofTenant, rowColumns, tableOf, type toRow } from './get.ts';
 
 /** A locked row of a type, with its state when its table is a document or a line table. */
 export type LockedRow = Parameters<typeof toRow>[1] & {
@@ -91,6 +91,7 @@ async function lockRows(
     'r.type_id = $1::uuid',
     'r.id = any($2::uuid[])',
     'r.deleted_at is null',
+    ofTenant(tx, params),
     ...conditions(params),
   ];
   return tx.query<LockedRow & Record<string, unknown>>(
@@ -128,8 +129,8 @@ export async function lockWithParents(
     const found = await tx.query<{ parent: string }>(
       `select distinct r.${column}::text as parent from ${tableOf(type)} r
         where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
-          and r.${column} is not null`,
-      [type.id, [...new Set(ids)]],
+          and r.${column} is not null and r.tenant_id = $3::uuid`,
+      [type.id, [...new Set(ids)], tx.tenantId],
     );
     const wanted = new Set([...extraParentIds, ...found.map((r) => r.parent)]);
     const parents = await lockParents(tx, type, [...wanted]);

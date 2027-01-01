@@ -2,7 +2,7 @@
 // alone do not count here (`customize` reaches the builder through the five it implies).
 import { CONFIG_GRANT_KEYS, GRANT_KEYS } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
-import { canOpenBuilder } from '../src/views/builder-access.ts';
+import { canOpenBuilder } from '../src/page-data.ts';
 
 const only = (key?: string) => Object.fromEntries(GRANT_KEYS.map((k) => [k, k === key]));
 

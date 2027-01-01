@@ -8,6 +8,8 @@ import { crc32 } from 'node:zlib';
 
 const job = workerData;
 let refused = false;
+/** Whether a codec may have had anything of the picture. */
+let begun = false;
 let limit = job.wasmBytes;
 /** What the codec holds since it last grew. */
 let grown = 0;
@@ -48,6 +50,7 @@ const KEPT = new Set(
  * files, the network or new code is taken away, so one that was taken over finds plain values only.
  */
 function lockDown() {
+  begun = true;
   for (const name of Object.getOwnPropertyNames(globalThis)) {
     if (!KEPT.has(name)) delete globalThis[name];
   }
@@ -360,7 +363,12 @@ try {
     const files = await makeJob();
     parentPort.postMessage({ files }, files);
   }
-} catch {
-  // What went wrong stays here: a message of a decoder may quote the file.
-  parentPort.postMessage({ error: refused ? 'picture_memory' : 'picture_broken' });
+} catch (error) {
+  // What went wrong stays here: a message of a decoder may quote the file. A codec that could not be
+  // opened, for want of a file handle or memory, says nothing of the picture.
+  const code = begun ? undefined : error?.code;
+  const short = code === 'EMFILE' || code === 'ENFILE' || code === 'EAGAIN' || code === 'ENOMEM';
+  parentPort.postMessage({
+    error: refused ? 'picture_memory' : short ? 'picture_busy' : 'picture_broken',
+  });
 }

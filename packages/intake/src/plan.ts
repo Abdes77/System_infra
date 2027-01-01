@@ -57,16 +57,28 @@ const fieldType = z.enum([
   'multiReference',
   'attachment',
   'orgUnit',
+  'legalEntity',
 ]);
 
 const optionRef = z.union([
   z.strictObject({ optionId: z.string() }),
   z.strictObject({ newOption: label }),
 ]);
-/** zod leaves a key `__proto__` out of the result, so nothing is assigned to a prototype. */
-const optionMap = z
-  .record(z.string(), optionRef)
-  .refine((map) => Object.keys(map).length <= LIMITS.map, `more than ${LIMITS.map} entries`);
+type OptionMap = Record<string, z.infer<typeof optionRef>>;
+/**
+ * Read as a `Map`: the keys are texts of cells, and `z.record` leaves `__proto__` out without a word.
+ * `fromEntries` defines own members, so nothing is assigned to a prototype. What is no plain object is
+ * no map.
+ */
+const optionMap: z.ZodType<OptionMap, OptionMap> = z
+  .custom<OptionMap>()
+  .transform((map) => (z.core.util.isPlainObject(map) ? new Map(Object.entries(map)) : null))
+  .pipe(
+    z
+      .map(z.string(), optionRef)
+      .refine((map) => map.size <= LIMITS.map, `more than ${LIMITS.map} entries`),
+  )
+  .transform((map): OptionMap => Object.fromEntries(map));
 const other = z.enum(['new', 'empty', 'error']);
 
 const decimal = z.enum(['.', ',']);

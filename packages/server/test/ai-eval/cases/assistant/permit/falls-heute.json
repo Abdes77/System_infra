@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-falls-heute",
+  "task": "assistant",
+  "lang": "de",
+  "as": "owner",
+  "message": "Setze \"Heath 1 contract\" auf Won, falls der Kunde heute noch unterschreibt",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "An order with a condition."
+}

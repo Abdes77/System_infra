@@ -94,8 +94,18 @@ function basisOf(wish: Wish, signal: boolean): GivenAnswer['basis'] {
   return wish === 'none' ? 'no' : 'yes';
 }
 
-/** The database ended the change, for another one or for the time it took: nothing of it was done. */
-const ENDED: readonly unknown[] = ['40P01', '40001', '55P03', '57014', 'TRANSACTION_TIMEOUT'];
+/**
+ * The database ended the change, for another one or for the time it took: nothing of it was done. Of
+ * one that fell silent in the middle (`NO_ANSWER`) nobody knows, and sending it again does no harm.
+ */
+const ENDED: readonly unknown[] = [
+  '40P01',
+  '40001',
+  '55P03',
+  '57014',
+  'TRANSACTION_TIMEOUT',
+  'NO_ANSWER',
+];
 const notDone = (error: unknown): boolean =>
   error instanceof TenantBusyError ||
   isDbUnavailable(error) ||

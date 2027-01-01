@@ -2,8 +2,8 @@
 // settings.ts and serve.ts): what each choice of staff does in each billing stage; that a closed or
 // deleted company, a switch or feature that is off and a paused or stopped site win over every
 // choice; where the choice comes from (the plan's preset, a named one, never a row of the tenant);
-// when a change shows, on a clock only the test moves; what is asked of the database, counted; and
-// that a failed reading is an error and no "off". `platformApi` and `getTenantDb` are wrapped to count
+// that no choice keeps the website of a company that cancelled; when a change shows, on a clock only the
+// test moves; what is asked of the database, counted; and that a failed reading is an error and no "off". `platformApi` and `getTenantDb` are wrapped to count
 // and to "not answer"; everything else is real. Tenants, plans and presets of this file only.
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
@@ -32,7 +32,7 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-type Part = 'runtime' | 'name' | 'presets' | 'tenant';
+type Part = 'runtime' | 'name' | 'presets' | 'end' | 'tenant';
 const db = vi.hoisted(() => ({
   switchedOff: false,
   /** The parts of the database that do not answer. */
@@ -66,6 +66,10 @@ vi.mock('@erp/db', async (importOriginal) => {
         module_setting_presets_of: async (preset: string) => {
           ask('presets');
           return api.module_setting_presets_of(preset);
+        },
+        workspace_end: async (tenantId: string) => {
+          ask('end');
+          return api.workspace_end(tenantId);
         },
       };
     },
@@ -123,6 +127,41 @@ const setPlan = (m: Made, plan: string) =>
     plan,
   ]);
 
+interface Subscription {
+  status: 'active' | 'canceled';
+  /** The last paid day, in days from now. */
+  until: number;
+  /** An end was asked for; else Stripe ended it, for nobody paid. */
+  asked: boolean;
+}
+/** The company's only subscription; null: it has none. */
+async function subscribe(m: Made, s: Subscription | null): Promise<void> {
+  const id = `sub_${m.t.tenantId}`;
+  await platformSql('delete from auth.subscription where reference_id = $1::uuid', [m.t.tenantId]);
+  await platformSql('delete from platform.billing_end_checks where stripe_subscription_id = $1', [
+    id,
+  ]);
+  if (s === null) return;
+  await platformSql(
+    `insert into auth.organization (id, name, slug, created_at)
+     values ($1::uuid, 'E', 'ended-' || $1::text, now()) on conflict do nothing`,
+    [m.t.tenantId],
+  );
+  await platformSql(
+    `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end,
+            cancel_at_period_end, ended_at)
+     select $1::uuid, 'standard', $2::uuid, $3::text, $4::text, d.day, $5::boolean,
+            case when $4::text = 'canceled' then d.day end
+       from (select now() + $6::float8 * '1 day'::interval as day) d`,
+    [newId(), m.t.tenantId, id, s.status, s.asked, s.until],
+  );
+  await platformSql(
+    `insert into platform.billing_end_checks (stripe_subscription_id, end_asked)
+     values ($1::text, $2::boolean)`,
+    [id, s.asked],
+  );
+}
+
 /** One company for the cases that put everything back. */
 let one: Made;
 let warned: ReturnType<typeof vi.spyOn>;
@@ -144,6 +183,13 @@ afterAll(async () => {
   await platformSql('delete from platform.module_setting_presets where preset = any($1::text[])', [
     plans.map((plan) => `plan:${plan}`),
   ]);
+  await platformSql('delete from auth.subscription where reference_id = any($1::uuid[])', [
+    tenants,
+  ]);
+  await platformSql(
+    `delete from platform.billing_end_checks where stripe_subscription_id = any($1::text[])`,
+    [tenants.map((id) => `sub_${id}`)],
+  );
   for (const id of tenants) await purgeTenant(id);
 });
 
@@ -221,6 +267,93 @@ describe('each choice in each stage', () => {
     } finally {
       await setOverdue(one.t.tenantId, null);
       await chooseUnpaid(one.t.tenantId, undefined);
+    }
+  });
+});
+
+describe('a company that cancelled (orders 974 and 976; workspace_end, 5990)', () => {
+  const OVER: Subscription = { status: 'canceled', until: -1, asked: true };
+  let m: Made;
+  beforeAll(async () => {
+    m = await company();
+  });
+  afterEach(async () => {
+    await subscribe(m, null);
+    await setOverdue(m.t.tenantId, null);
+    await chooseUnpaid(m.t.tenantId, undefined);
+  });
+
+  it.each(CHOICES)('%s: online until its paid time is over, then offline', async (choice) => {
+    await chooseUnpaid(m.t.tenantId, choice);
+    await subscribe(m, { status: 'active', until: 1, asked: true });
+    expect(await now(m.host)).toEqual(both('open'));
+    expect(askedOf('name', 'presets', 'end')).toEqual([]);
+    await subscribe(m, OVER);
+    db.asked.length = 0;
+    const why = choice === 'keep' ? 'off: closed' : 'off: shut';
+    expect(await now(m.host)).toEqual(both(why));
+    // Asked only where the choice would show the site; the tenant's own database is not woken.
+    expect(askedOf('end', 'tenant')).toEqual(choice === 'keep' ? ['end', 'end'] : []);
+  });
+
+  it('also when it owes: an end was asked for, whatever became of the debt', async () => {
+    await chooseUnpaid(m.t.tenantId, 'keep');
+    await setOverdue(m.t.tenantId, DAYS.shut);
+    await subscribe(m, { ...OVER, until: -20 });
+    expect(await now(m.host)).toEqual(both('off: closed'));
+  });
+
+  it('one whose subscription ended because nobody paid did not cancel: the choice stands', async () => {
+    await setOverdue(m.t.tenantId, DAYS.shut);
+    await subscribe(m, { ...OVER, until: -20, asked: false });
+    for (const [choice, want] of [
+      ['keep', 'pages'],
+      ['until_shut', 'off: shut'],
+    ] as const) {
+      await chooseUnpaid(m.t.tenantId, choice);
+      expect(await now(m.host), choice).toEqual(both(want));
+    }
+  });
+
+  it('200 requests ask once in 20 s, and one that subscribes again is back after them', async () => {
+    await chooseUnpaid(m.t.tenantId, 'keep');
+    await subscribe(m, OVER);
+    const { clock, said } = gateOn();
+    db.asked.length = 0;
+    for (let n = 0; n < 200; n += 1) {
+      clock.now = 5_000_000 + n * 100;
+      expect(await said(m.host, n % 2 === 0 ? 'live' : 'open')).toBe('off: closed');
+    }
+    expect(askedOf('name', 'presets', 'end', 'tenant')).toEqual(['name', 'presets', 'end']);
+    clock.now = 5_000_000 + SITE_RUNTIME_TTL_MS;
+    expect(await said(m.host)).toBe('off: closed');
+    expect(askedOf('end')).toEqual(['end', 'end']);
+    await subscribe(m, { status: 'active', until: 30, asked: false });
+    clock.now += SITE_RUNTIME_TTL_MS;
+    expect(await said(m.host)).toBe('open');
+  });
+
+  it('a question that fails is an error, neither online nor off, and is not kept', async () => {
+    await chooseUnpaid(m.t.tenantId, 'keep');
+    for (const [asked, want] of [
+      [true, 'off: closed'],
+      [false, 'pages'],
+    ] as const) {
+      await setOverdue(m.t.tenantId, DAYS.shut);
+      await subscribe(m, { ...OVER, until: -20, asked });
+      const { clock, said } = gateOn();
+      db.down.add('end');
+      for (const how of ['live', 'open'] as const) {
+        await expect(said(m.host, how)).rejects.toThrow('no answer: end');
+      }
+      db.down.clear();
+      expect(await said(m.host)).toBe(want);
+      db.down.add('end');
+      clock.now += SITE_RUNTIME_TTL_MS - 1;
+      expect(await said(m.host)).toBe(want);
+      clock.now += 1;
+      await expect(said(m.host)).rejects.toThrow('no answer: end');
+      db.down.clear();
     }
   });
 });

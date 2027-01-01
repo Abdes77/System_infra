@@ -9,7 +9,7 @@
 // purge-all.slow.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
-import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
+import { closeTenantToChanges, purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import {
   createTestTenant,
   newTenantId,
@@ -31,6 +31,7 @@ const DB = tenantDatabases()[0];
 if (!DB) throw new Error('no tenant database is configured');
 const TARGET = DB.target;
 const BATCH = 'select tenant_fn.purge_tenant_batch($1::uuid, $2::text, $3::int4) as n';
+const CLOSE = 'select tenant_fn.close_tenant_writes($1::uuid)';
 const SETTING = `select coalesce(current_setting('app.tenant_id', true), '') as value`;
 const SET = `select set_config('app.tenant_id', $1, true)`;
 
@@ -205,6 +206,7 @@ describe('tenant_fn.purge_tenant_batch (design 2.10, tenancy §2.5)', () => {
     const theirs = await fingerprint(TARGET, b.tenantId, tables);
     const [files] = Object.values(await rowCounts(TARGET, a.tenantId, ['files']));
     expect(files).toBe(3);
+    await closeTenantToChanges(a.tenantId);
     expect(await purgeTenantBatch(a.tenantId, 'files', 2)).toBe(2);
     expect(await rowCounts(TARGET, a.tenantId, ['files'])).toEqual({ files: 1 });
     // A partitioned table through its parent: one row at a time.
@@ -227,6 +229,7 @@ describe('tenant_fn.purge_tenant_batch (design 2.10, tenancy §2.5)', () => {
     const other = newTenantId();
     const admin = await withConn('admin', TARGET, async (c) => {
       await c.query('begin');
+      await c.query(CLOSE, [other]);
       await c.query(SET, [b.tenantId]);
       const [n] = await c.query<{ n: number }>(BATCH, [other, 'user_roles', 5]);
       const afterCall = (await c.query<{ value: string }>(SETTING))[0]?.value;
@@ -249,6 +252,7 @@ describe('tenant_fn.purge_tenant_batch (design 2.10, tenancy §2.5)', () => {
     // With no tenant set the setting is empty again after the call.
     const unset = await withConn('admin', TARGET, async (c) => {
       await c.query('begin');
+      await c.query(CLOSE, [other]);
       await c.query(BATCH, [other, 'files', 1]);
       const [row] = await c.query<{ value: string }>(SETTING);
       await c.query('rollback');

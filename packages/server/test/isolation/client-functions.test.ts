@@ -147,6 +147,9 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
+  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two.
+  offer_get: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),
@@ -187,6 +190,14 @@ const SURFACE: Record<string, Surface> = {
   // payment that is not what a signup bought, and the Stripe ids of a tenant's current subscriptions.
   billing_unmatched_open: at('CF-7'),
   billing_current_subscriptions: at('CF-7'),
+  // CF-7 too: the end of a workspace of track TUI26 (migration 5990; pg_temp last), by the tenant id the
+  // server passes: a hold that keeps it open longer, never shorter; CF-8: since when it is gone and until
+  // when its data is kept, dates only.
+  billing_end_hold: at('CF-7'),
+  // CF-7 too: the last day an invoice paid (migration 5993; pg_temp last), by the tenant id the server passes
+  // and only for a subscription of that tenant; without a tenant id only for one that no tenant has.
+  billing_invoice_paid: at('CF-7'),
+  workspace_end: at('CF-8'),
   // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
   // 3110; pg_temp last; row CF-TS7B-1).
   signup_set_region: at('CF-7'),
@@ -210,6 +221,28 @@ const SURFACE: Record<string, Surface> = {
   // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
   regions_open: at('CF-8'),
   billing_notices_claim_region: at('CF-8', 'recommended'),
+  // CF-8 too: the notices of an end of track TUI26 (migration 5991; pg_temp last): the day one names, the
+  // hold dated once its customer was told (never less than 14 days from then), the late ends Stripe is asked
+  // about per region, and that it answered; the row recommends narrowing them as the claims.
+  billing_notice_day: at('CF-8'),
+  billing_end_told: at('CF-8', 'recommended'),
+  billing_ends_to_check: at('CF-8', 'recommended'),
+  billing_end_answered: at('CF-8', 'recommended'),
+  // CF-8 too: the end of an older subscription that Stripe did not set (migration 5994; pg_temp last): noted
+  // for a tenant's own one, told to staff, settled, dropped, and handed out per region. A caller who knows a
+  // Stripe id can settle or drop a wish before Stripe did it: narrowed as the claims, one day.
+  billing_end_wish: at('CF-8', 'recommended'),
+  billing_end_wish_failed: at('CF-8', 'recommended'),
+  billing_end_wish_settled: at('CF-8', 'recommended'),
+  billing_end_wishes_dropped: at('CF-8', 'recommended'),
+  billing_end_wishes_take: at('CF-8', 'recommended'),
+  // CF-8 too: the same end once Stripe has it (migration 5995; pg_temp last): what is to be done about it, by the
+  // Stripe id the caller got with it (a word, two days and a flag); that Stripe is asked for it or for taking it
+  // back; and that a tenant's own one left behind is to end at once: narrowed as the claims, one day.
+  billing_end_next: at('CF-8', 'recommended'),
+  billing_end_asking: at('CF-8', 'recommended'),
+  billing_end_at_once: at('CF-8', 'recommended'),
+  billing_end_pressed: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
@@ -311,8 +344,13 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_method: at('CF-10'),
   signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
+  signin_handoff_from: at('CF-10'),
+  signin_sign_out: at('CF-10'),
+  signin_browser_join: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
+  // Gives a known user their first name, over the empty one it names (migration 5940).
+  signin_user_name_first: at('CF-10'),
   // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).
   signin_invitations_close: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
@@ -336,6 +374,13 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the brake of the test engine, track TAB3 (migration 4321; pg_temp last): the stored
+  // modes and limits of a kind, platform data of no tenant, and the refusal counts of one test by
+  // the tenant id the server passes; and the report of a refused act (migration 4323), which counts
+  // it for the tenant id the server passes, or takes a version of a platform test out of use.
+  experiment_policy: at('CF-8'),
+  experiment_touch_counts: at('CF-8'),
+  experiment_touch: at('CF-8'),
   // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
   // data of no tenant, read by plan key; no tenant id, no write.
   ads_fee_of: at('CF-8'),
@@ -366,6 +411,9 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // ... and who held a name last (migration 2090; pg_temp last), by a keyed hash.
+  hostname_hold: at('CF-8'),
+  hostname_held_by_other: at('CF-8'),
   // CF-8 too: the website names of track TWS1 (migration 4500; pg_temp last), keyed by the tenant id
   // the server passes like the portal names; and the one switch of every website (4501), which
   // names no tenant and can only be read.
@@ -376,6 +424,13 @@ const SURFACE: Record<string, Surface> = {
   site_domain_deactivate: at('CF-8'),
   site_domain_due: at('CF-8'),
   site_switch: at('CF-8'),
+  // ... and which names a deletion waits for (migration 2091): by region, for the job alone.
+  hostnames_leaving: at('CF-8'),
+  // ... and the lease of such a name and its end under it (migration 6003), for the same job.
+  hostname_release_begin: at('CF-8'),
+  hostname_release_end: at('CF-8'),
+  // ... and which names are connected (migration 6001): by region, for the job alone.
+  hostnames_connected: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
@@ -692,6 +747,8 @@ describe('the client role’s function surface (CF-1)', () => {
       bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
+      'timestamptz[]': 'timestamptz[]',
+      float8: 'float8',
       boolean: 'bool',
       date: 'date',
     };
@@ -1304,6 +1361,11 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
       ).toBe('P0001');
+      // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
+      // here B's signup, is null.
+      expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([
+        { offer_get: null },
+      ]);
       // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
       // offer bound to them there is no row.
       const none = ['isolation', null, w.b.ids.ownerEmail];

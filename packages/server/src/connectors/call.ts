@@ -92,6 +92,8 @@ export interface ConnectorCallInput {
   stepRunId?: string;
   /** Sent as the `idempotency-key` header; a tenant's own header of that name never wins. */
   idempotencyKey?: string;
+  /** Once it is aborted no call goes out: `callConnector` throws its reason. */
+  signal?: AbortSignal;
   /** The tenant's feature keys that are on. */
   features: readonly string[];
   /**
@@ -827,6 +829,7 @@ export async function callConnector(
     });
     return { ok: false, code, ms, transient: false };
   }
+  c.signal?.throwIfAborted();
   const gateStarted = Date.now();
   let received: EgressResponse;
   try {

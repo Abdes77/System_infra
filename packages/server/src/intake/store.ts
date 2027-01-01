@@ -117,6 +117,8 @@ type ObjectCounts = {
   /** The code of a dropped value, and its values. */
   issues: Record<string, number>;
   identicalRows: number;
+  /** Of a preview: the key of a field, and how many updates would empty it. */
+  clears?: Record<string, number>;
 };
 export type RunCounts = {
   /** By the key of the table. */
@@ -215,7 +217,11 @@ export interface RunView {
 
 /** A state that does not allow the call: `CONFLICT` with `reason`. */
 export class IntakeConflictError extends Error {
-  constructor(readonly reason: string) {
+  constructor(
+    readonly reason: string,
+    /** What it is about, as `fields` of the answer: keys of set-up items. */
+    readonly fields?: string[],
+  ) {
     super(`intake conflict: ${reason}`);
     this.name = 'IntakeConflictError';
   }
@@ -225,6 +231,10 @@ export class IntakeConflictError extends Error {
 export const COLLECT_JOB = 'intake.collect';
 /** The job in which the rules propose a plan. */
 export const PROPOSE_JOB = 'intake.propose';
+/** The job that says of every staged row what an import would do. */
+export const PREVIEW_JOB = 'intake.preview';
+/** The job that writes the records of a load, batch by batch. */
+export const LOAD_JOB = 'intake.load';
 /**
  * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
@@ -232,6 +242,8 @@ export const PROPOSE_JOB = 'intake.propose';
 export const RUN_JOBS: Partial<Record<RunKind, string>> = {
   collect: COLLECT_JOB,
   propose: PROPOSE_JOB,
+  preview: PREVIEW_JOB,
+  load: LOAD_JOB,
 };
 /** The job that clears a removed project away, and once a day what is no longer needed. */
 export const SWEEP_JOB = 'intake.sweep';
@@ -750,6 +762,7 @@ const ORDER = {
   intake_objects: ['object_no'],
   intake_links: ['source_object', 'source_key'],
   intake_writes: ['seq', 'command_id'],
+  intake_setup: ['project_id'],
   intake_runs: ['id'],
   intake_projects: ['id'],
 } as const;
@@ -796,24 +809,29 @@ export interface RunAtWork {
   project: IntakeProject;
   cursor: JsonObject;
   progress: JsonObject;
+  /** The import of a load's last batch, which may be over or gone; null while it has none. */
+  batchImportId: string | null;
 }
 
-/**
- * The run `runId` names, when it is one of this tenant and of `kind` that waits for its job or is
- * at work; null for every other id, a malformed one too.
- */
-export async function runAtWork(
+type AtWorkRow = RunRow & {
+  cursor: JsonObject;
+  progress: JsonObject;
+  batch_import_id: string | null;
+};
+async function atWorkBy(
   db: TenantDb,
-  runId: unknown,
+  column: 'id' | 'batch_import_id',
+  id: unknown,
   kind: RunKind,
 ): Promise<RunAtWork | null> {
-  if (typeof runId !== 'string' || !UUID.test(runId)) return null;
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
   return db.read(async (tx) => {
-    const [row] = await tx.query<RunRow & { cursor: JsonObject; progress: JsonObject }>(
-      `select ${RUN_COLUMNS}, cursor, progress from tenant.intake_runs
-        where tenant_id = $1::uuid and id = $2::uuid and kind = $3
+    const [row] = await tx.query<AtWorkRow>(
+      `select ${RUN_COLUMNS}, cursor, progress, batch_import_id::text as batch_import_id
+         from tenant.intake_runs
+        where tenant_id = $1::uuid and ${column} = $2::uuid and kind = $3
           and state in ('queued', 'running')`,
-      [tx.tenantId, runId, kind],
+      [tx.tenantId, id, kind],
     );
     if (!row) return null;
     const [project] = await tx.query<ProjectRow>(
@@ -827,14 +845,43 @@ export async function runAtWork(
       project: projectOf(project),
       cursor: row.cursor,
       progress: row.progress,
+      batchImportId: row.batch_import_id,
     };
   });
 }
+
+/**
+ * The run `runId` names, when it is one of this tenant and of `kind` that waits for its job or is
+ * at work; null for every other id, a malformed one too.
+ */
+export const runAtWork = (db: TenantDb, runId: unknown, kind: RunKind): Promise<RunAtWork | null> =>
+  atWorkBy(db, 'id', runId, kind);
+
+/** The load whose last batch is the import, by the rule of `runAtWork`; null for every other import. */
+export const loadOfImport = (db: TenantDb, importId: unknown): Promise<RunAtWork | null> =>
+  atWorkBy(db, 'batch_import_id', importId, 'load');
 
 /** Where a job brings its run; `running` also says that it is still at work. */
 export type RunMove =
   | { state: 'running' | 'done' | 'cancelled' }
   | { state: 'paused' | 'failed'; code: string; tooWide?: TooWide };
+
+/** How a run ends. */
+export type RunEnd = { state: 'done' | 'cancelled' } | { state: 'failed'; code: string };
+
+/**
+ * The member of a load's cursor that holds the end it is on its way to. Its rows are settled before
+ * it ends, which can take several turns; from the first of them on nothing else becomes of the run,
+ * since rows that were not reached are refused by then.
+ */
+export const ENDING = 'ending';
+export function endingOf(cursor: JsonObject): RunEnd | null {
+  const end = cursor[ENDING];
+  if (typeof end !== 'object' || end === null || Array.isArray(end)) return null;
+  if (end.state === 'cancelled') return { state: 'cancelled' };
+  if (end.state !== 'failed' || typeof end.code !== 'string') return null;
+  return { state: 'failed', code: end.code };
+}
 
 /**
  * Writes where the job of a run has brought it, with `progress_at`, and answers the run. Only a
@@ -1253,8 +1300,9 @@ export async function startPropose(
 
 /**
  * Stops a run. A queued or running one is asked to end, and its own topic is queued again, so
- * that one whose event was lost ends too; a paused one, or one no job works on, ends here. A run
- * that is over stays as it is.
+ * that one whose event was lost ends too; a paused one, or one no job works on, ends here. A paused
+ * load goes back to its job for that: its rows are settled before it ends. A run that is over stays
+ * as it is.
  */
 export async function cancelRun(
   db: TenantDb,
@@ -1275,10 +1323,13 @@ export async function cancelRun(
       // It ended since it was read: the entry and the event tell the state it ended in.
       if (!isActive(run.state)) return run;
       await touch(tx, project.id);
-      const ends = run.state === 'paused' || job === undefined;
+      const ends = job === undefined || (run.state === 'paused' && run.kind !== 'load');
       const [row] = await tx.query<RunRow>(
         `update tenant.intake_runs
-            set cancel_requested = true, state = case when $3 then 'cancelled' else state end,
+            set cancel_requested = true,
+                state = case when $3 then 'cancelled' when state = 'paused' then 'queued'
+                             else state end,
+                error_code = case when state = 'paused' and not $3 then null else error_code end,
                 finished_at = case when $3 then now() end,
                 counts = case when $3 then ${COUNTS_AT_END} else counts end
           where tenant_id = $1::uuid and id = $2::uuid
@@ -2003,6 +2054,9 @@ export async function saveToAsk(
  * `ends` is the run of a job that proposed the plan: the one run that may be active, and `done` in the
  * same commit. When it is not active any more (`run_ended`) or somebody asked it to end
  * (`run_cancelled`), nothing is written.
+ *
+ * `setup` is of a settled or reverted set-up: `also` writes its row in the same transaction, the audit
+ * entry has its `action` and `detail`, and the columns to look at stay: a new name is no answer to them.
  */
 export async function savePlan(
   db: TenantDb,
@@ -2016,14 +2070,19 @@ export async function savePlan(
     checked?: readonly ColumnAt[];
     turn?: { asked: readonly Json[]; checks: readonly PlanCheck[] };
     ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
+    setup?: {
+      action: 'setup.settle' | 'setup.revert';
+      detail: Record<string, number | string>;
+      also: (tx: TenantWriteTx, planVersion: number) => Promise<void>;
+    };
   },
 ): Promise<number> {
-  const { plan, expectedVersion, checked = [], turn, ends } = input;
+  const { plan, expectedVersion, checked = [], turn, ends, setup } = input;
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const seen = await ownProject(db, userId, input.projectId);
   const commit = ends?.commit ?? (<T>(plain: Change<T>) => commitChange(db, plain));
   const { planVersion } = await commit({
-    ...change(actor, 'plan.save', 'project', seen.id),
+    ...change(actor, setup?.action ?? 'plan.save', 'project', seen.id),
     authorize: async () => {},
     apply: async (tx) => {
       const project = await ownProjectForUpdate(tx, userId, seen.id);
@@ -2069,15 +2128,17 @@ export async function savePlan(
           JSON.stringify(plan),
           JSON.stringify(open),
           JSON.stringify(toAsk),
-          JSON.stringify(checks),
+          JSON.stringify(setup ? was.checks : checks),
           JSON.stringify(settled),
         ],
       );
+      await setup?.also(tx, project.planVersion + 1);
       return { planVersion: project.planVersion + 1, settles };
     },
     // Numbers only: a plan holds texts of the customer's file. `settled`: of a person's save, how many
     // tables and columns; who and when are the entry's own.
     audit: ({ planVersion, settles }) => ({
+      ...setup?.detail,
       projectId: seen.id,
       planVersion,
       ...(settles !== undefined && { settled: settles }),

@@ -29,6 +29,7 @@ import {
   verifyDomainOn,
   WORKSPACE_DOMAINS,
 } from '../../src/custom-domains.ts';
+import { proofRecord, setMockTxtRecords } from '../../src/domain-proof.ts';
 import { SITE_DOMAINS_PER_SITE } from '../../src/sites/domains.ts';
 import {
   claimSiteSubdomain,
@@ -109,6 +110,7 @@ beforeEach(async () => {
   await clear();
 });
 afterEach(() => {
+  setMockTxtRecords({});
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -369,6 +371,11 @@ describe('a name has one owner, and none of ours is given away', () => {
     expect((await resolveSiteHost(n))?.site).toMatchObject({ tenantId: b.tenantId });
     expect(await remove(b, theirs, n)).toBe(true);
     expect(await resolveSiteHost(n)).toBeNull();
+    // For A only with the proof that it is A's now (./names-change-hands.test.ts).
+    const proof = proofRecord(a.tenantId, n);
+    await expect(request(a, mine, n)).rejects.toMatchObject({ record: proof });
+    expect(await rowOf(a, n)).toBeUndefined();
+    setMockTxtRecords({ [proof.name]: [proof.value] });
     expect(await request(a, mine, n)).toMatchObject({ status: 'pending' });
     expect(await verify(b, theirs, n)).toBeNull();
     expect(await remove(b, theirs, n)).toBe(false);

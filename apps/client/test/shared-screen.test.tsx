@@ -817,7 +817,7 @@ describe('the shared page', () => {
   it('goes with the session: nothing of it stays in the cache', async () => {
     const app = await open(at(A));
     await drawn(app);
-    const { forgetSession } = await import('../src/views/root.tsx');
+    const { forgetSession } = await import('../src/api.ts');
     expect(app.queryClient.getQueryData(['shared-screen', A])).toBeDefined();
     forgetSession();
     expect(app.queryClient.getQueryData(['shared-screen', A])).toBeUndefined();

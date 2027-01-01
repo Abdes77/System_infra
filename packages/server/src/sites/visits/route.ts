@@ -32,8 +32,18 @@ const BODY_MS = 5_000;
  */
 const ADDRESS_LIMIT = { windowSeconds: 60, max: 600 } as const;
 
-/** The database ended the change, for another one or for the time it took: nothing of it was done. */
-const ENDED: readonly unknown[] = ['40P01', '40001', '55P03', '57014', 'TRANSACTION_TIMEOUT'];
+/**
+ * The database ended the change, for another one or for the time it took: nothing of it was done. Of
+ * one that fell silent in the middle (`NO_ANSWER`) nobody knows, and the script does not send it again.
+ */
+const ENDED: readonly unknown[] = [
+  '40P01',
+  '40001',
+  '55P03',
+  '57014',
+  'TRANSACTION_TIMEOUT',
+  'NO_ANSWER',
+];
 const notDone = (error: unknown): boolean =>
   isDbUnavailable(error) || ENDED.includes((error as { code?: unknown } | null)?.code);
 

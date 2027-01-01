@@ -14,6 +14,7 @@ import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as queueFigures from '../../src/queue-figures.ts';
 import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
@@ -61,6 +62,9 @@ const ENTRY_FUNCTIONS = [
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -85,6 +89,9 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
+  // TUP1S11 (TUP5-F6): one fixed update of the one row of `personal_users` of the given user, for the
+  // tenant of the given transaction, which takes the note `gone_since` off; opens nothing.
+  'countLeavingAnew',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',
@@ -119,6 +126,8 @@ const ENTRY_FUNCTIONS = [
   'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
+  // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
+  'holdsCredentials',
   'hostChanges',
   // TWS3S02 (Q45.305, tenancy.md 5.1): page views of websites, one constant insert into
   // `tenant.site_beacons` in a transaction of its own, without audit row and event; it takes rows
@@ -148,6 +157,8 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
@@ -172,6 +183,9 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TAB3S03c: `platformApi` over a platform transaction the caller already has (`authDb`); it opens
+  // nothing and reaches no tenant.
+  'platformApiIn',
   // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
   'positiveIntegerOr',
   'probeIsolation',
@@ -430,12 +444,16 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
     // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
     // commitChange, the database default by one fixed statement each.
+    // `./queue-figures` reads the queue's figures as the app roles through the functions of migration
+    // 3011 (TS6BS14c): no tenant transaction, no handle and no pool leaves it.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     expect(Object.keys(exported).sort()).toEqual([
       '.',
       './id',
+      './neon-api',
       './queue',
+      './queue-figures',
       './snapshot-fake',
       './storage',
       './testing',
@@ -449,6 +467,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(queueFigures)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
@@ -473,6 +492,11 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
+        // TS6BS10: the stages of a new tenant database, on the migrator's connection to the platform
+        // database and the host's owner connection; owner code only (not exported from the entry),
+        // no tenant data. TS6BS10a: before a drop it looks whether any tenant is left there (ids,
+        // states and "a row exists"), in a transaction that is always rolled back.
+        'create.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -480,15 +504,36 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'generated/apply.ts',
         // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
         'generated/replay.ts',
+        // TS6BS02: `create database` and `drop database` as the local superuser, refused off
+        // localhost; and two catalog reads on the owner URL an operator gives. Owner code only (not
+        // exported from the entry), no tenant data.
+        'hosts/local.ts',
+        'hosts/postgres.ts',
+        // TS6BS01: the login roles of a new database, made on the host's owner connection; owner
+        // code only (not exported from the entry), no tenant data.
+        'hosts/roles.ts',
         'isolation-probe.ts',
         // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
         // flag of each database on the migrator pool and the tenant list on a platform connection.
         'logs-switch.ts',
+        // TS6BS07: the registry rows, read on one migrator connection to the platform database;
+        // owner code only (not exported from the entry), no tenant data.
+        'migrate-targets.ts',
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TWS1S11b: a part of the platform's own pool for the counts of the door (`reserve` of the pool
+        // platform-api.ts hands it); it sends nothing, opens no pool and never sees a tenant's.
+        'platform-share.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
+        // of its own with a time limit, on the pool of the client or the admin role.
+        'queue-figures.ts',
+        // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
+        // the caller's migrator connection; owner code only (not exported from the entry), no
+        // tenant data.
+        'registry-write.ts',
         // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
         // two platform tables; not exported from the entry.
         'repair-5984.ts',
@@ -504,6 +549,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'storage.ts',
         'tenant-db.ts',
         'testing.ts',
+        // TS6BS08: the recorded migrations of each database, read on a read-only migrator
+        // connection; owner code only (not exported from the entry), no tenant data.
+        'versions.ts',
       ].filter((f) => files.includes(f)),
     );
     const writable = files.filter((f) => /read write/.test(source(f)));

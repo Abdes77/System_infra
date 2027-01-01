@@ -15,7 +15,7 @@
 // step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import { authDb, countLeavingAnew, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
@@ -24,7 +24,8 @@ import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plu
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
-import { tenantLimits } from '../billing/index.ts';
+import { authSecret, LOCAL_ENVS } from '../auth-secret.ts';
+import { seatsInForce } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import {
   receiveWebhook,
@@ -32,7 +33,7 @@ import {
   sayRefused,
   WebhookError,
 } from '../billing/webhook.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
   passwordCodeLook,
@@ -40,6 +41,7 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+import { hostCookie } from '../middleware/host-cookie.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -66,7 +68,10 @@ import {
   withClientAddress,
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from './sign-out.ts';
+import { browserAfter } from './signin-browser.ts';
 import {
+  authenticatorNotice,
   gateSession,
   guardBodies,
   guardPasskey,
@@ -94,9 +99,9 @@ import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // exports only inside functions, never while the modules load.
 import { oauthProviders } from './signin-providers.ts';
-import { widenTwoFactorAfter } from './two-factor.ts';
+import { settlingTwoFactor, widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
-import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
+import { noting, notingAuthDb, notingWrite, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 /**
@@ -114,6 +119,18 @@ export const CODE_SECONDS = 10 * 60;
 export const SUPPORT_SESSION_SECONDS = 60 * 60;
 const CODE_ATTEMPTS = 3;
 const INVITATION_SECONDS = 7 * DAY;
+
+/** What undoing a joining uses of the library's store, in one transaction of it. */
+interface JoiningStore {
+  /** Answers how many rows went. */
+  deleteMany(input: { model: string; where: { field: string; value: string }[] }): Promise<number>;
+  incrementOne(input: {
+    model: string;
+    where: { field: string; value: string }[];
+    increment: Record<string, number>;
+    set: Record<string, unknown>;
+  }): Promise<unknown>;
+}
 
 /** The actor of a server-side change made for no signed-in person (the tenant's directory). */
 export const changeActor = new AsyncLocalStorage<RequestActor>();
@@ -154,20 +171,23 @@ interface VerificationReader {
 
 const appDomain = (): string => domainOf('localhost');
 
-/** The environments that run only on a developer's machine or in CI, never hosted. */
-export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
-
 /**
- * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,
- * preview, staging, ...) must set it: a known secret would let anyone sign session cookies.
+ * Records a membership the library has written. In the same transaction the person's own things are
+ * no longer counted as those of somebody who left, so their 30 days begin anew when they leave again,
+ * also when no run of the sweep meets them before (../personal/sweep.ts). Every way in that goes
+ * through the library comes here; a restore writes memberships itself and does the same.
  */
-export function authSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (secret) return secret;
-  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
-  if (LOCAL_ENVS.has(env)) return `local-only-auth-secret-for-${env}-0123456789abcdef`;
-  throw new Error('AUTH_SECRET is not set');
+function recordJoining(
+  member: { id: string; organizationId: string; userId: string },
+  actor: RequestActor,
+): Promise<void> {
+  const { id, organizationId, userId } = member;
+  return recordChange(organizationId, actor, 'member.add', id, { userId }, (tx) =>
+    countLeavingAnew(tx, userId),
+  );
 }
+
+export { authSecret, LOCAL_ENVS };
 
 /** Secure cookies everywhere but a plain-HTTP local domain (also the scheme of mailed links). */
 export function secureCookies(): boolean {
@@ -351,6 +371,7 @@ function secondFactorPlugin(
               sendNotice,
               tenantOf,
             );
+            await noting(() => browserAfter(ctx));
           }),
         },
       ],
@@ -383,6 +404,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             increment: Record<string, number>;
             set: Record<string, unknown>;
           }): Promise<unknown>;
+          transaction<R>(work: (tx: JoiningStore) => Promise<R>): Promise<R>;
         };
       }>;
     };
@@ -429,11 +451,123 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     delegation: Delegation,
     invitation: { organizationId: string; inviterId: string; role?: string | null },
     held: readonly string[],
+    tx: Parameters<typeof placesIn>[0],
+    joined: string | null,
   ): Promise<boolean> {
     const { organizationId, inviterId } = invitation;
-    const after = roleIdsOf(invitation.role);
-    if (delegation.uncovered(held, { before: [], after }).length > 0) return false;
+    const change = { before: [], after: roleIdsOf(invitation.role) };
+    // Who is not a member yet is in no unit or group: what an earlier membership left goes first.
+    // Once they are one (`joined`) somebody may have placed them, before their roles are written.
+    const who = { actorId: inviterId, userId: joined };
+    const places = await placesIn(tx, delegation, who, change, { lock: joined !== null });
+    if (delegation.uncovered(held, change, 'members', places).length > 0) return false;
     return hasMember({ organizationId, userId: inviterId });
+  }
+
+  /**
+   * Takes what an earlier membership of somebody who is no member left in the tenant: roles and
+   * links (./left-roles.ts), units and groups, which role rules read.
+   */
+  async function clearLeft(organizationId: string, actor: RequestActor, userId: string) {
+    const db = getTenantDb(organizationId);
+    const isMemberNow = () => hasMember({ organizationId, userId });
+    await clearLeftRoles(db, actor, userId, isMemberNow);
+    if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
+  }
+
+  /**
+   * What a new member gets by the invitation they accepted. It named tenant roles: the new member
+   * gets them, and the library's own role of the member goes back to a name it knows. Only while
+   * this membership lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
+   * nothing, also when another invitation made them a member again. Roles somebody gave them since
+   * they became a member stay. Whether the inviter covers the roles is asked again there: when they
+   * lost that since the look before, the member gets none of them. Where the tenant's directory
+   * decides their roles (docs/design/part-12.md 2.22), the invitation gives none: `recomputeMembers`
+   * does.
+   */
+  async function giveInvited(
+    invitation: { organizationId: string; inviterId: string; role?: string | null },
+    member: { id: string; userId: string },
+    actor: RequestActor,
+  ): Promise<void> {
+    const { organizationId } = invitation;
+    const db = getTenantDb(organizationId);
+    const roleIds = roleIdsOf(invitation.role);
+    if (roleIds.length > 0) {
+      const given = await rolesOfJoining(db, member.userId, roleIds);
+      await withDelegation(organizationId, (delegation, stillPublished) =>
+        setUserRoles(db, actor, member.userId, given, {
+          decide: async (change) => {
+            await stillPublished(change);
+            if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
+              throw new NoMember();
+            }
+            const held = await change.roleIdsOf(invitation.inviterId);
+            if (!(await inviterCovers(delegation, invitation, held, change.tx, member.userId))) {
+              throw new NoMember();
+            }
+            return { keepHeld: [], issues: [] };
+          },
+        }),
+      ).catch((error: unknown) => {
+        if (!(error instanceof NoMember)) throw error;
+      });
+      await (await self.instance?.$context)?.adapter.update({
+        model: 'member',
+        where: [{ field: 'id', value: member.id }],
+        update: { role: 'member' },
+      });
+    }
+    // What the directory gives someone it manages: nothing while they were no member.
+    await recomputeMembers(db, actor, { by: 'user_id', ids: [member.userId] });
+  }
+
+  /**
+   * Undoes a joining whose part in the tenant failed: the membership goes and the invitation is open
+   * again, in one transaction of the sign-in store, so the person can accept it once more. A
+   * membership that somebody else ended meanwhile stays ended, and its invitation stays used. What
+   * the tenant holds of the joining is taken back after that: `recorded`, its audit log names the new
+   * member, so it names the end too. Should the tenant still not answer, that is logged: roles of
+   * somebody who is no member give nothing and go before the next acceptance (`clearLeft`).
+   */
+  async function undoJoining(
+    invitation: { id: string; organizationId: string },
+    member: { id: string; userId: string },
+    actor: RequestActor | null,
+    recorded: boolean,
+  ): Promise<void> {
+    const adapter = (await self.instance?.$context)?.adapter;
+    if (!adapter) throw new Error('the sign-in instance is not built yet');
+    const { organizationId } = invitation;
+    const ended = await adapter.transaction(async (tx) => {
+      const where = [{ field: 'id', value: member.id }];
+      if ((await tx.deleteMany({ model: 'member', where })) === 0) return false;
+      const reopened = await tx.incrementOne({
+        model: 'invitation',
+        where: [
+          { field: 'id', value: invitation.id },
+          { field: 'status', value: 'accepted' },
+        ],
+        increment: {},
+        set: { status: 'pending' },
+      });
+      if (!reopened) throw new Error('the accepted invitation is not there to open again');
+      return true;
+    });
+    if (!ended || !actor) return;
+    const steps = [
+      () => clearLeft(organizationId, actor, member.userId),
+      async () => {
+        if (!recorded) return;
+        const detail = { userId: member.userId };
+        await recordChange(organizationId, actor, 'member.remove', member.id, detail);
+      },
+    ];
+    for (const step of steps) {
+      await step().catch((error: unknown) => {
+        console.error(`[auth] joining undone, the tenant not told: ${scrubError(error)}`);
+      });
+    }
   }
 
   /**
@@ -491,15 +625,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         ...(tenantId ? { tenantId } : {}),
       });
     });
-  // The member limit is the tenant's seat limit: the subscription's quantity, capped by
-  // `limits.seats` of its plan and overrides.
+  // The member limit is the number of users in force, which `members.invite` asks too: a running
+  // trial's, else what the plan, the overrides and the bought seats say.
   const seatLimit =
     deps.seatLimit ??
-    (async (tenantId: string) => {
-      const runtime = await platformApi().tenant_runtime(tenantId);
-      if (!runtime) return Number.POSITIVE_INFINITY;
-      return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
-    });
+    (async (tenantId: string) => (await seatsInForce(tenantId)) ?? Number.POSITIVE_INFINITY);
 
   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
   // reached through `auth_counter_hit`.
@@ -594,6 +724,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
         [STRIPE_WEBHOOK_PATH]: false,
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -607,6 +738,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
         handoffId: { type: 'string', required: false, input: false },
+        /** The session this sign-in began with in the browser (platform migration 1291). */
+        browserId: { type: 'string', required: false, input: false },
         // The normalised hostname the session was created on (design 2.7): deactivating a custom
         // domain ends the sessions of that name. Set by the hook below only.
         host: { type: 'string', required: false, input: false },
@@ -621,8 +754,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       },
     },
     advanced: {
-      cookiePrefix: 'erp',
-      useSecureCookies: secureCookies(),
+      // `__Host-` and not the library's `__Secure-`, which any name of the domain may set
+      // (../middleware/host-cookie.ts). The library would put its own in front, so it is told of none.
+      cookiePrefix: hostCookie('erp', secureCookies()),
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: secureCookies() },
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
@@ -673,6 +809,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx, (token) =>
+          notingWrite(() => platformApi().signin_sign_out(token)),
+        );
         guardBodies(ctx);
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
@@ -840,13 +979,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             });
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            await recordJoining(member, await currentActor(user.id));
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -913,7 +1046,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               if (roleIds.length > 0) {
                 const held = await getUserRoleIds(db, invitation.inviterId);
                 const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
+                if (
+                  !(await db.read((tx) => inviterCovers(delegation, invitation, held, tx, null)))
+                ) {
                   await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
                     const { adapter } = (await self.instance?.$context) ?? {};
                     const where = [
@@ -936,64 +1071,52 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                   });
                 }
               }
-              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-              await clearLeftRoles(db, actor, user.id, isMemberNow);
-              // So do the units and groups such a removal left: role rules read them.
-              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+              await clearLeft(organizationId, actor, user.id);
             }),
+          // The person is a member by now, in the sign-in store; what follows is the tenant's. An
+          // error there undoes the joining (`undoJoining`) and stays the answer: either somebody is a
+          // member with the roles of the invitation, or the invitation is still open.
           async afterAcceptInvitation({ invitation, member, user }) {
-            const actor = await currentActor(user.id);
-            await recordChange(
-              invitation.organizationId,
-              actor,
-              'invitation.accept',
-              invitation.id,
-              { email: invitation.email },
-            );
-            await recordChange(member.organizationId, actor, 'member.add', member.id, {
-              userId: member.userId,
-            });
-            // The invitation named tenant roles: the new member gets them, and the library's
-            // own role of the member goes back to a name it knows. Only while this membership
-            // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
-            // nothing, also when another invitation made them a member again. Roles somebody gave
-            // them since they became a member stay. Whether the inviter covers the roles is asked
-            // again there: when they lost that since the look before, the member gets none of them.
-            // Where the tenant's directory decides their roles (docs/design/part-12.md 2.22), the
-            // invitation gives none: `recomputeMembers` below does.
-            const db = getTenantDb(member.organizationId);
-            const roleIds = roleIdsOf(invitation.role);
-            if (roleIds.length > 0) {
-              const given = await rolesOfJoining(db, user.id, roleIds);
-              await withDelegation(member.organizationId, (delegation, stillPublished) =>
-                setUserRoles(db, actor, user.id, given, {
-                  decide: async (change) => {
-                    await stillPublished(change);
-                    if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
-                      throw new NoMember();
-                    }
-                    const held = await change.roleIdsOf(invitation.inviterId);
-                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
-                    return { keepHeld: [], issues: [] };
-                  },
-                }),
-              ).catch((error: unknown) => {
-                if (!(error instanceof NoMember)) throw error;
+            let actor: RequestActor | null = null;
+            let recorded = false;
+            try {
+              actor = await currentActor(user.id);
+              await recordChange(
+                invitation.organizationId,
+                actor,
+                'invitation.accept',
+                invitation.id,
+                { email: invitation.email },
+              );
+              await recordJoining(member, actor);
+              recorded = true;
+              await giveInvited(invitation, member, actor);
+            } catch (error) {
+              await undoJoining(invitation, member, actor, recorded).catch((failed: unknown) => {
+                console.error(`[auth] joining not undone: ${scrubError(failed)}`);
               });
-              await (await self.instance?.$context)?.adapter.update({
-                model: 'member',
-                where: [{ field: 'id', value: member.id }],
-                update: { role: 'member' },
-              });
+              throw error;
             }
-            // What the directory gives someone it manages: nothing while they were no member.
-            await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
           },
         },
       }),
       billingPlugin(deps.billing),
       // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
-      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Its mark on the person follows the authenticator whatever fails (`settlingTwoFactor`).
+      settlingTwoFactor(
+        widenTwoFactorAfter(
+          twoFactor({ issuer: 'ERP', allowPasswordless: true }),
+          SIGN_IN_CODE_PATH,
+        ),
+        (ctx: SecondFactorHookContext) =>
+          authenticatorNotice(
+            ctx,
+            ctx.context?.session?.user?.email,
+            'authenticator-removed',
+            sendNotice,
+            tenantOf,
+          ),
+      ),
       // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
       // instance answers any host (library fact L2), and user verification is required at
       // registration and sign-in (L3), so a passkey counts as both factors. The column

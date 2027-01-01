@@ -13,6 +13,7 @@ import {
 } from '@erp/blocks';
 import type { ResolvedRecordType } from '@erp/config';
 import { type Expr, evaluate } from '@erp/records/expr';
+import { childNodes } from './children.ts';
 
 export interface PrintWalk {
   registry: BlockRegistry;
@@ -46,26 +47,28 @@ function resolveNode(
   }
 }
 
-function childNodes(node: BlockNode): BlockNode[] {
-  return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
-}
+/** What a print can load: records. */
+export type PrintableNeed = Extract<DataNeed, { source: 'records' }>;
 
-/** The data needs of every visible block of the tree, once each. */
-export function printNeeds(root: BlockNode, walk: PrintWalk): DataNeed[] {
-  const out = new Map<string, DataNeed>();
+/**
+ * The needs of records of every visible block of the tree, once each. A view of a module is not
+ * loaded for a print: its block prints without rows, as a list that cannot be loaded does.
+ */
+export function printNeeds(root: BlockNode, walk: PrintWalk): PrintableNeed[] {
+  const out = new Map<string, PrintableNeed>();
   const visit = (node: BlockNode) => {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const r = resolveNode(node, walk);
     if (r?.def.print && r.def.data) {
       try {
         for (const need of r.def.data(r.settings, walk.scope, walk.recordTypes)) {
-          out.set(JSON.stringify(need), need);
+          if (need.source === 'records') out.set(JSON.stringify(need), need);
         }
       } catch {
         // a block whose needs cannot be worked out prints without data
       }
     }
-    for (const child of childNodes(node)) visit(child);
+    for (const child of childNodes(node, walk.features)) visit(child);
   };
   visit(root);
   return [...out.values()];
@@ -84,7 +87,7 @@ export function printTree(root: BlockNode, walk: PrintWalk, ctx: PrintContext): 
         console.warn(`block ${node.id} could not be printed and was left out`, error);
       }
     }
-    return [...own, ...childNodes(node).flatMap(visit)];
+    return [...own, ...childNodes(node, walk.features).flatMap(visit)];
   };
   return { kind: 'stack', children: visit(root) };
 }

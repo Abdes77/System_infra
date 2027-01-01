@@ -33,7 +33,7 @@ export function workspaceEnv(target, base = process.env) {
     ...dbEnv(target),
     APP_DOMAIN: `localhost:${PORTS.clientApp}`,
     TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
-    PORTAL_DOMAIN: 'portal.localhost:3002',
+    PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
     // Websites: their addresses, and the look at suspicious ones, which lets every one pass here.
     SITES_DOMAIN: LOCAL_SITES_DOMAIN,
     SITES_RISK_CHECK: 'stand-in',

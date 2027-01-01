@@ -33,7 +33,7 @@ async function shownValue(
       case 'orgUnit':
         return tools.name('unit', id, {}, otherwise);
       case 'attachment':
-        return tools.name('file', id, beside, otherwise);
+        return tools.name('file', id, { ...beside, fieldId: field.id }, otherwise);
       default:
         return typeof id === 'string' ? id : JSON.stringify(id);
     }
@@ -199,7 +199,7 @@ defineRules('records', {
     class: 'write',
     about:
       'Changes field values of one record, from the version last read. Use it to correct or fill in a record.',
-    words: ['change', 'edit', 'set', 'correct', 'assign', 'move'],
+    words: ['change', 'edit', 'set', 'correct', 'assign', 'move', 'rename'],
     repeat: 'command',
     card: recordCard(false),
     covers: recordCovers('update'),
