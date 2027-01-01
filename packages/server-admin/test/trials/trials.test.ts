@@ -5,9 +5,10 @@
 
 import type { TrialOffer } from '@erp/api-contract-admin';
 import { TRIAL_DEFAULTS } from '@erp/config';
-import { authDb, platformApi } from '@erp/db';
+import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { applyTrial } from '../../../server/src/middleware/allowance.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeTestRows } from '../plans/support.ts';
 import {
@@ -69,6 +70,26 @@ async function saveOffer(input: Record<string, unknown>): Promise<TrialOffer> {
   return offer;
 }
 
+/**
+ * A row as a server of before left it, which no save of today makes: `limits` as given, guards or not
+ * (a text is stored as one JSON string), and a code of any length. Answers it as the list does.
+ */
+async function storedOffer(
+  planKey: string,
+  limits: Record<string, number> | string,
+  code = testKey('old'),
+): Promise<TrialOffer> {
+  const id = crypto.randomUUID();
+  offers.push(id);
+  await sql(
+    `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, limits, created_by)
+     values ($1::uuid, 'campaign', $2, $3, 14, false, $4::text::jsonb, $5::uuid)`,
+    [id, code, planKey, JSON.stringify(limits), owner.staffId],
+  );
+  const listed = (await call('trials.offers.list', { planKey })).data as { offers: TrialOffer[] };
+  return listed.offers.find((o) => o.id === id) as TrialOffer;
+}
+
 describe('trials.offers.save', () => {
   it('makes a campaign offer: the code lower-cased, the column defaults, the staff id, an audit row', async () => {
     const planKey = await newPlan();
@@ -95,6 +116,13 @@ describe('trials.offers.save', () => {
       status: 'active',
       createdBy: owner.staffId,
       createdAt: expect.any(String),
+      family: offer.id,
+      offered: true,
+      recordTypes: null,
+      nextFamily: null,
+      perPerson: 1,
+      title: null,
+      description: null,
       version: expect.stringMatching(/^[0-9a-f]{16}$/),
     });
     const [row] = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
@@ -202,20 +230,25 @@ describe('trials.offers.save', () => {
       days: 21,
     });
     expect(edit.status, JSON.stringify(edit.data)).toBe(200);
-    expect(edit.data).toMatchObject({ id: offer.id, days: 21, code: offer.code });
+    expect(edit.data).toMatchObject({ family: offer.id, days: 21, code: offer.code });
     // One stored before the minimum of eight stays too, but no offer changes to a short one.
     const short = `s${Date.now().toString(36).slice(-6)}`;
-    await sql('update platform.trial_offers set code = $2 where id = $1::uuid', [offer.id, short]);
-    const change = (code: string) =>
-      call('trials.offers.save', { ...campaign(planKey), id: offer.id, code, days: 22 });
-    expect((await change(short)).data).toMatchObject({ code: short, days: 22 });
-    expect(issuesOf(await change('spring7'))).toEqual([{ path: 'code', code: 'invalid_code' }]);
-    expect((await change(short)).status).toBe(200);
+    const old = await storedOffer(planKey, {}, short);
+    const change = (code: string, id = old.id) =>
+      call('trials.offers.save', { ...campaign(planKey), id, code, days: 22 });
+    const changed = (await change(short)).data as TrialOffer;
+    expect(changed).toMatchObject({ family: old.id, code: short, days: 22 });
+    expect(issuesOf(await change('spring7'))).toEqual([{ path: 'code', code: 'immutable' }]);
+    const draft = await saveOffer(campaign(planKey, { status: 'draft' }));
+    expect(issuesOf(await change('spring7', draft.id))).toEqual([
+      { path: 'code', code: 'invalid_code' },
+    ]);
+    expect((await change(short, changed.id)).data).toMatchObject({ id: changed.id });
     // It is taken at sign-up until staff end it.
     const found = () =>
       sql('select id from platform_api.trial_offer_resolve($1, $2, null)', [planKey, short]);
-    expect(await found()).toEqual([{ id: offer.id }]);
-    expect((await call('trials.offers.end', { id: offer.id })).status).toBe(200);
+    expect(await found()).toEqual([{ id: changed.id }]);
+    expect((await call('trials.offers.end', { id: changed.id })).status).toBe(200);
     expect(await found()).toEqual([]);
   });
 
@@ -302,15 +335,6 @@ describe('the guards of a trial (limits against its abuse)', () => {
     'rate.key': 60,
   };
 
-  /** An offer as a save before this rule could leave it: `limits` as given, guards or not. */
-  async function oldOffer(planKey: string, limits: Record<string, number>): Promise<TrialOffer> {
-    const offer = await saveOffer(campaign(planKey));
-    await sql('update platform.trial_offers set limits = $2::text::jsonb where id = $1::uuid', [
-      offer.id,
-      JSON.stringify(limits),
-    ]);
-    return { ...offer, limits };
-  }
   const change = (offer: TrialOffer, over: Record<string, unknown> = {}) =>
     saveOffer(campaign(offer.planKey, { id: offer.id, code: offer.code, ...over }));
   const storedLimits = async (id: string): Promise<unknown> => {
@@ -377,38 +401,44 @@ describe('the guards of a trial (limits against its abuse)', () => {
       const offer = await saveOffer(
         campaign(await newPlan(), { limits: { 'email.external': 25, 'records.count': 100 } }),
       );
-      expect((await change(offer, { limits, days: 21 })).limits).toEqual(stored);
-      expect(await storedLimits(offer.id)).toEqual(stored);
+      const changed = await change(offer, { limits, days: 21 });
+      expect(changed.limits).toEqual(stored);
+      expect(await storedLimits(changed.id)).toEqual(stored);
     },
   );
 
-  it('an old offer without guards gets them at its next save, and the trials on it with it', async () => {
-    const offer = await oldOffer(await newPlan(), { 'rate.key': 500 });
+  it('an old offer without guards gets them at its next save, as a version; the trials on it keep what they have', async () => {
+    const offer = await storedOffer(await newPlan(), { 'rate.key': 500 });
     const tenantId = await newTenant();
     await setTrialEnd(tenantId, 5);
     await setTrialOffer(tenantId, offer.id);
     const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
     expect(await limits()).toEqual({ 'rate.key': 500 });
-    const saved = await change(offer, { days: 21 });
-    expect(saved).toMatchObject({ days: 21, limits: { ...GUARDS, 'rate.key': 500 } });
-    expect(await limits()).toEqual({ ...GUARDS, 'rate.key': 500 });
+    // Nothing but the guards differs, and that is a difference.
+    const saved = await change(offer);
+    expect(saved).toMatchObject({ family: offer.id, limits: { ...GUARDS, 'rate.key': 500 } });
+    expect(saved.id).not.toBe(offer.id);
+    expect(await storedLimits(saved.id)).toEqual({ ...GUARDS, 'rate.key': 500 });
+    expect(await limits()).toEqual({ 'rate.key': 500 });
   });
 
   it('limits that staff set hold in the trial, also those once stored as one JSON string', async () => {
     const own = { 'email.external': 25, 'rate.key': 5 };
-    const offer = await saveOffer(campaign(await newPlan(), { limits: own }));
+    const sound = await saveOffer(campaign(await newPlan(), { limits: own }));
     const tenantId = await newTenant();
     await setTrialEnd(tenantId, 5);
-    await setTrialOffer(tenantId, offer.id);
-    const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
+    await setTrialOffer(tenantId, sound.id);
+    // As every reader of the server takes them: `applyTrial` mends a string.
+    const limits = async () =>
+      applyTrial({ features: [], limits: {} }, await platformApi('admin').billing_state(tenantId))
+        .limits;
     expect(await limits()).toEqual({ ...GUARDS, ...own });
     // What the save stored before this repair, and before the one JSON encoding (packages/db/src/json-types.ts).
-    await authDb('admin').query(
-      'update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid',
-      [offer.id, JSON.stringify(own)],
-    );
-    // The staff page shows such an offer with the limits its trial has, and the fault is logged.
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const offer = await storedOffer(await newPlan(), JSON.stringify(own));
+    await setTrialOffer(tenantId, offer.id);
+    log.mockClear();
+    // The staff page shows such an offer with the limits its trial has, and the fault is logged.
     const listed = (await call('trials.offers.list', { planKey: offer.planKey })).data as {
       offers: TrialOffer[];
     };
@@ -416,9 +446,11 @@ describe('the guards of a trial (limits against its abuse)', () => {
     expect(log).toHaveBeenCalledWith(
       `platform.not_a_map ${JSON.stringify({ column: 'trial_offers.limits', row: offer.id })}`,
     );
-    expect((await change(offer, { days: 21 })).limits).toEqual({ ...GUARDS, ...own });
-    log.mockRestore();
+    const changed = await change(offer, { days: 21 });
+    expect(changed.limits).toEqual({ ...GUARDS, ...own });
+    expect(await storedLimits(changed.id)).toEqual({ ...GUARDS, ...own });
     expect(await limits()).toEqual({ ...GUARDS, ...own });
+    log.mockRestore();
   });
 
   it('the features off: the default when a new offer leaves them out, an empty list stands', async () => {
@@ -433,8 +465,11 @@ describe('the guards of a trial (limits against its abuse)', () => {
 
   it('the audit row says what was stored, not only what was sent', async () => {
     const offer = await saveOffer(campaign(await newPlan(), { limits: { 'records.count': 100 } }));
-    await change(offer, { featuresOff: [], limits: { 'email.external': 25 } });
-    const rows = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
+    const changed = await change(offer, { featuresOff: [], limits: { 'email.external': 25 } });
+    const rows = [
+      ...(await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`)),
+      ...(await staffAuditRows(owner.staffId, `trial_offer:${changed.id}`)),
+    ];
     expect(rows.map((row) => JSON.parse(row.detail as string).stored)).toEqual([
       { featuresOff: ['domains.custom'], limits: { ...GUARDS, 'records.count': 100 } },
       { featuresOff: [], limits: { ...GUARDS, 'email.external': 25 } },

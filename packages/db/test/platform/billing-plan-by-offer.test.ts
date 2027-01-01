@@ -148,17 +148,21 @@ describe('signup_plan_by_offer (5986)', () => {
         [`status = 'ended'`, `status = 'active'`],
         [`valid_until = now() - interval '1 second'`, 'valid_until = null'],
         ['uses = 1, max_uses = 1', 'uses = 0, max_uses = null'],
-        [`plan_key = '${OTHER}'`, `plan_key = '${PLAN}'`],
-        [
-          `scope = 'prospect', code = null, email = 'x${ME}'`,
-          `scope = 'campaign', code = '${CODE}', email = null`,
-        ],
       ] as const) {
         await set(gone);
         expect(await of(mine), gone).toEqual([]);
         await set(back);
         expect(await of(mine), back).toEqual(OPEN);
       }
+      // The plan and the address of an offer never change (4202): an offer of another plan, whose code
+      // opens that one, and one for somebody else, on a signup of this plan and address.
+      const elsewhere = await offer(c, { plan: OTHER, code: `${CODE}-o` });
+      expect(await opened(c, `${CODE}-o`, ME, OTHER)).toHaveLength(1);
+      expect(await of(await signup(elsewhere))).toEqual([]);
+      const somebody = await offer(c, { scope: 'prospect', email: `x${ME}` });
+      expect(await opened(c, null, `x${ME}`)).toEqual(OPEN);
+      expect(await of(await signup(somebody))).toEqual([]);
+      expect(await of(mine)).toEqual(OPEN);
       await c.query(`update platform.plans set status = 'retired' where key = $1`, [PLAN]);
       expect(await of(mine)).toEqual([]);
     });

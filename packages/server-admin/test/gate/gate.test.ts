@@ -344,6 +344,7 @@ describe('the gate', () => {
       'trials.offers.end',
       'trials.offers.figures',
       'trials.offers.list',
+      'trials.offers.reoffer',
       'trials.offers.save',
       'trials.running',
       'upgrades.apply',

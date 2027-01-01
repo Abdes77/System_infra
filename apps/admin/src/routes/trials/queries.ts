@@ -20,7 +20,7 @@ export function offerState(
   offer: Pick<TrialOffer, 'status' | 'validUntil' | 'uses' | 'maxUses'>,
   now: number,
 ): TrialOffer['status'] | 'expired' | 'usedUp' {
-  if (offer.status === 'ended') return 'ended';
+  if (offer.status !== 'active') return offer.status;
   if (offer.validUntil !== null && Date.parse(offer.validUntil) <= now) return 'expired';
   if (offer.maxUses !== null && offer.uses >= offer.maxUses) return 'usedUp';
   return 'active';
@@ -43,16 +43,26 @@ export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch
 
 const OFFERS = ['trials', 'offers'] as const;
 
+/**
+ * The offers, each by the version a new visitor gets: the server answers the older ones too, which the
+ * page does not show yet (TOF1S08a).
+ */
 export const offersQuery = (filter: TrialsSearch) =>
   queryOptions({
     queryKey: [...OFFERS, filter],
-    queryFn: () =>
-      api.trials.offers.list({
+    queryFn: async () => {
+      const { offers } = await api.trials.offers.list({
         ...(filter.scope ? { scope: filter.scope } : {}),
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.plan ? { planKey: filter.plan } : {}),
-      }),
+      });
+      return { offers: offers.filter((offer) => offer.offered !== false) };
+    },
   });
+
+/** Two versions of one offer, or the same one. */
+export const sameOffer = (a: TrialOffer, b: TrialOffer): boolean =>
+  a.id === b.id || (a.family !== undefined && a.family === b.family);
 
 const matches = (offer: TrialOffer, filter: TrialsSearch): boolean =>
   (!filter.scope || offer.scope === filter.scope) &&
@@ -73,7 +83,8 @@ const inOrder = (a: TrialOffer, b: TrialOffer): number => {
 export function storeOffer(client: QueryClient, offer: TrialOffer): void {
   for (const [key, data] of client.getQueriesData<{ offers: TrialOffer[] }>({ queryKey: OFFERS })) {
     if (!data) continue;
-    const others = data.offers.filter((o) => o.id !== offer.id);
+    // A new version takes the place of the one before it.
+    const others = data.offers.filter((o) => !sameOffer(o, offer));
     const offers = matches(offer, key[2] as TrialsSearch) ? [...others, offer] : others;
     client.setQueryData(key, { offers: offers.sort(inOrder) });
   }
@@ -114,7 +125,7 @@ export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
   code: offer?.code ?? '',
   email: offer?.email ?? '',
   planKey: offer?.planKey ?? '',
-  days: offer ? String(offer.days) : '',
+  days: offer?.days === undefined ? '' : String(offer.days),
   cardRequired: offer?.cardRequired ?? false,
   featuresOff: [...(offer ?? TRIAL_DEFAULTS).featuresOff].sort(),
   limits: Object.fromEntries(

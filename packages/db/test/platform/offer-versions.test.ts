@@ -2,8 +2,8 @@
 // the numbers a family shares while signups run at once, an offer without an end, and the two functions of
 // a company: the record types of its offer (`tenant_offer_kinds`) and going on with the next one
 // (`tenant_take_offer`). The calls run as `erp_client` through `platformApi()` on connections of their
-// own, so the rows are committed. The database is this file's own: it holds drafts and offers without an
-// end, which staff's list of offers (`trials.offers.list`) cannot answer yet and would meet in the shared one.
+// own, so the rows are committed. The database is this file's own: it holds offers without an end, which a
+// server of before TOF1S06b cannot answer in staff's list (`trials.offers.list`).
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
@@ -50,6 +50,7 @@ const sqlState = (call: Promise<unknown>): Promise<string> =>
   );
 
 interface Version {
+  id?: string;
   scope?: 'campaign' | 'plan' | 'prospect';
   plan?: string;
   code?: string;
@@ -73,7 +74,7 @@ interface Version {
 
 /** Stores one version, a card-less campaign of 14 days unless said otherwise; answers its id. */
 async function version(v: Version = {}): Promise<string> {
-  const id = uuid();
+  const id = v.id ?? uuid();
   const scope = v.scope ?? 'campaign';
   await sql(
     `insert into platform.trial_offers
@@ -347,7 +348,8 @@ describe('the versions of an offer (4201)', () => {
     expect(await sqlState(version({ days: null, card: true }))).toBe('23514');
     expect(await sqlState(version({ kinds: [] }))).toBe('23514');
     expect(await sqlState(version({ perPerson: 0 }))).toBe('23514');
-    const id = await version();
+    // A draft, because what a published version gives is refused by another rule (4202).
+    const id = await version({ status: 'draft' });
     for (const set of [
       `title = '"text"'`,
       `description = '[]'`,
@@ -860,8 +862,11 @@ describe('tenant_take_offer', () => {
     expect(await refused(tenantId, uuid())).toBe('OFFER_CHANGED');
     expect(await refused(tenantId, await version({ days: null }))).toBe('OFFER_CHANGED');
     expect(await refused(tenantId, next.old)).toBe('OFFER_CHANGED');
+    // What was published is no draft again (4202), so the draft is the one version another offer has.
+    const draft = await version({ plan: NEXT_PLAN, days: null, status: 'draft' });
+    const before = await company(await version({ nextFamily: draft }));
+    expect(await refused(before, draft)).toBe('OFFER_CHANGED');
     for (const [gone, back] of [
-      [`status = 'draft'`, `status = 'active'`],
       [`status = 'ended'`, `status = 'active'`],
       [`valid_until = now() - interval '1 second'`, 'valid_until = null'],
       ['uses = 2, max_uses = 2', 'uses = 0, max_uses = null'],
@@ -906,9 +911,10 @@ describe('tenant_take_offer', () => {
     const other = await company(after, email);
     const tenantId = await company(now, email);
     expect(await refused(tenantId, after)).toBe('ALREADY_USED');
-    await sql('update platform.trial_offers set per_person = 2 where id = $1::uuid', [after]);
-    expect(await outcome(api().tenant_take_offer(tenantId, after))).toMatchObject({ taken: true });
-    await sql('update platform.trial_offers set per_person = 1 where id = $1::uuid', [after]);
+    // A version that lets one person have two; the other company is on the one before it.
+    await sql('update platform.trial_offers set offered = false where id = $1::uuid', [after]);
+    const two = await version({ plan: NEXT_PLAN, days: null, family: after, perPerson: 2 });
+    expect(await outcome(api().tenant_take_offer(tenantId, two))).toMatchObject({ taken: true });
     await close(other);
     await close(tenantId);
   });
@@ -944,12 +950,9 @@ describe('tenant_take_offer', () => {
     expect(await refused(tenantId, after)).toBe('ALREADY_USED');
 
     // Two offers that name each other: each is taken once.
-    const back = await version();
-    const ring = await version({ days: 7, nextFamily: back });
-    await sql('update platform.trial_offers set next_family = $2::uuid where id = $1::uuid', [
-      back,
-      ring,
-    ]);
+    const ring = uuid();
+    const back = await version({ nextFamily: ring });
+    await version({ id: ring, days: 7, nextFamily: back });
     const around = await company(back);
     expect(await api().tenant_take_offer(around, ring)).toMatchObject({ taken: true });
     expect(await refused(around, back)).toBe('ALREADY_USED');

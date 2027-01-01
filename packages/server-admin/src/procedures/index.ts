@@ -203,7 +203,13 @@ import {
   totalsRollupsTenant,
 } from './totals-rollups.ts';
 import { trialsOffersFigures, trialsRunning } from './trial-figures.ts';
-import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
+import {
+  trialsExtend,
+  trialsOffersEnd,
+  trialsOffersList,
+  trialsOffersReoffer,
+  trialsOffersSave,
+} from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
 import { views } from './views/index.ts';
@@ -353,6 +359,7 @@ export const implemented: Tree = {
     offers: {
       list: trialsOffersList,
       save: trialsOffersSave,
+      reoffer: trialsOffersReoffer,
       end: trialsOffersEnd,
       figures: trialsOffersFigures,
     },
