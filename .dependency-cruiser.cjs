@@ -214,7 +214,8 @@ const allowed = {
     T('module-registry'),
   ],
   'packages/builder': [
-    T('formula', browserFormula),
+    // The function list of the formula editor, nothing else of the language (TUI04S03b).
+    T('formula', { subs: ['functions'] }),
     T('runtime'),
     T('blocks'),
     T('ui'),

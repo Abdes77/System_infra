@@ -190,8 +190,8 @@ beforeAll(async () => {
   const rest = status.filter((p) => p.lowerAt === null);
   parts = [
     { ...real, lowerAt: month(-16), upperAt: month(-15) },
-    // Ended 12 months ago: too young.
-    { ...(next ?? real), part: 'tenant_time.young', lowerAt: month(-13), upperAt: month(-12) },
+    // Ended 11 months ago: too young, also when a tick hours ahead of now is in the next month.
+    { ...(next ?? real), part: 'tenant_time.young', lowerAt: month(-12), upperAt: month(-11) },
     // An old part of another dated table, and the default parts.
     {
       ...real,

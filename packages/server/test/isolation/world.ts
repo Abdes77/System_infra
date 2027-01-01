@@ -1468,9 +1468,24 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
-  // The owner has a layer of their own (TUP5S02).
+  // The owner has a layer of their own (TUP5S02) and two pages in it (TUP3S02), whose titles and
+  // screens carry the sentinel, so an answer that holds one shows it.
+  const personalPageId = newId();
+  const sparePersonalPageId = newId();
+  const ownPage = (id: string, title: string, position: number) => ({
+    table: 'personal_pages',
+    values: {
+      id,
+      user_id: ownerId,
+      title: `${sentinel} ${title}`,
+      screen: { blocks: [{ id: newId(), type: 'text', text: `${sentinel} ${title} text` }] },
+      position,
+    },
+  });
   await seedWorkflowRows(seeded.tenantId, [
-    { table: 'personal_users', values: { user_id: ownerId, has_layout: true } },
+    { table: 'personal_users', values: { user_id: ownerId, has_layout: true, has_pages: true } },
+    ownPage(personalPageId, 'own page', 0),
+    ownPage(sparePersonalPageId, 'spare own page', 1),
   ]);
   // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
   // carry the sentinel, so an answer that holds them shows it.
@@ -1925,6 +1940,8 @@ async function buildTenant(
     spareSharedScreenId,
     sharedScreenMailId,
     sharedScreenCopyId,
+    personalPageId,
+    sparePersonalPageId,
     importId,
     ...intake,
     offlineDeviceId,
@@ -2038,6 +2055,8 @@ async function buildTenant(
       ids.spareSharedScreenId,
       ids.sharedScreenMailId,
       ids.sharedScreenCopyId,
+      ids.personalPageId,
+      ids.sparePersonalPageId,
       ids.importId,
       ids.intakeProjectId,
       ids.intakeRunId,

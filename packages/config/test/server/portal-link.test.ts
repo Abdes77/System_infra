@@ -861,10 +861,13 @@ describe("a link's configuration", () => {
     if (!shown) throw new Error('no page');
     return { config: access.config, page: shown, person, text: JSON.stringify(access.config) };
   };
-  /** The link does not open and no link can be made on the page, which the portal user has. */
-  async function expectNoPage(given: Page) {
+  /**
+   * The link does not open and no link can be made on the page, which the portal user has; or has not
+   * either (`theirs` empty), where nothing is left of it for them (configuration.md §5.6).
+   */
+  async function expectNoPage(given: Page, theirs: string[] = [PAGE]) {
     const { tenantId, person } = await telling(given);
-    expect(person.pages.map((p) => p.id)).toEqual([PAGE]);
+    expect(person.pages.map((p) => p.id)).toEqual(theirs);
     expect(await faultOf({ tenantId })).toBe('unknown_page');
     expect(await choices({ tenantId })).toEqual({
       roles: [],
@@ -1360,7 +1363,7 @@ describe("a link's configuration", () => {
     const none = { ...four, slots: { costs: four.slots?.costs ?? [] } };
     const { page: shown } = await told({ root: under(none, say('Rest')) });
     expect(shown.root.children?.map((x) => x.type)).toEqual(['text']);
-    await expectNoPage({ root: none });
+    await expectNoPage({ root: none }, []);
   });
 
   it('blocks that nothing draws go', async () => {

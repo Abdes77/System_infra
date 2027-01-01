@@ -2,14 +2,17 @@
 // TS7B, F1): `node tools/deploy/region-env.mjs --region <region of tenants> [--root <dir>]` reads the
 // production variables `vercel pull` wrote (.vercel/.env.production.local under the root, default the
 // working directory) and exits 1 when the project would run as another region's. Job `deploy` of
-// .github/workflows/ci.yml runs it for both client projects between `vercel pull` and `vercel build`.
-//   eu           refused only when APP_REGION is set to something but `eu`: a missing file, a missing,
-//                empty or masked value never stops the deploy of the control plane.
+// .github/workflows/ci.yml runs it for both client projects and the staff project (`--region eu`)
+// between `vercel pull` and `vercel build`.
+//   every one    refused with the key ring of the queue's credentials, which only the job workers and
+//                the operator's machine have (docs/THREAT_MODEL.md, CF-TS6C-3).
+//   eu           else refused only when APP_REGION is set to something but `eu`: a missing file, a
+//                missing, empty or masked value never stops the deploy of the control plane.
 //   any other    a project whose variables were copied from the EU's would serve the EU's tenants a
 //                second time, so everything must be there: APP_REGION is that region, no variable
 //                names the EU's tenant database, and HOSTING_PROJECT_ID is this very project
-//                (VERCEL_PROJECT_ID of the step). A variable that is listed without a value (a
-//                "sensitive" one cannot be pulled) counts as set.
+//                (VERCEL_PROJECT_ID of the step).
+// A variable that is listed without a value (a "sensitive" one cannot be pulled) counts as set.
 // Messages name variables, never a value. An unknown option or a missing value exits 2. Plain
 // JavaScript without a TypeScript import: the job runs it with `node` alone.
 import { readFileSync } from 'node:fs';
@@ -29,20 +32,26 @@ const EU_DATABASE = [
   'CLIENT_TENANT_DATABASE_URL',
   'DISPATCH_TENANT_DATABASE_URL',
 ];
+/** The key ring of the sealed `dispatch` credentials: with it a hosted project could be the queue. */
+const QUEUE_RING = 'DATABASE_DISPATCH_SECRET_KEYS';
 
 /**
- * Why the pulled variables `vars` (null: they could not be read) do not fit a client project of
- * `region` whose id is `projectId`: one sentence each, empty when they fit.
+ * Why the pulled variables `vars` (null: they could not be read) do not fit a project of `region`
+ * whose id is `projectId`: one sentence each, empty when they fit.
  */
 export function regionProblems(vars, { region, projectId }) {
   const value = (name) => (vars?.[name] ?? '').trim();
   const appRegion = value('APP_REGION').toLowerCase();
+  const ring =
+    vars !== null && Object.hasOwn(vars, QUEUE_RING)
+      ? [`${QUEUE_RING} is set: only the job workers may open the queue's credentials`]
+      : [];
   if (region === CONTROL_PLANE) {
     // `[...]` is how the command line masks a value it may not show.
     const readable = appRegion !== '' && !/^\[.*\]$/.test(appRegion);
     return readable && appRegion !== CONTROL_PLANE
-      ? [`APP_REGION is set to another region than ${CONTROL_PLANE}`]
-      : [];
+      ? [`APP_REGION is set to another region than ${CONTROL_PLANE}`, ...ring]
+      : ring;
   }
   if (vars === null) return [`${PULLED_FILE} could not be read`];
   const problems = [];
@@ -50,6 +59,7 @@ export function regionProblems(vars, { region, projectId }) {
   for (const name of EU_DATABASE) {
     if (Object.hasOwn(vars, name)) problems.push(`${name} is set: it names the EU's database`);
   }
+  problems.push(...ring);
   if (!projectId) problems.push('VERCEL_PROJECT_ID is not set for this step');
   else if (value('HOSTING_PROJECT_ID') !== projectId) {
     problems.push('HOSTING_PROJECT_ID is not the project that is deployed');
@@ -94,7 +104,7 @@ export function runRegionEnv(argv, env = process.env, log = console.log) {
   });
   if (problems.length > 0) {
     for (const problem of problems) log(`region-env refused: ${problem}`);
-    log(`region-env: the project is not deployed; it would not run as region ${region}`);
+    log(`region-env: the project is not deployed; its variables do not fit region ${region}`);
     return 1;
   }
   log(

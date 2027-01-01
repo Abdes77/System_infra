@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { register } from 'tsx/esm/api';
 import type { Json, OnlineStep, OnlineStepContext } from './contract.ts';
-import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import {
   connect,
   databaseName,
@@ -24,6 +24,7 @@ import {
   requireLock,
   withTryLock,
 } from './migrate.ts';
+import { registryEnv } from './migrate-targets.ts';
 import { movesInProgress, platformRunner } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
 import { tenantDbFor } from './tenant-db.ts';
@@ -113,7 +114,7 @@ async function refuseDuringMove(sql: ReturnType<typeof connect>, stepId: string)
 }
 
 export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
-  const env = commandEnv(options.target, options.env);
+  const env = registryEnv(options.target, options.env);
   const { platformUrl } = loadDbEnv('migrator', env);
   const schema = options.schema ?? 'meta';
   const log = options.log ?? ((line) => console.log(line));

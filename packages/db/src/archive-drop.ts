@@ -33,12 +33,22 @@
 // While a tenant of the database moves (track TS6D), the part holds rows the run has not counted, or
 // loses rows it has. The run then waits as for a deletion; `archive-moves.ts` says for which moves,
 // and why the two never wait in a circle.
+// A sealed credential can be replaced by one of another database, where the part is missing too. So
+// the own id of the database is compared with the run's on the connection that drops: another id, or
+// none, is an error and the run stays `copied`.
 import type postgres from 'postgres';
 import { moveNeedsRunSql, runMetMoveEndSql, runWaitsForMoveSql } from './archive-moves.ts';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
-import { connect } from './migrate.ts';
+import { connect, ownDatabaseId } from './migrate.ts';
+import {
+  codeSuffix,
+  type MigrationTarget,
+  ownerTargets,
+  TARGET_PROBLEMS,
+} from './migrate-targets.ts';
 import { pausedDeletionSql, removalBegunSql } from './paused-deletion.ts';
+import { DatabasesError } from './registry-write.ts';
 
 /** A month copied into files: its bounds (ISO) and the rows of each tenant that has some. */
 export interface ArchivedMonth {
@@ -69,11 +79,14 @@ export type LookAtArchive = (
 ) => Promise<ArchiveFault | null>;
 
 export interface FinishArchiveRunsOptions {
-  /** The migrator's URLs: the platform database and the tenant databases of the target. */
+  /**
+   * The variables of the target (`registryEnv`): the migrator's URLs of the platform database and
+   * of the tenant databases it names, and the keys of the sealed credentials of the others.
+   */
   env: Env;
   /** The time the 13 months are counted back from; default the database's `now()`. */
   now?: Date;
-  /** Only runs of these tenant databases; default every database `env` configures. */
+  /** Only runs of these tenant databases; default every one `ownerTargets` answers. */
   databaseIds?: readonly string[];
   /** The look for the files of a run; without it no month that has files is dropped. */
   look?: LookAtArchive | null;
@@ -160,9 +173,18 @@ async function partExists(url: string, part: string): Promise<boolean> {
   }
 }
 
+/** Refuses a database that does not hold the id `databaseId` itself. */
+async function requireDatabase(owner: postgres.Sql, databaseId: string): Promise<void> {
+  const own = await ownDatabaseId(owner);
+  if (own === databaseId.toLowerCase()) return;
+  const holds = own === null ? 'no id of its own' : 'the id of another database';
+  throw new DatabasesError(`the database its URL reaches holds ${holds}`);
+}
+
+/** `sealed`: the URL is that of the registry, so a failure is told without the driver's message. */
 async function finishRun(
   platform: postgres.Sql,
-  url: string,
+  { url, sealed }: { url: string; sealed: boolean },
   databaseId: string,
   part: string,
   now: Date | undefined,
@@ -271,6 +293,7 @@ async function finishRun(
     try {
       const owner = connect(url);
       try {
+        if (sealed) await requireDatabase(owner, databaseId);
         ({ rows } = await dropArchivedPartOn(owner, { part, expected: want, now }));
       } finally {
         await owner.end({ timeout: 5 });
@@ -308,24 +331,38 @@ async function finishRun(
   } catch (e) {
     // The mark stays: whether the drop was committed may be unknown.
     await write('lease_until = null').catch(() => {});
-    return { ...about, outcome: 'error', message: e instanceof Error ? e.message : String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return {
+      ...about,
+      outcome: 'error',
+      message:
+        sealed && !(e instanceof DatabasesError)
+          ? `the run could not be finished${codeSuffix(e)}`
+          : message,
+    };
   }
 }
 
 /**
- * Drops the part of every `copied` archive run whose database `env` configures (runs of other
- * databases are left alone), the oldest month first, and answers what became of each. A run waits
- * (stays `copied`) while a tenant of its `expected` has an open deletion (not a paused one), while a
- * tenant moves from or to its database (`archive-moves.ts`), a lock is refused or its files cannot be
- * looked for (`unseen`); it ends `failed` with the refusal's code when a file is not there whole or the
- * drop refuses, the part staying attached.
+ * Drops the part of every `copied` archive run of the databases the migrator visits
+ * (`ownerTargets`: the environment's and those of the registry in use; runs of other databases are
+ * left alone), the oldest month first, and answers what became of each. The run of a database
+ * without a URL is an `error` and stays as it is; it holds up no other. A run waits (stays `copied`)
+ * while a tenant of its `expected` has an open deletion (not a paused one), while a tenant moves from
+ * or to its database (`archive-moves.ts`), a lock is refused or its files cannot be looked for
+ * (`unseen`); it ends `failed` with the refusal's code when a file is not there whole or the drop
+ * refuses, the part staying attached.
  */
 export async function finishArchiveRuns(
   options: FinishArchiveRunsOptions,
 ): Promise<ArchiveRunOutcome[]> {
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', options.env);
   const only = options.databaseIds?.map((id) => id.toLowerCase());
-  const ids = Object.keys(tenantUrls).filter((id) => !only || only.includes(id));
+  const targets = new Map(
+    (await ownerTargets(options.env))
+      .filter(({ id }) => !only || only.includes(id))
+      .map((target) => [target.id, target]),
+  );
   const platform = connect(platformUrl);
   try {
     const [table] = await platform.unsafe(
@@ -338,15 +375,21 @@ export async function finishArchiveRuns(
       `select database_id, part from platform.archive_runs
         where state = 'copied' and lower(database_id) = any($1::text[])
         order by database_id, period_from, part`,
-      [ids],
+      [[...targets.keys()]],
     );
     const out: ArchiveRunOutcome[] = [];
     for (const run of runs) {
       const databaseId = String(run.database_id);
-      const url = tenantUrls[databaseId.toLowerCase()] as string;
-      out.push(
-        await finishRun(platform, url, databaseId, String(run.part), options.now, options.look),
-      );
+      const part = String(run.part);
+      const id = databaseId.toLowerCase();
+      const { url, problem } = targets.get(id) as MigrationTarget;
+      if (url === null) {
+        const message = TARGET_PROBLEMS[problem ?? 'no_credential'];
+        out.push({ databaseId, part, outcome: 'error', message });
+        continue;
+      }
+      const reached = { url, sealed: !Object.hasOwn(tenantUrls, id) };
+      out.push(await finishRun(platform, reached, databaseId, part, options.now, options.look));
     }
     return out;
   } finally {
@@ -355,15 +398,16 @@ export async function finishArchiveRuns(
 }
 
 /**
- * The `copied` runs `finishArchiveRuns` leaves alone because `env` has no migrator URL of their
- * database (the lifecycle tick copies the months of every database it reaches, also one only the
- * registry names), the oldest month of each database first: `pnpm db:parts` names them.
+ * The `copied` runs `finishArchiveRuns` leaves alone without a word because their database is not
+ * one the migrator visits (`ownerTargets`): `env` has no URL of it, and the registry does not know
+ * it or has it out of use (`disabled` after the month was copied, say). The oldest month of each
+ * database first: `pnpm db:parts` names them.
  */
 export async function unreachedArchiveRuns(
   env: Env,
 ): Promise<{ databaseId: string; part: string }[]> {
-  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
-  const platform = connect(platformUrl);
+  const visited = (await ownerTargets(env)).map(({ id }) => id);
+  const platform = connect(loadDbEnv('migrator', env).platformUrl);
   try {
     const [table] = await platform.unsafe(
       `select to_regclass('platform.archive_runs') is not null as present`,
@@ -373,7 +417,7 @@ export async function unreachedArchiveRuns(
       `select database_id, part from platform.archive_runs
         where state = 'copied' and lower(database_id) <> all($1::text[])
         order by database_id, period_from, part`,
-      [Object.keys(tenantUrls)],
+      [visited],
     );
     return runs.map((r) => ({ databaseId: String(r.database_id), part: String(r.part) }));
   } finally {

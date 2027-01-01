@@ -8,6 +8,7 @@ import type Stripe from 'stripe';
 import { EVENT_STRIPE_MS } from '../../billing/revenue.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import type { BillingDeps } from '../../billing/types.ts';
+import { wrongRegionRefusal } from '../../middleware/hosting.ts';
 import { INVOICE_KIND, invoiceAt } from './invoice.ts';
 import { syncInvoice } from './sync.ts';
 
@@ -101,6 +102,18 @@ export async function onFundsEvent(
 ): Promise<boolean | null> {
   const ids = await invoicesInTime(event, deps);
   if (ids.length === 0) return null;
-  for (const id of ids) await syncInvoice(id, deps);
+  for (const id of ids) {
+    try {
+      await syncInvoice(id, deps);
+    } catch (error) {
+      // Stripe has one address for every region, so the tenant may be another one's: its database was
+      // not opened, and nothing of it was read or written. To be sent again would never help. The jobs
+      // of its own region read only the invoices of its charges, a paid one for 150 days: what
+      // happens to an older one, or to one that no charge holds, is lost (finding TS6B-F26). So each
+      // dropped event has its own line; `region.misrouted` comes once a minute at most.
+      if (!wrongRegionRefusal(error)) throw error;
+      console.warn('advertising.funds.event_dropped', { invoiceId: id, eventType: event.type });
+    }
+  }
   return true;
 }

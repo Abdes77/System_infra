@@ -265,7 +265,7 @@ export {
 // The touch of a dedicated database (TS6CS06, part 30 2.15), what a worker needs of it; the note
 // after a write and the test seams stay internal.
 export { type TouchDatabaseOptions, touchDatabase, withoutTouch } from './touch.ts';
-export { URL_CREDENTIALS } from './url-scrub.ts';
+export { holdsCredentials, URL_CREDENTIALS } from './url-scrub.ts';
 export {
   type AuditEntry,
   commitChange,

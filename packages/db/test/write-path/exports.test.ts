@@ -14,6 +14,7 @@ import * as copyModule from '../../src/copy/index.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as queueFigures from '../../src/queue-figures.ts';
 import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
@@ -120,6 +121,8 @@ const ENTRY_FUNCTIONS = [
   'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
+  // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
+  'holdsCredentials',
   'hostChanges',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.
@@ -447,6 +450,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
     // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
     // commitChange, the database default by one fixed statement each.
+    // `./queue-figures` reads the queue's figures as the app roles through the functions of migration
+    // 3011 (TS6BS14c): no tenant transaction, no handle and no pool leaves it.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     // `./copy` is the copy engine of a tenant move (track TS6D, part 30 4.4): it writes a tenant's
@@ -456,7 +461,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       '.',
       './copy',
       './id',
+      './neon-api',
       './queue',
+      './queue-figures',
       './snapshot-fake',
       './storage',
       './testing',
@@ -471,6 +478,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(copyModule)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(queueFigures)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
@@ -509,6 +517,11 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TS6DS06d: the state of a move in `platform.tenant_moves`, stored under the lock of the owner
         // tools, on the platform connection of the migrator it is given; no tenant row.
         'copy/rows.ts',
+        // TS6BS10: the stages of a new tenant database, on the migrator's connection to the platform
+        // database and the host's owner connection; owner code only (not exported from the entry),
+        // no tenant data. TS6BS10a: before a drop it looks whether any tenant is left there (ids,
+        // states and "a row exists"), in a transaction that is always rolled back.
+        'create.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
@@ -516,10 +529,21 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'generated/apply.ts',
         // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
         'generated/replay.ts',
+        // TS6BS02: `create database` and `drop database` as the local superuser, refused off
+        // localhost; and two catalog reads on the owner URL an operator gives. Owner code only (not
+        // exported from the entry), no tenant data.
+        'hosts/local.ts',
+        'hosts/postgres.ts',
+        // TS6BS01: the login roles of a new database, made on the host's owner connection; owner
+        // code only (not exported from the entry), no tenant data.
+        'hosts/roles.ts',
         'isolation-probe.ts',
         // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
         // flag of each database on the migrator pool and the tenant list on a platform connection.
         'logs-switch.ts',
+        // TS6BS07: the registry rows, read on one migrator connection to the platform database;
+        // owner code only (not exported from the entry), no tenant data.
+        'migrate-targets.ts',
         'migrate.ts',
         // TS6DS01b: whether a tenant is being moved, for the owner tools (not exported from the
         // entry): one read of `platform.tenant_moves` on a platform connection of the migrator,
@@ -529,6 +553,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
+        // of its own with a time limit, on the pool of the client or the admin role.
+        'queue-figures.ts',
+        // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
+        // the caller's migrator connection; owner code only (not exported from the entry), no
+        // tenant data.
+        'registry-write.ts',
         // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
         // two platform tables; not exported from the entry.
         'repair-5984.ts',
@@ -544,6 +575,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'storage.ts',
         'tenant-db.ts',
         'testing.ts',
+        // TS6BS08: the recorded migrations of each database, read on a read-only migrator
+        // connection; owner code only (not exported from the entry), no tenant data.
+        'versions.ts',
       ].filter((f) => files.includes(f)),
     );
     const writable = files.filter((f) => /read write/.test(source(f)));

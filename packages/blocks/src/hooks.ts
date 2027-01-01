@@ -35,7 +35,9 @@ export interface BlockDataError {
   reason?: string;
   /**
    * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
-   * `print_stale`); `ruleId` names the rule of the record type that did not hold.
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold. On `QUERY_LIMIT`:
+   * one issue, its code (`FILTER_NOT_INDEXED`, `FILTER_INDEX_FILLING`, `QUERY_TOO_SLOW`) at the id
+   * of the field it names, `''` without one.
    */
   issues?: { path: string; code: string; ruleId?: string }[];
 }
@@ -49,7 +51,8 @@ export interface RecordsState {
   hasMore: boolean;
   /** Loads the next page (keyset cursor); does nothing when there is none. */
   loadMore(): void;
-  refetch(): void;
+  /** Asks again. A runtime may give a promise: it settles when the answer is here. */
+  refetch(): void | Promise<void>;
 }
 export interface RecordState {
   status: LoadStatus;
@@ -115,8 +118,8 @@ export interface TotalsState {
   /** Present only in a builder preview: why stored totals did not answer. */
   advice?: { reason: TotalsAdviceReason };
   error: BlockDataError | null;
-  /** Reads the totals again; absent where a runtime does not offer it. */
-  refetch?(): void;
+  /** Asks the server again and resolves once it has answered or failed; never rejects. */
+  refetch?(): Promise<void>;
 }
 
 /** One entity of the money context: names and the base currency, never a tax number. */
@@ -455,12 +458,19 @@ export interface PeopleState {
   status: LoadStatus;
   people: Person[];
 }
+/** The names of some members by user id, and whether they are still being asked for. */
+export interface PeopleNamesState {
+  status: LoadStatus;
+  names: Record<string, string>;
+}
 /** The tenant's people lookup; absent when the runtime's client cannot call `people.list`. */
 export interface PeopleLookup {
   /** At most 10 members a word of whose name starts with `query`; nothing for an empty query. */
   usePeople(query: string): PeopleState;
   /** The names of these user ids, by id; ids of people who are not members are left out. */
   useNames(ids: readonly string[]): Record<string, string>;
+  /** `useNames` that also says whether the names are here yet (`usePeopleNamesState`). */
+  useNamesState?(ids: readonly string[]): PeopleNamesState;
 }
 
 /** One org unit of the workspace, as the unit fields show it. */
@@ -610,7 +620,11 @@ export interface PreviewDoc {
   dir: 'ltr' | 'rtl';
   title: string;
   notices: PrintNotice[];
-  /** The hidden fields a `legal` template uses; empty otherwise. */
+  /**
+   * The fields hidden from the caller that a `legal` template uses, for a caller whose own published
+   * grants hold `config.edit.pages`. For everyone else, and for any other template, it is empty,
+   * which does not mean that nothing is hidden: whether something is, is not said.
+   */
   strictProblems: string[];
 }
 /** One file the user asked for (`PrintOutput` of the API contract). */
@@ -638,10 +652,39 @@ export interface EmailPreviewDoc {
   text: string;
 }
 /**
+ * The files the user asked for, whatever made them: a print template or a report export. Errors
+ * are `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
+ */
+export interface OutputsRuntime {
+  /**
+   * One of the user's files; polls each second while it is queued or running, at most two
+   * minutes (then status `error` with code `print_timeout`).
+   */
+  useOutput(outputId: string | null): {
+    status: LoadStatus;
+    output: PrintOutputInfo | null;
+    error: BlockDataError | null;
+  };
+  /** Opens the file's download link; rejects with a `BlockDataError`. */
+  download(outputId: string): Promise<void>;
+}
+/** Previews of e-mail templates (feature `print.emails`, with or without `print.templates`). */
+export interface EmailTemplatesRuntime {
+  /**
+   * The e-mail template for one record, in the page's language and the browser's time zone. With
+   * a null `recordId` it asks nothing, unless `withoutRecord`: a template without a record type.
+   */
+  useEmailPreview(input: { pageId: string; recordId: string | null; withoutRecord?: boolean }): {
+    status: LoadStatus;
+    email: EmailPreviewDoc | null;
+    error: BlockDataError | null;
+  };
+}
+/**
  * Print templates and the files made from them (docs/design/part-10.md 4.2 "Client"). Errors are
  * `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
  */
-export interface PrintRuntime {
+export interface PrintRuntime extends OutputsRuntime {
   /** The print templates the user has for records of `typeId`. */
   useTemplates(typeId: string): {
     status: LoadStatus;
@@ -656,17 +699,9 @@ export interface PrintRuntime {
   /** Asks for the PDF; rejects with a `BlockDataError`. */
   render(input: { pageId: string; recordId: string }): Promise<{ outputId: string }>;
   /**
-   * One of the user's files; polls each second while it is queued or running, at most two
-   * minutes (then status `error` with code `print_timeout`).
+   * `EmailTemplatesRuntime.useEmailPreview` without its error and never without a record; absent
+   * without the feature `print.emails`. Blocks use `useEmailTemplates()`.
    */
-  useOutput(outputId: string | null): {
-    status: LoadStatus;
-    output: PrintOutputInfo | null;
-    error: BlockDataError | null;
-  };
-  /** Opens the file's download link; rejects with a `BlockDataError`. */
-  download(outputId: string): Promise<void>;
-  /** The e-mail template for one record (or none); absent without the feature `print.emails`. */
   useEmailPreview?(input: { pageId: string; recordId: string | null }): {
     status: LoadStatus;
     email: EmailPreviewDoc | null;
@@ -678,7 +713,7 @@ export type ReportVarValue = string | number | boolean | null;
 /**
  * Exports of a report page (docs/design/part-10.md 4.3 "Client"). `exportPage` rejects with a
  * `BlockDataError`; a refusal keeps its `issues` (`pageId` `too_many`, `print_unavailable`, ...).
- * The file's state is read with `usePrint().useOutput(outputId)`.
+ * The file's state is read with `useOutputs().useOutput(outputId)`.
  */
 export interface ReportsRuntime {
   exportPage(input: {
@@ -829,6 +864,13 @@ export interface BlockRuntime {
   useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /**
+   * The user's made files; there with the feature `print.templates` or `reports.export` and a
+   * client that can read them. `print` has the same two members.
+   */
+  outputs?: OutputsRuntime;
+  /** Previews of e-mail templates; absent without the feature `print.emails` or its client. */
+  emails?: EmailTemplatesRuntime;
   /** The files of a record; absent without the feature `files.attachments` or its client. */
   recordFiles?: RecordFilesAccess;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
@@ -848,6 +890,11 @@ export interface BlockRuntime {
   inbox?: InboxAccess;
   /** The meetings (`useMeetings`); absent without the feature `schedule.core` or its client. */
   meetings?: MeetingsAccess;
+  /**
+   * True only in the builder's preview seen as oneself, never while it shows the app as roles: a
+   * block may then name what a builder must repair. It is a hint for what to draw, not a right.
+   */
+  building?: true;
   /**
    * The data, operations and settings that modules name (`useModuleRows`, `useModuleRow`,
    * `useOperation`, `useModuleSettings`); absent when the runtime's client has no `call`. It is
@@ -966,6 +1013,14 @@ export function hasMoneyRates(): boolean {
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
 }
+/** The user's made files (state and download); `null` when the runtime offers none. */
+export function useOutputs(): OutputsRuntime | null {
+  return useBlockRuntime('useOutputs').outputs ?? null;
+}
+/** Previews of e-mail templates; `null` when the runtime offers none. */
+export function useEmailTemplates(): EmailTemplatesRuntime | null {
+  return useBlockRuntime('useEmailTemplates').emails ?? null;
+}
 /** The files of a record; `null` when the runtime offers none. */
 export function useRecordFiles(): RecordFilesAccess | null {
   return useBlockRuntime('useRecordFiles').recordFiles ?? null;
@@ -1034,6 +1089,15 @@ export function usePeople(query: string): PeopleState {
 export function usePeopleNames(ids: readonly string[]): Record<string, string> {
   const runtime = useBlockRuntime('usePeopleNames');
   return runtime.people ? runtime.people.useNames(ids) : NO_NAMES;
+}
+/**
+ * `usePeopleNames` with a status, for a block that says something in place of a missing name: while
+ * it is `pending` the name may still come. `success` at once when the runtime cannot tell.
+ */
+export function usePeopleNamesState(ids: readonly string[]): PeopleNamesState {
+  const people = useBlockRuntime('usePeopleNamesState').people;
+  if (people?.useNamesState) return people.useNamesState(ids);
+  return { status: 'success', names: people ? people.useNames(ids) : NO_NAMES };
 }
 /** Whether the runtime can look people up (the picker of the `user` field needs it). */
 export function hasPeople(): boolean {

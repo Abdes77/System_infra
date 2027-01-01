@@ -52,6 +52,7 @@ import {
   creditsSetUptime,
   creditsWaive,
 } from './credits.ts';
+import { databasesList, databasesUpdate } from './databases.ts';
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
@@ -344,6 +345,7 @@ export const implemented: Tree = {
   fleet: { overview: fleetOverview, health: fleetHealth },
   alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
+  databases: { list: databasesList, update: databasesUpdate },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
   advertisingFunds: {
     fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },

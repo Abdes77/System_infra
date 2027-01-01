@@ -376,6 +376,15 @@ describe('the line, held at the lock', () => {
     },
   );
 
+  it('its region changed first: the deletion ends other_region at the line and removes nothing (TS7B-F4)', async () => {
+    const w = await byStaff();
+    await otherFirst(w, async (c) => {
+      await lock(c, w.id);
+      await c.query(`update platform.tenants set region = 'na' where id = $1::uuid`, [w.id]);
+    });
+    await expectEnd(w, 'failed', 'other_region');
+  });
+
   it('the deletion first: a reopening waits for it, finds removalBegun and refuses; the tenant goes', async () => {
     const w = await byStaff();
     let answered: () => void = () => {};

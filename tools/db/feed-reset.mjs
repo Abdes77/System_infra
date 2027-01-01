@@ -18,6 +18,7 @@ import { bumpFeedEpoch } from '../../packages/db/src/change-feed.ts';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { WINDOW_STATES, withToolLocks } from '../../packages/db/src/move-guard.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USAGE = 'usage: pnpm feed:reset -- --all | --tenant <uuid> [--target <t>]';
@@ -28,6 +29,7 @@ const USAGE = 'usage: pnpm feed:reset -- --all | --tenant <uuid> [--target <t>]'
  * and `--tenant`, or a malformed tenant id.
  */
 export function parseFeedResetArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const args = argv.filter((a) => a !== '--');
   const { values, positionals } = parseArgs({
     args,
