@@ -27,3 +27,7 @@ No changes needed. No product file, test or frozen contract file was changed by 
 - `pnpm settings:docs`, `pnpm modules:catalogue`, `pnpm i18n:test-language`: no change left behind.
 - `bash autobuild/steps/tblk4.sh static`: typecheck, lint and check green.
 - `pnpm verify` was not run, as the brief says; the whole run follows this review.
+
+## Whole run (added by the track session)
+
+Main 5a021f0f7d was merged after the review, with a change of its own (settings only staff may know of stay out of the catalogue). Asked of GitHub: 01 January 2027, 14:30 UTC.
