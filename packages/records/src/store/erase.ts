@@ -17,6 +17,15 @@
 // - A calculated field of another record that reads this one, and a field of this record that a job
 //   calculates, are brought up to date by that job. The event starts it; who asks for no event
 //   (`event: false`) starts it otherwise.
+// - After `index: 'later'` the entries of removed fields are left too, and `maintainIndex` never
+//   removes such an entry: the later job makes the same call again, without `index`.
+// - A calculated field whose EARLIER formula read an erased one is in `erased` when its history or its
+//   value of now holds a whole text of it, without regard to case (`onceRead`). Not found is what such
+//   a formula derived (an age from a date of birth, a part of a name), a value that is not one text or
+//   number (a choice of several, an amount, an address), a text under 3 characters or a number under
+//   5, and a text more than 20 texts of a field away from its source.
+//
+// `erased` is for the caller: it may name fields that are hidden from the user who asked.
 import {
   type Actor,
   type Json,
@@ -58,7 +67,10 @@ import { splitValues } from './write.ts';
 export const ERASED = Object.freeze({ $erased: true as const });
 const MARK = [ERASED, ERASED] as unknown as FieldChanges[string];
 
-/** Why a record was emptied, as its history row keeps it: a short word and ids, never a text. */
+/**
+ * Why a record was emptied, as its history row keeps it: a short word and ids, never a text. Any
+ * other member is refused, since nothing empties the cause of a history row afterwards.
+ */
 export interface EraseCause {
   kind: string;
   typeId?: string;
@@ -86,7 +98,8 @@ export interface EraseResult {
   found: boolean;
   /**
    * The fields whose older history and audit rows may hold what was erased: the named ones, whether
-   * they held something or not, the stored calculated ones that read them, and the removed ones.
+   * they held something or not, the stored calculated ones that read them or hold a text of them in
+   * their history, and the removed ones.
    */
   erased: string[];
   /** The files the record let go; the caller removes their bytes. */
@@ -114,6 +127,7 @@ type Row = LockedRow & {
   loose: Held;
 };
 
+const CAUSE_MEMBERS = ['kind', 'typeId', 'recordId'];
 const CAUSE = /^[a-z][a-z0-9_.-]{0,63}$/;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const filled = (v: unknown): boolean => v !== null && v !== undefined;
@@ -293,6 +307,8 @@ interface Gone {
   columns: string[];
   /** Ids for the answer: those of `keys`, and those the record's side tables or history name. */
   ids: string[];
+  /** Those of `ids` that held a value looked for before and hold another one now, which stays. */
+  stays: string[];
 }
 
 async function goneOf(
@@ -304,7 +320,9 @@ async function goneOf(
 ): Promise<Gone> {
   const known = type.fields.map((f) => f.id);
   const keys = new Set(named);
-  if (which === undefined) return { keys: [...keys], columns: [], ids: [...keys] };
+  if (which === undefined) {
+    return { keys: [...keys], columns: [], ids: [...keys], stays: [] };
+  }
   const wanted =
     which === 'all' ? null : new Set(which.equals.map(plain).filter((k) => k !== null && k !== ''));
   const goes = (value: unknown): boolean =>
@@ -329,14 +347,24 @@ async function goneOf(
   );
   for (const e of entries) if (wanted === null || goes(e.text)) ids.add(e.id);
   const past = await tx.query<{ id: string; change: unknown }>(
-    `select distinct c.key as id, ${wanted === null ? 'null::jsonb' : 'c.value'} as change
+    `select ${wanted === null ? 'distinct c.key as id, null::jsonb' : 'c.key as id, c.value'} as change
        from tenant.record_versions v, jsonb_each(v.changes) c
-      where v.${own.replaceAll(' and ', ' and v.')} and c.key <> all($4::text[])`,
+      where v.${own.replaceAll(' and ', ' and v.')} and c.key <> all($4::text[])
+      ${wanted === null ? '' : 'order by v.version'}`,
     at,
   );
+  const current = new Set(ids);
+  const newest = new Map<string, unknown>();
   for (const { id, change } of past) {
-    if (wanted === null || (Array.isArray(change) && change.some(goes))) ids.add(id);
+    const values = Array.isArray(change) ? change : [];
+    if (wanted === null || values.some(goes)) ids.add(id);
+    newest.set(id, values[1]);
   }
+  // Named by its history alone: what it was given last is there still, unless that is looked for too.
+  const stays = [...ids].filter((id) => {
+    const last = newest.get(id);
+    return !current.has(id) && filled(last) && !goes(last);
+  });
   if (wanted === null) {
     const rest = await tx.query<{ id: string }>(
       `select field_id::text as id from tenant.record_unique_keys
@@ -352,7 +380,7 @@ async function goneOf(
     );
     for (const r of rest) ids.add(r.id);
   }
-  return { keys: [...keys], columns, ids: [...ids].filter(isUuid).sort() };
+  return { keys: [...keys], columns, ids: [...ids].filter(isUuid).sort(), stays };
 }
 
 /** The stored calculated fields of the type that read a named one, and how each is brought in line. */
@@ -405,6 +433,90 @@ async function everStored(
     [tx.tenantId, type.id, id, ids],
   );
   return rows.map((r) => r.id);
+}
+
+/** The shortest text, and the shortest number, that `onceRead` looks for: a shorter one is anywhere. */
+const TOLD_TEXT_MIN = 3;
+const TOLD_NUMBER_MIN = 5;
+/** The latest texts of each field that `onceRead` compares; the history rows it reads at once. */
+const TOLD_LAST = 20;
+const HISTORY_PAGE = 500;
+
+/** What a value of the history is compared as; null for one that is not compared. */
+function toldText(value: unknown, short: boolean): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const text = String(value).toLowerCase();
+  const least = typeof value === 'number' ? TOLD_NUMBER_MIN : TOLD_TEXT_MIN;
+  return text !== '' && (short || text.length >= least) ? text : null;
+}
+
+/**
+ * Those of the calculated fields `others`, which do not read `ids` now, whose history or value of now
+ * (`values`) holds a text that one of `ids` has or had: an earlier formula read it. `now` are those
+ * whose value of now does; a job writes no history. The history is read once, in its order,
+ * and each new text is compared with the `TOLD_LAST` latest of each field on the other side: a
+ * calculated text and what it was made of stand close together, and every pair of some thousand
+ * versions would take longer than a transaction may.
+ */
+async function onceRead(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  ids: readonly string[],
+  others: readonly string[],
+  values: Values,
+): Promise<{ ever: string[]; now: string[] }> {
+  if (ids.length === 0 || others.length === 0) return { ever: [], now: [] };
+  const found = new Set<string>();
+  const latest = new Map([...ids, ...others].map((f) => [f, new Set<string>()]));
+  const calculated = new Set(others);
+  /** Takes up a text of `field` unless it is among the latest: then it was compared already. */
+  const take = (field: string, text: string): void => {
+    const own = latest.get(field) as Set<string>;
+    if (own.has(text)) return;
+    own.add(text);
+    if (own.size > TOLD_LAST) own.delete(own.values().next().value as string);
+    if (calculated.has(field)) {
+      const holds = (told: string) => text.includes(told);
+      if (ids.some((f) => [...(latest.get(f) ?? [])].some(holds))) found.add(field);
+      return;
+    }
+    for (const other of others) {
+      if (found.has(other)) continue;
+      if ([...(latest.get(other) ?? [])].some((held) => held.includes(text))) found.add(other);
+    }
+  };
+  for (let after = 0; ; ) {
+    const rows = await tx.query<{ version: number; changes: Record<string, unknown> }>(
+      `select v.version, (select jsonb_object_agg(c.key, c.value) from jsonb_each(v.changes) c
+                           where c.key = any($4::text[])) as changes
+         from tenant.record_versions v
+        where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = $3::uuid
+          and v.version > $5::int and v.changes ?| $4::text[]
+        order by v.version
+        limit ${HISTORY_PAGE}`,
+      [tx.tenantId, type.id, id, [...latest.keys()], after],
+    );
+    for (const { changes } of rows) {
+      for (const [field, change] of Object.entries(changes)) {
+        if (!Array.isArray(change)) continue;
+        for (const value of change) {
+          const text = toldText(value, calculated.has(field));
+          if (text !== null) take(field, text);
+        }
+      }
+    }
+    if (rows.length < HISTORY_PAGE) break;
+    after = Number(rows.at(-1)?.version);
+  }
+  const textOf = (field: string) => toldText(values[field], calculated.has(field));
+  for (const field of ids) {
+    const text = textOf(field);
+    if (text !== null) take(field, text);
+  }
+  const told = ids.flatMap((f) => [...(latest.get(f) ?? [])]);
+  const now = others.filter((f) => told.some((text) => textOf(f)?.includes(text)));
+  return { ever: [...new Set([...found, ...now])], now };
 }
 
 /** Writes the emptied row: `patch` by field, without the JSON keys `keys` and the loose `columns`. */
@@ -488,6 +600,7 @@ export async function eraseRecordValues(
   if (
     typeof cause?.kind !== 'string' ||
     !CAUSE.test(cause.kind) ||
+    !Object.keys(cause).every((member) => CAUSE_MEMBERS.includes(member)) ||
     ![cause.typeId, cause.recordId].every((id) => id === undefined || isUuid(id))
   ) {
     throw new TypeError('erase: the cause is a short word with ids');
@@ -521,7 +634,22 @@ async function erase(
   const keys = keysIn(row);
   const gone = await goneOf(tx, type, row, named.gone, input.goneFields);
   const readers = readersOf(schema, type, [...named.read, ...gone.ids]);
-  const left = readers.other.filter((f) => holds(row, keys, f, null));
+  const readsNow = new Set([...readers.save, ...readers.job, ...readers.other]);
+  const others = type.fields.filter((f) => f.computed !== undefined && !readsNow.has(f.id));
+  const once = await onceRead(
+    tx,
+    type,
+    id,
+    [...named.read, ...gone.ids],
+    others.map((f) => f.id),
+    stored,
+  );
+  // What a job calculated by an earlier formula and has not filled again (of a deleted record it never
+  // will), also where the formula of now is worked out on reading. What the save calculates is in
+  // `stale`, when it is old.
+  const plans = plansOf(schema).types.get(type.id)?.computed;
+  const unfilled = once.now.filter((f) => plans?.get(f)?.mode !== 'save');
+  const left = [...readers.other.filter((f) => holds(row, keys, f, null)), ...unfilled];
   const past = await everStored(tx, type, id, readers.other);
 
   // What the row is to hold: nothing in the named fields, and the calculated ones without them. What a
@@ -549,7 +677,12 @@ async function erase(
     (!row.live && readers.job.some((f) => holds(row, keys, f, null)));
 
   const calculated = new Set([...readers.save, ...readers.job, ...left, ...past, ...stale]);
-  const erased = [...new Set([...named.fields.map((f) => f.id), ...calculated, ...gone.ids])];
+  const erased = [
+    ...new Set([...named.fields.map((f) => f.id), ...calculated, ...once.ever, ...gone.ids]),
+  ];
+  // Named for their history alone: what they hold now is not of it and stays, everywhere.
+  const kept = new Set([...once.ever.filter((f) => !calculated.has(f)), ...gone.stays]);
+  const emptied = erased.filter((f) => !kept.has(f));
 
   let values = stored;
   const events: OutboxEvent[] = [];
@@ -560,7 +693,7 @@ async function erase(
     values = raw.vals ?? {};
     const changes: FieldChanges = {};
     for (const [f, value] of Object.entries(fresh)) changes[f] = [stored[f] ?? null, value];
-    for (const f of erased) if (!gone.ids.includes(f) || keys.has(f)) changes[f] = MARK;
+    for (const f of emptied) if (!gone.ids.includes(f) || keys.has(f)) changes[f] = MARK;
     await writeVersion(tx, {
       typeId: type.id,
       recordId: id,
@@ -585,7 +718,7 @@ async function erase(
   }
   const files = await afterErase(tx, type, id, {
     fields: {
-      ids: erased,
+      ids: emptied,
       known: input.goneFields === 'all' ? type.fields.map((f) => f.id) : null,
     },
     values: row.live ? values : null,

@@ -108,6 +108,103 @@ describe.each(STORES)('%s storage', (store) => {
     expect(json).not.toHaveProperty(idOf(w.type, 'label_twice'));
   });
 
+  it('names a calculated field whose earlier formula read the value, by its history', async () => {
+    const id = await person('Vormalsqx', { untouched: 'Free text' });
+    const fields = w.type.fields.map((f) =>
+      f.key === 'label' ? { ...f, computed: { formula: 'untouched & "?"' } } : f,
+    );
+    const later = { ...w.type, fields };
+    const schema = { types: w.schema.types.map((t) => (t.id === later.id ? later : t)) };
+    // Calculated again since: nothing of the value is left in the row, only in the history.
+    await w.storeOf(schema).update(w.type.id, id, {
+      expectedVersion: 1,
+      values: byId(w.type, { number: 4 }),
+    });
+    const label = async () => {
+      const { row } = await w.stored(id);
+      return ((row.data ?? row.extra) as Record<string, unknown>)[idOf(w.type, 'label')];
+    };
+    expect(await label()).toBe('Free text?');
+    const result = await w.erase({ id, fieldIds: idsOf(w.type, 'text') }, { schema });
+    expect(result.erased).toContain(idOf(w.type, 'label'));
+    // One that never held it is not named, and the value of now stays as it is calculated.
+    expect(result.erased).not.toContain(idOf(w.type, 'untouched_loud'));
+    expect(await label()).toBe('Free text?');
+    const { history } = await w.stored(id);
+    expect(history.at(-1)?.changes).not.toHaveProperty(idOf(w.type, 'label'));
+    // The same again once the record holds nothing any more.
+    const again = await w.erase({ id, fieldIds: idsOf(w.type, 'text') }, { schema });
+    expect(again.events).toEqual([]);
+    expect(again.erased).toEqual(result.erased);
+  });
+
+  it.each([
+    ['live', 'a job'],
+    ['live', 'nobody'],
+    ['deleted', 'a job'],
+    ['deleted', 'nobody'],
+  ])('empties what a job stored by an earlier formula: %s, now stored by %s', async (state, by) => {
+    const town = await w.addTown('Kleinstadt');
+    const id = await person('Auftragqx', { reference: town, untouched: 'Free text' });
+    expect(await value(id, 'town_label')).toBe('Kleinstadt Auftragqx');
+    const formula = 'reference.name & " " & untouched';
+    const fields = w.type.fields.map((f) =>
+      f.key === 'town_label'
+        ? { ...f, computed: by === 'a job' ? { ...f.computed, formula } : { formula } }
+        : f,
+    );
+    const later = { ...w.type, fields };
+    const schema = { types: w.schema.types.map((t) => (t.id === later.id ? later : t)) };
+    if (state === 'deleted') await w.remove(id);
+    // No job has filled it again, and a job writes no history: only the row tells.
+    const before = await w.search(['auftragqx']);
+    const fieldIds = idsOf(w.type, 'text', 'email');
+    const result = await w.erase({ id, fieldIds }, { schema });
+    const calculated = idsOf(w.type, 'town_label', 'town_twice');
+    expect(result.erased).toEqual(expect.arrayContaining(calculated));
+    expect(newTraces(before, await w.search(['auftragqx']))).toEqual([]);
+    expect((await w.erase({ id, fieldIds }, { schema })).events).toEqual([]);
+  });
+
+  it('reads a long history for it, and takes no short text and no small number for one', async () => {
+    const id = await person('Kurzqx', { untouched: 'Free text' });
+    const formula = { formula: 'number_given' };
+    const fields = w.type.fields.map((f) =>
+      ['label', 'label_twice', 'untouched_loud'].includes(f.key) ? { ...f, computed: formula } : f,
+    );
+    const later = { ...w.type, fields };
+    const schema = { types: w.schema.types.map((t) => (t.id === later.id ? later : t)) };
+    const [label, twice, loud] = idsOf(w.type, 'label', 'label_twice', 'untouched_loud');
+    const [url, number] = idsOf(w.type, 'url', 'number');
+    await w.storeOf(schema).update(w.type.id, id, { expectedVersion: 1, values: {} });
+    // 1,200 older versions. What `label` holds in the 700th stands in `url` a version later only, as
+    // after a write the history does not have. The others share a short text and a small number.
+    await inChange(w.db, async (tx) => {
+      await tx.query(
+        `update ${w.table} set version = 1202 where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id],
+      );
+      await tx.query(
+        `insert into tenant.record_versions
+           (tenant_id, type_id, record_id, version, action, changes)
+         select $1::uuid, $2::uuid, $3::uuid, n, 'update', jsonb_build_object(
+             $4::text, jsonb_build_array(null, case n when 701 then 'https://KURZ.example.test/'
+                                                      when 900 then 'qx' else 'u' || n end),
+             $5::text, jsonb_build_array(null, case n when 700 then 'at https://kurz.example.test/!'
+                                                      else '-' end),
+             $6::text, jsonb_build_array(null, 'qx ' || (n % 7)),
+             $7::text, jsonb_build_array(null, case n when 900 then 1234 else n end),
+             $8::text, jsonb_build_array(null, '1234'))
+           from generate_series(3, 1201) n`,
+        [tx.tenantId, w.type.id, id, url, label, twice, number, loud],
+      );
+    });
+    const result = await w.erase({ id, fieldIds: [url, number] as string[] }, { schema });
+    expect(result.erased).toContain(label);
+    expect(result.erased).not.toContain(twice);
+    expect(result.erased).not.toContain(loud);
+  });
+
   it('names only what was asked for and what reads it', async () => {
     const id = await person('Ignazqx', { untouched: 'Free text' });
     const result = await w.erase({ id, fieldIds: idsOf(w.type, 'untouched') });
@@ -236,6 +333,8 @@ describe.each(STORES)('%s storage', (store) => {
     await expect(w.erase({ id, fieldIds: [], cause: { kind: 'Nora asked' } })).rejects.toThrow(
       /short word/,
     );
+    const told = { kind: 'erasure', note: 'Noraqx asked' };
+    await expect(w.erase({ id, fieldIds: [], cause: told })).rejects.toThrow(/short word/);
   });
 
   it('an error of the database holds no value of the record', async () => {

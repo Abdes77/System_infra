@@ -6,6 +6,7 @@ import {
   byId,
   idOf,
   idsOf,
+  inChange,
   newTraces,
   STORES,
   TRAIL,
@@ -108,6 +109,76 @@ describe.each(STORES)('fields a type no longer has, %s storage', (store) => {
       (await w.search([token])).map((h) => h.table).filter((t) => !TRAIL.includes(t));
     expect(await places('17012345678')).toEqual([]);
     expect(await places('emilqx@erase')).toEqual([]);
+  });
+
+  it('with `equals` one that held the value once is named, and its value of now stays findable', async () => {
+    const other = await world(store);
+    const id = await other.create({ text: 'Mia', email: 'miaqx@erase.example.test' });
+    await other.storeOf().update(other.type.id, id, {
+      expectedVersion: 1,
+      values: byId(other.type, { email: 'office@erase.example.test' }),
+    });
+    const email = idOf(other.type, 'email');
+    await inChange(other.db, (tx) =>
+      tx.query(
+        `update tenant.record_index_fields set ready = true, ready_at = now()
+          where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    const root = {
+      op: 'eq',
+      left: { field: email },
+      right: { value: 'office@erase.example.test' },
+    };
+    const find = async () => {
+      const filter = { v: 1, root } as never;
+      return (await other.storeOf().list({ typeId: other.type.id, filter })).rows.map((r) => r.id);
+    };
+    const keys = async () =>
+      (await other.rowsOf('record_unique_keys')).record_unique_keys?.filter((k) =>
+        k.includes(email),
+      );
+    expect(await find()).toEqual([id]);
+    const before = await keys();
+    expect(before).toHaveLength(1);
+    const less = without(other.schema, other.type, 'email', 'label', 'label_twice');
+    const erase = (equal: string) =>
+      other.erase({ id, fieldIds: [], goneFields: { equals: [equal] } }, { schema: less.schema });
+
+    // Its history holds the value: it is named for the redaction.
+    expect((await erase('miaqx@erase.example.test')).erased).toContain(email);
+    expect(await keys()).toEqual(before);
+    // The field added again: the index answers for the value that stayed.
+    expect(await find()).toEqual([id]);
+
+    expect((await erase('office@erase.example.test')).erased).toContain(email);
+    expect(await keys()).toEqual([]);
+    expect(await find()).toEqual([]);
+    const row = await other.storeOf().get(other.type.id, id);
+    expect(row?.values[email]).toBeUndefined();
+  });
+
+  it('with `equals` the unique key goes too where only the history tells the field', async () => {
+    const other = await world(store);
+    // Without an index entry nothing in a typed table says which field a column was.
+    const fields = other.type.fields.map((f) => (f.key === 'text' ? { ...f, indexed: false } : f));
+    const type = { ...other.type, fields };
+    const schema = { types: other.schema.types.map((t) => (t.id === type.id ? type : t)) };
+    const values = { text: 'Piaqx', email: 'piaqx@erase.example.test' };
+    const id = await other.create(values, schema);
+    const text = idOf(type, 'text');
+    const keys = async () =>
+      (await other.rowsOf('record_unique_keys')).record_unique_keys?.filter((k) =>
+        k.includes(text),
+      );
+    expect(await keys()).toHaveLength(1);
+    const less = without(schema, type, 'text', 'label', 'label_twice', 'town_label', 'town_twice');
+    const goneFields = { equals: [values.text] };
+    const result = await other.erase({ id, fieldIds: [], goneFields }, { schema: less.schema });
+    expect(result.erased).toContain(text);
+    expect(await keys()).toEqual([]);
+    expect((await other.storeOf().get(type.id, id))?.values[text]).toBeUndefined();
   });
 
   it('a removed field named by its id goes without the others', async () => {
