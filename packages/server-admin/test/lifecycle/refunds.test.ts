@@ -634,6 +634,32 @@ describe('refunds nobody knows the end of', () => {
     await expectGone(w);
   }, 60_000);
 
+  it('held closed by somebody else it waits at the line while a refund is open, and then ends with nothing removed', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    await go(w, {
+      afterLine: async () => {
+        if (refundId) return;
+        refundId = await askRefund(p);
+        await setHosted(t, 'read_only');
+      },
+    });
+    await expectWaitsClosed(w, 1);
+    await setRefund(t, refundId, `state = 'done', provider_refund_id = 're_1'`);
+    await go(w);
+    const { state, error_code, progress, cursor } = await row(w);
+    expect({ state, error_code }).toEqual({
+      state: 'failed',
+      error_code: 'not_closed_for_deletion',
+    });
+    expect(progress).not.toHaveProperty('waitingFor');
+    expect(cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
+    expect(await payments(w)).toBe(1);
+    expect(await hosted(w)).toBe('read_only');
+  }, 60_000);
+
   it('one that closed the database and came no further is known by it: nothing waits for ever', async () => {
     const t = await plannedTenant(rig);
     const p = await rig.paid(t);
