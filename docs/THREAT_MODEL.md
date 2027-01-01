@@ -2416,3 +2416,23 @@ What is **not** protected or not tested yet:
   sentence itself (`packages/server/src/assistant/permit.ts`).
 - What is left: letters of another alphabet that look the same in two names are not told apart by the reader.
 
+## Screens for who may see and do what (track TUI02, first part)
+
+**`access.viewers` (who can see one record).** A new way to ask about many members at once, open to whoever holds
+`manageMembers` while the key `access.explain` is on; no screen calls it yet. It answers at most 20 members a page,
+each by name and email address, as the members page shows them, with the verdict `access.explain` gives and no more: what the asking admin cannot see is not found, or the verdict
+is `null`, and a role is named only when the admin sees all that decides it. A cursor counts for its workspace, type
+and record only. Proof: `packages/server/test/procedures/access-viewers.test.ts`, `access-viewers-worlds.test.ts`
+(two worlds that differ only in what the asker cannot see), `packages/server/test/isolation/access-viewers.test.ts`.
+
+**The page `/settings/network`.** It asks only `signin.networkGet` and `signin.networkSet`; the server decides what is
+saved: a list without the caller's own address is refused, saving needs a fresh sign-in, and a support session can only
+empty a list. A member without `manageMembers` finds no page and gets no answer. Proof:
+`packages/server/test/network/procedures.test.ts`, `apps/client/test/network-page.test.tsx`, `e2e/network.spec.ts`,
+`e2e/access-closed.spec.ts`.
+
+**The page `/settings/audit-log`.** The log comes only from `audit.list` and the export route (the names of people from
+`people.list`, as on other pages). Both mask by what the reader may see now, so a field hidden from the reader
+is in neither the list nor the file; each export is itself logged. A member without `manageMembers`, or a workspace without `audit.log`, finds no page and gets no answer. Proof:
+`packages/server/test/procedures/audit.test.ts`, `audit-export.test.ts`, `apps/client/test/audit-page.test.tsx`,
+`e2e/access-closed.spec.ts`.

@@ -3980,21 +3980,22 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 A workspace with a saved list is reachable for its members only from the listed ranges, also when its
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
-stop. There is no screen yet: the admin of the
-workspace calls `signin.networkGet` and `signin.networkSet` through the API.
+stop. The admin of the workspace
+keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+`signin.networkSet`.
 
 ### A locked-out tenant
 
 1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
    know (their account's address), not on an unverified message: this removes a protection.
 2. Open a support session of that admin in the staff application. It is not checked against the list.
-   There is no screen yet: in it, call `signin.networkGet`, note the ranges it shows, then
-   `signin.networkSet` with `{ cidrs: [], version, reason }`: the `version` it showed and why you do it, in
-   words the workspace may read (it stands in the workspace's own audit log, beside your name). A support
-   session can only empty the list, never save one.
-3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, calls
-   `signin.networkGet`, reads the `address` it shows and saves the corrected list (a sign-in no older than
-   15 minutes). A list that does not hold the caller's own address is refused. This needs the key
+   In it, open `/settings/network` by its address, note the ranges it shows, write why you do it under "Reason", in
+   words the workspace may read (it stands in the workspace's own audit log, beside your name), and press
+   "Remove the list", and confirm. A support session can only remove the list, never save one. The same without the page:
+   `signin.networkSet` with `{ cidrs: [], version, reason }`, the `version` as `signin.networkGet` showed it.
+3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, opens
+   `/settings/network`, reads the address under "Your address now" and saves the corrected list (a sign-in no older
+   than 15 minutes). A list that does not hold the caller's own address is refused. This needs the key
    `signin.network`; without it the workspace stays without a list.
 
 Switching the key off for the tenant does not help: the list stays in force.

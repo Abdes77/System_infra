@@ -1393,7 +1393,7 @@ Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
   "Scopes and link rules (track T12C)"); when the option is absent and a field needs it, the store reads
   `tenant.user_org_units` in the write's transaction.
 - Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
-  for the field are not built yet (`autobuild/UI_DEFERRED.md`).
+  for the field are in "Org units in blocks (track TUI02)".
 
 ### Handing a record to another owner (track TIMPCO)
 
@@ -2680,8 +2680,8 @@ short form of this subsection.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
-  `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
-  (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
+  `packages/server/test/procedures/access-scopes.test.ts`. The role editor offers these reaches
+  ("Who may see and do what, on screen (track TUI02)" below).
 
 ### Tags, named actions and the delegation rule (track T12D)
 
@@ -2781,8 +2781,9 @@ Since this track there are also named actions, and a fourth file,
 - **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
   `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
-  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The screens
-  (tag and action editors, "Check access") are not built (`autobuild/UI_DEFERRED.md`).
+  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The tag and
+  action editors are built ("Who may see and do what, on screen (track TUI02)" below). The page "Check access"
+  is not built (`autobuild/UI_DEFERRED.md`).
 
 ## 8. Configuration
 
@@ -13882,6 +13883,43 @@ than 10 s is not asked for again.
 - The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
 - The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
 - `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
+
+### Who may see and do what, on screen (track TUI02)
+
+The screens over the rules of tracks T12C, T12D, T12F and T12G. No screen decides a right: the server
+does, and it checks every call again.
+
+- **Condition editor** (`packages/builder/src/condition/`; entries `@erp/builder/condition` and, for words without the
+  editor, `@erp/builder/condition/words`). Lines, words for a condition the lines cannot show, or text. Its safety
+  rule: a change is `complete`, `empty` or `incomplete`, and only `complete` carries an expression. An unfinished
+  condition is never sent as a wider one (`test/condition/incomplete.test.tsx`, `test/roles-editor/unfinished.test.tsx`).
+  How to use it: docs/HOWTO.md, "Use the condition editor". Roles for customers write their conditions with it too.
+  A workflow's condition is a formula, not a rule of a role, and does not use it.
+- **Reaches** (`roles-editor/ReachPicker.tsx`, `reach.ts`). Per record type and action: not allowed, every record, own
+  records, records of my units, of my units and the units below, records owned by colleagues, records linked through a
+  field, records that match a condition. A rule none of these stands for is said in words and kept until it is
+  replaced. A choice that is not finished holds publishing back (`store.setInvalid`).
+- **Unit lookup.** "Org units in blocks (track TUI02)" above; the role editor names units from the same list.
+- **Tags and named actions.** A field's tags (`schema-editor/TagsEditor.tsx`), a role's tag rules
+  (`roles-editor/TagRules.tsx`) and `export` with the other named actions (`NamedActions.tsx`). The feature key
+  `access.tags` (off unless granted) governs changing tags and tag rules; what is published applies whatever the key.
+- **Export.** A list offers no Export for a type the member may not export
+  (`packages/blocks/src/blocks/list/CsvTools.tsx`), and a page no PDF when its own record, or everything it reads, may
+  not be exported (`packages/runtime/src/render/OpenPageProvider.tsx`).
+- **Refusals** of publishing, rolling back and giving roles are said at the role (`roles-editor/refusals.ts`, the
+  version history, the members page); refused workflows keep their own cards.
+- **Pages.** Each is a file of `apps/client/src/screens/`; its entry in Settings is registered by the server's handler
+  file.
+
+| Address | Entry key | Feature key | Grant | Entry registered in |
+| --- | --- | --- | --- | --- |
+| `/settings/network` | `network` | `signin.network` | `manageMembers` | `packages/server/src/procedures/signin.ts` |
+| `/settings/audit-log` | `audit-log` | `audit.log` | `manageMembers` | `packages/server/src/procedures/audit.ts` |
+
+  The network page's file names the entry `members` (`export const entry`), so that a list kept without the key can
+  still be read and removed at its address. Staff raise `roles.perUser` on the plan tab of the staff app.
+- **Server only.** `access.explain` and `access.viewers` (section 7, "Tags, named actions and the delegation rule
+  (track T12D)") are procedures that no screen calls yet.
 
 ## The public door and safe pictures (track TWS18)
 

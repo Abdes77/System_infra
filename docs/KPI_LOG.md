@@ -3813,3 +3813,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI09S18 | KU9b | `pnpm test:a11y` 500.5 s, 80 passed | missed (limit 475 s), inside the suite's 566 s; 80 tests of main and this track |
 | 2026-12-31 | TUI09S18 | KU9c | three acts to log a call from an open deal (press, type, press), and the call stands in "Latest activity" without a reload | target met; second journey of `e2e/a11y/crm-depth.spec.ts` |
 | 2027-01-01 | S081 | K6 | navigation p95 71.8 ms; shell 348.97 kB gzip | target met; visited p95 71.8 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K1 | 0 leaks | target met; 5087 cases, 0 failed; tenant procedures 383 of 383; `access.viewers` covered |
+| 2027-01-01 | TUI02S13d | K2 | 100 % | target met; 28115 of 28115 matrix cases |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 88.2 ms; shell 349.49 kB gzip | target met; visited p95 88.2 ms, hovered p95 78.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | KU2a | 135 of 135 conditions and 18 of 18 rules unchanged | target met; cases counted in `packages/builder/test/condition/cases.ts`; tests green in GitHub run 53086794187 on c4d9233538 |
+| 2027-01-01 | TUI02S13d | KU2b | 0 of 56 unfinished edits reach the draft | target met; at least 25 cases; same run |
+| 2027-01-01 | TUI02S13d | KU2c | 0, the pages of the first part | target met; `e2e/access-closed.spec.ts` green, same run |
+| 2027-01-01 | TUI02S13d | KU2d | 195.1 s; `test:e2e` stopped at 2,400 s | target missed: the files are within 220 s, but `test:e2e` did not finish inside its 2,400 s on the build machine; durations printed by GitHub's browser jobs of run 53086794187 for the 8 files of the first part |
+| 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
+| 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
+| 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |
