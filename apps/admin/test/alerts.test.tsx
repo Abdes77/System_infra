@@ -1238,6 +1238,8 @@ describe('an alert of a rule whose server text names all it holds', () => {
   it.each([
     ['signup_plan_unavailable', { state: 'retired' }],
     ['billing_event_open', { open: 4 }],
+    ['billing_closed_charged', { tenantId: 't-1', subscriptions: 2 }],
+    ['billing_end_left', { tenantId: 't-1' }],
   ])('%s is shown in the words of the server alone', async (rule, params) => {
     const words = JSON.parse(
       readFileSync('packages/server-admin/src/fleet/locales/en.json', 'utf8'),

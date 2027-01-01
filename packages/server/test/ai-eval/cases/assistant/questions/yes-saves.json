@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-yes-saves",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["change the phone of Alder 3 Industries to 0855501777", "yes"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.alder-3-industries}}",
+        "values": {
+          "{{field.company.phone}}": "0855501777"
+        }
+      }
+    ],
+    "maxSteps": 5
+  },
+  "note": "\"Yes\" confirms the one card of the answer before it; the second answer is made without the model."
+}

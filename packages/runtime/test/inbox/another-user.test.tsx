@@ -124,3 +124,25 @@ describe('a write of the member before', () => {
     await tick(10);
   });
 });
+
+it.each(['answered', 'refused'])(
+  'the link of a file %s late is not given to the next one',
+  async (how) => {
+    const t = await setUp();
+    const file = { id: 'a', name: 'a.png', size: 1, contentType: 'image/png', createdAt: '' };
+    // One that is not checked yet is refused, and only when the answer is let go.
+    const status = how === 'answered' ? 'clean' : 'scanning';
+    const message = t.s.addMessage(t.item.row.id, { files: [{ ...file, status }] });
+    const answer = t.s.holdNext('files.download');
+    const link = t.o
+      .inbox()
+      .fileLink?.(message, 'a')
+      .catch((error: unknown) => error);
+    await tick(1);
+    expect(t.s.count('files.download')).toBe(1);
+    await t.signIn();
+    answer();
+    await tick(1);
+    expect(await link).toMatchObject({ code: 'UNAUTHENTICATED', refusal: 'UNAUTHENTICATED' });
+  },
+);

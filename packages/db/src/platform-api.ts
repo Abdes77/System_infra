@@ -1266,6 +1266,13 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
       );
       return (r as Row).open === true;
     },
+    async signin_user_name_first(userId, was, name) {
+      const r = await first(
+        'select platform_api.signin_user_name_first($1::uuid, $2::text, $3::text) as named',
+        [userId, was, name],
+      );
+      return (r as Row).named === true;
+    },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
         tenantId,

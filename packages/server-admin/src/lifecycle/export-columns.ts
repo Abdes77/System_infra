@@ -16,7 +16,7 @@
  * Raise it whenever something that was in the archive is taken out: an export under way then starts
  * over, and a finished file of another rule is linked no more (`lifecycle.exportLink`).
  */
-export const EXPORT_RULE = 1;
+export const EXPORT_RULE = 2;
 
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
@@ -34,7 +34,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   ai_messages:
     'tenant_id conversation_id seq id role parts stopped grounds grounds_overflow model tokens created_at',
   ai_proposals:
-    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at',
+    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at procedure input turn_id depends_on decided_by turn_key',
   api_keys:
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:
@@ -136,6 +136,10 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id key name connector host settings secret_names status version created_at updated_at created_by updated_by last_test_at last_test_ok last_test_code',
   integration_oauth:
     'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code refresh_away_since version updated_at',
+  invoicing_payments:
+    'tenant_id id document_id legal_entity_id paid_on amount currency method reference note voided_at voided_by void_reason created_by created_at',
+  invoicing_settings:
+    'tenant_id legal_entity_id payment_terms_days accounts ocr peppol_id print_page_id email_page_id sender_id footer version updated_at updated_by',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',

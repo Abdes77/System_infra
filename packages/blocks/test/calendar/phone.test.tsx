@@ -216,3 +216,85 @@ describe('calendar block: the month on a phone', () => {
     expect(listeners.size).toBe(0);
   });
 });
+
+describe('calendar block: the week on a phone', () => {
+  // As in Chromium at 390 px: a card of 358 px over the hours' column of 64 and seven days of 82.
+  const CARD = { left: 16, right: 374 };
+  const [HOURS, DAY_WIDTH] = [64, 82];
+  /** Lays the week out as a browser does, from either side, moved by the card's own scroll. */
+  function layOut(rtl: boolean) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const at = (left: number, right: number) => ({ left, right }) as DOMRect;
+      const card = this.closest('[data-slot="card"]');
+      if (!card) return at(0, 0);
+      if (this === card) return at(CARD.left, CARD.right);
+      const column = [...(this.parentElement?.children ?? [])].indexOf(this) - 1;
+      const from = HOURS + column * DAY_WIDTH;
+      return rtl
+        ? at(CARD.right - from - DAY_WIDTH - card.scrollLeft, CARD.right - from - card.scrollLeft)
+        : at(CARD.left + from - card.scrollLeft, CARD.left + from + DAY_WIDTH - card.scrollLeft);
+    });
+  }
+  const week = () => q('[data-slot="calendar-week"]') as HTMLElement;
+  const card = () => week().parentElement as HTMLElement;
+  const inView = (day: string) => {
+    const { left, right } = (
+      week().querySelector(`[role="gridcell"][data-day="${day}"]`) as Element
+    ).getBoundingClientRect();
+    return left >= CARD.left && right <= CARD.right;
+  };
+
+  for (const [name, rtl] of [
+    ['left to right', false],
+    ['right to left', true],
+  ] as const) {
+    it(`opens with today in view, and "Today" brings it back, ${name}`, async () => {
+      screen(true);
+      layOut(rtl);
+      await show();
+      // Today is Sunday the 10th, the last day of a week that begins on Monday.
+      await click(q('button[data-view="week"]'));
+      expect(inView('2030-02-10')).toBe(true);
+      expect(inView('2030-02-04')).toBe(false);
+
+      card().scrollLeft = 0;
+      expect(inView('2030-02-10')).toBe(false);
+      await click(q('[data-slot="calendar-today"]'));
+      expect(inView('2030-02-10')).toBe(true);
+
+      // Another week, which has no today, begins at its first day.
+      await click(q('[data-slot="calendar-next"]'));
+      expect(inView('2030-02-11')).toBe(true);
+    });
+  }
+
+  it('does not move under a press on a day that is half in view', async () => {
+    screen(true);
+    layOut(false);
+    await show();
+    await click(q('button[data-view="week"]'));
+    card().scrollLeft = 0;
+    const thursday = week().querySelector<HTMLElement>('[role="gridcell"][data-day="2030-02-07"]');
+    expect(inView('2030-02-07')).toBe(false);
+    await act(async () => thursday?.focus());
+    expect(thursday?.tabIndex).toBe(0);
+    expect(card().scrollLeft).toBe(0);
+  });
+
+  it('gives the entries of the agenda and the items of their menu 36 px', async () => {
+    screen(true);
+    await show();
+    await click(q('button[data-view="agenda"]'));
+    const entries = all('[data-slot="calendar-agenda"] [data-slot="calendar-entry"]');
+    expect(entries).toHaveLength(3);
+    for (const e of entries) expect(e.classList.contains('max-sm:min-h-9')).toBe(true);
+    await act(async () => {
+      entries[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const items = all('[role="menuitem"]');
+    expect(items).toHaveLength(2);
+    for (const i of items) expect(i.classList.contains('max-sm:min-h-9')).toBe(true);
+  });
+});

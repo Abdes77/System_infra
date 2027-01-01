@@ -248,7 +248,7 @@ function ListView({
               <button
                 type="button"
                 // The head's small bold capitals: a button does not take them from the cell by itself.
-                className="inline-flex items-center gap-1 font-bold uppercase"
+                className="inline-flex items-center gap-1 font-bold uppercase max-sm:min-h-9"
                 title={t('list.sortBy', { name: label })}
                 onClick={() => setUserSort(nextSort(sort, field.ref))}
               >

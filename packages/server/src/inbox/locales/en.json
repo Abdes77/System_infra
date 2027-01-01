@@ -56,6 +56,7 @@
     "inbox_media_refused": "The attachment was refused: its type is not one the inbox keeps.",
     "inbox_media_too_large": "The attachment is larger than {max} MB, the most the inbox keeps.",
     "inbox_widget_refused": "The chat is not available here.",
+    "inbox_widget_closed": "The chat is closed right now. Please try again later.",
     "inbox_widget_limited": "Too many messages were sent from here. Please wait a moment and try again."
   },
   "conversation": {

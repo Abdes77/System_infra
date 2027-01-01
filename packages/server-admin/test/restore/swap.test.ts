@@ -134,7 +134,8 @@ const byKind = (kind: TenantTableInfo['restore']) =>
     .map(([name]) => name)
     .sort();
 const RESTORE_TABLES = byKind('restore');
-const KEEP_TABLES = byKind('keep');
+/** Never touched by a run: the kept tables, and the assistant's turns (`transient`, TAS1). */
+const LIVE_TABLES = [...byKind('keep'), 'assistant_turns'];
 /** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
 const GUARD_TABLES = byKind('guard');
 /** Guard tables the swap compares and never writes (`tenant_fn.rule_of_restore`, 3811). */
@@ -170,6 +171,17 @@ const R_IMPORT = newId();
 
 /** S's one hold at the restore point. */
 let sHold = '';
+/** Writes a payment of one of V's invoices; answers its id. */
+async function paymentOf(c: SqlRunner, invoice: string, entity: string): Promise<string> {
+  const row = { ...tenantRows.invoicing_payments?.(v.tenantId).row, id: newId() };
+  const made = insertSql('invoicing_payments', {
+    ...row,
+    document_id: invoice,
+    legal_entity_id: entity,
+  });
+  await c.query(made.text, made.params);
+  return row.id;
+}
 /** V's posted invoice, there at the restore point, and one before it by id. */
 let vInvoice = '';
 let vFirst = '';
@@ -482,7 +494,7 @@ beforeAll(async () => {
   // rows in a transaction of its own, the tenants side by side).
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A: a record, two counters, a configuration with an open draft, a mail event before the point.
@@ -525,6 +537,7 @@ beforeAll(async () => {
     const entity = await newEntity({ query }, v.tenantId);
     const one = await closedInvoice({ query }, v.tenantId, entity);
     const two = await closedInvoice({ query }, v.tenantId, entity);
+    await paymentOf({ query }, two.invoice, entity);
     return [one.invoice, two.invoice].sort() as [string, string];
   });
 
@@ -533,7 +546,7 @@ beforeAll(async () => {
   // After the capture: another row in every restore and kept table of every tenant.
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A since: R1 removed, R2 added; counters moved; the configuration upgraded to version 2 and
@@ -671,7 +684,7 @@ describe('A real run of A', () => {
       const after = await tenantState(a.tenantId);
       for (const [key, row] of keepBefore) {
         const table = key.split('|')[0] as string;
-        if (!KEEP_TABLES.includes(table)) continue;
+        if (!LIVE_TABLES.includes(table)) continue;
         // Events set aside got their `processed_at`, in whichever of the two outbox tables.
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
@@ -680,7 +693,7 @@ describe('A real run of A', () => {
         if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
-      for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
+      for (const table of LIVE_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
         const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
         expect([table, rows.length >= 1]).toEqual([table, true]);
       }
@@ -1332,7 +1345,7 @@ describe('an invoice written between the check and the end of the swap', () => {
       throw new Error('the first invoice is still stored before the second one');
     });
   const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
-    [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
+    [...state].filter(([key]) => /^(rt_invoice|document_renders|invoicing_payments)/.test(key));
 
   it.each([
     {
@@ -1444,6 +1457,40 @@ describe('an invoice written between the check and the end of the swap', () => {
   );
 
   it(
+    'V: a payment written after the check refuses the swap, and stays',
+    async () => {
+      const runId = await realRun(v);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const before = invoicesOf(await tenantState(v.tenantId));
+      let payment = '';
+      try {
+        await asClient(async (c) => {
+          const [row] = await c.query<{ id: string }>(
+            'select legal_entity_id::text as id from tenant.invoicing_payments',
+          );
+          payment = await paymentOf(c, vInvoice, String(row?.id));
+        });
+        const ended = await runToEnd(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'changed_since:invoicing_payments',
+          null,
+        ]);
+        const after = new Map(invoicesOf(await tenantState(v.tenantId)));
+        expect(before.map(([key]) => [key, after.get(key)])).toEqual(before);
+        expect([...after.keys()].filter((key) => key.includes(payment))).toHaveLength(1);
+        expect(after.size).toBe(before.length + 1);
+      } finally {
+        // As at the restore point again, for the next case.
+        await onTenant(v.tenantId, (qv) =>
+          qv('delete from tenant.invoicing_payments where id = $1::uuid', [payment]),
+        );
+      }
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
     'V: a run with the invoices as they were ends done, and not one row of them is written',
     async () => {
       const files = async () => {
@@ -1456,7 +1503,12 @@ describe('an invoice written between the check and the end of the swap', () => {
       expect(await files()).toBe(0);
       const before = invoicesOf(await tenantState(v.tenantId));
       expect(before.map(([key]) => key.split('|')[0])).toEqual(
-        expect.arrayContaining(['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax']),
+        expect.arrayContaining([
+          'rt_invoice',
+          'rt_invoice_line',
+          'rt_invoice_tax',
+          'invoicing_payments',
+        ]),
       );
       const runId = await realRun(v);
       const ended = await runToEnd(runId);

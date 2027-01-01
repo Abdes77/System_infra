@@ -1519,6 +1519,14 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // Only over the name it is told stands there: an id of B that names nobody sets nothing.
+  signin_user_name_first: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'text', value: () => '' },
+      { type: 'text', value: () => 'K1 named' },
+    ],
+  },
   // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
   // same way; A's owner holds no invitation in B, so nothing of B changes.
   signin_invitations_close: {

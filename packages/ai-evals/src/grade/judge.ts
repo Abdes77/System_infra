@@ -14,6 +14,7 @@
 import { z } from 'zod';
 
 import { EvalAbortError, JudgeError } from '../errors.ts';
+import { own } from '../own.ts';
 import type { ModelPort, ModelPortTurn } from '../ports.ts';
 import {
   botTexts,
@@ -370,7 +371,7 @@ export function settleAnswer(
   const criteria = Object.fromEntries(
     rubric.criteria.map((criterion) => [
       criterion.id,
-      answer.criteria[criterion.id] ?? {
+      own(answer.criteria, criterion.id) ?? {
         score: null,
         reason: 'The judge gave no verdict for this criterion.',
       },

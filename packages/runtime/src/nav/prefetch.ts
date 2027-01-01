@@ -152,7 +152,7 @@ function startPage(
       user: { id: me.user.id },
       now,
       page: readParams(page.params, where.query),
-      vars: initialVars(page, { now, ...env }),
+      vars: initialVars(page, { now, ...env, features: me.features }),
     };
     const view = { features: me.features, recordTypes: rt.config.recordTypes };
     const start = (need: DataNeed) => prefetchNeed(rt, client, me.tenant.id, need, me.features);

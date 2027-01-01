@@ -75,6 +75,9 @@ const role = (id: string, key: string, grants: object, rules: object) =>
   ({ id, kind: 'role', key, rev: 1, body: { name: { en: key }, grants, rules } }) as ConfigObject;
 /** Whoever holds it manages members and reads deals. */
 const lesserRole = role(LESSER, 'x_lesser', { manageMembers: true }, { [DEAL]: { read } });
+/** What the lesser admin reads, without managing members. */
+const MEMBER = '0190f300-0000-7000-8000-00000000e603';
+const memberRole = role(MEMBER, 'x_member', {}, { [DEAL]: { read } });
 /** The role that is handed on: what the lesser admin covers, and more than that. */
 const NARROW = role(MOVING, 'x_moving', {}, { [DEAL]: { read } });
 const WIDE = role(MOVING, 'x_moving', {}, { [DEAL]: { read }, [COMPANY]: { read } });
@@ -207,7 +210,7 @@ const WAYS: Record<string, Way> = {
 beforeAll(async () => {
   const seeded = await crmWorkspace(
     await seedPlan(['core', 'signin.scim', 'signin.sso', 'webhooks.core']),
-    [lesserRole, NARROW],
+    [lesserRole, memberRole, NARROW],
   );
   const domain = `${unique('d')}.example`;
   await verifyDomain(seeded, domain);
@@ -288,6 +291,43 @@ describe.each(Object.entries(WAYS))('%s', (_name, way) => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(during).toBe(version);
     expect(order).toEqual(['checked', 'published']);
+  });
+});
+
+describe('a webhook endpoint is written only by who manages members then', () => {
+  const ways: [string, string, (id: string) => [string, object]][] = [
+    ['made', 'create', () => ['create', endpoint()]],
+    ['sent elsewhere', 'update', (id) => ['update', { id, url: `https://${HOOK_HOST}/other` }]],
+    ['renamed', 'update', (id) => ['update', { id, name: 'Renamed' }]],
+    ['stopped', 'update', (id) => ['update', { id, status: 'disabled' }]],
+    ['started again', 'resume', (id) => ['resume', { id }]],
+    ['given a new secret', 'rotate', (id) => ['rotateSecret', { id }]],
+  ];
+  // The ones of the cases before count against the limit.
+  beforeEach(() => rows(w, 'delete from tenant.webhook_endpoints where tenant_id = $1::uuid'));
+  it.each(ways)('%s', async (what, action, inputOf) => {
+    const id = await madeEndpoint();
+    if (what === 'started again') {
+      await rows(
+        w,
+        `update tenant.webhook_endpoints set status = 'paused', paused_reason = 'failing'
+          where tenant_id = $1::uuid and id = $2::uuid returning id`,
+        [id],
+      );
+    }
+    const whole = () => table('webhook_endpoints', '*');
+    const stored = await whole();
+    const [name, input] = inputOf(id);
+    const versioned = name === 'update' ? { ...input, expectedVersion: 1 } : input;
+    hooks.action = `webhook.${action}`;
+    hooks.ahead = () => setUserRoles(w.db, actor, w.mover.userId, [MEMBER]);
+    const res = await lesser(`webhooks.${name}`, versioned);
+    expect(hooks.ahead, 'taken in between').toBeNull();
+    expect.soft(res.status, JSON.stringify(res.data)).toBe(403);
+    expect(await whole()).toEqual(stored);
+    // With the grant the same call is written.
+    await setUserRoles(w.db, actor, w.mover.userId, [LESSER]);
+    expect((await lesser(`webhooks.${name}`, versioned)).status).toBe(200);
   });
 });
 

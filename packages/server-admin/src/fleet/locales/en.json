@@ -72,6 +72,10 @@
       "title": "People cannot sign in: a saved sign-in rule cannot be met",
       "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
     },
+    "staff_not_enrolled": {
+      "title": "A staff member has no authenticator",
+      "body": "The staff member {{staffId}} has had no authenticator for more than a day. Until one is set up, whoever reads that person's mail can sign in as them and set one up; three days after they were added this stops by itself. The page Users of the admin app shows who it is. Ask the person to sign in and set it up, open the setup again there if the three days are over, or disable the account."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
@@ -124,9 +128,13 @@
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
     },
+    "rollout_starter_gone": {
+      "title": "An upgrade in waves stopped: its person is no longer staff",
+      "body": "Rollout {{rolloutId}} stopped because the staff member it runs for was disabled or may not run upgrades any more. No more tenants are upgraded until you act. Open the rollout in the admin app: whoever resumes it is the person it runs for from then on, or cancel it."
+    },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". not_closed_for_deletion: the tenant's database says that no deletion closed the tenant there, for example because it is being moved or was moved away, so none of its rows could be removed; see docs/RUNBOOK.md, \"A tenant that its database does not let go\". Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
@@ -171,6 +179,14 @@
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",
       "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
+    },
+    "billing_closed_charged": {
+      "title": "A closed workspace is still charged",
+      "body": "Tenant {{tenantId}} is closed, but its subscriptions at Stripe that go on being charged number {{subscriptions}}. The customer pays for a workspace nobody can open and cannot stop it. Set the subscription in Stripe to end with its period. What to do: docs/RUNBOOK.md, \"A closed workspace is still charged\"."
+    },
+    "billing_end_left": {
+      "title": "An open workspace is about to lose its subscription",
+      "body": "Tenant {{tenantId}} is open, but the end that a closing set on its subscription at Stripe could not be taken back for more than two hours. The system tries again every hour. If it stays, the subscription ends with its period. What to do: docs/RUNBOOK.md, \"An opened workspace whose subscription still ends\"."
     }
   },
   "reasons": {

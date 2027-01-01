@@ -827,6 +827,11 @@ export interface PlatformApi {
   signin_handoff_proof(handoffId: string): Promise<HandoffProof | null>;
   /** True when the tenant has a pending, unexpired invitation for the address (case ignored). */
   signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
+  /**
+   * Gives a user their first name: only while their name is still `was`, which the caller read and
+   * judged to be empty. True when it was set (migration 5940).
+   */
+  signin_user_name_first(userId: string, was: string, name: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   /**

@@ -348,9 +348,13 @@ const tenants = {
       }),
     ),
   get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
-  /** The plans a new tenant can be given. */
+  /** Every plan by its name; a new tenant can be given those that are not `retired`. */
   plans: adminProcedure('tenants.read').output(
-    z.object({ plans: z.array(z.object({ key: z.string(), name: z.string() })) }),
+    z.object({
+      plans: z.array(
+        z.object({ key: z.string(), name: z.string(), retired: z.literal(true).optional() }),
+      ),
+    }),
   ),
   create: adminProcedure('tenants.write')
     .input(
@@ -364,6 +368,13 @@ const tenants = {
       }),
     )
     .output(tenantSummarySchema),
+  /**
+   * Closes a workspace. Its subscriptions are first set at Stripe to end with their paid period, so that
+   * nothing is charged any more; nothing is paid back. `CONFLICT`, and nothing is closed: `stripe_no_answer`,
+   * `stripe_refused` (Stripe will not end the subscription that `fields` names), `stripe_not_found` (it knows
+   * neither that subscription nor its customer), `subscription_changed`
+   * (it changed again and again meanwhile: try again).
+   */
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
   /**
    * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
@@ -372,6 +383,10 @@ const tenants = {
    * with it needs `billing.override` as well (`FORBIDDEN`), as `trials.extend` does.
    * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
    * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
+   * The end that the closing set on its subscription is taken back; `subscription` says what came of it:
+   * `goes_on` (charged again from the next period), `ends` (the customer had cancelled before, or it was
+   * given a day), `ended` (its period ran out: a new plan must be bought), `pending` (Stripe gave no answer;
+   * it is tried again every hour). Absent: it never had one, or an older server.
    */
   reopen: adminProcedure('tenants.write')
     .input(
@@ -382,7 +397,11 @@ const tenants = {
         until: z.string().optional(),
       }),
     )
-    .output(tenantSummarySchema),
+    .output(
+      tenantSummarySchema.extend({
+        subscription: z.enum(['goes_on', 'ends', 'ended', 'pending']).optional(),
+      }),
+    ),
   /**
    * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
    * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
@@ -771,6 +790,7 @@ export type Overrides = z.infer<typeof overridesSchema>;
 /** The setters answer with what `get` answers after the change (`Overrides`). */
 const overrides = {
   get: adminProcedure('tenants.read').input(tenantId).output(overridesSchema),
+  /** A retired plan is refused (`plan_retired`), but for a workspace that is on it already. */
   setPlan: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), planKey: z.string() }))
     .output(opaque),
@@ -1027,7 +1047,8 @@ const staffRoles = {
 /**
  * One staff user as the user screens show it: `disabled` is the sign-in library's `banned`,
  * `twoFactor` whether an authenticator is enrolled, `createdAt` ISO in UTC. `roleKey` is null for a
- * user without a role (who cannot use the staff API).
+ * user without a role (who cannot use the staff API). `enrolUntil`: until when a user without an
+ * authenticator may set one up with the emailed code (ISO, UTC); null: closed.
  */
 export const staffUserSchema = z.object({
   staffId: z.string(),
@@ -1037,6 +1058,7 @@ export const staffUserSchema = z.object({
   disabled: z.boolean(),
   twoFactor: z.boolean(),
   createdAt: z.string(),
+  enrolUntil: z.string().nullable(),
 });
 export type StaffUser = z.infer<typeof staffUserSchema>;
 
@@ -1060,6 +1082,13 @@ export const staffUserSetDisabledInputSchema = z.object({
 export type StaffUserSetDisabledInput = z.infer<typeof staffUserSetDisabledInputSchema>;
 
 /**
+ * `staffUsers.openEnrolment`: gives a staff user without an authenticator three days again to set
+ * one up; `already_enrolled` for one who has it.
+ */
+export const staffUserOpenEnrolmentInputSchema = z.object({ staffId: z.string() });
+export type StaffUserOpenEnrolmentInput = z.infer<typeof staffUserOpenEnrolmentInputSchema>;
+
+/**
  * The staff users (docs/design/part-12.md 2.3 and 4.2): never on the editor's own account, only
  * with roles the editor covers, never leaving no active manager; refusals answer `VALIDATION`
  * with issues.
@@ -1076,6 +1105,9 @@ const staffUsers = {
   setDisabled: adminProcedure('staff.manage')
     .input(staffUserSetDisabledInputSchema)
     .output(z.object({ staffId: z.string(), disabled: z.boolean() })),
+  openEnrolment: adminProcedure('staff.manage')
+    .input(staffUserOpenEnrolmentInputSchema)
+    .output(z.object({ staffId: z.string() })),
 };
 
 // ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----
@@ -1682,7 +1714,10 @@ const trials = {
       .input(z.object({ id: z.string() }))
       .output(trialOfferSchema),
   },
-  /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
+  /**
+   * Sets the end of a card-less trial that is running or just ended; `reason` is required. `until` is no
+   * earlier than the present end (`before_end`) and at most 365 days from now (`too_far`).
+   */
   extend: adminProcedure('billing.override')
     .input(z.object({ tenantId: z.string(), until: z.string(), reason: z.string() }))
     .output(overridesSchema),
@@ -2108,8 +2143,9 @@ export const retainedArchiveSchema = z.object({
   /**
    * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
    * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts its
-   * entries, a note about a lost or altered file among them), or our own books of the tenant's prepaid
-   * advertising money (`adsfunds`, `adscharges`, `adsrefunds`).
+   * entries, a note about a lost or altered file among them), or the rows of a table that is kept whole:
+   * `payments` (the payments of its invoices), and `adsfunds`, `adscharges` and `adsrefunds` (our books of
+   * its prepaid advertising money).
    */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */

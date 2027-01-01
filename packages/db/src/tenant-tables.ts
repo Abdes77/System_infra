@@ -15,7 +15,8 @@
  * - `transient`: neither copied nor exported, and never emptied: the live rows stay where they are.
  *   The run's own working rows, rows derived from the records that are built again after the run,
  *   and working rows that can be read again from their source. A table of the last sort needs a
- *   replay hook that marks what no longer fits the restored rows.
+ *   replay hook that marks what no longer fits the restored rows. And working rows of a day that
+ *   hold what a user typed, so they stay out of every export.
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -123,6 +124,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
   // TUP3: the pages users made for themselves. A restore gives each a version above every one it
   // had; erasures are run again and the sweep takes away what people who left had, as above.
   personal_pages: { restore: 'restore' },
@@ -287,8 +291,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
-  // tenant content or can be read again from their source.
+  // tenant content, must not leave the database or can be read again from their source.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
   // TIMPS1: what an import staged, read again from the customer's files or the connected source.
@@ -303,6 +309,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // The app roles may read them, unlike the two tables above.
   totals_rollup_rows: { restore: 'transient' },
   totals_rollup_members: { restore: 'transient' },
+  // TAS1: a turn of the assistant, kept for one day; it holds what a user typed. Never in the
+  // export of a tenant, never rewound; the conversation keeps the question and the answer. A backup
+  // of the whole database holds the turns of its moment for as long as the backup is kept.
+  assistant_turns: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

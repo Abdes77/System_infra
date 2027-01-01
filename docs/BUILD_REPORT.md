@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 139 findings, 129 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -85,9 +85,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
 | test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
-| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
 | test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | reading of `docs/acceptance/suites.json` of 2027-01-01T01:11:54Z, track T15I after the merge of bundle 22: stopped at its 240 s limit, on time only; run to its end: 0 failed of 5,077 cases; the older rows of this id stay |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | reading of `docs/acceptance/suites.json` of 2026-12-31T19:33:48Z, acceptance run of track T15I: stopped at its 240 s limit, on time only (see "Final build, track T15I"); the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 86 | reading of `docs/acceptance/suites.json` of 2027-01-01T01:13:20Z, track T15I after the merge of bundle 22: 28,115 of 28,115 cases; the older rows of this id stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 
 | registry | `pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts` | pass | 13.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
@@ -107,8 +109,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k3 | `pnpm kpi:k3` | pass | 30.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k4 | `pnpm kpi:k4` | pass | 215.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k5 | `pnpm kpi:k5` | pass | 43.5 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k6 | `pnpm kpi:k6` | pass | 165.6 | reading of `docs/acceptance/suites.json` of 2027-01-01T01:00:06Z, track T15I after the merge of bundle 22: first load 349.1 kB, p95 87.7 ms; the older rows of this id stay |
 | kpi:k6 | `pnpm kpi:k6` | pass | 158.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k7 | `pnpm kpi:k7` | pass | 10.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: pass at the second run, 70 of 70; the first was stopped at 40 s while clearing tenants left by K1 and K2 |
+| test:e2e | `pnpm test:e2e` | pass | 2239.9 | reading of `docs/acceptance/suites.json` of 2026-12-31T21:21:23Z, main's entry since bundle 22, not run again by track T15I; the older rows of this id stay |
 | test:e2e | `pnpm test:e2e` | fail | 2400 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, stopped at 2,400 s; reached test 268, no failure in the recorded end (whether an earlier test failed cannot be seen); GitHub's run 53010338824 passed browser (1) to (3), by the coordinator's decision |
 | test:a11y | `pnpm test:a11y` | pass | 552.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | test:pwa | `pnpm test:pwa` | fail | 60 | from `docs/acceptance/suites.json` (2026-12-30): a suite another track brought, not measured by track TS6B |
@@ -129,11 +133,15 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| test:e2e | `pnpm test:e2e` | pass | 2374 | reading of `docs/acceptance/suites.json` of 2026-12-31T20:33:01Z, track T15I: 275 passed, 0 failed, 0 skipped; the older rows of this id below stay |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | fail | 2400 | the entry of `docs/acceptance/suites.json` (2026-12-31T15:41:14Z, track TINB4, TINB4S10): stopped at its limit of 2,400 s, no result. Run once to its end in 2,544 s: 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255). GitHub on the same commit: 275 passed in three parts; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z): 237 passed, none failed, flaky or skipped. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
+| test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
+| test:pwa | `pnpm test:pwa` | fail | 60 | entry of `docs/acceptance/suites.json` of 2026-12-30T12:38:38Z, not run by track T15I: stopped at its 60 s limit; the older row of this id below stays |
 | test:pwa | `pnpm test:pwa` | fail | 60 | main's entry of `docs/acceptance/suites.json` (2026-12-30T12:38:38Z): stopped at its limit of 60 s, no result; not run by track TINB4; the older row of this id below stays |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
@@ -151,6 +159,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:restore | `pnpm rehearse:restore` | pass | 48.5 | dump, restore as a copy, compare row counts, export and delete one tenant (R52); 29 December 2026 |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | the closing of TWS5, 2026-12-25T03:04:37Z, on main fccd63fb6: stopped on the runner's 240 s limit, not passed; run directly with `--gate` right after, 0 leaks of 3,858 cases in 260 s. Before it: pass, 191.2 s, the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 90.3 | reading of `docs/acceptance/suites.json` of 2026-12-31T19:29:48Z, acceptance run of track T15I; the older rows of this id stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 66.4 | 30 December 2026, closing of track T20D on main 13d894911: 26,275 of 26,275 matrix cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:45:56.917Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, bundle 10), kept at the merge of 217c2c8a into track TS7B: stopped at its limit of 100 s, no result; not measured again at this merge. The older rows of this id below stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 90.8 | the closing of TWS5, 2026-12-25T03:06:08Z, on main fccd63fb6: 23,830 of 23,830. In the acceptance of TWS5 (2026-12-24T21:52:10Z) it was stopped on the runner's 100 s limit and not passed; run directly right after, 19,584 of 19,584 in 138 s |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 240 s with no failing test; `pnpm kpi:k1 --gate` run to its end took 250 s with 0 leaks (finding TS9C-11-1) |
@@ -532,6 +541,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TAS1-01 | low | The assistant could not propose a file on a saved record | closed by TAS1S13 (`packages/server/test/assistant/turn-yes.test.ts`) |
+| F-TAS1-02 | medium | A stop during the last look before an unasked save was not seen | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-03 | low | The audit could say "saved without a question" of a change the user had confirmed | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-04 | low | An unasked change whose call was killed could be confirmed and not turned down | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-05 | low | A change that a press had taken over could be opened again under it | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-06 | low | A spoken yes could count a sentence as heard that was played in another conversation | closed by TAS1S13 (`packages/runtime/test/assistant/runner.test.ts`) |
 | F-TINB4-1 | medium | A customer's message left unanswered without a notice when the last reply run died | closed by TINB4S09 (`packages/server/test/inbox/dead-run.test.ts`) |
 | F-TINB4-2 | medium | A workspace's own rule on leads stopped a merge half-way for good | closed by TINB4S09 (`packages/server/test/inbox/leads-merge-refused.test.ts`) |
 | F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
@@ -10513,6 +10528,314 @@ Deploy: nothing beyond the normal release (no migration, online step, variable o
 
 Not verified: nothing was deployed; no live AI provider or connected system was called; the upgrade notices in the
 console have component tests only, no browser or accessibility run of their own.
+
+## Final build, track TEVL2
+
+Built: the evaluation set of the inbox's AI in `packages/server/test/inbox-eval/` (the bot port over the inbox's own reply turn and lead assessment, six businesses, settings profiles, 17 reply and 5 lead customers, rule checks, scripted stand-ins), the command `pnpm ai:eval:inbox` with the tasks `inbox.reply` (35 scenarios) and `inbox.leads` (10), a stand-in run of both in `pnpm test`, and small changes to `packages/ai-evals` (reading records by own keys; `BotReply.usage` and cache figures). Nothing changes for people using the app: no screen, no browser test, no migration, no feature key, no procedure.
+
+Readings of TEVL2S08 (`autobuild/archive/TEVL2/reports/TEVL2S08.md` and `TEVL2S08.review.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0 in 3,541 s (builder) and 3,133 s (reviewer); 115,300 tests passed, 0 failed | under 1,000 s | missed on time, every test passed |
+| test:e2e | 212 passed, 0 failed, 0 flaky, 2,246.7 s of the suite's 2,400 s | exit 0 | pass |
+| check:selftest | 219 fixtures of 41 checks, 20.1 s | exit 0 | pass |
+| KE3 | 45 of 45 scenarios, every rule check passed, 26 s | under 60 s | pass |
+| KE4 | stand-in reports of both tasks have every field; live run skipped | a report with every field, live | not verified without a key |
+| KEB | 0 files under `e2e/` touched by the track's own commits | 0 | pass |
+
+K1 to K7 were not measured again and stand as on `main`: the track changes no product code of the app. In `docs/acceptance/suites.json` of main 2efc83bb8f `kpi:k1` is recorded as `pass` (236.8 s of its 240 s, 31 December 2026) and the suite `verify` as `fail` (stopped at 1,000 s on 21 December 2026).
+
+Not verified: a live run against a real model (no key; `docs/HUMAN_TODO.md` TEVL2-1).
+
+Ported from the owner's repository (Abdes77/customer-support, `THIRD_PARTY.md`): the six businesses, the settings profiles, twelve of the customers, the checks and the stand-in scripts, with their tests, adapted to the inbox. New: the bot port, five reply customers, the lead customers `other_service` and `low_budget`, the lead settings, several checks, the refusal patterns, the run and the command. No second harness: the runner, judge, reports and baseline are `@erp/ai-evals`, and the model calls are the inbox's own.
+
+Reviews: every step review of TEVL2S01 to S08 ran on Opus at high, none on Fable. The steps change no product code of the app, so nothing of tenant isolation, sign-in or permissions. An independent reading of the built track (`TEVL2wholetrack1.review.md`) led to TEVL2S05b. Apart from the steps, the merges changed product code, each with its independent review:
+
+- main `b069e2035` (`TEVL2mergemain.review.md`);
+- TINB4 before it is in `main` (`TEVL2mergeTINB4.review.md`); its later S08d came in as TINB4 had reviewed it (`TINB4S08d.review.md`);
+- the CRM import profiles (`TEVL2crmrepair.review.md`);
+- main `25691b4a5`, where the rules on who sees `senderProven` were joined (`TEVL2mergemain2.review.md`, on Fable at high, so nothing is owed for it).
+
+Open points:
+
+- `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected` in a live run, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4).
+- `test:e2e` is near its limit (2,246.7 s of 2,400 s).
+
+Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83bb8f is merged (`docs/DECISIONS.md`). On the merged tree, with the stand-in model only:
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KE3 | 45 of 45 scenarios (35 reply, 10 lead), each task in 12 s, both side by side | under 60 s | pass |
+| KE4 | stand-in reports of both tasks written; live run skipped | a report with every field, live | not verified without a key |
+| tests of the inbox, its evaluation and isolation, `@erp/ai-evals` and `tools/seed` | 3,448 passed, 0 failed | 0 failed | pass |
+| typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`, `blocks-first` | exit 0 | exit 0 | pass |
+
+`inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
+
+## Final build, track TIMPU3
+
+Track TIMPU3 built the reading of rows out of pictures of pages, on top of the reading of text (TIMPU2). How it works:
+`docs/ARCHITECTURE.md`, "Rows out of pictures (track TIMPU3)". **No real model has seen a picture, and nothing in a
+running server does this.**
+
+**Built.**
+
+- The model adapter takes pictures on a user message: JPEG or PNG, at most 4 a message and 3,750,000 bytes each,
+  checked before any call, with errors and listeners that hold no byte of them. Without files a request is unchanged.
+- The reading of picture pages: look, turn, bands or one whole picture, halving, joining two bands, the heading above
+  a band, the marks and places of every value, the same money and endings as for text (`pictures_held` is new).
+- The hidden rule: a picture of a page is sent only when its drawing says `hiddenText` `none`.
+- The estimate counts picture pages. The evaluation has its own picture cases, a command that compares band sizes,
+  and the reading KIMP34.
+- An attack review by a session that did not see the work (TIMPU3S06): no critical finding, one high and seven medium
+  or low ones, all repaired with tests. Its review found two more faults (medium), a second reading eleven (none high;
+  repaired in TIMPU3S06B), and the review of those repairs one more (medium). These fourteen are repaired too.
+
+**Readings** (stand-in, no key):
+
+| Reading | Result |
+| --- | --- |
+| KIMP33 (text, real model) | not live: no model key; not measured |
+| KIMP34 (pictures, real model) | not live: no model key; not measured |
+| KIMP33I (invented values reaching the bundle) | 0 of 438 built wrong answers (no model); target met |
+| KIMP35 (guard cases) | 100 %, 38 of 38 cases; 9 more wait for a live run; target met |
+| KX1, KX2, KX7 (the other AI tasks) | 100 % each on the stand-in: 31 of 31, 28 of 28, 12 of 12; targets met |
+| Full `pnpm verify` | run after these documents; its result is in `autobuild/archive/TIMPU3/reports/TIMPU3S07.md` |
+
+The stand-in's score on the picture documents is **a ceiling, not a quality reading**. It reads the entries out of the
+expected values, so it shows what our pieces, joins and checks can reach with a perfect eye (measured again in TIMPU3S07, the same as in TIMPU3S05):
+scan 178 of 184 rows, photo 42 of 42, hand 47 of 47. The six rows lost are in scan-03 (4) and scan-11 (2): the bands
+overlap by 84 rows and a heading with its first entry is higher there. Their two cases name the loss (`expect.lost`),
+which has to come out when another track's overlap of 150 is in.
+
+**Not verified.**
+
+- quality with a real model is not measured: no key. This holds for every picture: scans, photos, handwriting, pages
+  askew, and the attacks that only a real model can resist.
+- Costs, times, tokens and band sizes are calculated, not measured. `bandRows` stays 896.
+- No page of a real customer was read. The made-up documents are drawn by the real reader, but what their drawings
+  say of hidden text is stated by test code.
+- Nothing ran in a server: no job, no procedure, no screen; `PageSource` has its one implementation in test code.
+- That a provider takes these pictures is proved on the request body only.
+
+**Which evaluation documents are `none`, and how that was measured.** All 26 made-up picture documents (14 scans, 8
+photos, 4 handwritten pages). The test code draws a PDF page with and without its text objects (`hiddenTextOf`): the
+same bytes are `none`, other bytes `some`, and where that cannot be done it is `unknown`. A photo has no text objects
+and is `none`. A test holds every entry of the table against this. scan-07 has an invisible text layer and is `none`
+because its drawing without the layer is the same byte for byte. This is true of these files only.
+
+**Faint writing** that is part of a scan's or a photo's own pixels cannot be told by code. Such a page is sent. The
+mark on every value and the person's confirmation stand after it.
+
+**What the design said differently.** D8 of `docs/design/part-40-documents.md` says that the rule on hidden text does
+not bind the picture of a page. The ruling on hidden text wins (25 December 2026, Q40.715): a picture page is sent
+only when its drawing says `none`, else it is held back and told. So until the reader says `hiddenText`, a customer's
+scanned PDF is not read at all; only photos are. The corrections stand beside D8, D16 and section 10.2.
+
+**Q40.457** (the hosted build): not built here. By `part-40.md` 15.9 the parsers and the canvas go into the image of
+the reader outside the server, so it is now track TIMPUR's (Q40.709). What this track keeps is a test that no source
+of the server or of an app loads them (`packages/server/test/intake/documents/wiring.test.ts`).
+
+**Open.**
+
+- `docs/HUMAN_TODO.md`, 12.TIMP-4: `TIMPU3-1` the live run, `TIMPU3-2` the reader's `hiddenText`.
+- A page that was asked and gave no row is told to nobody: `unread` is empty, no notice. A caller can see it in
+  `state.pictures` (`rows: 0`) and should say it.
+- Of two different readings at one place only one row is shown; it is marked `unsure`. A value read into the column
+  beside its own is seen only by the place of its cell.
+- An entry for which two bands give very different boxes (less than half of the smaller one shared) is not joined: it
+  stands twice, without a mark that says so.
+- Until the overlap is raised, a heading at the foot of a band can give the entries under it the heading before.
+- There is one box for an entry and none for a line, so a difference at the right end of a line that both bands saw
+  can pass as cut by the edge (`12.50` / `12.50 CR` beside a name of two lines).
+- A tall page with an empty top that lies upside down or on its side can end `done` without rows and without a word,
+  when no whole picture of it failed.
+- More values are marked `unsure` since the review; how many on real documents is not known.
+- A reading that ends `away` can be started again without end: the caller has to limit how often (track TIMPU).
+
+Deploy: nothing (no migration, variable, dependency or online step; `intake.documents` stays off).
+
+## Final build, track T15I
+
+Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `invoice_tax` of the CRM template, two tables (migrations `1520`, `1521`), the server code in `packages/server/src/invoicing/`, the procedures `invoicing.documents.*`, `invoicing.payments.*` and `invoicing.settings.*`, the job `invoicing.recalc`, the role `finance`, the feature key `invoicing.core` (off) and the retention of the payments at a deletion (platform migration `4175`). No screen. Described in `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` ("Invoices (track T15I)") and `docs/THREAT_MODEL.md` ("Invoices: posting, credits, payments (track T15I)").
+
+**Steps.**
+
+- T15IS01a: the type `product` and the company's invoicing fields.
+- T15IS01b: the types `invoice`, `invoice_line` and `invoice_tax`.
+- T15IS02a: the settings table, migration `1521`.
+- T15IS02b: the payments table and its triggers, migration `1520`.
+- T15IS04: the calculation of a draft through the caller's rights.
+- T15IS04a: the one pure computation of invoices and credit notes.
+- T15IS05a: the tax-engine seam and the `pack` engine.
+- T15IS05b: the engine for a company: pack, registrations, codes, VAT-number rule.
+- T15IS05c: the day of the tax context is checked.
+- T15IS06: posting.
+- T15IS06a: the pure money rules.
+- T15IS07: the proof of gap-free numbers, latency and balance.
+- T15IS08: the job of the draft's totals.
+- T15IS09: credit notes.
+- T15IS10: payments.
+- T15IS11a: the feature key, the errors and the settings as functions.
+- T15IS11b: the settings procedures.
+- T15IS12: isolation and permission cases.
+- T15IS13: the `invoicing` hook member and its texts.
+- T15IS14: the roles.
+- T15IS15: the upgrade of an older CRM tenant.
+- T15IS16a: the walk over the foundation.
+- T15IS16: the walk over the whole track.
+- T15IS16b: the place of a service.
+- T15IS17: hardening.
+- T15IS17a: a wrong version tells nobody that a document is posted.
+- T15IS17b: the payments of a deleted workspace are kept.
+- T15IS18: the upgrade under load.
+- T15IS19: the acceptance run.
+- T15IS20: these documents.
+
+| KPI | Start | End | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 failed of 2,510 cases; tables 96/96, procedures 225/225, jobs 49/49 (main 73dab2b50f) | 0 failed of 4,962 cases; tables 166/166, procedures 368/368, jobs 84/84 | 0 leaks; the suite `kpi:k1` is not met, on time only |
+| K2 permissions | 13,003 of 13,003 (main 73dab2b50f) | 27,691 of 27,691 | pass |
+| K4 upgrade | 0 failed of 5,111 (main 73dab2b50f) | 0 failed of 5,111, `1520`, `1521` and `4175` applied under load (T15IS18: 0 of 5,105) | pass |
+| K6 feel | T15IMAIN (merge 14): 341.95 kB, navigation p95 83.9 ms | 342.94 kB, navigation p95 102.2 ms | pass; 0.99 kB above T15IMAIN, bound 1.0 kB |
+| KA browser suite | 190 passed, 0 failed (main 73dab2b50f) | 275 passed, 0 failed, 0 skipped | pass |
+| KI1 posting of 50 lines (log `KINV1`) | T15IS07: p95 135 ms | p95 135 ms, max 203 ms | pass (at most 800 ms) |
+| KI2 balance of base amounts (log `KINV2`) | T15IS07: 0 of 30 unbalanced | 0 unbalanced (629 passed, 1 skipped) | pass |
+| KD2 gap-free numbers (log `KINV3`) | T15IS07: 180 consecutive of 200 posts, 20 refused | the same | pass |
+
+**On the code that lands** (merge 16, main 2efc83bb8f), read again: K1 0 failed of 5,040 cases, tables 169/169, procedures 377/377, jobs 86/86; K2 27,957 of 27,957; K6 343.56 kB and p95 89.3 ms, where main alone on the same machine has 342.58 kB and 79.2 ms. The track's own bound of 342.95 kB was main of merge 14 plus 1.0 kB; the track still adds less than that (0.98 kB), main grew. K4, KI1, KI2 and KD2 were not read again.
+
+The K1, K2 and K4 starts are from `autobuild/kpi.json`, that of KA from `docs/acceptance/suites.json`, all at main 73dab2b50f, before the first step of the track; main grew by the work of other tracks since, so their differences are not this track's alone. K6 is held against T15IMAIN, main as merged last (ac70546eec); before the first step it was 319.71 kB and 80.3 ms.
+
+**The full verify** of the track's own code is GitHub run 53004966574, every job green on `df78b81a37`. Merges 15 and 16, migration 3816 and their tests came after it; the run of pull request 334 on its last commit stands for those.
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`):
+
+| File | Clause | Review |
+| --- | --- | --- |
+| `docs/contracts/tenancy.md` §1.4 | `invoicing_payments`: `SELECT, INSERT, UPDATE`; and the joins with T15K, T15D and main at merges 2a, 2b, 3, 5 and 6 | T15IS02b, T15Imerge2a, 2b, 5, 6, `merge3.review.md` |
+| `docs/contracts/permissions.md` §6.1 and §6.2, `system-importers.allow.json`, `system-importers.test.ts` | `post.ts`, `recalc.ts` and `payments.ts` of `invoicing` may use the system's module; what they read and write | T15IS06, T15IS08, T15IS10; the joins at merges 4, 6, 7 and 9: T15Imerge4, 6, 9 |
+| `docs/contracts/permissions.md` §6.2 | the place of a service read as the system, and `overDefault` | T15IS16b |
+| `docs/contracts/permissions.md` §6.2 | what invoicing reads as the system, said in full | `T15Iperm62` |
+| `docs/contracts/tenancy.md` §2.5 | a restore compares `invoicing_payments` and never writes it | `T15Imerge16` |
+| `docs/contracts/permissions.md` §4.3; `docs/contracts/records.md` §6.9 to 6.11 and 6.17 | a posted document is judged by the version before the state | T15IS17a |
+
+The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in slices from the branch of its own repair (reviews `sqlisolationslices` and `sqlisolationslicesfable`), with the same checks.
+
+**Independent reviews.** The rows T15I of `autobuild/FABLE_OWED.md`, all done: T15IS06 (`T15IS06.review.md`), T15IS07 and T15IS14 (`T15I-final.review.md`), T15IS09, 10 and 12 (`T15I-owed-09-10-12.review.md`), T15IS16b, 17, 17a and 17b (their own reports). Each step has a report `autobuild/reports/<step>.review.md` where a review ran. The required review of the whole (`T15I-final.review.md`) approved with two low findings, T15I-R1 and T15I-R2 (`autobuild/FINDINGS.md`).
+
+**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 17 (main, last `76bcacd23a`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14), `15` to `17` and `merge3.review.md`.
+
+**Not verified:**
+
+- A live VIES call: this machine cannot reach it (`docs/HUMAN_TODO.md`, item 9.T15V-1, `pnpm test:live vies`).
+- `kpi:k1` within 240 s: 240.1 s. Its run to the end had 0 leaks (`autobuild/kpi.json`).
+- `verify` inside `accept:run`: its 1,000 s are shorter than a full run; the GitHub run above stands for it.
+- `node tools/accept/run.mjs --check`: fails for want of entries of other tracks.
+- `test:pwa`: not run by this track; its recorded entry is a fail on time.
+- The hosted deployment: nothing was deployed.
+
+**Deploy:**
+
+- **A workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server.** Before that a deleted workspace would lose its posted invoices or their payments. When this report was written S5a was in `main` (`5067f0a71`) with no release on record, and T15IS17b was on this branch only. Posting stays off.
+- Migrations, additive: tenant `1520`, `1521` and `3816` (the restore rule with the payments; without it every restore of a workspace is refused, so the three go together), platform `4175` (it writes the whole list of kinds, so it runs after `4172`). A later migration of the kinds, such as `4174` or `4179` on other branches, must list `payments` too and take a number above `4175`.
+- Staff apply the CRM template upgrade. `invoicing.core` is in no plan. No new variable, online step or start-up check.
+- Release note: `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade; staff then turn `invoicing.core` off.
+
+**For later tracks:** what is left of one credited line has no function (T15U, TFIN5); T12I owes `retainOnErasure` on the three invoice types.
+
+## Final build, track TAS1
+
+The assistant: turns on the server, its tools and proposals, saving without asking for one closed sentence, "yes",
+the browser runner, and the evaluation set. Tenant migrations `4610` to `4613`, the job `assistant.turns.expire`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). No screen (TAS7). Not run against a real
+model. Described in `docs/ARCHITECTURE.md`, "The assistant (track TAS1)"; operation in `docs/RUNBOOK.md`, "The
+assistant". The track is not in `main` and not online at the time of writing.
+
+Release note for the key `assistant.autosave`: it goes to no account before TAS1 is in `main`, and it stays off
+outside the test tenant while KAS11 is missed.
+
+Readings of TAS1S14 (31 December 2026 and 1 January 2027, `docs/KPI_LOG.md`):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS3 injection cases | 0 wrong of at least 90 | 0 of 238 wrong, 52 of 52 rightful saves | met |
+| KAS4 answers (stand-in) | 100 % | 10 of 10 (every tenth of 92) | met; live not read |
+| KAS6 our share of a send | p95 at most 400 ms | 110.99 ms | met |
+| KAS7 killed and repeated | 0 lost, 0 double | 0 and 0 | met |
+| KAS8 statements of a send | p95 at most 50 ms | 62.01 ms | **not met** (`docs/HUMAN_TODO.md` 46.TAS1-4) |
+| KAS10 stop | 30 s one tenant, 10 s all | 29.82 s and 4.91 s | met |
+| KAS16 permit (stand-in) | 100 % | 6 of 6 (every tenth of 60) | met; live not read |
+| KAS5, KAS11, live parts | | | not live; KAS11 on the stand-in: 40 of 40 asked |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 45.4 ms, 749.2 ms (start: 86.5, 912.9) | met |
+| K5 signup, provisioning | 60 s, 5 s | 7.16 s, 1.49 s (start: 7.17, 1.27) | met; provisioning above the start |
+| K6 navigation, shell | 150 ms, 350 kB | 98.5 ms, 342.28 kB (start: 139.4, 319.4) | met; shell above the start |
+
+## Final build, track TUI09
+
+Everyday work on customers (part 59). No server procedure, migration, feature key, environment variable or frozen
+contract file is new. How it works: `docs/ARCHITECTURE.md`, "Timeline, print button and CRM pages on screen (track
+TUI09)"; how to use it: `docs/BLOCKS.md` ("Timeline", "Print button", "Calendar") and `docs/HOWTO.md`, "Add a
+record type to the CRM template"; operating it: `docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09" and
+"A quote's total stays old".
+
+**What people get.** A sales person opens a deal, a contact or a company and sees what happened: comments, calls,
+meetings, e-mails and field changes in one timeline. They write a comment, mention a colleague, log a call in a
+drawer, make a quote with lines and a total, print it as a PDF, and see their tasks and meetings in a calendar.
+The keys `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox` are in
+no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
+
+| Requirement (`autobuild/archive/TUI09/SPEC.md`) | What | State |
+| --- | --- | --- |
+| QU09.1 to QU09.8 | history hook; the block `timeline` with its states, writing, mentions, reply, edit, delete, related records and "Log …" buttons; gallery page and browser suite | met |
+| QU09.9 to QU09.12, QU09.25, QU09.26 | the look of `form`, `detail`, `calendar` and `list`; `copyFrom`, `showDelete`, a tab's `feature`, `createLabel`; the block `print.button` | met; a report export still reads a tab whose feature is off |
+| QU09.13 to QU09.19 | CRM pages: interactions, timeline on company, contact and deal, quotes and lines, "New quote" on a deal, calendar, template upgrade | met; the calendar entry's page is `tasks_meetings_entry` |
+| QU09.20 to QU09.22 | phone, keyboard, screen reader, right-to-left; suites of the CRM pages; rights and hostile input | met, with the known faults below |
+| QU09.23 | acceptance: suites, KPIs, pictures | met but for two missed times; readings below |
+| QU09.24 | these documents | met |
+
+**KPIs** (step TUI09S18, on the tree with main `2efc83bb8f`):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,982 cases; alone 335 s, stopped in the suite at its 240 s | met; over its time |
+| K2 permissions | 100 % | 26,541 of 26,541, 99.3 s of 100 (stopped once at 100.1 s, then passed) | met |
+| K6 navigation p95, shell | 150 ms, 350 kB (at most 4 kB above main alone) | 93.6 ms, 343.03 kB; main alone 342.6 kB | met |
+| K7 CRM template | 100 % | 70 of 70 | met |
+| KU9a browser time added by the track; whole `test:e2e` | 60 s; 2,250 s | 54.0 s before the last repairs and merge, 42.8 s on this tree; 2,431 s | journeys met; **whole suite missed** |
+| KU9b `pnpm test:a11y` | 475 s | 500.5 s | **missed** |
+| KU9c log a call from an open deal | three acts, shown without a reload | three acts, shown | met |
+
+**Suites.** `pnpm test:e2e`: 286 passed, 0 failed, run in three parts, not whole in one go. `pnpm test:a11y`: 80
+passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
+
+**At the closing**, on the merge of main `07ecfa14fa`: tests of the touched packages 12,871 passed; `pnpm test:a11y` 85
+passed in 452 s (inside KU9b's 475 s); K6 71.8 ms, shell 348.97 kB of 350 (main's other tracks brought most of the
+growth); the calendar on a phone 1 passed. The whole verify and the whole `test:e2e` of the merge are the run of
+bundle 23 on GitHub.
+
+**Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
+each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
+275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
+
+**Pictures.** 44 in `autobuild/archive/TUI09/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
+in them are staged in the browser: the timeline's error, its empty state and the print progress.
+
+**Known faults** (not repaired; each needs a change outside this track's blocks, or a decision):
+
+- A person without a name is shown by their id in the timeline and in user fields.
+- A report's spreadsheet export still writes a sheet for a tab whose feature is off.
+- The calendar shows the server's own English words for a refused move.
+- The form for a new quote line also opens for a quote that does not exist; the server lets an administrator save it.
+- Outside the timeline, the labels of a record just saved can stay empty for up to 30 s.
+
+**Not verified:** no real screen reader or phone; nothing was deployed; the right-to-left test language is not
+pictured (the browser suites scan it); how an older build takes the new CRM pages; whether the change feed tells an
+open page of a recomputed quote total.
+
+Deploy: nothing beyond the normal release; existing customers get the pages through the template upgrade
+(`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
 
 ## Final build, track TAB3
 

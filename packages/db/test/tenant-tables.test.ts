@@ -23,6 +23,7 @@ const TRANSIENT = [
   'record_type_move_dirty',
   'totals_rollup_rows',
   'totals_rollup_members',
+  'assistant_turns',
 ];
 
 describe('TENANT_TABLES matches the catalog', () => {
@@ -135,6 +136,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // back a revoked link).
   // TAB3S02a adds `experiment_applies` as `keep`: what a test put into use is not forgotten.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
+  // TAS1S01b: the assistant's turns, `assistant_turns`, are `transient`: what a user typed is kept
+  // for a day and never in the export of a tenant.
   // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
   // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
@@ -145,6 +148,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // "ask before saving" off again).
   // TAS5S01 adds the two `keep` tables of shared screens: a share that was taken back, or a mail that
   // was sent, must not come back with a restore.
+  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
+  // T15IS02b adds the payments of invoices, `invoicing_payments` (`guard`).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -167,8 +172,9 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(82);
   });
 
-  it('has 69 restore, 77 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(69);
+  it('has 70 restore, 77 keep, two counters, ten transient and eight guard', () => {
+    expect(of('restore')).toHaveLength(70);
+    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     expect(TENANT_TABLES.personal_pages).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
@@ -241,6 +247,7 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'invoicing_payments',
     ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(

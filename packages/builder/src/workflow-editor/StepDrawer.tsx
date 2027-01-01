@@ -56,12 +56,17 @@ const LINKS: Record<'next' | Exclude<WorkflowTreeLaneMember, 'start'>, true> = {
 
 /**
  * The copy at the place the body gives the step now: after a refused save the body is loaded
- * again, and somebody else may have put other steps around this one.
+ * again, and somebody else may have put other steps around this one. So with the setting an email step
+ * from before it has not: once somebody else gave it one, the step is no longer without.
  */
 function placed(copy: Step, stored: Step): Step {
   const own = Object.entries(copy).filter(([member]) => !(member in LINKS));
   const links = Object.entries(stored).filter(([member]) => member in LINKS);
-  return Object.fromEntries([...own, ...links]) as unknown as Step;
+  const lacks = copy.type === 'email' && stored.type === 'email' && !('sendToUnconfirmed' in copy);
+  const given = lacks
+    ? Object.entries(stored).filter(([member]) => member === 'sendToUnconfirmed')
+    : [];
+  return Object.fromEntries([...own, ...given, ...links]) as unknown as Step;
 }
 
 export interface StepDrawerProps {

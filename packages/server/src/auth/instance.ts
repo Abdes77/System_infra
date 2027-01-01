@@ -32,7 +32,7 @@ import {
   sayRefused,
   WebhookError,
 } from '../billing/webhook.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
   passwordCodeLook,
@@ -67,6 +67,7 @@ import {
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
 import {
+  authenticatorNotice,
   gateSession,
   guardBodies,
   guardPasskey,
@@ -94,7 +95,7 @@ import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // exports only inside functions, never while the modules load.
 import { oauthProviders } from './signin-providers.ts';
-import { widenTwoFactorAfter } from './two-factor.ts';
+import { settlingTwoFactor, widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
 import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
@@ -429,10 +430,16 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     delegation: Delegation,
     invitation: { organizationId: string; inviterId: string; role?: string | null },
     held: readonly string[],
+    tx: Parameters<typeof placesIn>[0],
+    joined: string | null,
   ): Promise<boolean> {
     const { organizationId, inviterId } = invitation;
-    const after = roleIdsOf(invitation.role);
-    if (delegation.uncovered(held, { before: [], after }).length > 0) return false;
+    const change = { before: [], after: roleIdsOf(invitation.role) };
+    // Who is not a member yet is in no unit or group: what an earlier membership left goes first.
+    // Once they are one (`joined`) somebody may have placed them, before their roles are written.
+    const who = { actorId: inviterId, userId: joined };
+    const places = await placesIn(tx, delegation, who, change, { lock: joined !== null });
+    if (delegation.uncovered(held, change, 'members', places).length > 0) return false;
     return hasMember({ organizationId, userId: inviterId });
   }
 
@@ -913,7 +920,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               if (roleIds.length > 0) {
                 const held = await getUserRoleIds(db, invitation.inviterId);
                 const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
+                if (
+                  !(await db.read((tx) => inviterCovers(delegation, invitation, held, tx, null)))
+                ) {
                   await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
                     const { adapter } = (await self.instance?.$context) ?? {};
                     const where = [
@@ -973,7 +982,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                       throw new NoMember();
                     }
                     const held = await change.roleIdsOf(invitation.inviterId);
-                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
+                    if (!(await inviterCovers(delegation, invitation, held, change.tx, user.id))) {
+                      throw new NoMember();
+                    }
                     return { keepHeld: [], issues: [] };
                   },
                 }),
@@ -993,7 +1004,21 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       }),
       billingPlugin(deps.billing),
       // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
-      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Its mark on the person follows the authenticator whatever fails (`settlingTwoFactor`).
+      settlingTwoFactor(
+        widenTwoFactorAfter(
+          twoFactor({ issuer: 'ERP', allowPasswordless: true }),
+          SIGN_IN_CODE_PATH,
+        ),
+        (ctx: SecondFactorHookContext) =>
+          authenticatorNotice(
+            ctx,
+            ctx.context?.session?.user?.email,
+            'authenticator-removed',
+            sendNotice,
+            tenantOf,
+          ),
+      ),
       // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
       // instance answers any host (library fact L2), and user verification is required at
       // registration and sign-in (L3), so a passkey counts as both factors. The column

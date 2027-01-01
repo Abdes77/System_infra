@@ -490,6 +490,8 @@ describe('personal tables check: webhooks and access code', () => {
       'activity',
       'middleware',
       'notifications',
+      // Since track T15I: posted invoices, their payments and what is computed for them.
+      'invoicing',
     ]) {
       cases[`packages/server/src/${folder}/a.ts`] = server;
     }
@@ -593,6 +595,7 @@ describe('personal tables check: its own lists', () => {
         'import-schedules',
         'imports',
         'intake',
+        'invoicing',
         'jobs',
         'knowledge',
         'middleware',

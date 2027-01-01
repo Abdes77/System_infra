@@ -9,6 +9,7 @@ export {
   resolveOperand,
   runAction,
 } from './actions.ts';
+export type { AssistantApi, AssistantRunnerOptions } from './assistant/client.ts';
 export type {
   AssistantFilesClient,
   FileNotPreparedError,
@@ -26,6 +27,12 @@ export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
+/**
+ * The turns with the assistant (`createAssistantRunner`, `speakable`, `createTypedParts`); their
+ * code is loaded only when used. Whoever uses the runner offers `goOn` or `cancel` for a turn that
+ * stays `working` after an error (see `createAssistantRunner`).
+ */
+export const loadAssistantRunner = () => import('./assistant/client.ts');
 export { navIcon } from './nav/icons.ts';
 export {
   type LandingOptions,

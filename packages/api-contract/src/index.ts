@@ -70,6 +70,7 @@ export {
   eachProcedure,
   type JsonValue,
   type ProcedureJson,
+  procedureMetas,
   procedurePaths,
 } from './json.ts';
 export {
@@ -102,6 +103,7 @@ export {
   publicPaths,
 } from './public.ts';
 export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
+export type { AssistantSend, AssistantTurn } from './schemas/assistant.ts';
 export * as schemas from './schemas/index.ts';
 export { type PersonalAnswer, personalSchema } from './schemas/personal.ts';
 export {

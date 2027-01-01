@@ -249,6 +249,31 @@ describe('preloadStartScreen', () => {
     expect(waited).toBeLessThan(device.START_BLOCKS_WAIT_MS + 1000);
   });
 
+  it('waits for the definitions of the blocks first, and then loads the code', async () => {
+    const device = await started();
+    const { reg, loaded } = registry();
+    let arrive = () => {};
+    const definitions = new Promise<void>((resolve) => (arrive = resolve));
+    const done = device.preloadStartScreen(reg, `/p/${PAGE_ID}`, definitions);
+    await Promise.resolve();
+    expect(loaded()).toEqual([]);
+    arrive();
+    await done;
+    expect(loaded().sort()).toEqual(['x_list', 'x_tabs', 'x_text']);
+  });
+
+  it.each([
+    ['do not come', () => new Promise<void>(() => {})],
+    ['cannot be loaded', () => Promise.reject(new Error('away'))],
+  ])('starts all the same when the definitions %s, within the same time', async (_what, make) => {
+    const device = await started();
+    const { reg, loaded } = registry();
+    const at = performance.now();
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, make());
+    expect(performance.now() - at).toBeLessThan(device.START_BLOCKS_WAIT_MS + 1000);
+    expect(loaded()).toEqual([]);
+  });
+
   it('loads nothing for an address that is no page, or a page the configuration lacks', async () => {
     const device = await started();
     const { reg, loaded } = registry();
@@ -264,6 +289,10 @@ describe('preloadStartScreen', () => {
     expect(device.currentDeviceBoot()).toBeNull();
     const { reg, loaded } = registry();
     await device.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(loaded()).toEqual([]);
+    // Definitions that fail then are nobody's error here either (an unhandled one fails the run).
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, Promise.reject(new Error('away')));
+    await new Promise((r) => setTimeout(r));
     expect(loaded()).toEqual([]);
   });
 });
