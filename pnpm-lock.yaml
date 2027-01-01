@@ -1932,6 +1932,9 @@ importers:
       '@erp/module-registry':
         specifier: workspace:*
         version: link:../module-registry
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/print':
         specifier: workspace:*
         version: link:../print

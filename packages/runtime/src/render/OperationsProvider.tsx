@@ -39,6 +39,7 @@ import {
 import type { CallingApi, Press, RunAround, RunParts } from '../data/modules-run.ts';
 import { type RuntimeShared, useRuntime } from './context.tsx';
 import { createOnce } from './once.ts';
+import { useFocusReturn } from './opener.ts';
 import { NO_PAGE, type PageFacts, pageOf } from './page-of.ts';
 
 /** What a press comes with beside the args: a block gives the first two, a bound event the others. */
@@ -130,7 +131,7 @@ export interface OperationsProviderProps {
   children: ReactNode;
   /** The catalogue to look names up in, by default that of the tenant app. */
   catalogue?: LoadCatalogue;
-  /** What asks the person before an operation runs. */
+  /** What asks the person before an operation runs, in place of the parts of the same name here. */
   parts?: RunParts;
   /** Another run than that of the runtime. */
   runFor?: RunFor;
@@ -157,6 +158,17 @@ export function OperationsProvider({
   // runs nothing, and is told of no operation.
   const calling = canCall(api) ? api : undefined;
   const there = calling && blocks.modules;
+  // The form of an operation, drawn here and loaded with its first use.
+  const [drawn, setDrawn] = useState<ReactNode>(null);
+  const back = useFocusReturn(drawn !== null);
+  const [asks] = useState<RunParts>(() => ({
+    form: async (ask) => {
+      // Taken before the code comes: the form is for who pressed, and for nobody after them.
+      const own = ownCache(client);
+      const { askForm } = await import('./OperationForm.tsx');
+      return askForm(ask, own, setDrawn, back);
+    },
+  }));
   const around = useRef<Around | null>(null);
   around.current = calling
     ? {
@@ -166,7 +178,7 @@ export function OperationsProvider({
         recordTypes: config.recordTypes,
         operations: store,
         modules: there,
-        parts,
+        parts: { ...asks, ...parts },
       }
     : null;
   const [ownRun] = useState(() => createRunFor(client, () => around.current));
@@ -184,6 +196,7 @@ export function OperationsProvider({
   return (
     <RunCtx.Provider value={there ? runFor : null}>
       <BlockRuntimeContext.Provider value={value}>{children}</BlockRuntimeContext.Provider>
+      {drawn}
     </RunCtx.Provider>
   );
 }

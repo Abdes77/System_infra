@@ -14752,6 +14752,13 @@
         "moving": "The workspace is being moved. Try again in a minute.",
         "generic": "This could not be done."
       }
+    },
+    "form": {
+      "sending": "Sending…",
+      "leaveTitle": "Close without sending?",
+      "leaveText": "What you typed is lost.",
+      "keep": "Keep editing",
+      "leave": "Close"
     }
   },
   "audit": {

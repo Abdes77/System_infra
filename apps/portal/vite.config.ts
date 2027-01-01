@@ -100,8 +100,30 @@ export function portalModules(): Plugin {
   };
 }
 
+/** What runs a module's operation and draws its form, with the declarations it loads. */
+const OF_OPERATIONS =
+  /\/packages\/runtime\/src\/(?:data\/modules-run\.ts|render\/OperationForm\.tsx)$/;
+const NO_OPERATIONS = '\0erp-portal-no-operations';
+
+/**
+ * Leaves the run of an operation out of a portal: the page runtime loads it with the first press, and
+ * a portal's client calls no procedure by its name, so no press of a portal gets there. It is member
+ * code with member texts; were it asked for, its empty stand-in would run nothing.
+ */
+export function noOperations(): Plugin {
+  return {
+    name: 'erp-portal-no-operations',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      const found = await this.resolve(source, importer, { ...options, skipSelf: true });
+      return found && OF_OPERATIONS.test(found.id) ? NO_OPERATIONS : null;
+    },
+    load: (id) => (id === NO_OPERATIONS ? 'export {};' : null),
+  };
+}
+
 export default defineConfig({
-  plugins: [tailwind(), react(), locales(), portalModules()],
+  plugins: [noOperations(), tailwind(), react(), locales(), portalModules()],
   define: {
     /** `<UTC timestamp>-<short hash>`, the form the server's build check compares. */
     __BUILD_ID__: JSON.stringify(buildId()),

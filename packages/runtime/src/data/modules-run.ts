@@ -12,7 +12,7 @@ import { newId } from '@erp/db/id';
 import { namespacesOf, type useTranslation } from '@erp/i18n';
 import type { CatalogueOperation } from '@erp/module-registry/catalogue';
 import { toast } from '@erp/ui';
-import { type ProblemMap, problemOf } from '@erp/ui/problem';
+import { issuesOf, type ProblemMap, problemOf } from '@erp/ui/problem';
 import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import type { PageFacts } from '../render/page-of.ts';
 import {
@@ -44,6 +44,25 @@ export interface Press {
   readonly after?: ((row: EventPayload) => unknown) | undefined;
 }
 
+/** Why what a form sent was refused, in words: at an arg it asked for, or beside them all. */
+export interface FormRefusal {
+  readonly args: Readonly<Record<string, string>>;
+  readonly other: readonly string[];
+}
+
+/** A form that stays open while what it sent is settled. */
+export interface FormStays {
+  /** Shows the refusal, and answers at the next press of its button; null when the person leaves. */
+  refused(refusal: FormRefusal): Promise<Values | null>;
+  /** The run is over; answers once the form is gone and the focus is back. */
+  close(): Promise<void>;
+}
+
+/** Filled by a form that stays. Without it a form asks once, and a refusal is said as a message. */
+export interface FormLink {
+  stays?: FormStays | undefined;
+}
+
 /**
  * The parts that ask the person. Each answers null or false when the person takes it back. An
  * operation that needs one that is not there does not run.
@@ -54,6 +73,7 @@ export interface RunParts {
     entry: CatalogueOperation;
     names: readonly string[];
     values: Values;
+    link: FormLink;
   }): Promise<Values | null>;
   /** Asks whether it shall be done with exactly these values, which are then sent. */
   question?(ask: {
@@ -149,6 +169,28 @@ onRuntimeCacheCleared(withdraw);
 const own = (values: Values, name: string): unknown =>
   Object.hasOwn(values, name) ? values[name] : undefined;
 
+type Field = CatalogueOperation['args'][string]['field'];
+const takesMany = (field: Field): boolean =>
+  field.kind === 'nullable'
+    ? takesMany(field.inner)
+    : field.kind === 'list' || (field.kind === 'choice' && field.multiple);
+
+/**
+ * The bound values in the shape of their fields, as far as a page cannot say it itself: an operand
+ * holds no list, so one value for a field that takes several is a list of one; and `null` for a
+ * required field is no value.
+ */
+function boundValues(entry: CatalogueOperation, args: Values): Values {
+  return Object.fromEntries(
+    Object.entries(args).flatMap(([name, value]) => {
+      const field = (entry.args[name] as CatalogueOperation['args'][string]).field;
+      if (value === null && field.kind !== 'nullable') return [];
+      const one = value !== null && value !== undefined && !Array.isArray(value);
+      return [[name, one && takesMany(field) ? [value] : value]];
+    }),
+  );
+}
+
 /** The version that is sent: that of a row only when the operation runs on that very row. */
 function versionOf({ version, row, event }: Press, id: unknown): number | undefined {
   const versionOfRow = (one: Press['event']) =>
@@ -195,8 +237,16 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     return me && operationFor(operations.get(), press.name, me)?.entry;
   };
 
-  /** Steps 2 to 6; the outcome, or the call, which is not made here. */
-  const prepare = async (): Promise<OperationOutcome | (() => Promise<OperationOutcome>)> => {
+  /** What the form of this run says of itself, when it stays. */
+  const link: FormLink = {};
+  const shut = async () => {
+    const { stays } = link;
+    link.stays = undefined;
+    await stays?.close();
+  };
+
+  /** Steps 2 to 4: the end, or what there is to ask and to send. */
+  const prepare = async () => {
     await ask(() => i18n.loadNamespaces('modules'));
     if (around.preview) {
       return end('preview', {
@@ -226,15 +276,19 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     if ((names.length > 0 && !parts.form) || (isAsked && !parts.question) || isShown) {
       return unavailable();
     }
+    return { entry, names, isAsked, values: boundValues(entry, press.args), declared };
+  };
 
-    let values = press.args;
-    if (names.length > 0) {
-      const typed = await ask(async () => parts.form?.({ entry, names, values }));
-      if (!typed) return CANCELLED;
-      values = structuredClone(typed);
-    }
+  /**
+   * Steps 5 and 6 with these values: the end, the call, which is not made here, or `'away'` when
+   * there is no connection any more.
+   */
+  const send = async (
+    { entry, isAsked, declared }: Exclude<Awaited<ReturnType<typeof prepare>>, OperationOutcome>,
+    given: Values,
+  ) => {
     // Whatever the form gave back: only declared args are shown, asked and sent.
-    values = Object.fromEntries(Object.entries(values).filter(([name]) => declared(name)));
+    const values = Object.fromEntries(Object.entries(given).filter(([name]) => declared(name)));
 
     const needsVersion = entry.row?.version === true;
     const version = needsVersion
@@ -261,8 +315,35 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     await ask(() => i18n.loadNamespaces(namespacesOf([{ textKey: entry.doneKey }, texts])));
     // It may have taken long: what allowed it at the start is asked once more.
     if (allowed() !== entry) return unavailable();
-    if (isAway()) return away();
-    return () => call(entry, input, false);
+    if (isAway()) return 'away' as const;
+    return (toForm?: (error: unknown) => void) => call(entry, input, false, toForm);
+  };
+
+  /** The words of a refusal. */
+  const wordsOf = (entry: CatalogueOperation, error: unknown): string => {
+    const map = { ...GENERAL, ...entry.errors };
+    const { key, values } = problemOf(error, map, 'modules:run.errors.generic');
+    return i18n.t(key, values ?? {});
+  };
+
+  /** What a refusal says at a form: an issue at the arg its path starts with, when that was asked. */
+  const refusalOf = (
+    entry: CatalogueOperation,
+    error: unknown,
+    names: readonly string[],
+  ): FormRefusal => {
+    const { code, data } = error as { code?: unknown; data?: object };
+    const args: Record<string, string> = {};
+    const other = new Set<string>();
+    const issues = issuesOf(error);
+    for (const issue of issues) {
+      const text = wordsOf(entry, { code, data: { ...data, issues: [issue] } });
+      const name = typeof issue.path === 'string' ? (issue.path.split('.')[0] as string) : '';
+      if (names.includes(name)) args[name] ??= text;
+      else other.add(text);
+    }
+    if (issues.length === 0) other.add(wordsOf(entry, error));
+    return { args, other: [...other] };
   };
 
   const readAgain = ({ refresh }: CatalogueOperation) => {
@@ -310,6 +391,8 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     entry: CatalogueOperation,
     input: unknown,
     isRepeated: boolean,
+    /** Takes the refusal where a form stays open for it; no message then. */
+    toForm?: (error: unknown) => void,
   ): Promise<OperationOutcome> => {
     // What was sent before is still unknown, so this is no refusal.
     if (isRepeated && allowed() !== entry) {
@@ -323,15 +406,18 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
       const isUnknown = nobodyKnows(error);
       const code = errorCodeOf(error);
       if (isUnknown || isRepeated || code === 'CONFLICT') readAgain(entry);
-      if (isUnknown) return unknown(entry, input);
-      if (!SAID_BY_THE_APP.has(code)) {
-        const map = { ...GENERAL, ...entry.errors };
-        const { key, values } = problemOf(error, map, 'modules:run.errors.generic');
-        toast.error(i18n.t(key, values ?? {}));
+      if (isUnknown) {
+        // The message and its button stand outside the form, which would keep them out of reach.
+        await shut();
+        return unknown(entry, input);
       }
+      if (toForm) toForm(error);
+      else if (!SAID_BY_THE_APP.has(code)) toast.error(wordsOf(entry, error));
       return { status: 'refused', error: toDataError(error) };
     }
     if (!mine()) return UNKNOWN;
+    // Before `then`, which may open a window of its own: the focus is back by then.
+    await shut();
     readAgain(entry);
     toast.success(i18n.t(entry.doneKey));
     try {
@@ -343,14 +429,45 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     return DONE;
   };
 
-  let ready: Awaited<ReturnType<typeof prepare>>;
+  /** Steps 4 to 9: the form, and for as long as it stays, each time its button is pressed. */
+  const proceed = async (): Promise<OperationOutcome> => {
+    const ready = await prepare();
+    if ('status' in ready) return ready;
+    const { entry, names } = ready;
+    let values: Values | null | undefined = ready.values;
+    if (names.length > 0) {
+      const given = ready.values;
+      values = await ask(async () => parts.form?.({ entry, names, values: given, link }));
+    }
+    for (;;) {
+      if (!values) return CANCELLED;
+      const next = await send(ready, structuredClone(values));
+      let refusal: FormRefusal | undefined;
+      if (next === 'away') {
+        if (!link.stays) return away();
+        const offline = i18n.t('modules:run.offline');
+        refusal = { args: {}, other: [offline] };
+      } else if (typeof next !== 'function') {
+        return next;
+      } else {
+        const toForm = (error: unknown) => {
+          refusal = refusalOf(entry, error, names);
+        };
+        const outcome = await next(link.stays && toForm);
+        if (!refusal) return outcome;
+      }
+      const told: FormRefusal = refusal;
+      values = await ask(async () => link.stays?.refused(told));
+    }
+  };
+
   try {
-    ready = await prepare();
+    return await proceed();
   } catch (error) {
     if (!mine()) return CANCELLED;
     console.warn(`operation "${press.name}" did not run`, error);
     return unavailable();
+  } finally {
+    await shut();
   }
-  if (typeof ready !== 'function') return ready;
-  return ready();
 }
