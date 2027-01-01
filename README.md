@@ -1464,6 +1464,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
 2. Pull request 380, Chain E's bundle 6: repairs 19 second piece (customers' domains at a deletion), refunds' display, chain e. Deploy: platform 2091 first, then client project, then both staff processes together
+3. Pull request 382, Chain F's bundle 24: TOF1 first half, repairs of TUI01, TUI26, TUI02's documents, keeper 47 to 58, chain f. Deploy: platform 4200 before the servers; all apps and servers; then once HUMAN_TODO 7.TOF1-1
 
 ## Who builds what
 
@@ -1521,7 +1522,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1436; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1436; 14 places
 - e: last heard from 2027-01-01T09:23Z, orders read 1436 of 1436; 9 places
-- f: last heard from 2027-01-01T09:10Z, orders read 1434 of 1436; 27 places
+- f: last heard from 2027-01-01T09:29Z, orders read 1434 of 1436; 27 places
 
 ## Held by the owner
 
