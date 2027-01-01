@@ -7,6 +7,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PRESSED_MARK } from '../../src/billing/closing.ts';
 import {
   CLOSING_MARK,
   cancelWorkspace,
@@ -184,17 +185,78 @@ describe('while the end of a refused closing stands', () => {
     expect(await mailed(ws.tenantId)).toEqual(['ending']);
   });
 
-  it('he had cancelled to a later day before: the opening puts his own day back', async () => {
+  /** It had a later day of its own before the closing. */
+  const laterDay = async () => {
     const ws = await workspace();
     const own = periodEnd(ws.id) + 40 * 86_400;
     await rig.stripe.subscriptions.update(ws.id, { cancel_at: own });
     await noted(ws.tenantId, 'closing_end');
     await endForClosing(ws.tenantId, [ws.id]);
     expect(markOf(ws.id)).toBe(String(own));
-    await ws.cancel();
-    await ws.hourly();
+    return { ws, own };
+  };
+
+  it('a later day was set before: the opening puts it back', async () => {
+    const { ws, own } = await laterDay();
+    const goes = await goOnAfterOpening(ws.tenantId, [ws.id]);
+    expect(goes).toMatchObject({ takenBack: [ws.id], ending: [ws.id], running: [] });
     expect(endAt(ws.id)).toBe(own);
     expect(markOf(ws.id)).toBeUndefined();
+  });
+
+  it('a later day was set before, and he cancels: the day he confirmed stands, and nothing is charged past it', async () => {
+    const { ws } = await laterDay();
+    await ws.cancel();
+    await ws.hourly();
+    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
+    expect((await endOf(ws.tenantId)).endsAt?.toISOString()).toBe(ws.day);
+    expect(await mailed(ws.tenantId)).toEqual(['ending']);
+  });
+
+  /** The hourly part asks Stripe to take the end back, and `meanwhile` comes before its request arrives. */
+  const crossed = async (
+    ws: Awaited<ReturnType<typeof workspace>>,
+    meanwhile: () => Promise<void>,
+  ) => {
+    let first = true;
+    const spy = onStripe('update', async (real) => {
+      if (first) {
+        first = false;
+        await meanwhile();
+      }
+      return real();
+    });
+    const goes = await goOnAfterOpening(ws.tenantId, [ws.id]);
+    spy.mockRestore();
+    return goes;
+  };
+
+  it('he cancels at the very moment in which the hourly part takes it back: his end stands', async () => {
+    const ws = await workspace();
+    await ws.refusedClosing();
+    expect(await crossed(ws, ws.cancel)).toMatchObject({ ending: [ws.id], running: [] });
+    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
+    expect((await endOf(ws.tenantId)).endsAt?.toISOString()).toBe(ws.day);
+  });
+
+  it('in that moment he goes on and cancels: his end stands; he cancels and goes on: none is set', async () => {
+    const ws = await workspace();
+    await ws.refusedClosing();
+    const both = async () => {
+      await ws.resume();
+      await ws.cancel();
+    };
+    expect(await crossed(ws, both)).toMatchObject({ ending: [ws.id] });
+    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
+    await ws.resume();
+    expect(atStripe(rig, ws.id).metadata[PRESSED_MARK]).toBeFalsy();
+    await ws.refusedClosing();
+    const back = async () => {
+      await ws.cancel();
+      await ws.resume();
+    };
+    expect(await crossed(ws, back)).toMatchObject({ running: [ws.id], ending: [] });
+    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(false);
   });
 });
 

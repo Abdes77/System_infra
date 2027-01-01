@@ -1214,9 +1214,10 @@ async function unpaidNewest(
  * was told to him and stands. A clock that an event of a subscription starts now, at the time of the event,
  * would make the workspace read-only before it, or open one again that was shut. Asked before the row is saved.
  *   A day to come that is nothing but the end of this subscription's own present period does not stand: a clock
- * is thought of only when its newest invoice is owed (`unpaidNewest`), so nobody paid for that period. Our row
+ * is thought of only when its newest invoice is owed (`unpaidNewest`), as a rule that of this very period. Our row
  * counts it as paid when it went from `past_due` or `active` to its end: told a second time after Stripe was
- * silent, or heard by the sweep first.
+ * silent, or heard by the sweep first. (Was the period paid and a later invoice is owed, for more seats say, the
+ * clock decides too, as it does when `invoice.payment_failed` is told first.)
  */
 async function dayStands(
   api: PlatformApi,

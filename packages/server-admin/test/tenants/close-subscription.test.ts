@@ -434,6 +434,34 @@ describe('closing when Stripe does not do it', () => {
     expect(await hourly(id)).toMatchObject({ units: 0, detail: { waiting: 0 } });
   });
 
+  it('the customer pressed before the end was set, and the undoing fails: that end is not his', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    let gone = false;
+    fault = async (method, path) => {
+      if (gone) return 'down';
+      if (!isEnd(method, path)) return undefined;
+      gone = true;
+      await sql(
+        `insert into platform.tenant_billing (tenant_id, end_pressed_at) values ($1, clock_timestamp())
+         on conflict (tenant_id) do update set end_pressed_at = excluded.end_pressed_at`,
+        [id],
+      );
+      return 'lost';
+    };
+    expect(reasonOf(await close(id)).reason).toBe('stripe_no_answer');
+    expect(ends(sub)).toBe(true);
+    const [row] = await sql(
+      `select platform.billing_closing_waits($1::uuid) as waits,
+              (select end_pressed_at is not null from platform.tenant_billing where tenant_id = $1) as pressed`,
+      [id],
+    );
+    expect(row).toEqual({ waits: true, pressed: true });
+    fault = () => undefined;
+    await hourly(id);
+    expect(ends(sub)).toBe(false);
+  });
+
   it('the second of two fails: the first goes on', async () => {
     const id = await workspace();
     const [one, two] = [await buy(id), await buy(id)];
@@ -751,6 +779,19 @@ describe('an older subscription that is `unpaid`', () => {
     await close(id);
     await mock.endPeriod(sub);
     expect(await opened(id)).toBe('ended');
+  });
+
+  it('alone: its end is taken back, and the answer does not say that it still ends', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    at(sub).status = 'unpaid';
+    await sql(`update auth.subscription set status = 'unpaid' where stripe_subscription_id = $1`, [
+      sub,
+    ]);
+    expect((await close(id)).status).toBe(200);
+    expect(ends(sub)).toBe(true);
+    expect(await opened(id)).toBeUndefined();
+    expect(at(sub)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
   });
 });
 

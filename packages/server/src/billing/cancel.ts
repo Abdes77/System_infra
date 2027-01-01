@@ -47,7 +47,7 @@ import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { askAboutSubscription } from './ask-end.ts';
 import { olderEnded } from './cancel-record.ts';
-import { takeOver } from './closing.ts';
+import { PRESSED_MARK, takeOver } from './closing.ts';
 import {
   endAfter,
   endOfSub,
@@ -200,6 +200,10 @@ async function setEnd(
       now = await look(work, id);
       continue;
     }
+    // His cancellation has a name at Stripe (`PRESSED_MARK`), by the token so that the key always says the same.
+    let press: string | undefined;
+    if (wanted === 'end') press = isCurrent(now) ? token : undefined;
+    else if (now.metadata?.[PRESSED_MARK]) press = '';
     let replayed: boolean;
     try {
       const answer = await setSubscriptionEnd(
@@ -207,6 +211,8 @@ async function setEnd(
         field,
         `end:${nameOf(field)}:${id}:${token}`,
         deps,
+        undefined,
+        press === undefined ? undefined : { [PRESSED_MARK]: press },
       );
       replayed = answer.lastResponse?.headers['idempotent-replayed'] === 'true';
       if (!replayed) {
