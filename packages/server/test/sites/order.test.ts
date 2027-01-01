@@ -16,6 +16,7 @@ import {
 } from '../../src/sites/addresses.ts';
 import { createSiteApp, type SiteAppDeps } from '../../src/sites/app.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
+import { reportRoutes } from '../../src/sites/report.ts';
 import { BASE_SITE_ROUTES, siteRoutes } from '../../src/sites/routes.ts';
 import type { LiveSite, OpenSite, SiteRoute } from '../../src/sites/serve.ts';
 import { passEveryLook } from '../../src/sites/stand-in.ts';
@@ -96,8 +97,24 @@ const REAL: Readonly<Record<string, () => string>> = {
   '/_s/preview/:token/*': () => `${PREVIEW_PATH}${names.token}/kontakt`,
 };
 
+/** What is sent to report a site: the question is answered, for no ticket is sent yet. */
+const reportForm = (): RequestInit => ({
+  headers: { origin: `https://${site.host}` },
+  body: new URLSearchParams({
+    ...{ reason: 'fraud', text: 'A made-up report' },
+    ...{ _version: site.versionId, _page: 'home', _section: 'report' },
+  }),
+});
+
 /** Every route of the app, with an address it answers. */
-const ROUTES: readonly { route: SiteRoute; address: string; real?: true }[] = [
+const ROUTES: readonly {
+  route: SiteRoute;
+  address: string;
+  real?: true;
+  /** One of ours that is no route of `BASE_SITE_ROUTES`. */
+  added?: true;
+  init?: () => RequestInit;
+}[] = [
   {
     route: madeUp({ method: 'GET', path: '/_s/made/:id', needs: 'live', feature: null }),
     address: '/_s/made/seven',
@@ -116,6 +133,15 @@ const ROUTES: readonly { route: SiteRoute; address: string; real?: true }[] = [
     get address() {
       return REAL[route.path]?.() ?? '';
     },
+  })),
+  // Asked for the version with a private link, as a site that is not online can be reported.
+  ...reportRoutes({ env: { SITES_SIGNING_KEY: 'k'.repeat(43) } as never }).map((route) => ({
+    route,
+    added: true as const,
+    get address() {
+      return `/_s/report?lang=sv&version=${site.versionId}`;
+    },
+    ...(route.method === 'POST' && { init: reportForm }),
   })),
 ];
 const PAGE = { route: null, address: '/kontakt' };
@@ -160,7 +186,11 @@ const asks = (
   app: ReturnType<typeof newApp>,
   host: string,
   one: (typeof ROUTES)[number] | typeof PAGE,
-) => ask(app, `https://${host}${one.address}`, { method: one.route?.method ?? 'GET' });
+) =>
+  ask(app, `https://${host}${one.address}`, {
+    method: one.route?.method ?? 'GET',
+    ...('init' in one ? one.init?.() : {}),
+  });
 
 /**
  * The plain 404, the same whatever the reason: its bytes, its status and every header. `name` holds
@@ -220,7 +250,7 @@ describe('the routes of the app', () => {
       const answer = await asks(app, site.host, one);
       const text = await answer.text();
       expect(answer.status, one.address).toBe(200);
-      if (one.real) continue;
+      if (one.real || one.added) continue;
       expect(text, one.address).toBe('made up');
       expect(seen.at(-1), one.address).toMatchObject({
         path: one.route.path,
@@ -395,6 +425,8 @@ describe('every "off" is the same plain 404', () => {
       await isPlain404(await asks(app, `nobody.${site.host}`, one), one.address);
       const other = one.route?.method === 'POST' ? 'GET' : 'POST';
       for (const method of [other, 'PUT', 'DELETE', 'OPTIONS', 'PATCH']) {
+        // The form of a report lies at the address it is sent to.
+        if (ROUTES.some((o) => o.address === one.address && o.route.method === method)) continue;
         const answer = await ask(app, `https://${site.host}${one.address}`, { method });
         await isPlain404(answer, `${method} ${one.address}`);
       }

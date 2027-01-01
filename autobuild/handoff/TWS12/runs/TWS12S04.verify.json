@@ -1,0 +1,20 @@
+{
+ "step": "TWS12S04",
+ "kind": "verify",
+ "from": "2027-01-01T04:44Z",
+ "to": "2027-01-01T06:00Z",
+ "seconds": 4584,
+ "exit": 0,
+ "hash": "bc1a4a8c292b596b6867bdc5",
+ "hashAfter": "bc1a4a8c292b596b6867bdc5",
+ "commands": [
+  {
+   "command": "pnpm verify",
+   "exit": 0
+  }
+ ],
+ "counts": [
+  "Test Files  3846 passed | 42 skipped (3888)",
+  "Tests  174963 passed | 92 skipped (175055)"
+ ]
+}

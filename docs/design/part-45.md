@@ -434,7 +434,7 @@ In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-8, each with the default that is bui
 
 **Not proven yet, and by whom it will be** (nobody has checked these in practice; each has a place where it is):
 
-- The hosting network: that it keeps pages with these headers, a wildcard domain, and thousands of own domains, which the present Hobby plan may not carry: the confirmation of 12.TWS1-2, before the first site goes live.
+- The hosting network: that it keeps pages with these headers, a wildcard domain, and thousands of own domains, none of it tried yet on the account's Pro plan (`docs/ACCOUNTS.md`): the confirmation of 12.TWS1-2, before the first site goes live.
 - Stripe: connected accounts of companies in the EU under a platform account registered in the United States: the live check of 12.TWS9-1; until it passes `payments.tenant` stays off.
 - The references to Swedish law: the lawyer of 12.TWS3-1 and 12.TWS10-1.
 - TADC's `customerOf` and its way in for a paid sale: step S01 of TWS13.

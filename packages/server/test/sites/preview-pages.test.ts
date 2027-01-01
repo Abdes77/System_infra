@@ -159,8 +159,12 @@ describe('a private link', () => {
           const html = await open(app, `${link}${path}`);
           expect(html).toContain(`<html lang="${language}"`);
           expect(html).toContain('<meta name="robots" content="noindex"/>');
-          // Its links stay inside: every address at this host lies below the link.
-          for (const address of within(html, one)) {
+          // Its links stay inside: every address at this host lies below the link, but the one to
+          // report it, which names the version and never the token.
+          const report = `https://${one.host}/_s/report?lang=${language}&amp;version=${one.versionId}`;
+          const all = within(html, one);
+          expect(all.filter((address) => address === report)).toHaveLength(1);
+          for (const address of all.filter((each) => each !== report)) {
             expect(address === link || address.startsWith(`${link}/`), address).toBe(true);
             files.add(address);
           }

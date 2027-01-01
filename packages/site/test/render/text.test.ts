@@ -36,6 +36,8 @@ describe('the catalogs', () => {
     const sources = (readdirSync(join(root, 'src'), { recursive: true }) as string[])
       .filter((file) => /\.tsx?$/.test(file))
       .map((file) => readFileSync(join(root, 'src', file), 'utf8'))
+      // The page of a report is the server's (`/_s/report`), with the words of these catalogs.
+      .concat(readFileSync(join(root, '../server/src/sites/report-page.tsx'), 'utf8'))
       .join('\n');
     const unused = Object.keys(en).filter((key) =>
       key.startsWith('language.')

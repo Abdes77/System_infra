@@ -1,0 +1,28 @@
+{
+ "step": "TWS12S06a",
+ "kind": "verify",
+ "github": "53102481335",
+ "commit": "6b64b5545c52175bbc5bd306b1817007d0605d96",
+ "attempt": 1,
+ "base": {
+  "ref": "claude/final-build-bundle-18-a",
+  "sha": "5a5a9a975084fc956b2e351d32a58b780a8891a5"
+ },
+ "exit": 0,
+ "hash": "fe54b767c12b31b453a08d76",
+ "hashAfter": "fe54b767c12b31b453a08d76",
+ "commands": [
+  {
+   "command": "GitHub run 53102481335",
+   "exit": 0
+  },
+  {
+   "command": "node tools/checks/frozen.mjs --reviewed",
+   "exit": 0
+  },
+  {
+   "command": "node tools/checks/e2e-gate.mjs --reviewed",
+   "exit": 0
+  }
+ ]
+}

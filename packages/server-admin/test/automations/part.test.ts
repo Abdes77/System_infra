@@ -38,6 +38,7 @@ describe('the part', () => {
       'credits',
       'automations',
       'revenue',
+      'sites',
       'health',
       'sweep',
     ]);

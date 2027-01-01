@@ -330,6 +330,20 @@ describe('the stand-in of the hosting network', () => {
     expect(await from()).toBe('500 MISS');
   });
 
+  it('keeps no status the network does not keep, and such an answer leaves the old one', async () => {
+    const { clock, answers, from } = standIn();
+    answers(403, { 'vercel-cdn-cache-control': KEEP });
+    await from();
+    expect(await from()).toBe('403 MISS');
+    answers(200, { 'vercel-cdn-cache-control': KEEP });
+    await from();
+    clock.now += 60_000;
+    answers(429);
+    expect(await from()).toBe('429 MISS');
+    answers(503);
+    expect(await from()).toBe('200 STALE');
+  });
+
   it('keeps no error, and tells visitors nothing of its own header', async () => {
     const { answers, from, cache } = standIn();
     answers(503, { 'vercel-cdn-cache-control': KEEP });
