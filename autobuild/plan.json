@@ -2071,7 +2071,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "One request over up to 500 tenants becomes a task for each, made together and answered as one, a mechanism the upgrades use next: opus at high; it opens many tenants in one call, so fable at high reviews.",
+      "why": "One request over up to 500 tenants becomes a task for each, made together and answered as one, a mechanism the upgrades use next: opus at high; it opens many tenants in one call, so its review is owed on Fable and runs on opus at high (order 1420). It shares the package tests with T12HS09a.",
       "depends_on": [
         "T12HS08c"
       ],
@@ -2106,23 +2106,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS08d.md || { echo 'T12HS08d: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/admin/",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        }
+        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS08d.md || { echo 'T12HS08d: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2177,7 +2161,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2188,7 +2172,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A tenant is made by a task that has no tenant yet, may run twice and must not keep a name it did not use; the answers stay: opus at high; it writes and counts across tenant databases, so fable at high reviews.",
+      "why": "A tenant is made by a task that has no tenant yet, may run twice and must not keep a name it did not use; the answers stay: opus at high; it writes and counts across tenant databases, so its review is owed on Fable and runs on opus at high (order 1420). Its gate runs the package tests for T12HS08d too.",
       "depends_on": [
         "T12HS08d"
       ],
@@ -2283,12 +2267,16 @@
         "tools/contract-pending.json",
         "e2e/README.md",
         "e2e/a11y",
+        "e2e/access-closed.spec.ts",
+        "e2e/access-explain.spec.ts",
         "e2e/access-rules.spec.ts",
+        "e2e/access-scopes.spec.ts",
         "e2e/ai-actions.spec.ts",
         "e2e/ai-chat.spec.ts",
         "e2e/ai.ts",
         "e2e/assist.ts",
         "e2e/assistant-files.spec.ts",
+        "e2e/audit-log.spec.ts",
         "e2e/blocks-actions.spec.ts",
         "e2e/blocks-board.spec.ts",
         "e2e/blocks-calendar.spec.ts",
@@ -2332,6 +2320,7 @@
         "e2e/modal.spec.ts",
         "e2e/money-settings.spec.ts",
         "e2e/navigation.spec.ts",
+        "e2e/network.spec.ts",
         "e2e/nonpayment.spec.ts",
         "e2e/org-units.spec.ts",
         "e2e/perf",
@@ -2347,11 +2336,14 @@
         "e2e/seats.spec.ts",
         "e2e/second-factor",
         "e2e/signin.spec.ts",
+        "e2e/signup-trial.spec.ts",
         "e2e/signup.spec.ts",
+        "e2e/sites.spec.ts",
         "e2e/skeleton.spec.ts",
         "e2e/smoke.spec.ts",
         "e2e/support.spec.ts",
         "e2e/two-users.spec.ts",
+        "e2e/two-users-witness.ts",
         "e2e/ui.ts",
         "e2e/unit-field.ts",
         "e2e/website-chat.spec.ts",
@@ -2406,7 +2398,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2417,7 +2409,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The handlers that copy, delete or put back a whole tenant and today run tick code in the request; each keeps its answers and its order of log rows: opus at high; purge and restore are tenant isolation, so fable at high reviews.",
+      "why": "The handlers that copy, delete or put back a whole tenant and today run tick code in the request; each keeps its answers and its order of log rows: opus at high; purge and restore are tenant isolation, so its review is owed on Fable and runs on opus at high (order 1420).",
       "depends_on": [
         "T12HS09a"
       ],
@@ -2429,7 +2421,7 @@
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         {
-          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts",
+          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts packages/server-admin/test/ops",
           "timeout_s": 2100
         },
         {
@@ -2549,7 +2541,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2560,7 +2552,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A one-off rollout beside a wave rollout of the same template, an index swapped without a lock and a frozen contract: opus at high; it changes who may write a tenant configuration, so fable at high reviews.",
+      "why": "A one-off rollout beside a wave rollout of the same template, an index swapped without a lock and a frozen contract: opus at high; it changes who may write a tenant configuration, so its review is owed on Fable and runs on opus at high (order 1420).",
       "depends_on": [
         "T12HS06",
         "T12HS09b"
@@ -2708,7 +2700,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2719,7 +2711,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Over the staff API, the admin app, a rehearsal and a dozen tests, where a test may go only with its subject: opus at high. It takes permission-gated procedures away and changes the gate tests, as the spec says: fable at high reviews.",
+      "why": "Over the staff API, the admin app, a rehearsal and a dozen tests, where a test may go only with its subject: opus at high. It takes permission-gated procedures away and changes the gate tests, as the spec says: its review is owed on Fable and runs on opus at high (order 1420). It shares the package tests with T12HS11b and T12HS12.",
       "depends_on": [
         "T12HS10"
       ],
@@ -2732,8 +2724,8 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/moved.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts packages/server-admin/test/templates/ai-propose.test.ts packages/server-admin/test/logs packages/server/test/support",
-          "timeout_s": 1500
+          "cmd": "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts packages/server-admin/test/templates/ai-propose.test.ts packages/server-admin/test/logs packages/server/test/support packages/server-admin/test/module-views packages/server/test/isolation/logs.test.ts",
+          "timeout_s": 1800
         },
         {
           "cmd": "pnpm test:e2e e2e/admin/overrides.spec.ts e2e/admin/upgrades.spec.ts e2e/extras/admin-audit-usage.spec.ts e2e/support.spec.ts",
@@ -2741,7 +2733,7 @@
         },
         "pnpm check:contract",
         "grep -q 'objectNames' packages/api-contract-admin/src/contract.ts && test -z \"$(git diff HEAD --numstat -- packages/api-contract-admin/src | awk '$2 > 3')\"",
-        "test -z \"$(grep -rlE 'tenantConfig\\b' apps/admin/src)\"",
+        "test -z \"$(grep -rlE 'tenantConfig\\b|api\\.audit\\.list' apps/admin/src)\"",
         "! grep -q 'staffTenantDb\\|getTenantDb' packages/server-admin/src/procedures/tenant-config.ts packages/server-admin/src/procedures/audit.ts",
         {
           "cmd": "pnpm rehearse:archive",
@@ -2762,43 +2754,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/i18n/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2849,7 +2805,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -2860,7 +2816,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The queue page is asked every ten seconds and gets its figures from the platform, the failures and the look before a change become staff tasks, two tasks in one call and one header: opus at high; it takes the last openings out of the request, so fable at high reviews.",
+      "why": "The queue page is asked every ten seconds and gets its figures from the platform, the failures and the look before a change become staff tasks, two tasks in one call and one header: opus at high; it takes the last openings out of the request, so its review is owed on Fable and runs on opus at high (order 1420). It shares the package tests with T12HS11 and T12HS12.",
       "depends_on": [
         "T12HS09b",
         "T12HS11"
@@ -2879,7 +2835,8 @@
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS11b.log; if ERP_TEST_ENV=split pnpm test packages/server-admin/test/jobs.test.ts packages/server-admin/test/ops packages/server-admin/test/reporting-status.test.ts packages/server-admin/test/staff-tasks > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 900
+          "timeout_s": 900,
+          "package_tests": true
         },
         {
           "cmd": "for i in 1 2 3; do pnpm test:e2e e2e/admin/operations.spec.ts || exit 1; done",
@@ -2900,51 +2857,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11b.md || { echo 'T12HS11b: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the full verify on the commit of T12HS13 decides' autobuild/reports/T12HS11b.md || { echo 'T12HS11b: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3000,7 +2913,7 @@
         "packages/db/src"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3011,7 +2924,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The guard refuses an opening also where the code that opens is an allowed tick module, and the test must see openings whose error is swallowed: async scopes, so opus at high; it is the proof of the isolation change, so fable at high reviews.",
+      "why": "The guard refuses an opening also where the code that opens is an allowed tick module, and the test must see openings whose error is swallowed: async scopes, so opus at high; it is the proof of the isolation change, so its review is owed on Fable and runs on opus at high (order 1420). Its gate runs the package tests for T12HS11 and T12HS11b too.",
       "depends_on": [
         "T12HS11b"
       ],
@@ -3024,14 +2937,16 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/reach/no-tenant-db.test.ts && test -f packages/db/test/tenant/refused.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/reach packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/server-admin/test/experiments/figures-permissions.test.ts packages/db/test/tenant packages/db/test/write-path/exports.test.ts tools/accept/test packages/db/test/reporting.test.ts packages/server-admin/test/reporting-status.test.ts apps/admin/test/module-call.test.ts apps/admin/test/task-pending.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/server-admin/test/reach packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/server-admin/test/experiments/figures-permissions.test.ts packages/db/test/tenant packages/db/test/write-path/exports.test.ts tools/accept/test packages/db/test/reporting.test.ts packages/server-admin/test/reporting-status.test.ts apps/admin/test/module-call.test.ts apps/admin/test/task-pending.test.ts packages/server-admin/test/module-views packages/server-admin/test/tenants/reopen-events.test.ts packages/server-admin/test/experiments/given-out.test.ts packages/server-admin/test/experiments/procedures-policy.test.ts",
+          "timeout_s": 1500
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS12.log; if ERP_TEST_ENV=split pnpm test packages/server-admin/test/reach packages/db/test/tenant > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 600
+          "timeout_s": 600,
+          "package_tests": true
         },
         "test ! -e packages/server-admin/src/tenant-access.ts",
+        "test -z \"$(grep -rnE 'customerDb|customerSqlView|staffTenantDb' packages/server-admin/src packages/server-admin/test)\"",
         "test -z \"$(grep -rnE 'getTenantDb|snapshotTenantDb|purgeTenant|staffTenantDb|openTenantPool' packages/server-admin/src/procedures)\"",
         "test -z \"$(grep -rnE 'reportingState\\(|rebuildPointers\\(|queueReader|jobsQueueOf' packages/server-admin/src/procedures)\"",
         "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-access-log');if(!s||s.command.includes('test/tenant-access')||!s.command.includes('test/staff-tasks')||!s.command.includes('test/reach'))process.exit(1)\"",
@@ -3070,7 +2985,7 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
+          "cmd": "pnpm test packages/i18n/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
           "timeout_s": 1500
         },
         {
@@ -3122,6 +3037,7 @@
         "e2e",
         "apps/client",
         "apps/portal",
+        "apps/site",
         "apps/worker",
         "apps/workspace",
         "apps/admin/index.html",
@@ -3137,6 +3053,7 @@
         "apps/admin/src/index.ts",
         "apps/admin/src/main.tsx",
         "apps/admin/src/marker.ts",
+        "apps/admin/src/passkey.ts",
         "apps/admin/src/qr.tsx",
         "apps/admin/src/router.tsx",
         "apps/admin/src/routes",
@@ -3160,7 +3077,9 @@
         "apps/admin/test/overview-refusals.test.tsx",
         "apps/admin/test/page-data.test.tsx",
         "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/passkeys.test.tsx",
         "apps/admin/test/personal-switch.test.tsx",
+        "apps/admin/test/plan-limits.test.tsx",
         "apps/admin/test/plans-link.test.tsx",
         "apps/admin/test/plans.test.tsx",
         "apps/admin/test/request-id.test.tsx",
@@ -3179,6 +3098,7 @@
         "apps/admin/test/template-edit.test.tsx",
         "apps/admin/test/template-source.test.ts",
         "apps/admin/test/tenant-billing.test.tsx",
+        "apps/admin/test/tenant-ended.test.tsx",
         "apps/admin/test/tenant-health.test.tsx",
         "apps/admin/test/tenant-overview-billing.test.tsx",
         "apps/admin/test/tenant-plan.test.tsx",
@@ -3228,7 +3148,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3239,7 +3159,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One tenant change at the end of an existing operation and one email after a named model, tests named: a written spec, so sonnet at medium; opus at high reviews.",
+      "why": "One tenant change at the end of an existing operation and one email after a named model, tests named: a written spec, so sonnet at medium; opus at high reviews. It shares the package tests with T12HS14.",
       "depends_on": [
         "T12HS09b"
       ],
@@ -3252,7 +3172,7 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/lifecycle/export-notice.test.ts && test -f packages/server/test/staff-access/export-email.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/lifecycle/export-notice.test.ts packages/server/test/staff-access packages/server/test/email",
+          "cmd": "pnpm test packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/lifecycle/export-notice.test.ts packages/server/test/staff-access packages/server/test/email packages/server-admin/test/export-delete",
           "timeout_s": 1200
         },
         {
@@ -3273,39 +3193,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the full verify on this commit decides' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3371,7 +3259,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The cases are listed one by one and follow files of the same folder: sonnet at medium. A leak found is repaired here, so the review is of the first kind: fable at high.",
+      "why": "The cases are listed one by one and follow files of the same folder: sonnet at medium. A leak found is repaired here, so its review is owed on Fable and runs on opus at high (order 1420). Its gate runs the package tests for T12HS13 too.",
       "depends_on": [
         "T12HS12",
         "T12HS13"
@@ -3390,7 +3278,8 @@
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS14.log; if ERP_TEST_ENV=split pnpm test packages/server/test/isolation/ops-role.test.ts packages/server/test/isolation/staff-tasks.test.ts > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 600
+          "timeout_s": 600,
+          "package_tests": true
         },
         "grep -q '^K1 time: ' autobuild/reports/T12HS14.md && grep -q '^Product lines changed: ' autobuild/reports/T12HS14.md",
         "grep -q '^- T12HS14' docs/DECISIONS.md",
@@ -3493,7 +3382,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3504,7 +3393,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Some hundred files whose true list only a run in state B gives, where a careless change weakens a test: across packages, so opus at high. No product code may change here: opus at high reviews that no assertion got weaker.",
+      "why": "Some hundred files whose true list only a run in state B gives, where a careless change weakens a test: across packages, so opus at high. No product code may change here: opus at high reviews that no assertion got weaker. It shares the package tests with T12HS15b and runs every test file it changed itself.",
       "depends_on": [
         "T12HS14"
       ],
@@ -3529,6 +3418,11 @@
           "cmd": "pnpm test tools/db tools/seed tools/standby tools/backup tools/credits tools/staff tools/tenant-restore tools/signin",
           "timeout_s": 1200
         },
+        {
+          "cmd": "B=$(git log -1 --format=%H --grep='^T12HS14: '); [ -n \"$B\" ] || { echo 'no commit of T12HS14'; exit 1; }; F=$({ git diff --name-only --diff-filter=d $B -- '*.test.ts' '*.test.tsx'; git ls-files --others --exclude-standard -- '*.test.ts' '*.test.tsx'; } | sort | uniq | grep -vE '^e2e/|[.]slow[.]test[.]|/test/contract/'); [ -n \"$F\" ] || { echo 'no test file changed'; exit 1; }; pnpm test $F",
+          "timeout_s": 5400,
+          "package_tests": true
+        },
         "grep -q '^- T12HS15' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -3542,51 +3436,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxE 'Verify: open, the full verify on the commit of T12HS15b decides' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }",
-        {
-          "cmd": "pnpm test packages/db/",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 1/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/ --shard 2/2",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/records/ packages/permissions/ packages/config/ packages/jobs/ packages/print/ packages/regions/ packages/module-registry/ packages/api-contract/ packages/api-contract-admin/ packages/ai-evals/",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/ packages/ui/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test apps/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test tools/",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 1/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 2/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 3/4",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm test packages/server/ --shard 4/4",
-          "timeout_s": 1800
-        }
+        "grep -qxE 'Verify: open, the full verify on the commit of T12HS15b decides' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -3650,7 +3500,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A refusal of the staff API, on its own process and on the hosting, that must not miss a right and must not outlive its cause: opus at high; tenant isolation, so fable at high reviews.",
+      "why": "A refusal of the staff API, on its own process and on the hosting, that must not miss a right and must not outlive its cause: opus at high; tenant isolation, so its review is owed on Fable and runs on opus at high (order 1420). Its gate runs the package tests for T12HS15 too.",
       "depends_on": [
         "T12HS15"
       ],
@@ -3782,7 +3632,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3793,7 +3643,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A switch in a disaster must neither give a role its rights back nor leave the background work on the lost primary, over the standby tools and the hosting switch: opus at high; tenant isolation, so fable at high reviews.",
+      "why": "A switch in a disaster must neither give a role its rights back nor leave the background work on the lost primary, over the standby tools and the hosting switch: opus at high; tenant isolation, so its review is owed on Fable and runs on opus at high (order 1420). Built beside the run by another session (order 1471).",
       "depends_on": [
         "T12HS15b"
       ],
@@ -3889,7 +3739,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -3900,7 +3750,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "One command that takes a role its reach on a hosted database and may not run too early, over a primary and its standby: opus at high; tenant isolation, so fable at high reviews.",
+      "why": "One command that takes a role its reach on a hosted database and may not run too early, over a primary and its standby: opus at high; tenant isolation, so its review is owed on Fable and runs on opus at high (order 1420). Built beside the run by another session (order 1471).",
       "depends_on": [
         "T12HS05",
         "T12HS15c"
@@ -3924,7 +3774,8 @@
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS16a.log; if ERP_TEST_ENV=split pnpm test packages/db/test/ops-role > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 600
+          "timeout_s": 600,
+          "package_tests": true
         },
         {
           "cmd": "S=$(pnpm --silent db:ops-reach --state --target test) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B' && S=$(pnpm --silent db:ops-reach --state --target split) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B'",
@@ -4041,7 +3892,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -4052,7 +3903,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Turns every local database at once: the proof that erp_admin holds nothing, eight frozen test files, the repairs S15 found: across packages, so opus at high; the proof of the isolation change, so fable at high reviews.",
+      "why": "Turns every local database at once: the proof that erp_admin holds nothing, eight frozen test files, the repairs S15 found: across packages, so opus at high; the proof of the isolation change, so its review is owed on Fable and runs on opus at high (order 1420).",
       "depends_on": [
         "T12HS16a"
       ],
@@ -4072,8 +3923,8 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server/test/isolation/admin-reach.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/role-safety packages/server-admin/test/reach packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/ops packages/db/test/restore packages/db/test/ads-funds-tables.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/role-safety packages/server-admin/test/reach packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/ops packages/db/test/restore packages/db/test/ads-funds-tables.test.ts packages/db/test/invoicing-payments-table.test.ts packages/db/test/sites-yes.test.ts packages/db/test/sites-tables.test.ts packages/db/test/experiment-policy-tables.test.ts packages/db/test/assistant-turns-table.test.ts packages/db/test/lifecycle/deletion-proof.test.ts",
+          "timeout_s": 1500
         },
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts packages/server/test/limits/import-job.slow.test.ts",
@@ -4243,7 +4094,7 @@
         "packages/server/test/contract/support.ts"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -4254,7 +4105,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Runs the whole track together, plays the attacks of design 5.2 and 5.4 and repairs the seams across packages: opus at high; the last look at the isolation change, so fable at high reviews.",
+      "why": "Runs the whole track together, plays the attacks of design 5.2 and 5.4 and repairs the seams across packages: opus at high; the last look at the isolation change, so its review is owed on Fable and runs on opus at high (order 1420).",
       "depends_on": [
         "T12HS16b"
       ],
@@ -4268,7 +4119,7 @@
       "skip_verify": true,
       "checks": [
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08a T12HS08b T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS13 T12HS14 T12HS15 T12HS15b T12HS15c T12HS16a T12HS16b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
-        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/(platform/12[0-9][0-9]_[a-z0-9_]+|tenant/12[0-9][0-9]_[a-z0-9_]+|tenant/45(8[6-9]|9[0-9])_[a-z0-9_]+)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/(platform/12[0-9][0-9]_[a-z0-9_]+|tenant/12[0-9][0-9]_[a-z0-9_]+|tenant/45(8[89]|9[0-9])_[a-z0-9_]+|tenant/(4[6-9]|5[0-9])9[0-9]_[a-z0-9_]+)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "base=$(git log -1 --format=%H --grep='^T12HS16b: '); test -n \"$base\" && test -z \"$(git diff --name-status --no-renames --diff-filter=MDT $base -- packages/db/migrations)\"",
         {
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
@@ -4301,7 +4152,8 @@
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS17.log; if ERP_TEST_ENV=split pnpm test packages/server-admin/test/ops packages/server-admin/test/reach packages/server-admin/test/staff-tasks packages/db/test/ops-role packages/server/test/isolation/admin-reach.test.ts > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
-          "timeout_s": 900
+          "timeout_s": 900,
+          "package_tests": true
         },
         "node tools/checks/frozen.mjs --reviewed",
         "grep -q '^Deploy:' autobuild/reports/T12HS17.md && grep -q '^Plan changes needed:' autobuild/reports/T12HS17.md",
@@ -4411,7 +4263,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -4531,6 +4383,7 @@
         "grep -q 'erp_ops' docs/RUNBOOK.md && grep -q 'OPS_TENANT_DATABASE_URL' docs/RUNBOOK.md && grep -q 'db:ops-reach --give-back' docs/RUNBOOK.md && grep -q 'db:ops-reach --revoke' docs/RUNBOOK.md && grep -q 'db:ops-reach --revoke' docs/HOWTO.md && grep -q 'staff_role()' docs/HOWTO.md && grep -q 'erp_ops' docs/THREAT_MODEL.md && grep -q 'db:ops-reach --revoke' docs/HUMAN_TODO.md",
         "for i in 1 2 3 4 5 6 7 8 9; do grep -q \"T12H-F$i\" autobuild/FINDINGS.md || { echo \"T12H-F$i is missing\"; exit 1; }; done; grep -q '^## Final build, track T12H' docs/BUILD_REPORT.md",
         "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md docs/ARCHITECTURE.md docs/RUNBOOK.md | awk \"\\$2 > (\\$3 ~ /ARCHITECTURE/ ? 40 : 12) { print \\\"too many lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "for s in T12HS08c T12HS08d T12HS09a T12HS09b T12HS10 T12HS11 T12HS11b T12HS12 T12HS14 T12HS15b T12HS15c T12HS16a T12HS16b T12HS17; do grep -qw \"$s\" autobuild/FABLE_OWED.md || { echo \"$s: no line in FABLE_OWED.md\"; exit 1; }; done; grep -q '^Reviews of track T12H owed on Fable: ' docs/BUILD_REPORT.md",
         "grep -q '^- T12HS19' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
