@@ -1,0 +1,58 @@
+STATUS: DONE
+
+# TOF1S09b · Going on with the next offer, on the server
+
+What a customer gains: whoever pays for a workspace can go on with the offer staff named as the next one, while the present one runs and in the read-only time after it. Everything in the workspace stays. When more people are in it than that offer allows, they are told both numbers, and whoever manages members can make room first, also in a read-only or shut workspace. The mails before the end name the next offer.
+
+Base: `bf31f46664`, the join of TOF1S09a (`c2665449e9`), TOF1S09ab (`f7e0b69e2f`) and TOF2S09 (`ae5701d13f`).
+
+## What this step added
+
+- **Migration `platform/4203_next_offer.sql`** (additive): `tenant_next_offer`, the offer `tenant_take_offer` would give a company now, by the same rules in the same order; `tenant_offer_change`, how it came to its present one, for the audit row. `tenant_take_offer` needed no repair and is unchanged.
+- **`billing.takeOffer`** (`billing/take-offer.ts`): the lock of the seats, the count of members and open invitations, `tenant_take_offer`, then the number that holds; one transaction on one connection. With more people than that number nothing stands.
+- **One number under one lock:** whoever invites or joins reads the number again while holding the lock (`auth/seats.ts`, `seatsInForce(tenantId, on)`).
+- **`billing.status.nextOffer`** and the sentence in two mails (`billing/next-offer.ts`, `jobs/billing-notice.ts`).
+- **`members.remove` and `members.revokeInvitation`** are lock-exempt. Nothing else of them changed.
+- **The feature `billing.offers`**, off; no seed and no plan has it.
+
+NOT FROM BLOCKS: none. No screen is in this step.
+
+Existing code: none was searched for; offers, seats and the audit row are this platform's own.
+
+## Runs
+
+RUNS_TABLE
+
+## Done when
+
+1. **`take-offer.test.ts`:** from a running and from an ended offer; plan, offer, no end and one use; the numbers hold at once, in a server that had kept the old ones; every record is read and deleted, those of another kind too. Exported: the offer of the test leaves the export out, and that the other kinds are exported on an offer with chosen kinds is held by `offers/kinds.test.ts`.
+2. **Each refusal leaves every row as it was;** twice in a row and ten at once: one use, one audit row, the same answers. An audit row that was not written is written by the next call.
+3. **Beside an invitation and a joining, and beside a payment, 20 rounds each:** never more people than the number that holds, never an offer in force beside a subscription. Two more cases force the order (asked before the offer, a place after it); with the number read before the lock, as it was, both are red.
+4. **Who cannot call it:** a member, an administrator who does not pay, a support session, somebody not signed in, each refused, and nothing moved; without the feature there is no such procedure. An API key reaches only what is in the public API, and this is not; the assistant has it as `never`.
+5. **`remove-members.test.ts`:** in a read-only and a shut workspace with the right; refused without it and for oneself; `last_admin` is decided under the lock of the roles, which knows no stage (`members-delegation.test.ts`). In a closed workspace: not found, as `billing.status` there. Afterwards `takeOffer` succeeds in the read-only workspace, also when only an open invitation was too many; in a shut one it is refused.
+6. **What a read-only workspace keeps:** the same features as before, and `billing.offers`.
+7. **`next-offer.test.ts`:** present and absent as said; the mails with it, and without it letter for letter as before. `packages/db/test/platform/next-offer.test.ts` asks both functions in every case.
+
+TESTS_CHANGED
+
+Whole run: owed until TOF1S09c
+
+Deploy: run `pnpm db:migrate` before the new servers: one migration, 4203, two new functions. Then `pnpm seed:platform`, which makes the key `billing.offers` known to the database; it gives it to no plan and no customer. Old and new servers beside each other: an old server reads the number of users before the lock, so in the minutes of the release an invitation there, in the very moment an offer is taken on a new one, can come over the new number; nobody has `billing.offers` before staff give it. No new variable, no start-up check. Goes into `main` together with TOF1S09a and TOF1S09ab.
+
+For TOF1S09c: the contract is `nextOffer` of `billing.status`, `billing.takeOffer` and `BILLING_TAKE_OFFER_REFUSALS`. The customer's audit log has no words for the action `billing.offer` yet: one line in `AUDIT_ACTIONS` (`apps/client/src/views/access/audit-words.ts`) and one text. An offer can lack a title. What a plan would cost after the next offer is not told: `toPay` is about the present plan.
+
+## Deviations
+
+- `packages/server/src/auth/{instance,members,types}.ts`, `sso/membership.ts` and `billing/{index,store,open-checkout}.ts` are not under "Owns"; the number under the lock and the question about a payment need them.
+- `tenant_offer_change` is a second read the brief does not name. The audit row that is written later needs the offer from before, which nothing else told.
+- The people are compared after `tenant_take_offer` wrote, in the same transaction, not before: so the number is the one everybody reads, and there is no second way to work it out.
+
+## Not done
+
+NOT_DONE
+
+## Closing block
+
+- New: 4203; `NextOffer`, `OfferChange`, `tenant_next_offer`, `tenant_offer_change` (`@erp/db`); `billing.takeOffer`, `billing.status.nextOffer`, `BILLING_TAKE_OFFER_REFUSALS`; `billing.offers`; `lockSeats`.
+- Changed meaning: `seatLimit` of the sign-in instance and `seatsInForce` take an open transaction; `requireSeat` always answers what was asked, with infinity where there is no number.
+- For the last reviewer: `take-offer.ts` first, then `limitMembers` in `auth/seats.ts`.
