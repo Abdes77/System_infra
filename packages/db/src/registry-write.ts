@@ -23,6 +23,7 @@ import {
   type DatabaseRole,
   type LoginFacts,
   loginProblem,
+  REPLICATOR_ROLE,
   readLogin,
 } from './hosts/roles.ts';
 import { JSON_TYPES } from './json-types.ts';
@@ -370,7 +371,7 @@ async function besideMigrator<T>(
 /**
  * Logs in with the credential `url` of `(id, role)`. Refuses a role that is not safe, one that is
  * not `erp_<role>` for the server itself (the URL's text does not decide it), and one that differs
- * from its line in `DATABASE_ROLES`. Answers whether it reached the database in which `key` is locked:
+ * from its line in `DATABASE_ROLES`, or from `REPLICATOR_ROLE`. Answers whether it reached the database in which `key` is locked:
  * an own id does not tell that, because the same id can be another platform's.
  */
 async function checkLogin(
@@ -426,7 +427,10 @@ async function checkLogin(
   refuseUrl(url, credential);
   const problem = loginProblem(
     login,
-    lines.find((line) => line.credential === role) ?? { bypassRls: false, memberOf: [] },
+    [...lines, REPLICATOR_ROLE].find((line) => line.credential === role) ?? {
+      bypassRls: false,
+      memberOf: [],
+    },
   );
   if (problem !== null) {
     throw new DatabasesError(

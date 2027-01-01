@@ -11,7 +11,7 @@ import { quoteIdent } from '../migrate.ts';
 import { isPostgresError } from '../pg-error.ts';
 import { DATABASE_ROLES, type DatabaseRole } from './database-roles.ts';
 
-export { DATABASE_ROLES, type DatabaseRole } from './database-roles.ts';
+export { DATABASE_ROLES, type DatabaseRole, REPLICATOR_ROLE } from './database-roles.ts';
 
 /** A new random password of 32 bytes (43 characters, all allowed by `PASSWORD_RULE`). */
 export function newRolePassword(): string {
@@ -189,16 +189,19 @@ export async function readLogin(sql: Sql): Promise<LoginFacts> {
 
 /**
  * How a login differs from its line, as `checkExisting` judges a role that exists: an attribute it
- * must not have (or lacks), or a role it must not be a member of. Null when it does not.
+ * must not have (or lacks), or a role it must not be a member of. Null when it does not. What the
+ * line allows beside it once the database has a standby (`withStandby`) is no difference.
  */
 export function loginProblem(
   login: LoginFacts,
-  line: Pick<DatabaseRole, 'bypassRls' | 'memberOf'>,
+  line: Pick<DatabaseRole, 'bypassRls' | 'memberOf' | 'withStandby'>,
 ): 'attribute' | 'member' | null {
   const { superuser, createRole, createDb, replication } = login;
-  if (superuser || createRole || createDb || replication) return 'attribute';
+  if (superuser || createRole || createDb) return 'attribute';
+  if (replication && line.withStandby?.replication !== true) return 'attribute';
   if (login.bypassRls !== line.bypassRls) return 'attribute';
-  return login.memberOf.some((group) => !line.memberOf.includes(group)) ? 'member' : null;
+  const allowed = [...line.memberOf, ...(line.withStandby?.memberOf ?? [])];
+  return login.memberOf.some((group) => !allowed.includes(group)) ? 'member' : null;
 }
 
 async function createRole(tx: TransactionSql, { role, ident }: Planned, password: string) {

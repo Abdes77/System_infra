@@ -5,13 +5,17 @@ import { inspect } from 'node:util';
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { roles as localRoles } from '../../../../tools/db/lib.mjs';
+import { ROLE_REQUIREMENTS } from '../../../../tools/standby/roles.mjs';
 import { commandEnv, loadDbEnv } from '../../src/env.ts';
 import {
   DATABASE_ROLES,
   type DatabaseRole,
   DatabaseRolesError,
   ensureDatabaseRoles,
+  type LoginFacts,
+  loginProblem,
   newRolePassword,
+  REPLICATOR_ROLE,
 } from '../../src/hosts/roles.ts';
 import { UnsafeDbRoleError } from '../../src/index.ts';
 import { assertSafeDbRoleAt } from '../../src/role-safety.ts';
@@ -68,6 +72,41 @@ describe('DATABASE_ROLES', () => {
     expect(names((r) => r.memberOf.length > 0)).toEqual(['erp_backup']);
     expect(role('erp_backup').memberOf).toEqual(['pg_read_all_data']);
     expect(names((r) => r.connection === 'pooled')).toEqual(['erp_client', 'erp_admin']);
+  });
+
+  // The merge of TS6B and TS7C: the gate of the registry meets the roles of a pair.
+  it('the gate knows erp_replicator as standby:check asks for it, and nobody else with its rights', () => {
+    const { primary, standby } = ROLE_REQUIREMENTS;
+    const groups = [...primary.erp_replicator.memberOf, ...standby.erp_replicator.memberOf];
+    expect([...REPLICATOR_ROLE.memberOf]).toEqual([...new Set(groups)].sort());
+    expect(DATABASE_ROLES.map((r) => r.name)).not.toContain(REPLICATOR_ROLE.name);
+
+    const plainLogin: LoginFacts = {
+      ...{ user: 'x', sessionUser: 'x', superuser: false, bypassRls: false },
+      ...{ createRole: false, createDb: false, replication: false, memberOf: [] },
+    };
+    const pair = { bypassRls: true, replication: true, memberOf: [...REPLICATOR_ROLE.memberOf] };
+    const replicator = { ...plainLogin, ...pair };
+    expect(loginProblem(replicator, REPLICATOR_ROLE)).toBeNull();
+    for (const wrong of [
+      { bypassRls: false },
+      { superuser: true },
+      { createRole: true },
+      { createDb: true },
+    ]) {
+      expect(loginProblem({ ...replicator, ...wrong }, REPLICATOR_ROLE)).toBe('attribute');
+    }
+    const more = { memberOf: [...pair.memberOf, 'erp_migrator'] };
+    expect(loginProblem({ ...replicator, ...more }, REPLICATOR_ROLE)).toBe('member');
+
+    const signals = { ...plainLogin, memberOf: ['pg_signal_backend'] };
+    for (const line of DATABASE_ROLES) {
+      const own = { bypassRls: line.bypassRls, memberOf: [...line.memberOf] };
+      expect(loginProblem({ ...plainLogin, ...own, replication: true }, line)).toBe('attribute');
+      // Of these only the migrator may end the sessions of others, for the fence of a switch-over.
+      const allowed = line.name === 'erp_migrator' ? null : 'member';
+      expect(loginProblem({ ...signals, bypassRls: line.bypassRls }, line)).toBe(allowed);
+    }
   });
 
   it('newRolePassword gives 32 random bytes that the password rule accepts', () => {

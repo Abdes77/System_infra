@@ -19,6 +19,8 @@ export interface DatabaseRole {
   memberOf: readonly string[];
   /** False when a database may do without it. */
   required: boolean;
+  /** What a login may have beside its line once its database has a standby; nothing makes or asks for it. */
+  withStandby?: { replication?: boolean; memberOf?: readonly string[] };
 }
 
 const APP_ROLE = { ownsDatabase: false, bypassRls: false, memberOf: [], required: true } as const;
@@ -34,6 +36,8 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
     credential: 'migrator',
     connection: 'direct',
     ownsDatabase: true,
+    // The fence of a switch-over ends the sessions of the other roles (tools/standby/fence.mjs).
+    withStandby: { memberOf: ['pg_signal_backend'] },
   },
   { ...APP_ROLE, name: 'erp_client', credential: 'client', connection: 'pooled' },
   { ...APP_ROLE, name: 'erp_admin', credential: 'admin', connection: 'pooled' },
@@ -53,3 +57,21 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
     required: false,
   },
 ];
+
+/**
+ * `erp_replicator`, which copies a database to its standby (docs/design/part-31.md 2.3) and sees past
+ * row security. Apart from `DATABASE_ROLES`, so that no database gets it without a standby: nothing
+ * here makes it. Its credential stands in the registry only for a database that has a standby, and the
+ * gate compares its login with this line. The rights are those both sides of a pair need
+ * (`ROLE_REQUIREMENTS` of tools/standby/roles.mjs), because the sides change places at a switch.
+ */
+export const REPLICATOR_ROLE: DatabaseRole = {
+  name: 'erp_replicator',
+  credential: 'replicator',
+  connection: 'direct',
+  ownsDatabase: false,
+  bypassRls: true,
+  memberOf: ['pg_create_subscription', 'pg_monitor', 'pg_read_all_data', 'pg_write_all_data'],
+  required: false,
+  withStandby: { replication: true },
+};
