@@ -3,7 +3,7 @@
 // `active` and `ok` until access ends. Every day comes from `platform_api.workspace_end` (migration 5990), the
 // one place that decides who is gone and since when; nothing is counted here and Stripe is not asked.
 import type { KeptData, SubscriptionEnd } from '@erp/api-contract-admin';
-import { authDb, platformApi, type WorkspaceEnd } from '@erp/db';
+import { authDb, platformApi, type SqlRunner, type WorkspaceEnd } from '@erp/db';
 import { NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
 import { autoDeleteOnSql, switchedOffSql } from '../lifecycle/operations.ts';
 
@@ -67,4 +67,52 @@ export async function endOf(tenant: {
       ? { keep: await keptOf(tenant.id, end) }
       : {}),
   };
+}
+
+/**
+ * True of a subscription `s` that goes on being charged, or would once a debt of it is paid: current or
+ * `unpaid`, without an end. One with a day of its own (`cancel_at`) counts too: it is charged until that day.
+ */
+const CHARGES = `(s.status in ('active', 'trialing', 'past_due', 'unpaid')
+  and not coalesce(s.cancel_at_period_end, false)
+  and coalesce(s.stripe_subscription_id, '') <> '')`;
+
+/**
+ * Whether the tenant had a subscription and each of them is over, a debt beside it or not (one whose first
+ * payment never came does not count): to be charged again it must buy a plan. Not whether access ended.
+ */
+export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const [row] = await conn.query<{ over: boolean | null }>(
+    `select bool_and(s.status = 'canceled') as over from auth.subscription s
+      where s.reference_id = $1::uuid
+        and s.status not in ('incomplete', 'incomplete_expired', 'paused')`,
+    [tenantId],
+  );
+  return row?.over === true;
+}
+
+/** The Stripe ids of the tenant's subscriptions that go on being charged. */
+export async function chargingSubscriptions(conn: SqlRunner, tenantId: string): Promise<string[]> {
+  const rows = await conn.query<{ id: string }>(
+    `select s.stripe_subscription_id as id from auth.subscription s
+      where s.reference_id = $1::uuid and ${CHARGES} order by s.id`,
+    [tenantId],
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Closed tenants with a subscription that goes on being charged, and how many (`tenantIds`: a seam). */
+export async function closedAndCharged(
+  conn: SqlRunner,
+  tenantIds: readonly string[] | null,
+): Promise<{ tenantId: string; subscriptions: number }[]> {
+  const rows = await conn.query<{ id: string; n: number }>(
+    `select t.id::text as id, count(*)::int as n
+       from platform.tenants t join auth.subscription s on s.reference_id = t.id
+      where t.status = 'closed' and ${CHARGES}
+        and ($1::uuid[] is null or t.id = any($1::uuid[]))
+      group by t.id order by t.id`,
+    [tenantIds],
+  );
+  return rows.map((row) => ({ tenantId: row.id, subscriptions: row.n }));
 }

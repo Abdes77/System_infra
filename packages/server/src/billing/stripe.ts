@@ -376,8 +376,8 @@ export type EndWanted = keyof typeof END_PARAMS | { day: number };
 export const END_CALL = { timeout: 8_000, maxNetworkRetries: 0 } as const;
 
 /**
- * Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes. `bound`:
- * how long the answer is waited for.
+ * Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes but
+ * the keys of `metadata`, in the same request (./closing.ts). `bound`: how long the answer is waited for.
  */
 export async function setSubscriptionEnd(
   subscriptionId: string,
@@ -385,13 +385,17 @@ export async function setSubscriptionEnd(
   idempotencyKey: string,
   deps: Pick<BillingDeps, 'stripe'> = {},
   bound: Stripe.RequestOptions = END_CALL,
+  metadata?: Stripe.MetadataParam,
 ): Promise<Stripe.Response<Stripe.Subscription>> {
   const stripe = deps.stripe ?? stripeClient();
   const params: Stripe.SubscriptionUpdateParams =
     typeof wanted === 'string'
       ? END_PARAMS[wanted]
       : { cancel_at: wanted.day, proration_behavior: 'none' };
-  return stripe.subscriptions.update(subscriptionId, params, { ...bound, idempotencyKey });
+  return stripe.subscriptions.update(subscriptionId, metadata ? { ...params, metadata } : params, {
+    ...bound,
+    idempotencyKey,
+  });
 }
 
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */

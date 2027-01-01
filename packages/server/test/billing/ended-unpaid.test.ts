@@ -1,10 +1,11 @@
 // TUI26S02c: Stripe gave up charging a subscription (`unpaid`) and the event of the failed payment was lost,
 // beside a subscription that ended long ago (autobuild/SPEC.md D15). The day of the old one would shut the
-// workspace in that moment, told by nobody: it is open for 14 days. Told by the events of Stripe, through the
-// whole app; Stripe is the stand-in, no live call. Days pass by moving back every time that is known of the
+// workspace in that moment, told by nobody: it is open for 14 days. Events go through the whole app; Stripe is the stand-in, no live call. Days pass by moving back every time that is known of the
 // workspace (`ended-support.ts`).
 // TUI26S02d: the same 14 days, once per debt and from the moment we first hear of it, where nothing older is
 // there and Stripe ends the subscription; and the mails its customer gets.
+// Since chain E's repairs 18 an event of Stripe that says it starts the debt clock. So these cases are about
+// what the sweep alone heard (`heard`), and about what an event adds afterwards.
 // TUI26S02e: from the end when no mail had named a day for that debt, once; and who pays behind the end has the
 // whole period he paid for, in whatever order the payment and the end are told.
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
@@ -109,6 +110,8 @@ async function givenUp({ old = true } = {}) {
       Object.assign(sub, { status: 'canceled', canceled_at: at, ended_at: at, ...mark });
       return event('customer.subscription.deleted');
     },
+    /** What Stripe has is read and saved as the sweep does it: no event told of it, so no debt clock starts. */
+    heard: () => saveSubscription(t.tenantId, 'standard', subscriptionFields(sub as never)),
     /** The subscription at Stripe, changed there; nothing is told. */
     atStripe: (change: Record<string, unknown>) => void Object.assign(sub, change),
     /** `customer.subscription.updated`, an event of its own each time. */
@@ -120,10 +123,12 @@ async function givenUp({ old = true } = {}) {
   };
 }
 
+type Given = Awaited<ReturnType<typeof givenUp>>;
+
 describe('`unpaid` beside a subscription that ended 300 days ago', () => {
   it('the failed payment was lost: open for 14 days, then shut', async () => {
     const t = await givenUp();
-    await told(t.updated());
+    await t.heard();
     expect(await rowOf(t.id)).toMatchObject({ status: 'unpaid' });
     expect(await clockOf(t.tenantId)).toBeNull();
     expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
@@ -139,19 +144,21 @@ describe('`unpaid` beside a subscription that ended 300 days ago', () => {
   it('the same event three times, and its news in another event: the same day', async () => {
     const t = await givenUp();
     const event = t.updated();
-    await told(event);
+    await t.heard();
     const first = await holdOf(t.tenantId);
     expect(inFourteenDays(first)).toBe(true);
+    await told(event);
     await told(event, false);
     await told(event, false);
     await told(t.updated());
     expect(await holdOf(t.tenantId)).toEqual(first);
     expect((await endOf(t.tenantId)).openUntil).toEqual(first);
+    expect(await clockOf(t.tenantId)).toBeNull();
   });
 
   it('the failed payment comes an hour later: the stages of the debt decide', async () => {
     const t = await givenUp();
-    await told(t.updated());
+    await t.heard();
     await t.passes(1 / 24);
     await told(t.failed);
     expect(await clockOf(t.tenantId)).not.toBeNull();
@@ -176,15 +183,19 @@ describe('`unpaid` beside a subscription that ended 300 days ago', () => {
   });
 });
 
-it('`unpaid` alone, without an old one: no hold, open as before', async () => {
+it('`unpaid` alone, without an old one: no hold, open as before, until an event says it', async () => {
   const t = await givenUp({ old: false });
-  await told(t.updated());
+  await t.heard();
   expect(await rowOf(t.id)).toMatchObject({ status: 'unpaid' });
   expect(await holdOf(t.tenantId)).toBeNull();
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
   expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, openUntil: null });
   await t.passes(40);
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+  // No day stands, so the first event that says it starts the clock of the debt.
+  await told(t.updated());
+  expect(await clockOf(t.tenantId)).not.toBeNull();
+  expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
 });
 
 /** The same news in an event of its own. */
@@ -205,12 +216,11 @@ const SHUT = { state: 'shut', stage: 'shut' };
 describe('ended by Stripe, the failed payment lost and nothing older there (TUI26S02d)', () => {
   it('`unpaid`, then the end: 14 days from the end, each told twice; then shut', async () => {
     const t = await givenUp({ old: false });
-    const [first, second] = [t.updated(), t.updated()];
-    await told(first);
-    await told(first, false);
-    await told(second);
+    await t.heard();
+    await t.heard();
     await t.passes(5);
     const end = t.ends();
+    await t.heard();
     await told(end);
     await told(end, false);
     await told(t.ends());
@@ -234,6 +244,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     const t = await givenUp({ old: false });
     const late = t.updated();
     const end = t.ends();
+    await t.heard();
     await told(end);
     await opensFor(t.tenantId, 14);
     const held = await holdOf(t.tenantId);
@@ -250,6 +261,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     const t = await givenUp({ old: false });
     expect(await rowOf(t.id)).toMatchObject({ status: 'active' });
     const end = t.ends();
+    await t.heard();
     await told(end);
     await told(end, false);
     await opensFor(t.tenantId, 14);
@@ -263,10 +275,11 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
 
   it('ended after those 14 days: 14 days from the end, for no mail had named a day; once', async () => {
     const t = await givenUp({ old: false });
-    await told(t.updated());
+    await t.heard();
     await t.passes(20);
     expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
     const end = t.ends();
+    await t.heard();
     await told(end);
     await opensFor(t.tenantId, 14);
     await t.passes(6);
@@ -301,7 +314,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
 
   it('paid within the 14 days: open as before; given up again, a debt with 14 days of its own', async () => {
     const t = await givenUp({ old: false });
-    await told(t.updated());
+    await t.heard();
     await t.passes(6);
     t.atStripe({ status: 'active' });
     await told(t.updated());
@@ -309,15 +322,19 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, openUntil: null });
     await t.passes(20);
     t.atStripe({ status: 'unpaid' });
-    await told(t.updated());
+    await t.heard();
     await t.passes(1);
-    await told(t.ends());
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await opensFor(t.tenantId, 14);
   });
 
   it('the invoice is paid after the end, within the 14 days: 14 days from the payment, once', async () => {
     const t = await givenUp({ old: false });
-    await told(t.ends());
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await t.passes(10);
     await opensFor(t.tenantId, 4);
     await rig.hold(() => rig.mock.payInvoice(t.invoice));
@@ -337,7 +354,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
 
   it('beside an old one, paid within the 14 days: nothing is left of the hold', async () => {
     const t = await givenUp();
-    await told(t.updated());
+    await t.heard();
     expect(await holdOf(t.tenantId)).not.toBeNull();
     await t.passes(6);
     t.atStripe({ status: 'active' });
@@ -353,17 +370,21 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     const t = await givenUp({ old: false });
     for (const status of ['unpaid', 'past_due', 'paused', 'unpaid']) {
       t.atStripe({ status });
-      await told(t.updated());
+      await t.heard();
       await t.passes(1);
     }
-    await told(t.ends());
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await opensFor(t.tenantId, 14);
   });
 
   it('the failed payment comes after the end: the stages of the debt, from its first day', async () => {
     const t = await givenUp({ old: false });
-    await told(t.updated());
-    await told(t.ends());
+    await t.heard();
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await t.passes(2);
     t.failed.created = nowS() - 10 * DAY_S;
     await told(t.failed);
@@ -450,6 +471,64 @@ describe('paid after Stripe ended it, told in every order (TUI26S02e)', () => {
       await opensFor(t.tenantId, 14);
       expect(await endOf(t.tenantId), order).toMatchObject({ cancelled: false });
     }
+  });
+});
+
+describe('an event says first that he owes (chain E, repairs 18, beside D15)', () => {
+  const STAGES = [
+    [13.9, 'past_due'],
+    [0.2, 'restricted'],
+    [15.8, 'restricted'],
+    [0.2, 'shut'],
+  ] as const;
+  it.each([
+    ['`unpaid`', true, (t: Given) => t.updated()],
+    ['`unpaid`, nothing older there', false, (t: Given) => t.updated()],
+    ['the end', true, (t: Given) => t.ends()],
+    ['the end, nothing older there', false, (t: Given) => t.ends()],
+  ])('%s: the stages of every debt, never fewer than the 14 days', async (_, old, say) => {
+    const t = await givenUp({ old });
+    await told(say(t));
+    const since = await clockOf(t.tenantId);
+    expect(since).not.toBeNull();
+    expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, goneAt: null });
+    // Said again in other events, and the failure itself at last: its first day stands.
+    await told(t.updated());
+    await told(t.ends());
+    await told(t.failed);
+    expect(await clockOf(t.tenantId)).toEqual(since);
+    for (const [days, state] of STAGES) {
+      await t.passes(days);
+      expect(await stateOf(t.tenantId)).toMatchObject({ state });
+    }
+    // A debt never counts days, so nothing of it is deleted for that.
+    expect((await endOf(t.tenantId)).goneAt).toBeNull();
+  });
+
+  it('a day that the sweep heard of first stands: no clock before it, and none that opens it again', async () => {
+    const t = await givenUp({ old: false });
+    const end = t.ends();
+    await t.heard();
+    await t.passes(2);
+    await told(end);
+    expect(await clockOf(t.tenantId)).toBeNull();
+    await opensFor(t.tenantId, 12);
+    await t.passes(12.1);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+    await told(again(end));
+    await told(t.updated());
+    expect(await clockOf(t.tenantId)).toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  it('cancelled to a day, and then he owes: the clock, for that day stops no debt', async () => {
+    const t = await givenUp({ old: false });
+    t.atStripe({ status: 'past_due', cancel_at_period_end: true });
+    await t.heard();
+    expect((await endOf(t.tenantId)).endsAt).not.toBeNull();
+    await told(t.updated());
+    expect(await clockOf(t.tenantId)).not.toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
   });
 });
 
@@ -543,23 +622,27 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
 
   it('`unpaid`, then the end: one that names the day, one when access ended; none says he cancelled', async () => {
     const t = await customer(false);
-    await told(t.updated());
+    await t.heard();
     // Alone it has no day yet, so there is none to name.
     expect(await sweeps(t)).toEqual([]);
     await t.passes(3);
-    await told(t.ends());
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await toldBoth(t, 14.1);
   }, 60_000);
 
   it('only the end: the same two', async () => {
     const t = await customer(false);
-    await told(t.ends());
+    const end = t.ends();
+    await t.heard();
+    await told(end);
     await toldBoth(t, 14.1);
   }, 60_000);
 
   it('beside an old one: told at `unpaid`, and not again when Stripe ends it', async () => {
     const t = await customer(true);
-    await told(t.updated());
+    await t.heard();
     const [mail, ...more] = await sweeps(t);
     expect(more).toEqual([]);
     expect(mail?.text).toContain(`stays open until ${await untilOf(t)} (UTC)`);
@@ -576,11 +659,12 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
 
   it('ended later than the 14 days: the same two, and nothing more by the end told again', async () => {
     const t = await customer(false);
-    await told(t.updated());
+    await t.heard();
     expect(await sweeps(t)).toEqual([]);
     await t.passes(20);
     expect(await sweeps(t)).toEqual([]);
     const end = t.ends();
+    await t.heard();
     await told(end);
     await opensFor(t.tenantId, 14);
     await toldBoth(t, 14.1);
@@ -591,10 +675,10 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
 
   it('the event of the end is lost: 14 days from when the sweep hears of it; the event later adds none', async () => {
     const t = await customer(false);
-    await told(t.updated());
+    await t.heard();
     // Charged once more, without a payment; then Stripe ends it.
     t.atStripe({ status: 'past_due' });
-    await told(t.updated());
+    await t.heard();
     await t.passes(20);
     const end = t.ends();
     const [mail, ...more] = await sweeps(t);
@@ -605,6 +689,7 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
     await t.passes(4);
     await told(end);
     await opensFor(t.tenantId, 10);
+    expect(await clockOf(t.tenantId)).toBeNull();
     await t.passes(10.1);
     expect((await sweeps(t)).map((m) => m.subject)).toEqual([
       expect.stringMatching(/^Access to .* has ended$/),
@@ -616,7 +701,7 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
 
   it('beside an old one, and its notice went out to nobody: from the end, and told then', async () => {
     const t = await customer(true);
-    await told(t.updated());
+    await t.heard();
     // Claimed, and marked as sent without a mail, as the job does when what it says no longer holds.
     for (const n of await narrowedPlatform([t.tenantId]).billing_notices_claim(200)) {
       await platformSql('select platform_api.billing_notice_sent($1::uuid, $2)', [

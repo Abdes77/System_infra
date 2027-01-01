@@ -66,6 +66,8 @@ const RULES: Record<string, Record<string, string | number>> = {
   },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
+  billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
+  billing_end_left: { tenantId: TENANT },
   signin_rule_unmet: { count: 3 },
   staff_not_enrolled: { staffId: TENANT },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },

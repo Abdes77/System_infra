@@ -25,10 +25,15 @@
 // Opening gives no access back that had ended: a workspace whose subscription was cancelled and whose last
 // paid day has passed is open again and still shut. The answer then has `shut: true`: it buys again, or staff
 // give it a later day (`overrides.setStage`).
+//
+// The closing set the subscriptions to end with their paid period. That is taken back after the commit
+// (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
+// and what Stripe does not do at once the hourly part does. The answer says what became of them.
 import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { GONE_SQL, NOT_CLOSED } from '../lifecycle/auto.ts';
+import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
 import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
@@ -231,6 +236,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
     const endedDeletion = await endDeletions(tx, input.tenantId);
     if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
+    await askForTakingBack(tx, input.tenantId, context.staff.staffId);
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {
@@ -244,6 +250,10 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     return { ...tenant, shut: left?.gone === true };
   });
   await sendWaitingEvents(input.tenantId);
+  const subscription = await subscriptionAfterOpening(
+    input.tenantId.toLowerCase(),
+    context.staff.staffId,
+  );
   return {
     id: input.tenantId.toLowerCase(),
     name: opened.name,
@@ -251,5 +261,6 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     status: 'active' as const,
     planKey: opened.plan_key,
     ...(opened.shut ? { shut: true as const } : {}),
+    ...(subscription ? { subscription } : {}),
   };
 });
