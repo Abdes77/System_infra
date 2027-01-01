@@ -25,6 +25,7 @@ import {
 } from '../../src/config/template-store.ts';
 import { applyUpgrade, rollbackUpgrade } from '../../src/config/upgrade.ts';
 import { createRollout, rollbackRollout } from '../../src/fleet/rollouts/index.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const staff = { userId: null, staffId: newId(), requestId: 't11e-rollback-test' };
@@ -39,6 +40,7 @@ let templateId = '';
 let tenantId = '';
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (
       await createTemplate(conn, staff, { key: `t11e_rollback_${SUFFIX}`, name: 'Rollback' })

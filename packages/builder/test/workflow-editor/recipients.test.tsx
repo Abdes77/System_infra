@@ -188,7 +188,7 @@ describe('stored people', () => {
     const gone = form?.host.querySelector(`[data-user-id="${GONE}"]`);
     expect(gone?.textContent).toContain('No longer a member');
     expect(gone?.querySelector('button')?.getAttribute('aria-label')).toBe(
-      `Remove No longer a member (${GONE.slice(-6)})`,
+      'Remove No longer a member (200)',
     );
     expect(form?.changes).toEqual([]);
     await click(gone?.querySelector('button'));
@@ -196,6 +196,20 @@ describe('stored people', () => {
     // Nothing is asked again for people already known.
     expect(people.list).toHaveBeenCalledTimes(2);
     expect(slot(document.body, 'recipients-full')).toBeNull();
+  });
+
+  it('says that a member has no name, chosen or found, and never shows the id', async () => {
+    const nameless = new Map([
+      [ANNA, ''],
+      [BEA, 'Bea Cole'],
+    ]);
+    await open({ users: [ANNA] }, { people: peopleApi(nameless) });
+    const chosen = form?.host.querySelector(`[data-user-id="${ANNA}"]`);
+    expect(chosen?.textContent).toBe('A member without a name×');
+    expect(chosen?.querySelector('button')?.getAttribute('aria-label')).toBe(
+      'Remove A member without a name (1)',
+    );
+    expect(form?.host.textContent).not.toContain(ANNA.slice(-6));
   });
 
   it('says names that could not be loaded and asks again', async () => {
@@ -232,13 +246,21 @@ describe('stored people', () => {
     expect(slot(document.body, 'names-failed')).toBeNull();
   });
 
-  it('without a people client shows ids, offers no adding and keeps them', async () => {
+  it('without a people client says that names are not known, offers no adding and keeps them', async () => {
     await open({ users: [ANNA, BEA] }, { people: null });
     expect(slot(document.body, 'people-inside')?.textContent).toBe(
       'People can be chosen inside the workspace.',
     );
     expect(personBox()).toBeUndefined();
-    expect(form?.host.textContent).toContain(`Person ${ANNA.slice(-6)}`);
+    const shown = form?.host.querySelectorAll('[data-user-id]') ?? [];
+    expect([...shown].map((x) => x.textContent)).toEqual([
+      'Name not available×',
+      'Name not available×',
+    ]);
+    expect([...shown].map((x) => x.querySelector('button')?.getAttribute('aria-label'))).toEqual([
+      'Remove Name not available (1)',
+      'Remove Name not available (2)',
+    ]);
     expect(form?.changes).toEqual([]);
     await click(form?.host.querySelector(`[data-user-id="${ANNA}"] button`));
     expect(to()).toEqual({ users: [BEA] });

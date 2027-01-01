@@ -17,9 +17,9 @@ describe('the contract against the fake', () => {
   // One server for all cases, as TWEMS05 has one real server.
   const fake = createFakeWidgetServer();
 
-  it('has the 23 cases in order', () => {
+  it('has the 24 cases in order', () => {
     expect(CONTRACT_CASES.map((c) => c.id)).toEqual(
-      Array.from({ length: 23 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
+      Array.from({ length: 24 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`),
     );
   });
 
@@ -465,6 +465,37 @@ const MUTANTS: [string, string, Mutant][] = [
         body: item.body === '' ? '[file]' : item.body,
       })),
     })),
+  ],
+  [
+    'a closed chat that answers like a refusal',
+    'W24',
+    (inner) => async (request) => {
+      const answer = await inner(request);
+      if (answer.status !== 403) return answer;
+      return new Response('{"json":{"code":"UNAUTHENTICATED"}}', { status: 401 });
+    },
+  ],
+  [
+    'a closed chat a page on another site cannot read',
+    'W24',
+    (inner) => async (request) => {
+      const answer = await inner(request);
+      return answer.status === 403 ? new Response(answer.body, { status: 403 }) : answer;
+    },
+  ],
+  [
+    'a closed chat that still takes a message',
+    'W24',
+    (inner, fake) => async (request) => {
+      const again = request.clone();
+      const text = request.method === 'POST' ? await request.clone().text() : '';
+      const answer = await inner(request);
+      if (answer.status !== 403 || !text.includes('"text"')) return answer;
+      await fake.setOpen(true);
+      const taken = await inner(again);
+      await fake.setOpen(false);
+      return taken;
+    },
   ],
 ];
 

@@ -81,6 +81,7 @@ const FUNCTIONS: Record<string, 'auth' | 'platform'> = {
   signin_handoff_create: 'platform',
   signin_handoff_proof: 'platform',
   signin_invitation_open: 'auth',
+  signin_user_name_first: 'auth',
 };
 
 async function insertUser(label: string): Promise<string> {
@@ -1034,6 +1035,45 @@ describe('the sign-in functions of migration 0501, as erp_client', () => {
     expect(await open(otherId, `open.${RUN}@example.test`)).toBe(false);
     for (const blank of ['', '%', null]) expect(await open(tenantId, blank)).toBe(false);
     expect(await open(null, `open.${RUN}@example.test`)).toBe(false);
+  });
+
+  it('signin_user_name_first: names a user over the name the call says stands there, once', async () => {
+    const give = (id: string | null, was: string | null, name: string | null) =>
+      value('signin_user_name_first', ['uuid', 'text', 'text'], [id, was, name]);
+    const nameOf = async (id: string) =>
+      (await sql('select name from auth."user" where id = $1::uuid', [id]))[0]?.name;
+    let made = 0;
+    const empty = async (name = '') => {
+      const id = await insertUser(`first-name-${++made}`);
+      await sql('update auth."user" set name = $2 where id = $1::uuid', [id, name]);
+      return id;
+    };
+    const [one, other, spaced] = [await empty(), await empty(), await empty('\u200b ')];
+    // Nothing for nobody, over another name, with no name, or with one too long.
+    for (const [id, was, name] of [
+      [null, '', 'A'],
+      [newId(), '', 'A'],
+      [one, null, 'A'],
+      [one, 'B', 'A'],
+      [one, '', null],
+      [one, '', ''],
+      [one, '', '  '],
+      [one, '', 'x'.repeat(81)],
+    ] as const) {
+      expect(await give(id, was, name), JSON.stringify([was, name])).toBe(false);
+    }
+    expect(await nameOf(one)).toBe('');
+    expect(await give(one, '', 'Ana')).toBe(true);
+    expect(await give(one, '', 'Bea')).toBe(false);
+    expect([await nameOf(one), await nameOf(other)]).toEqual(['Ana', '']);
+    // A name nobody sees is named as it stands.
+    expect(await give(spaced, '', 'Cai')).toBe(false);
+    expect(await give(spaced, '\u200b ', 'Cai')).toBe(true);
+    // Of several at once exactly one sets it.
+    const tries = ['D1', 'D2', 'D3', 'D4'];
+    const set = await Promise.all(tries.map((name) => give(other, '', name)));
+    expect(set.filter(Boolean)).toHaveLength(1);
+    expect(await nameOf(other)).toBe(tries[set.indexOf(true)]);
   });
 
   it('signin_invitations_close: cancels the open ones of that address in that tenant, and names them', async () => {

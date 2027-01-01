@@ -51,7 +51,7 @@ export async function defaultSchemaOf(tenantId: string): Promise<SchemaView> {
 }
 
 /** The number of live records of the tenant, over all its record types. */
-async function countRecords(tenantId: string, schema: SchemaView): Promise<number> {
+export async function countRecords(tenantId: string, schema: SchemaView): Promise<number> {
   const store = createRecordStore({
     db: getTenantDb(tenantId),
     schema,

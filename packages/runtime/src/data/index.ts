@@ -30,6 +30,7 @@ export {
 } from './feed.ts';
 export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
 export type { InboxApi } from './inbox.ts';
+export type { InvoicingApi, TaxCodesApi } from './invoicing.ts';
 export {
   isResting,
   readsByItself,

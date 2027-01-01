@@ -23,7 +23,9 @@ const sessionOf = (user: string) => ({
 });
 const refusal = (code: string) => Object.assign(new Error(code), { code });
 
-type App = typeof import('../src/api.ts') & typeof import('../src/session-signal.ts');
+type App = typeof import('../src/api.ts') &
+  typeof import('../src/session-signal.ts') &
+  Pick<typeof import('@erp/ui/sign-out'), 'stillSignedIn'>;
 let app: App;
 let tabs: ReturnType<typeof otherTab>;
 let stops: (() => void)[] = [];
@@ -37,7 +39,12 @@ async function load(): Promise<void> {
   // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
   await vi.dynamicImportSettled();
   vi.resetModules();
-  app = { ...(await import('../src/api.ts')), ...(await import('../src/session-signal.ts')) };
+  app = {
+    ...(await import('../src/api.ts')),
+    ...(await import('../src/session-signal.ts')),
+    // The cover's own state, of the same loading as the app's.
+    stillSignedIn: (await import('@erp/ui/sign-out')).stillSignedIn,
+  };
   for (const name of ['unauthenticated', 'other-person'] as const) {
     stops.push(app.onAppEvent(name, () => events.push(name)));
   }
@@ -53,6 +60,18 @@ const told = async () => {
   await Promise.resolve();
 };
 const pass = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
+/** Whether the page of this app is covered: its sign-out waits for the server's yes. */
+const stillSignedIn = () => app.stillSignedIn();
+/** What the server answers to the next sign-outs, in order: a status, or no answer; then yes. */
+function leaves(...answers: (number | Error)[]): void {
+  const plain = vi.mocked(fetch).getMockImplementation();
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (url !== '/api/auth/sign-out') return (plain?.(url, init) ?? Response.json({})) as Response;
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return new Response('{}', { status: next ?? 200 });
+  });
+}
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -460,10 +479,78 @@ describe('what a tab says', () => {
     await done;
     await told();
     expect(tabs.sent).toEqual([null]);
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(app.signOut()).rejects.toThrow('Failed to fetch');
+  });
+
+  it('a sign-out the server did not confirm: nothing on a try without its yes, then once', async () => {
+    leaves(new TypeError('Failed to fetch'), 503, 429);
+    let ended = false;
+    void app.signOut().then(() => {
+      ended = true;
+    });
+    // No answer, then refused after 2 s, then again after 5 s more: still signed in, in every tab.
+    for (const [ms, tries] of [
+      [1_000, 1],
+      [1_000, 2],
+      [5_000, 3],
+    ] as const) {
+      await pass(ms);
+      await told();
+      expect([asked('/api/auth/sign-out'), tabs.sent, ended]).toEqual([tries, [], false]);
+      expect(stillSignedIn()).toBe(true);
+    }
+    await pass(15_000);
     await told();
-    expect(tabs.sent).toEqual([null]);
+    expect([asked('/api/auth/sign-out'), tabs.sent, ended]).toEqual([4, [null], true]);
+    expect(stillSignedIn()).toBe(false);
+  });
+
+  it('a second press joins the first: the server is asked by one, and the tabs are told once', async () => {
+    let answered: (r: Response) => void = () => {};
+    vi.mocked(fetch).mockReturnValueOnce(new Promise((resolve) => (answered = resolve)));
+    const both = Promise.all([app.signOut(), app.signOut()]);
+    await pass(1_000);
+    answered(Response.json({}));
+    expect(await both).toEqual([true, true]);
+    await told();
+    expect([asked('/api/auth/sign-out'), tabs.sent]).toEqual([1, [null]]);
+    // The next one is a sign-out of its own.
+    await app.signOut();
+    await told();
+    expect([asked('/api/auth/sign-out'), tabs.sent]).toEqual([2, [null, null]]);
+  });
+
+  it('a sign-out that waits for the server asks at once when another tab tells of one', async () => {
+    leaves(503);
+    let ended = false;
+    void app.signOut().then(() => {
+      ended = true;
+    });
+    await pass(1_000);
+    // A sign-in told meanwhile is no reason to ask: the session may be that person's.
+    tabs.tell('u2');
+    tabs.tell();
+    await pass(500);
+    expect([asked('/api/auth/sign-out'), ended]).toEqual([1, false]);
+    tabs.tell(null);
+    await pass(0);
+    await told();
+    expect([asked('/api/auth/sign-out'), ended]).toEqual([2, true]);
+    expect(tabs.sent).toEqual(['u2', undefined, null, null]);
+  });
+
+  it('under the cover of such a sign-out it is not read who is signed in', async () => {
+    leaves(503);
+    void app.signOut();
+    await pass(1_000);
+    vi.mocked(fetch).mockClear();
+    await expect(app.queryClient.fetchQuery({ ...app.ownerQuery(), retry: false })).rejects.toThrow(
+      'signing out',
+    );
+    expect(asked('/api/auth/get-session')).toBe(0);
+    expect(app.queryClient.getQueryData(['owner'])).toBeUndefined();
+    expect(tabs.sent).toEqual([]);
+    await pass(1_000);
+    expect(stillSignedIn()).toBe(false);
   });
 
   it('never an address, a name or anything of the session', async () => {

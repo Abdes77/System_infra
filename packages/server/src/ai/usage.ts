@@ -22,14 +22,17 @@ export function countModelUsage(
   for (const [metric, value] of figures) if (value !== 0) counters.add(metric, value);
 }
 
-/** Asks that were cut off while the model worked: what they cost is not known. */
+/**
+ * Asks that were cut off while the model worked: what they cost is not known. A turn of the assistant
+ * writes an estimate of it beside this count (`countCut` of `../assistant/turns/call.ts`).
+ */
 export const AI_TURNS_UNMETERED = 'ai_turns_unmetered';
 
 /**
  * Counts an ask that failed: the tokens known to be spent before the failure (`usageBefore`) and,
  * when it was cut off (its time or its caller ended), one `ai_turns_unmetered`. The provider reports
- * the tokens of a turn only at its end, so those of a cut-off turn are never written, neither as 0
- * nor as an estimate: this count says how many turns the token figures lack.
+ * the tokens of a turn only at its end, so those of a cut-off turn are never written here, neither as
+ * 0 nor as an estimate: this count says how many turns the token figures lack.
  */
 export function countFailedAsk(
   counters: UsageCounters | undefined,

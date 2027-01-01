@@ -2,6 +2,7 @@
 // request, the answer of the request path in the form of `runAction`, and handlers that only tell
 // that they were reached.
 import { contract, procedurePaths } from '@erp/api-contract';
+import { newId } from '@erp/db/id';
 import type { RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import type { ActionResult } from '../../src/assistant/index.ts';
@@ -12,6 +13,7 @@ import {
 } from '../../src/middleware/context.ts';
 import { impl, procedures } from '../../src/procedures/index.ts';
 import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
+import type { TenantIds } from '../isolation-inputs/types.ts';
 
 export type AnyRouter = Router<never, RequestContext>;
 
@@ -99,3 +101,23 @@ export function asSent(result: ActionResult): unknown {
   const { grounds: _, ...rest } = result as ActionResult & { grounds?: unknown };
   return JSON.parse(JSON.stringify(rest));
 }
+
+/** An id kind as a value of the right form. */
+function formOf(kind: string): unknown {
+  if (/(?:version|Version|Rev)$/.test(kind)) return 1;
+  if (/(?:^i|I)ds?$/.test(kind)) return newId();
+  if (kind.endsWith('Day')) return '2026-01-05';
+  if (/(?:h|H)ost$/.test(kind)) return 'parity.erp.test';
+  if (kind.endsWith('Email')) return 'parity@example.test';
+  if (kind.endsWith('Number')) return '15550100200';
+  // The key of a staged table is a text: its name in the source.
+  if (kind === 'intakeObjectKey') return 'parity';
+  if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
+  if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
+  throw new Error(`no form for the id kind ${kind}`);
+}
+/** The ids the isolation inputs ask for: the `known` ones, and a made one of the right form for the rest. */
+export const idsOf = (known: Partial<TenantIds> = {}): TenantIds =>
+  new Proxy({ ...known } as Record<string, unknown>, {
+    get: (ids, kind: string) => (ids[kind] ??= formOf(kind)),
+  }) as unknown as TenantIds;

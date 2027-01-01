@@ -125,6 +125,7 @@ import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { historyOptions, historyState } from './history.ts';
 import { createInboxAccess } from './inbox.ts';
+import type { InvoicingApi, TaxCodesApi } from './invoicing.ts';
 import {
   historyKey,
   labelsKey,
@@ -155,7 +156,7 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
-import { askFor } from './own.ts';
+import { type Ask, askFor } from './own.ts';
 import {
   createEmailTemplatesRuntime,
   createOutputsRuntime,
@@ -202,7 +203,9 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+export type RuntimeApi = {
+  /** Who is signed in; what members say of themselves (`me.setName`) is the app's own business. */
+  me: Pick<ContractRouterClient<TenantContract>['me'], 'get'>;
   records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
@@ -261,6 +264,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
   /**
+   * Invoices (`invoicing.*`); with the feature `invoicing.core` the runtime offers `invoicing`, a
+   * client without it offers none. The tax codes (`finance.tax.codes.list`) also need `finance.tax`.
+   */
+  invoicing?: InvoicingApi;
+  finance?: { tax: { codes: TaxCodesApi } };
+  /**
    * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
    * runtime offers `dataSources`, a client without it offers none.
    */
@@ -305,6 +314,7 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
 
 /** The code behind `recordFiles`, loaded when the first field with a file is drawn. */
 const recordFilesLayer = later(() => import('./files.ts'));
+const invoicingLayer = later(() => import('./invoicing.ts'));
 
 /** The feature key of the change feed. */
 const FEED_FEATURE = 'changes.feed';
@@ -432,14 +442,16 @@ function toAskError(error: unknown): RuntimeDataError {
   return failure;
 }
 
-/** Runs one call of the chat; it rejects with the block's error. */
-async function askCall<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw toAskError(error);
-  }
-}
+/** `ask` for the calls of the chat: they reject with the block's error. */
+const chatAsk =
+  (ask: Ask): Ask =>
+  async (call) => {
+    try {
+      return await ask(call);
+    } catch (error) {
+      throw toAskError(error);
+    }
+  };
 
 type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
 type HistoryApi = Pick<
@@ -466,39 +478,37 @@ function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
 /** The members of the chat's runner on the user's stored conversations. */
 function historyMembers(
   ai: HistoryApi,
-  cache: OwnCache,
+  ask: Ask,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
   // The chat reads by itself too (on opening, after an answer, when the hour of a proposal is over),
   // and not through a query: both reads wait between the two factors of a sign-in, as queries do.
   // One that waited is not made for the next person.
-  const ask = askFor(cache);
-  const read = <T,>(call: () => Promise<T>) => askCall(() => whenAwake(() => ask(call)));
+  const read = <T,>(call: () => Promise<T>) => whenAwake(() => ask(call));
   return {
-    converse: (input) =>
-      askCall(async () => {
-        const { conversationId, title, message } = await ai.converse(input);
-        return {
-          conversationId,
-          title,
-          seq: message.seq,
-          createdAt: message.createdAt,
-          stopped: message.stopped,
-          parts: message.parts,
-          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
-        };
-      }),
+    converse: async (input) => {
+      const { conversationId, title, message } = await ask(() => ai.converse(input));
+      return {
+        conversationId,
+        title,
+        seq: message.seq,
+        createdAt: message.createdAt,
+        stopped: message.stopped,
+        parts: message.parts,
+        answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+      };
+    },
     list: (cursor) => read(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
     get: (id) => read(() => ai.conversationGet({ id })),
-    remove: (id) =>
-      askCall(async () => {
-        await ai.conversationRemove({ id });
-      }),
+    remove: async (id) => {
+      await ask(() => ai.conversationRemove({ id }));
+    },
   };
 }
 
 /** The members of the chat's runner on the changes an answer proposed. */
 function actionMembers(
   ai: ActionsApi,
+  ask: Ask,
   client: QueryClient,
   cache: OwnCache,
   tenantId: string,
@@ -506,7 +516,7 @@ function actionMembers(
   return {
     confirm: async (proposalId) => {
       try {
-        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        const outcome = await ask(() => ai.actionConfirm({ proposalId }));
         // A started workflow names no type: its changes arrive as any other person's.
         if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
         return outcome;
@@ -515,10 +525,9 @@ function actionMembers(
         throw error;
       }
     },
-    dismiss: (proposalId) =>
-      askCall(async () => {
-        await ai.actionDismiss({ proposalId });
-      }),
+    dismiss: async (proposalId) => {
+      await ask(() => ai.actionDismiss({ proposalId }));
+    },
   };
 }
 
@@ -1655,21 +1664,21 @@ function MeGate({
     hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
   const asker = useMemo<AskRunner | undefined>(() => {
     const ai = api.ai;
-    const ask = ai?.ask;
-    if (!hasChat || !ask) return undefined;
+    const question = ai?.ask;
+    if (!hasChat || !question) return undefined;
+    const own = chatAsk(ask);
     const runner: AskRunner = {
-      ask: (messages) =>
-        askCall(async () => {
-          const result = await ask({ messages: [...messages] });
-          return { answer: result.answer, stopped: result.stopped };
-        }),
+      ask: async (messages) => {
+        const { answer, stopped } = await own(() => question({ messages: [...messages] }));
+        return { answer, stopped };
+      },
     };
-    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, cache));
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, own));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
-      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
+      Object.assign(runner, actionMembers(ai, own, client, cache, tenantId));
     }
     return runner;
-  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
+  }, [hasChat, hasHistory, hasActions, api, ask, client, cache, tenantId]);
   // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
   // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
   // `print.templates` alone; each also needs its part of `print.*` in the client.
@@ -1797,15 +1806,49 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // Invoices exist for a tenant with `invoicing.core` whose client has `invoicing.*` (the memo
+  // hangs on `api` for the reason above).
+  const hasInvoicing =
+    (features?.includes('invoicing.core') ?? false) && api.invoicing?.documents !== undefined;
+  const hasTaxCodes =
+    (features?.includes('finance.tax') ?? false) && api.finance?.tax?.codes !== undefined;
+  const invoicing = useMemo<BlockRuntime['invoicing'] | undefined>(() => {
+    const own = api.invoicing;
+    if (!hasInvoicing || !own || !tenantId) return;
+    // Whose a change is is asked right before its send (`askFor` in `invoicing.ts`), after a load
+    // as well: one that waited while somebody else signed in ends `UNAUTHENTICATED`, unsent.
+    const { hook, call } = invoicingLayer(
+      (module) =>
+        module.createInvoicingRuntime({
+          invoicing: own,
+          taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
+          client,
+          cache,
+          tenantId,
+          retry: writeRetryOf(cache),
+        }),
+      () => true,
+    );
+    return {
+      useCalculation: hook('useCalculation'),
+      usePayments: hook('usePayments'),
+      useTaxCodes: hook('useTaxCodes'),
+      useSettings: hook('useSettings'),
+      post: call('post'),
+      credit: call('credit'),
+      recordPayment: call('recordPayment'),
+      voidPayment: call('voidPayment'),
+    };
+  }, [hasInvoicing, hasTaxCodes, api, client, cache, tenantId]);
   // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
   const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
     if (!features?.includes('files.attachments') || !api.files) return;
     const { hook, call } = recordFilesLayer(
-      (module) => module.createRecordFiles(api, tenantId, userId),
+      (module) => module.createRecordFiles(api, tenantId, userId, ask),
       cache.mine,
     );
     return { useFiles: hook('useFiles'), open: call('open') };
-  }, [api, cache, tenantId, userId, features]);
+  }, [api, cache, ask, tenantId, userId, features]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1826,6 +1869,7 @@ function MeGate({
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             hasMoneyRates: features.includes(CURRENCIES_FEATURE),
+            ...(invoicing ? { invoicing } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
@@ -1885,6 +1929,7 @@ function MeGate({
       formulasAccess,
       reporter,
       hasMoney,
+      invoicing,
       dataSourcesAccess,
       inbox,
       meetings,

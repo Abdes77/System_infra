@@ -15,9 +15,13 @@ import { neonProjectIdFromEnv, neonProjectIdsFromEnv, neonSource } from './neon.
 
 export type RestoreSourceKind = 'none' | 'fake' | 'neon';
 
-export type RestoreSourceErrorCode = 'source_unavailable' | 'source_failed';
+export type RestoreSourceErrorCode = 'source_unavailable' | 'source_failed' | 'source_refused';
 
-/** A refusal (`source_unavailable`) or a failure (`source_failed`) of a restore source. */
+/**
+ * A refusal (`source_unavailable`) or a failure (`source_failed`) of a restore source, or a stored
+ * reference that names something the source did not make for this run (`source_refused`): nothing
+ * it names is read or deleted, and staff are told (alert `restore_source_refused`).
+ */
 export class RestoreSourceError extends Error {
   readonly code: RestoreSourceErrorCode;
   constructor(code: RestoreSourceErrorCode, message: string, options?: { cause?: unknown }) {

@@ -39,7 +39,6 @@ export function PasskeysPage() {
   const [problem, setProblem] = useState<string | string[] | null>(null);
   /** The sign-in is too old to add or remove. */
   const [old, setOld] = useState(false);
-  const [againFailed, setAgainFailed] = useState(false);
   const [said, setSaid] = useState('');
   const sameForAdd = useSameStaff(adding);
   const sameForRemove = useSameStaff(removing !== null);
@@ -108,11 +107,10 @@ export function PasskeysPage() {
   }
 
   async function signInAgain() {
-    setAgainFailed(false);
-    // A sign-out the server refused leaves the sign-in as old as it was: the sign-in page would
-    // send it straight on to the start, without a word.
-    if (await signOut().catch(() => false)) router.history.push('/login?next=passkeys');
-    else setAgainFailed(true);
+    // Resolves only once the server has ended the session; until then `SignOutGuard` (Root) covers
+    // the page. With the old session the sign-in page would lead straight on to the start.
+    await signOut();
+    router.history.push('/login?next=passkeys');
   }
 
   return (
@@ -144,9 +142,6 @@ export function PasskeysPage() {
           <Button type="button" variant="outline" onClick={() => void signInAgain()}>
             {t('passkeysPage.againButton')}
           </Button>
-          {againFailed ? (
-            <p className="m-0 text-sm text-destructive">{t('passkeysPage.againFailed')}</p>
-          ) : null}
         </div>
       ) : null}
       <PageState

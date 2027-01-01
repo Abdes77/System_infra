@@ -297,7 +297,7 @@ describe('one press', () => {
 });
 
 describe('what the server answers', () => {
-  it('every answer of the server', async () => {
+  describe('every answer of the server', () => {
     type Row = [
       code: string,
       /** What the reading after it brings. */
@@ -352,7 +352,7 @@ describe('what the server answers', () => {
         [],
       ],
     ];
-    for (const [code, then, state, note, offered] of rows) {
+    it.each(rows)('%s', async (code, then, state, note, offered) => {
       await start();
       await click(button('Confirm'));
       await last(fake.confirmed).fail(code);
@@ -367,10 +367,7 @@ describe('what the server answers', () => {
         then.state ? [state, note].filter(Boolean).join(' ') : (note ?? ''),
       );
       expect(page.host.innerHTML, code).not.toContain(MARKER);
-      page.unmount();
-      page = mount();
-      fake = decideRunner();
-    }
+    });
 
     // Refusals after which the card is gone, whatever they say before the reading is there.
     const gone: [string, string, () => Promise<void>, string][] = [
@@ -393,7 +390,7 @@ describe('what the server answers', () => {
         'This conversation no longer exists. Start a new one.',
       ],
     ];
-    for (const [code, first, reading, then] of gone) {
+    it.each(gone)('%s', async (code, first, reading, then) => {
       await start();
       await click(button('Confirm'));
       await last(fake.confirmed).fail(code);
@@ -402,20 +399,19 @@ describe('what the server answers', () => {
       expect(card(page), code).toBeNull();
       expect(text(), code).toContain(then);
       expect(decided(), code).toEqual([]);
-      page.unmount();
-      page = mount();
-      fake = decideRunner();
-    }
+    });
 
     // A support session or a preview began: the cards go and the conversation is kept no more.
-    await start();
-    await click(button('Confirm'));
-    await last(fake.confirmed).fail('HISTORY_UNAVAILABLE');
-    expect(now().kept).toBe(false);
-    expect(card(page)).toBeNull();
-    expect(decided()).toEqual(['This proposal can no longer be confirmed or dismissed.']);
-    expect(said()).toBe('This proposal can no longer be confirmed or dismissed.');
-    expect(fake.got).toHaveLength(1);
+    it('HISTORY_UNAVAILABLE', async () => {
+      await start();
+      await click(button('Confirm'));
+      await last(fake.confirmed).fail('HISTORY_UNAVAILABLE');
+      expect(now().kept).toBe(false);
+      expect(card(page)).toBeNull();
+      expect(decided()).toEqual(['This proposal can no longer be confirmed or dismissed.']);
+      expect(said()).toBe('This proposal can no longer be confirmed or dismissed.');
+      expect(fake.got).toHaveLength(1);
+    });
   });
 
   it('a refusal that is not about the change says neither that it is not valid nor that the record changed', async () => {

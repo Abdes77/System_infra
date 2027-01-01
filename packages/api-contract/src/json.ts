@@ -79,6 +79,18 @@ export function procedurePaths(router: AnyContractRouter): string[] {
   return out;
 }
 
+/**
+ * The meta of every procedure by its path (`records/list`), as `contractToJson` gives it. For code
+ * that reads only the metas: it describes no schema, which takes most of the time of `contractToJson`.
+ */
+export function procedureMetas<Meta>(router: AnyContractRouter): ReadonlyMap<string, Meta> {
+  const out = new Map<string, Meta>();
+  eachProcedure(router, (segments, p) => {
+    if (isContractProcedure(p)) out.set(segments.join('/'), sorted(p['~orpc'].meta) as Meta);
+  });
+  return out;
+}
+
 export function contractToJson(router: AnyContractRouter): ContractJson {
   const procedures: ProcedureJson[] = [];
   eachProcedure(router, (segments, p) => {

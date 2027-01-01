@@ -276,7 +276,8 @@ export function SignupPage({
   const told = useRef((_left: boolean) => {});
   // Somebody comes back to this tab, the browser shows the page again as it was left, or another
   // tab tells of a sign-in or a sign-out: when another user signed in meanwhile, the entries, terms
-  // and payment page before are not theirs.
+  // and payment page before are not theirs; and when nobody is signed in any more, the terms and the
+  // code step ask for the sign-in.
   useEffect(() => {
     const ask = async (left: boolean) => {
       if (owner.current === undefined) return;
@@ -285,14 +286,17 @@ export function SignupPage({
       const user = await sessionAccount();
       if (user === undefined || mine !== question.current) return;
       if (user === null) {
-        // A session that only ended changes nothing until the next press, which keeps the entries
-        // for its user. A sign-out in another tab is one: as by the button here, nothing stays.
-        if (left) signedOutHere();
-        return;
+        // A sign-out in another tab: as by the button here, nothing stays.
+        if (left) return signedOutHere();
+        // The session only ended: past the form, no address, payment or code field of the one
+        // before stays. What they typed does, for them alone (`enter`). The form itself stays open,
+        // without the address: it leads to no payment, and sending it asks who is signed in.
+        if (step !== 'workspace') return;
+        return after ? refuse('signedOut') : setEmail(null);
       }
       if (user.id !== owner.current) return enter(user);
       // Signed in again in another tab, while this one asks for it: the form is back.
-      if (step === 'workspace') return;
+      if (step === 'workspace') return setEmail(user.email);
       setProblem(null);
       setStep('workspace');
     };

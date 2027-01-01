@@ -19,6 +19,7 @@ import {
   wipeOnUnauthenticated,
 } from '@erp/runtime';
 import { errorCode } from '@erp/ui/problem';
+import { askSignOut, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -187,6 +188,8 @@ interface InterceptedCall {
 /** `window`: a refusal for the sign-in raises `signin-again`; the offline queue asks by itself. */
 const interceptorsFor = (window: boolean) => [
   async ({ next, signal, path }: InterceptedCall) => {
+    // The person wanted to go: nothing is read for them under the cover.
+    if (stillSignedIn() && path?.[0] !== 'branding') throw new Error('signing out');
     const began = Date.now();
     const mark = restMark();
     const pressed = !readsByItself();
@@ -391,8 +394,6 @@ window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-require
 
 /** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
-/** How long the server may take to end the session; after it the device is emptied all the same. */
-const SIGN_OUT_LIMIT_MS = 10_000;
 
 /** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
 async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
@@ -618,14 +619,35 @@ export function forgetSignup(): void {
   }
 }
 
+/** Everything of the person in this browser goes: the cache, and all this address keeps on the device. */
+async function dropKept(): Promise<void> {
+  queryClient.clear();
+  forgetSignup();
+  emitAppEvent('signed-out');
+  // The binding first: what it is still writing would land after the wipe.
+  await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
+}
+
+/** The sign-out under way. */
+let leavingNow: Promise<boolean> | undefined;
+
 /**
- * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
- * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
- * changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is done, when
- * they decline. `before` runs once it is certain; then the device's enrolment is revoked, best
- * effort, while the session lasts.
+ * Ends the session and forgets everything fetched while it lasted (`dropKept`), whatever the server
+ * answers. True only once the server has said that the session ended: until then `SignOutGuard` (Root)
+ * stands in the place of the page and says that the person is still signed in, and this asks again.
+ * With unsent changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is
+ * done, when they decline. `before` runs once it is certain; then the device's enrolment is revoked,
+ * best effort, while the session lasts. A second press meanwhile joins the first: the server is asked
+ * by one of them, and the other tabs are told once.
  */
-export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+export function signOut(options: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  leavingNow ??= leave(options).finally(() => {
+    leavingNow = undefined;
+  });
+  return leavingNow;
+}
+
+async function leave({ before }: { before?: () => Promise<void> }): Promise<boolean> {
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
@@ -633,22 +655,22 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   personLeft();
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
-  const late = new AbortController();
-  const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
-  try {
-    await post('/api/auth/sign-out', {}, late.signal);
-    // Not without an answer: the user stays on the page then, perhaps still signed in.
-    endOwnWork();
-    announce(null);
-  } finally {
-    clearTimeout(limit);
+  const ask = async () => {
+    const answer = await askSignOut((signal) => post('/api/auth/sign-out', {}, signal));
+    // Only now: until the server says so the person is still signed in, in every tab.
+    if (answer === 'done') announce(null);
+    return answer;
+  };
+  const drop = () => {
     // What was asked while the sign-out ran may still name the person.
     personLeft();
-    queryClient.clear();
-    forgetSignup();
-    emitAppEvent('signed-out');
-    // The binding first: what it is still writing would land after the wipe.
-    await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
-  }
+    return dropKept();
+  };
+  const answer = await ask();
+  endOwnWork();
+  // First the cover, so that no page of the person asks anew for what is dropped.
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, drop);
+  await drop();
+  await left;
   return true;
 }

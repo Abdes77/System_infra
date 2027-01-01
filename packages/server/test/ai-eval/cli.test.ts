@@ -25,6 +25,9 @@ import {
 } from './cli.ts';
 import { loadExtractCases } from './intake-extract-case.ts';
 import { type ExtractOutcome, madeUp, readCaseDocuments } from './intake-extract-checks.ts';
+import { loadPictureCases } from './intake-extract-picture-case.ts';
+import { truthOf } from './intake-extract-picture-checks.ts';
+import { endReader } from './intake-extract-picture-run.ts';
 import { clearModelSettings } from './runner.ts';
 
 const OPEN = ENGLISH;
@@ -496,6 +499,8 @@ describe('parseEvalArgs', () => {
 describe('intake.extract', () => {
   const out = mkdtempSync(join(tmpdir(), 'ai-eval-extract-test-'));
   afterAll(() => rmSync(out, { recursive: true, force: true }));
+  // The picture cases keep a reading process.
+  afterAll(endReader);
 
   const ids = ['text-01', 'text-02', 'clean-01', 'perm-feature', 'inj-hidden'].map(
     (n) => `intake.extract.${n}`,
@@ -607,4 +612,56 @@ describe('intake.extract', () => {
     },
     SEED_TIMEOUT_MS,
   );
+
+  it(
+    'keeps the picture runs apart: the fields of the text cases as before, and pictures beside them',
+    async () => {
+      const run = async (caseIds: string[]) => {
+        const result = await runEval({
+          task: 'intake.extract',
+          live: false,
+          models: ['default'],
+          efforts: ['high'],
+          repeat: 1,
+          out,
+          caseIds,
+          standInReport: true,
+        });
+        expect(result.failed).toEqual([]);
+        return result.report?.results[0];
+      };
+      const text = 'intake.extract.text-02';
+      const alone = await run([text]);
+      const both = await run([
+        text,
+        'intake.extract.picture-scan-02',
+        'intake.extract.picture-photo-01',
+      ]);
+      expect(both).toMatchObject({ runs: 3, qualityPct: 100 });
+      expect(alone?.reading).not.toHaveProperty('pictures');
+      const { pictures, ...today } = both?.reading ?? {};
+      expect(today).toEqual(alone?.reading);
+      const rows = (id: string) => truthOf(id).tables.reduce((n, t) => n + t.rows.length, 0);
+      const expected = rows('scan-02') + rows('photo-01');
+      // Both documents are of the half `read`: the perfect eye gives every row of them.
+      expect(pictures?.target).toMatchObject({
+        documents: 2,
+        rows: expected,
+        rowsRight: expected,
+        invented: 0,
+      });
+      expect(Object.keys(pictures?.group ?? {}).sort()).toEqual(['photo', 'scan']);
+      expect(pictures?.half.tune).toMatchObject({ documents: 0, rows: 0 });
+      expect(Object.keys(pictures?.places ?? {}).sort()).toEqual(['headings', 'own']);
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it('counts every row of a picture reading that threw as missing', () => {
+    const c = loadPictureCases().find((p) => p.id === 'intake.extract.picture-scan-02');
+    if (!c) throw new Error('no case of scan-02');
+    const { pictures } = buildReading([], true, [{ case: c, outcome: null }]);
+    expect(pictures?.target).toMatchObject({ documents: 1, rowsRight: 0, invented: 0 });
+    expect(pictures?.target.rows).toBeGreaterThan(0);
+  });
 });

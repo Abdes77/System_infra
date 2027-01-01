@@ -435,19 +435,36 @@ describe('the platform address with `workspace`', () => {
     expect(app.host.querySelector('#email')).not.toBeNull();
   });
 
-  it('a sign-out without an answer keeps the question, and says so', async () => {
+  it('a sign-out without an answer says that they may still be signed in; the yes leads to the form of this address', async () => {
     server.session = LEO;
     const app = await open(LINK);
+    let answers = false;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: unknown, init?: RequestInit) => {
-        if (String(input).endsWith('/sign-out')) throw new TypeError('Failed to fetch');
+        if (String(input).endsWith('/sign-out') && !answers) throw new TypeError('Failed to fetch');
         return fetchFake(input, init);
       }),
     );
     await app.press(en.auth.continueAs.other);
-    expect(app.alert()).toBe(en.auth.continueAs.failed);
+    // The cover of Root, in the place of the page: nobody signs in under a session that may be there.
+    expect(app.alert()).toBe(en.auth.left.text.unknown);
     expect(app.host.querySelector('#email')).toBeNull();
+    expect(app.host.textContent).not.toContain(LEO.email);
+    expect(server.session).toBe(LEO);
+    expect(handoffs()).toEqual([]);
+    // The server says yes to the next try. The sign-in page keeps its address, which names where the
+    // person at the screen wanted to go; nobody is taken in.
+    answers = true;
+    await app.press(en.auth.left.again);
+    expect(server.session).toBeNull();
+    expect(app.at()).toBe(LINK);
+    expect(app.host.querySelector('#email')).not.toBeNull();
+    expect(app.host.textContent).not.toContain(LEO.email);
+    expect(handoffs()).toEqual([]);
+    await app.signIn();
+    expect(server.session).toBe(MIA);
+    expect(handoffs()).toEqual([HANDOFF]);
   });
 
   it('`again` asks for a fresh sign-in and offers no session', async () => {

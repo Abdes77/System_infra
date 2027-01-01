@@ -18,11 +18,20 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
-import { computedPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
+import {
+  calculationPrefix,
+  computedPrefix,
+  IMPORT_JOBS_KEY,
+  ME_KEY,
+  sameSubject,
+  typeKey,
+} from './keys.ts';
 import { restReads } from './live/rest.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
+/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
+export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
@@ -578,12 +587,15 @@ export function isFresh(client: QueryClient, tenantId: string, typeId: string): 
 
 /**
  * After a write settled on the type: its totals are asked fresh, its rows are read again, and so
- * are the computed values of every type, because a formula may read records of another one.
+ * are the computed values of every type, because a formula may read records of another one, and the
+ * figures of invoices.
  */
 export function readAfterWrite(client: QueryClient, tenantId: string, typeId: string): void {
   markFresh(client, tenantId, typeId);
   void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
   void client.invalidateQueries({ queryKey: computedPrefix(tenantId) });
+  // The figures of an invoice on screen are made of records.
+  void client.invalidateQueries({ queryKey: calculationPrefix(tenantId) });
 }
 
 const live = new Set<QueryClient>();

@@ -7,8 +7,11 @@ export {
   conditionNames,
   covers,
   coversChangedConditions,
+  coversMovedMember,
+  coversPlacedRole,
   type DelegationReason,
   type DelegationResult,
+  type RolePlaces,
 } from './delegation.ts';
 export * from './org.ts';
 export {

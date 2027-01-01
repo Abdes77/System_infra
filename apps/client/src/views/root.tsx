@@ -12,6 +12,7 @@ import {
   toast,
   useIsMobile,
 } from '@erp/ui';
+import { SignOutGuard } from '@erp/ui/sign-out';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -90,7 +91,7 @@ async function fileMissing(): Promise<void> {
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
+  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common', 'auth']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const phone = useIsMobile();
@@ -205,15 +206,26 @@ export function Root() {
     [t],
   );
 
+  // Signed out after all: to the sign-in, but for the pages that have one of their own. The sign-in
+  // page itself keeps its address, which names where its person wanted to go; drawn again, it asks
+  // anew who is signed in.
+  function leftAtLast() {
+    const { pathname } = router.state.location;
+    if (pathname === '/login' || signsInThere(pathname)) return;
+    return router.navigate({ to: '/login' });
+  }
+
   if (awaited.isPending && !brandingSettled) return null;
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
       <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
-      <Fragment key={drawn}>
-        <Outlet />
-      </Fragment>
-      {over}
+      <SignOutGuard text={(key) => t(`auth:left.${key}`)} onLeft={leftAtLast}>
+        <Fragment key={drawn}>
+          <Outlet />
+        </Fragment>
+        {over}
+      </SignOutGuard>
     </ThemeProvider>
   );
 }
