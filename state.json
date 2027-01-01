@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T14:38:29.517Z",
+   "beat": "2027-01-01T14:45:28.118Z",
    "slots": 27,
    "read": 1505
   }
@@ -502,6 +502,14 @@
    "chain": "f",
    "deploy": "platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60",
    "at": "2027-01-01T11:43:51.972Z"
+  },
+  {
+   "pr": 387,
+   "what": "Chain F's bundle 25: keeper 64 and 66",
+   "branch": "claude/chain-f-bundle-25",
+   "chain": "f",
+   "deploy": "platform 6003 and 6004 before the servers, additive",
+   "at": "2027-01-01T14:45:28.118Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
