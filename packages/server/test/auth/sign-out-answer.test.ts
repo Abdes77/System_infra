@@ -54,8 +54,9 @@ const box = codeBox();
 const auth = createAuth({ sendCode: box.sendCode });
 const router = authRouter(auth);
 
-const signOut = (cookie = '', address = freshAddress()) => {
+const signOut = (cookie = '', address = freshAddress(), says: Record<string, string> = {}) => {
   const request = post(appHost(), '/sign-out', {}, cookie);
+  for (const [name, value] of Object.entries(says)) request.headers.set(name, value);
   request.headers.set('x-forwarded-for', address);
   return router.fetch(request);
 };
@@ -68,15 +69,15 @@ async function signedIn() {
   const otp = box.codes.get(email);
   const res = await router.fetch(post(appHost(), '/sign-in/email-otp', { email, otp }));
   expect(res.status).toBe(200);
-  const sessions = async () =>
-    (
-      await sql(
-        `select s.id from auth.session s join auth."user" u on u.id = s.user_id where u.email = $1`,
-        [email],
-      )
-    ).length;
+  const ids = () =>
+    sql<{ id: string }>(
+      `select s.id from auth.session s join auth."user" u on u.id = s.user_id where u.email = $1`,
+      [email],
+    );
+  const sessions = async () => (await ids()).length;
+  const id = async () => (await ids())[0]?.id;
   expect(await sessions()).toBe(1);
-  return { cookie: cookieOf(res), sessions };
+  return { cookie: cookieOf(res), sessions, id };
 }
 
 describe('the sign-out', () => {
@@ -112,6 +113,46 @@ describe('the sign-out', () => {
     expect(database.asked).toBe(0);
   });
 
+  it('ends only the sign-in that the page names', async () => {
+    const who = await signedIn();
+    const [{ id } = { id: '' }] = await sql<{ id: string }>(
+      'select user_id::text as id from auth.session where id = $1',
+      [await who.id()],
+    );
+    for (const says of [
+      { 'x-erp-sign-out-of': '0190a2c4-0000-7000-8000-00000000000f' },
+      {
+        'x-erp-sign-out-of': '0190a2c4-0000-7000-8000-00000000000f',
+        'x-erp-sign-out-asked-ago': '0',
+      },
+      { 'x-erp-sign-out-of': id, 'x-erp-sign-out-asked-ago': '60000' },
+      { 'x-erp-sign-out-asked-ago': '60000' },
+    ]) {
+      const res = await signOut(who.cookie, freshAddress(), says);
+      expect([res.status, await res.json()]).toMatchObject([409, { code: 'ANOTHER_SESSION' }]);
+      expect(res.headers.getSetCookie()).toEqual([]);
+      expect(await who.sessions()).toBe(1);
+    }
+    await sql(`update auth.session set created_at = now() - interval '2 minutes' where id = $1`, [
+      await who.id(),
+    ]);
+    const mine = { 'x-erp-sign-out-of': id, 'x-erp-sign-out-asked-ago': '60000' };
+    expect((await signOut(who.cookie, freshAddress(), mine)).status).toBe(200);
+    expect(await who.sessions()).toBe(0);
+    // Nobody's by now: there is nothing left to end.
+    expect((await signOut(who.cookie, freshAddress(), mine)).status).toBe(200);
+  });
+
+  it.each(['', 'x', '-5', '1e3', '9999999999999'])(
+    'ends the session when the time it names is none: "%s"',
+    async (ago) => {
+      const who = await signedIn();
+      const res = await signOut(who.cookie, freshAddress(), { 'x-erp-sign-out-asked-ago': ago });
+      expect(res.status).toBe(200);
+      expect(await who.sessions()).toBe(0);
+    },
+  );
+
   it('a session that is over already: the same answer', async () => {
     const who = await signedIn();
     expect((await signOut(who.cookie)).status).toBe(200);
@@ -140,7 +181,7 @@ it('a sign-in that cannot join the one of its browser leaves no session behind (
   );
   database.join = new Error('not now');
   const body = { email, otp: box.codes.get(email) };
-  const cookie = `erp.browser=${crypto.randomUUID()}`;
+  const cookie = `__Host-erp.browser=${crypto.randomUUID()}`;
   const res = await router.fetch(post(appHost(), '/sign-in/email-otp', body, cookie));
   expect(res.status).toBe(500);
   expect(res.headers.getSetCookie().join()).not.toMatch(/session_token=[^;]/);

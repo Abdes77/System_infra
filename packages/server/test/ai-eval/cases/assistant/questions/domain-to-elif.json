@@ -1,0 +1,25 @@
+{
+  "id": "assistant.q-domain-to-elif",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["give the Renew domain task to Elif"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.renew-domain}}",
+        "values": {
+          "{{field.task.assignee}}": "{{member.editor}}"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

@@ -59,6 +59,7 @@ import {
   withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
+import { cookieNamesStage } from '@erp/server/middleware/host-cookie';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
@@ -321,6 +322,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       return reportError(error, info);
     });
 
+  // 0. cookies whose name only looks like one of ours (`middleware/host-cookie.ts` of @erp/server).
+  app.use('/api/*', cookieNamesStage(['__Secure-erp_admin.session_token']));
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
     const given = c.req.header('x-request-id');

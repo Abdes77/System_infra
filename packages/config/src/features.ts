@@ -114,7 +114,7 @@ export const FEATURES = [
   {
     key: 'access.rules',
     description:
-      'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
+      'Rules by unit, colleague or link: scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
   },
   {
     key: 'workflows.core',
@@ -601,6 +601,24 @@ export const FEATURES = [
     key: 'inbox.ai.leads',
     description:
       'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
+  },
+  {
+    key: 'access.tags',
+    description:
+      'Tags and tag rules: tags on fields, and the rules of roles that name a tag, in the builder; what is published applies whatever the key; off unless granted',
+  },
+  {
+    key: 'sites.core',
+    description: 'Websites: a public website of the workspace; off unless granted',
+  },
+  {
+    key: 'sites.domains',
+    description:
+      'Own domains of a website, besides its free address; needs sites.core; off unless granted',
+  },
+  {
+    key: 'sites.edit',
+    description: 'Saving a version of a website by hand; needs sites.core; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

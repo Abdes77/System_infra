@@ -4,12 +4,12 @@
 // whose work a staff task still does (track T12H) is repeated here until it is answered: a page just
 // stays loading.
 import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
-import { askSignOut, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
+import { askSignOut, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
-import { followStaff, forgetStaff } from './staff-session';
+import { followStaff, forgetStaff, knownStaffId } from './staff-session';
 
 const events = new EventTarget();
 
@@ -177,11 +177,16 @@ export const plansQuery = () =>
 
 // ---------- sign-in (the routes of the staff instance) ----------
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+export async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Response> {
   return fetch(path, {
     ...(signal ? { signal } : {}),
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -222,13 +227,59 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
+// ---------- the passkeys of the signed-in staff member ----------
+
+export interface Passkey {
+  id: string;
+  name?: string | null;
+  createdAt: string;
+  /** Kept in a password manager or a cloud account, so it is on more than this device. */
+  backedUp: boolean;
+}
+
+/**
+ * A call of a passkey route that works inside the session: the good answer, or why there is none.
+ * `old`: the sign-in is older than the server takes for adding or removing a passkey. A 401 ends
+ * the session, as an `UNAUTHENTICATED` of the API does.
+ */
+export async function passkeyCall(
+  path: string,
+  body?: unknown,
+): Promise<{ res: Response } | 'old' | 'failed'> {
+  const res = await (body === undefined
+    ? fetch(path, { cache: 'no-store' })
+    : post(path, body)
+  ).catch(() => null);
+  if (!res) return 'failed';
+  if (res.ok) return { res };
+  const refused = (await res.json().catch(() => null)) as { code?: unknown } | null;
+  if (res.status === 403 && refused?.code === 'SIGNIN_REQUIRED') return 'old';
+  if (res.status === 401) emitUnauthenticated();
+  return 'failed';
+}
+
+export async function listPasskeys(): Promise<Passkey[]> {
+  const out = await passkeyCall('/api/auth/passkey/list-user-passkeys');
+  if (typeof out === 'string') throw new Error('the passkeys could not be read');
+  const list = (await out.res.json()) as unknown;
+  if (!Array.isArray(list)) throw new Error('the passkeys could not be read');
+  return list as Passkey[];
+}
+
+export async function removePasskey(id: string): Promise<'ok' | 'old' | 'failed'> {
+  const out = await passkeyCall('/api/auth/passkey/delete-passkey', { id });
+  return typeof out === 'string' ? out : 'ok';
+}
+
 /**
  * Ends the session and forgets everything fetched while it lasted (`forgetSession`). Resolves only
  * once the server has said that the session ended: until then `SignOutGuard` (Root) stands in the
- * place of the page and says that the person is still signed in, and this asks again.
+ * place of the page and says that the person is still signed in, and this asks again. Never resolves when
+ * the browser holds another sign-in: that one stays, and the page is loaded anew.
  */
 export async function signOut(): Promise<void> {
-  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal));
+  const which = signOutOf(knownStaffId());
+  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal, which()));
   const answer = await ask();
   // First the cover, so that no page of the person asks anew for what is dropped.
   const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, forgetSession);

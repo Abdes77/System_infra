@@ -79,10 +79,11 @@ const NAMING_FOLDERS = ['packages/db/migrations/', 'tools/kpi/personal/'];
 
 /** Which file may import which maker. A new maker or importer is a line here, and is reviewed. */
 const MAKER_IMPORTERS = {
+  personalSelf: ['packages/server/src/personal/name-ask.ts'],
   sweepUser: ['packages/server/src/personal/sweep.ts'],
   forgetUser: ['packages/server/src/personal/forget.ts'],
   sharedPageOwner: [],
-  resetUser: [],
+  resetUser: ['packages/server/src/procedures/personal/admin.ts'],
   exportUser: [],
 };
 /** The other functions makers.ts may export: the two judging makers and its statements. */

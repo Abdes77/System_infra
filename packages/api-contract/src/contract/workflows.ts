@@ -98,7 +98,7 @@ export const runStepSchema = z.object({
   waitUntil: z.string().nullable(),
   /**
    * The step's output reduced to identifiers, the branch and the status: `branch`, `decision`,
-   * `approvalId`, `recordId` (only when the caller's store reads the record), `skipped`, `email`,
+   * `reason` (why an approval was rejected that nobody decided), `approvalId`, `recordId` (only when the caller's store reads the record), `skipped`, `email`,
    * `status`, `waited`. Never a value of a record or of an outside call.
    */
   output: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),

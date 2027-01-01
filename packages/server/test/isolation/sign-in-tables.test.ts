@@ -509,6 +509,8 @@ describe('the sign-in methods (T05S02, design 5.2)', () => {
         [null, '{passkey}', true, 900, null, 3600, null, false],
         0,
       ],
+      ['signin_user_name_first', ['uuid', 'text', 'text'], [null, '', 'K1'], false],
+      ['signin_user_name_first', ['uuid', 'text', 'text'], [a.userIds[0], null, 'K1'], false],
       ['signin_invitation_open', ['uuid', 'text'], [a.tenantId, null], false],
       ['signin_invitation_open', ['uuid', 'text'], [a.tenantId, '%'], false],
       [

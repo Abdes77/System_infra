@@ -9,9 +9,9 @@ import { parseEnv } from 'node:util';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
- * client app, admin app, portal app, client API, admin API, portal API, the Stripe stand-in
- * (tools/stripe-mock), the PDF renderer stand-in (tools/print/renderer.mjs), the identity provider
- * stand-in (tools/idp-mock), the Neon stand-in (tools/neon-mock), the router by region
+ * client app, admin app, portal app, client API, admin API, portal API, the websites (apps/site),
+ * the Stripe stand-in (tools/stripe-mock), the PDF renderer stand-in (tools/print/renderer.mjs),
+ * the identity provider stand-in (tools/idp-mock), the Neon stand-in (tools/neon-mock), the router by region
  * (tools/dev/region-router.mjs) and the North American client API behind it; the staff workspace's
  * app and API are started by tools/dev/workspace.mjs, not by the stack
  */
@@ -22,6 +22,7 @@ export const PORTS = {
   clientApi: 3100,
   adminApi: 3101,
   portalApi: 3102,
+  siteApp: 3103,
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
@@ -100,6 +101,36 @@ export function splitOpsUrls(env) {
   return {
     staff: Object.fromEntries(entries.filter(isOps)),
     shared: Object.fromEntries(entries.filter((e) => !isOps(e))),
+  };
+}
+
+/** The domain of the websites of a local stack; its names are `<name>.sites.localhost`. */
+export const LOCAL_SITES_DOMAIN = `sites.localhost:${PORTS.siteApp}`;
+
+/** What a local stack signs the tickets of public forms with when it is unset. Not a secret. */
+export const LOCAL_SITES_SIGNING_KEY = 'local-only-sites-signing-key-0123456789abcdef';
+
+const siteSecrets = join(root, 'packages', 'server', 'src', 'sites', 'secrets.json');
+/**
+ * What apps/site gets of `env`: no secret that does not belong there, for its health answer is a 503
+ * for each (packages/server/src/sites/health.ts) and a stack waits for a good one; of the database
+ * addresses only the client's, under their plain names as on the hosted project. Without a plain
+ * one and the migrator's a process takes the database of the target `dev` (`commandEnv` of @erp/db).
+ * The address of a second tenant database goes too, and `tell` is told its name: the tenants there
+ * have no website on a local stack.
+ */
+export function siteEnv(env, tell = console.warn) {
+  const { refused } = JSON.parse(readFileSync(siteSecrets, 'utf8'));
+  const addresses = Object.keys(env).filter((name) => /_DATABASE_URL(_|$)/.test(name));
+  const none = [...Object.values(refused).flat(), ...addresses];
+  for (const name of addresses) {
+    if (!/^(CLIENT_)?TENANT_DATABASE_URL_/.test(name) || !(env[name] ?? '').trim()) continue;
+    tell(`dev:stack: the site app gets no ${name}: the tenants of that database have no website`);
+  }
+  return {
+    ...Object.fromEntries(none.map((name) => [name, ''])),
+    PLATFORM_DATABASE_URL: env.CLIENT_PLATFORM_DATABASE_URL,
+    TENANT_DATABASE_URL: env.CLIENT_TENANT_DATABASE_URL,
   };
 }
 

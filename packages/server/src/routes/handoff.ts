@@ -300,11 +300,14 @@ export const handoffRoute: RouteModule = {
     // sign-in there then joins the one of the platform address (../auth/signin-browser.ts), and one
     // sign-out ends both. `from` opens nothing: it counts only for a person who has a session of it.
     // Without a sound one the way still leads to the sign-in page, whose sign-in is then its own.
+    // `next` is the page wanted there, under the rule of the redeem.
     app.get('/api/handoff/signin', (c) => {
       if (!c.get('host').tenant) return fail(c, 'NOT_FOUND');
       const from = browserOfLink(c.req.query('from'));
       const cookies = from ? [browserCookie(from, c.req.header('cookie'))] : [];
-      return sendOn(cookies, c.get('requestId'), '/login');
+      const next = safeNext(c.req.query('next'));
+      const login = next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+      return sendOn(cookies, c.get('requestId'), login);
     });
     app.get('/api/handoff/redeem', async (c) => {
       const host = c.get('host');

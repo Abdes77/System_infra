@@ -62,6 +62,9 @@ const ENTRY_FUNCTIONS = [
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -90,6 +93,9 @@ const ENTRY_FUNCTIONS = [
   'configStateOf',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
+  // TUP1S11 (TUP5-F6): one fixed update of the one row of `personal_users` of the given user, for the
+  // tenant of the given transaction, which takes the note `gone_since` off; opens nothing.
+  'countLeavingAnew',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',
@@ -116,6 +122,9 @@ const ENTRY_FUNCTIONS = [
   'failEvent',
   // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
   'fieldColumn',
+  // TWS1S08b: the names, never the values, of the database addresses in the environment that a
+  // process of the client's role has no use for; no database.
+  'foreignDbUrls',
   'generatedTableName',
   'getTenantDb',
   // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
@@ -150,6 +159,8 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
@@ -178,6 +189,9 @@ const ENTRY_FUNCTIONS = [
   'plainRoleProblem',
   'planHash',
   'platformApi',
+  // TAB3S03c: `platformApi` over a platform transaction the caller already has (`authDb`); it opens
+  // nothing and reaches no tenant.
+  'platformApiIn',
   // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
   'positiveIntegerOr',
   'probeIsolation',
@@ -229,10 +243,13 @@ const ENTRY_FUNCTIONS = [
   'restoreStagePut',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
+  // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
+  // numbers, answers nothing and opens nothing.
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
   'servedDatabaseRegions',
   'servesDatabase',
   'servingRegion',
+  'setDbLimits',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
@@ -530,6 +547,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // changes the state (not exported from the entry); no row of a tenant is read or written.
         'ops-reach.ts',
         'platform-api.ts',
+        // TWS1S11b: a part of the platform's own pool for the counts of the door (`reserve` of the pool
+        // platform-api.ts hands it); it sends nothing, opens no pool and never sees a tenant's.
+        'platform-share.ts',
         // T11FS01: the owner-function calls of the batch deletion, as the role of the reach.
         'purge.ts',
         // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction

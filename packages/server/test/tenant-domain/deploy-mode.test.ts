@@ -418,6 +418,11 @@ describe('DEPLOY_MODE=test honoured: the hosts, the workspaces, signup', () => {
   it('self-signup is off: start and status answer a named refusal', async () => {
     honour();
     const session = await signInAs(owner, APP);
+    const terms = await client.as(session, APP).call('signup.terms', {});
+    expect(terms.status).toBe(422);
+    expect((terms.data as { data: { issues: unknown[] } }).data.issues).toEqual([
+      { path: 'signup', code: 'self_signup_off' },
+    ]);
     const start = await client.as(session, APP).call('signup.start', {
       workspaceName: 'Acme Ltd',
       seats: 1,

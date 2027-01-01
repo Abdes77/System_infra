@@ -37,6 +37,7 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+import { deletionToldOf, endedSince, expectGivenBack, standing } from './ended-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -111,7 +112,8 @@ interface World {
   /** The time of both clocks of the deletion. */
   now: Date;
 }
-type Kind = 'staff' | 'automatic';
+/** `ended`: automatic too, of a workspace that is not closed, only shut (track TUI26, D14). */
+type Kind = 'staff' | 'automatic' | 'ended';
 
 /** A deletion of the closed tenant that may run now; an automatic one was told 8 days ago. */
 async function deletionOf(t: { tenantId: string }, kind: Kind): Promise<World> {
@@ -121,8 +123,13 @@ async function deletionOf(t: { tenantId: string }, kind: Kind): Promise<World> {
     const { id: opId } = await createOperation(t.tenantId, 'delete', { requestedBy: staffId });
     return { t, opId, now };
   }
+  if (kind === 'ended') {
+    await sql('delete from auth.subscription where reference_id = $1::uuid', [t.tenantId]);
+    await endedSince(t.tenantId, 100);
+    return { t, opId: await deletionToldOf(t.tenantId), now };
+  }
   await sql(
-    `update platform.tenants set status = 'closed', closed_at = now() - interval '40 days'
+    `update platform.tenants set status = 'closed', closed_at = now() - interval '100 days'
       where id = $1::uuid`,
     [t.tenantId],
   );
@@ -297,6 +304,44 @@ describe('a deletion and prepaid advertising money', () => {
     const kept = await keptOf(tenantId);
     expect(kept.adsfunds).toHaveLength(4);
     expect(kept.adsrefunds?.map((r) => r.state).sort()).toEqual(['done', 'failed']);
+  }, 120_000);
+
+  it('a workspace that is only shut: settled in check, and money found after its closing gives it back', async () => {
+    const tenant = await paidTenant(50);
+    const { tenantId, invoiceId } = tenant;
+    const w = await deletionOf(tenant, 'ended');
+    let lines = 0;
+    let dies = true;
+    const options = {
+      afterLine: async () => {
+        lines += 1;
+        expect(await standing(tenantId)).toMatchObject({ status: 'closed' });
+        if (lines > 1) return;
+        const [note] = (await stripe.creditNotes.list({ invoice: invoiceId })).data;
+        const refund = note?.refunds[0]?.refund;
+        const refundId = typeof refund === 'string' ? refund : refund?.id;
+        await control(`/mock/refunds/${refundId}/fail`, { reason: 'lost_or_stolen_card' });
+        const { syncInvoice } = await import('../../../server/src/advertising/funds/sync.ts');
+        await syncInvoice(invoiceId, { stripe });
+      },
+      afterGivenBack: () => {
+        if (!dies) return;
+        dies = false;
+        throw new Error('test death');
+      },
+    };
+    // The death at the giving back is one try of the tick; the next one waits.
+    expect(await go(w, options)).toBe('queued');
+    expect(dies).toBe(false);
+    await expectWaits(w, 'advertising_refund_open');
+    await expectGivenBack(tenantId, w.opId);
+    const late = { now: new Date(w.now.getTime() + 15 * DAY), tenantIds: [tenantId] };
+    expect(await DELETION_ADVERTISING_RULE.evaluate(late)).toMatchObject([{ subjectId: tenantId }]);
+    const { staffRefund } = await import('@erp/server');
+    await staffRefund(tenant.db, { userId: null, staffId, requestId: newId() }, { stripe });
+    await go(w, options);
+    await expectGone(w);
+    expect(lines).toBe(2);
   }, 120_000);
 
   it('Stripe does not answer: it waits as often as it takes, and nothing is cancelled', async () => {

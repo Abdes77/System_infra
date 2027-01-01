@@ -352,6 +352,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `excludedUsers of the access phase: ${PHASE}`,
   },
   {
+    file: 'restore/access.ts',
+    expression: "await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {",
+    kind: 'own-change',
+    reason: `countLeaversAnew of the access phase: its one change reads and writes only the dates of leaving and logs itself without a name, with the id of the run as request: ${PHASE}`,
+  },
+  {
     file: 'restore/deleted.ts',
     expression: 'const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId);',
     kind: 'exempt',
@@ -419,13 +425,13 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'staff-tasks/kinds/experiments.ts',
-    expression: 'return { output: await read(getTenantDb(tenantId), input) };',
+    expression: 'return getTenantDb(tenantId);',
     kind: 'logged',
-    reason: `the work of experiments.list, get, events, report and forecast ${TASK}`,
+    reason: `the work of experiments.list, get, events, report, forecast, applies.list, decide and undo, after the record of the look ${TASK}`,
   },
   {
     file: 'staff-tasks/kinds/experiments.ts',
-    expression: 'const db = getTenantDb(loggedTenant(context));',
+    expression: 'const db = shows ? await shown(context) : getTenantDb(loggedTenant(context));',
     kind: 'logged',
     reason: `the work of experiments.create, start, setShares and stop ${TASK}`,
   },
@@ -441,7 +447,7 @@ const ENTRIES: readonly Entry[] = [
     file: 'experiments/staff-read.ts',
     expression: 'await commitStaffRead(getTenantDb(tenantId), staff, now);',
     kind: 'logged',
-    reason: `noteStaffRead (the daily record of a look and its notification; it reads the configuration and the roles of the tenant), the first thing of experiments.list, get, events, report and forecast ${TASK}`,
+    reason: `noteStaffRead (the daily record of a look and its notification; it reads the configuration and the roles of the tenant), the first thing of experiments.list, get, events, report, forecast, applies.list, decide and undo ${TASK}`,
   },
   {
     file: 'staff-tasks/runner.ts',
@@ -478,7 +484,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'experiments/close.ts',
-    expression: 'await stopTenantTest(getTenantDb(tenantId), SYSTEM, testId, why, { now });',
+    expression: 'await stopTenantTest(getTenantDb(tenantId), SYSTEM, testId, why, opts);',
     kind: 'exempt',
     reason: `closeTest: ${TESTS_TICK}`,
   },
@@ -582,7 +588,7 @@ const REQUEST_PATHS = [
   },
   {
     procedure:
-      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast',
+      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast, experiments.applies.list, experiments.decide, experiments.undo',
     file: 'experiments/staff-read.ts',
     name: 'noteStaffRead',
     verdict: 'logged',
@@ -711,7 +717,7 @@ describe('the source guard', () => {
           /^export (?:const|async function|function) (\w+)(?: = )?\(\s*(?:by|db):/gm,
         ),
       ].map((m) => m[1] as string);
-      expect(work.length, home).toBe(home.endsWith('experiments.ts') ? 9 : 4);
+      expect(work.length, home).toBe(home.endsWith('experiments.ts') ? 12 : 4);
       // The requests of the same file name them in a type at most.
       const requests = text.slice(text.search(/^export const \w+ = impl\./m));
       for (const name of work) {
@@ -721,27 +727,32 @@ describe('the source guard', () => {
     }
   });
 
-  it('the kinds of experiments.* that read write the record of a look before they open the test', () => {
+  it('the kinds of experiments.* that show a test write the record of a look before they open it', () => {
     const text = files.find((f) => f.rel === 'staff-tasks/kinds/experiments.ts')?.text ?? '';
-    const start = text.indexOf('function reads<');
+    const start = text.indexOf('async function shown(');
     expect(start).toBeGreaterThan(0);
     const body = text.slice(start, text.indexOf('\n}\n', start));
     const noted = body.indexOf('await noteStaffRead(');
     expect(noted).toBeGreaterThan(0);
     expect(body.indexOf('getTenantDb(')).toBeGreaterThan(noted);
     expect(text.match(/\bnoteStaffRead\(/g)).toHaveLength(1);
+    // Every read goes that way, and the two moves that say how a test stands.
+    expect(text).toContain('await read(await shown(context), input)');
+    const shows = [...text.matchAll(/^moves<\w+>\('([\w.]+)'[^;]*shows: true[^;]*;/gm)];
+    expect(shows.map((m) => m[1])).toEqual(['experiments.decide', 'experiments.undo']);
   });
 
   it('no staff procedure runs the units of the experiments tick, whose openers are exempt', () => {
     const TICK =
-      /\b(closeTenantTests|closeAndLook|forgetTenant|mendIndexRows|experimentsPart|PLATFORM_TICK_STEPS|closingStep|purgeUnitsStep|upkeepStep|mendIndexStep)\b/;
+      /\b(closeTenantTests|closeAndLook|forgetTenant|mendIndexRows|experimentsPart|PLATFORM_TICK_STEPS|closingStep|purgeUnitsStep|upkeepStep|mendIndexStep|returnsStep|dueUnitsStep|verdictsStep|recheckStep|watchStep)\b/;
     const named = (f: SourceFile) =>
       TICK.test(f.text) || /experiments\/(close|tick|walk|steps\/)/.test(f.text);
     expect(
       files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
     ).toEqual([]);
-    // The folder is reached from the fleet alone (its tick, and the alert rule of TAB2's figures),
-    // apart from the three files of the staff API and the record of a look, which its staff tasks write.
+    // The folder is reached from the fleet alone (its tick, and the alert rules of TAB2's figures and
+    // of TAB3, which read platform rows), apart from the files of the staff API and the record of a
+    // look, which its staff tasks write.
     const importers = files.filter(
       (f) =>
         !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
@@ -758,19 +769,27 @@ describe('the source guard', () => {
     ]);
     const procedure = files.find((f) => f.rel === 'procedures/experiments.ts')?.text ?? '';
     expect(procedure.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)?.sort()).toEqual([
+      "from '../experiments/apply.ts'",
       "from '../experiments/baseline.ts'",
+      "from '../experiments/policy.ts'",
+      "from '../experiments/reason.ts'",
       "from '../experiments/report.ts'",
       "from '../experiments/store.ts'",
     ]);
     const rules = files.find((f) => f.rel === 'fleet/alert-rules.ts')?.text ?? '';
     expect(rules.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)).toEqual([
+      "from '../experiments/alerts.ts'",
       "from '../experiments/figures.ts'",
     ]);
-    // None of the four opens a tenant outside the entry above, nor does the file of the rule.
-    for (const name of ['baseline', 'figures', 'report', 'store']) {
-      const file = files.find((f) => f.rel === `experiments/${name}.ts`);
-      expect(file, name).toBeDefined();
-      expect(OPENER.test(file?.text ?? ''), name).toBe(false);
+    // None of them opens a tenant outside the entry above, nor do the files of the rules and those
+    // they read with.
+    for (const name of [
+      ...['alerts', 'applies', 'apply', 'baseline', 'figures', 'policy', 'reason', 'report'],
+      ...['store', 'verdict'],
+    ]) {
+      const text = files.find((f) => f.rel === `experiments/${name}.ts`)?.text;
+      expect(text, name).toBeDefined();
+      expect(OPENER.test(text ?? ''), name).toBe(false);
     }
   });
 

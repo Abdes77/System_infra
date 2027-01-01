@@ -190,12 +190,21 @@ const inShort = (rows: readonly (Handed & { source: string })[]) =>
   rows.map(({ version, source, n, hits }) => [version, source, n, hits]);
 
 /** Runs `attack` and expects that nothing of these tenants changed. */
-async function untouched<T>(attack: () => Promise<T>, ...of: Tenant[]): Promise<T> {
+const untouched = <T>(attack: () => Promise<T>, ...of: Tenant[]): Promise<T> =>
+  changesOnly([], attack, ...of);
+/** Runs `attack` and expects that of each of these tenants exactly the tables `tables` changed. */
+async function changesOnly<T>(
+  tables: readonly string[],
+  attack: () => Promise<T>,
+  ...of: Tenant[]
+): Promise<T> {
   const before = await Promise.all(of.map(fingerprint));
   const answer = await attack();
   const after = await Promise.all(of.map(fingerprint));
   for (const [i, t] of of.entries()) {
-    expect(changed(before[i] ?? {}, after[i] ?? {}), `what of ${t.sentinel} changed`).toEqual([]);
+    expect(changed(before[i] ?? {}, after[i] ?? {}), `what of ${t.sentinel} changed`).toEqual(
+      tables,
+    );
   }
   return answer;
 }

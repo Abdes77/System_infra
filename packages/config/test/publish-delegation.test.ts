@@ -996,7 +996,10 @@ describe('200 generated sequences', () => {
         doc = step(doc, rand() < 0.4 ? fieldOp(doc) : roleOp(doc), published);
       }
       const after = stackOf(doc);
-      const got = issuesOf(after, before);
+      // Nobody has two of them: what they open together is another rule (below).
+      const got = roleDelegationIssues({ before, after, heldRoleIds: [P], heldTogether: [] }).map(
+        (i) => `${i.path} ${i.code}`,
+      );
       expect(got, `sequence ${n}`).toEqual(oracle(before, after, [P]));
       if (got.length > 0) refusedCount += 1;
       else if (JSON.stringify(doc) !== JSON.stringify(published)) acceptedChanged += 1;
@@ -1056,5 +1059,186 @@ describe('a condition over what is hidden from the publisher', () => {
     // An unrelated write beside it is not refused.
     const more = field(id(31), T1, 'x_more', 10);
     expect(issuesOf(at(flag('x_note'), r(FLAG), more), at(flag('x_note'), r(FLAG)))).toEqual([]);
+  });
+});
+
+// ---------- where the holders of a role are ----------
+
+describe('a role of others whose rules depend on where its holder is (permissions.md 2.15)', () => {
+  const UNIT = id(31);
+  const LINK = id(32);
+  const inMine = {
+    v: 1,
+    root: { op: 'in', left: { field: UNIT }, right: [{ var: 'user.orgUnits' }] },
+  };
+  const placed = { read: { allow: true, when: inMine } };
+  const own = { rules: { [T1]: placed } };
+  const world = (
+    roleRules: Record<string, unknown> | null,
+    held: object = own,
+    note: object = {},
+  ) =>
+    stackOf(
+      docOf([
+        type(T1, 'x_one'),
+        type(T2, 'x_two'),
+        field(NAME, T1, 'x_name', 1),
+        field(NOTE, T1, 'x_note', 2, { tags: ['secret'], ...note }),
+        field(UNIT, T1, 'x_unit', 3, { type: 'orgUnit', orgUnitDefault: 'creator' }),
+        field(LINK, T2, 'x_link', 1, { type: 'reference', targetTypeId: T1 }),
+        role(P, 'x_publisher', held as Record<string, unknown>),
+        ...(roleRules ? [role(R, 'x_r', roleRules)] : []),
+      ]),
+    );
+  const judged = (
+    before: ConfigStack,
+    after: ConfigStack,
+    heldByOthers: string[] | undefined = [R],
+  ): string[] =>
+    roleDelegationIssues({ before, after, heldRoleIds: [P], heldByOthers }).map((i) => i.path);
+  const R_PATH = [`objects.${R}`];
+  const none = { rules: {} };
+
+  it('is covered by the same rule only while nobody else has the role', () => {
+    expect(judged(world(none), world(own))).toEqual(R_PATH);
+    expect(judged(world(own), world(none))).toEqual(R_PATH);
+    expect(judged(world(own), world(null))).toEqual(R_PATH);
+    expect(judged(world(null), world(own))).toEqual(R_PATH);
+    // Not told who has it: somebody does.
+    expect(
+      roleDelegationIssues({ before: world(none), after: world(own), heldRoleIds: [P] }),
+    ).toHaveLength(1);
+    for (const [before, after] of [
+      [none, own],
+      [own, none],
+      [own, null],
+      [null, own],
+    ] as const) {
+      expect(judged(world(before), world(after), [])).toEqual([]);
+    }
+  });
+
+  it('is covered by the rule without a condition', () => {
+    const all = { rules: { [T1]: ALL } };
+    expect(judged(world(none, all), world(own, all))).toEqual([]);
+    expect(judged(world(own, all), world(none, all))).toEqual([]);
+  });
+
+  it('judges what the write changes, not what the role had', () => {
+    const mine = { rules: { [T1]: placed, [T2]: READ } };
+    const more = { rules: { [T1]: placed, [T2]: READ } };
+    expect(judged(world(own, mine), world(more, mine))).toEqual([]);
+    expect(judged(world(more, mine), world(own, mine))).toEqual([]);
+    // Another action over the same records is another rule over them.
+    const both = { rules: { [T1]: { ...placed, update: placed.read } } };
+    expect(judged(world(own, both), world(both, both))).toEqual(R_PATH);
+    // An action that stays gives more once its type is read.
+    const writes = { rules: { [T1]: { update: placed.read } } };
+    const reads = { rules: { [T1]: { ...READ, update: placed.read } } };
+    expect(judged(world(writes, reads), world(reads, reads))).toEqual(R_PATH);
+  });
+
+  it('judges a field that the write opens, and not one it takes away', () => {
+    const tagged = { rules: { [T1]: placed }, tagRules: { secret: 'hidden' } };
+    expect(judged(world(tagged), world(own))).toEqual(R_PATH);
+    expect(judged(world(own), world(tagged))).toEqual([]);
+    // Without its tag the field is one the role sees; gone, it is nobody's.
+    const untagged = world(tagged, own, { tags: undefined });
+    expect(judged(world(tagged), untagged)).toEqual(R_PATH);
+    const gone = stackOf(
+      docOf(
+        ((world(tagged).doc as ConfigDoc).objects as { id: string }[]).filter((o) => o.id !== NOTE),
+      ),
+    );
+    expect(judged(world(tagged), gone)).toEqual([]);
+  });
+
+  it('counts a link, which leads where the other roles of its reader read', () => {
+    const follows = { rules: { [T2]: { read: { allow: true, via: [{ field: LINK }] } } } };
+    const mine = { rules: { [T1]: placed, ...follows.rules } };
+    expect(judged(world(none, mine), world(follows, mine))).toEqual(R_PATH);
+    const all = { rules: { [T1]: placed, [T2]: READ } };
+    expect(judged(world(none, all), world(follows, all))).toEqual([]);
+    // No role depends on a place: the same link is the same link for all.
+    const plain = { rules: { [T1]: READ, ...follows.rules } };
+    expect(judged(world(none, plain), world(follows, plain))).toEqual([]);
+  });
+
+  it('asks nothing of a role that stays, whoever has it', () => {
+    expect(judged(world(own), world(own))).toEqual([]);
+  });
+});
+
+// ---------- a field that one role opens beside another ----------
+
+describe('a field that a role opens beside the other roles of its holders (permissions.md 2.17)', () => {
+  const KEEPS = id(33);
+  const some = {
+    allow: true,
+    when: { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'x' } } },
+  };
+  const hidden = { fields: { [NOTE]: 'hidden' } };
+  const mine = { rules: { [T1]: { read: some } } };
+  const world = (
+    opener: object | null,
+    held: object = mine,
+    note: object | null = {},
+    marks: object = hidden,
+  ) =>
+    stackOf(
+      docOf([
+        type(T1, 'x_one'),
+        field(NAME, T1, 'x_name', 1),
+        ...(note ? [field(NOTE, T1, 'x_note', 2, note)] : []),
+        role(P, 'x_publisher', held as Record<string, unknown>),
+        role(KEEPS, 'x_keeps', { rules: { [T1]: { ...READ, ...marks } } }),
+        ...(opener ? [role(R, 'x_r', opener as Record<string, unknown>)] : []),
+      ]),
+    );
+  const shut = { rules: { [T1]: { read: some, ...hidden } } };
+  const judged = (
+    before: ConfigStack,
+    after: ConfigStack,
+    heldTogether: string[][] | undefined = [[KEEPS, R]],
+  ) => roleDelegationIssues({ before, after, heldRoleIds: [P], heldByOthers: [], heldTogether });
+  const NAMED = [
+    {
+      path: `objects.${R}`,
+      code: 'exceeds_own_rights',
+      message: 'field_opened',
+      fieldId: NOTE,
+    },
+  ];
+
+  it('is refused with the field, for a role that opens it, comes or comes back', () => {
+    expect(judged(world(shut), world(mine))).toEqual(NAMED);
+    expect(judged(world(null), world(mine))).toEqual(NAMED);
+    // Not told who has which roles together: somebody has any two.
+    expect(
+      roleDelegationIssues({ before: world(shut), after: world(mine), heldRoleIds: [P] }),
+    ).toEqual(NAMED);
+  });
+
+  it('is not where nobody has both, and not for who reads every record', () => {
+    expect(judged(world(shut), world(mine), [])).toEqual([]);
+    expect(judged(world(shut), world(mine), [[P, R]])).toEqual([]);
+    const all = { rules: { [T1]: READ } };
+    expect(judged(world(shut, all), world(mine, all))).toEqual([]);
+  });
+
+  it('a field that comes back was shown by nobody meanwhile, and is not named to whom it is hidden', () => {
+    // Without the field no role names it; with it, the roles are what they were.
+    const gone = world(mine, { rules: { [T1]: READ } }, null, {});
+    const back = (held: object) => world(mine, { rules: { [T1]: held } });
+    expect(judged(gone, back({ ...READ, ...hidden }))).toEqual([
+      { path: `objects.${R}`, code: 'exceeds_own_rights', message: 'field_opened' },
+    ]);
+    expect(judged(gone, back(READ))).toEqual([]);
+  });
+
+  it('is not for closing it, for a role that stays, or for a field that goes', () => {
+    expect(judged(world(mine), world(shut))).toEqual([]);
+    expect(judged(world(mine), world(mine))).toEqual([]);
+    expect(judged(world(shut), world(mine, mine, null))).toEqual([]);
   });
 });

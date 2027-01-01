@@ -5,7 +5,8 @@
  * runs of the first job the runner leaves out; it finishes and pays back, and charges nothing. Once
  * the key has been away for 7 days it ends collection, so that what is left goes back too. It also
  * comes to a closed workspace, until its deletion began to remove rows (`account: 'settles'`), and
- * ends collection there at once; what is left goes back 7 days later.
+ * ends collection there at once; what is left goes back 7 days later. It does the same, with the key
+ * too, in a workspace that was cancelled and is over, though it is only shut (`isOver`).
  *
  * It decides nothing by what it remembers: every phase reads what is to be done, and every function
  * it calls decides again under the lock on `ads_funding`. So two workers at once, a kill at any point
@@ -30,7 +31,7 @@ import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
 import { type FundingRow, lockFunding, readFunding, saveFunding } from './book.ts';
 import { type ChargeRow, inForce, monthOf, unpaidCharges, unsettledVoids } from './charges.ts';
-import { endAfterClosing } from './closing.ts';
+import { endAfterClosing, isOver } from './closing.ts';
 import {
   changeFunds,
   FUNDS_FEATURE,
@@ -275,7 +276,7 @@ async function endWithoutKey(run: Run): Promise<void> {
   await settleVoids(run);
 }
 
-/** In a closed workspace: ends collection at once. What is left is due back after 7 days. */
+/** In a workspace that is over: ends collection at once. What is left is due back after 7 days. */
 async function endClosed(run: Run): Promise<void> {
   if (!(await endAfterClosing(run.db, run.now, run.deps))) return;
   await run.deps.at?.('void_marked');
@@ -404,12 +405,14 @@ export async function runFunds(ctx: JobContext, deps: FundsDeps = {}): Promise<J
 
 /**
  * One run of the closing job: no try and no renewal. A tenant that never used advertising, or that
- * has the key, costs one read.
+ * has the key and is not over, costs one read. Whether it is over comes before the key: one that was
+ * cancelled keeps the key of its plan.
  */
 export async function runCloseout(ctx: JobContext, deps: FundsDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
-  const runtime = await (deps.platform ?? platformApi()).tenant_runtime(ctx.tenantId);
-  if (runtime?.status === 'closed') return runPhases(ctx, deps, CLOSED, false);
+  const platform = deps.platform ?? platformApi();
+  const runtime = await platform.tenant_runtime(ctx.tenantId);
+  if (await isOver(ctx.tenantId, runtime, platform)) return runPhases(ctx, deps, CLOSED, false);
   if (runtime?.status === 'active' && runtime.features.includes(FUNDS_FEATURE)) return;
   return runPhases(ctx, deps, CLOSEOUT, false);
 }

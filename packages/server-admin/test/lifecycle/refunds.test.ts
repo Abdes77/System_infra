@@ -58,6 +58,7 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+import { deletionToldOf, endedSince, expectGivenBack, standing } from './ended-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -187,7 +188,8 @@ interface World {
   /** The time of both clocks of the deletion. */
   now: Date;
 }
-type Kind = 'staff' | 'automatic';
+/** `ended`: automatic too, of a workspace that is not closed, only shut (track TUI26, D8). */
+type Kind = 'staff' | 'automatic' | 'ended';
 
 /** A deletion of the closed tenant that may run now; an automatic one was told 8 days ago. */
 async function deletionOf(t: PayingTenant, kind: Kind): Promise<World> {
@@ -200,8 +202,13 @@ async function deletionOf(t: PayingTenant, kind: Kind): Promise<World> {
       now,
     };
   }
+  if (kind === 'ended') {
+    await sql('delete from auth.subscription where reference_id = $1::uuid', [t.tenantId]);
+    await endedSince(t.tenantId, 100);
+    return { t, opId: await deletionToldOf(t.tenantId), now };
+  }
   await sql(
-    `update platform.tenants set status = 'closed', closed_at = now() - interval '40 days'
+    `update platform.tenants set status = 'closed', closed_at = now() - interval '100 days'
       where id = $1::uuid`,
     [t.tenantId],
   );
@@ -272,6 +279,19 @@ async function expectGone(w: World) {
   expect(await payments(w)).toBe(0);
 }
 
+/**
+ * A workspace that was given back has its waiting events pointed at once more (`sendWaitingEvents`); the queue
+ * takes one of two. Here that is done by hand, for `runRefundJob` wants one.
+ */
+const onePointer = (t: PayingTenant) =>
+  withConn('dispatch', 'tenant', (c) =>
+    c.query(
+      `delete from jobs.due d using jobs.due e
+        where d.tenant_id = $1::uuid and e.outbox_id = d.outbox_id and e.ctid < d.ctid`,
+      [t.tenantId],
+    ),
+  );
+
 /** A tenant with one payment and a refund of it that is `asked`. */
 async function withRefund() {
   const t = await plannedTenant(rig);
@@ -280,7 +300,55 @@ async function withRefund() {
 }
 
 describe('refunds nobody knows the end of', () => {
-  it.each(['staff', 'automatic'] as const)(
+  it('found after the closing of a shut workspace: given back in one act, whatever dies then; a debt since its end changes nothing', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'ended');
+    // An invoice of it that nobody paid since its end: it is as gone as before.
+    await sql(
+      `update platform.tenant_billing set past_due_since = now() - interval '50 days' where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    await sql(
+      `update platform.tenant_billing set clock_event_at = now() - interval '100 days' where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    let refundId = '';
+    let dies = true;
+    const state = await go(
+      w,
+      {
+        afterLine: async () => {
+          expect(await standing(t.tenantId)).toMatchObject({ status: 'closed' });
+          refundId = await askRefund(p);
+        },
+        afterGivenBack: () => {
+          if (!dies) return;
+          dies = false;
+          throw new Error('test death');
+        },
+      },
+      2,
+      1,
+    );
+    expect(state).toBe('running');
+    await expectGivenBack(t.tenantId, w.opId);
+    expect((await row(w)).cursor).toMatchObject({ phase: 'retain', waiting: { for: 'refunds' } });
+    await go(w);
+    await expectWaits(w, 1);
+    await expectGivenBack(t.tenantId, w.opId);
+    // Staff are told after 30 days, as of a closed one.
+    const late = { now: new Date(w.now.getTime() + 31 * DAY), tenantIds: [t.tenantId] };
+    expect(await DELETION_REFUNDS_RULE.evaluate(late)).toMatchObject([
+      { subjectId: t.tenantId, params: { refunds: 1 } },
+    ]);
+    await onePointer(t);
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w);
+    await expectGone(w);
+  }, 60_000);
+
+  it.each(['staff', 'automatic', 'ended'] as const)(
     'a deletion waits for a refund that is asked, and goes on when it is done: %s',
     async (kind) => {
       const { t, p, refundId } = await withRefund();
@@ -308,7 +376,7 @@ describe('refunds nobody knows the end of', () => {
     60_000,
   );
 
-  it.each(['staff', 'automatic'] as const)(
+  it.each(['staff', 'automatic', 'ended'] as const)(
     'a refund asked for after check is seen before anything is removed: %s',
     async (kind) => {
       const t = await plannedTenant(rig);
@@ -323,9 +391,11 @@ describe('refunds nobody knows the end of', () => {
         },
       });
       await expectWaits(w, 1);
+      if (kind === 'ended') await expectGivenBack(t.tenantId, w.opId);
       // Still there: it asks before it does anything again.
       await go(w);
       await expectWaits(w, 1);
+      if (kind === 'ended') await onePointer(t);
       expect(await runRefundJob(t, refundId)).toBe('done');
       expect(rig.refundsAt(p.intentId).map((r) => r.status)).toEqual(['succeeded']);
       await go(w);
@@ -636,6 +706,32 @@ describe('refunds nobody knows the end of', () => {
     expect(await runRefundJob(t, refundId)).toBe('done');
     await go(w);
     await expectGone(w);
+  }, 60_000);
+
+  it('held closed by somebody else it waits at the line while a refund is open, and then ends with nothing removed', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    await go(w, {
+      afterLine: async () => {
+        if (refundId) return;
+        refundId = await askRefund(p);
+        await setHosted(t, 'read_only');
+      },
+    });
+    await expectWaitsClosed(w, 1);
+    await setRefund(t, refundId, `state = 'done', provider_refund_id = 're_1'`);
+    await go(w);
+    const { state, error_code, progress, cursor } = await row(w);
+    expect({ state, error_code }).toEqual({
+      state: 'failed',
+      error_code: 'not_closed_for_deletion',
+    });
+    expect(progress).not.toHaveProperty('waitingFor');
+    expect(cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
+    expect(await payments(w)).toBe(1);
+    expect(await hosted(w)).toBe('read_only');
   }, 60_000);
 
   it('one that closed the database and came no further is known by it: nothing waits for ever', async () => {

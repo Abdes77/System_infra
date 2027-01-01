@@ -10,7 +10,8 @@
 //     the one whose last checkpoint (else its creation) is oldest, with the lease statement of
 //     2.9, and runs one slice of its kind's runner, which leaves a quarter of the tick (at most
 //     LIFECYCLE_PARTS_RESERVE_MS) to the parts below, so an operation that takes many ticks does
-//     not hold back the notices, the expiries and the archive copies until it ends;
+//     not hold back the notices, the expiries and the archive copies until it ends; one that only
+//     holds (`hold`) is passed by and the next one due has its turn, HOLDING_LOOKS of them at most;
 //   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
 //     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
 //     finds and goes on at the next tick, while an hourly part cut short waits an hour. A part that
@@ -30,7 +31,9 @@
 // An ended (`failed` or `cancelled`) operation whose `lease_until` is set still owes its cleanup:
 // the tick that ends it keeps its lease until the cleanup ran, and `cancelOperation` keeps (or
 // sets) one on a running operation. When nobody saw the end (a cancel between two slices, a
-// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it.
+// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it. So it does
+// with one whose cleanup says that it is still owed (`CleanupOwedError`), or could not even begin because
+// the platform database gave no answer: that lease stays, and the cleanup comes again once it ended.
 //
 // The runners and the parts open tenant databases by the reach of each one (T12H; `withTickReach`, set
 // at the entry, `runLifecycleTick` or `runOperationInline`): they name no role. An operation whose
@@ -54,6 +57,7 @@ import {
 import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './index.ts';
 import {
   type ClaimedOperation,
+  CleanupOwedError,
   claimedOf,
   getOperation,
   LifecycleError,
@@ -126,6 +130,7 @@ export interface LifecycleTickOptions {
 export type SliceOutcome =
   | 'more'
   | 'waiting'
+  | 'holding'
   | 'done'
   | 'failed'
   | 'cancelled'
@@ -293,14 +298,21 @@ async function stopReason(
 
 /**
  * The kind's cleanup of an operation that ended without its runner finishing it, then its owed
- * lease cleared (a failed cleanup is reported, not tried again); never throws.
+ * lease cleared; never throws. A failed cleanup is reported and not tried again, but for one that is still
+ * owed: its lease stays, so `claimCleanup` finds it when that ended.
  */
 async function cleanUp(run: Run, runner: LifecycleRunner, claimed: ClaimedOperation) {
   try {
-    const now: Operation = (await getOperation(claimed.id, { db: run.db })) ?? claimed;
-    await runner.cleanup(now);
+    const now: Operation | null = await getOperation(claimed.id, { db: run.db }).catch(
+      (error: unknown) => {
+        throw new CleanupOwedError(error);
+      },
+    );
+    await runner.cleanup(now ?? claimed);
   } catch (error) {
-    countError(run, `cleanup.${claimed.kind}`, error);
+    const owed = error instanceof CleanupOwedError;
+    countError(run, `cleanup.${claimed.kind}`, owed ? error.cause : error);
+    if (owed) return;
   }
   try {
     await run.db.query(
@@ -455,6 +467,14 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         [answer.wait.toISOString()],
       );
       if (waited) return 'waiting';
+    } else if ('hold' in answer) {
+      const holds = await fenced(
+        run,
+        held,
+        'lease_until = $3::timestamptz, attempts = 0, error_code = null',
+        [answer.hold.toISOString()],
+      );
+      if (holds) return 'holding';
     } else if ('done' in answer) {
       const ok = await fenced(
         run,
@@ -499,6 +519,9 @@ function partClaims(run: Run, slot: string, now: Date, leftOut: LeftOut | undefi
     },
   };
 }
+
+/** At most this many operations that only hold are looked at in one tick. */
+export const HOLDING_LOOKS = 20;
 
 /** One tick; see the top of this file. It never throws. */
 export function runLifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTickSummary> {
@@ -546,11 +569,19 @@ async function lifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTi
     summary.stoppedEarly = true;
   } else {
     try {
-      const claimed = await claimOperation(run, null);
-      if (claimed) {
-        const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
-        const slice: Run = { ...run, left: () => run.left() - reserve };
+      const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
+      const slice: Run = { ...run, left: () => run.left() - reserve };
+      // A look that found its operation still holding is no work: the next one due has its turn too, so
+      // that many that hold slow down nothing. Each holds for a while, so none comes twice.
+      for (
+        let looks = 0;
+        looks < HOLDING_LOOKS && (looks === 0 || slice.left() >= LIFECYCLE_STOP_MARGIN_MS);
+        looks += 1
+      ) {
+        const claimed = await claimOperation(run, null);
+        if (!claimed) break;
         summary.operation = { kind: claimed.kind, outcome: await runSlice(slice, claimed) };
+        if (summary.operation.outcome !== 'holding') break;
       }
     } catch (error) {
       countError(run, 'claim', error);

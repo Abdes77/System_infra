@@ -11,10 +11,37 @@
 // environment), as `purgeTenantData` takes them.
 // `closeTenantToChanges` comes before all of it: from then on nobody writes for the tenant.
 // `closeTenantUnless` is the same for a deletion that some rows of the tenant stop.
+// The database asks for that itself: for a tenant no deletion closed, `purgeTenantBatch`, `purgeTenantData`
+// and `tenantRowsLeft` are refused with `TenantNotBeingDeletedError`, and nothing is removed.
 // `tenantRowsLeft` is the proof at the end: which tables still hold a row of the tenant.
 import type { TenantReadTx } from './contract.ts';
 import type { Env } from './env.ts';
 import { databaseIdOf, reachStatement, reachTransaction, type Sql } from './tenant-db.ts';
+
+/**
+ * The tenant's database refused to remove rows of it, or to close it, because no deletion closed the
+ * tenant there (`not_closed_for_deletion`, migration 3002): it takes writes, or somebody else holds it
+ * closed (a move). Nothing was removed and nothing was changed.
+ */
+export class TenantNotBeingDeletedError extends Error {
+  readonly code = 'not_closed_for_deletion';
+  constructor(tenantId: string, cause: unknown) {
+    super(`tenant ${tenantId} is not closed for a deletion in its database`, { cause });
+    this.name = 'TenantNotBeingDeletedError';
+  }
+}
+
+/** `failure`, or `TenantNotBeingDeletedError` when it is that refusal of the tenant's database. */
+export function purgeFailure(tenantId: string, failure: unknown): unknown {
+  const { code, message } = (failure ?? {}) as { code?: unknown; message?: unknown };
+  return code === 'P0001' && message === 'not_closed_for_deletion'
+    ? new TenantNotBeingDeletedError(tenantId, failure)
+    : failure;
+}
+
+const refusedAs = (tenantId: string) => (failure: unknown) => {
+  throw purgeFailure(tenantId, failure);
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,8 +88,26 @@ export async function purgeTenantBatch(
     env,
     'select tenant_fn.purge_tenant_batch($1::uuid, $2::text, $3::int4) as n',
     [tenantId, table, limit],
-  );
+  ).catch(refusedAs(tenantId));
   return Number(row?.n);
+}
+
+/**
+ * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` as the role the
+ * database is reached by, which only the staff API's tenant deletion calls. Nothing is written to
+ * the audit log or the outbox, since those rows go too. `env` names the connection variables
+ * (default the process environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry
+ * database). Where this process does not reach the database it is a `TenantReachOffError`: nothing
+ * was deleted.
+ */
+export async function purgeTenantData(tenantId: string, env?: Env): Promise<void> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('purgeTenantData: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', env);
+  await reachStatement(databaseId, env, 'select tenant_fn.purge_tenant($1::uuid)', [
+    tenantId,
+  ]).catch(refusedAs(tenantId));
 }
 
 /** The most `closeTenantToChanges` waits for the tenant's writes under way. */
@@ -74,7 +119,8 @@ export const CLOSE_WRITES_WAIT_MS = 2_000;
  * `CLOSE_WRITES_WAIT_MS` at most (then it throws SQLSTATE 55P03 and nothing is marked: try again
  * later), so when it answers, every row the tenant will ever have is committed. The answer: whether
  * writes were still let in until now. Only for a deletion that nothing stops any more: the
- * mark stays after it, and no app role can take it away.
+ * mark stays after it, and no app role can take it away. It is also what the functions above ask for. A
+ * tenant that somebody else closed is refused: `TenantNotBeingDeletedError`.
  */
 export async function closeTenantToChanges(tenantId: string, env?: Env): Promise<boolean> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
@@ -88,7 +134,7 @@ export async function closeTenantToChanges(tenantId: string, env?: Env): Promise
     `select case when set_config('lock_timeout', $2, true) is not null
                  then tenant_fn.close_tenant_writes($1::uuid) end as closed`,
     [tenantId, `${CLOSE_WRITES_WAIT_MS}ms`],
-  );
+  ).catch(refusedAs(tenantId));
   return row?.closed === true;
 }
 
@@ -164,8 +210,8 @@ export async function tenantIsOpen(tenantId: string, env?: Env): Promise<boolean
  * closes, then asks `keep`, which reads (only reads) the tenant's rows as they will stay, with every
  * write that was under way; `wasOpen` tells it whether writes were still let in until now. True from `keep`, or a throw anywhere, undoes the closing: no process ever
  * saw it, and the tenant is as it was. The closing commits right after `keep` said no, so what must still
- * hold then is checked at its end. The answer: whether the tenant is closed now. A database that
- * holds the tenant no longer (`hosting.enter`) throws: its rows would say nothing.
+ * hold then is checked at its end. The answer: whether the tenant is closed now. A tenant that is
+ * held closed for another reason, or that the database holds no longer, throws (`TenantNotBeingDeletedError`).
  * After a failure the caller has to know whether the closing was committed, as the answer of the commit
  * may be what was lost. So the database is asked (`provedOpen`): `TenantNotClosedError` when the tenant is
  * open; the failure itself when it is closed, or when nothing proves the one or the other.
@@ -203,6 +249,8 @@ export async function closeTenantUnless(
     );
   } catch (failure) {
     if (failure instanceof KeptOpen) return false;
+    const refused = purgeFailure(tenantId, failure);
+    if (refused instanceof TenantNotBeingDeletedError) throw refused;
     if (await provedOpen(tenantId, databaseId, env)) {
       throw new TenantNotClosedError(tenantId, failure);
     }
@@ -256,7 +304,7 @@ export async function tenantRowsLeft(
     // A row that another one still names: the table that names it holds more than the one row.
     const { code, table_name: table } = failure as { code?: unknown; table_name?: unknown };
     if (code === '23503') return [typeof table === 'string' ? table : 'unknown'];
-    throw failure;
+    throw purgeFailure(tenantId, failure);
   }
   return left;
 }

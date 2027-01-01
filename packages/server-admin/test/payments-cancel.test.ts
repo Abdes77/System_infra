@@ -26,8 +26,16 @@ import {
   toldOf,
 } from '../../server/test/tenant-payments/payments-rig.ts';
 import type { PayingTenant } from '../../server/test/tenant-payments/support.ts';
+import { createDeleteRunner } from '../src/lifecycle/delete.ts';
 import { type AdminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
-import { inTenant, quietly, setStatus } from './lifecycle/delete-support.ts';
+import {
+  inTenant,
+  operationRow,
+  quietly,
+  runToEnd,
+  setStatus,
+} from './lifecycle/delete-support.ts';
+import { deletionToldOf, endedSince, standing } from './lifecycle/ended-support.ts';
 import { adminTestApp, useOwnDatabase } from './staff-tasks/beside.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -141,6 +149,60 @@ const staffRows = (refundId: string) =>
       [refundId],
     ),
   );
+
+describe('of a workspace that is not closed (track TUI26)', () => {
+  const setDebt = (tenantId: string, days: number | null) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_billing (tenant_id, past_due_since)
+         values ($1::uuid, now() - make_interval(days => $2::int))
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+        [tenantId, days],
+      ),
+    );
+  const refused = async (t: PayingTenant, refundId: string) => {
+    for (const res of [
+      await cancel(t, refundId),
+      await signedIn(1).call('payments.refunds.open', { tenantId: t.tenantId }),
+    ]) {
+      expect(res).toMatchObject({ status: 409, data: { data: { reason: 'not_closed' } } });
+    }
+  };
+
+  it('shut because its subscription ended, its deletion waiting for them: listed and cancelled', async () => {
+    const t = await plannedTenant(rig);
+    const { p, refundId } = await asked(t);
+    // Open still: nobody but the provider decides of its refunds.
+    await refused(t, refundId);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from auth.subscription where reference_id = $1::uuid', [t.tenantId]),
+    );
+    await endedSince(t.tenantId, 100);
+    const opId = await deletionToldOf(t.tenantId);
+    await quietly(() =>
+      runToEnd(opId, { runner: createDeleteRunner({ cancelSubscriptions: false }) }),
+    );
+    expect(await operationRow(opId)).toMatchObject({
+      state: 'queued',
+      progress: { waitingFor: 'refunds', refunds: 1 },
+    });
+    expect(await standing(t.tenantId)).toMatchObject({ status: 'active', state: 'shut' });
+    expect(
+      await signedIn(null).call('payments.refunds.open', { tenantId: t.tenantId }),
+    ).toMatchObject({ status: 200, data: { refunds: [{ id: refundId }], total: 1 } });
+    expect(await cancel(t, refundId)).toEqual({ status: 200, data: CANCELLED });
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'failed' }]);
+  });
+
+  it('shut for a debt: refused, for it can pay and go on', async () => {
+    const t = await plannedTenant(rig);
+    const { p, refundId } = await asked(t);
+    await setDebt(t.tenantId, 200);
+    expect(await standing(t.tenantId)).toMatchObject({ status: 'active', state: 'shut' });
+    await refused(t, refundId);
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'asked' }]);
+  });
+});
 
 describe('payments.refunds.open', () => {
   it('shows the open refunds with amount, age and code, and no person', async () => {

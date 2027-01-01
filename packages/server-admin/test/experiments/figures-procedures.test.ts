@@ -7,6 +7,7 @@ import {
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
+  restoreProcessEnv,
   withConn,
 } from '@erp/db/testing';
 import { forecast } from '@erp/experiment-rules';
@@ -29,15 +30,20 @@ import type { AdminTestOptions } from '../../src/testing.ts';
 import { adminTestApp, clearTasks, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { evenly, goal, iso, money } from './figure-stories/home.ts';
 import { deleteFigures } from './figures-platform-home.ts';
+import { LOOK, OPENED } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-vi.hoisted(() => vi.resetModules());
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
 useOwnDatabase();
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
   await closeConnections();
   vi.resetModules();
 });
@@ -424,16 +430,12 @@ describe('the look at a tenant', () => {
       await getTenantDb(mine.tenantId, 'admin').read((tx) =>
         tx.query(
           `select action from ${AUDIT_LOG_SOURCE} a
-            where tenant_id = $1::uuid and actor_staff_id = $2::uuid order by id`,
+            where tenant_id = $1::uuid and actor_staff_id = $2::uuid order by a.at, a.id`,
           [mine.tenantId, staffId],
         ),
       ),
-      // The row of each of the two requests' staff tasks, the first before the record.
-    ).toEqual([
-      { action: 'staff_access.tests_read' },
-      { action: 'experiments.staff_read' },
-      { action: 'staff_access.tests_read' },
-    ]);
+      // The row of each request's staff task, and once a day, after the first, the record of the look.
+    ).toEqual([{ action: OPENED }, { action: LOOK }, { action: OPENED }]);
 
     // A test of the platform is nobody's: no record.
     look.order.length = 0;

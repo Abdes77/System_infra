@@ -6,6 +6,7 @@
 // query over its own connection.
 import type { DatabaseEntry, UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
+import { dbLimits } from './db-limits.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
 import { answerWithin, NoAnswerError } from './no-answer.ts';
 import { isPostgresError } from './pg-error.ts';
@@ -55,13 +56,37 @@ const REST_MS = 2000;
 /** And how long a dropped one may take to say that it was not checked. */
 const LAST_WORD_MS = 500;
 
+/** Runs `work` as soon as fewer than `most` others run, in order of arrival. */
+type InTurn = <T>(work: () => Promise<T>) => Promise<T>;
+function atMost(most: number): InTurn {
+  let busy = 0;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (busy < most) busy += 1;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      // The place goes to the next one, or is free.
+      const next = waiting.shift();
+      if (next) next();
+      else busy -= 1;
+    }
+  };
+}
+
 /**
- * Looks at every database, side by side. An unsafe role is told although another database cannot be
- * reached or hangs, in whatever order; only when none is unsafe is an error told, the first in the
- * order of `looks`, then of `later`. What still runs then is dropped with its connection.
+ * Looks at every database, side by side; in a process that called `setDbLimits` only at as many at once
+ * as it may have connections to tenant databases, for the registry may name any number. An unsafe role
+ * is told although another database cannot be reached or hangs, in whatever order; only when none is
+ * unsafe is an error told, the first in the order of `looks`, then of `later`. What still runs then is
+ * dropped with its connection. The price of that limit: behind databases that do not answer an unsafe
+ * role is found that much later.
  *
  * `later`: the databases that are known only once the list was read. The first ones do not wait for
- * it, so a platform that does not answer costs its wait once, not once more for the list.
+ * it, so a platform that does not answer costs its wait once, not once more for the list. An error
+ * does wait for it, and for every look: each has `REST_MS` from then, or from its own start. Told
+ * before, it would hide the unsafe role of a database nobody had looked at yet.
  */
 async function lookAll(
   looks: readonly Look[],
@@ -70,22 +95,68 @@ async function lookAll(
   const found = new Set<UnsafeDbRoleReason>();
   const errors: { error: unknown }[] = [];
   const stop = new AbortController();
+  const inTurn = atMost(dbLimits()?.tenantConnections ?? Number.POSITIVE_INFINITY);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hurry = () => {};
+  let hurried = () => {};
+  /** Over once one database was unsafe or failed. */
+  const hurrying = new Promise<void>((resolve) => {
+    hurried = resolve;
+  });
+  let listed = () => {};
+  /** Over once the list was read or failed: until then a slow look costs the check no time. */
+  const listRead = new Promise<void>((resolve) => {
+    listed = resolve;
+  });
+  let seen = () => {};
+  /** Over once one database was unsafe. */
+  const unsafeSeen = new Promise<void>((resolve) => {
+    seen = resolve;
+  });
   const inAHurry = new Promise<void>((resolve) => {
     hurry = () => {
+      hurried();
       timer ??= setTimeout(resolve, REST_MS);
     };
   });
-  const run = async (look: Look, i: number): Promise<void> => {
+  /**
+   * The signal of one look and what ends with the look. It is dropped `REST_MS` after the hurry
+   * began, the list was there and the look had started, whichever came last; and with all others
+   * once the answer stands.
+   */
+  const signalOf = (): { signal: AbortSignal; over: () => void } => {
+    const own = new AbortController();
+    const drop = () => own.abort();
+    stop.signal.addEventListener('abort', drop, { once: true });
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    let ended = false;
+    void Promise.all([hurrying, listRead]).then(() => {
+      if (!ended) rest = setTimeout(drop, REST_MS);
+    });
+    return {
+      signal: own.signal,
+      over: () => {
+        ended = true;
+        clearTimeout(rest);
+        stop.signal.removeEventListener('abort', drop);
+      },
+    };
+  };
+  const run = (look: Look, i: number): Promise<void> => inTurn(() => lookOnce(look, i));
+  const lookOnce = async (look: Look, i: number): Promise<void> => {
     // Nothing is opened any more once the answer stands.
     if (stop.signal.aborted) return;
+    const { signal, over } = signalOf();
     try {
-      const reason = await look(stop.signal);
+      const reason = await look(signal);
       if (!reason) return;
       found.add(reason);
+      seen();
     } catch (error) {
-      errors[i] = { error };
+      // One that was dropped failed by our hand: what brought the hurry is the error to tell.
+      if (!signal.aborted) errors[i] = { error };
+    } finally {
+      over();
     }
     hurry();
   };
@@ -97,12 +168,16 @@ async function lookAll(
       errors[looks.length] = { error };
       hurry();
       return;
+    } finally {
+      listed();
     }
     await Promise.all(rest.map((look, i) => run(look, looks.length + i)));
   };
   const all = Promise.all([...looks.map(run), runLater()]);
   await Promise.race([all, inAHurry]);
   clearTimeout(timer);
+  // An error does not speak for those that were not looked at yet.
+  await Promise.race([all, unsafeSeen]);
   const failed = errors.find((e) => e !== undefined);
   stop.abort();
   let last: ReturnType<typeof setTimeout> | undefined;

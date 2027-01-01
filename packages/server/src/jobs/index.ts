@@ -19,6 +19,8 @@ import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
+import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSites } from '../sites/register.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -26,6 +28,7 @@ import { SERVER_JOB_ACCOUNTS } from './accounts.ts';
 import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
 import { registerApiKeysAuditJob } from './api-keys-audit.ts';
 import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
+import { registerAssistantTurnsExpireJob } from './assistant-turns-expire.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConfigStateReportJob } from './config-state-report.ts';
@@ -104,6 +107,7 @@ export function registerServerJobs(): void {
   registerImportSchedulesArmJob();
   registerFileJobs();
   registerAssistantFilesSweepJob();
+  registerAssistantTurnsExpireJob();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
@@ -138,5 +142,7 @@ export function registerServerJobs(): void {
   registerVoiceRecordingsSweepJob();
   defineScreensShareSend({ cut: cutForSender });
   registerScreensShareExpireJob();
+  registerSites();
+  registerSitesJobs();
   registerOutboxHandlers(outboxHandlers);
 }

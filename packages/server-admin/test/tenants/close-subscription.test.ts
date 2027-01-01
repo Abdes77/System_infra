@@ -21,6 +21,7 @@ import {
 } from '../../src/lifecycle/closing.ts';
 import { cancelTenantSubscriptions } from '../../src/lifecycle/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { waiterFor } from '../lifecycle/delete-support.ts';
 import { setTrialEnd, sql, unique } from '../trials/support.ts';
 
 const staff = staffApp();
@@ -450,6 +451,34 @@ describe('closing when Stripe does not do it', () => {
     expect(await hourly(id)).toMatchObject({ units: 0, detail: { waiting: 0 } });
   });
 
+  it('the customer pressed before the end was set, and the undoing fails: that end is not his', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    let gone = false;
+    fault = async (method, path) => {
+      if (gone) return 'down';
+      if (!isEnd(method, path)) return undefined;
+      gone = true;
+      await sql(
+        `insert into platform.tenant_billing (tenant_id, end_pressed_at) values ($1, clock_timestamp())
+         on conflict (tenant_id) do update set end_pressed_at = excluded.end_pressed_at`,
+        [id],
+      );
+      return 'lost';
+    };
+    expect(reasonOf(await close(id)).reason).toBe('stripe_no_answer');
+    expect(ends(sub)).toBe(true);
+    const [row] = await sql(
+      `select platform.billing_closing_waits($1::uuid) as waits,
+              (select end_pressed_at is not null from platform.tenant_billing where tenant_id = $1) as pressed`,
+      [id],
+    );
+    expect(row).toEqual({ waits: true, pressed: true });
+    fault = () => undefined;
+    await hourly(id);
+    expect(ends(sub)).toBe(false);
+  });
+
   it('the second of two fails: the first goes on', async () => {
     const id = await workspace();
     const [one, two] = [await buy(id), await buy(id)];
@@ -631,6 +660,18 @@ describe('opening again', () => {
     expect(at(sub).status).toBe('canceled');
   });
 
+  it('over at Stripe, unheard until the opening asks: the answer says that it stays shut', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    await close(id);
+    // Ended a day ago, paid until then; our row still says that it runs.
+    const over = Math.floor(Date.now() / 1000) - DAY;
+    Object.assign(at(sub), { status: 'canceled', ended_at: over, cancel_at: over });
+    at(sub).items.data[0].current_period_end = over;
+    const res = await reopen(id);
+    expect(res.data).toMatchObject({ status: 'active', shut: true, subscription: 'ended' });
+  });
+
   it('one that the customer had cancelled before the closing still ends', async () => {
     const id = await workspace();
     const sub = await buy(id);
@@ -700,13 +741,91 @@ describe('opening again', () => {
   });
 });
 
+describe('an older subscription that is `unpaid`', () => {
+  /** Its period ends in three days, that of the one that runs later. `ids`: the older one, the other. */
+  async function owing(id: string) {
+    const [old, sub] = await buyTwo(id);
+    at(old).status = 'unpaid';
+    at(old).items.data[0].current_period_end = Math.floor(Date.now() / 1000) + 3 * DAY;
+    await sql(
+      `update auth.subscription set status = 'unpaid', period_end = to_timestamp($2)
+        where stripe_subscription_id = $1`,
+      [old, at(old).items.data[0].current_period_end],
+    );
+    return { old, sub };
+  }
+
+  it('ends after the one that runs: closed at once, no alert, and both go on after the opening', async () => {
+    const id = await workspace();
+    const { old, sub } = await owing(id);
+    expect((await close(id)).status).toBe(200);
+    expect(ends(sub)).toBe(true);
+    expect(at(old)).toMatchObject({
+      status: 'unpaid',
+      cancel_at: at(sub).items.data[0].current_period_end + 3600,
+    });
+    // One request for each: the closing did not take that day for a change.
+    expect(asked).toHaveLength(2);
+    expect(await charged(id)).toEqual([]);
+    expect((await hourly(id)).detail).toEqual({ waiting: 0, failed: 0 });
+    expect(await opened(id)).toBe('goes_on');
+    for (const one of [old, sub]) {
+      expect(at(one)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+    }
+  });
+
+  it('paid while it is closed it runs again: named, and the hourly part ends it with its period', async () => {
+    const id = await workspace();
+    const { old } = await owing(id);
+    await close(id);
+    at(old).status = 'active';
+    await sql(`update auth.subscription set status = 'active' where stripe_subscription_id = $1`, [
+      old,
+    ]);
+    expect(await charged(id)).toHaveLength(1);
+    expect((await hourly(id)).units).toBe(1);
+    expect(at(old).items.data[0].current_period_end).toBe(at(old).cancel_at);
+    expect(await charged(id)).toEqual([]);
+    await opened(id);
+    expect(at(old)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+  });
+
+  it('left beside one that is over: the answer says that the subscription is over', async () => {
+    const id = await workspace();
+    const { sub } = await owing(id);
+    await close(id);
+    await mock.endPeriod(sub);
+    expect(await opened(id)).toBe('ended');
+  });
+
+  it('alone: its end is taken back, and the answer does not say that it still ends', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    at(sub).status = 'unpaid';
+    await sql(`update auth.subscription set status = 'unpaid' where stripe_subscription_id = $1`, [
+      sub,
+    ]);
+    expect((await close(id)).status).toBe(200);
+    expect(ends(sub)).toBe(true);
+    expect(await opened(id)).toBeUndefined();
+    expect(at(sub)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+  });
+});
+
 describe('the alerts, and what comes after', () => {
-  it('a workspace closed before this repair is named until its subscription is set to end', async () => {
+  /** Closed as it was before a closing asked for the end: nothing is noted, and nothing was asked of Stripe. */
+  const closedBefore = async () => {
     const id = await workspace();
     const sub = await buy(id);
     await sql(`update platform.tenants set status = 'closed', closed_at = now() where id = $1`, [
       id,
     ]);
+    asked = [];
+    return { id, sub };
+  };
+
+  it('a workspace closed before this repair is named until the hour sets its subscription to end, once', async () => {
+    const { id, sub } = await closedBefore();
     expect(await charged(id)).toEqual([
       {
         key: `billing_closed_charged:${id}`,
@@ -716,11 +835,75 @@ describe('the alerts, and what comes after', () => {
     ]);
     const { title, body } = alertText('billing_closed_charged', { tenantId: id, subscriptions: 1 });
     expect(`${title} ${body}`).not.toContain('{{');
+    expect(await hourly(id)).toMatchObject({ units: 1, detail: { waiting: 1, failed: 0 } });
+    expect(ends(sub)).toBe(true);
+    expect(await rowOf(sub)).toMatchObject({ ends: true });
+    expect(await charged(id)).toEqual([]);
+    expect(await notes(id)).toEqual([CLOSING_ASKED]);
+    const once = asked.length;
     expect(await hourly(id)).toMatchObject({ detail: { waiting: 0 } });
-    // Closing it once more, as the runbook says, ends it.
-    expect((await close(id)).status).toBe(200);
+    expect(asked).toHaveLength(once);
+    // It is kept for 90 days from what it paid for, and no later period puts that off.
+    const [kept] = await sql<{ same: boolean }>(
+      `select e.delete_at = s.period_end + interval '2160 hours' as same
+         from platform_api.workspace_end($1::uuid) e, auth.subscription s where s.reference_id = $1::uuid`,
+      [id],
+    );
+    expect(kept?.same).toBe(true);
+    // Opened again, it goes on: the end was that of a closing.
+    expect(await opened(id)).toBe('goes_on');
+    expect(ends(sub)).toBe(false);
+  });
+
+  it('Stripe refuses: it stays named, and the next hour asks again', async () => {
+    const { id, sub } = await closedBefore();
+    fault = (method) => (method === 'GET' ? undefined : 'down');
+    expect(await hourly(id)).toMatchObject({ detail: { waiting: 1, failed: 1 } });
+    expect(await charged(id)).toHaveLength(1);
+    fault = () => undefined;
+    expect(await hourly(id)).toMatchObject({ detail: { waiting: 1, failed: 0 } });
     expect(ends(sub)).toBe(true);
     expect(await charged(id)).toEqual([]);
+  });
+
+  it('opened again before the hour, or while it begins: nothing is asked', async () => {
+    const before = await closedBefore();
+    await sql(`update platform.tenants set status = 'active', closed_at = null where id = $1`, [
+      before.id,
+    ]);
+    expect(await hourly(before.id)).toMatchObject({ detail: { waiting: 0 } });
+    const { id, sub } = await closedBefore();
+    // The row is held by who opens it: the hour waits for it, and finds it open.
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query(
+        `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+        [id],
+      );
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const hour = hourly(id);
+      await waiterFor(me?.pid as number);
+      await c.query('commit');
+      await hour;
+    });
+    expect(asked).toEqual([]);
+    expect([ends(before.sub), ends(sub)]).toEqual([false, false]);
+    expect([...(await notes(before.id)), ...(await notes(id))]).toEqual([]);
+  });
+
+  it('one whose deletion is past its line is left to that', async () => {
+    const { id } = await closedBefore();
+    await sql(
+      `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+       values (gen_random_uuid(), $1, 'delete', 'running', '{"removalStartedAt":"2026-12-25T10:00:00.000Z"}')`,
+      [id],
+    );
+    try {
+      expect(await hourly(id)).toMatchObject({ detail: { waiting: 0 } });
+      expect(asked).toEqual([]);
+    } finally {
+      await sql('delete from platform.tenant_operations where tenant_id = $1', [id]);
+    }
   });
 
   it('a deletion after the closing still cancels what is left of it', async () => {

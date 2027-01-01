@@ -184,7 +184,7 @@ export const verdictsStep: PlatformTickStep = {
         }
         try {
           await keepVerdict(test.id, now);
-          // The watch of track TAB3 comes here, after the verdict of this test.
+          // What it moves is decided by the step `watch`, which runs after this one at every tick.
           if (isOpen(test.state)) seen[test.id] = look;
           units += 1;
         } catch (error) {

@@ -25,6 +25,7 @@ import { loadDbEnv } from '../../../db/src/env.ts';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { credentialAad, loadRoleKeys, sealSecret } from '../../../db/src/seal.ts';
 import { on, tenantUrl } from '../../../db/test/ops-role/support.ts';
+import { EXPERIMENT_ALERT_STATEMENTS } from '../../src/experiments/alerts.ts';
 import {
   CREDITS_PENDING_RULE,
   FLEET_RULES,
@@ -173,6 +174,10 @@ function withMonths(): void {
 }
 
 const RULE_CODES = FLEET_RULES.map((r) => r.code);
+const EXPERIMENT_RULES = new Set(Object.keys(EXPERIMENT_ALERT_STATEMENTS));
+const EXPERIMENT_TITLES = Object.entries(en.alerts)
+  .filter(([code]) => EXPERIMENT_RULES.has(code.replace(/_no_test$/, '')))
+  .map(([, { title }]) => title);
 const COUNT_CODE = `t11d_${SUFFIX}_count`;
 
 beforeAll(async () => {
@@ -363,6 +368,43 @@ describe('the rules', () => {
         'platform',
         3600,
         { test: 'uuid', count: 'count', percent: 'number' },
+      ],
+      ['experiment_waits', 'warning', 'platform', 300, { test: 'uuid', tenantId: 'uuid' }],
+      ['experiment_applied', 'warning', 'platform', 300, { test: 'uuid', tenantId: 'uuid' }],
+      [
+        'experiment_returned',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
+      ],
+      [
+        'experiment_worse',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
+      ],
+      [
+        'experiment_undo_blocked',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time', apply: 'uuid' },
+      ],
+      [
+        'experiment_none_allowed',
+        'critical',
+        'platform',
+        60,
+        { test: 'uuid', tenantId: 'uuid', count: 'count', at: 'time' },
+      ],
+      [
+        'experiment_watch_silent',
+        'critical',
+        'platform',
+        60,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
       ],
       [
         'ads_funds_alarm',
@@ -713,16 +755,19 @@ describe('rulesPart', () => {
     });
     expect(summary.errors).toEqual([]);
     // One of them looks at each tenant database on a claim of its own (`signin_rule_unmet`).
-    const units = 17 + tenantDatabases().length;
+    const units = 24 + tenantDatabases().length;
     expect(summary.parts.rules).toMatchObject({ ran: true, units });
-    const rows = await withConn('admin', 'platform', (c) =>
-      c.query<{ key: string; severity: string }>(
-        `select key, severity from platform.alerts
+    const opened = await withConn('admin', 'platform', (c) =>
+      c.query<{ key: string; rule: string; severity: string }>(
+        `select key, rule, severity from platform.alerts
           where rule = any($1::text[]) and resolved_at is null and first_seen_at = $2::timestamptz
           order by key`,
         [RULE_CODES, NOW.toISOString()],
       ),
     );
+    // The rules about tests read the whole platform, so also the rows that the files beside this one
+    // keep open. Their own file checks them.
+    const rows = opened.filter((r) => !EXPERIMENT_RULES.has(r.rule));
     expect(rows.map((r) => r.key)).toEqual(
       [
         `credits_pending:${month(4)}`,
@@ -732,7 +777,9 @@ describe('rulesPart', () => {
       ].sort(),
     );
     // Critical and warning alerts are emailed (three), info is not.
-    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(3);
+    const mails = await readFakeInboxSince(MAIL, since);
+    const ofTests = (subject: string) => EXPERIMENT_TITLES.some((title) => subject.includes(title));
+    expect(mails.filter(({ subject }) => !ofTests(subject))).toHaveLength(3);
 
     // The same interval again evaluates nothing.
     const again = await runFleetTick({

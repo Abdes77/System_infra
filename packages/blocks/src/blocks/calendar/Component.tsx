@@ -270,6 +270,8 @@ function Calendar({ id, settings, emit, leads, sources }: CalendarProps) {
   const [view, setView] = useState<CalendarView>(settings.view);
   const [anchor, setAnchor] = useState<Day>(today);
   const [focused, setFocused] = useState<Day | null>(null);
+  // Counts the presses on "Today": the week brings the day into view again, also when it is shown.
+  const [todays, setTodays] = useState(0);
   // Set by a key that moves the focus: the grid puts the DOM focus on the new day once it shows.
   const moveFocus = useRef(false);
   const range = useMemo(() => visibleRange(view, anchor, firstDay), [view, anchor, firstDay]);
@@ -340,6 +342,7 @@ function Calendar({ id, settings, emit, leads, sources }: CalendarProps) {
               onClick={() => {
                 setAnchor(today);
                 setFocused(today);
+                setTodays((n) => n + 1);
               }}
             >
               {t('today')}
@@ -403,6 +406,7 @@ function Calendar({ id, settings, emit, leads, sources }: CalendarProps) {
             anchor={anchor}
             today={today}
             focusDay={focusDay}
+            todays={todays}
             onFocusDay={setFocused}
             onMoveFocus={focusKey}
             moveFocus={moveFocus}
@@ -432,6 +436,8 @@ interface BodyProps {
   anchor: Day;
   today: Day;
   focusDay: Day;
+  /** How often "Today" was pressed. */
+  todays: number;
   onFocusDay(day: Day): void;
   /**
    * A key moved the focus to this day (the anchor follows when it is out of range, and on Page
@@ -478,7 +484,9 @@ function focusBack(place: EntryPlace, root: Element | null) {
   }
   const again =
     root?.querySelector<HTMLElement>(`[data-entry-key="${place.entry.key}"]`) ??
-    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`);
+    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`) ??
+    // The agenda has no days of its own to go to.
+    root?.querySelector<HTMLElement>('[data-slot="calendar-today"]');
   again?.focus();
 }
 
@@ -504,6 +512,15 @@ function Body(props: BodyProps) {
   const [dialog, setDialog] = useState<EntryPlace | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const rootRef = useRef<Element | null>(null);
+  // The entry "Move to…" has moved: once its new rows arrive its old button is gone, and with it
+  // the focus, which then goes on to the entry at its new place.
+  const movedRef = useRef<EntryPlace | null>(null);
+  useEffect(() => {
+    const place = movedRef.current;
+    if (!place || place.anchor.isConnected) return;
+    movedRef.current = null;
+    if (document.activeElement === document.body) focusBack(place, rootRef.current);
+  });
   const dndId = useId();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   // The pointer of the drag in progress, kept from the native events as they arrive.
@@ -544,8 +561,23 @@ function Body(props: BodyProps) {
       : t('movedTime', { title, date: fmt.full(at.day), time: fmt.time(at.minutes) });
   };
 
-  /** Saves the move of an entry to a place, with the version it was loaded with. */
-  const save = (entry: CalendarEntry, target: DropTarget) => {
+  /**
+   * A refused move: the rows put the entry back, and the button that has the focus at the new place
+   * goes with it. They may have done so already, or do it in a moment.
+   */
+  const followBack = (asked: EntryPlace) => {
+    movedRef.current = null;
+    const at = document.activeElement;
+    if (at === document.body) focusBack(asked, rootRef.current);
+    else if (at instanceof HTMLElement && at.dataset.entryKey === asked.entry.key)
+      movedRef.current = { ...asked, anchor: at };
+  };
+
+  /**
+   * Saves the move of an entry to a place, with the version it was loaded with. `asked` is where
+   * "Move to…" was asked for: the focus goes along with the entry, there and back.
+   */
+  const save = (entry: CalendarEntry, target: DropTarget, asked?: EntryPlace) => {
     const source = bySource.get(entry.source);
     const from = loaded.find((l) => l.source.index === entry.source);
     if (!source || !from || !movableSources.has(entry.source)) return;
@@ -556,16 +588,22 @@ function Body(props: BodyProps) {
     setMessage('');
     setAnnouncement('');
     setBusyKey(entry.key, true);
+    movedRef.current = asked ?? null;
     updateRecord(entry.typeId, entry.id, entry.version, patch)
       .then(
         () => setAnnouncement(movedText(entry, moved.start)),
         (error: BlockDataError | undefined) => {
+          if (asked) followBack(asked);
           if (error?.code === 'CONFLICT') {
             setMessage(t('conflict', { title: titleOf(entry) }));
             from.refetch();
             return;
           }
-          setMessage(error?.message || t('moveFailed', { title: titleOf(entry) }));
+          // A call that ended without an answer has only the browser's own words, and an error of
+          // the device (offline, its queue full) only its code.
+          const wordless = error?.code === 'UNKNOWN' || error?.message === error?.code;
+          const why = wordless ? '' : error?.message;
+          setMessage(why || t('moveFailed', { title: titleOf(entry) }));
         },
       )
       .finally(() => setBusyKey(entry.key, false));
@@ -733,7 +771,7 @@ function Body(props: BodyProps) {
           entry={dialog.entry}
           title={titleOf(dialog.entry)}
           timeZone={fmt.timeZone}
-          onMove={(target) => save(dialog.entry, target)}
+          onMove={(target) => save(dialog.entry, target, dialog)}
           onClose={() => setDialog(null)}
           onClosed={() => focusBack(dialog, rootRef.current)}
         />
@@ -794,7 +832,7 @@ function EntryMenu(props: {
     if (!ref.current?.contains(e.relatedTarget as Node | null)) props.onClose(false);
   };
   const item =
-    'flex w-full rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
+    'flex w-full items-center rounded-sm px-2 py-1.5 text-start text-sm max-sm:min-h-9 hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
   return (
     <div
       ref={ref}
@@ -1309,8 +1347,22 @@ function MonthGrid(props: ViewProps) {
 
 function WeekGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
-  const { range, placements, fmt } = props;
+  const { range, placements, fmt, focusDay, todays } = props;
   const keys = useGridKeys(props);
+  const shownDay = useRef(focusDay);
+  shownDay.current = focusDay;
+  // Where the week is wider than its card (a phone), the day in focus is brought into view when the
+  // week opens or changes and on "Today". Not on every focus: a press on a day that is half in view
+  // would move it from under the finger.
+  useLayoutEffect(() => {
+    const table = keys.ref.current;
+    const day = table?.querySelector(`[role="gridcell"][data-day="${shownDay.current}"]`);
+    const card = table?.parentElement;
+    if (!card || !day) return;
+    const [view, column] = [card.getBoundingClientRect(), day.getBoundingClientRect()];
+    if (column.right > view.right) card.scrollLeft += Math.ceil(column.right - view.right);
+    else if (column.left < view.left) card.scrollLeft -= Math.ceil(view.left - column.left);
+  }, [range.start, todays]);
   const days = range.weeks[0] ?? [];
   // Per day, the date-time entries by the hour they start in on that day.
   const byHour = new Map<Day, Map<number, Placement[]>>();
@@ -1459,7 +1511,7 @@ function Agenda(props: ViewProps) {
                   moving={props.moving}
                   origin={`agenda:${day}`}
                   draggable={false}
-                  className="py-1 text-sm"
+                  className="py-1 text-sm max-sm:min-h-9"
                 />
               </li>
             ))}

@@ -96,6 +96,7 @@
   "EXECUTE on platform_api.signin_browser_join",
   "EXECUTE on platform_api.signin_handoff_proof",
   "EXECUTE on platform_api.signin_invitation_open",
+  "EXECUTE on platform_api.signin_user_name_first",
 
   "SELECT, INSERT, UPDATE, DELETE on tenant.records",
   "SELECT, INSERT, UPDATE, DELETE on tenant.rt_sample",

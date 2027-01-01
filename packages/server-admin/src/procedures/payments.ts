@@ -1,7 +1,8 @@
 // `payments.refunds.*` of the staff API (track TWS9-F1): the refunds of a closed tenant's own payments
 // that its deletion waits for (`../lifecycle/open-refunds.ts`), and how staff end one
 // (`../payments/cancel-refund.ts`). Both need `payments.refunds`, which no seeded role but `owner` has,
-// and a closed tenant; the cancel a sign-in no older than 15 minutes too, as the passkey routes do.
+// and a tenant that is closed or gone (shut because its subscription ended): a deletion of both waits for
+// them. The cancel needs a sign-in no older than 15 minutes too, as the passkey routes do.
 // The tenant's own log gets a `staff_access.payments_*` row, and a cancel its reason; `platform.staff_audit`
 // gets one row of a cancel, with the reason and what became of the refund.
 //
@@ -13,6 +14,7 @@
 import type { OpenRefund } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
 import { STAFF_PASSKEY_FRESH_SECONDS } from '../auth/allow-list.ts';
+import { CLOSED_OR_GONE_SQL } from '../lifecycle/operations.ts';
 import type { CancelOutcome } from '../payments/cancel-refund.ts';
 import { runStaffTask } from '../staff-tasks/request.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -31,14 +33,14 @@ function tenantIdOf(tenantId: string, errors: unknown): string {
   return tenantId.toLowerCase();
 }
 
-/** Refuses a tenant that does not exist (`NOT_FOUND`) or is not closed (`not_closed`). */
+/** Refuses a tenant that does not exist (`NOT_FOUND`), or is neither closed nor gone (`not_closed`). */
 export async function mustBeClosed(tenantId: string, errors: unknown): Promise<void> {
-  const [tenant] = await authDb('admin').query<{ status: string }>(
-    'select status from platform.tenants where id = $1::uuid',
+  const [tenant] = await authDb('admin').query<{ gone: boolean }>(
+    `select ${CLOSED_OR_GONE_SQL} as gone from platform.tenants t where t.id = $1::uuid`,
     [tenantId],
   );
   if (!tenant) throw (errors as Raise).NOT_FOUND?.();
-  if (tenant.status !== 'closed') {
+  if (!tenant.gone) {
     throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_closed' } });
   }
 }

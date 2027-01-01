@@ -38,7 +38,7 @@ import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
-import { pages as ownPages } from './personal/pages.ts';
+import { personal } from './personal/index.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalLinks } from './portal-links.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
@@ -55,8 +55,11 @@ import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
+import { siteDomains } from './site-domains.ts';
+import { siteImages, sites } from './sites.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { views } from './views.ts';
 import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
@@ -82,7 +85,7 @@ export const contract = {
   screens: { ...screens, ...sharedScreens },
   domains,
   people,
-  personal: { pages: ownPages },
+  personal,
   notifications,
   push,
   comments,
@@ -124,7 +127,11 @@ export const contract = {
   portalUsers,
   portalLinks,
   portalDomains,
+  sites,
+  siteImages,
+  siteDomains,
   voice,
+  views,
   billing,
 };
 export type TenantContract = typeof contract;

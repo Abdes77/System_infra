@@ -1180,14 +1180,17 @@ export const aiMessages = tenantSchema.table(
  * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
  * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
  * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ * Migration 4611 (docs/design/part-46.md section 3): kind 'action' names a `procedure` and its
+ * `input`; a proposal of a turn (`turnId`) has no conversation until the turn ends; `turnKey` is
+ * unique in its turn and null once the proposal failed.
  */
 export const aiProposals = tenantSchema.table(
   'ai_proposals',
   {
     tenantId: uuid('tenant_id').notNull(),
     id: uuid('id').notNull(),
-    conversationId: uuid('conversation_id').notNull(),
-    messageSeq: integer('message_seq').notNull(),
+    conversationId: uuid('conversation_id'),
+    messageSeq: integer('message_seq'),
     userId: uuid('user_id').notNull(),
     kind: text('kind').notNull(),
     typeId: uuid('type_id'),
@@ -1202,6 +1205,12 @@ export const aiProposals = tenantSchema.table(
     createdAt: at('created_at').notNull().defaultNow(),
     decidedAt: at('decided_at'),
     expiresAt: at('expires_at').notNull(),
+    procedure: text('procedure'),
+    input: jsonb('input'),
+    turnId: uuid('turn_id'),
+    dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+    decidedBy: text('decided_by'),
+    turnKey: text('turn_key'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1211,12 +1220,37 @@ export const aiProposals = tenantSchema.table(
       columns: [t.tenantId, t.conversationId],
       foreignColumns: [aiConversations.tenantId, aiConversations.id],
     }).onDelete('cascade'),
-    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow', 'action')`),
     check(
       'ai_proposals_state_check',
-      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+      sql`${t.state} in ('proposed', 'running', 'confirmed', 'dismissed', 'failed', 'expired', 'unknown')`,
     ),
+    check('ai_proposals_decided_by_check', sql`${t.decidedBy} in ('user', 'words', 'switch')`),
+    check(
+      'ai_proposals_message_check',
+      sql`(${t.conversationId} is null) = (${t.messageSeq} is null)`,
+    ),
+    check(
+      'ai_proposals_origin_check',
+      sql`${t.conversationId} is not null or ${t.turnId} is not null`,
+    ),
+    check(
+      'ai_proposals_action_check',
+      sql`(${t.kind} = 'action') = (${t.procedure} is not null) and (${t.kind} = 'action') = (${t.input} is not null)`,
+    ),
+    check(
+      'ai_proposals_action_only',
+      sql`${t.kind} <> 'action' or num_nonnulls(${t.typeId}, ${t.recordId}, ${t.expectedVersion}, ${t.values}, ${t.workflowId}, ${t.workflowRecordId}) = 0`,
+    ),
+    check('ai_proposals_procedure_len', sql`char_length(${t.procedure}) <= 200`),
+    check('ai_proposals_input_size', sql`octet_length(${t.input}::text) <= 262144`),
+    check('ai_proposals_depends_on_max', sql`cardinality(${t.dependsOn}) <= 20`),
+    check('ai_proposals_turn_key_check', sql`${t.turnKey} ~ '^[0-9a-f]{64}$'`),
+    check('ai_proposals_turn_key_turn', sql`${t.turnKey} is null or ${t.turnId} is not null`),
     index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+    uniqueIndex('ai_proposals_turn_key')
+      .on(t.tenantId, t.turnId, t.turnKey)
+      .where(sql`${t.turnId} is not null`),
   ],
 );
 
@@ -3276,6 +3310,52 @@ export const intakeWrites = tenantSchema.table(
   ],
 );
 
+/** What the workspace lacks for a project's plan and what the person chose (TIMPC, migration 4010). */
+export const intakeSetup = tenantSchema.table(
+  'intake_setup',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    /** The lock of a save: a new id with every write; no `version`, which a restore would raise. */
+    revision: uuid('revision').notNull(),
+    state: text('state').notNull(),
+    wishes: jsonb('wishes').notNull(),
+    items: jsonb('items').notNull(),
+    /** Keys of the items the person set. */
+    chosen: jsonb('chosen').notNull().default(sql`'[]'`),
+    /** `{ more, passedOver }`. */
+    counts: jsonb('counts').notNull().default(sql`'{}'`),
+    /** The `version` of the project the proposal was made for. */
+    planVersion: integer('plan_version').notNull(),
+    planBefore: jsonb('plan_before'),
+    /** What the last settled round made: `{ item, objectId?, options?, look? }` each. */
+    made: jsonb('made').notNull().default(sql`'[]'`),
+    /** Versions of the configuration: before the last settled round, and found at settling. */
+    baseVersion: integer('base_version'),
+    publishedVersion: integer('published_version'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId] }),
+    check('intake_setup_state_check', sql`${t.state} in ('proposed', 'settled')`),
+    check(
+      'intake_setup_wishes_check',
+      sql`jsonb_typeof(${t.wishes}) = 'object' and octet_length(${t.wishes}::text) <= 1048576`,
+    ),
+    check(
+      'intake_setup_items_check',
+      sql`case when jsonb_typeof(${t.items}) = 'array' then jsonb_array_length(${t.items}) <= 500 and octet_length(${t.items}::text) <= 2097152 else false end`,
+    ),
+    check('intake_setup_chosen_check', sql`jsonb_typeof(${t.chosen}) = 'array'`),
+    check('intake_setup_counts_check', sql`jsonb_typeof(${t.counts}) = 'object'`),
+    check(
+      'intake_setup_made_check',
+      sql`jsonb_typeof(${t.made}) = 'array' and octet_length(${t.made}::text) <= 2097152`,
+    ),
+  ],
+);
+
 // Legal entities, enabled currencies and manual exchange rates (part 14, migrations
 // 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
 export const legalEntities = tenantSchema.table(
@@ -3359,6 +3439,82 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+/**
+ * What a test, or staff without one, put into use in the tenant, and its undo (track TAB3,
+ * migration 4322); no app role deletes a row.
+ */
+export const experimentApplies = tenantSchema.table(
+  'experiment_applies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    testId: uuid('test_id'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    version: text('version').notNull(),
+    before: jsonb('before').notNull(),
+    after: jsonb('after').notNull(),
+    by: text('by').notNull(),
+    staffId: uuid('staff_id'),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+    undoneAt: at('undone_at'),
+    undoneBy: text('undone_by'),
+    undoneStaffId: uuid('undone_staff_id'),
+    undoRefusedAt: at('undo_refused_at'),
+    undoCode: text('undo_code'),
+    undoReason: text('undo_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'experiment_applies_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_applies_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiment_applies_version_len', sql`char_length(${t.version}) between 1 and 200`),
+    check('experiment_applies_before_size', sql`octet_length(${t.before}::text) <= 65536`),
+    check('experiment_applies_after_size', sql`octet_length(${t.after}::text) <= 65536`),
+    check('experiment_applies_by_check', sql`${t.by} in ('ai', 'kind', 'staff', 'watch')`),
+    check('experiment_applies_staff_check', sql`(${t.by} = 'staff') = (${t.staffId} is not null)`),
+    check('experiment_applies_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'experiment_applies_undone_check',
+      sql`(${t.undoneAt} is null) = (${t.undoneBy} is null)`,
+    ),
+    check(
+      'experiment_applies_undone_by_check',
+      sql`${t.undoneBy} in ('ai', 'kind', 'staff', 'watch')`,
+    ),
+    check(
+      'experiment_applies_undone_staff_check',
+      sql`(${t.undoneBy} is not distinct from 'staff') = (${t.undoneStaffId} is not null)`,
+    ),
+    check(
+      'experiment_applies_undo_code_check',
+      sql`(${t.undoCode} is not null) = (${t.undoneAt} is not null or ${t.undoRefusedAt} is not null)`,
+    ),
+    check('experiment_applies_undo_code_len', sql`char_length(${t.undoCode}) between 1 and 80`),
+    check(
+      'experiment_applies_undo_reason_check',
+      sql`${t.undoReason} is null or ${t.undoCode} is not null`,
+    ),
+    check(
+      'experiment_applies_undo_reason_len',
+      sql`char_length(${t.undoReason}) between 1 and 500`,
+    ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
+    uniqueIndex('experiment_applies_test_idx')
+      .on(t.tenantId, t.testId)
+      .where(sql`${t.testId} is not null`),
+    index('experiment_applies_subject_idx').on(t.tenantId, t.kind, t.subject, t.at.desc()),
   ],
 );
 
@@ -3700,6 +3856,8 @@ export const experiments = tenantSchema.table(
     rev: integer('rev').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The code of the limit for which the watched winner goes back (track TAB3). */
+    returnWanted: text('return_wanted'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -3748,6 +3906,7 @@ export const experiments = tenantSchema.table(
       'experiments_ended_outcome_check',
       sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
     ),
+    check('experiments_return_wanted_len', sql`char_length(${t.returnWanted}) between 1 and 80`),
   ],
 );
 
@@ -3800,6 +3959,107 @@ export const experimentEvents = tenantSchema.table(
     check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
     check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
     check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/**
+ * One turn of the assistant (migration 4610, docs/design/part-46.md section 3): a message of
+ * `userId` and what was done about it, worked on by the call that holds the lease, kept for one
+ * day. `calls` never holds a result; `parts` holds no text of the answer and `grounds` ids only.
+ * `erp_admin` has no right on it and no export of a tenant holds it.
+ */
+export const assistantTurns = tenantSchema.table(
+  'assistant_turns',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    conversationId: uuid('conversation_id'),
+    state: text('state').notNull(),
+    code: text('code'),
+    text: text('text').notNull(),
+    files: uuid('files').array().notNull().default(sql`'{}'::uuid[]`),
+    typed: jsonb('typed'),
+    place: jsonb('place'),
+    calls: jsonb('calls').notNull().default([]),
+    parts: jsonb('parts').notNull().default([]),
+    permit: jsonb('permit'),
+    yesProposalId: uuid('yes_proposal_id'),
+    yesStatementHash: text('yes_statement_hash'),
+    grounds: jsonb('grounds').notNull().default({}),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    steps: integer('steps').notNull().default(0),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    saves: integer('saves').notNull().default(0),
+    tokens: integer('tokens').notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    cutSteps: integer('cut_steps').notNull().default(0),
+    accessDigest: text('access_digest').notNull(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'assistant_turns_state_check',
+      sql`${t.state} in ('working', 'done', 'stopped', 'cancelled', 'failed')`,
+    ),
+    check('assistant_turns_code_len', sql`char_length(${t.code}) <= 64`),
+    check(
+      'assistant_turns_code_check',
+      sql`${t.state} <> 'working' or ${t.code} is null or ${t.code} = 'declined'`,
+    ),
+    check('assistant_turns_text_len', sql`char_length(${t.text}) <= 8000`),
+    check('assistant_turns_files_max', sql`cardinality(${t.files}) <= 5`),
+    check('assistant_turns_typed_check', sql`jsonb_typeof(${t.typed}) = 'array'`),
+    check(
+      'assistant_turns_typed_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.typed}, '$[*]')) <= 200`,
+    ),
+    check('assistant_turns_typed_size', sql`octet_length(${t.typed}::text) <= 16384`),
+    check('assistant_turns_place_check', sql`jsonb_typeof(${t.place}) = 'object'`),
+    check('assistant_turns_place_size', sql`octet_length(${t.place}::text) <= 1024`),
+    check('assistant_turns_calls_check', sql`jsonb_typeof(${t.calls}) = 'array'`),
+    check('assistant_turns_calls_size', sql`octet_length(${t.calls}::text) <= 262144`),
+    check('assistant_turns_parts_check', sql`jsonb_typeof(${t.parts}) = 'array'`),
+    check('assistant_turns_parts_size', sql`octet_length(${t.parts}::text) <= 262144`),
+    check(
+      'assistant_turns_parts_text',
+      sql`not jsonb_path_exists(${t.parts}, '$[*] ? (@.kind == "text")')`,
+    ),
+    check('assistant_turns_permit_check', sql`jsonb_typeof(${t.permit}) = 'object'`),
+    check('assistant_turns_permit_size', sql`octet_length(${t.permit}::text) <= 32768`),
+    check(
+      'assistant_turns_yes_pair',
+      sql`(${t.yesStatementHash} is null) = (${t.yesProposalId} is null)`,
+    ),
+    check(
+      'assistant_turns_yes_statement_hash_check',
+      sql`${t.yesStatementHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check('assistant_turns_grounds_check', sql`jsonb_typeof(${t.grounds}) = 'object'`),
+    check('assistant_turns_grounds_size', sql`octet_length(${t.grounds}::text) <= 65536`),
+    check(
+      'assistant_turns_grounds_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.grounds}, '$.*[*]')) <= 200`,
+    ),
+    check(
+      'assistant_turns_grounds_values',
+      sql`not jsonb_path_exists(${t.grounds}, 'strict $.* ? (@.type() != "array")')`,
+    ),
+    check('assistant_turns_access_digest_check', sql`${t.accessDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'assistant_turns_counts_check',
+      sql`least(${t.steps}, ${t.toolCalls}, ${t.saves}, ${t.tokens}, ${t.costMicroUsd}, ${t.attempts}, ${t.cutSteps}) >= 0`,
+    ),
+    check('assistant_turns_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('assistant_turns_expires_max', sql`${t.expiresAt} - ${t.createdAt} <= interval '2 days'`),
+    index('assistant_turns_user_idx').on(t.tenantId, t.userId, t.createdAt.desc()),
+    index('assistant_turns_expires_idx').on(t.tenantId, t.expiresAt),
   ],
 );
 
@@ -4769,6 +5029,7 @@ export const personalUsers = tenantSchema.table(
     hasLayout: boolean('has_layout').notNull().default(false),
     hasFields: boolean('has_fields').notNull().default(false),
     hasPages: boolean('has_pages').notNull().default(false),
+    nameLater: boolean('name_later').notNull().default(false),
     goneSince: at('gone_since'),
     sweptAt: at('swept_at'),
   },
@@ -4776,6 +5037,24 @@ export const personalUsers = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.userId] }),
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
+);
+
+/**
+ * How a user arranged the app for themselves (track TUP1, part 47, migration 4710): one row per
+ * target, `navigation` or a page id; `previous` is what undo goes back to.
+ */
+export const personalLayouts = tenantSchema.table(
+  'personal_layouts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    target: text('target').notNull(),
+    layout: jsonb('layout').notNull(),
+    previous: jsonb('previous'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.target] })],
 );
 
 /**
@@ -4803,5 +5082,266 @@ export const personalPages = tenantSchema.table(
     check('personal_pages_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
     uniqueIndex('personal_pages_command_idx').on(t.tenantId, t.userId, t.commandId),
     index('personal_pages_user_idx').on(t.tenantId, t.userId, t.position),
+  ],
+);
+
+// ---------- websites (TWS1, migrations 4502 to 4508) ----------
+//
+// The triggers `tenant_fn.sites_guard`, `site_versions_guard`, `site_approvals_guard` and
+// `site_flags_guard` refuse what is not allowed with SQLSTATE 42501 and one of the words
+// SITE_NO_YES, SITE_STOPPED, SITE_FLAGGED, SITE_ROW_FIXED, SITE_STAFF_ONLY, SITE_VERSION_LIVE.
+
+/** A website. `liveApprovalId` names the yes whose version visitors see; the trigger checks it. */
+export const sites = tenantSchema.table(
+  'sites',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('new'),
+    liveApprovalId: uuid('live_approval_id'),
+    previousApprovalId: uuid('previous_approval_id'),
+    /** Set exactly while the site is `stopped`. */
+    stoppedCode: text('stopped_code'),
+    rev: integer('rev').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('sites_name_len', sql`char_length(${t.name}) between 1 and 120`),
+    check('sites_status_check', sql`${t.status} in ('new', 'live', 'paused', 'stopped')`),
+    check('sites_live_approval', sql`${t.status} <> 'live' or ${t.liveApprovalId} is not null`),
+    check(
+      'sites_stopped_code_set',
+      sql`(${t.status} = 'stopped') = (${t.stoppedCode} is not null)`,
+    ),
+    check('sites_stopped_code_check', sql`${t.stoppedCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check('sites_rev_check', sql`${t.rev} >= 1`),
+  ],
+);
+
+/** A whole website as one document; never changed. `sha256` is the hash a yes names. */
+export const siteVersions = tenantSchema.table(
+  'site_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    number: integer('number').notNull(),
+    origin: text('origin').notNull(),
+    doc: jsonb('doc').notNull(),
+    sha256: text('sha256').notNull(),
+    /** The version this one was made from, which may be deleted. */
+    basedOn: uuid('based_on'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_versions_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_versions_number_key').on(t.tenantId, t.siteId, t.number),
+    check('site_versions_number_check', sql`${t.number} >= 1`),
+    check('site_versions_origin_check', sql`${t.origin} in ('automation', 'person', 'test')`),
+    check('site_versions_doc_check', sql`jsonb_typeof(${t.doc}) = 'object'`),
+    check('site_versions_doc_size', sql`octet_length(${t.doc}::text) <= 1048576`),
+    check('site_versions_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/** A decision about a version; only added. The trigger sets `at`: later than every one before. */
+export const siteApprovals = tenantSchema.table(
+  'site_approvals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    /** With a `yes` only, and equal to the version's. */
+    sha256: text('sha256'),
+    decision: text('decision').notNull(),
+    purpose: text('purpose'),
+    feedback: text('feedback'),
+    userId: uuid('user_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_approvals_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    foreignKey({
+      name: 'site_approvals_version_fkey',
+      columns: [t.tenantId, t.versionId],
+      foreignColumns: [siteVersions.tenantId, siteVersions.id],
+    }),
+    check(
+      'site_approvals_decision_check',
+      sql`${t.decision} in ('yes', 'feedback', 'withdrawn', 'staff_cleared')`,
+    ),
+    check('site_approvals_purpose_check', sql`${t.purpose} in ('go_live', 'test')`),
+    check('site_approvals_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('site_approvals_feedback_len', sql`char_length(${t.feedback}) between 1 and 4000`),
+    check('site_approvals_yes_purpose', sql`(${t.decision} = 'yes') = (${t.purpose} is not null)`),
+    check('site_approvals_yes_sha256', sql`(${t.decision} = 'yes') = (${t.sha256} is not null)`),
+    check('site_approvals_yes_user', sql`${t.decision} <> 'yes' or ${t.userId} is not null`),
+    check(
+      'site_approvals_feedback_text',
+      sql`(${t.decision} = 'feedback') = (${t.feedback} is not null)`,
+    ),
+    index('site_approvals_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_approvals_version_idx').on(t.tenantId, t.versionId, t.at),
+  ],
+);
+
+/** A private link to one version; only the hash of its token is stored. */
+export const sitePreviews = tenantSchema.table(
+  'site_previews',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    versionId: uuid('version_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.tokenHash] }),
+    check('site_previews_token_hash_hex', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
+    index('site_previews_version_idx').on(t.tenantId, t.versionId),
+  ],
+);
+
+/** What a visit led to, one row per form, booking, order or chat (`via`, `sourceId`). */
+export const siteOutcomes = tenantSchema.table(
+  'site_outcomes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    pageKey: text('page_key').notNull(),
+    sectionId: text('section_id').notNull(),
+    via: text('via').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    kind: text('kind').notNull(),
+    at: at('at').notNull().defaultNow(),
+    visitorId: uuid('visitor_id'),
+    /** Null for a sale: `recordId` is then the id of the order. */
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    leadTypeId: uuid('lead_type_id'),
+    leadRecordId: uuid('lead_record_id'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
+    currency: text('currency'),
+    landing: text('landing'),
+    consent: text('consent').notNull(),
+    state: text('state').notNull().default('counted'),
+    customerAt: at('customer_at'),
+    customerMinor: bigint('customer_minor', { mode: 'number' }),
+    customerCurrency: text('customer_currency'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_outcomes_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_outcomes_source_key').on(t.tenantId, t.via, t.sourceId),
+    check('site_outcomes_page_key_len', sql`char_length(${t.pageKey}) between 1 and 100`),
+    check('site_outcomes_section_id_len', sql`char_length(${t.sectionId}) between 1 and 100`),
+    check('site_outcomes_via_check', sql`${t.via} in ('form', 'booking', 'shop', 'chat')`),
+    check('site_outcomes_kind_check', sql`${t.kind} in ('lead', 'booking', 'sale')`),
+    check('site_outcomes_consent_check', sql`${t.consent} in ('granted', 'denied', 'unknown')`),
+    check('site_outcomes_state_check', sql`${t.state} in ('counted', 'taken_back')`),
+    check('site_outcomes_landing_len', sql`char_length(${t.landing}) <= 2000`),
+    check('site_outcomes_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('site_outcomes_customer_currency_check', sql`${t.customerCurrency} ~ '^[A-Z]{3}$'`),
+    check('site_outcomes_amount', sql`(${t.amountMinor} is null) = (${t.currency} is null)`),
+    check(
+      'site_outcomes_customer_amount',
+      sql`(${t.customerMinor} is null) = (${t.customerCurrency} is null)`,
+    ),
+    index('site_outcomes_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_outcomes_record_idx').on(t.tenantId, t.typeId, t.recordId),
+    index('site_outcomes_lead_idx').on(t.tenantId, t.leadTypeId, t.leadRecordId),
+    index('site_outcomes_visitor_idx').on(t.tenantId, t.visitorId),
+  ],
+);
+
+/** A picture of a website, once per site under the hash of its content. */
+export const siteImages = tenantSchema.table(
+  'site_images',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    sha256: text('sha256').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    /** The stored files: a list of `{ width, fileId, bytes }`. */
+    sizes: jsonb('sizes').notNull(),
+    source: text('source').notNull(),
+    sourceUrl: text('source_url'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_images_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_images_sha256_key').on(t.tenantId, t.siteId, t.sha256),
+    check('site_images_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('site_images_width_check', sql`${t.width} >= 1`),
+    check('site_images_height_check', sql`${t.height} >= 1`),
+    check('site_images_sizes_check', sql`jsonb_typeof(${t.sizes}) = 'array'`),
+    check('site_images_source_check', sql`${t.source} ~ '^[a-z][a-z_]{0,39}$'`),
+    check('site_images_source_url_len', sql`char_length(${t.sourceUrl}) between 1 and 2000`),
+  ],
+);
+
+/** What the look at suspicious websites found in a version; only added. */
+export const siteFlags = tenantSchema.table(
+  'site_flags',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    codes: text('codes').array().notNull(),
+    source: text('source').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_flags_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    foreignKey({
+      name: 'site_flags_version_fkey',
+      columns: [t.tenantId, t.versionId],
+      foreignColumns: [siteVersions.tenantId, siteVersions.id],
+    }),
+    check(
+      'site_flags_codes_check',
+      sql`cardinality(${t.codes}) >= 1 and array_position(${t.codes}, null) is null`,
+    ),
+    check('site_flags_codes_size', sql`octet_length(array_to_string(${t.codes}, ',')) <= 4000`),
+    check('site_flags_source_check', sql`${t.source} in ('saved', 'nightly')`),
+    index('site_flags_site_idx').on(t.tenantId, t.siteId, t.at),
+    index('site_flags_version_idx').on(t.tenantId, t.versionId, t.at),
   ],
 );

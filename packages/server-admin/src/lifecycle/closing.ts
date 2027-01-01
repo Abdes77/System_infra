@@ -7,13 +7,15 @@
 //   opening   `tenants.reopen`: noted in the transaction that opens, then Stripe. No answer: the same.
 // So an open workspace whose newest note is `CLOSING_ASKED` still has to be looked at. The call does it at
 // once (`undoEnds`, `takeEndsBack`), else the hourly part `closingEnds` of the lifecycle tick, until it is done
-// and noted (`CLOSING_SETTLED`). It also sets the end again on a closed workspace that is charged although a
-// closing asked for it: two people at once and a silent Stripe can leave one. What it takes back is known by the mark at Stripe, never by the note: an end
+// and noted (`CLOSING_SETTLED`). It also sets the end on a closed workspace that is charged: again, where a
+// closing asked for it (two people at once and a silent Stripe can leave one), or for the first time, where
+// it was closed before closings did that, which is noted then as a closing would (step TUI26S04b). Without
+// that it would be charged for ever, and each paid period would put its deletion off. What it takes back is known by the mark at Stripe, never by the note: an end
 // that the customer asked for has none. Two alerts watch it:
 //
 //   billing_closed_charged  critical, tenant  300 s  a closed workspace has a subscription that goes on being
-//                                                    charged: closed before this repair or by an older server,
-//                                                    or taken up again at Stripe
+//                                                    charged: until the hourly part set its end, or while
+//                                                    Stripe refuses it
 //   billing_end_left        warning, tenant  3600 s  an open workspace has had the end of a closing for two
 //                                                    hours: it will lose its subscription
 //
@@ -32,11 +34,17 @@ import {
 } from '@erp/server';
 import { scrubError } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
-import { closedAndCharged, subscriptionEnd } from '../auth/subscription-end.ts';
+import { closedAndCharged, subscriptionsOver } from '../auth/subscription-end.ts';
 import { openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
 import { hasStripe } from '../revenue/has-stripe.ts';
-import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
+import { lockTenant } from '../tenant-lock.ts';
+import {
+  type LifecyclePartContext,
+  type LifecyclePartReport,
+  type LifecyclePartRun,
+  removalBegunSql,
+} from './operations.ts';
 
 /** The end of the subscriptions is asked for, or is to be taken back once the workspace is open. */
 export const CLOSING_ASKED = 'billing.closing_end';
@@ -132,11 +140,22 @@ async function takeEndsBack(tenantId: string, staffId: string | null): Promise<G
   return goes;
 }
 
-/** After a closing that was refused. What fails here, the hourly part does. */
+/**
+ * After a closing that was refused. What fails here, the hourly part does. It is asked for once more then: a press
+ * of the customer after the first note, and before the end was set, was not about the end that stands now.
+ */
 export async function undoEnds(tenantId: string, staffId: string): Promise<void> {
-  await takeEndsBack(tenantId, staffId).catch((error) =>
-    console.error('closing: an end is not taken back yet', scrubError(error)),
-  );
+  try {
+    await takeEndsBack(tenantId, staffId);
+  } catch (error) {
+    console.error('closing: an end is not taken back yet', scrubError(error));
+    try {
+      const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+      if (ids.length > 0) await note(CLOSING_ASKED, tenantId, staffId, { subscriptionIds: ids });
+    } catch (other) {
+      console.error('closing: the taking back is not noted again', scrubError(other));
+    }
+  }
 }
 
 /** What became of the subscription of a workspace that was opened again; undefined: it never had one. */
@@ -152,13 +171,14 @@ export async function subscriptionAfterOpening(
     if (ids.length > 0) {
       const goes = await takeEndsBack(tenantId, staffId);
       if (goes.running.length > 0) return 'goes_on';
-      if (goes.ending.length + goes.takenBack.length > 0) return 'ends';
+      if (await subscriptionsOver(authDb('admin'), tenantId)) return 'ended';
+      if (goes.ending.length > 0) return 'ends';
     }
   } catch (error) {
     console.error('closing: an end is not taken back yet', scrubError(error));
     return 'pending';
   }
-  return (await subscriptionEnd(tenantId))?.ended ? 'ended' : undefined;
+  return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : undefined;
 }
 
 /** The open tenants whose newest note asks for something, for at least `olderThanMs`. */
@@ -183,23 +203,42 @@ async function unsettled(
 }
 
 /**
- * Closed workspaces that are charged although a closing asked for the end: a taking back that crossed the
- * closing, and could not be put right. Those closed before are for staff (`billing_closed_charged`).
+ * Closed workspaces that are charged: closed before a closing asked for the end, or a taking back that crossed
+ * the closing and could not be put right. Not one whose deletion is past its line: that ends what is left itself.
  */
-async function closedByUs(tenantIds: readonly string[] | null): Promise<string[]> {
-  const ours: string[] = [];
-  for (const { tenantId } of await closedAndCharged(authDb('admin'), tenantIds)) {
-    if (await newestAsk(tenantId)) ours.push(tenantId);
-  }
-  return ours;
+async function closedButCharged(tenantIds: readonly string[] | null): Promise<string[]> {
+  const ids = (await closedAndCharged(authDb('admin'), tenantIds)).map((t) => t.tenantId);
+  if (ids.length === 0) return [];
+  const going = await authDb('admin').query<{ id: string }>(
+    `select distinct o.tenant_id::text as id from platform.tenant_operations o
+      where o.tenant_id = any($1::uuid[]) and o.state in ('queued', 'running') and ${removalBegunSql('o')}`,
+    [ids],
+  );
+  const past = new Set(going.map((o) => o.id));
+  return ids.filter((id) => !past.has(id));
 }
 
 /**
- * Sets the end again on a closed workspace. Opened meanwhile, by a call that saw no end to take back, it must
+ * Notes that the end is asked for, when no closing did, and only of a tenant that is still closed: under its
+ * lock, so that an opening either came first or finds the note and takes the end back. False: nothing to ask.
+ */
+async function askedFor(tenantId: string, ids: readonly string[]): Promise<boolean> {
+  if (await newestAsk(tenantId)) return true;
+  return authDb('admin').transaction(async (tx) => {
+    const tenant = await lockTenant(tx, tenantId, 'no key update');
+    if (tenant?.status !== 'closed') return false;
+    await note(CLOSING_ASKED, tenantId, null, { subscriptionIds: [...ids] }, tx);
+    return true;
+  });
+}
+
+/**
+ * Sets the end on a closed workspace. Opened meanwhile, by a call that saw no end to take back, it must
  * not keep the one set here: it is asked for and taken back, so that a failure is found by the next run.
  */
-async function endAgain(tenantId: string): Promise<void> {
+async function endWhileClosed(tenantId: string): Promise<void> {
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+  if (!(await askedFor(tenantId, ids))) return;
   try {
     await endForClosing(tenantId, ids, billing());
   } finally {
@@ -217,9 +256,9 @@ export const createClosingEnds =
   async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
     const only = ctx.tenantIds ? [...ctx.tenantIds] : null;
     const work = [
-      ...(await closedByUs(only)).map((tenantId) => ({
+      ...(await closedButCharged(only)).map((tenantId) => ({
         tenantId,
-        run: () => endAgain(tenantId),
+        run: () => endWhileClosed(tenantId),
       })),
       ...(await unsettled(olderThanMs, only)).map((tenantId) => ({
         tenantId,

@@ -86,6 +86,29 @@ function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
  */
 const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
 const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
+/** A new website of `tenantId`: status `new`, nothing approved. */
+function siteRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), name: 'Example Plumbing' };
+}
+
+/** A new website of `tenantId` with its first version, a row each. */
+function siteWithVersion(tenantId: string): {
+  site: JsonObject & { id: string };
+  version: JsonObject & { id: string };
+} {
+  const site = siteRow(tenantId);
+  const doc = { format: 1, name: `Example Plumbing ${site.id}` };
+  const version = {
+    tenant_id: tenantId,
+    id: newId(),
+    site_id: site.id,
+    number: 1,
+    origin: 'person',
+    doc,
+    sha256: createHash('sha256').update(JSON.stringify(doc)).digest('hex'),
+  };
+  return { site, version };
+}
 
 /** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
 function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
@@ -476,6 +499,33 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       state: 'written',
       action: 'create',
       written_version: 1,
+    },
+  }),
+  // TIMPC (migration 4010): a proposal nobody settled, for a field the workspace lacks.
+  intake_setup: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      revision: newId(),
+      state: 'proposed',
+      wishes: {
+        language: 'en',
+        types: [{ key: 't', label: `Visit ${tenantId}`, pluralLabel: `Visits ${tenantId}` }],
+        fields: [],
+        options: [],
+      },
+      items: [
+        {
+          key: 't',
+          kind: 'type',
+          label: `Visit ${tenantId}`,
+          detail: '',
+          objectId: newId(),
+          choice: 'create',
+          notes: [],
+        },
+      ],
+      plan_version: 1,
     },
   }),
   import_schedules: (tenantId) => ({
@@ -1419,6 +1469,35 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // What a test put into use (TAB3, migration 4322): by the AI, not undone. Neither app role may
+  // delete it: their delete cases answer 42501.
+  experiment_applies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      test_id: newId(),
+      kind: 'test.kind',
+      subject: 'subject-1',
+      version: 'b',
+      before: { ref: 'old' },
+      after: { ref: 'new' },
+      by: 'ai',
+      reason: 'won',
+    },
+  }),
+  // A turn of the assistant (TAS1, migration 4610), just begun: no call works on it yet.
+  assistant_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      state: 'working',
+      text: 'Which deals close this week?',
+      access_digest: 'a'.repeat(64),
+      created_at: '2029-12-31T00:00:00Z',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.
   assistant_files: (tenantId) => ({
     row: {
@@ -1441,6 +1520,10 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // How such a user arranged the menu (TUP1, migration 4710).
+  personal_layouts: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), target: 'navigation', layout: {} },
+  }),
   // A page a user made for themselves (TUP3, migration 4730).
   personal_pages: (tenantId) => ({
     row: {
@@ -1453,4 +1536,91 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       command_id: newId(),
     },
   }),
+  // Websites (TWS1, migrations 4502 to 4508). The migrator inserts these past the triggers, so each
+  // row is one the app could write too: a site without pointers, an approval that is a feedback.
+  sites: (tenantId) => ({ row: siteRow(tenantId) }),
+  site_versions: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return { parents: [{ table: 'sites', row: site }], row: version };
+  },
+  site_approvals: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        decision: 'feedback',
+        feedback: 'Please show the opening hours first.',
+        user_id: newId(),
+      },
+    };
+  },
+  site_previews: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      token_hash: createHash('sha256').update(newId()).digest('hex'),
+      version_id: newId(),
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  site_outcomes: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        page_key: 'home',
+        section_id: 'contact',
+        via: 'form',
+        source_id: newId(),
+        kind: 'lead',
+        consent: 'unknown',
+      },
+    };
+  },
+  site_images: (tenantId) => {
+    const site = siteRow(tenantId);
+    return {
+      parents: [{ table: 'sites', row: site }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        sha256: createHash('sha256').update(newId()).digest('hex'),
+        width: 1600,
+        height: 900,
+        sizes: [{ width: 800, fileId: newId(), bytes: 48_000 }],
+        source: 'upload',
+      },
+    };
+  },
+  site_flags: (tenantId) => {
+    const { site, version } = siteWithVersion(tenantId);
+    return {
+      parents: [
+        { table: 'sites', row: site },
+        { table: 'site_versions', row: version },
+      ],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        site_id: site.id,
+        version_id: version.id,
+        codes: ['asks_card_number'],
+        source: 'saved',
+      },
+    };
+  },
 };

@@ -11,7 +11,7 @@
 //      downloaded through `lifecycle.exportLink` and the local route, gone after 7 days;
 //   B  closed, with BULK audit rows: deleted by staff; the request answers `deleted: false` and
 //      several ticks (shortened to SHORT_TICK_MS meanwhile) finish it, with its certificate;
-//   C  closed 23 days ago: deleted by itself at day 30, after exactly one notice;
+//   C  closed 83 days ago: deleted by itself at day 90, after exactly one notice;
 // and the audit month that ended 13 months ago is copied by the ticks; the owner's
 // `finishArchiveRuns` waits while the deletion of C is open and drops the month after it.
 // Afterwards nothing is left that should be gone, and the retained files and certificates are there.
@@ -281,7 +281,7 @@ describe.each([
     a = await newTenant('sta', 'active');
     b = await newTenant('stb');
     c = await newTenant('stc');
-    cClosedAt = new Date(Date.now() - 23 * DAY);
+    cClosedAt = new Date(Date.now() - 83 * DAY);
     cEmail = `${unique('t11f-stack-')}@example.test`;
     const billingUser = await findOrCreateUser(cEmail);
     await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
@@ -441,15 +441,15 @@ describe.each([
     const [op] = await automatic();
     expect(op?.state).toBe('queued');
     const wait = (op?.not_before.getTime() ?? 0) - cClosedAt.getTime();
-    expect(wait).toBeGreaterThanOrEqual(30 * DAY);
-    expect(wait).toBeLessThan(30 * DAY + HOUR);
+    expect(wait).toBeGreaterThanOrEqual(90 * DAY);
+    expect(wait).toBeLessThan(90 * DAY + HOUR);
 
     expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
     for (const days of [1, 3, 6]) {
-      await moveTo(new Date(cClosedAt.getTime() + (23 + days) * DAY));
+      await moveTo(new Date(cClosedAt.getTime() + (83 + days) * DAY));
       const mails = await readFakeInboxSince(cEmail, since);
       expect(mails, `notices ${days} days later`).toHaveLength(1);
       expect(JSON.stringify(mails[0])).toContain(op?.not_before.toISOString().slice(0, 10));

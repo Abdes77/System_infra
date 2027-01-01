@@ -55,6 +55,11 @@ export const RUN_ERROR_CODES = [
    * missing or switched-off connection, a refused input or host); the call's code is the detail.
    */
   'connector_refused',
+  /**
+   * The outside system refused the repeat of a call that it may have taken before (a retry sends the
+   * key of the first call, `callKey` of ./steps/tries.ts): trying again sends the same key.
+   */
+  'repeat_refused',
   /** The model declined to answer an AI step's instruction. */
   'ai_declined',
   /** An AI step's answer broke its output rules (not an option, not a number, empty or cut off). */

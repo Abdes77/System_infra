@@ -9,10 +9,11 @@
 // and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
 // computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
 // meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
-// (`files.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the view's ordinary
-// query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
-// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
-// handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
+// (`files.ts`); with `call` of its own the views of the modules (`modules.ts`). A read that names a
+// view of the configuration (`viewId`) is expanded by `views.ts` to the view's ordinary query first
+// (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is handed
+// every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
 // With the option `offline` (docs/design/part-21.md 2.13, 2.14) the four reads are answered by
@@ -141,7 +142,9 @@ import {
   typeKey,
 } from './keys.ts';
 import { later } from './live/later.ts';
+import { whenAwake } from './live/rest.ts';
 import { createMeetingsAccess } from './meetings.ts';
+import { createModulesAccess, useModuleCatalogue } from './modules.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -155,7 +158,7 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
-import { askFor } from './own.ts';
+import { type Ask, askFor } from './own.ts';
 import {
   createEmailTemplatesRuntime,
   createOutputsRuntime,
@@ -202,7 +205,9 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+export type RuntimeApi = {
+  /** Who is signed in; what members say of themselves (`me.setName`) is the app's own business. */
+  me: Pick<ContractRouterClient<TenantContract>['me'], 'get'>;
   records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
@@ -376,6 +381,8 @@ export interface RuntimeDataProviderProps {
   dataSources?: readonly ResolvedDataSource[];
   /** The builder's preview as oneself (`BlockRuntime.building`). */
   building?: boolean;
+  /** Opens the page that says who can see a record (`BlockRuntime.recordAccess`). */
+  onRecordAccess?: (typeId: string, recordId: string) => void;
   /**
    * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
    * it on. Without it nothing is read from the device and no change waits in a queue.
@@ -439,14 +446,16 @@ function toAskError(error: unknown): RuntimeDataError {
   return failure;
 }
 
-/** Runs one call of the chat; it rejects with the block's error. */
-async function askCall<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw toAskError(error);
-  }
-}
+/** `ask` for the calls of the chat: they reject with the block's error. */
+const chatAsk =
+  (ask: Ask): Ask =>
+  async (call) => {
+    try {
+      return await ask(call);
+    } catch (error) {
+      throw toAskError(error);
+    }
+  };
 
 type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
 type HistoryApi = Pick<
@@ -473,33 +482,37 @@ function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
 /** The members of the chat's runner on the user's stored conversations. */
 function historyMembers(
   ai: HistoryApi,
+  ask: Ask,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  // The chat reads by itself too (on opening, after an answer, when the hour of a proposal is over),
+  // and not through a query: both reads wait between the two factors of a sign-in, as queries do.
+  // One that waited is not made for the next person.
+  const read = <T,>(call: () => Promise<T>) => whenAwake(() => ask(call));
   return {
-    converse: (input) =>
-      askCall(async () => {
-        const { conversationId, title, message } = await ai.converse(input);
-        return {
-          conversationId,
-          title,
-          seq: message.seq,
-          createdAt: message.createdAt,
-          stopped: message.stopped,
-          parts: message.parts,
-          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
-        };
-      }),
-    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
-    get: (id) => askCall(() => ai.conversationGet({ id })),
-    remove: (id) =>
-      askCall(async () => {
-        await ai.conversationRemove({ id });
-      }),
+    converse: async (input) => {
+      const { conversationId, title, message } = await ask(() => ai.converse(input));
+      return {
+        conversationId,
+        title,
+        seq: message.seq,
+        createdAt: message.createdAt,
+        stopped: message.stopped,
+        parts: message.parts,
+        answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+      };
+    },
+    list: (cursor) => read(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => read(() => ai.conversationGet({ id })),
+    remove: async (id) => {
+      await ask(() => ai.conversationRemove({ id }));
+    },
   };
 }
 
 /** The members of the chat's runner on the changes an answer proposed. */
 function actionMembers(
   ai: ActionsApi,
+  ask: Ask,
   client: QueryClient,
   cache: OwnCache,
   tenantId: string,
@@ -507,7 +520,7 @@ function actionMembers(
   return {
     confirm: async (proposalId) => {
       try {
-        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        const outcome = await ask(() => ai.actionConfirm({ proposalId }));
         // A started workflow names no type: its changes arrive as any other person's.
         if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
         return outcome;
@@ -516,10 +529,9 @@ function actionMembers(
         throw error;
       }
     },
-    dismiss: (proposalId) =>
-      askCall(async () => {
-        await ai.actionDismiss({ proposalId });
-      }),
+    dismiss: async (proposalId) => {
+      await ask(() => ai.actionDismiss({ proposalId }));
+    },
   };
 }
 
@@ -738,7 +750,8 @@ function useRecordsImpl(
   };
 }
 
-function useRecordImpl(typeId: string, id: string | null): RecordState {
+/** `asks` false: what a block's read of this record holds, followed without a request (`useHeldRecord`). */
+function useRecordImpl(typeId: string, id: string | null, asks = true): RecordState {
   const { api, tenantId, view } = useData();
   const client = useQueryClient();
   const pending = view?.pending;
@@ -749,7 +762,7 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
   const q = useQuery({
     ...recordOptions(api, tenantId, typeId, id ?? '', view?.offline),
     ...(select ? { select } : {}),
-    enabled: id !== null,
+    enabled: asks && id !== null,
   });
   const shown = shownOf(q, client, recordKey(tenantId, typeId, id ?? ''), view);
   return {
@@ -759,6 +772,13 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
     refetch: () => void q.refetch(),
   };
 }
+
+/**
+ * The record as the block that reads it shows it, for the head of the page around that block: it
+ * never asks the server, and is `pending` until the block's read has answered.
+ */
+export const useHeldRecord = (typeId: string, id: string): RecordState =>
+  useRecordImpl(typeId, id, false);
 
 function useTotalsImpl(
   query: TotalsQuery | ViewTotalsQuery,
@@ -1226,7 +1246,7 @@ export function useRecordChanges(): RecordChanges {
     const cancel = () => cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     let answer: SubmitAnswer;
     try {
-      answer = await via.writes.submit(change);
+      answer = await askFor(cache)(() => via.writes.submit(change));
     } catch (error) {
       // Refused on this device: nothing was queued or sent.
       if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {
@@ -1437,6 +1457,7 @@ export function RuntimeDataProvider({
   recordTypes,
   dataSources,
   building = false,
+  onRecordAccess,
   offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
@@ -1478,6 +1499,7 @@ export function RuntimeDataProvider({
         recordTypes={recordTypes}
         dataSources={dataSources}
         building={building}
+        onRecordAccess={onRecordAccess}
         offline={offline}
       >
         {children}
@@ -1497,6 +1519,7 @@ function MeGate({
   recordTypes,
   dataSources,
   building,
+  onRecordAccess,
   offline,
 }: {
   api: RuntimeApi;
@@ -1509,6 +1532,7 @@ function MeGate({
   recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
   building: boolean;
+  onRecordAccess: ((typeId: string, recordId: string) => void) | undefined;
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
@@ -1648,21 +1672,21 @@ function MeGate({
     hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
   const asker = useMemo<AskRunner | undefined>(() => {
     const ai = api.ai;
-    const ask = ai?.ask;
-    if (!hasChat || !ask) return undefined;
+    const question = ai?.ask;
+    if (!hasChat || !question) return undefined;
+    const own = chatAsk(ask);
     const runner: AskRunner = {
-      ask: (messages) =>
-        askCall(async () => {
-          const result = await ask({ messages: [...messages] });
-          return { answer: result.answer, stopped: result.stopped };
-        }),
+      ask: async (messages) => {
+        const { answer, stopped } = await own(() => question({ messages: [...messages] }));
+        return { answer, stopped };
+      },
     };
-    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, own));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
-      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
+      Object.assign(runner, actionMembers(ai, own, client, cache, tenantId));
     }
     return runner;
-  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
+  }, [hasChat, hasHistory, hasActions, api, ask, client, cache, tenantId]);
   // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
   // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
   // `print.templates` alone; each also needs its part of `print.*` in the client.
@@ -1828,11 +1852,32 @@ function MeGate({
   const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
     if (!features?.includes('files.attachments') || !api.files) return;
     const { hook, call } = recordFilesLayer(
-      (module) => module.createRecordFiles(api, tenantId, userId),
+      (module) => module.createRecordFiles(api, tenantId, userId, ask),
       cache.mine,
     );
     return { useFiles: hook('useFiles'), open: call('open') };
-  }, [api, cache, tenantId, userId, features]);
+  }, [api, cache, ask, tenantId, userId, features]);
+  // The modules' views are there, or not, for as long as this runtime lives. An oRPC client answers
+  // every name, so only a `call` of its own counts. What a person may not use is null in them.
+  const [hasModules] = useState(() => Object.hasOwn(api, 'call'));
+  const catalogue = useModuleCatalogue();
+  const grants = me.data?.grants;
+  const modules = useMemo(
+    () =>
+      hasModules && tenantId && userId && features && grants
+        ? createModulesAccess({
+            call: (procedure, input) => (api as Required<RuntimeApi>).call(procedure, input),
+            tenantId,
+            userId,
+            features,
+            grants,
+            client,
+            cache,
+            catalogue,
+          })
+        : undefined,
+    [hasModules, api, tenantId, userId, features, grants, client, cache, catalogue],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1858,6 +1903,8 @@ function MeGate({
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
             ...(building ? { building } : {}),
+            ...(modules ? { modules } : {}),
+            ...(onRecordAccess ? { recordAccess: { open: onRecordAccess } } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1918,6 +1965,8 @@ function MeGate({
       inbox,
       meetings,
       building,
+      modules,
+      onRecordAccess,
     ],
   );
 

@@ -3,7 +3,7 @@
 // rows are left, never that none are. No key of today can refuse it (each deletes with its parent),
 // so that one answer is a stand-in for the server's.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { ROWS_LEFT_WAIT_MS, tenantRowsLeft } from '../../src/purge.ts';
+import { closeTenantToChanges, ROWS_LEFT_WAIT_MS, tenantRowsLeft } from '../../src/purge.ts';
 import { closeConnections, createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -33,6 +33,7 @@ afterEach(() => {
 describe('tenantRowsLeft', () => {
   it('waits for a write under way, but not for ever', async () => {
     const { tenantId } = await createTestTenant();
+    await closeTenantToChanges(tenantId);
     try {
       await withConn('client', 'tenant', async (c) => {
         await c.query('begin');

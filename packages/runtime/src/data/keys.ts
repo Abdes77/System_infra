@@ -1,7 +1,7 @@
 // Query keys: `['records', tenantId, typeId, kind, query]`. The tenant and the type come first so
 // that one prefix reaches every cached query of a type, and a tenant switch never reads the
 // previous tenant's entries.
-import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
+import type { ModuleRowsQuery, RecordsQuery, TotalsQuery } from '@erp/blocks';
 import type { QueryKey } from '@tanstack/react-query';
 
 export const ME_KEY = ['me'] as const;
@@ -115,6 +115,9 @@ export const formulasKey = (tenantId: string) => ['formulas', tenantId] as const
 export const plansKey = (tenantId: string, configVersion: number) =>
   [...formulasKey(tenantId), 'plans', configVersion] as const;
 
+/** The entry of a hook that asks the plans of no type; nothing ever fills it. */
+export const PLANS_NOT_ASKED_KEY = ['formulas.none'] as const;
+
 /** The computed values of every record type. */
 export const computedPrefix = (tenantId: string) => [...formulasKey(tenantId), 'computed'] as const;
 
@@ -174,6 +177,35 @@ export const dataSourceKey = (
         .map((name) => [name, params[name] ?? null]),
     ),
   ] as const;
+
+// What a view of a module answered (`views.*`): `['modules', tenantId, view, params, filter, sort,
+// pageSize]`, so one prefix reaches every answer of a view, and a tenant switch never reads the
+// previous tenant's. Not under `records`: the device copy never stores them. The user is not in it:
+// the client is emptied for the next one (`followOwner`).
+export const modulesKey = (tenantId: string) => ['modules', tenantId] as const;
+
+export const moduleViewKey = (tenantId: string, view: string) =>
+  [...modulesKey(tenantId), view] as const;
+
+/**
+ * Equal questions have equal keys: a param that is null is one left out, as to the server, and no
+ * sort is an empty one. The order of the names inside does not count (`hashKey`).
+ */
+export const moduleQueryKey = (tenantId: string, q: ModuleRowsQuery) =>
+  [
+    ...moduleViewKey(tenantId, q.view),
+    Object.fromEntries(Object.entries(q.params ?? {}).filter(([, value]) => value != null)),
+    q.filter ?? null,
+    q.sort?.length ? q.sort : null,
+    q.pageSize ?? null,
+  ] as const;
+
+/**
+ * The entry of every hook that asks no view (none given, not known yet, not for this person, of the
+ * other kind); nothing ever fills it. On the key of the view it would share the entry of a block
+ * that may ask, and that block would be read again with the options of this one.
+ */
+export const MODULE_NOT_ASKED_KEY = ['modules.none'] as const;
 
 // The imports a user started here (`import-jobs.ts`): `['importJobs', tenantId, userId, typeId]`.
 // The user is part of the key, because an import is its starter's alone and its row errors quote

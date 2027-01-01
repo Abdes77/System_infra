@@ -317,6 +317,14 @@ describe('the limits', () => {
     });
   });
 
+  it('lists the number of websites the same way', async () => {
+    await draw();
+    expect(limit('sites.max')).toMatchObject({
+      name: tx('limitNames.sites_max'),
+      values: ['3', '–', '–', tx('limitZero.default', { value: '3' })],
+    });
+  });
+
   it('takes the sign for "no value" from the catalog', async () => {
     const dash = tx('pageParts.none');
     i18n.addResource('en', 'admin', 'pageParts.none', 'no value');
@@ -511,6 +519,7 @@ describe('the limits', () => {
       'imports.schedules',
       'made.up_key',
       'roles.perUser',
+      'sites.max',
       'workflows.active',
       'workflows.callsPerMonth',
       'workflows.emailsPerDay',

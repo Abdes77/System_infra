@@ -1,6 +1,7 @@
 // The units of the workspace (`org.unitsList`) as the unit fields show them: a pure function that
-// puts them in tree order. The data comes through `useUnits` of `hooks.ts`. In the first load of the
-// client (K6), because the runtime makes the options; the search is in `unit-search.ts`.
+// puts them in tree order. The data comes through `useUnits` of `hooks.ts`. The runtime
+// loads this file beside its first answer, so it stays out of the client's first load (K6): nothing
+// of the start may import it. The search is in `unit-search.ts`.
 import { type LocalizedText, text } from '@erp/i18n';
 import type { UnitOption } from '../hooks.ts';
 

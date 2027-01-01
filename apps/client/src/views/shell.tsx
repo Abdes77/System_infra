@@ -1,13 +1,15 @@
 // The authenticated layout of a workspace: the page runtime (`AppRuntime`) with the standard
 // blocks, the sidebar it draws from the resolved navigation, the user menu with sign-out, and the
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { type BlockRegistry, createRegistry } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import {
   AppRuntime,
   FEED_ME_POLL_MS,
   onFeed,
+  ownPagesOf,
   pageIdOf,
+  personalLayer,
   RuntimeShell,
   useFeedSubject,
   useOwnerOf,
@@ -22,23 +24,70 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient, signOut } from '../api';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  api,
+  brandingQuery,
+  configQuery,
+  emitAppEvent,
+  meQuery,
+  onAppEvent,
+  queryClient,
+  signOut,
+} from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
-import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import { goTo } from '../outgoing';
+import {
+  cachedMe,
+  holdRuntimeClient,
+  homePageId,
+  navigateWhenLoaded,
+  runtimeClient,
+} from '../page-data';
+import { isChunkLoadError } from '../pwa/chunk-errors';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { EndingBanner } from './billing/ending-banner';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { showSwitch } from './login';
 import { SearchBox } from './search';
+import { showSwitch } from './show-switch';
 import { SupportBanner } from './support-banner';
 
-/** The client's block registry: the standard blocks. */
+/** Asked of few and once: no part of the first load, and without it the page is whole. */
+const OwnName = lazy(() => import('./own-name').catch(() => ({ default: () => null })));
+
+/** The client's block registry: the standard blocks, once `loadBlocks` has registered them. */
 export const registry = createRegistry();
-registerStandardBlocks(registry);
+
+let blocks: Promise<void> | undefined;
+let ownBlocks: ((registry: BlockRegistry) => void) | undefined;
+
+/**
+ * Registers the standard blocks. Their definitions and the settings' schemas are a chunk of their own
+ * (K6: nothing outside a workspace's pages needs them, the sign-in page least of all). The start of the
+ * app asks for it beside its first answers, and the signed-in area waits for it before it shows, so
+ * whatever draws a block finds the registry full. `own` adds an app's own block types after them,
+ * whichever call it is that succeeds. A chunk that does not come raises the refresh prompt, and the next call asks
+ * again; a browser that keeps a failed import needs the reload the prompt offers.
+ */
+export function loadBlocks(own?: (registry: BlockRegistry) => void): Promise<void> {
+  if (own) ownBlocks = own;
+  blocks ??= import('@erp/blocks/standard')
+    .then((m) => m.registerStandardBlocks(registry))
+    .then(() => ownBlocks?.(registry))
+    .catch((error: unknown) => {
+      // Anything else is a fault in the blocks themselves, which a second try would only hide.
+      if (isChunkLoadError(error)) {
+        blocks = undefined;
+        emitAppEvent('refresh-required');
+      }
+      throw error;
+    });
+  return blocks;
+}
 
 /**
  * Whether the page runtime itself draws `href`: a page of the company's app. Everything else a
@@ -77,7 +126,8 @@ const FEED_FEATURE = 'changes.feed';
 /**
  * The shell's `me` query follows the runtime while the change feed runs: read again when an
  * answer of the feed carries other versions, and every `FEED_ME_POLL_MS`; without the feed every
- * `ME_POLL_MS`.
+ * `ME_POLL_MS`. The window's focus and another tab's sign-in read it too, with or without the feed:
+ * `followSession` of session-signal.ts, which `Root` runs.
  */
 function useMe() {
   const me = useQuery({
@@ -215,6 +265,11 @@ export function TenantShell() {
       ),
     [router],
   );
+  const showAccess = useCallback(
+    (type: string, record: string) =>
+      router.history.push(`/settings/access-explain?${new URLSearchParams({ type, record })}`),
+    [router],
+  );
   // The runtime's query client, the one the page route's loader reads into (`runtimeClient`).
   const runtimeQueries = me.data && !waiting ? runtimeClient(me.data) : undefined;
   const meData = me.data;
@@ -223,9 +278,11 @@ export function TenantShell() {
     [runtimeQueries],
   );
   const locked = me.data?.locked === true;
-  // A workspace that locks while it is open goes to the payment page.
+  // A workspace that locks while it is open goes to the payment page, but for a page of the sign-in
+  // that is being opened: this shell is drawn until it is there.
   useEffect(() => {
-    if (locked && pathname !== '/billing') void router.navigate({ to: '/billing' });
+    if (locked && pathname !== '/billing' && !pathname.startsWith('/login'))
+      void router.navigate({ to: '/billing' });
   }, [locked, pathname, router]);
 
   // Paid again while looking at the payment page: the workspace opens on its first page.
@@ -265,6 +322,8 @@ export function TenantShell() {
     );
   }
   if (!config.data) return null;
+  // What the user made of the app for themselves, each part by its own key.
+  const personal = personalLayer(config.data, me.data.features);
   const name = branding.data?.name ?? me.data.tenant.name;
   const logoUrl = branding.data?.logoUrl;
 
@@ -273,6 +332,7 @@ export function TenantShell() {
       // A runtime keeps the client it began with: another user gets a runtime of their own.
       key={`${me.data.tenant.id} ${me.data.user.id}`}
       config={config.data.config}
+      {...(personal ? { personal } : {})}
       registry={registry}
       api={api}
       location={href}
@@ -280,6 +340,9 @@ export function TenantShell() {
       {...(runtimeQueries ? { queryClient: runtimeQueries } : {})}
       {...(device ? { device } : {})}
       {...(offline ? { offline } : {})}
+      {...(me.data.features.includes('access.explain') && me.data.grants.manageMembers
+        ? { onRecordAccess: showAccess }
+        : {})}
     >
       <RuntimeShell
         layout={layout}
@@ -289,9 +352,7 @@ export function TenantShell() {
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
         {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
-        {...(me.data.features.includes('personal.pages') && config.data.personal?.pages
-          ? { ownPages: [...new Map(config.data.personal.pages.map((p) => [p.id, p])).values()] }
-          : {})}
+        ownPages={ownPagesOf(personal)}
         bottomNavLabel={t('shell:navigation.label')}
         moreLabel={t('common:more')}
         brand={
@@ -315,6 +376,16 @@ export function TenantShell() {
             label: texts.t(labelKey),
             onSelect: () => router.history.push(to),
           })),
+          // On the platform's address, so not one of the server's entries; a support session has none.
+          ...(me.data.signIn?.accountUrl && !me.data.support
+            ? [
+                {
+                  key: 'account-security',
+                  label: t('auth:account.menu'),
+                  onSelect: () => goTo(me.data.signIn?.accountUrl),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
@@ -353,6 +424,12 @@ export function TenantShell() {
         ) : null}
         {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
+        ) : null}
+        {pathname !== '/billing' ? <EndingBanner endsAt={me.data.subscriptionEndsAt} /> : null}
+        {me.data.askName && pageIdOf(pathname) === homePageId(config.data.config) ? (
+          <Suspense fallback={null}>
+            <OwnName userId={me.data.user.id} />
+          </Suspense>
         ) : null}
         <Outlet />
       </RuntimeShell>

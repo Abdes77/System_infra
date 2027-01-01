@@ -26,6 +26,7 @@ import {
   sealSecrets,
 } from '../connectors/secret-box.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+import type { RightsCheck } from './caller-holder.ts';
 import { generateSigningSecret, verifyWebhookSignature } from './hook-signature.ts';
 import { publishedConfig } from './principal.ts';
 import { isStartable, startRun } from './runs.ts';
@@ -74,12 +75,14 @@ function sealHook(tenantId: string, hookId: string, secret: string): SecretBox {
  * Adds the endpoint `id` of the workflow `workflowId` with a new secret (audit and event
  * `workflow.hook.create`, no secret in either) and returns the secret: the one time it is shown.
  * An id that is not a UUID is `ValidationError` `invalid`, an id in use `id_taken`. Who may add
- * one, and whether the workflow is a published webhook workflow, is the caller's check.
+ * one, and whether the workflow is a published webhook workflow, is the caller's check `may`, asked
+ * in the transaction.
  */
 export async function createHook(
   db: TenantDb,
   actor: Actor,
   input: { id: string; workflowId: string },
+  may: RightsCheck,
 ): Promise<{ id: string; workflowId: string; secret: string; createdAt: string }> {
   const issues = [
     ...(UUID.test(input.id) ? [] : [{ path: 'id', code: 'invalid' }]),
@@ -94,7 +97,7 @@ export async function createHook(
     actor,
     action: 'workflow.hook.create',
     object: { kind: 'workflow_hook', id },
-    authorize: noCheck,
+    authorize: may,
     validate: noCheck,
     async apply(tx) {
       const [row] = await tx.query<{ created_at: string | Date }>(
@@ -115,12 +118,15 @@ export async function createHook(
 
 /**
  * Gives the endpoint `id` a new secret (audit and event `workflow.hook.rotate`) and returns it:
- * the old one is refused from now on. An unknown or removed endpoint is `NotFoundError`.
+ * the old one is refused from now on. An unknown or removed endpoint, or one of another workflow
+ * than `workflowId`, is `NotFoundError`. Who may is the caller's check `may` of that workflow,
+ * asked in the transaction.
  */
 export async function rotateHook(
   db: TenantDb,
   actor: Actor,
-  given: string,
+  { id: given, workflowId }: { id: string; workflowId: string },
+  may: RightsCheck,
 ): Promise<{ id: string; secret: string; rotatedAt: string }> {
   if (!UUID.test(given)) throw new NotFoundError('unknown workflow hook');
   const id = given.toLowerCase();
@@ -130,24 +136,36 @@ export async function rotateHook(
     actor,
     action: 'workflow.hook.rotate',
     object: { kind: 'workflow_hook', id },
-    authorize: noCheck,
+    authorize: may,
     validate: noCheck,
     async apply(tx) {
-      const [row] = await tx.query<{ workflow_id: string; rotated_at: string | Date }>(
+      const [row] = await tx.query<{ rotated_at: string | Date }>(
         `update tenant.workflow_hooks set secret_box = $3::jsonb, rotated_at = now()
-          where tenant_id = $1::uuid and id = $2::uuid and disabled_at is null
-        returning workflow_id::text as workflow_id, rotated_at`,
-        [tx.tenantId, id, JSON.stringify(box)],
+          where tenant_id = $1::uuid and id = $2::uuid and workflow_id = $4::uuid
+            and disabled_at is null
+        returning rotated_at`,
+        [tx.tenantId, id, JSON.stringify(box), workflowId],
       );
       if (!row) throw new NotFoundError('unknown workflow hook');
-      return { workflowId: row.workflow_id, rotatedAt: iso(row.rotated_at) as string };
+      return { rotatedAt: iso(row.rotated_at) as string };
     },
-    audit: (r) => ({ hookId: id, workflowId: r.workflowId }),
-    events: (r) => [
-      { topic: 'workflow.hook.rotate', payload: { hookId: id, workflowId: r.workflowId } },
-    ],
+    audit: () => ({ hookId: id, workflowId }),
+    events: () => [{ topic: 'workflow.hook.rotate', payload: { hookId: id, workflowId } }],
   });
   return { id, secret, rotatedAt: done.rotatedAt };
+}
+
+/** The workflow of the endpoint `id`; null for an unknown or removed one. */
+export async function hookWorkflow(db: TenantDb, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<{ workflow_id: string }>(
+      `select workflow_id::text as workflow_id from tenant.workflow_hooks
+        where tenant_id = $1::uuid and id = $2::uuid and disabled_at is null`,
+      [tx.tenantId, id],
+    ),
+  );
+  return row?.workflow_id ?? null;
 }
 
 /**

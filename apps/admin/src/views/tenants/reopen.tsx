@@ -21,7 +21,10 @@ type Opened = Pick<TenantDetail, 'id' | 'name' | 'closedAt'> & {
   subscription: TenantDetail['billing']['subscription'];
 };
 /** What became of its subscription; undefined when it had none, or no answer said it. */
-type Subscription = Awaited<ReturnType<typeof api.tenants.reopen>>['subscription'];
+type Subscription = Answer['subscription'];
+type Answer = Awaited<ReturnType<typeof api.tenants.reopen>>;
+/** What the page says after it: also whether access had ended, so that nobody can use it yet. */
+type Saved = (subscription: Subscription, shut: boolean) => void;
 
 export function ReopenTenant({
   tenant,
@@ -31,10 +34,11 @@ export function ReopenTenant({
   tenant: TenantDetail;
   /** `billing.override`: without it a trial that needs a new end cannot be opened, and it says so. */
   canSetTrialEnd: boolean;
-  onSaved: (subscription: Subscription) => void;
+  onSaved: Saved;
 }) {
   const { t } = useTranslation('admin');
   const when = useMoment();
+  const keep = tenant.billing.keep;
   /** The workspace as it was when the dialog opened; the number draws each opening anew. */
   const [asked, setAsked] = useState<{ id: number; open: boolean; seen: Opened } | null>(null);
   const reopen = tenant.reopen;
@@ -61,6 +65,14 @@ export function ReopenTenant({
               when: when(tenant.closedAt),
             })}
           </p>
+          {reopen.deletionStarted || !keep ? null : (
+            <p className="m-0 text-sm" data-slot="reopen-data">
+              {keep.until
+                ? t('reopen.keptUntil', { date: when(keep.until) })
+                : t('reopen.keptDays', { count: keep.days })}
+              {keep.until && keep.autoDelete ? ` ${t('reopen.byItself')}` : ''}
+            </p>
+          )}
           {reopen.deletionStarted ? null : reopen.needsUntil && !canSetTrialEnd ? (
             <p className="m-0 text-sm" data-slot="reopen-no-right">
               {t('reopen.needsRight')}
@@ -78,9 +90,9 @@ export function ReopenTenant({
           open={asked.open}
           seen={asked.seen}
           onClose={close}
-          onSaved={(subscription) => {
+          onSaved={(...saved) => {
             close();
-            onSaved(subscription);
+            onSaved(...saved);
           }}
         />
       ) : null}
@@ -97,7 +109,7 @@ function ReopenDialog({
   open: boolean;
   seen: Opened;
   onClose: () => void;
-  onSaved: (subscription: Subscription) => void;
+  onSaved: Saved;
 }) {
   const { t } = useTranslation('admin');
   const when = useMoment();
@@ -112,17 +124,23 @@ function ReopenDialog({
   const until = typed === '' || Number.isNaN(at.getTime()) ? null : at.toISOString();
   const refresh = () => client.invalidateQueries({ queryKey: ['tenants'] });
 
+  /** The last paid day of a subscription that is over: it may stay shut when it is open again. */
+  const endedAt = seen.subscription?.ended ? seen.subscription.at : null;
+  /** Over, also where no day is known or a debt decides: no opening starts it again. */
+  const over = seen.subscription != null && (seen.subscription.ended || !seen.subscription.at);
+
   const send = async (reason: string) => {
-    let subscription: Subscription;
+    let opened: Answer | undefined;
+    let shut = false;
     try {
       await sameStaff();
-      const opened = await api.tenants.reopen({
+      opened = await api.tenants.reopen({
         tenantId: seen.id,
         reason,
         expectedClosedAt: seen.closedAt,
         ...(seen.needsUntil && until ? { until } : {}),
       });
-      subscription = opened.subscription;
+      shut = opened.shut === true;
     } catch (error) {
       if (REFUSALS.has(errorCode(error) ?? '')) {
         const issue = issueText(NS, error, seen.needsUntil ? ['until'] : []);
@@ -138,9 +156,12 @@ function ReopenDialog({
       if (now?.status !== 'active') {
         return setProblem(t(now ? 'pageParts.issue.unknown' : 'reopen.issue.unchecked'));
       }
+      shut = now.billing.locked && now.billing.subscription?.ended === true;
     }
     await refresh();
-    onSaved(subscription);
+    // Without Stripe's answer, or without any, one that was over is still over, not "set to end".
+    const became = opened?.subscription;
+    onSaved(over && (became === undefined || became === 'pending') ? 'ended' : became, shut);
   };
   const confirm = (reason: string) => {
     setBusy(true);
@@ -153,7 +174,12 @@ function ReopenDialog({
     <ConfirmDialog
       open={open}
       title={t('reopen.title', { name: seen.name })}
-      text={t(seen.overdue ? 'reopen.textOverdue' : 'reopen.text')}
+      text={
+        // First: a debt from after the end shuts nothing.
+        endedAt
+          ? t('reopen.textEnded', { date: when(endedAt) })
+          : t(seen.overdue ? 'reopen.textOverdue' : 'reopen.text')
+      }
       confirm={t('reopen.open')}
       reason={t('reopen.reason')}
       busy={busy}
@@ -162,11 +188,11 @@ function ReopenDialog({
       onConfirm={confirm}
       onClose={onClose}
     >
-      {seen.subscription ? (
+      {seen.subscription && !endedAt ? (
         <p className="m-0 text-sm" data-slot="reopen-payment">
-          {t(seen.subscription.ended ? 'reopen.payment.ended' : 'reopen.payment.ends', {
-            when: when(seen.subscription.at),
-          })}
+          {over
+            ? t('reopen.payment.ended')
+            : t('reopen.payment.ends', { when: when(seen.subscription.at) })}
         </p>
       ) : null}
       {seen.needsUntil ? (

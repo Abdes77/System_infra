@@ -22,6 +22,12 @@
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
+// and seven of track TAB3 about the brake of the test engine (`../experiments/alerts.ts`, platform):
+//
+//   experiment_waits, experiment_applied, experiment_returned, experiment_worse,
+//   experiment_undo_blocked   warning  300 s
+//   experiment_none_allowed, experiment_watch_silent   critical  60 s
+//
 // The rules of this file read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`, `plans`) and, through the staff process's reader of the queues
 // (by the reach of each database, `@erp/db/queue-figures`), the heartbeats (`liveWorker`) and the grouped count of open
@@ -73,6 +79,15 @@ import {
   takesNewTenants,
   tenantsPerDatabase,
 } from '../databases/capacity.ts';
+import {
+  experimentAppliedRule,
+  experimentNoneAllowedRule,
+  experimentReturnedRule,
+  experimentUndoBlockedRule,
+  experimentWaitsRule,
+  experimentWatchSilentRule,
+  experimentWorseRule,
+} from '../experiments/alerts.ts';
 import { figuresMissingRule } from '../experiments/figures.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
@@ -603,6 +618,13 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   SIGNIN_RULE_UNMET_RULE,
   STAFF_NOT_ENROLLED_RULE,
   figuresMissingRule,
+  experimentWaitsRule,
+  experimentAppliedRule,
+  experimentReturnedRule,
+  experimentWorseRule,
+  experimentUndoBlockedRule,
+  experimentNoneAllowedRule,
+  experimentWatchSilentRule,
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
   ADS_WRONG_ACCOUNT_RULE,

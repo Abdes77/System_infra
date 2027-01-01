@@ -1,6 +1,6 @@
 // The overview of a tenant: its addresses, plan, billing state, pinned template version and the
 // buttons that close it, export it and (once closed) open it again (./reopen.tsx) or delete it.
-import type { SubscriptionEnd, TenantDetail } from '@erp/api-contract-admin';
+import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -20,6 +20,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
 import { conflictReason, REFUSALS } from '../page-parts';
+import { endWords, keptLines } from './billing-facts';
 import { OpenRefunds } from './refunds';
 import { ReopenTenant } from './reopen';
 
@@ -140,9 +141,6 @@ function filesFound(error: unknown): { missing: number; altered: number; files: 
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
 
-const subscriptionKey = ({ ended, at }: SubscriptionEnd) =>
-  ended ? (at ? 'overview.ended' : 'overview.endedNoDate') : 'overview.endsOn';
-
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -258,6 +256,22 @@ export function OverviewTab({
     void queryClient.invalidateQueries({ queryKey: ['tenants'] });
   };
   const billing = tenant.billing;
+  const date = (iso: string) => when(iso, i18n.language);
+  const ending = endWords(billing.subscription, {
+    shut: billing.locked,
+    debt: billing.pastDueSince !== null,
+    closed: tenant.status === 'closed',
+  });
+  const overdue = billing.pastDueSince
+    ? t('overview.pastDue', { since: date(billing.pastDueSince) })
+    : null;
+  const data = keptLines(billing.keep, t, date);
+  /** Asked when the dialog is drawn: a day that has passed has nothing left to say. */
+  const keptUntil = billing.keep?.until;
+  const stillKept = keptUntil && Date.parse(keptUntil) > Date.now() ? keptUntil : null;
+  /** Its refunds wait for the deletion too; the server answers for a shut one from S04b on. */
+  const gone =
+    tenant.status === 'closed' || (billing.locked && billing.subscription?.ended === true);
   return (
     <div className="flex flex-col gap-6">
       <dl className="grid gap-4 sm:grid-cols-2">
@@ -280,17 +294,36 @@ export function OverviewTab({
         </Fact>
         <Fact label={t('overview.plan')}>{tenant.planName || tenant.planKey}</Fact>
         <Fact label={t('overview.billing')}>
-          {/* A closed workspace is locked too, whether it owes something or not. */}
-          {billing.locked && billing.pastDueSince
-            ? t('overview.locked')
-            : billing.pastDueSince
-              ? t('overview.pastDue', { since: when(billing.pastDueSince, i18n.language) })
-              : billing.subscription
-                ? t(subscriptionKey(billing.subscription), {
-                    date: when(billing.subscription.at, i18n.language),
-                  })
-                : t('overview.paid')}
+          {ending ? (
+            <>
+              <span className="block">
+                {/* The last paid day of a closed one can be to come: it is over, not "ended on". */}
+                {t(
+                  tenant.status === 'closed' && ending.key === 'ended'
+                    ? 'overview.endedClosed'
+                    : `overview.${ending.key}`,
+                  { date: ending.at ? date(ending.at) : '' },
+                )}
+              </span>
+              {/* A debt from after the end shuts nothing; it keeps its own line. */}
+              {overdue ? <span className="block">{overdue}</span> : null}
+            </>
+          ) : billing.locked && billing.pastDueSince ? (
+            // A closed workspace is locked too, whether it owes something or not.
+            t('overview.locked')
+          ) : (
+            (overdue ?? t('overview.paid'))
+          )}
         </Fact>
+        {data.length > 0 ? (
+          <Fact label={t('overview.data')}>
+            {data.map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
+          </Fact>
+        ) : null}
         <Fact label={t('overview.template')}>
           {tenant.config && tenant.config.pins.length > 0
             ? tenant.config.pins.map((pin) => `${pin.key} v${pin.version}`).join(', ')
@@ -342,13 +375,12 @@ export function OverviewTab({
           <ReopenTenant
             tenant={tenant}
             canSetTrialEnd={canSetTrialEnd}
-            onSaved={(subscription) =>
-              setSaid(
-                subscription
-                  ? `${t('reopen.said')} ${t(`reopen.after.${subscription}`)}`
-                  : t('reopen.said'),
-              )
-            }
+            onSaved={(subscription, shut) => {
+              // One that stays shut is over: its sentence says all that `after` would say again.
+              if (shut) return setSaid(t('reopen.saidShut'));
+              const open = t('reopen.said');
+              setSaid(subscription ? `${open} ${t(`reopen.after.${subscription}`)}` : open);
+            }}
           />
           {/* Drawn also while empty, so that a screen reader says what appears in it. */}
           <p
@@ -380,7 +412,18 @@ export function OverviewTab({
               <DialogContent closeLabel={t('common:close')}>
                 <DialogHeader>
                   <DialogTitle>{t('delete.title', { name: tenant.name })}</DialogTitle>
-                  <DialogDescription>{t('delete.description')}</DialogDescription>
+                  {/* The day belongs to what a screen reader says when the dialog opens. */}
+                  <DialogDescription>
+                    {stillKept ? (
+                      <span
+                        className="mb-2 block font-semibold text-foreground"
+                        data-slot="delete-kept"
+                      >
+                        {t('delete.keptUntil', { date: date(stillKept) })}
+                      </span>
+                    ) : null}
+                    {t('delete.description')}
+                  </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="delete-subdomain">
@@ -444,7 +487,7 @@ export function OverviewTab({
           ) : null}
         </div>
       ) : null}
-      {canSeeRefunds && tenant.status === 'closed' ? <OpenRefunds tenantId={tenant.id} /> : null}
+      {canSeeRefunds && gone ? <OpenRefunds tenantId={tenant.id} /> : null}
     </div>
   );
 }

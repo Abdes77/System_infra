@@ -3,11 +3,12 @@
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
 //   the portal API 3102 (apps/portal/server), the portal app 3002 on <name>.portal.localhost
 //   (PORTAL_DOMAIN; target dev always, target e2e only with --portal, which `pnpm test:portal` gives),
+//   the tenants' websites 3103 (apps/site/server, <name>.sites.localhost:3103, SITES_DOMAIN),
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
-//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in, target dev
-//   only), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in; target dev,
+//   or when GOOGLE_OIDC_DISCOVERY_URL names it), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
 //   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
 //   `node --import tsx <file>` so a signal reaches the worker itself. The stack is ready only after the
 //   first heartbeat of each (tools/dev/heartbeats.mjs).
@@ -25,11 +26,14 @@ import {
   dbEnv,
   envFile,
   LOCAL_ADMIN_AUTH_SECRET,
+  LOCAL_SITES_DOMAIN,
+  LOCAL_SITES_SIGNING_KEY,
   NO_CLIENT_KEYS,
   PORTS,
   parseStackArgs,
   root,
   secretsEnv,
+  siteEnv,
   splitOpsUrls,
 } from './lib.mjs';
 import { processGroup } from './processes.mjs';
@@ -62,6 +66,10 @@ const env = {
   TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   // The member API and the portal API build invitation links from the same portal domain.
   PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
+  // The client API and the worker claim addresses for websites and register the look at suspicious
+  // ones, which is a stand-in here: it lets every website pass.
+  SITES_DOMAIN: LOCAL_SITES_DOMAIN,
+  SITES_RISK_CHECK: 'stand-in',
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
@@ -134,6 +142,8 @@ if (seed) {
 // opens neither a box (design 2.14) nor a manager credential (Q41.410): the admin API refuses to
 // start with a key of either (`NO_CLIENT_KEYS`).
 const { staff: opsUrls, shared: sharedEnv } = splitOpsUrls(env);
+// The browser script of the websites, which apps/site reads when it starts.
+step(['build:site-script']);
 
 const group = processGroup({ ended: () => stop(1) });
 const start = (name, command, args, extra = {}) => {
@@ -164,8 +174,10 @@ try {
     `http://127.0.0.1:${PORTS.clientApi}/api/hooks/payments`,
   ]);
   await ready(PORTS.stripeMock, '/health');
-  // The identity provider stand-in (target dev only): the client API reads its addresses.
-  if (target === 'dev') {
+  // The identity provider stand-in (target dev, or named by GOOGLE_OIDC_DISCOVERY_URL): the client
+  // API reads its addresses.
+  const idpMock = `http://127.0.0.1:${PORTS.idpMock}/`;
+  if (target === 'dev' || env.GOOGLE_OIDC_DISCOVERY_URL?.startsWith(idpMock)) {
     start('idp mock', 'node', ['tools/idp-mock/server.mjs', '--port', String(PORTS.idpMock)]);
     await ready(PORTS.idpMock, '/health');
   }
@@ -182,14 +194,21 @@ try {
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
     { PORT: String(PORTS.clientApi) },
   );
-  // The portal API starts beside the client API; both are waited for together.
+  // The portal API and the websites start beside the client API; all are waited for together.
   start(
     'portal API',
     tsx,
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/portal/server/index.ts'],
     { PORT: String(PORTS.portalApi) },
   );
-  await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
+  start('site app', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/site/server/index.ts'], {
+    PORT: String(PORTS.siteApp),
+    SITES_SIGNING_KEY: process.env.SITES_SIGNING_KEY || LOCAL_SITES_SIGNING_KEY,
+    ...siteEnv(env),
+  });
+  await Promise.all(
+    [PORTS.clientApi, PORTS.portalApi, PORTS.siteApp].map((port) => ready(port, '/api/health')),
+  );
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
   // `kind` is that of its heartbeats.
   const workers = [];

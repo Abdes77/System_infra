@@ -33,6 +33,8 @@ Done on Fable on 2026-12-31 and taken off the list: 18 rows, the access policy i
 
 Done on Fable on 31 December 2026, before it came on the list: the rights review of track TUI10, by one review of the whole track (`autobuild/archive/TUI10/reports/TUI10rights.review.md`: accept, no must or should finding). The merge of bundle 21 after it was reviewed on Opus (`TUI10merge2.md` there). Nothing is owed.
 
+Done on Fable on 31 December 2026, before it came on the list: track TAS1, by one review of the whole track (`autobuild/archive/TAS1/reports/TAS1S13.review.md`). Nothing is owed.
+
 Done on Fable on 31 December 2026, before it came on the list: the rows of track TINB4, by one review of the whole track (`autobuild/archive/TINB4/FABLE_OWED.md`; the repairs, reviewed on Opus, in `autobuild/archive/TINB4/reports/TINB4closing-repairs.md`). Nothing is owed.
 
 Done on 30 December 2026 and taken off the list: the nineteen rows of track TADY, by one review of its whole money code on the merged head (`autobuild/archive/TADY/reports/MERGE29.review.md`; its repairs, reviewed as usual, in `MERGE29R.review.md`).
@@ -382,4 +384,18 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - TIMPU3 TIMPU3S06: independent review of pictures in the model adapter and the reading (hidden text, bytes in logs, a wrong caller's picture): done on Opus, sufficient by the rule of 22 December 2026 — files: packages/server/src/adapters/model-files.ts, packages/server/src/intake/documents/{extract,join,picture-answer,picture-loop,pictures}.ts, packages/server/test/intake/documents/pictures-attack.test.ts
 | T15I | T15IS17 | done 30 December 2026 (on Fable, `autobuild/archive/T15I/reports/T15IS17.review.md`): independent review of the hardening: rights, system writes and money under attack | `git log --oneline --grep '^T15IS17'` |
 | T15I | T15IS17a | done 30 December 2026 (on Fable, `autobuild/archive/T15I/reports/T15IS17a.review.md`): independent review of the order of refusals in the record store and of invoicing.*: whether any refusal tells a draft from a posted document; and of "T15I repairs 2" (5297a6dd2a, money) | `git log --oneline --grep '^T15IS17a'` |
+| TUI09 | TUI09S06a (review) | review of what the assistant may write into block settings (`tools/ai/block-catalogue.ts` and its table), done on Opus at high | `f9a35d8009`, `878c80dbe8`; `autobuild/archive/TUI09/reports/TUI09S06a.review.md` |
+
+## Track TAB3: applying, watching and returning
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TAB3 | TAB3S14a (review) | independent review of applying, watching and returning (guards of part 43, first part of two; done on Opus at high) | git log --oneline --grep '^TAB3S' |
+
+## Track TUP1: order and hiding
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
+| TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
 - T12HS08c (ce87d1d2a0 and the review's 6f8172854a; advertising money of one tenant as staff tasks: money and staff rights): reviewed on opus high, because the account's Fable usage stood at 68 percent (board order 1420); two findings, both repaired — `autobuild/reports/T12HS08c.review.md`

@@ -1,6 +1,7 @@
 // `/login`: the email, then the code emailed to it, then the code of the authenticator app. A
 // staff member who has no authenticator yet sees the QR code to set one up and confirms it with
-// its first code.
+// its first code. "Sign in with a passkey" stands for both steps at once. `?next=passkeys`, set by
+// "Sign in again" of the passkeys page, leads back there; no other address is taken from the URL.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
@@ -20,6 +21,7 @@ type Problem =
   | 'codeRefused'
   | 'authenticatorRefused'
   | 'enrolFailed'
+  | 'passkeyRefused'
   | 'enrolClosed'
   | null;
 
@@ -33,6 +35,27 @@ export function LoginPage() {
   const [uri, setUri] = useState('');
   const [problem, setProblem] = useState<Problem>(null);
   const [busy, setBusy] = useState(false);
+
+  async function signedIn() {
+    const { next } = router.state.location.search as { next?: unknown };
+    forgetSession();
+    await router.navigate({ to: next === 'passkeys' ? '/passkeys' : '/' });
+  }
+
+  async function withPasskey() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      // A piece of the page that could not be loaded is a refusal like any other.
+      const ok = await import('../passkey')
+        .then((passkey) => passkey.signInWithPasskey())
+        .catch(() => false);
+      if (ok) await signedIn();
+      else setProblem('passkeyRefused');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -55,8 +78,7 @@ export function LoginPage() {
           } else setProblem('enrolFailed');
         }
       } else if (await verifyAuthenticatorCode(totp.trim())) {
-        forgetSession();
-        await router.navigate({ to: '/' });
+        await signedIn();
       } else {
         setProblem(step === 'enrol' ? 'enrolFailed' : 'authenticatorRefused');
       }
@@ -137,6 +159,17 @@ export function LoginPage() {
                 ? t('signIn.confirm')
                 : t('signIn.verify')}
         </Button>
+        {step === 'email' && typeof window.PublicKeyCredential === 'function' ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:min-h-11"
+            disabled={busy}
+            onClick={() => void withPasskey()}
+          >
+            {t('signIn.passkey')}
+          </Button>
+        ) : null}
         {step !== 'email' ? (
           <Button
             type="button"

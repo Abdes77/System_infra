@@ -11,25 +11,21 @@
 import { authDb, platformApi, TenantReachOffError } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
+import { ExperimentError, testKind } from '@erp/server/experiments';
 import {
   answerOf,
   FLEET_STOP_MARGIN_MS,
   fleetErrorCode,
+  NO_ANSWER,
   NoAnswer,
   STOPPED_FOR_BUDGET,
 } from '../fleet/budget.ts';
-import {
-  databaseCursor,
-  duePass,
-  type PageState,
-  readCursors,
-  updateCursor,
-} from '../fleet/cursors.ts';
+import { databaseCursor, duePass, type PageState, readCursors } from '../fleet/cursors.ts';
 import { type ReachOf, unreachedOf } from '../fleet/unreached.ts';
 import { leftOf, paced } from './pace.ts';
 import type { PlatformTickStep } from './tick.ts';
 
-export { answerOf };
+export { answerOf, NO_ANSWER };
 
 type StepContext = Parameters<PlatformTickStep['run']>[0];
 
@@ -43,6 +39,16 @@ const SAVE_EVERY = 100;
 const DAY_SECONDS = 86_400;
 /** What a walk of a day has in each tick, however full it is. */
 const DAILY_LEAST_MS = 50;
+
+/**
+ * The kinds whose tests of the platform a step looks at; null: all. All test files share one
+ * database, so a run for some tenants that names no kinds is a software test and looks at none.
+ */
+export const kindsOf = ({
+  kinds,
+  tenantIds,
+}: Pick<StepContext, 'kinds' | 'tenantIds'>): readonly string[] | null =>
+  kinds ?? (tenantIds ? [] : null);
 
 /** By cursor: the databases that did not answer in the pass that begins at `start`. */
 const silences = new Map<string, { start: string; databases: Set<string> }>();
@@ -59,6 +65,28 @@ function silentIn(cursor: string, start: string): Set<string> {
   return databases;
 }
 
+/**
+ * A part of a `with` whose statement must read from it: the commit of that statement does not wait until the disk
+ * has it. That wait is a third of a millisecond, and was up to 321 ms on a disk that was busy. Only for a note
+ * whose loss does no harm: when the server of the database dies, the last ones before that may be gone, and the
+ * work they were about is done again. Whoever reads sees such a note at once, like any other.
+ */
+export const UNFLUSHED = `unflushed as materialized (
+       select set_config('synchronous_commit', 'off', true))`;
+
+/** Writes where a step of the tick stands. The caller holds the lease of the part: the last one to write wins. */
+export async function notePosition(
+  cursor: string,
+  position: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await authDb('admin').query(
+    `with ${UNFLUSHED}
+     insert into platform.job_cursors (name, cursor) select $1, $2 from unflushed
+     on conflict (name) do update set cursor = excluded.cursor, updated_at = now()`,
+    [cursor, JSON.stringify(position)],
+  );
+}
+
 /** Reports a failure by a code and `where`, which names ids only; answers the code. */
 export function reportFailure(error: unknown, step: string, where = ''): string {
   const code = fleetErrorCode(error);
@@ -71,6 +99,14 @@ export function reportFailure(error: unknown, step: string, where = ''): string 
     { requestId: 'experiments.tick' },
   );
   return code;
+}
+
+/** Nobody here can move or check a test whose kind this process does not know; each kind is said once. */
+export function reportUnknownKinds(step: string, tests: readonly { kind: string }[]): void {
+  for (const kind of new Set(tests.map((test) => test.kind))) {
+    if (testKind(kind)) continue;
+    reportFailure(new ExperimentError('unknown_kind'), step, ` for the kind ${kind}`);
+  }
 }
 
 interface PageRow {
@@ -167,8 +203,6 @@ async function passesOf(
     );
 }
 
-const saveAt = (cursor: string, state: PageState) => updateCursor<PageState>(cursor, () => state);
-
 /**
  * One tick of the walk: the scopes that are due and reached from here, one after the other. The caller
  * holds the lease of the part, so the position is written after the
@@ -192,7 +226,8 @@ export async function walkTenants(
   const due = await passesOf(cursorOf, ctx.now, everySeconds);
   if (due.length === 0) return { units: 0 };
   const inBudget = () => leftOf(ctx) >= FLEET_STOP_MARGIN_MS;
-  const goesOn = everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS) : inBudget;
+  const goesOn =
+    everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS, { givesWay: true }) : inBudget;
   // The first page asks the budget alone: a walk whose share began before it could spend all of it on
   // the page and visit nobody, tick after tick.
   if (!inBudget()) return { units: 0, stopped: STOPPED_FOR_BUDGET };
@@ -200,7 +235,7 @@ export async function walkTenants(
   const withRows = await scopesWithRows(openOnly, ctx.tenantIds);
   // Where nobody has a row the pass is over, and no database is asked for its reach.
   for (const { scope, pass } of due) {
-    if (!withRows.has(scope)) await saveAt(cursorOf(scope), { ...pass, done: true });
+    if (!withRows.has(scope)) await notePosition(cursorOf(scope), { ...pass, done: true });
   }
   const full = due.filter(({ scope }) => withRows.has(scope));
   const off = await unreachedOf(
@@ -231,7 +266,8 @@ async function walkScope(
   goesOn: () => boolean,
 ): Promise<{ units: number; stopped?: true }> {
   let { after } = pass;
-  const save = (done: boolean) => saveAt(cursor, { start: pass.start, after, done });
+  const save = (done: boolean) =>
+    notePosition(cursor, { start: pass.start, after, done } satisfies PageState);
   const silent = silentIn(cursor, pass.start);
   let units = 0;
 

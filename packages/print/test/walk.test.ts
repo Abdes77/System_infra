@@ -445,6 +445,51 @@ describe('collectNeeds', () => {
   });
 });
 
+describe('a tab whose feature is off', () => {
+  /** A block `tabs` as the screen has it: no definition prints it, its blocks take its place. */
+  const tabs = (...list: unknown[]) =>
+    node('t', 'tabs', { variable: 'tab', tabs: list } as Record<string, unknown>, {
+      slots: {
+        open: [leaf('a', 'always')],
+        files: [leaf('b', 'files'), node('box', 'box', {}, { children: [leaf('c', 'deep')] })],
+        old: [leaf('d', 'old')],
+      },
+    });
+  const page = tabs(
+    { id: 'open', label: { en: 'Open' } },
+    { id: 'files', label: { en: 'Files' }, feature: 'records.pdf' },
+  );
+  const both = (features: readonly string[], root_: BlockNode) => {
+    const walk = makeWalk(features);
+    const needs = collectNeeds(root_, walk).map((n) => (n as { id: string }).id);
+    return { printed: texts(buildTree(root_, walk, ctx).tree), needs };
+  };
+
+  it('key on: its blocks are printed and read', () => {
+    const all = ['always', 'files', 'deep', 'old'];
+    expect(both(['core', 'records.pdf'], page)).toEqual({ printed: all, needs: all });
+  });
+
+  it('key off: neither printed nor read, without notice', () => {
+    const rest = ['always', 'old'];
+    expect(both(['core'], page)).toEqual({ printed: rest, needs: rest });
+    expect(both(['core'], root(page))).toEqual({ printed: rest, needs: rest });
+    expect(buildTree(page, makeWalk(['core']), ctx).notices).toEqual([]);
+  });
+
+  it('is asked of the block `tabs` only, and settings that cannot be read hide nothing', () => {
+    const all = ['always', 'files', 'deep', 'old'];
+    for (const other of [
+      { ...page, type: 'columns_x' },
+      tabs(null, 'files', { id: 'files' }, { id: 'files', feature: '' }),
+      { ...page, settings: {} },
+      { ...page, settings: { tabs: 'files' } },
+    ]) {
+      expect(both(['core'], other as BlockNode).printed).toEqual(all);
+    }
+  });
+});
+
 describe('createPrintRegistry', () => {
   it('registers, gets and lists types; a second registration throws', () => {
     const registry = createPrintRegistry();

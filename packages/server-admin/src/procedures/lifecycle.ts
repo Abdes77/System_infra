@@ -18,10 +18,14 @@
 //                 (`EXPORT_RULE`); `NOT_FOUND` for an id that is no export. Audited: the link opens
 //                 record data, so the tenant's own log gets its `staff_access.export` row first,
 //                 by a staff task (`logLink`), each time a link is made.
-//   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
-//                 7 without a row), when a closed tenant is deleted, and its open deletion.
+//   retention     (`tenants.read`) the days that count for the tenant (`keep_days` of
+//                 `platform_api.workspace_end`: 90, 30 for a trial that never paid, or more when more
+//                 was chosen) and its `audit_keep_years` (7 without a row), the day on which one that is
+//                 closed, or shut because its subscription ended, may be deleted, and its open deletion.
 //   setRetention  (`tenants.write`) staff lengthen them on the tenant's request: `closedKeepDays`
-//                 at least 30, `auditKeepYears` at least 7, a reason of 1 to 500 characters. In one
+//                 at least 30 and never less than counts for the tenant without a choice (`too_small`,
+//                 and nothing is written), `auditKeepYears` at least 7, a reason of 1 to 500 characters.
+//                 What the call leaves out stays as it is stored. In one
 //                 transaction with its staff audit row: the row is upserted with `updated_by`; a
 //                 `queued` automatic deletion whose new day is more than 7 days away is cancelled
 //                 with `extended` (no hold: the hourly part makes a new one, with a new notice, 7
@@ -37,7 +41,7 @@ import type {
   Retention,
 } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner } from '@erp/db';
-import { DEFAULT_CLOSED_KEEP_DAYS, DELETE_AT_SQL, EXTENDED } from '../lifecycle/auto.ts';
+import { DELETE_AT_SQL, EXTENDED, GONE_SQL } from '../lifecycle/auto.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
 import { exportKeyOf } from '../lifecycle/export.ts';
 import { EXPORT_RULE } from '../lifecycle/export-columns.ts';
@@ -58,7 +62,10 @@ import { decodeCursor, encodeCursor } from './tenant-restore.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The bounds staff may set (design 2.17: at least 30 days and 7 years). */
+/**
+ * The bounds staff may set (design 2.17: at least 30 days and 7 years). Most tenants are kept longer than
+ * 30 days whatever staff say: `setRetention` asks the database how long.
+ */
 export const MIN_CLOSED_KEEP_DAYS = 30;
 export const MAX_CLOSED_KEEP_DAYS = 36_500;
 export const MIN_AUDIT_KEEP_YEARS = 7;
@@ -83,19 +90,17 @@ type Issue = { path: string; code: string };
 /** The tenant's retention as staff read it; null for an unknown tenant. */
 async function readRetention(conn: SqlRunner, tenantId: string): Promise<Retention | null> {
   const [row] = await conn.query<{
-    closed_keep_days: number;
+    keep_days: number;
     audit_keep_years: number;
     delete_at: string | null;
   }>(
-    `select coalesce(r.closed_keep_days, $2)::int as closed_keep_days,
-            coalesce(r.audit_keep_years, $3)::int as audit_keep_years,
-            case when t.status = 'closed' and t.closed_at is not null then
-              to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-            end as delete_at
+    `select e.keep_days, coalesce(r.audit_keep_years, $2)::int as audit_keep_years,
+            ${isoSql('e.delete_at')} as delete_at
        from platform.tenants t
+      cross join lateral platform_api.workspace_end(t.id) e
        left join platform.tenant_retention r on r.tenant_id = t.id
       where t.id = $1::uuid`,
-    [tenantId, DEFAULT_CLOSED_KEEP_DAYS, DEFAULT_AUDIT_KEEP_YEARS],
+    [tenantId, DEFAULT_AUDIT_KEEP_YEARS],
   );
   if (!row) return null;
   const [open] = await conn.query<OperationRow>(
@@ -105,7 +110,7 @@ async function readRetention(conn: SqlRunner, tenantId: string): Promise<Retenti
     [tenantId],
   );
   return {
-    closedKeepDays: row.closed_keep_days,
+    closedKeepDays: row.keep_days,
     auditKeepYears: row.audit_keep_years,
     deleteAt: row.delete_at,
     pending: open ? (operationOf(open) as OperationEntry) : null,
@@ -155,41 +160,57 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
     const found = await authDb('admin').transaction(async (tx) => {
       // The tenant's row is locked first, so two changes of its retention apply one after the other.
       if (!(await lockTenant(tx, tenantId))) return false;
-      const [before] = await tx.query<{ closed_keep_days: number; audit_keep_years: number }>(
-        `select closed_keep_days, audit_keep_years from platform.tenant_retention
-          where tenant_id = $1::uuid`,
-        [tenantId],
-      );
+      const readKept = () =>
+        tx.query<{ keep_days: number; audit_keep_years: number | null }>(
+          `select e.keep_days, r.audit_keep_years
+             from platform_api.workspace_end($1::uuid) e
+             left join platform.tenant_retention r on r.tenant_id = $1::uuid`,
+          [tenantId],
+        );
+      const [before] = await readKept();
       const previous = {
-        closedKeepDays: before?.closed_keep_days ?? DEFAULT_CLOSED_KEEP_DAYS,
+        closedKeepDays: before?.keep_days,
         auditKeepYears: before?.audit_keep_years ?? DEFAULT_AUDIT_KEEP_YEARS,
       };
-      const next = {
-        closedKeepDays: input.closedKeepDays ?? previous.closedKeepDays,
-        auditKeepYears: input.auditKeepYears ?? previous.auditKeepYears,
-      };
+      const auditKeepYears = input.auditKeepYears ?? previous.auditKeepYears;
+      // Only what the call names is written: the stored days are what somebody chose, not what counts.
+      const set = [
+        ...(input.closedKeepDays === undefined
+          ? []
+          : [['closed_keep_days', input.closedKeepDays] as const]),
+        ['audit_keep_years', auditKeepYears] as const,
+      ];
       await tx.query(
         `insert into platform.tenant_retention
-           (tenant_id, closed_keep_days, audit_keep_years, reason, updated_by, updated_at)
-         values ($1::uuid, $2, $3, $4, $5::uuid, now())
+           (tenant_id, reason, updated_by, updated_at, ${set.map(([column]) => column).join(', ')})
+         values ($1::uuid, $2, $3::uuid, now(), ${set.map((_, i) => `$${i + 4}`).join(', ')})
          on conflict (tenant_id) do update
-           set closed_keep_days = excluded.closed_keep_days,
-               audit_keep_years = excluded.audit_keep_years,
+           set ${set.map(([column]) => `${column} = excluded.${column}`).join(', ')},
                reason = excluded.reason, updated_by = excluded.updated_by, updated_at = now()`,
-        [tenantId, next.closedKeepDays, next.auditKeepYears, reason, context.staff.staffId],
+        [tenantId, reason, context.staff.staffId, ...set.map(([, value]) => value)],
       );
+      // The database keeps the tenant for the longer of what was chosen and what everybody has. More than
+      // was asked for: less was asked for than everybody has. The throw takes the row back.
+      const [after] = await readKept();
+      if (
+        input.closedKeepDays !== undefined &&
+        !((after?.keep_days ?? Number.NaN) <= input.closedKeepDays)
+      ) {
+        throw errors.VALIDATION({
+          data: { issues: [{ path: 'closedKeepDays', code: 'too_small' }] },
+        });
+      }
 
       // The waiting automatic deletion: cancelled when its new day is more than 7 days away,
       // else moved to it (never sooner than 7 days after its notice).
       const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
       const waiting = `o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
         and o.requested_by is null and o.reason = $2 and t.id = $1::uuid
-        and t.status = 'closed' and t.closed_at is not null`;
+        and ${GONE_SQL}`;
       const [extended] = await tx.query<{ id: string }>(
         `update platform.tenant_operations o
             set state = 'cancelled', error_code = $3, finished_at = now()
            from platform.tenants t
-           left join platform.tenant_retention r on r.tenant_id = t.id
           where ${waiting} and ${DELETE_AT_SQL} > now() + ${lead}
           returning o.id::text as id`,
         [tenantId, AUTOMATIC_REASON, EXTENDED],
@@ -198,7 +219,6 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
         `update platform.tenant_operations o
             set not_before = greatest(${DELETE_AT_SQL}, o.notice_sent_at + ${lead})
            from platform.tenants t
-           left join platform.tenant_retention r on r.tenant_id = t.id
           where ${waiting}
           returning o.id::text as id`,
         [tenantId, AUTOMATIC_REASON],
@@ -207,13 +227,13 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
       // The retained files keep the new number of years, from the end of their month or from the day
       // their own years count from (posted documents).
       let retainedMoved = 0;
-      if (next.auditKeepYears !== previous.auditKeepYears) {
+      if (auditKeepYears !== previous.auditKeepYears) {
         const rows = await tx.query(
           `update platform.retained_archives
               set expires_at = coalesce(counted_from, period_to) + make_interval(years => $2)
             where tenant_id = $1::uuid and removed_at is null
           returning id`,
-          [tenantId, next.auditKeepYears],
+          [tenantId, auditKeepYears],
         );
         retainedMoved = rows.length;
       }

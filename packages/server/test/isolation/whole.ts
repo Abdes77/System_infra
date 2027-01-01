@@ -40,7 +40,6 @@ export const NOT_COMPARED: Readonly<Record<string, string>> = {
   'platform.staff_tenant_tasks': STAFF_ONLY,
   'platform.tenant_health': STAFF_ONLY,
   'platform.tenant_restore_runs': STAFF_ONLY,
-  'platform.tenant_retention': STAFF_ONLY,
 };
 
 /**

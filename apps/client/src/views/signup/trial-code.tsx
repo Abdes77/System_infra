@@ -4,10 +4,12 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
-import { showSwitch } from '../login';
-import { OfferTerms } from './offer-terms';
+import { showSwitch } from '../show-switch';
+import { TermsView } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import { issuesOf } from './rules';
+import { saysSignupOff } from './signup-off';
+import type { Terms } from './terms';
 import { mustSignIn } from './who';
 
 /** The least time between two codes of this page. */
@@ -23,37 +25,36 @@ type Message =
   | null;
 
 /** What a new call of `start` led to: a code is on its way, or a refusal to show here. */
-export type Resent =
-  | 'sent'
-  | 'tooManyCodes'
-  | 'tooManyTries'
-  | 'selfSignupOff'
-  | 'generic'
-  | 'left';
+export type Resent = 'sent' | 'tooManyCodes' | 'tooManyTries' | 'generic' | 'left';
 
 /** Why the server did not look at the code; `generic`: no answer says it. */
-function refusalOf(error: unknown): 'selfSignupOff' | 'planGone' | 'seatsGone' | 'generic' {
+function refusalOf(error: unknown): 'planGone' | 'seatsGone' | 'generic' {
   const issue = issuesOf(error)[0];
-  if (issue?.code === 'self_signup_off') return 'selfSignupOff';
   if (issue?.path === 'planKey') return 'planGone';
   return issue?.path === 'seats' ? 'seatsGone' : 'generic';
 }
 
 export function TrialCode({
   days,
+  terms,
   signupId,
   onVerified,
   onResend,
   onBack,
   onSignedOut,
+  onSignupOff,
 }: {
   days: number;
+  /** What was read before `signup.start`. */
+  terms: Terms;
   signupId: string;
   onVerified: (signupId: string) => void;
   onResend: () => Promise<Resent>;
   onBack: () => void;
   /** Nobody is signed in any more: the code was not looked at. */
   onSignedOut: () => void;
+  /** Signing up was switched off meanwhile: no code leads on any more. */
+  onSignupOff: () => void;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
   const [code, setCode] = useState('');
@@ -96,6 +97,7 @@ export function TrialCode({
       refuse();
     } catch (error) {
       if (mustSignIn(error)) return onSignedOut();
+      if (saysSignupOff(error)) return onSignupOff();
       const key = refusalOf(error);
       if (key === 'generic') {
         unanswered.current = true;
@@ -129,7 +131,7 @@ export function TrialCode({
   const refused = message?.kind === 'alert' && message.key === 'codeRefused';
   return (
     <form onSubmit={confirm} className="flex flex-col gap-4">
-      <OfferTerms id="trial-terms" days={days} card={false} />
+      <TermsView id="trial-terms" terms={terms} trial={{ days, card: false }} />
       <div className="flex flex-col gap-2">
         <p id="trial-code-note" className="text-sm text-muted-foreground">
           {t('billing:signup.codeMailed')}

@@ -767,6 +767,7 @@ describe('one run', () => {
     const sample: Record<string, [string, string | number | boolean]> = {
       branch: ['condition', 'then'],
       decision: ['approval', 'approved'],
+      reason: ['approval', 'no_approvers'],
       approvalId: ['approval', uuid(7)],
       recordId: ['createRecord', uuid(8)],
       skipped: ['updateRecord', true],

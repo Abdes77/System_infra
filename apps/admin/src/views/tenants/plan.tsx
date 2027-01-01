@@ -9,6 +9,9 @@ import {
   DEFAULT_CONFIG_LIMITS,
   DEFAULT_WORKFLOW_LIMITS,
   isLimitValue,
+  ROLES_PER_USER_DEFAULT,
+  ROLES_PER_USER_KEY,
+  SITE_LIMIT_DEFAULTS,
   WORKFLOW_LIMIT_KEYS,
 } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
@@ -61,10 +64,11 @@ const DEFAULTS: [string, number | null][] = [
   ),
   ['datasources.calls_month', limitDefault('datasources.calls_month')],
   ['imports.schedules', limitDefault('imports.schedules')],
-  ['roles.perUser', limitDefault('roles.perUser')],
+  [ROLES_PER_USER_KEY, ROLES_PER_USER_DEFAULT],
   ...(Object.keys(WORKFLOW_LIMIT_KEYS) as (keyof typeof WORKFLOW_LIMIT_KEYS)[]).map(
     (member): [string, number] => [WORKFLOW_LIMIT_KEYS[member], DEFAULT_WORKFLOW_LIMITS[member]],
   ),
+  ...Object.entries(SITE_LIMIT_DEFAULTS),
 ];
 const LISTED = new Map(DEFAULTS);
 

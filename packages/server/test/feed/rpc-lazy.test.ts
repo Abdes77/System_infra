@@ -14,7 +14,7 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 
 const CASE_MS = 15_000;
-const runtime = { get: async () => null };
+const runtime = { get: async () => null, fresh: async () => null };
 const router = procedures as unknown as Router<never, RequestContext>;
 const lazy = (meta: Partial<ProcedureMeta> = {}): ProcedureMeta => ({
   feature: 'changes.feed',

@@ -26,11 +26,16 @@ import {
   sameSubject,
   typeKey,
 } from './keys.ts';
+import { restReads } from './live/rest.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
+/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
+export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
+/** Period of the lists the feed does not name (the inbox, the meetings, a module's views) with it. */
+export const NEWEST_FEED_MS = 60_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
 export const FRESH_MS = 5_000;
 
@@ -63,12 +68,14 @@ const fromStoredTotals = (query: Query): boolean =>
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
  * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
  * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * With it every query rests between the two factors of a sign-in (`live/rest.ts`).
  * `pollEvery` has the last word on every period: none with `poll: false`, none while offline.
  * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
 export function gateFeedPolling(client: QueryClient, poll?: false): void {
   if (gated.has(client)) return;
   gated.set(client, poll);
+  restReads(client);
   const defaults = client.getDefaultOptions();
   const queries: QueryDefaults = defaults.queries ?? {};
   const interval: IntervalOption = queries.refetchInterval;

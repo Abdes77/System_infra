@@ -3,7 +3,7 @@
 // buttons. A section shows only with its grant, the publish and discard buttons only with
 // `config.publish` (the grants of the draft state).
 import type { BlockRegistry } from '@erp/blocks';
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { holdsAny, canPublish as mayPublish } from './access.ts';
@@ -15,13 +15,21 @@ import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { rolePickerRoles } from './portal-notes.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
 import { builderRegistry } from './print/registry.ts';
+import { rolesOf } from './roles-editor/model.ts';
+import {
+  issueObject,
+  otherRefusals,
+  publishedRoles,
+  type RefusedRole,
+  refusedRoles,
+} from './roles-editor/refusals.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
-import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
-import { objectName, publishIssueText, useDraftStore } from './store.ts';
+import { type BuilderApi, type DraftIssue, type DraftSource, tenantSource } from './source.ts';
+import { type DraftStore, objectName, publishIssueText, useDraftStore } from './store.ts';
 import { themeColorsOf } from './theme-editor/model.ts';
 import { DraftProblems, otherDraftIssues } from './workflow-editor/DraftProblems.tsx';
 import { PublishRefusal } from './workflow-editor/PublishRefusal.tsx';
-import { isPublishRefusal } from './workflow-editor/right-words.ts';
+import { isPublishRefusal, partRefusal } from './workflow-editor/right-words.ts';
 
 export interface BuilderProps {
   api: BuilderApi;
@@ -42,6 +50,67 @@ export interface BuilderProps {
   viewsNote?: string;
   /** Texts of the AI help an app words for itself. */
   assistTexts?: Partial<AssistTexts>;
+}
+
+/**
+ * What the last refusal says of roles, and what is left of it beside the roles and the workflow cards
+ * (`PublishRefusal`). A role is in the draft, or it was removed there and only the published version
+ * has its name, which is then asked for. Until that is known one general sentence stands, because
+ * the line would show an id.
+ */
+function useRefusal(
+  store: DraftStore,
+  api: BuilderApi,
+): { roles: RefusedRole[]; inDraft: ReadonlySet<string>; error: string | null } {
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
+  const { refused, objects, error, errorOfRefused } = store;
+  const [published, setPublished] = useState<{
+    of: readonly DraftIssue[];
+    roles: Awaited<ReturnType<typeof publishedRoles>>;
+  } | null>(null);
+  const known = useMemo(() => new Set(objects.map((o) => o.id as string)), [objects]);
+  const asks =
+    api.config !== undefined &&
+    refused.some((issue) => {
+      const id = issueObject(issue);
+      return id !== undefined && !known.has(id);
+    });
+  useEffect(() => {
+    if (!asks) return;
+    let current = true;
+    void publishedRoles(api).then((roles) => {
+      if (current) setPublished({ of: refused, roles });
+    });
+    return () => {
+      current = false;
+    };
+  }, [asks, refused, api]);
+  return useMemo(() => {
+    const drafted = rolesOf(objects);
+    const inDraft = new Set(drafted.map((r) => r.id));
+    const waiting = asks && published?.of !== refused;
+    const before = published?.of === refused ? published.roles : [];
+    const names = new Map([
+      ...before.map((r) => [r.id, text(r.name, lang) || r.key] as const),
+      ...drafted.map((r) => [r.id, text(r.body.name, lang) || r.key] as const),
+    ]);
+    const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
+    const { roles, rest } = refusedRoles(
+      waiting ? [] : refused,
+      say,
+      (id) => names.get(id),
+      (id) => objectName(objects, id, lang),
+    );
+    if (!errorOfRefused || (!waiting && roles.length === 0)) return { roles, inDraft, error };
+    const others = otherRefusals(
+      t('roles.refused.others'),
+      partRefusal(rest, objects).others,
+      say,
+      (id) => objectName(objects, id, lang),
+    );
+    return { roles, inDraft, error: waiting ? t('roles.refused.reading') : others };
+  }, [objects, asks, published, refused, errorOfRefused, error, lang, t]);
 }
 
 export function Builder({
@@ -69,6 +138,8 @@ export function Builder({
   const blocks = useMemo(() => builderRegistry(registry, features), [registry, features]);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
+  const [roleId, setRoleId] = useState<string | null>(null);
+  const refusal = useRefusal(store, api);
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
   const [openWorkflowId, setOpenWorkflowId] = useState<string | null>(null);
@@ -110,6 +181,7 @@ export function Builder({
     [sections, state, features],
   );
   const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
+  const rolesOpen = shown.some((s) => s.key === 'roles');
   // The draft's roles, for "View as" in the preview.
   const draftRoles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
   // The colours of the draft's theme, for the preview.
@@ -168,6 +240,9 @@ export function Builder({
         features,
         pageId,
         setPageId,
+        roleId,
+        setRoleId,
+        refusedRoles: refusal.roles,
         openWorkflowId,
         openWorkflow,
         newBlockType,
@@ -249,13 +324,47 @@ export function Builder({
           {section?.key === 'versions' && !sectionAway ? null : (
             <PublishRefusal refused={store.refused} />
           )}
-          {store.error &&
+          {refusal.roles.length > 0 ? (
+            <div role="alert" data-slot="roles-refused" className="text-sm text-destructive">
+              <p className="m-0 font-medium">
+                {t('roles.refused.count', { count: refusal.roles.length })}
+              </p>
+              <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+                {refusal.roles.map((r) => (
+                  <li key={r.roleId}>
+                    {rolesOpen && refusal.inDraft.has(r.roleId) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={proposed}
+                        onClick={() => {
+                          setPreviewing(false);
+                          setSectionKey('roles');
+                          setRoleId(r.roleId);
+                        }}
+                      >
+                        {t('roles.refused.open', { name: r.name })}
+                      </Button>
+                    ) : (
+                      t(
+                        refusal.inDraft.has(r.roleId)
+                          ? 'roles.refused.line'
+                          : 'roles.refused.removed',
+                        { name: r.name, sentence: r.sentence },
+                      )
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {refusal.error &&
           !assist.saysError &&
           (sectionAway ||
             section?.key !== 'workflows' ||
             isPublishRefusal(store.refused, store.objects)) ? (
             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
-              {store.error}
+              {refusal.error}
             </p>
           ) : null}
           {blocked ? (

@@ -10,7 +10,8 @@ import { TenantPicker } from '../src/views/picker';
 import { mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({ handoff: vi.fn() }));
-vi.mock('../src/api', () => ({
+vi.mock('../src/api', async (original) => ({
+  ...(await original<typeof import('../src/api')>()),
   api: { tenants: { handoff: stub.handoff } },
   myTenantsQuery: () => ({
     queryKey: ['tenants'],
@@ -21,7 +22,7 @@ vi.mock('../src/api', () => ({
   needsSecondFactor: (error: { data?: { reason?: string } }) =>
     error.data?.reason === 'second-factor',
 }));
-vi.mock('../src/views/login', () => ({ showSwitch: 'production' }));
+vi.mock('../src/views/show-switch', () => ({ showSwitch: 'production' }));
 
 const REFUSED: [string, unknown][] = [
   ['javascript:', 'javascript:alert(document.domain)'],
@@ -32,6 +33,8 @@ const REFUSED: [string, unknown][] = [
   ['http: to a host that only looks local', 'http://localhost.evil.example/c'],
   ['http: to a host that only ends like a local one', 'http://evillocalhost/c'],
   ['a host in the place of the user name', 'http://localhost@evil.example/c'],
+  ['http: to a name that only begins like this machine', 'http://127.0.0.1.evil.example/c'],
+  ['http: to another address of a network', 'http://192.168.0.1/c'],
   ['a relative address', '/billing'],
   ['an address without a scheme', '//pay.example/c'],
   ['an empty text', ''],
@@ -41,6 +44,7 @@ const ALLOWED = [
   'https://checkout.stripe.example/c/pay/cs_1?a=b%20c#fid%2F1',
   'https://acme.ws.example:8443/x',
   'http://localhost:4242/checkout/cs_1',
+  'http://127.0.0.1:4243/google/authorize?state=x',
   'http://app.localhost:3000/signup',
   'http://acme.ws.localhost:3000/api/handoff/redeem?token=t',
 ];

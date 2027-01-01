@@ -180,6 +180,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const t of [a, b, c]) await purgeTenant(t);
+  for (const { target } of DBS) {
+    await withConn('migrator', target, (conn) =>
+      conn.query('select hosting.set_state($1::uuid, null, null)', [a]),
+    );
+  }
 }, 120_000);
 
 /** The SQLSTATE and message a call failed with, or `accepted`, in a savepoint. */
@@ -211,6 +216,14 @@ describe('K1, the batch deletion of part 11 (T11F)', () => {
       ).toEqual([]);
       const before = await rowCounts(target, a, names);
       const calls = await withConn('admin', target, async (conn) => {
+        // Only a tenant that a deletion closed in this database: A is not yet, B never is.
+        await expect(conn.query(BATCH, [a, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
+        await conn.query('select tenant_fn.close_tenant_writes($1::uuid)', [a]);
+        await expect(conn.query(BATCH, [b, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
         const order = (await conn.query<{ name: string }>(ORDER)).map((r) => r.name);
         const deleted: Record<string, number> = {};
         for (const table of order) {
@@ -423,6 +436,11 @@ async function plantPlatform(t: Subject, both: string): Promise<void> {
       `insert into platform.portal_domains (hostname, tenant_id, status)
        values ($2, $1::uuid, 'pending')`,
       [t.id, `portal.${t.marker}.example.test`],
+    );
+    await c.query(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+       values ($2, $1::uuid, $3::uuid, 'custom', 'pending')`,
+      [t.id, `site.${t.marker}.example.test`, newId()],
     );
     await c.query(
       `insert into platform.tenant_overrides (tenant_id, features)
@@ -706,6 +724,7 @@ async function exportOfA(snapshot: 'live' | 'branch', source?: ExportSource): Pr
       'platform/tenants.jsonl',
       'platform/tenant_domains.jsonl',
       'platform/portal_domains.jsonl',
+      'platform/site_domains.jsonl',
       'platform/tenant_overrides.jsonl',
       'platform/usage_daily.jsonl',
       'auth/organization.jsonl',

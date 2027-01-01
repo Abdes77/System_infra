@@ -188,6 +188,30 @@
     "intro": "The DNS check of the portal address {{hostname}} failed for 48 hours, so the portal address was disconnected and every portal user signed in on it was signed out.",
     "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again. Otherwise, delete its old DNS record at your DNS provider."
   },
+  "siteDomainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The website address is the custom domain of one of your workspace's websites."
+  },
+  "siteDomainExpired": {
+    "subject": "The request for the website address {{hostname}} expired",
+    "preview": "The website address {{hostname}} was not connected in time",
+    "heading": "A website address request expired",
+    "intro": "The DNS record for the website address {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this website address, connect it to the website again and create the DNS record it shows."
+  },
+  "siteDomainFailing": {
+    "subject": "The website address {{hostname}} no longer points to your website",
+    "preview": "The DNS check of the website address {{hostname}} failed",
+    "heading": "A website address fails its check",
+    "intro": "The DNS check of the website address {{hostname}} failed. Until it is fixed, visitors may not reach your website on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the website address is disconnected at {{deadline}}."
+  },
+  "siteDomainDeactivated": {
+    "subject": "The website address {{hostname}} was disconnected",
+    "preview": "The website address {{hostname}} is no longer connected",
+    "heading": "A website address was disconnected",
+    "intro": "The DNS check of the website address {{hostname}} failed for 48 hours, so the website address was disconnected.",
+    "action": "To use this website address again, connect it to the website again and create the DNS record it shows."
+  },
   "serviceCredit": {
     "description": "Service credit {{month}}"
   },
@@ -238,7 +262,8 @@
       "heading": "Your trial ends soon",
       "intro": "The free trial of {{workspace}} is cancelled.",
       "deadline": "It ends on {{date}} (UTC), and nothing is charged.",
-      "action": "You do not need to do anything."
+      "action": "You do not need to do anything.",
+      "takeBack": "To keep using the workspace after the trial, take the cancellation back on the billing page before it ends."
     },
     "restricted": {
       "subject": "{{workspace}} is now read-only",
@@ -252,7 +277,7 @@
       "subject": "{{workspace}} can no longer be used",
       "preview": "{{workspace}} is shut until it is paid",
       "heading": "Your workspace is shut",
-      "intro": "{{workspace}} can no longer be used because no payment was received. Your data is kept.",
+      "intro": "{{workspace}} can no longer be used because no payment was received. Nothing has been deleted.",
       "action": "Pay on the billing page of the workspace to open it again."
     },
     "closed": {
@@ -262,6 +287,32 @@
       "intro": "{{workspace}} was closed and can no longer be used.",
       "action": "To use it again, or if you think this is a mistake, contact support."
     },
+    "ending": {
+      "subject": "Your subscription of {{workspace}} is cancelled",
+      "preview": "{{workspace}} can be used until {{date}} (UTC)",
+      "heading": "Your subscription is cancelled",
+      "intro": "The subscription of {{workspace}} is cancelled.",
+      "deadline": "The workspace can be used until {{date}} (UTC). Access stops on that day.",
+      "action": "If you change your mind: while the subscription still runs, you can take the cancellation back on the billing page. After that, a new plan keeps the workspace open, or opens it again with everything in it."
+    },
+    "ending_open": {
+      "subject": "The subscription of {{workspace}} is over",
+      "preview": "{{workspace}} stays open until {{date}} (UTC)",
+      "heading": "Your subscription is over",
+      "intro": "The subscription of {{workspace}} is over.",
+      "deadline": "The workspace stays open until {{date}} (UTC). Access stops on that day.",
+      "action": "To keep it open, buy a new plan on the billing page before that day."
+    },
+    "ended": {
+      "subject": "Access to {{workspace}} has ended",
+      "preview": "The subscription of {{workspace}} is over, and its data is kept",
+      "heading": "Access has ended",
+      "intro": "The subscription of {{workspace}} is over, and the workspace can no longer be used.",
+      "deadline": "Access ended on {{date}} (UTC).",
+      "action": "While the data is kept, a new plan bought on the billing page opens the workspace again with everything in it. If you want a copy of your data, contact support, and we send it to you."
+    },
+    "kept": "The data of the workspace is kept until {{keep}} (UTC); after that it can be deleted.",
+    "payOpens": "The subscription is over. Paying opens the workspace for {{days}} days; after that, a new plan has to be bought on the billing page.",
     "button": "Open the billing page",
     "linkHint": "Or open this link: {{link}}",
     "noLink": "This email has no link to the workspace. Sign in to {{workspace}} and open its billing page.",
