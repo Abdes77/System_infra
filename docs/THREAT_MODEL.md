@@ -2509,6 +2509,8 @@ What remains:
 - Three points are open and were reported to the sessions: `autobuild/FINDINGS.md`, TWS1-F4 to TWS1-F6. None lets a
   visitor or a member reach another company or put a page online.
 - **A role that was taken** counts for up to 30 s in a process that kept it, as everywhere (permissions.md R11).
+- **The limits on saves and on the addresses of a website** (30 saves a minute for a website; tickets, style sheets
+  and private links for a client address) are counted in each process by itself.
 - **The look at suspicious websites** is not built here. Until it is, no website goes online.
 - **An "off" while the company's database gives no answer.** Pause, withdrawal and a stop by staff stand in the
   company's own rows. While these cannot be read, the network goes on showing the page it kept for up to ten minutes

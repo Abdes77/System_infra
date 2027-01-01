@@ -1,5 +1,7 @@
 # Hand-over of track TWS1 (the server of sites)
 
+**CLOSED on 1 January 2027: 21 of 21 steps done. The code is in main since 5a021f0f7d (pull request 359); the documents come with pull request 388. This folder was `autobuild/handoff/TWS1`; everything below is history. What other tracks need stands in `../reports/TWS1S13b.md`, which wins over NOTES.md.**
+
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
 **READ THIS FIRST (1 January 2027, written by the track session of chain F, session_016RdqYjYvDoenFRKhqWD1aQ; S13a and the landing stay in chain F since 10:17 UTC). Everything below the line "History" is older and yields to it.**
