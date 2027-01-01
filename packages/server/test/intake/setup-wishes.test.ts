@@ -819,10 +819,18 @@ describe('limits:', () => {
 
   it('keeps of the options of a long list those the plan names, wherever they stand', () => {
     const stages = Array.from({ length: 5_000 }, (_, i) =>
-      stage(`${i}`, `Stage ${i}`, i, i === 4_321 ? 'won' : 'open'),
+      stage(`${i}`, `Stage ${i}`, i, i === 4_321 ? 'won' : i === 4_500 ? 'lost' : 'open'),
     );
     const { options } = live('deal', 'stage');
-    const cells = { 4321: { newOption: '4321' }, 4999: { optionId: options[0]?.id as string } };
+    const known = { optionId: options[0]?.id as string };
+    // One by its label, in a column that holds ids.
+    const cells = {
+      4321: { newOption: '4321' },
+      4997: known,
+      4998: known,
+      4999: known,
+      'Stage 4500': { newOption: 'Stage 4500' },
+    };
     const to = planned({ fieldKey: 'stage' }, 'st', one(cells));
     const plan = planOf(table('deals', { typeKey: 'deal' }, to));
     const { wishes, passedOver } = wish(plan, [
@@ -834,8 +842,9 @@ describe('limits:', () => {
       label: 'Stage 4321',
       outcome: 'won',
     });
-    // The plan has a place for the last one already, so it is neither wished nor passed over.
-    expect(passedOver).toBe(4_999 - wished.length);
+    expect(wished.find(({ key }) => key === 'stage 4500')).toMatchObject({ outcome: 'lost' });
+    // The plan has a place for the last three already, so they are neither wished nor passed over.
+    expect(passedOver).toBe(4_997 - wished.length);
   });
 
   it('counts the bytes as the column of the wishes does, with the spaces of jsonb', () => {

@@ -101,8 +101,16 @@ const DOC = docOf(
     role(ROLE[name], `x_${name.toLowerCase()}`, GRANTS[name], { [ID.site]: ruleOf(name) }),
   ),
 );
-/** `intake.core` too: the plan holds it only once the world of the isolation suite was made. */
-const FEATURES = { 'intake.core': true, builder: true, 'builder.theme': true };
+/**
+ * `intake.core` and the preview as roles too: the plan holds them only once the world of the isolation
+ * suite was made, and without the second the header of a preview as roles is ignored.
+ */
+const FEATURES = {
+  'intake.core': true,
+  builder: true,
+  'builder.theme': true,
+  'builder.role_preview': true,
+};
 
 /** The workspaces of these tests need the app only, not the world of the isolation suite. */
 const world = { app: testApp() } as SetupWorld;
