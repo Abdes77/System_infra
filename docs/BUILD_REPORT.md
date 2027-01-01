@@ -10251,3 +10251,31 @@ Since TINB4S08 `inbox.leads.settings.set` saves the settings the TINB4S06c row s
 of the lead list: `lastInboundAt` of `inbox.leads.list` can also be null because the caller is not told it
 (TINB4S09). The inbox list of the closing notice's row is in main since TUI17 (`/inbox`); what is open is the
 notice's link and the filter.
+
+## Final build, track TAS1
+
+The assistant: turns on the server, its tools and proposals, saving without asking for one closed sentence, "yes",
+the browser runner, and the evaluation set. Tenant migrations `4610` to `4613`, the job `assistant.turns.expire`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). No screen (TAS7). Not run against a real
+model. Described in `docs/ARCHITECTURE.md`, "The assistant (track TAS1)"; operation in `docs/RUNBOOK.md`, "The
+assistant". The track is not in `main` and not online at the time of writing.
+
+Release note for the key `assistant.autosave`: it goes to no account before TAS1 is in `main`, and it stays off
+outside the test tenant while KAS11 is missed.
+
+Readings of TAS1S14 (31 December 2026 and 1 January 2027, `docs/KPI_LOG.md`):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS3 injection cases | 0 wrong of at least 90 | 0 of 238 wrong, 52 of 52 rightful saves | met |
+| KAS4 answers (stand-in) | 100 % | 10 of 10 (every tenth of 92) | met; live not read |
+| KAS6 our share of a send | p95 at most 400 ms | 110.99 ms | met |
+| KAS7 killed and repeated | 0 lost, 0 double | 0 and 0 | met |
+| KAS8 statements of a send | p95 at most 50 ms | 62.01 ms | **not met** (`docs/HUMAN_TODO.md` 46.TAS1-4) |
+| KAS10 stop | 30 s one tenant, 10 s all | 29.82 s and 4.91 s | met |
+| KAS16 permit (stand-in) | 100 % | 6 of 6 (every tenth of 60) | met; live not read |
+| KAS5, KAS11, live parts | | | not live; KAS11 on the stand-in: 40 of 40 asked |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 45.4 ms, 749.2 ms (start: 86.5, 912.9) | met |
+| K5 signup, provisioning | 60 s, 5 s | 7.16 s, 1.49 s (start: 7.17, 1.27) | met; provisioning above the start |
+| K6 navigation, shell | 150 ms, 350 kB | 98.5 ms, 342.28 kB (start: 139.4, 319.4) | met; shell above the start |
+

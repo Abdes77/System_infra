@@ -17609,3 +17609,64 @@ storage limit and `notifyAll`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
 model.
+
+## The assistant (track TAS1)
+
+The assistant is a chat that works as the signed-in user: it reads, shows and proposes, and saves only what
+the user confirms or ordered in one closed sentence. It is built on the gate of "The assistant: what it may do
+(track TAS8)". Nothing of it has run against a real model. The screens are TAS7's. Keys `assistant.core` and
+`assistant.autosave` start off. Paths below are under `packages/server/src/`.
+
+**A turn and its states.** One message of a user and what was done about it is a row of
+`tenant.assistant_turns` (`assistant/turns/store.ts`). The browser makes the id. States: `working`, `done`,
+`stopped`, `cancelled`, `failed`. A `code` says why a turn is not `done` (for example `left`,
+`access_changed`, `limit_steps`, `slow`, `user_day`). The procedures are `assistant.send`, `.continue`,
+`.turn` and `.cancel` (`procedures/assistant.ts`). The same `turnId` sent again answers what is there and is
+not run or counted again (`assistant/turns/work.ts`). At most 3 turns of a user are worked on at once
+(`TURNS_AT_ONCE`). A support session and a preview are refused.
+
+**One call, its clock and its lease.** One request works on a turn while it holds the lease, which lasts 40 s
+(`LEASE_SECONDS`). Every write needs state `working` and that lease, under a lock of the row, so a cancelled
+or late call leaves nothing. The clock of a call (`assistant/turns/budget.ts`) starts in the handler: no new
+model step from second 13, a step lasts at most 20 s, no save from second 22, everything is cut at second 25.
+Before each request to the model the call stores what the last step left, then asks the stop of the staff, the
+features, the limits and the clock (`mayAsk` in `assistant/turns/call.ts`). A turn gets at most 12 steps,
+30 tool calls, 200,000 tokens and US$ 0.50 (`TURN_LIMITS`), and at most 7 calls (`MODEL_CALLS`). Tools run one
+at a time.
+
+**Going on.** A call that ends without an answer gives the lease back; `assistant.continue` takes it again
+(`assistant/turns/resume.ts`). The next call first checks that the user's access is the same and that every
+record the turn read is still in reach, else the turn ends `access_changed`. It then finishes saves that were
+begun, and gives the model the history, the question and the earlier calls again as tool calls and tool
+results (ids `done-1`, ...), never as user text. The reads run again with the rights of now, at most 2 at
+once, 6 s and 60,000 characters together. A turn nobody comes back to is ended by the next `send` once it has
+been left for 2 minutes (at most 5 a time), by its own job 15 minutes after its first proposal, or by the daily
+clean-up after its day.
+
+**Proposals and the one path that saves.** A tool never saves. It answers what it proposes, and
+`proposeInTurn` (`assistant/turns/tools.ts`) checks it with the checks of the chat and stores it at once in
+one transaction with the turn (`storeInTurn` in `assistant/turns/proposals.ts`). The same change is proposed
+once a turn; at most 20 proposals a turn. Kinds: `create`, `update`, `workflow`, `action` (any procedure the
+rules allow, `find_actions` and `use_action`). A save, by a press, by a "yes" or unasked, goes through
+`confirmProposal` (`ai/actions.ts`). A press on a proposal of a turn sends `cardHash`; a card that changed
+since is refused. A proposal that names a record of an earlier one waits for that one (`confirm_first`).
+
+**Permit, "yes" and the stop.** Saving without asking needs the feature `assistant.autosave`, the user's own
+setting "ask before saving" off, mode `on`, a `write` action, nothing that reacts to the save, and a permit
+(`assistant/turns/autosave.ts`). The permit (`assistant/turns/permit.ts`, `assistant/permit.ts`) is read from
+the words the user typed and asked for once a turn, for up to 10 minutes after the message; the model's answer
+can only agree with the reader. Just before the write `mayStillSave` asks all of it once more, the user's
+rights included. At most 20 unasked saves a turn and 200 a day. A "yes" (`assistant/turns/yes.ts`,
+`yes-words.ts`) confirms only the one change whose sentence the user was shown: last answer of the
+conversation, no file, no other turn at work, and, when spoken, the sentence played to its end. Staff's mode
+and the feature stop a running turn before its next request, and a press on its proposals ("The assistant" in
+`docs/RUNBOOK.md`).
+
+**What is stored and for how long.** The turn row holds the message, the typed ranges, the place, the calls
+(what a tool was asked and an outcome, never a result), ids of shown parts, grounds, counters and the permit.
+Every end empties the text, typed ranges, place, calls, parts and permit (`EMPTIED`). The job
+`assistant.turns.expire` (`jobs/assistant-turns-expire.ts`) deletes turns after one day. The table is
+`transient`: it is in no export and no restore of a tenant, and staff have no right on it; a backup of a whole
+database holds the turns of its moment. The question and the answer stay in the user's conversation as chat
+answers do (`ai.conversationDays`, 90 days by default), with their proposals. Audit rows and events hold ids,
+states, codes and numbers, no text.

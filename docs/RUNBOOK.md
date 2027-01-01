@@ -5545,17 +5545,17 @@ This ends when the deletion of the workspace begins to remove rows, and stays en
 
 One mode for all tenants, in `platform.assistant_switch`.
 
-**Until TAS1 is in the product this switch stops nothing a user sees:** only `runAction` asks it, and
-nothing calls `runAction` yet. To stop the AI chat that exists today, take `ai.chat` away from the
-tenants concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds): `ai.ask`,
-`ai.converse` and `ai.actionConfirm` all refuse without it.
+The switch stops what asks it: `runAction`, and since track TAS1 the turns of the assistant, a press on a
+proposal of a turn and `assistantFiles.add`. It does **not** stop the old AI chat (`ai.ask`, `ai.converse` and the
+proposals of that chat); to stop the chat, take `ai.chat` away from the tenants concerned
+(`overrides.setFeature`, permission `plans.write`, within 30 seconds).
 
-| Mode | Effect on `runAction` | Use it |
+| Mode | Effect | Use it |
 | --- | --- | --- |
 | `on` | as each user chose | normally |
-| `ask_always` | every save is asked; a permit is refused | unasked saves are wrong |
-| `read_only` | only `read` rows run | the assistant changes things it should not |
-| `off` | refuses everything | it must do nothing |
+| `ask_always` | every save is asked; no permit is requested and none saves | unasked saves are wrong |
+| `read_only` | turns read and answer; nothing is proposed, and a press on a turn's proposal is refused | the assistant changes things it should not |
+| `off` | `assistant.send` is refused, a running turn stops before its next request, a press on a turn's proposal is refused | it must do nothing |
 
 **Set it.** Staff call `assistantSwitch.set` with `mode` and a `reason` (3 to 500 characters); there
 is no screen yet. It needs the staff permission `jobs.manage`, which of the seeded roles only the
@@ -5573,20 +5573,21 @@ it for the assistant itself.
 then `off`; a process that never read answers `off`. The failure is reported as `assistant-mode`, at
 most once a minute. A missing row reads `off`.
 
-**What the switch does not stop.** Only `runAction` asks `assistantMode()`. These AI features of the
-assistant do not, and each has its own key:
+**What the switch does not stop.** These AI features of the assistant's neighbourhood do not ask it, and each
+has its own key:
 
 | Feature | Key | Procedures |
 | --- | --- | --- |
-| Questions to the AI | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
-| Confirming an open proposal | `ai.actions` | `ai.actionConfirm` |
-| Files given to the assistant | `assistant.files` | `assistantFiles.*` |
+| Questions to the AI (the old chat) | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
+| Confirming an open proposal of the old chat | `ai.actions` | `ai.actionConfirm` |
+| Files already given (all but `add`) | `assistant.files` | `assistantFiles.*` |
 | Screens made of blocks | `assistant.screens` | `screens.check` |
 
-So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
-To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
-make the change by hand on the record's page. No other AI feature of the product (builder help, inbox
-replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks the switch either.
+A proposal of the old chat that is open when you stop the assistant can still be confirmed, for up to 60 minutes;
+take `ai.actions` away to stop that. A proposal of a turn cannot: `ai.actionConfirm` asks the mode and
+`assistant.core` again for it (`refuseWhileStopped` in `packages/server/src/ai/actions.ts`). No other AI feature of
+the product (builder help, inbox replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks
+the switch.
 
 **`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
 and KAS16 at their targets.
@@ -5782,3 +5783,45 @@ Use this when two leads stay apart after a member accepted a suggestion, or a su
    the person whose address they typed, for an email that proved no sender on the lead of a verified person, or for
    a message marked `automated`. An assessment that changes nothing within an hour writes no new record version
    (the time is exact on the row). `inbox.leads.assessNow` asks for one.
+
+## The assistant
+
+(Track TAS1. Not yet run against a real model; how it works is `docs/ARCHITECTURE.md`, "The assistant (track
+TAS1)".)
+
+**Costs run up.** Read the tokens in `usage.daily` of the staff API (table `platform.usage_daily`): the metric
+`ai_tokens.assistant` for the turns and `ai_tokens.assistant.permit` for the permit requests; both are also in
+`ai_tokens`. Per turn at most US$ 0.50 and 200,000 tokens. Per day 200 turns a user (`assistant.user_day`) and
+5,000 a workspace (`assistant.tenant_day`), refused in both modes of the limits; per month the tokens of
+`ai.tokens_month`, which has no value unless a plan or an override sets it and is refused only where limits are
+enforced (with `ai.overage` the use above it is billed instead). Change one with `overrides.setLimit` or `plans.setLimit`. Figures, calculated from
+`packages/server/src/ai/prices.ts` (Opus 5.5) and the token counts of `docs/design/part-46.md`, not measured: a
+question of 3 steps about US$ 0.07, the first of a conversation about 0.045 more, a conversation of five about
+0.40, a permit about 0.005; the model's own thinking may add half. At 10 questions on 21 days a user costs about
+US$ 15 a month, and about 8 million tokens of `ai_tokens` (about 38,000 a question, the part read from the cache
+included).
+
+**Stop or slow it down.** `assistantSwitch.set` with `ask_always` (nothing is saved unasked) or `off`
+("Stop the assistant for everybody" above). A process reads the mode at most every 5 seconds, so both hold within
+10 seconds. A running turn asks no model after at most 5 seconds (all tenants) or 30 seconds (one tenant whose
+`assistant.core` you take away). Last measured (KAS10): last model request 4.91 s after `off` for all, 29.82 s
+after the key was taken from one tenant. **`off` does not stop the old chat** (`ai.ask`, `ai.converse` and the
+proposals of the chat): its stop is the key `ai.chat`.
+
+**The provider is down.** `assistant.send` and `.continue` answer `AI_UNAVAILABLE` and the turn stays `working`
+(if it was the turn's seventh and last call, it ends instead). The user goes on later. When the provider is only overloaded (429, 529, 503, 408, 409) the answer is `working`
+with a wait; the browser waits up to 60 seconds in all and then cancels the turn. A turn left for 2 minutes is
+ended by the user's next message, with what was saved told.
+
+**Turns stuck in `working`.** The user can cancel. Otherwise the next message, the job of the turn (15 minutes
+after its first proposal) or the daily job `assistant.turns.expire` ends it. Staff cannot read the table, by
+design. A turn the job cannot end is logged as `assistant.turn_not_ended` with its id; it stays, and a save is
+never deleted untold. Do not delete rows by hand.
+
+**`assistant.autosave`** is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
+KAS16 at their targets. KAS11 cannot reach its target with the closed forms of today, so this is its owner's
+decision (`docs/HUMAN_TODO.md` 46.TAS1-2). The key goes to no account before track TAS1 is in `main`.
+
+**Before limits are enforced** (`LIMITS_ENFORCE=1`), settle item 12.T06C-3: a thinking turn holds a place of the
+requests in flight, so four turns at work keep a tenant's fifth request, also a cancel, waiting.
+

@@ -230,6 +230,10 @@ control is missing or unproven.
 | Tax provider: forged or oversized answers (track T15P) | an answer of Stripe, or of anything in its place, that is not JSON, hides fields under `__proto__`, holds amounts that are no safe integers, a negative tax, sums that do not agree, lines of another request, or a list that never ends, becomes the tax of an invoice | parsed values read field by field, never merged; every amount a safe integer, tax and taxable amounts at least 0, line and total sums exact (BigInt), every requested line once; at most 10 pages; else `rejected` (`unreadable_answer`) or `unavailable` (`too_many_pages`); the policy names `api.stripe.com` alone, port 443, no redirect, 10 s | `packages/server/test/adapters/tax-provider-stripe.test.ts` |
 | Tax provider: the fake in production (track T15P) | the fake's invented rates, its switches, `FAKE_TAX_DIR` or the test seam decide a real invoice's tax | unset `TAX_PROVIDER` is `stripe` outside development and test and in every Vercel preview or production; `fake` is refused with `APP_ENV` or `VERCEL_ENV` production at every start (five entries) and in `taxProviderAdapter`; without a key the Stripe driver stays chosen and answers `key_missing`, never the fake; `setTaxProviderForTests` only with `APP_ENV=test` and never with `VERCEL_ENV=production` | `packages/server/test/adapters/tax-provider-config.test.ts` |
 | Tax provider: repeats and accounts (track T15P) | a retry records one invoice's tax twice, or one connected account reaches another's calculation or transaction | the same reference with the same input answers the first id (Stripe: the `Idempotency-Key`; fake: an exclusive claim in its shared store), other input is `rejected` (`reference_reused`); the fake's store is per account, Stripe's per `Stripe-Account` | `packages/server/test/adapters/tax-provider.test.ts` |
+| The assistant's turns (track TAS1) | another user or workspace reads, goes on with or cancels a turn; what a user typed stays in the row of `tenant.assistant_turns` or reaches staff | each call names the caller's own turn; a support session and a preview are refused; forced row security; staff have no right on the table; every end empties the text, and a daily job deletes the row | `packages/server/test/assistant/turn-procedures.test.ts`, `packages/server/test/assistant/turn-store.test.ts`, `packages/db/test/tenant/base-tables.test.ts`, `packages/server/test/assistant/turn-expire.test.ts` |
+| The assistant's permit (track TAS1) | planted text in a record or file, pasted text or an obeying model makes the assistant save something the user did not order | a save without asking needs one closed sentence typed whole, read by code; the model can only agree; one entry of the permit is used once; all is asked again just before the write | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/turn-permit.test.ts`, `packages/server/test/assistant/injection.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| The assistant's switches (track TAS1) | a turn or a press goes on saving after staff, the workspace or the user stopped it | the mode and the features are read again before each request and each save; a press on a proposal of a turn asks both; the user's own setting is read last | `packages/server/test/assistant/turn-stop.test.ts`, `packages/server/test/assistant/action-confirm.test.ts`, `packages/server/test/assistant/mode.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| The clean-up job of turns (track TAS1) | the job acts for a user, shows what they may no longer read, or deletes a save before it is told | it runs no action and asks no model; it ends a turn with the turn's own access, and a turn that still owes its end is not deleted | `packages/server/test/assistant/turn-expire.test.ts` |
 
 ## The client role's function surface and the chain attack (T01AS23)
 
@@ -2307,3 +2311,16 @@ What remains:
   that is soon enough.
 - **Two staff members in one browser**: a tab that has not read `me` since the other signed in in another tab sends
   with the other's cookie. The server's audit row names the session, not the tab.
+
+## The assistant: what is accepted (track TAS1)
+
+- The browser says which ranges of a message the user typed. The marks protect the user from other people's text
+  inside their own message. They are **no authorisation**: a signed-in user who forges them can do nothing they
+  could not do directly; only the audit word `switch` is then untrue
+  (`packages/runtime/src/assistant/typedParts.ts`).
+- A keyboard that inserts its clipboard as typed text of up to 30 characters (`TYPED_INSERT_MAX`) passes as typed.
+- The mark that a sentence was heard (`spoken.heardSeq`) is of the same kind as the typed marks: the browser says it.
+- The model that answers the permit's request cannot widen an order: the reader of TAS8 must read the same in the
+  sentence itself (`packages/server/src/assistant/permit.ts`).
+- What is left: letters of another alphabet that look the same in two names are not told apart by the reader.
+

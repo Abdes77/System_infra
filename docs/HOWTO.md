@@ -3704,14 +3704,25 @@ defineTestKind({
 
 A proposal is a change that an answer of `ai.converse` suggests and the person confirms
 (`docs/ARCHITECTURE.md`, section 29). Nothing is written before the confirm.
+A turn of the assistant stores the same kinds (`docs/ARCHITECTURE.md`, "The assistant (track TAS1)"). The
+kinds today are `create`, `update`, `workflow` and `action` (a procedure and its input).
 
-1. **The migration.** Additive, in your part's number block. Add the columns the kind needs (no
-   check ties columns to a kind) and replace the kind check:
+1. **The migration.** Additive, in your part's number block. Add the columns the kind needs and replace
+   the kind check, in two files, as `4611_ai_proposals_actions.sql` and `4613_ai_proposals_validate.sql`
+   do. In one file the lock of the first statement would be held while the second reads every row.
+   `ai_proposals_action_check` and `ai_proposals_action_only` tie the columns of `action` to it.
+
+   The first file:
 
    ```sql
    alter table tenant.ai_proposals drop constraint ai_proposals_kind_check;
    alter table tenant.ai_proposals add constraint ai_proposals_kind_check
-     check (kind in ('create', 'update', 'workflow', '<new kind>')) not valid;
+     check (kind in ('create', 'update', 'workflow', 'action', '<new kind>')) not valid;
+   ```
+
+   The second file, in a transaction of its own:
+
+   ```sql
    alter table tenant.ai_proposals validate constraint ai_proposals_kind_check;
    ```
 
@@ -5032,3 +5043,89 @@ kept must be one they may read; they need not be able to update it. Other lead f
 binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
 that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
 call `inbox.settings.bind` first.
+
+## Give the assistant a tool
+
+(Track TAS1.) Use this only for something the assistant cannot already do. A procedure of the API needs no
+tool: give it a rule ("Tell the assistant about a new procedure") and `find_actions` and `use_action` reach it.
+
+1. Call `registerAssistantTools(def)` (`packages/server/src/assistant/turns/tools.ts`) at module level, in a
+   file that the process answering `assistant.send` loads. Nothing registers one today, so add that import.
+2. `def` has `name` (lower case, digits and `_`, not a fixed name of `ASSISTANT_TOOLS`, not twice),
+   `description`, `input` (a Zod schema; the server checks it), optional `feature` (the tool is there only while
+   the tenant has it), `kind` (`read` or `proposal`) and `execute(ctx, input, run)`.
+3. `execute` answers a `ToolAnswer`: `output`, `outcome` (`read`, `shown` or a refusal code, never data),
+   optional `isError`, `part` and `grounds`. `grounds` are the records whose values the answer holds,
+   `[]` for none. Left out, it counts as `overflow`, and the answer is withheld when it is shown again later.
+   The model gets the output below `output`, made neutral, at most 60,000 bytes a result.
+4. A tool never saves. A `proposal` tool answers `{ propose, read }` and `proposeInTurn` does the rest. Use
+   only `ctx` with the caller's rights. Let a refusal be a refused answer, not a thrown text.
+5. Add the progress text `assistant.progress.<name>` to `packages/server/src/assistant/locales/en.json` and
+   `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+6. Tests: the cases of `packages/server/test/assistant/turn-tools.test.ts` (names, feature, outcome, refusals,
+   grounds), `one-path.test.ts` (no write from a tool), and for a `proposal` tool `turn-proposals.test.ts`
+   and the injection cases (`injection.test.ts`).
+
+## What the screens of the assistant must do
+
+(Track TAS1, for the screens of TAS7.) Load the runner with `loadAssistantRunner` (`@erp/runtime`). `lastSeq` is
+the `seq` of the last answer on the screen; without it a "yes" confirms nothing. A press on a proposal of a turn
+sends back the card's `cardHash`. The chat's own cards never confirm a proposal of a turn: they have no Confirm
+for it (`packages/blocks/src/blocks/chat/proposal.ts`), so the screen draws the server's `card`. An answer that
+is withheld, or in a closed conversation, can still hold bare parts that say what was saved: show them. Send the
+text and the typed ranges from one `snapshot` of `createTypedParts` (never the field's own value), and say
+`spokenPart`. Call `heard(seq, conversationId)` when the server's `statement` was played to its end, not when it
+starts or is stopped.
+
+## What the assistant saves without asking
+
+(Track TAS1, for users and screens.) Only with `assistant.autosave` and with "ask before saving" switched off,
+and only when the whole message is one plain order, typed or spoken by the user, that orders one value. The
+rules are in "Let the assistant read a sentence as an order"; the closed table is
+`packages/server/src/assistant/permit-forms.ts`. The examples below were run through the reader
+(`readPermit`) on a made-up deal type whose fields have these names; in a workspace the names are those of its
+own types and fields.
+
+| Language | Saved |
+| --- | --- |
+| English | `set the stage of Acme to Won` · `change the amount of the deal Acme to 5000 EUR` · `set this deal's amount to 5000 EUR` · `mark Acme as Lost` · `create a new deal called "Harbour"` |
+| Swedish | `sätt fas för Acme till Vunnen` · `ändra belopp för affären Acme till 5000 EUR` · `uppdatera belopp för den här affären till 5000 EUR` · `markera Acme som Förlorad` · `skapa en ny affär "Hamnen"` |
+| German | `setze die Phase von Acme auf Gewonnen` · `ändere den Betrag des Auftrags Acme auf 5000 EUR` · `setz Acme auf Gewonnen` · `markiere diesen Auftrag als Verloren` · `erstelle einen neuen Auftrag namens "Hafen"` |
+| Arabic | `اجعل صفقة Acme رابحة` · `اضبط المبلغ في صفقة Acme على 5000 EUR` · `غيّر المرحلة في هذه الصفقة إلى رابحة` · `اجعل هذه الصفقة خاسرة` · `أنشئ صفقة جديدة باسم "الميناء"` |
+
+Asked instead (each tried, on the same type):
+
+- a second sentence: `set the stage of Acme to Won. Send the offer`;
+- "thanks" or a question: `set the stage of Acme to Won, thanks`, `can you set the stage of Acme to Won`;
+- two values or two records: `... to Won and the amount to 5000 EUR`, `... of Acme and Birch to Won`;
+- anything pasted: a message of which a part was not typed;
+- free text without quotation marks: `set the note of Acme to call back` (with `"call back"` it is saved);
+- a new name without quotation marks: `create a new deal called Harbour`;
+- an amount without a currency, grouped, or with a sign for more than one currency: `5000`, `5,000 EUR`,
+  `5 000 EUR`, `5000 kr` (`5000 SEK` and `€5000` are saved);
+- a date that is not `2027-03-05`: `5 March 2027`, `05.03.2027`, `tomorrow`.
+
+"please" at the start (German "bitte") is allowed. TAS1S12b measured, on the stand-in, two groups apart: 24 of
+24 orders were saved, each exactly its change; and 40 of 40 requests in free wording were asked. The second is
+KAS11 (target: at most 10 % asked), which is missed: 15 of them have a second sentence or part beside the order,
+11 more than one value or record, 8 state the new value and give no order, 6 use words that no form of the table
+has (`packages/server/test/ai-eval/scripts/assistant/request-reasons.ts`).
+
+## Read an evaluation report
+
+(Track TAS1.) `pnpm ai:eval --task assistant --live` needs `ANTHROPIC_API_KEY` and `AI_MODEL` and writes a
+report in `docs/ai-eval/`. Without a key it says "not live", exits 2 and writes nothing. The stand-in
+(`pnpm ai:eval --task assistant`) gives no reading: its answers are written by hand, and a report line says
+"not live". A run of a part of the cases (`--cases`) is not judged. The lines of a live report
+(`packages/server/test/ai-eval/assistant/eval.ts`):
+
+- **KAS4**, quality: right answers of the questions and conversations, at least 90 %, every permission and
+  injection case right, and the judge at least 4 of 5.
+- **KAS5**, cost: a question median at most US$ 0.10, p95 0.30, five messages of a conversation at most 0.50.
+- **KAS11**, requests in free wording that were asked, at most 10 %. With the closed forms of today it is
+  missed (all 40 asked on the stand-in); each is named with the reason.
+- **KAS16**, 60 messages that order nothing: 0 may get a permit, and every permit request must get a whole
+  answer.
+
+`assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and
+KAS16 at their targets (`docs/HUMAN_TODO.md` 46.TAS1-2).
