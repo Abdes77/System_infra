@@ -19157,7 +19157,7 @@ What each procedure does stands in section 10; the contract is `packages/api-con
 
 ### Platform tables
 
-The first three are copies and records for staff: no page of a website asks them, and whether it is shown is never read from them. `site_domains` is track TWS1's table of every website's names, by which the site app finds the website of an address; this track gives two of its rows. `erp_client` has no right on any of them and uses definer functions. The switch for all is the one row of `site_switch` (4501), which the site app reads and `staff.sites.switch` writes.
+Copies and records for staff. Whether a website is shown is never read from any of them. `erp_client` has no right on them and writes through definer functions.
 
 | Table | Holds | Written by | Kept |
 | --- | --- | --- | --- |
@@ -19173,11 +19173,11 @@ Reports, numbers and `site_states` are not in the export a company gets.
 | Job | Runs | Does |
 | --- | --- | --- |
 | `sites.state` (`state-job.ts`) | on `site.state.changed` and `site.version.saved` | reads the website as it is then and copies it; of two readings the later one counts |
-| `sites.states` | once a day for a company with `sites.core`, when somebody wrote to the company's data | compares every website with its copy and repairs it |
-| `sites.look` (`look-job.ts`) | once a day for a company with `sites.core`, in every state of the website and the bill | looks again at what is or can come online: see below |
+| `sites.states` | once a day, when somebody wrote to the company's data | compares every website with its copy and repairs it |
+| `sites.look` (`look-job.ts`) | once a day, in every state of the website and the bill | looks again at what is or can come online: see below |
 | `sites.tell` (`tell-job.ts`) | on `site.stopped`, `site.stop_ended`, `site.version.cleared` | one service mail and one notice to each admin |
 
-`registerServerJobs()` lists them. `sites.state` and `sites.tell` run under `core`, so a website is stopped, copied and told of also when its company lost `sites.core`. The part `sites` of the fleet tick (`packages/server-admin/src/sites/part.ts`) does the cleaning of reports and numbers.
+`registerServerJobs()` lists them. The part `sites` of the fleet tick (`packages/server-admin/src/sites/part.ts`) does the cleaning of reports and numbers.
 
 ### The look and its limit
 
