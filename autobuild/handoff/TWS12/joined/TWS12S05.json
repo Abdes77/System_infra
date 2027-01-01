@@ -1,0 +1,34 @@
+{
+ "step": "TWS12S05",
+ "branch": "claude/final-build-tws12-b",
+ "build": {
+  "commit": "24808858462dbc2c9b7af560aecb39fc70d8720d",
+  "from": "fcaffabdb3eaf74f1bf9cdc773bf94203dcb9ad2",
+  "onto": "a5274bd73c9ff8892d06bb1ab0ffd463289ba4b9",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: built on the second machine, claude/final-build-tws12-b 24808858462dbc2c9b7af560aecb39fc70d8720d (with the commits below it: 96c774855d7209f47c16ae8780a7f9e9348abc8d), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on a5274bd73c9ff8892d06bb1ab0ffd463289ba4b9; changed on both sides and put together by Git: docs/THREAT_MODEL.md",
+  "commits": [
+   "96c774855d7209f47c16ae8780a7f9e9348abc8d",
+   "24808858462dbc2c9b7af560aecb39fc70d8720d"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [
+   "docs/THREAT_MODEL.md"
+  ],
+  "code": {
+   "docs/DECISIONS.md": "100644 blob 87dc541adc4808e724ee0d5c1c91b168770908b7",
+   "docs/THREAT_MODEL.md": "100644 blob 6d44ccfa003c9a631ca777e0d335589353d7b58f",
+   "packages/server/src/sites/risk-lists.json": "100644 blob b291833b2ec1634f93d35aafac384dd1c0322c99",
+   "packages/server/src/sites/risk-look.ts": "100644 blob 5850b7c1d678459e728de095abbc63abea2df831",
+   "packages/server/src/sites/risk.ts": "100644 blob c71ddba5b3b2fd1dc4fc769f5a416ff2884fba90",
+   "packages/server/src/sites/store.ts": "100644 blob 9d400b649e985351874ba1a0630d9b89ab1a380a",
+   "packages/server/test/sites/risk-corpus/bad.ts": "100644 blob af32a4c73da7c5aad5569d3705abeff28bf20847",
+   "packages/server/test/sites/risk-corpus/build.ts": "100644 blob 869b3dfa84c3f06b0b4e968cfa51c7da7c22e4e5",
+   "packages/server/test/sites/risk-corpus/honest.ts": "100644 blob b0505777736089ba082a52a90cd4eec7bba783d0",
+   "packages/server/test/sites/risk-look.test.ts": "100644 blob 65868f45d5192c1b3dbff6720c2bb1feb9a36f31",
+   "packages/server/test/sites/risk.test.ts": "100644 blob 08dffcd0ce73306ae1cfa8337c6c1d38b4fe8c9e",
+   "packages/server/test/sites/yes.test.ts": "100644 blob 592aafc70edac33699fd0c79e1422faf26cda0d5"
+  }
+ }
+}

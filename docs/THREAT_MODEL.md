@@ -2243,3 +2243,27 @@ What remains:
   that is soon enough.
 - **Two staff members in one browser**: a tab that has not read `me` since the other signed in in another tab sends
   with the other's cookie. The server's audit row names the session, not the tab.
+
+## The look at suspicious websites (track TWS12, step S05)
+
+`siteRisk` (`packages/server/src/sites/risk.ts`) judges a document in code; `lookWithin` (`risk-look.ts`) limits how
+often. Neither is switched on before TWS12S06a.
+
+| Threat | Control | Proof |
+| --- | --- | --- |
+| A false bank, a page that asks for secrets, a name made to be mistaken, a link to a bad host | the lists and the foldings of `risk.ts`; a finding makes the version wait for staff | `packages/server/test/sites/risk.test.ts`, the corpus in `risk-corpus/` |
+| A document made to keep the processor busy | no pattern can go back over the text, every word is looked up in a map, at most 400,000 bytes | the same file, "the largest document" |
+| Saves and yeses repeated so that the look runs without end | a kept result; 60 places an hour for new and 60 for saved documents of a site, counted over all processes before the look; the ids in one spelling | `packages/server/test/sites/risk-look.test.ts` |
+| The counter or the platform does not answer | closed: nothing is saved, nothing goes online | the same file, "when nobody can count" |
+| A cleared finding used for another one | a code holds a hash of what matched | `risk.test.ts`, "a code names the finding" |
+
+Residual risks, accepted:
+
+- **Who knows the lists can write around them**: they are public, as the repository is. Words in a picture, a request
+  spread over two texts, a warning built around the request (`Fraudsters ask …`), a language outside the six, a brand
+  that is not listed: all pass. The look stops the common case; reports of visitors and the stop by staff are the rest.
+- **An honest company can be held**: one that asks for a code in plain words, or whose name holds a listed brand.
+  Staff clear it, and the same finding of that version is not asked about again.
+- **The list of bad hosts is short** and is no feed of known bad sites; it changes with a release.
+- **A workspace app with another `AUTH_SECRET`** than the client app counts apart, so the owner's own company alone
+  would have two times the places.
