@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP8S10",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b6ff0b127b0230ae6310a29f7f0854ab0b2c4faa",
+    "issued": false,
+    "issued_at": "2027-01-01T01:39:27Z"
+  },
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -95,7 +102,7 @@
     },
     "TIP8S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIP8S11": {
       "status": "todo",
@@ -175,7 +182,7 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:42:25Z",
-  "taken_over_at": "2026-12-31T22:19:51Z"
+  "taken_over_at": "2027-01-01T01:56:00Z"
 }
