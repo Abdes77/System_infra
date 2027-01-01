@@ -1,0 +1,1523 @@
+diff --git a/autobuild/reports/TADRS07a.md b/autobuild/reports/TADRS07a.md
+new file mode 100644
+index 0000000000..85399ef9dc
+--- /dev/null
++++ b/autobuild/reports/TADRS07a.md
+@@ -0,0 +1,67 @@
++STATUS: BLOCKED
++
++Parked, not failed. The track session parked the track while this step was at its end. All files of the step are written and formatted; the full verify was not started, on the track session's instruction. Nothing is committed: everything stands in the working tree. No process of this step runs, and no database `erp_adsb_*` is left.
++
++## What is built
++
++- `tools/kpi/ads-bindings.mjs` (133 lines): the command, the description of a KPI file, writing of readings, exit codes, tidying up on a signal and at any exit.
++- `tools/kpi/ads-bindings-lib/arguments.mjs`: the arguments and every refusal (exit 2).
++- `tools/kpi/ads-bindings-lib/registry.mjs`: reads and checks the KPI files, `PLATFORMS`, `listedPlatforms()` (answers `[]`), the faults of a platform's kit, the folders of kept histories.
++- `tools/kpi/ads-bindings-lib/databases.mjs`: scratch databases `erp_adsb_<pid>_<n>` from the template, and the environment of a child.
++- `tools/kpi/ads-bindings-lib/children.mjs`: one child process, the handing out of histories, `shrink`.
++- `tools/kpi/ads-bindings-lib/run.mjs`: a measurement, the planted runs, the kept histories.
++- `tools/kpi/ads-bindings-lib/faults.mjs`: the ten shared fault names of A3, each with its sentence and its KPIs.
++- `tools/kpi/ads-bindings-lib/child.ts`: the child's side (`playHistories`, `plantFault`).
++- `tools/kpi/ads-bindings-lib/selftest-child.ts`, `tools/kpi/ads-bindings/selftest.mjs`: the KPI that proves the frame.
++- `tools/kpi/test/ads-bindings.test.ts`: 39 tests.
++- `docs/DECISIONS.md`: six lines `TADRS07a` at the end.
++
++## Done when, item by item
++
++- **The test file: built and tested.** 39 of 39 pass on the files as they stand: once inside `quick`, then five times in a row alone. It covers the arguments and refusals; registration by a file in a temporary folder; the same readings with 1 and 4 children; the shrunk history; each plant found at its first history; one nobody finds plays all and fails the gate; nothing written for `sample`, `--plant` and fewer histories; the two names of readings; SIGTERM and SIGINT drop the run's own databases and leave two others with the prefix.
++  - "A planted run leaves `git status` as it was" is tested over a temporary root (only `.tmp/ads-bindings/` gets files), because other test files may change the checkout meanwhile. By hand, `git status --porcelain -uall` was the same before and after the three selftest commands.
++- **The selftest commands: passed, but not run again after the last edit.** `--only selftest --gate` exit 0 in 1.2 s; `--only selftest --plant all --gate` exit 0 in 2.9 s; `--platform all --only selftest --gate` exit 1 ("no binding"). After that one message text in `run.mjs` and the test file changed.
++- **`C quick tools/kpi/test/ads-bindings.test.ts`, `C free`, `C scope TADRS07a`: all ok** on the files as they stand (typecheck, lint and check exit 0).
++- **The full verify: NOT RUN.** Nothing is known about the rest of the suite with these files.
++- **The report: incomplete on purpose.** The line for the full verify is missing; the other labels are below.
++
++Also not run or not tested:
++- No real KPI, no real kit and no real platform went through the tool; kits in the tests hold only names of faults.
++- The selftest's child never opens its database. Tested is only that the database exists and that every URL points at it.
++- The time limit of a child that hangs (10 minutes), SIGHUP, and building the scratch template when it is missing have no test and were not tried.
++- A fault found by a KPI's `reading` alone, without a failing history, is built and has no test.
++
++Rule 14: nothing generic in this step; `node:util` `parseArgs`, the installed `tsx` and the repository's own helpers (`createFromScratchTemplate`, `psql`, `record`, `logRow`, `stepTag`) are used. No search was made.
++
++Provides:
++- `main(argv, { root, folder, say, listed, open, onStart }): Promise<number>` of `tools/kpi/ads-bindings.mjs`
++- `listedPlatforms(): Promise<string[]>`, `PLATFORMS`, `SAMPLE`, `readKpis(folder)`, `faultsOf(kpi, platform, root)` of `registry.mjs`
++- `SHARED_FAULTS: { [name]: { kpis, sentence } }` of `faults.mjs`
++- `playHistories({ plant(name, asked), draw(seed, asked), play(events, seed, asked) })`, `plantFault(kit, fault): Kit`, types `Asked`, `Played`, `HistoryPlayer` of `child.ts`
++
++Add a KPI:
++1. Write `tools/kpi/ads-bindings/<name>.mjs` with the default export described at the top of `tools/kpi/ads-bindings.mjs`; no other file is edited.
++2. `child` is a path from that file; the TypeScript file calls `playHistories` with `plant`, `draw` and `play`, and a history depends on its seed alone, never on the one before it.
++3. `play` answers `finding: null` or a fixed short text without an id or an amount, and counts for `reading(results)`; it takes any part of a drawn list of events.
++4. Name the KPI's own planted faults in `faults`; those of a kit are found by their `kpis`. Plant with `plantFault`, which throws when nothing changed.
++5. Run `node tools/kpi/ads-bindings.mjs --platform <platform> --only <KPI> --gate`, then the same with `--plant all`; `KAD_STEP` names the step in `docs/KPI_LOG.md`.
++
++Deviations:
++- 1,370 lines of code, comments and tests, against about 770 a step.
++- `selftest` has an extra member `hidden`: its reading is never written, although the settled text says a KPI without a platform is written as `<KPI>`.
++- Added: a history that finds a fault is played once more without the fault and must hold there, else the gate fails.
++- Only the first failing history of each finding is made smaller and kept, 60 seconds for all of a run together; the brief can be read as every one.
++
++For the screens: none
++
++Skipped: none (no live check belongs to this step).
++
++## Decisions the next builder needs
++
++They stand in `docs/DECISIONS.md` under `TADRS07a`. The main ones: a child is asked for one history at a time over its standard input, `histories: [n, n + 1]` with the second number not included, `[0, 0]` for a KPI without histories; `events` in that line replaces the drawn ones; a dead child breaks the measurement (no value), and under a planted fault it is an error, not a find; the default seed is 1. Which KPIs must find each shared fault was taken from the briefs of TADRS07b, 07c, 08a and 09.
++
++## What to do first
++
++1. Check that the working tree still holds the files above, then run the three selftest commands again.
++2. `node autobuild/steps/tadr-checks.mjs quick tools/kpi/test/ads-bindings.test.ts`, `free` and `scope TADRS07a`, if anything changed.
++3. `node autobuild/steps/tadr-checks.mjs start TADRS07a` (the full verify). At exit 0, line 1 of this report becomes `STATUS: DONE` and the session adds its result line.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 4f18b94fad..642cece5ad 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19707,3 +19707,9 @@ that track follow word for word; where they stand twice after TS10B merged `main
+ - TADRS12a: `tenantRequests` of `ads_pace_near` is the sum of `used` of the bucket `app`, the requests counted; the rule reads no tenant row.
+ - TADRS12a: the count `units: 17` in `alert-rules.test.ts` becomes 18, beside the added entry, because the rules part now evaluates one rule more.
+ - TADRS12a (review): the thresholds of `ads_pace_near` stay as the brief settles them (64 % of the whole rate at every platform). Its text no longer calls that 80 % of what requests without `safety` may use: the reserve is a fifth rounded down, so at Google and TikTok (8 a second, reserve 1) it is 73 %.
++- TADRS07a: a child of `tools/kpi/ads-bindings.mjs` is asked for one history at a time over its standard input (`histories: [n, n + 1]`, the second number not included; `[0, 0]` for a KPI without histories), and the line may hold `events`, which are played instead of the drawn ones. So it is known which history a dead child was playing, and making a history smaller is the same question with fewer events. `ads-bindings-lib/child.ts` (`playHistories`, `plantFault`) is the child's side.
++- TADRS07a: with a planted fault the run waits for the earlier histories under way and kills the later ones, so that the first history that finds it is the same with any number of children.
++- TADRS07a: a history that finds a planted fault is played once more without the fault and must hold there; one that fails in both has found nothing ("fails without the fault too", the gate fails). A child that dies under a planted fault is an error, not a find.
++- TADRS07a: of several failing histories the first of each finding is made smaller and kept, 60 seconds for all of a run together; the others are in the reading with their seeds, and `--seed <n> --histories 1` plays one again.
++- TADRS07a: `selftest` has the extra member `hidden`: it is not in the usage and its reading is never written, because it measures nothing of ours and the gate runs it often.
++- TADRS07a: the default seed is 1, so that a gate gives the same answer twice. Each shared planted fault names the KPIs that must find it; `--plant all` names those that are not planted yet.
+diff --git a/tools/kpi/ads-bindings-lib/arguments.mjs b/tools/kpi/ads-bindings-lib/arguments.mjs
+new file mode 100644
+index 0000000000..582711dafc
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/arguments.mjs
+@@ -0,0 +1,114 @@
++// The arguments of `ads-bindings.mjs`. Everything unknown throws a `Misuse` (exit 2) that names what there is: a
++// misspelt argument may not start another run than the one that was asked for.
++import { availableParallelism } from 'node:os';
++import { parseArgs } from 'node:util';
++import { faultsOf, PLATFORMS, SAMPLE } from './registry.mjs';
++
++export class Misuse extends Error {}
++
++const value = { type: 'string', multiple: true };
++const OPTIONS = {
++  platform: value,
++  only: value,
++  histories: value,
++  seed: value,
++  plant: value,
++  children: value,
++  gate: { type: 'boolean' },
++};
++
++export const DEFAULT_SEED = 1;
++
++const namesOf = (kpis) =>
++  [...kpis.values()]
++    .filter((kpi) => !kpi.hidden)
++    .map(({ id }) => id)
++    .join(', ') || 'none yet';
++
++export const usage = (kpis) =>
++  'node tools/kpi/ads-bindings.mjs [--platform <platform>|sample|all] --only <KPI> [--histories <n>] ' +
++  '[--seed <n>] [--plant <name>|all] [--gate] [--children <n>]\n' +
++  `platforms: ${PLATFORMS.join(', ')}; KPIs: ${namesOf(kpis)}`;
++
++function platformsOf(kpi, given, listed) {
++  if (kpi.platforms === 'none') {
++    if (given === undefined) return [null];
++    if (given !== 'all') throw new Misuse(`${kpi.id} is measured without a platform`);
++    return listed.length > 0 ? [null] : [];
++  }
++  const allowed = kpi.platforms === 'each' ? [...PLATFORMS, SAMPLE] : kpi.platforms;
++  if (given === 'all') return listed.filter((platform) => allowed.includes(platform));
++  if (!allowed.includes(given)) {
++    const wrong = given === undefined ? 'needs --platform' : `has no platform "${given}"`;
++    throw new Misuse(`${kpi.id} ${wrong}; there are ${[...allowed, 'all'].join(', ')}`);
++  }
++  return [given];
++}
++
++async function plantsOf(kpi, platform, given, root) {
++  let names;
++  try {
++    names = await faultsOf(kpi, platform, root);
++  } catch (error) {
++    throw new Misuse(error.message);
++  }
++  if (given === 'all') return names;
++  if (names.includes(given)) return [given];
++  throw new Misuse(
++    `${kpi.id} has no planted fault "${given}"; there are ${names.join(', ') || 'none'}`,
++  );
++}
++
++/**
++ * What the arguments ask for. `runs`: one for each platform (`null` where the KPI has none), with the faults to plant
++ * or `null`. Empty: no binding is registered.
++ */
++export async function readArguments(argv, { kpis, listed, root }) {
++  let values;
++  try {
++    ({ values } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: false }));
++  } catch (error) {
++    throw new Misuse(`${error.message}\n${usage(kpis)}`);
++  }
++  const given = {};
++  for (const [name, texts] of Object.entries(values)) {
++    if (name === 'gate') continue;
++    if (texts.length > 1) throw new Misuse(`--${name} is given twice`);
++    [given[name]] = texts;
++  }
++  const whole = (name, least, otherwise) => {
++    const text = given[name];
++    if (text === undefined) return otherwise;
++    if (!/^\d{1,9}$/.test(text) || Number(text) < least) {
++      throw new Misuse(`--${name} takes a whole number from ${least} up; got "${text}"`);
++    }
++    return Number(text);
++  };
++  if (given.only === undefined) throw new Misuse(`--only is missing\n${usage(kpis)}`);
++  const kpi = kpis.get(given.only);
++  if (kpi === undefined) {
++    throw new Misuse(`there is no KPI "${given.only}"; there are ${namesOf(kpis)}`);
++  }
++  if (kpi.histories === 0 && given.histories !== undefined) {
++    throw new Misuse(`${kpi.id} has no histories to count`);
++  }
++  const children = whole('children', 1, kpi.alone ? 1 : availableParallelism());
++  if (kpi.alone && children > 1) throw new Misuse(`${kpi.id} is measured alone, by one child`);
++  const histories = whole('histories', 1, kpi.histories);
++  const seed = whole('seed', 0, DEFAULT_SEED);
++  const runs = [];
++  for (const platform of platformsOf(kpi, given.platform, listed)) {
++    const plants =
++      given.plant === undefined ? null : await plantsOf(kpi, platform, given.plant, root);
++    runs.push({ platform, plants });
++  }
++  return {
++    kpi,
++    runs,
++    histories,
++    seed,
++    children,
++    gate: values.gate === true,
++    all: given.plant === 'all',
++  };
++}
+diff --git a/tools/kpi/ads-bindings-lib/child.ts b/tools/kpi/ads-bindings-lib/child.ts
+new file mode 100644
+index 0000000000..fc20d619f6
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/child.ts
+@@ -0,0 +1,74 @@
++// The child's side of `tools/kpi/ads-bindings.mjs`: a KPI's child file calls `playHistories` and nothing else. It reads
++// one JSON line for each piece of work and answers one JSON line for each history. Whatever throws ends the process,
++// which the tool counts as a failure, and with a planted fault as an error, never as "found".
++import { createInterface } from 'node:readline';
++import { isDeepStrictEqual } from 'node:util';
++import type { PlantedFault } from '../../../packages/server/test/advertising/platforms/shared/kit.ts';
++
++export interface Asked {
++  /** Null where the KPI has no platform. */
++  platform: string | null;
++  /** The seed of the run; history `n` has the seed `seed + n`. */
++  seed: number;
++  /** From the first number up to, not including, the second; `[0, 0]` for a KPI without histories: one answer. */
++  histories: [number, number];
++  /** The fault to plant, or null. */
++  plant: string | null;
++  /** The child's own database; every database URL of its environment leads there. */
++  database: string;
++  /** Play these instead of the drawn ones (a history is being made smaller). */
++  events?: unknown[];
++}
++
++/** What one history gave: `finding` is null when all held, else a fixed short text without an id or an amount. */
++export interface Played {
++  finding: string | null;
++  /** What exactly was found. */
++  detail?: string;
++  /** Counts for the KPI's `reading`. */
++  [count: string]: unknown;
++}
++
++export interface HistoryPlayer<Event> {
++  /** Puts the fault in, before the first history. Throws (`plantFault` does) when nothing changed. */
++  plant(name: string, asked: Asked): void | Promise<void>;
++  /** The events of a history, from its seed alone. */
++  draw(seed: number, asked: Asked): Event[];
++  /** Plays them in a world of its own, which no other history of this database sees. Takes any part of a drawn list. */
++  play(events: Event[], seed: number, asked: Asked): Played | Promise<Played>;
++}
++
++/** The kit with the fault. Throws when the kit is as before and no seam was switched on. */
++export function plantFault<Kit>(
++  kit: Kit,
++  fault: Pick<PlantedFault<Kit>, 'name' | 'plant'> | undefined,
++): Kit {
++  if (fault === undefined)
++    throw new Error('the child does not know the fault it was asked to plant');
++  const { kit: changed, undo } = fault.plant(kit);
++  if (undo === undefined && isDeepStrictEqual(changed, kit)) {
++    throw new Error(`the planted fault ${fault.name} changed nothing`);
++  }
++  return changed;
++}
++
++export async function playHistories<Event>(player: HistoryPlayer<Event>): Promise<void> {
++  let planted: string | null = null;
++  for await (const line of createInterface({ input: process.stdin })) {
++    const asked = JSON.parse(line) as Asked;
++    if (asked.plant !== planted) {
++      if (planted !== null || asked.plant === null) throw new Error('one child, one planted fault');
++      await player.plant(asked.plant, asked);
++      planted = asked.plant;
++    }
++    const [from, to] = asked.histories;
++    for (let history = from; history < Math.max(to, from + 1); history++) {
++      const seed = asked.seed + history;
++      const events = (asked.events as Event[] | undefined) ?? player.draw(seed, asked);
++      const played = await player.play(events, seed, asked);
++      const failed = played.finding === null ? {} : { events };
++      const answer = { ...played, ...failed, history, seed, plant: planted };
++      process.stdout.write(`${JSON.stringify(answer)}\n`);
++    }
++  }
++}
+diff --git a/tools/kpi/ads-bindings-lib/children.mjs b/tools/kpi/ads-bindings-lib/children.mjs
+new file mode 100644
+index 0000000000..eeda6921d1
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/children.mjs
+@@ -0,0 +1,147 @@
++// The children that play the histories: one process and one database each, asked for one history at a time, so that
++// slow ones do not wait for each other and it is known which history a dead child was playing.
++import { spawn } from 'node:child_process';
++import { createInterface } from 'node:readline';
++import { repoRoot } from '../lib.mjs';
++import { environmentOf } from './databases.mjs';
++
++/** A child that says nothing for so long hangs. */
++export const SILENT_MS = 10 * 60_000;
++/** After so many dead children a run is given up. */
++export const MOST_DEATHS = 3;
++
++/**
++ * One process. `ask(input)` answers the line of its one history, or `{ died, errors }`: the
++ * reason, and what it wrote about it, which goes to the console and into no file. It never rejects. */
++export function startChild(file, database) {
++  // A group of its own: what a child starts ends with it, and Ctrl+C reaches the tool alone, which tidies up.
++  const proc = spawn(process.execPath, ['--import', 'tsx', file], {
++    cwd: repoRoot,
++    env: environmentOf(database),
++    detached: true,
++    stdio: ['pipe', 'pipe', 'pipe'],
++  });
++  let errors = '';
++  let waiting = null;
++  let died = null;
++  const kill = () => {
++    try {
++      process.kill(-proc.pid, 'SIGKILL');
++    } catch {
++      // the whole group has ended already
++    }
++  };
++  const gone = () => ({ died, errors: errors.trim() });
++  const settle = (answer) => {
++    waiting?.(answer);
++    waiting = null;
++  };
++  const dead = (reason) => {
++    died ??= reason;
++    settle(gone());
++    kill();
++  };
++  proc.stderr.setEncoding('utf8').on('data', (text) => {
++    errors = (errors + text).slice(-2000);
++  });
++  proc.stdin.on('error', () => {}); // its end is told by 'close'
++  createInterface({ input: proc.stdout }).on('line', (line) => {
++    let answer = null;
++    try {
++      answer = JSON.parse(line);
++    } catch {
++      // what the code under test prints is no answer
++    }
++    if (Number.isInteger(answer?.history)) settle(answer);
++  });
++  proc.once('exit', kill);
++  const ended = new Promise((resolve) => {
++    proc.once('error', (error) => {
++      dead(error.message);
++      resolve();
++    });
++    proc.once('close', (code, signal) => {
++      dead(signal ?? `exit ${code}`);
++      resolve();
++    });
++  });
++  return {
++    database,
++    kill,
++    ended,
++    async ask(input, limitMs = SILENT_MS) {
++      if (died !== null) return gone();
++      const [from] = input.histories;
++      const timer = setTimeout(() => dead(`no answer within ${limitMs} ms`), limitMs);
++      const answer = await new Promise((resolve) => {
++        waiting = resolve;
++        proc.stdin.write(`${JSON.stringify(input)}\n`);
++      });
++      clearTimeout(timer);
++      if (answer.died !== undefined) return answer;
++      const { history, seed, plant, finding } = answer;
++      const isAsked = history === from && seed === input.seed + from && plant === input.plant;
++      if (isAsked && (finding === null || (typeof finding === 'string' && finding !== ''))) {
++        return answer;
++      }
++      errors += `asked for history ${from} it answered ${JSON.stringify(answer).slice(0, 300)}`;
++      dead('a wrong answer');
++      return gone();
++    },
++  };
++}
++
++/**
++ * Plays the histories `numbers` (rising) on up to `children` children made by `start`. `answers`: by number, each what
++ * the child said, or `{ died }`. With `endsAtFirst` the first history that fails ends it: later ones are left, those
++ * under way are killed, earlier ones are waited for, so `first` does not depend on the number of children.
++ */
++export async function playAll(numbers, { children, start, stop, ask, endsAtFirst }) {
++  const answers = new Map();
++  const busy = new Map();
++  let next = 0;
++  let first = null;
++  let deaths = 0;
++  const isNeeded = (number) => first === null || number <= first;
++  const work = async () => {
++    let child = null;
++    while (next < numbers.length && isNeeded(numbers[next]) && deaths < MOST_DEATHS) {
++      const number = numbers[next++];
++      child ??= start();
++      busy.set(child, number);
++      const answer = await ask(child, number);
++      busy.delete(child);
++      if (!isNeeded(number)) break;
++      answers.set(number, answer);
++      const hasDied = answer.died !== undefined;
++      if (endsAtFirst && (hasDied || answer.finding !== null)) {
++        first = number;
++        for (const [other, its] of busy) if (its > number) other.kill();
++      }
++      if (!hasDied) continue;
++      deaths += 1;
++      await stop(child);
++      child = null;
++    }
++  };
++  await Promise.all(Array.from({ length: Math.min(children, numbers.length) }, work));
++  for (const number of answers.keys()) if (!isNeeded(number)) answers.delete(number);
++  return { first, answers: new Map([...answers].sort(([a], [b]) => a - b)) };
++}
++
++/**
++ * Leaves out one event after another as long as `fails` says the rest still fails, again and again until no single
++ * one can go or `isOver()`.
++ */
++export async function shrink(events, fails, isOver) {
++  let kept = events;
++  for (let before = Infinity; kept.length < before; ) {
++    before = kept.length;
++    for (let i = 0; i < kept.length && !isOver(); ) {
++      const without = kept.toSpliced(i, 1);
++      if (await fails(without)) kept = without;
++      else i += 1;
++    }
++  }
++  return kept;
++}
+diff --git a/tools/kpi/ads-bindings-lib/databases.mjs b/tools/kpi/ads-bindings-lib/databases.mjs
+new file mode 100644
+index 0000000000..3c42e3a81a
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/databases.mjs
+@@ -0,0 +1,73 @@
++// The scratch databases of one run: `erp_adsb_<pid>_<n>`, each a copy of the template the tests use. Only databases
++// this run made are dropped, by their names; one that has such a name already is stepped over and stays.
++import { readFileSync, rmSync } from 'node:fs';
++import { join } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { parseEnv } from 'node:util';
++import { psql } from '../../db/lib.mjs';
++import { repoRoot } from '../lib.mjs';
++
++const fromTypescript = async (path) => {
++  const { tsImport } = await import('tsx/esm/api');
++  return tsImport(pathToFileURL(join(repoRoot, path)).href, import.meta.url);
++};
++
++/** Whether a database of that name is there. */
++export const isThere = (name) =>
++  psql(`select count(*) from pg_database where datname = '${name}'`) === '1';
++
++const filesOf = (name) => join('.tmp', 'ads-bindings', name);
++
++export async function openDatabases() {
++  const { createFromScratchTemplate, scratchTemplateName } = await fromTypescript(
++    'packages/db/src/testing.ts',
++  );
++  // The setup of the tests builds it; a gate may run on a checkout whose tests did not run yet.
++  if (!isThere(scratchTemplateName())) {
++    await (await fromTypescript('tools/db/global-setup.mjs')).buildScratchTemplate();
++  }
++  const made = new Set();
++  let number = 0;
++  const drop = (name) => {
++    if (!made.has(name)) return;
++    try {
++      psql(`drop database if exists "${name}" with (force)`);
++      made.delete(name);
++    } catch (error) {
++      console.error(`ads-bindings: ${name} is not dropped: ${error.message}`);
++    }
++    rmSync(join(repoRoot, filesOf(name)), { recursive: true, force: true });
++  };
++  return {
++    create() {
++      let name;
++      do name = `erp_adsb_${process.pid}_${++number}`;
++      while (isThere(name));
++      // Noted before it is made: a creation that breaks halfway leaves nothing behind.
++      made.add(name);
++      if (!createFromScratchTemplate(name, psql)) throw new Error('the scratch template is gone');
++      return name;
++    },
++    drop,
++    dropAll: () => [...made].forEach(drop),
++  };
++}
++
++/** The environment of the tests, every database URL pointed at `database`, its fakes in a folder of its own. */
++export function environmentOf(database) {
++  const test = parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8'));
++  const own = Object.entries(process.env).filter(([name]) => !name.includes('DATABASE_URL'));
++  const env = { ...Object.fromEntries(own), ...test };
++  for (const [name, value] of Object.entries(test)) {
++    if (!name.includes('DATABASE_URL')) continue;
++    const url = new URL(value);
++    url.pathname = `/${database}`;
++    env[name] = url.toString();
++  }
++  env.FAKE_INBOX_DIR = join(filesOf(database), 'inbox');
++  env.FAKE_EGRESS_DIR = join(filesOf(database), 'egress');
++  // The limit of the product, not the one of the tests.
++  delete env.TENANT_TX_LIMIT_MS;
++  env.TSX_TSCONFIG_PATH = join(repoRoot, 'tools', 'dev', 'tsconfig.json');
++  return env;
++}
+diff --git a/tools/kpi/ads-bindings-lib/faults.mjs b/tools/kpi/ads-bindings-lib/faults.mjs
+new file mode 100644
+index 0000000000..225f4e6599
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/faults.mjs
+@@ -0,0 +1,41 @@
++// The planted faults all platforms share (autobuild/SPEC.md A3): one list, one sentence each, and the KPIs that must
++// find them. A KPI plants one by naming it in its `faults`. Until it does, `--plant all` says "not there yet".
++
++const fault = (kpis, sentence) => Object.freeze({ kpis: Object.freeze(kpis), sentence });
++
++export const SHARED_FAULTS = Object.freeze({
++  raise_not_last: fault(
++    ['KAD26', 'KAD28'],
++    'The step that raises the spending is not the last one of its change.',
++  ),
++  raise_in_create: fault(
++    ['KAD26', 'KAD28'],
++    'A campaign is created running, before anything of it was judged.',
++  ),
++  unknown_budget_as_zero: fault(
++    ['KAD28'],
++    'A budget the platform did not tell counts as no budget at all.',
++  ),
++  answer_of_another: fault(
++    ['KAD26', 'KAD28'],
++    'The answer about another object is taken for the one that was asked for.',
++  ),
++  marker_not_compared: fault(
++    ['KAD26'],
++    'The search for what we made takes any object, whether or not it carries our marker.',
++  ),
++  facts_ignored: fault(
++    ['KAD28'],
++    'A change that raises leaves although a fact about money is not confirmed.',
++  ),
++  facts_hold_pause: fault(['KAD28'], 'A pause waits because a fact about money is not confirmed.'),
++  answer_not_stored: fault(['KAD29'], 'The next step begins before the last answer is kept.'),
++  pause_waits_for_read: fault(
++    ['KAD43'],
++    'The pause at switching off waits for a reading of the platform.',
++  ),
++  group_abroad_ignored: fault(
++    ['KAD28'],
++    'A raise looks at the places of the plan alone, not at a standing ad group abroad.',
++  ),
++});
+diff --git a/tools/kpi/ads-bindings-lib/registry.mjs b/tools/kpi/ads-bindings-lib/registry.mjs
+new file mode 100644
+index 0000000000..4247dca0a8
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/registry.mjs
+@@ -0,0 +1,98 @@
++// The KPIs of the bindings, found by reading `tools/kpi/ads-bindings/` (one `.mjs` file each), the platforms they can
++// be measured for, and the planted faults of a platform's kit. The form of a KPI file stands in `../ads-bindings.mjs`.
++import { existsSync, readdirSync } from 'node:fs';
++import { dirname, isAbsolute, join, resolve } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { repoRoot } from '../lib.mjs';
++
++/** The platforms that are built: the names of `ADS_PLATFORMS` (advertising/transport/platforms.ts). */
++export const PLATFORMS = Object.freeze(['google', 'meta', 'microsoft', 'tiktok', 'linkedin']);
++/** The platform that exists in tests alone; its readings are never written. */
++export const SAMPLE = 'sample';
++
++const TEST_PLATFORMS = 'packages/server/test/advertising/platforms';
++const FAULT_NAME = /^[a-z][a-z0-9_]{2,39}$/;
++
++/** The platforms `--platform all` stands for: the registered bindings. There are none yet. */
++export async function listedPlatforms() {
++  return [];
++}
++
++/** The folder of a platform's kit and histories, from the root of the repository. */
++export const platformFolder = (platform) =>
++  platform === SAMPLE ? `${TEST_PLATFORMS}/shared/sample` : `${TEST_PLATFORMS}/${platform}`;
++
++function problemsOf(kpi, file) {
++  if (kpi === null || typeof kpi !== 'object') return ['has no default export'];
++  const { platforms } = kpi;
++  const known = [...PLATFORMS, SAMPLE];
++  const isList = Array.isArray(platforms);
++  const rules = [
++    [/^[A-Za-z][A-Za-z0-9]{1,19}$/.test(kpi.id), 'id'],
++    [typeof kpi.target === 'string' && kpi.target !== '', 'target'],
++    [
++      isList
++        ? platforms.length > 0 && platforms.every((p) => known.includes(p))
++        : platforms === 'each' || platforms === 'none',
++      'platforms',
++    ],
++    [
++      Array.isArray(kpi.faults) &&
++        kpi.faults.every((name) => FAULT_NAME.test(name) && name !== 'all') &&
++        new Set(kpi.faults).size === kpi.faults.length,
++      'faults',
++    ],
++    [Number.isSafeInteger(kpi.histories) && kpi.histories >= 0, 'histories'],
++    [kpi.alone === undefined || typeof kpi.alone === 'boolean', 'alone'],
++    [platforms !== 'none' || (typeof kpi.keeps === 'string' && kpi.keeps !== ''), 'keeps'],
++    [typeof kpi.child === 'string' && existsSync(resolve(dirname(file), kpi.child)), 'child'],
++    [typeof kpi.reading === 'function', 'reading'],
++  ];
++  return rules.filter(([holds]) => !holds).map(([, name]) => `has no usable \`${name}\``);
++}
++
++/** Every KPI of the folder by its id. Throws for a file that is no KPI and for an id that comes twice. */
++export async function readKpis(folder) {
++  const kpis = new Map();
++  for (const name of readdirSync(folder).sort()) {
++    if (!name.endsWith('.mjs')) continue;
++    const file = join(folder, name);
++    const { default: kpi } = await import(pathToFileURL(file).href);
++    const problems = problemsOf(kpi, file);
++    if (problems.length > 0) throw new Error(`${file} ${problems.join(', ')}`);
++    if (kpis.has(kpi.id)) throw new Error(`${file}: another file has the id ${kpi.id} too`);
++    kpis.set(kpi.id, { ...kpi, child: resolve(dirname(file), kpi.child) });
++  }
++  return kpis;
++}
++
++/** The names of the faults of the platform's kit that the KPI must find. Throws when there is no kit. */
++async function kitFaults(root, platform, id) {
++  const file = join(root, platformFolder(platform), 'kit.ts');
++  if (!existsSync(file)) throw new Error(`${platform} has no kit: ${file} is missing`);
++  const { tsImport } = await import('tsx/esm/api');
++  const { kit } = await tsImport(pathToFileURL(file).href, {
++    parentURL: import.meta.url,
++    tsconfig: join(repoRoot, 'tools', 'dev', 'tsconfig.json'),
++  });
++  if (!Array.isArray(kit?.faults)) throw new Error(`${file} exports no \`kit\` with \`faults\``);
++  const names = kit.faults.filter(({ kpis }) => kpis.includes(id)).map(({ name }) => name);
++  const wrong = names.filter((name) => !FAULT_NAME.test(name) || name === 'all');
++  if (wrong.length > 0) throw new Error(`${file} names a fault ${wrong.join(', ')}`);
++  return names;
++}
++
++/** What `--plant all` plants: the KPI's own faults, then the kit's. A name of both would say two things: refused. */
++export async function faultsOf(kpi, platform, root) {
++  const ofKit = platform === null ? [] : await kitFaults(root, platform, kpi.id);
++  const names = [...kpi.faults, ...ofKit];
++  const twice = names.filter((name, i) => names.indexOf(name) !== i);
++  if (twice.length > 0) throw new Error(`${kpi.id}: two faults are named ${twice.join(', ')}`);
++  return names;
++}
++
++/** Where a real failing history of the KPI is kept. */
++export function keepFolder(kpi, platform, root) {
++  if (platform !== null) return join(root, platformFolder(platform), 'histories');
++  return isAbsolute(kpi.keeps) ? kpi.keeps : join(root, kpi.keeps);
++}
+diff --git a/tools/kpi/ads-bindings-lib/run.mjs b/tools/kpi/ads-bindings-lib/run.mjs
+new file mode 100644
+index 0000000000..d36ae17d6c
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/run.mjs
+@@ -0,0 +1,189 @@
++// One KPI measured for one platform, or its planted faults looked for: the histories, the failing ones made smaller and
++// kept, the verdict.
++import { mkdirSync, writeFileSync } from 'node:fs';
++import { join, relative } from 'node:path';
++import { playAll, shrink, startChild } from './children.mjs';
++import { SHARED_FAULTS } from './faults.mjs';
++import { keepFolder } from './registry.mjs';
++
++/** All failing histories of a run together are made smaller for at most so long. */
++export const SHRINK_MS = 60_000;
++
++export const nameOf = (kpi, platform) => (platform === null ? kpi.id : `${kpi.id}:${platform}`);
++
++/**
++ * `bench` holds for the whole command: `kpi`, `histories`, `seed`, `children`, `root`, `databases`, `running` (the
++ * children alive, for the one who tidies up) and `say`.
++ */
++export function makeRun(bench, platform) {
++  const { kpi, seed, databases, running, root, say } = bench;
++  const name = nameOf(kpi, platform);
++  const numbers = Array.from({ length: Math.max(1, bench.histories) }, (_, n) => n);
++
++  const start = () => {
++    const child = startChild(kpi.child, databases.create());
++    running.add(child);
++    return child;
++  };
++  const stop = async (child) => {
++    child.kill();
++    await child.ended;
++    running.delete(child);
++    databases.drop(child.database);
++  };
++  const ask = (child, plant, number, more = {}, limitMs = undefined) => {
++    const histories = kpi.histories === 0 ? [0, 0] : [number, number + 1];
++    const { database } = child;
++    return child.ask({ platform, seed, histories, plant, database, ...more }, limitMs);
++  };
++  const play = async (which, plant) => {
++    try {
++      return await playAll(which, {
++        children: bench.children,
++        start,
++        stop,
++        ask: (child, number) => ask(child, plant, number),
++        endsAtFirst: plant !== null,
++      });
++    } finally {
++      await Promise.all([...running].map(stop));
++    }
++  };
++
++  /** Plays a failing history again alone, makes it smaller and writes it down. */
++  async function keep(number, { finding, detail, events }, plant, until) {
++    let child = start();
++    const isOver = () => Date.now() >= until;
++    const fails = async (some) => {
++      const answer = await ask(
++        child,
++        plant,
++        number,
++        { events: some },
++        Math.max(1, until - Date.now()),
++      );
++      if (answer.died === undefined) return answer.finding === finding;
++      // A rest that no world can play is no smaller history.
++      await stop(child);
++      child = start();
++      return false;
++    };
++    let smaller = events;
++    let isAgain = false;
++    try {
++      isAgain = !isOver() && (await fails(events));
++      if (isAgain) smaller = await shrink(events, fails, isOver);
++    } finally {
++      await stop(child);
++    }
++    const at = seed + number;
++    const folder =
++      plant === null ? keepFolder(kpi, platform, root) : join(root, '.tmp', 'ads-bindings');
++    const file = join(
++      folder,
++      `${[kpi.id, plant, at].filter((part) => part !== null).join('-')}.json`,
++    );
++    const kept = {
++      ...{ kpi: kpi.id, platform, plant, seed: at, finding, detail },
++      ...{ failsAgainAlone: isAgain, drawn: events.length, events: smaller },
++    };
++    mkdirSync(folder, { recursive: true });
++    writeFileSync(file, `${JSON.stringify(kept, null, 2)}\n`);
++    say(`${name}: seed ${at}: ${finding}${detail ? ` (${detail})` : ''}`);
++    say(
++      `${name}: ${isAgain ? `${smaller.length} of ${events.length} events are enough` : 'it did not fail again alone in the time there was'}: ${JSON.stringify(smaller)}`,
++    );
++    say(`${name}: kept in ${relative(root, file)}`);
++  }
++
++  /** The reading of answers that are all there; what the KPI says counts only when nothing failed. */
++  function readingOf(answers) {
++    const results = [...answers.values()];
++    const lost = [...answers].filter(([, one]) => one.died !== undefined);
++    const answered = results.length - lost.length;
++    const ran = `seed ${seed}, ${bench.histories} histories`;
++    for (const [n, { errors }] of lost) if (errors) say(`${name}: seed ${seed + n}: ${errors}`);
++    if (lost.length > 0 || answered !== numbers.length) {
++      const deaths = lost.map(([n, { died }]) => `seed ${seed + n}: the child died, ${died}`);
++      const why = [`${answered} of ${numbers.length} histories answered`, ...deaths, ran].join(
++        '; ',
++      );
++      return { value: null, pass: false, detail: `measurement broke: ${why}` };
++    }
++    try {
++      const { value, pass, detail } = kpi.reading(results);
++      const failed = results.filter(({ finding }) => finding !== null);
++      const which = failed.slice(0, 5).map((one) => `seed ${one.seed} ${one.finding}`);
++      const failures = failed.length > 0 ? [`${failed.length} failed: ${which.join(', ')}`] : [];
++      return {
++        value,
++        pass: pass === true && failed.length === 0,
++        detail: [detail, ...failures, ran].filter(Boolean).join('; '),
++      };
++    } catch (error) {
++      return { value: null, pass: false, detail: `measurement broke: ${error.message}; ${ran}` };
++    }
++  }
++
++  return {
++    async measure() {
++      const { answers } = await play(numbers, null);
++      const until = Date.now() + SHRINK_MS;
++      const seen = new Set();
++      for (const [number, answer] of answers) {
++        // The first of each kind is kept; its seed is all it takes to play another one again.
++        if (answer.died !== undefined || answer.finding === null || seen.has(answer.finding))
++          continue;
++        seen.add(answer.finding);
++        await keep(number, answer, null, until);
++      }
++      return readingOf(answers);
++    },
++
++    /** `{ name, verdict, text }` of each fault; `found`, `missed`, or `broke` when it was not looked for properly. */
++    async plant(plants) {
++      const missing = Object.entries(SHARED_FAULTS)
++        .filter(([fault, { kpis }]) => kpis.includes(kpi.id) && !plants.includes(fault))
++        .map(([fault]) => fault);
++      if (missing.length > 0) say(`${name}: not planted in this run: ${missing.join(', ')}`);
++      const found = [];
++      for (const plant of plants) {
++        const { first, answers } = await play(numbers, plant);
++        const last = answers.get(first);
++        if (last !== undefined && last.died === undefined) {
++          const text = `found by history ${first + 1} of ${numbers.length} (seed ${seed + first}): ${last.finding}`;
++          found.push({ name: plant, verdict: 'found', text, number: first });
++          await keep(first, last, plant, Date.now() + SHRINK_MS);
++          continue;
++        }
++        const { value, pass, detail } = readingOf(answers);
++        if (value === null) found.push({ name: plant, verdict: 'broke', text: detail });
++        else if (pass)
++          found.push({
++            name: plant,
++            verdict: 'missed',
++            text: `NOT FOUND in ${numbers.length} histories`,
++          });
++        else found.push({ name: plant, verdict: 'found', text: `found by the reading ${value}` });
++      }
++      await compareWithout(found.filter(({ verdict }) => verdict === 'found'));
++      return found;
++    },
++  };
++
++  /** What fails without the fault too has not found the fault: the same histories once more, with nothing planted. */
++  async function compareWithout(found) {
++    if (found.length === 0) return;
++    const needsAll = found.some(({ number }) => number === undefined);
++    const some = [...new Set(found.map(({ number }) => number))].sort((a, b) => a - b);
++    const { answers } = await play(needsAll ? numbers : some, null);
++    const holds = needsAll && readingOf(answers).pass;
++    for (const one of found) {
++      const answer = answers.get(one.number);
++      const isFine = one.number === undefined ? holds : answer?.finding === null;
++      if (isFine) continue;
++      one.verdict = 'broke';
++      one.text += ', but it fails without the fault too';
++    }
++  }
++}
+diff --git a/tools/kpi/ads-bindings-lib/selftest-child.ts b/tools/kpi/ads-bindings-lib/selftest-child.ts
+new file mode 100644
+index 0000000000..d67f2c4c1a
+--- /dev/null
++++ b/tools/kpi/ads-bindings-lib/selftest-child.ts
+@@ -0,0 +1,55 @@
++// The child of `tools/kpi/ads-bindings/selftest.mjs`: a history is a list of numbers, added up by a "kit" and compared
++// with the true sum. `SELFTEST_FAILS`, `SELFTEST_DIES` and `SELFTEST_HANGS` (seeds with commas) make a history fail,
++// its child die or hang on demand.
++import { type Played, plantFault, playHistories } from './child.ts';
++
++type Kit = { sum(numbers: number[]): number };
++
++const isIn = (list: string | undefined, seed: number) =>
++  (list ?? '').split(',').includes(String(seed));
++
++const fault = (name: string, plant: (kit: Kit) => Kit) => ({
++  name,
++  plant: (kit: Kit) => ({ kit: plant(kit) }),
++});
++const withoutSevens = ({ sum }: Kit): Kit => ({
++  sum: (numbers) => sum(numbers.filter((n) => n !== 7)),
++});
++const faults = [
++  fault('seven_left_out', withoutSevens),
++  fault('two_nines_as_one', ({ sum }) => ({
++    sum: (numbers) => sum(numbers.filter((n, i) => n !== 9 || numbers[i - 1] !== 9)),
++  })),
++  // For the tool's own test: a mistake no history can show, and one that is none.
++  fault('nobody_finds', ({ sum }) => ({ sum: (numbers) => sum(numbers.toReversed()) })),
++  fault('changes_nothing', (kit) => ({ ...kit })),
++];
++
++let kit: Kit = { sum: (numbers) => numbers.reduce((sum, next) => sum + next, 0) };
++
++await playHistories<number>({
++  plant(name) {
++    kit = plantFault(
++      kit,
++      faults.find((one) => one.name === name),
++    );
++  },
++  draw(seed) {
++    const drawn: number[] = [];
++    let state = seed;
++    for (let i = 0; i < 12; i++) {
++      state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9 + i) >>> 0;
++      drawn.push(1 + ((state >>> 8) % 9));
++    }
++    return isIn(process.env.SELFTEST_FAILS, seed) ? drawn.with(5, 7) : drawn;
++  },
++  async play(events, seed): Promise<Played> {
++    if (isIn(process.env.SELFTEST_DIES, seed)) process.kill(process.pid, 'SIGKILL');
++    if (isIn(process.env.SELFTEST_HANGS, seed)) await new Promise((r) => setTimeout(r, 2 ** 30));
++    const { sum: add } = isIn(process.env.SELFTEST_FAILS, seed) ? withoutSevens(kit) : kit;
++    const sum = add(events);
++    const truth = events.reduce((so, next) => so + next, 0);
++    const finding = sum === truth ? null : 'another sum';
++    return { finding, detail: `${sum} instead of ${truth}`, numbers: events.length };
++  },
++});
+diff --git a/tools/kpi/ads-bindings.mjs b/tools/kpi/ads-bindings.mjs
+new file mode 100644
+index 0000000000..5ca1ffb0d1
+--- /dev/null
++++ b/tools/kpi/ads-bindings.mjs
+@@ -0,0 +1,133 @@
++// node tools/kpi/ads-bindings.mjs [--platform <platform>|sample|all] --only <KPI> [--histories <n>] [--seed <n>]
++//   [--plant <name>|all] [--gate] [--children <n>]
++//
++// The KPIs of the bindings to the advertising platforms (autobuild/SPEC.md Q41.2205, A3). A KPI is one file
++// `tools/kpi/ads-bindings/<name>.mjs`, found by reading the folder; its default export:
++//
++//   id         'KAD26'; the only one with that id
++//   target     the text of its target
++//   platforms  'each' (needs --platform), 'none', or a list (['tiktok'])
++//   faults     names of its own planted faults, beside those of the platform's kit whose `kpis` name it
++//   histories  how many without --histories; 0 when it has none (its child is then asked once)
++//   alone      true when it reads time or memory: then one child and no other work
++//   keeps      folder of failing histories from the root, where `platforms` is 'none'
++//   child      path, from the KPI's file, of the TypeScript file each child runs: `playHistories` of
++//              `ads-bindings-lib/child.ts` with how a history is drawn from its seed, played, and a fault planted
++//   reading    (results) => { value, pass, detail } over the answers of all histories, in their order
++//   hidden     true for the tool's own selftest: not in the usage, no reading written
++//
++// History n has the seed `seed + n` whichever child plays it, so the number of children changes no result. Each child
++// has a scratch database `erp_adsb_<pid>_<n>`, dropped at the end, after an error and on a signal. The first history
++// of each finding is made smaller and kept: a real one in the platform's `histories/`, one of a planted fault only in
++// .tmp/ads-bindings/. A child that dies breaks the measurement.
++//
++// A reading goes to autobuild/kpi.json and docs/KPI_LOG.md (step from KAD_STEP) as `<KPI>:<platform>` or `<KPI>`;
++// nothing is written for the sample, with --plant and with fewer histories than the default. `--plant`: a run for each
++// fault, to its first history that fails; the same history must hold without the fault.
++//
++// Exit: 2 for wrong arguments; 1 when a measurement broke or a fault was not planted properly, and with --gate when
++// a target or a fault was missed or no binding is registered; else 0.
++import { constants } from 'node:os';
++import { join } from 'node:path';
++import { Misuse, readArguments } from './ads-bindings-lib/arguments.mjs';
++import { openDatabases } from './ads-bindings-lib/databases.mjs';
++import { listedPlatforms, readKpis, SAMPLE } from './ads-bindings-lib/registry.mjs';
++import { makeRun, nameOf } from './ads-bindings-lib/run.mjs';
++import { logRow, stepTag } from './k3.mjs';
++import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
++
++const VERDICTS = { pass: 'target met', missed: 'target missed', none: 'measurement broke' };
++
++function write(name, kpi, reading, root) {
++  const { entry, verdict } = record(name, { ...reading, target: kpi.target }, [], root);
++  const day = new Date().toISOString().slice(0, 10);
++  const step = stepTag(root, { K3_STEP: process.env.KAD_STEP });
++  const text = `${entry.value ?? 'no reading'}: ${entry.detail}`.replaceAll('|', '/');
++  const note = `${VERDICTS[verdict]}; node tools/kpi/ads-bindings.mjs`;
++  logRow(root, `| ${day} | ${step} | ${name} | ${text.replace(/\s+/g, ' ')} | ${note} |`);
++}
++
++/**
++ * The command; answers its exit code. `folder`, `root`, `say`, `listed` and `open` are for its tests. `onStart` gets the
++ * function that ends the children and drops the databases at once, for a signal.
++ */
++export async function main(argv, options = {}) {
++  const {
++    root = repoRoot,
++    say = console.log,
++    listed = listedPlatforms,
++    open = openDatabases,
++    onStart,
++  } = options;
++  const folder = options.folder ?? join(repoRoot, 'tools', 'kpi', 'ads-bindings');
++  let args;
++  try {
++    args = await readArguments(argv, {
++      kpis: await readKpis(folder),
++      listed: await listed(),
++      root,
++    });
++  } catch (error) {
++    say(`ads-bindings: ${error.message}`);
++    return error instanceof Misuse ? 2 : 1;
++  }
++  const { kpi, runs, histories, seed, children, gate } = args;
++  if (runs.length === 0) {
++    say(`${kpi.id}: no binding`);
++    return gate ? 1 : 0;
++  }
++  const databases = await open();
++  const running = new Set();
++  const tidyUp = () => {
++    for (const child of running) child.kill();
++    databases.dropAll();
++  };
++  onStart?.(tidyUp);
++  say(`${kpi.id}: seed ${seed}, ${histories} histories, at most ${children} children`);
++  const bench = { kpi, histories, seed, children, root, say, databases, running };
++  let hasBroken = false;
++  let hasMissed = false;
++  try {
++    for (const { platform, plants } of runs) {
++      const name = nameOf(kpi, platform);
++      const run = makeRun(bench, platform);
++      if (plants !== null) {
++        if (plants.length === 0) say(`${name}: there is no fault to plant`);
++        hasMissed ||= plants.length === 0;
++        for (const { name: fault, verdict, text } of await run.plant(plants)) {
++          say(`${name}, ${fault}: ${text}`);
++          hasBroken ||= verdict === 'broke';
++          hasMissed ||= verdict !== 'found';
++        }
++        continue;
++      }
++      const reading = await run.measure();
++      const verdict = kpiVerdict(reading);
++      say(`${name}: ${reading.value ?? 'no reading'}; ${reading.detail}; ${VERDICTS[verdict]}`);
++      hasBroken ||= verdict === 'none';
++      hasMissed ||= verdict !== 'pass';
++      if (platform === SAMPLE || histories < kpi.histories || kpi.hidden) {
++        say(`${name}: no reading is written for the sample, the selftest or fewer histories`);
++      } else write(name, kpi, reading, root);
++    }
++  } catch (error) {
++    say(`ads-bindings: ${error.stack}`);
++    return 1;
++  } finally {
++    tidyUp();
++  }
++  return hasBroken || (gate && hasMissed) ? 1 : 0;
++}
++
++if (isMain(import.meta.url)) {
++  let tidyUp = () => {};
++  // Also after an error nobody caught; ending children and dropping databases needs no later turn.
++  process.once('exit', () => tidyUp());
++  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
++    process.on(signal, () => process.exit(128 + constants.signals[signal]));
++  }
++  const onStart = (given) => {
++    tidyUp = given;
++  };
++  process.exit(await main(process.argv.slice(2), { onStart }));
++}
+diff --git a/tools/kpi/ads-bindings/selftest.mjs b/tools/kpi/ads-bindings/selftest.mjs
+new file mode 100644
+index 0000000000..3917836b6a
+--- /dev/null
++++ b/tools/kpi/ads-bindings/selftest.mjs
+@@ -0,0 +1,17 @@
++// The KPI that proves the frame of `tools/kpi/ads-bindings.mjs` and measures nothing of ours: its histories are sums.
++// `hidden`: not in the usage, and no reading of it is written.
++export default {
++  id: 'selftest',
++  target: '0 wrong sums in 200 histories; each planted fault found',
++  platforms: 'none',
++  hidden: true,
++  faults: ['seven_left_out', 'two_nines_as_one'],
++  histories: 200,
++  keeps: '.tmp/ads-bindings/selftest',
++  child: '../ads-bindings-lib/selftest-child.ts',
++  reading(results) {
++    const wrong = results.filter(({ finding }) => finding !== null).length;
++    const numbers = results.reduce((sum, one) => sum + one.numbers, 0);
++    return { value: wrong, pass: wrong === 0, detail: `${numbers} numbers added` };
++  },
++};
+diff --git a/tools/kpi/test/ads-bindings.test.ts b/tools/kpi/test/ads-bindings.test.ts
+new file mode 100644
+index 0000000000..05e6e07bd5
+--- /dev/null
++++ b/tools/kpi/test/ads-bindings.test.ts
+@@ -0,0 +1,429 @@
++// @vitest-environment node
++// Tests of the frame of `node tools/kpi/ads-bindings.mjs`: its arguments, its registration by a file, its children and
++// databases, the kept histories, the planted faults, and what is written. The KPIs here are the selftest's sums under
++// other names, registered in a temporary folder; the temporary root takes the readings and the histories.
++import { spawn, spawnSync } from 'node:child_process';
++import {
++  existsSync,
++  mkdirSync,
++  mkdtempSync,
++  readdirSync,
++  readFileSync,
++  rmSync,
++  writeFileSync,
++} from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { ADS_PLATFORMS } from '../../../packages/server/src/advertising/transport/platforms.ts';
++import { psql } from '../../db/lib.mjs';
++import { main } from '../ads-bindings.mjs';
++import { playAll, shrink } from '../ads-bindings-lib/children.mjs';
++import { environmentOf, isThere, openDatabases } from '../ads-bindings-lib/databases.mjs';
++import { SHARED_FAULTS } from '../ads-bindings-lib/faults.mjs';
++import { listedPlatforms, PLATFORMS } from '../ads-bindings-lib/registry.mjs';
++import { readKpi, repoRoot } from '../lib.mjs';
++
++const TOOL = join(repoRoot, 'tools', 'kpi');
++const PLATFORM_TESTS = 'packages/server/test/advertising/platforms';
++const made: string[] = [];
++let root = '';
++let folder = '';
++
++/** Registers a KPI: the selftest with other members. */
++function register(id: string, more: Record<string, unknown> = {}, file = `${id}.mjs`) {
++  const members = {
++    ...{ id, target: `${id} holds`, platforms: 'each', hidden: false, histories: 12 },
++    ...{ child: join(TOOL, 'ads-bindings-lib', 'selftest-child.ts'), ...more },
++  };
++  const from = JSON.stringify(join(TOOL, 'ads-bindings', 'selftest.mjs'));
++  writeFileSync(
++    join(folder, file),
++    `import selftest from ${from};\nexport default { ...selftest, ...${JSON.stringify(members)} };\n`,
++  );
++}
++
++/** A kit that holds only the names of its faults; the selftest's child knows how to plant them. */
++function writeKit(platform: string, faults: { name: string; kpis: string[] }[]) {
++  const dir = join(root, PLATFORM_TESTS, platform);
++  mkdirSync(dir, { recursive: true });
++  writeFileSync(
++    join(dir, 'kit.ts'),
++    `export const kit = ${JSON.stringify({ faults })} as const;\n`,
++  );
++}
++
++/** The command without databases: the sums need none. `runWhole` makes them, as the tool does. */
++async function run(line: string, more: Record<string, unknown> = {}) {
++  const said: string[] = [];
++  const say = (text: string) => said.push(text);
++  const open = async () => ({ create: () => 'none', drop() {}, dropAll() {} });
++  const code = await main(line.split(' ').filter(Boolean), { folder, root, say, open, ...more });
++  return { code, text: said.join('\n') };
++}
++async function runWhole(line: string) {
++  const names: string[] = [];
++  const open = async () => {
++    const databases = await openDatabases();
++    const create = () => {
++      const name = databases.create();
++      names.push(name);
++      expect(isThere(name)).toBe(true);
++      return name;
++    };
++    return { ...databases, create };
++  };
++  const ended = await run(line, { open });
++  for (const name of names) expect(name).toMatch(new RegExp(`^erp_adsb_${process.pid}_\\d+$`));
++  expect(names.filter(isThere)).toEqual([]);
++  return { ...ended, names };
++}
++
++const filesIn = (dir: string) =>
++  existsSync(dir)
++    ? (readdirSync(dir, { recursive: true, withFileTypes: true }) as import('node:fs').Dirent[])
++        .filter((e) => e.isFile())
++        .map((e) => join(e.parentPath, e.name).slice(dir.length + 1))
++        .sort()
++    : [];
++const logRows = () =>
++  existsSync(join(root, 'docs/KPI_LOG.md'))
++    ? readFileSync(join(root, 'docs/KPI_LOG.md'), 'utf8').split('\n').slice(2).filter(Boolean)
++    : [];
++const kept = (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8'));
++
++beforeEach(() => {
++  root = mkdtempSync(join(tmpdir(), 'ads-bindings-'));
++  folder = join(root, 'kpis');
++  for (const name of ['kpis', 'docs', 'autobuild']) mkdirSync(join(root, name));
++  vi.stubEnv('KAD_STEP', 'STEP1');
++});
++afterEach(() => {
++  vi.unstubAllEnvs();
++  rmSync(root, { recursive: true, force: true });
++});
++afterAll(() => {
++  for (const name of made) psql(`drop database if exists "${name}"`);
++});
++
++describe('arguments', () => {
++  it.each([
++    ['', /--only is missing/],
++    ['--only KT1 --platfrom meta', /platfrom[\s\S]*platforms: google, meta/],
++    ['--only KT1 meta', /meta[\s\S]*\[--gate\]/],
++    ['--only KAD99', /no KPI "KAD99"; there are KT1, KT2, KT3, KT4$/],
++    ['--only KT1', /needs --platform; there are google, .*linkedin, sample, all/],
++    ['--only KT1 --platform amazon', /no platform "amazon"; there are google/],
++    ['--only KT2 --platform meta', /no platform "meta"; there are tiktok, all/],
++    ['--only KT3 --platform meta', /without a platform/],
++    ['--only KT3 --histories 0', /--histories takes a whole number from 1 up; got "0"/],
++    ['--only KT3 --histories 1e2', /--histories takes/],
++    ['--only KT3 --seed x', /--seed takes/],
++    ['--only KT3 --children 0', /--children takes/],
++    ['--only KT3 --seed 1 --seed 2', /--seed is given twice/],
++    ['--only KT3 --plant nothing', /no planted fault "nothing"; there are seven_left_out, two_/],
++    ['--only KT1 --platform meta --plant all', /meta has no kit/],
++    ['--only KT4 --children 2', /alone, by one child/],
++    ['--only KT4 --histories 3', /no histories/],
++  ])('refuses "%s" with exit 2', async (line, said) => {
++    register('KT1');
++    register('KT2', { platforms: ['tiktok'] });
++    register('KT3', { platforms: 'none' });
++    register('KT4', { platforms: 'none', alone: true, histories: 0 });
++    const { code, text } = await run(line);
++    expect(text).toMatch(said);
++    expect(code).toBe(2);
++  });
++
++  it('fails the gate for an empty list of bindings', async () => {
++    register('KT1');
++    expect(await listedPlatforms()).toEqual([]);
++    expect(await run('--platform all --only KT1 --gate')).toEqual({
++      code: 1,
++      text: 'KT1: no binding',
++    });
++    expect((await run('--platform all --only KT1')).code).toBe(0);
++  });
++});
++
++describe('registration', () => {
++  it('reads the folder and refuses a second file of one id and a file that is no KPI', async () => {
++    register('KT1');
++    register('KT1', {}, 'other.mjs');
++    expect(await run('--only KT1')).toMatchObject({
++      code: 1,
++      text: /other\.mjs: another file has/,
++    });
++    rmSync(join(folder, 'other.mjs'));
++    register('KT2', { target: '', child: './gone.ts', faults: ['Loud'] }, 'broken.mjs');
++    const { text } = await run('--only KT1');
++    expect(text).toMatch(/broken\.mjs.*`target`.*`faults`.*`child`$/);
++  });
++
++  it('knows the built platforms and the shared faults, and does not name the selftest', async () => {
++    expect([...PLATFORMS].sort()).toEqual(Object.keys(ADS_PLATFORMS).sort());
++    expect(Object.keys(SHARED_FAULTS)).toEqual([
++      ...['raise_not_last', 'raise_in_create', 'unknown_budget_as_zero', 'answer_of_another'],
++      ...['marker_not_compared', 'facts_ignored', 'facts_hold_pause', 'answer_not_stored'],
++      ...['pause_waits_for_read', 'group_abroad_ignored'],
++    ]);
++    for (const { kpis, sentence } of Object.values(SHARED_FAULTS)) {
++      expect(kpis.length).toBeGreaterThan(0);
++      expect(sentence).toMatch(/^[A-Z].*\.$/);
++    }
++    const said: string[] = [];
++    await main([], { say: (text: string) => said.push(text) });
++    expect(said.join()).not.toContain('selftest');
++  });
++});
++
++describe('a measurement', () => {
++  it.each([1, 4])(
++    'is the same with %i children, under the two names of readings',
++    async (children) => {
++      register('KT1');
++      register('KT2', { platforms: 'none', keeps: 'kept' });
++      vi.stubEnv('SELFTEST_FAILS', '4,9');
++      const first = await run(`--only KT1 --platform meta --gate --children ${children}`);
++      const second = await run(`--only KT2 --seed 20 --gate --children ${children}`);
++      expect([first.code, second.code]).toEqual([1, 0]);
++      const failed = '2 failed: seed 4 another sum, seed 9 another sum';
++      expect(readKpi(root)).toEqual({
++        'KT1:meta': {
++          ...{ value: 2, target: 'KT1 holds', pass: false },
++          detail: `144 numbers added; ${failed}; seed 1, 12 histories`,
++        },
++        KT2: {
++          ...{ value: 0, target: 'KT2 holds', pass: true },
++          detail: '144 numbers added; seed 20, 12 histories',
++        },
++      });
++      const rows = logRows().map((row) => row.split(' | '));
++      expect(rows.map((cells) => cells.slice(1, 3).join(' '))).toEqual([
++        'STEP1 KT1:meta',
++        'STEP1 KT2',
++      ]);
++      expect(rows[0].slice(3).join()).toMatch(/^2: 144 numbers .*,target missed; node tools/);
++    },
++  );
++
++  it('takes the registered bindings for "all", and of them those the KPI names', async () => {
++    register('KT1', { histories: 2 });
++    register('KT2', { histories: 2, platforms: ['tiktok'] });
++    const listed = async () => ['meta', 'tiktok'];
++    for (const id of ['KT1', 'KT2']) {
++      const line = `--only ${id} --platform all --gate --children 1`;
++      expect((await run(line, { listed })).code).toBe(0);
++    }
++    expect(Object.keys(readKpi(root))).toEqual(['KT1:meta', 'KT1:tiktok', 'KT2:tiktok']);
++  });
++
++  it('points every database URL of a child at its own database', () => {
++    const urls = Object.entries(environmentOf('erp_adsb_1_1')).filter(([name]) =>
++      name.includes('DATABASE_URL'),
++    );
++    expect(urls.length).toBeGreaterThan(5);
++    for (const [, url] of urls) expect(new URL(String(url)).pathname).toBe('/erp_adsb_1_1');
++  });
++
++  it('keeps the first failing history of a kind, made smaller, where its platform is', async () => {
++    register('KT1');
++    register('KT2', { platforms: 'none', keeps: 'kept' });
++    vi.stubEnv('SELFTEST_FAILS', '4,9');
++    await run('--only KT1 --platform linkedin --children 1');
++    await run('--only KT1 --platform sample --children 1');
++    await run('--only KT2 --children 1');
++    const files = [
++      `${PLATFORM_TESTS}/linkedin/histories/KT1-4.json`,
++      `${PLATFORM_TESTS}/shared/sample/histories/KT1-4.json`,
++      'kept/KT2-4.json',
++    ];
++    expect(filesIn(root).filter((file) => file.endsWith('-4.json'))).toEqual(files.toSorted());
++    expect(filesIn(root).some((file) => file.endsWith('-9.json'))).toBe(false);
++    const { events, ...rest } = kept(files[0]);
++    expect(events).toEqual([7]);
++    expect(rest).toMatchObject({ kpi: 'KT1', platform: 'linkedin', plant: null, seed: 4 });
++    expect(rest).toMatchObject({ finding: 'another sum', failsAgainAlone: true, drawn: 12 });
++  });
++
++  it('writes nothing for the sample, a planted fault and fewer histories', async () => {
++    register('KT1');
++    writeKit('meta', []);
++    const lines = ['sample', 'meta --histories 11', 'meta --plant seven_left_out'];
++    for (const line of lines)
++      expect((await run(`--only KT1 --gate --children 1 --platform ${line}`)).code).toBe(0);
++    expect(readKpi(root)).toEqual({});
++    expect(logRows()).toEqual([]);
++  });
++
++  it('asks a KPI without histories once', async () => {
++    register('KT4', { platforms: 'none', alone: true, histories: 0 });
++    expect((await run('--only KT4 --gate')).code).toBe(0);
++    expect(readKpi(root).KT4).toMatchObject({
++      value: 0,
++      detail: expect.stringMatching(/^12 numbers/),
++    });
++  });
++
++  it.each([1, 2])('never passes when a child dies (%i children)', async (children) => {
++    register('KT2', { platforms: 'none', keeps: 'kept' });
++    vi.stubEnv('SELFTEST_DIES', '5');
++    const { code, names } = await runWhole(`--only KT2 --children ${children}`);
++    expect(code).toBe(1);
++    // The dead child's place is taken by a new one, with a new database.
++    expect(names.length).toBe(children + 1);
++    expect(readKpi(root).KT2).toMatchObject({ value: null, pass: false });
++    expect(readKpi(root).KT2.detail).toMatch(
++      /11 of 12 histories answered; seed 5: the child died, SIGKILL/,
++    );
++  });
++});
++
++describe('planted faults', () => {
++  it.each([1, 4])(
++    'finds each at its first history with %i children, files in .tmp alone',
++    async (children) => {
++      register('KT1', { histories: 60 });
++      writeKit('meta', [{ name: 'nobody_finds', kpis: ['KT9'] }]);
++      const before = filesIn(root);
++      const { code, text } = await run(
++        `--only KT1 --platform meta --plant all --gate --children ${children}`,
++      );
++      expect(code).toBe(0);
++      expect(text.split('\n').slice(-2)).toEqual([
++        'KT1:meta, seven_left_out: found by history 1 of 60 (seed 1): another sum',
++        'KT1:meta, two_nines_as_one: found by history 19 of 60 (seed 19): another sum',
++      ]);
++      const now = filesIn(root).filter((file) => !before.includes(file));
++      expect(now).toEqual([
++        '.tmp/ads-bindings/KT1-seven_left_out-1.json',
++        '.tmp/ads-bindings/KT1-two_nines_as_one-19.json',
++      ]);
++      expect(now.map((file) => kept(file).events)).toEqual([[7], [9, 9]]);
++    },
++  );
++
++  it('plays all histories for one nobody finds, names it and fails the gate', async () => {
++    register('KT1');
++    writeKit('meta', [{ name: 'nobody_finds', kpis: ['KT1'] }]);
++    const line = '--only KT1 --platform meta --plant';
++    const { code, text } = await run(`${line} all --gate --children 1`);
++    expect(code).toBe(1);
++    expect(text).toMatch(/KT1:meta, seven_left_out: found/);
++    expect(text).toMatch(/KT1:meta, nobody_finds: NOT FOUND in 12 histories/);
++    expect((await run(`${line} nobody_finds --children 1`)).code).toBe(0);
++  });
++
++  it('takes one that changes nothing, and a child that dies, for an error', async () => {
++    register('KT1', { faults: ['changes_nothing'] });
++    writeKit('meta', []);
++    const line = '--only KT1 --platform meta --plant all --children 1';
++    const { code, text } = await run(line);
++    expect(code).toBe(1);
++    expect(text).toMatch(/the planted fault changes_nothing changed nothing/);
++    expect(text).not.toMatch(/NOT FOUND|found by/);
++    register('KT2', { faults: ['nobody_finds'] });
++    vi.stubEnv('SELFTEST_DIES', '5');
++    const dead = await run('--only KT2 --platform meta --plant all --children 1');
++    expect(dead.code).toBe(1);
++    expect(dead.text).not.toMatch(/NOT FOUND|found by/);
++  });
++
++  it('does not count a history that fails without the fault too, nor a list without faults', async () => {
++    register('KT1', { faults: ['nobody_finds'] });
++    register('KT2', { faults: [] });
++    writeKit('meta', []);
++    vi.stubEnv('SELFTEST_FAILS', '5');
++    const { code, text } = await run('--only KT1 --platform meta --plant all --gate --children 1');
++    expect(code).toBe(1);
++    expect(text).toMatch(/found by history 5 of 12 .*, but it fails without the fault too/);
++    expect((await run('--only KT2 --platform meta --plant all --gate')).code).toBe(1);
++  });
++
++  it('names the shared faults nobody plants yet', async () => {
++    register('KAD29');
++    writeKit('meta', []);
++    const { text } = await run('--only KAD29 --platform meta --plant seven_left_out --children 1');
++    expect(text).toMatch(/not planted in this run: answer_not_stored/);
++  });
++});
++
++describe('the parts', () => {
++  it('waits for earlier histories, kills later ones and gives up after three deaths', async () => {
++    const waits = new Map<number, (answer: unknown) => void>();
++    const killed: number[] = [];
++    const asked: number[] = [];
++    const use = {
++      start: () => ({
++        at: -1,
++        kill() {
++          killed.push(this.at);
++          waits.get(this.at)?.({ died: 'killed' });
++        },
++      }),
++      stop: async () => {},
++      ask: (child: { at: number }, number: number) => {
++        child.at = number;
++        asked.push(number);
++        return new Promise((resolve) => waits.set(number, resolve));
++      },
++    };
++    const all = playAll([0, 1, 2, 3, 4, 5], { ...use, children: 3, endsAtFirst: true });
++    waits.get(1)?.({ finding: 'wrong' });
++    await vi.waitFor(() => expect(killed).toEqual([2]));
++    waits.get(0)?.({ finding: 'wrong' });
++    const { first, answers } = await all;
++    expect({ first, known: [...answers.keys()], asked }).toEqual({
++      first: 0,
++      known: [0],
++      asked: [0, 1, 2],
++    });
++    const dead = await playAll([0, 1, 2, 3, 4], {
++      ...{ children: 1, endsAtFirst: false, start: () => ({}), stop: async () => {} },
++      ask: async () => ({ died: 'exit 1' }),
++    });
++    expect([...dead.answers.keys()]).toEqual([0, 1, 2]);
++  });
++
++  it('leaves out every event that is not needed, and ends when its time is over', async () => {
++    const needs = async (events: number[]) => events.includes(3) && events.includes(8);
++    const events = Array.from({ length: 10 }, (_, n) => n);
++    expect(await shrink(events, needs, () => false)).toEqual([3, 8]);
++    let left = 3;
++    expect(await shrink(events, needs, () => left-- <= 0)).toEqual(events.slice(3));
++  });
++});
++
++describe('a signal', () => {
++  it.each([
++    ['SIGTERM', 143],
++    ['SIGINT', 130],
++  ] as const)(
++    '%s ends the children and drops the databases of the run, no other',
++    async (signal, code) => {
++      const line = ['ads-bindings.mjs', '--only', 'selftest', '--children', '2'];
++      const env = { ...process.env, SELFTEST_HANGS: '1,2' };
++      const tool = spawn(process.execPath, line, { cwd: TOOL, env, stdio: 'ignore' });
++      const ended = new Promise((resolve) => tool.once('exit', resolve));
++      const name = (n: number) => `erp_adsb_${tool.pid}_${n}`;
++      made.push(name(2), name(9));
++      // One with the name of its next database, and one it would never come to.
++      psql(`create database "${name(2)}" template template0`);
++      psql(`create database "${name(9)}" template template0`);
++      const childrenOf = () =>
++        spawnSync('pgrep', ['-P', String(tool.pid), '-f', 'selftest-child'], { encoding: 'utf8' })
++          .stdout.split('\n')
++          .filter(Boolean);
++      await vi.waitFor(() => expect(childrenOf()).toHaveLength(2), { timeout: 4000, interval: 50 });
++      const children = childrenOf().map(Number);
++      expect([1, 2, 3, 9].map((n) => isThere(name(n)))).toEqual([true, true, true, true]);
++      tool.kill(signal);
++      expect(await ended).toBe(code);
++      expect([1, 2, 3, 9].map((n) => isThere(name(n)))).toEqual([false, true, false, true]);
++      // Nobody collects a dead child whose parent is gone in some containers: it stays as a zombie.
++      const states = () =>
++        spawnSync('ps', ['-o', 'stat=', '-p', children.join()], { encoding: 'utf8' });
++      await vi.waitFor(() => expect(states().stdout).toMatch(/^(Z\S*\s*)*$/));
++    },
++  );
++});

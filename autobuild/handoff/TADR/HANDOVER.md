@@ -100,3 +100,17 @@ Where this section differs from the text above, it wins.
 - Order 1263: 06a, 12a and 03 run the tests of their packages and of those that use them (`C start <step> packages`); the whole verify runs at 07a and 05a. `full.sh` serves both.
 - Free steps, in this order: 06a, 12a, 07a, 03, 05a. 02g waits for the cap rule, 04 and later for TADS and TADM.
 - Answers of the owner (order 1270, points 14 to 16) change nothing in these steps: the rule "United States only" of 05a stays (order 1103).
+
+## Parked on 1 January 2027, 02:40 UTC (board order 1343)
+
+**14 of 39 steps are closed**; new since the takeover: 06a and 12a, both reviewed. Work goes on from 5 January (chains A, C, D) or 7 January, 21:00 UTC (chain E).
+
+- **Open: TADRS07a**, built, whole verify and review owed. Start with `OPEN-07a.md`.
+- **Free steps left after it:** 03 (review on Fable: it limits spending), 05a (whole verify, review on Fable). Then push, hand-over, tell the chain session. 02g waits for the cap rule, 04 and later for TADS and TADM in `main`.
+- The check-in `trig_01M8dscGRRD7n4Kf3tjeMgsw` is switched off. No server and no run is left.
+- `main` 2efc83bb8f is merged in. Take a newer one only between two steps.
+- **How long here:** the packages run of 06a (server and its users) took 65 minutes, that of 12a 14 minutes; the whole verify was not run since the takeover.
+- 12a was replanned once: a second test counts the fleet's rules (`packages/server-admin/test/lifecycle/alert-rules.test.ts`). The briefs of 09 and 12b own it now too.
+- **For TADRS04:** requirement Q41.2213 says four fifths at every platform. The settled thresholds are 80 % at Meta, Microsoft and LinkedIn, but 73 % at Google and TikTok (15,360 requests; 80 % would be 16,800). The alert comes a little early there, which is the safe side; decide whether the spec or the number changes.
+- On the last day of a month, 22:00 to 24:00 UTC, `packages/server-admin/test/lifecycle/archive.test.ts` is red on `main` (order 1297).
+- No private point is open from this stretch.
