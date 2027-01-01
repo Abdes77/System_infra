@@ -1365,6 +1365,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 334, T15I, invoices with e-invoicing (built by chain F by orders 1236 and 1261; the claim still stands on chain C), chain f. Deploy: platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards; invoicing.core stays in no plan
 
 ## Who builds what
 
@@ -1430,7 +1431,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1338; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1338; 14 places
 - e: last heard from 2027-01-01T01:40Z, orders read 1335 of 1338; 26 places
-- f: last heard from 2027-01-01T02:17Z, orders read 1338 of 1338; 27 places
+- f: last heard from 2027-01-01T02:18Z, orders read 1338 of 1338; 27 places
 
 ## Held by the owner
 

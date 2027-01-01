@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T02:17:22.987Z",
+   "beat": "2027-01-01T02:18:40.284Z",
    "slots": 27,
    "read": 1338
   }
@@ -539,6 +539,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 334,
+   "what": "T15I, invoices with e-invoicing (built by chain F by orders 1236 and 1261; the claim still stands on chain C)",
+   "branch": "claude/final-build-t15i-f",
+   "chain": "f",
+   "deploy": "platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards; invoicing.core stays in no plan",
+   "at": "2027-01-01T02:18:40.284Z"
   }
  ],
  "laneHeadSince": "2026-12-31T18:40:57.023Z",
