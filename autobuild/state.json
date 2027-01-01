@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhSD6LR4oup8rzJ2zT",
   "lean": false,
   "current": {
     "id": "TUI01S23",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "a202eb9f715947a0fb83f0cf7babb03a4ef0d5a9",
     "issued": false,
-    "issued_at": "2027-01-01T01:54:54Z"
+    "issued_at": "2027-01-01T02:47:00Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI01S10": {
@@ -173,6 +175,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2027-01-01T02:46:57Z",
-  "reason": "main is merged before S23 is built"
+  "taken_over_at": "2027-01-01T02:46:57Z"
 }
