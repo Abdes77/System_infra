@@ -479,6 +479,17 @@ export function MembersPage() {
                         >
                           {t('members.changeRoles')}
                         </Button>
+                        {me.data?.features.includes('access.explain') ? (
+                          <Button asChild size="sm" variant="outline">
+                            <Link
+                              to={'/settings/access-explain' as string}
+                              search={{ member: m.userId } as never}
+                              aria-label={t('access:explain.openFor', { name: m.name || m.email })}
+                            >
+                              {t('access:explain.open')}
+                            </Link>
+                          </Button>
+                        ) : null}
                         {me.data?.features.includes('org.units') ? (
                           <Button
                             type="button"

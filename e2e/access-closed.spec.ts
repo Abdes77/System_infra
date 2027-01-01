@@ -1,25 +1,16 @@
 // What a person without the right learns of the access screens of track TUI02 (KU2c): nothing, by
-// address or by call. A member without rights; an admin whose workspace has none of the keys; an
-// admin whose role hides a field; and the two screens that are not there yet, for whom has every
-// right. The members of `nordic` are kept by the server for 30 s after a request of theirs: the
-// lesser admin is `viewer@`, and what depends on new roles is asked for with `expect.poll`.
+// address or by call. A member without rights; an admin whose workspace has none of the keys; and an
+// admin whose role hides a field. The members of `nordic` are kept by the server for 30 s after a
+// request of theirs: the lesser admin is `viewer@`, and what depends on new roles is asked for with
+// `expect.poll`.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { call, settingsNames, signIn, tenantHost, unique } from './helpers';
-import {
-  adminSession,
-  COMPANY_PHONE,
-  COMPANY_TYPE,
-  NORDIC,
-  ok,
-  putBack,
-  signInAdmin,
-} from './unit-field';
+import { adminSession, COMPANY_PHONE, COMPANY_TYPE, NORDIC, ok, putBack } from './unit-field';
 
 const GLOBEX = tenantHost('globex');
-/** The name of a company, in the template, and the page of one. */
+/** The name of a company, in the template. */
 const COMPANY_NAME = '0190f200-0000-7000-8000-000000011101';
-const COMPANY_PAGE = '0190f200-0000-7000-8000-000000003005';
 const DAY = new Date().toISOString().slice(0, 10);
 const EXPORT = `/api/audit/export?from=${DAY}&to=${DAY}T23:59:59.999Z&format=csv`;
 
@@ -297,58 +288,4 @@ test('an admin whose role hides a field meets neither its name nor its value', a
   expect(file.status).toBe(200);
   expect(file.text).toContain(made.id);
   hidden(file.text);
-});
-
-test('the screens of the second part are not there', async ({ page }) => {
-  const { person, recordId } = await realIds();
-  await signInAdmin(page);
-  expect((await call(page, NORDIC, 'me.get')).data.features).toContain('access.explain');
-  /** Nothing drawn, and no name or address of a control, speaks of the two screens. */
-  const nothingLeadsThere = async () => {
-    const said = await page.locator('body').evaluate((body) => {
-      const of = (name: string) =>
-        [...body.querySelectorAll(`[${name}]`)].map((e) => e.getAttribute(name));
-      return [body.innerText, ...['aria-label', 'title', 'href', 'placeholder'].flatMap(of)];
-    });
-    expect(said.join('\n')).not.toMatch(/check access|who can see|access-explain/i);
-  };
-
-  const ids = new URLSearchParams({
-    member: person('branch@nordic.test').userId,
-    type: COMPANY_TYPE,
-    record: recordId,
-  });
-  await expectNotFound(page, NORDIC, '/settings/access-explain');
-  await expectNotFound(page, NORDIC, `/settings/access-explain?${ids}`);
-
-  const names = await settingsNames(page, NORDIC);
-  expect(names).toEqual(expect.arrayContaining(['Members', 'Network', 'Audit log']));
-  await nothingLeadsThere();
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await nothingLeadsThere();
-
-  // --- A member: the row and each of its dialogs.
-  await page.goto(`http://${NORDIC}/settings/members`);
-  const row = page.locator('[data-member="branch@nordic.test"]');
-  await expect(row).toBeVisible();
-  await nothingLeadsThere();
-  const buttons = row.getByRole('button');
-  const count = await buttons.count();
-  expect(count).toBe(3);
-  for (let i = 0; i < count; i += 1) {
-    await buttons.nth(i).click();
-    await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
-    await nothingLeadsThere();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  }
-
-  // --- A record: its page has these buttons and no menu.
-  await page.goto(`http://${NORDIC}/p/${COMPANY_PAGE}?item=${recordId}`);
-  const detail = main(page).locator('[data-slot="detail-block"]');
-  await expect(detail.locator('[data-slot="detail-section"]').first()).toBeVisible();
-  await expect(detail.locator('[data-slot="detail-pdf"]')).toBeVisible();
-  await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0);
-  await nothingLeadsThere();
 });
