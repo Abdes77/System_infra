@@ -565,7 +565,7 @@ describe('later files in state B', () => {
         },
       });
       expect(after).toEqual(['0']);
-      expect(ran.namedAdmin).toEqual([{ database: db.name, name: '9410_names.sql' }]);
+      expect(ran.namedAdmin).toEqual([{ database: db.name, name: '9410_names.sql', takes: true }]);
       expect(lines.slice(-2)).toEqual([
         `migrate: tenant/9410_names.sql names erp_admin, and ${db.name} is in state B: ` +
           'what the file takes from erp_admin was not taken from erp_ops',

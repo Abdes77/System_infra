@@ -1,7 +1,15 @@
 // What the tests of the rights of erp_ops share (T12HS02a): migrate runs over one scratch database
 // (both sides in one) or two, more files after those of the checkout, what a role holds, and a private
 // cluster for the cases that change a role itself.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
@@ -10,7 +18,12 @@ import { envOf, startCluster } from '../../../../tools/standby/pg-local.mjs';
 import type { Change, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import { JSON_TYPES } from '../../src/json-types.ts';
-import { type MigrateOptions, type MigrateResult, migrate } from '../../src/migrate.ts';
+import {
+  defaultMigrationsDir,
+  type MigrateOptions,
+  type MigrateResult,
+  migrate,
+} from '../../src/migrate.ts';
 import {
   type ReachDifference,
   type ReachState,
@@ -175,6 +188,33 @@ export function tenantFiles(): (files: Record<string, string>) => MigrateOptions
       writeFileSync(join(dir, name), sql);
       return { kind: 'tenant' as const, path: join(dir, name) };
     });
+}
+
+/**
+ * A migrate run with the platform files and those tenant files of the checkout that `keep` takes, for
+ * files that arrive later than others: the names of the tenant files it applied, and its lines.
+ */
+export function someTenantFiles(): (
+  env: Env,
+  keep: (name: string) => boolean,
+) => Promise<{ applied: string[]; lines: string[] }> {
+  const folders: string[] = [];
+  afterAll(() => {
+    for (const dir of folders) rmSync(dir, { recursive: true, force: true });
+  });
+  return async (env, keep) => {
+    const dir = mkdtempSync(join(tmpdir(), 'erp-t12h-some-'));
+    folders.push(dir);
+    symlinkSync(join(defaultMigrationsDir, 'platform'), join(dir, 'platform'));
+    mkdirSync(join(dir, 'tenant'));
+    for (const name of readdirSync(join(defaultMigrationsDir, 'tenant'))) {
+      if (name.endsWith('.sql') && keep(name)) {
+        copyFileSync(join(defaultMigrationsDir, 'tenant', name), join(dir, 'tenant', name));
+      }
+    }
+    const { applied, lines } = await run(env, { migrationsDir: dir });
+    return { applied: applied.filter((a) => a.kind === 'tenant').map((a) => a.name), lines };
+  };
 }
 
 /** A tenant of a scratch database that holds both sides, by a connection of the migrator. */

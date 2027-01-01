@@ -1,6 +1,7 @@
 // The rule of the migrations check about the staff roles (T12HS05): a new tenant file that names
 // `erp_admin` or `erp_ops` fails; one that asks `staff_reach.staff_role()`, a comment, a listed file
-// and a platform file pass.
+// and a platform file pass. And the rule about `tenant_fn.rule_of_restore` (T12H repair 8): who makes it
+// again asks `staff_role()` in it, in a file behind 4581.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -90,5 +91,55 @@ describe('migrations check: the staff roles', () => {
       'packages/db/migrations/tenant/9002_names.sql',
     ]);
     expect(r.stderr).toContain('may name neither staff role nor staff_role()');
+  });
+});
+
+describe('migrations check: the rule of the restore functions', () => {
+  const rule = (body: string, head = 'create or replace function tenant_fn.rule_of_restore') =>
+    `${head}(p_table pg_catalog.text) returns pg_catalog.text\nlanguage plpgsql as $fn$\n` +
+    `begin\n${body}\nend\n$fn$;\n`;
+  const ASKS = `  return pg_catalog.has_table_privilege(staff_reach.staff_role(), 'tenant.a', 'INSERT')::text;`;
+  const ALWAYS = `  return 'replace';`;
+
+  it('passes the five files before 4581, 4581 itself and a later file that asks staff_role()', () => {
+    put('tenant/3811_restore_rule.sql', rule(ALWAYS, 'create function tenant_fn.rule_of_restore'));
+    put('tenant/3815_restore_rule_documents.sql', rule(ALWAYS));
+    put('tenant/4581_restore_rule_staff_role.sql', rule(ASKS));
+    put('tenant/4583_restore_rule_more.sql', rule(ASKS));
+    put('tenant/9001_other.sql', rule(ALWAYS, 'create function tenant_fn.rule_of_restore_of'));
+    put('tenant/9002_comment.sql', `-- ${rule(ALWAYS).split('\n')[0]}\nselect 1;\n`);
+    put('tenant/9003_asks_nothing.sql', `select tenant_fn.rule_of_restore('a');\n`);
+    const r = run();
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+  });
+
+  it('fails one that does not ask it in the function itself, however it is written', () => {
+    put('tenant/9001_always.sql', rule(ALWAYS));
+    put('tenant/9002_comment.sql', rule(`  -- staff_reach.staff_role()\n${ALWAYS}`));
+    put(
+      'tenant/9003_elsewhere.sql',
+      `${rule(ALWAYS, 'CREATE FUNCTION "tenant_fn"."rule_of_restore"')}select staff_reach.staff_role();\n`,
+    );
+    put('tenant/9004_path.sql', rule(ALWAYS, 'create or replace function\n  rule_of_restore'));
+    put('tenant/9005_second.sql', `${rule(ASKS)}${rule(ALWAYS)}`);
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(failing(r.stderr)).toEqual([
+      'packages/db/migrations/tenant/9001_always.sql:1',
+      'packages/db/migrations/tenant/9002_comment.sql:1',
+      'packages/db/migrations/tenant/9003_elsewhere.sql:1',
+      'packages/db/migrations/tenant/9004_path.sql:1',
+      'packages/db/migrations/tenant/9005_second.sql:7',
+    ]);
+    expect(r.stderr).toContain('without asking staff_reach.staff_role()');
+  });
+
+  it('fails one in a file that runs before 4581 on a new database', () => {
+    put('tenant/3816_early.sql', rule(ASKS));
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(failing(r.stderr)).toEqual(['packages/db/migrations/tenant/3816_early.sql:1']);
+    expect(r.stderr).toContain('in a file before 4581');
   });
 });

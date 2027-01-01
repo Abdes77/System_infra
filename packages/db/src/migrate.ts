@@ -88,8 +88,11 @@ export interface MigrateResult {
   retries: number;
   /** What the generated-migrations phase did; absent when it was skipped. */
   generated?: ApplyGeneratedResult;
-  /** The tenant files applied to a database in state B that name `erp_admin`; absent when none. */
-  namedAdmin?: { database: string; name: string }[];
+  /**
+   * The tenant files applied to a database in state B that name `erp_admin`, and whether each may take a
+   * right from it (`takesFromAdmin`); absent when none.
+   */
+  namedAdmin?: { database: string; name: string; takes: boolean }[];
 }
 
 /** A database in state B whose `erp_ops` is missing or no safe role: the run did its work and fails. */
@@ -467,6 +470,24 @@ export function namesAdmin(file: { sql: string }): boolean {
   return /\berp_admin\b/.test(withoutComments(file.sql));
 }
 
+/** One plain role after another behind `from`, to the end of the statement. */
+const plainTargets = /\bfrom\s+("?\w+"?(?:\s*,\s*"?\w+"?)*)\s*(?:cascade|restrict)?\s*$/i;
+
+/**
+ * Whether a file that names `erp_admin` may take a right from it: a `revoke` from that role, or from one
+ * that the text does not name (`%I`, a variable). One whose every `revoke` names other roles takes none.
+ */
+export function takesFromAdmin(file: { sql: string }): boolean {
+  const revokes = withoutComments(file.sql).match(/\brevoke\b[^;]*/gi) ?? [];
+  return (
+    namesAdmin(file) &&
+    revokes.some((revoke) => {
+      const targets = plainTargets.exec(revoke)?.[1];
+      return targets === undefined || /\berp_admin\b/i.test(targets);
+    })
+  );
+}
+
 /** Names the scratch databases of the tests (`<prefix><unix seconds>_<8 hex>`) and a template being built. */
 const SCRATCH_DATABASE = /^erp_(?:[a-z0-9_]+_[0-9]{10}_[0-9a-f]{8}|tpl_[0-9a-f]{16}_new_[0-9]+)$/;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -651,7 +672,8 @@ async function migrateDatabase(
           result.applied.push({ database, kind: file.kind, name: file.name });
           s.log(`migrate: applied ${key} to ${database}`);
           if (state === 'B' && file.kind === 'tenant' && namesAdmin(file)) {
-            result.namedAdmin = [...(result.namedAdmin ?? []), { database, name: file.name }];
+            const named = { database, name: file.name, takes: takesFromAdmin(file) };
+            result.namedAdmin = [...(result.namedAdmin ?? []), named];
           }
         }
       }
@@ -715,12 +737,14 @@ export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
   }
 }
 
-/** Names each file that wanted to take something from `erp_admin` where `erp_ops` holds the rights. */
+/** Names each file that names `erp_admin` where `erp_ops` holds the rights, and what that means. */
 function tellNamedAdmin(result: MigrateResult, s: Settings): void {
-  for (const { database, name } of result.namedAdmin ?? []) {
+  for (const { database, name, takes } of result.namedAdmin ?? []) {
     const line =
-      `migrate: tenant/${name} names erp_admin, and ${database} is in state B: what the file takes ` +
-      'from erp_admin was not taken from erp_ops';
+      `migrate: tenant/${name} names erp_admin, and ${database} is in state B: ` +
+      (takes
+        ? 'what the file takes from erp_admin was not taken from erp_ops'
+        : 'it takes nothing from erp_admin, but code of it that asks what erp_admin may do finds no right');
     s.log(line);
     if (s.onGitHub) s.log(`::warning::${line}`);
   }

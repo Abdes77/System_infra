@@ -5602,7 +5602,8 @@ in the drain is logged (`drain.error`, step `schedules`) and the pass still disp
 `processed_at is null and attempts < 10` exists that the role may point at (client: not
 `job.staff.*`; admin: only those), one `commitChange` (action `jobs.rebuild`, object `jobs` /
 tenant id, request id `jobs:rebuild`, event `jobs.rebuilt`) writes a pointer per such row with
-`run_at` the later of `available_at` and now. It resolves to `{ tenants, pointers }`; the
+`run_at` the later of `available_at` and now. The audit detail and the event name the role that wrote
+(`client`, `admin`, or `ops` by the reach of a database). It resolves to `{ tenants, pointers }`; the
 command prints a line per tenant and the totals and exits 1 on an invalid tenant id. The command
 runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
 

@@ -7,7 +7,15 @@
 //
 // The file has a database of its own in state B (`scratchInState`); a "host" is the environment the
 // process has at that moment. A database that is off is asked anew each time, so none keeps an answer.
-import { authDb, commitChange, getTenantDb, setDbRole, withTickReach } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  authDb,
+  commitChange,
+  getTenantDb,
+  OUTBOX_SOURCE,
+  setDbRole,
+  withTickReach,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue, type QueueJob } from '@erp/db/queue';
 import { type ScratchInState, scratchInState } from '@erp/db/testing';
@@ -385,6 +393,21 @@ describe('rebuildPointers by reach', () => {
     expect([first.has(refs.tenant), first.has(refs.staff)]).toEqual([true, false]);
     expect(await rebuildPointers({ ...base, topics: 'staff' })).toMatchObject({ tenants: 1 });
     expect((await pointed()).has(refs.staff)).toBe(true);
+    // The audit rows and the events name the role that wrote, not the one the caller asked with.
+    const said = await owned(
+      `select 'audit' as at, detail->>'role' as role, detail->>'topics' as topics
+         from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid and a.action = 'jobs.rebuild'
+       union all
+       select 'event', payload->>'role', payload->>'topics'
+         from ${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid and o.topic = 'jobs.rebuilt'
+       order by 1, 3`,
+      [tenantId],
+    );
+    expect(said).toEqual(
+      ['audit', 'event'].flatMap((at) =>
+        ['staff', 'tenant'].map((topics) => ({ at, role: 'ops', topics })),
+      ),
+    );
   });
 
   it('refuses the staff topics as erp_client before any connection', async () => {

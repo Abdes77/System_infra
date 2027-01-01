@@ -71,7 +71,8 @@ export async function checkLines(sql) {
 
 /**
  * The tenant files of this build that name `erp_admin` and were applied to the database of `sql` since
- * it is in state B, one line each: what such a file takes from `erp_admin`, `erp_ops` still holds.
+ * it is in state B, one line each: what such a file takes from `erp_admin`, `erp_ops` keeps until a
+ * later file takes it from `staff_reach.staff_role()`.
  */
 export async function namedSinceLines(sql) {
   if ((await reachState(sql)) !== 'B') return [];

@@ -13,7 +13,8 @@
 // of functions (`PLATFORM_FUNCTIONS`) and nothing else, in either state.
 //
 // A right through a membership of `erp_admin` (`pg_read_all_data`, say) would become a standing grant
-// of `erp_ops`: while `erp_admin` is not a plain role nothing is given.
+// of `erp_ops`: while `erp_admin` is not a plain role nothing is given, nor while `erp_ops` is not a
+// safe one. What `erp_ops` holds beyond `erp_admin` is taken all the same (`narrowsOps`).
 //
 // State B: a right that `erp_ops` lost although the list holds it is never given again by a run, only
 // reported, because it may be what somebody took away; a role made anew (another oid) lost everything
@@ -127,7 +128,13 @@ interface Row extends ReachDifference {
   target: string;
   /** Of a policy: the roles it shall name, as SQL writes them; null when only `erp_ops` is left. */
   roles: string | null;
+  /** A restrictive policy, which takes rows away from the roles it names. */
+  restrictive?: boolean;
 }
+
+/** Whether mending `row` leaves `erp_ops` with less: what may be done whoever the role is. */
+const narrowsOps = (row: ReachDifference & { restrictive?: boolean }): boolean =>
+  (row.change === 'beyond') !== (row.restrictive === true);
 
 // `$1`: whether the tenant side is compared; `$2`: the functions of the platform side.
 //
@@ -235,7 +242,7 @@ const COMPARE = `
     select pg_catalog.format('%I.%I', ns.nspname, c.relname) as object,
            pg_catalog.format('%I', p.polname) as name,
            ids.admin = any (p.polroles) and ns.tenant_side as want,
-           ids.ops = any (p.polroles) as held,
+           ids.ops = any (p.polroles) as held, not p.polpermissive as restrictive,
            (select pg_catalog.string_agg(pg_catalog.format('%I', r.rolname), ', '
                                          order by pg_catalog.array_position(p.polroles, r.oid))
               from pg_catalog.pg_roles r
@@ -245,18 +252,18 @@ const COMPARE = `
            join ns on ns.id = c.relnamespace
   )
   select kind, object, "right", object as target, null as roles,
-         case when want then 'lacks' else 'beyond' end as change
+         case when want then 'lacks' else 'beyond' end as change, false as restrictive
     from rights where want <> held
   union all
-  select kind, object, v || ' WITH GRANT OPTION', object, null, 'beyond' from options
+  select kind, object, v || ' WITH GRANT OPTION', object, null, 'beyond', false from options
   union all
   select 'default', objects || case when target = '' then '' else ' in schema ' || target end,
-         "right", target, null, case when want then 'lacks' else 'beyond' end
+         "right", target, null, case when want then 'lacks' else 'beyond' end, false
     from defaults where coalesce(want, false) <> held
   union all
   select 'policy', object, name, object,
          case when want then others || ', erp_ops' else others end,
-         case when want then 'lacks' else 'beyond' end
+         case when want then 'lacks' else 'beyond' end, restrictive
     from policies where want <> held
    order by 1, 2, 3`;
 
@@ -501,22 +508,60 @@ function isBusy(error: unknown): boolean {
 /** How often the comparison is repeated: a right taken from a table can leave a column lacking. */
 const ROUNDS = 3;
 
-/** Mends every right of `rows` and what then still differs; answers the policies that differ. */
+/**
+ * Mends every right of `first` and what then still differs, of what `mends` takes (default: all);
+ * answers what of that still differs, the policies among it.
+ */
 async function writeRights(
   tx: Tx,
   tenantSide: boolean,
   first: Row[],
+  mends: (row: Row) => boolean = () => true,
 ): Promise<{ written: Row[]; left: Row[] }> {
-  let rows = first;
+  let rows = first.filter(mends);
   const written: Row[] = [];
   for (let round = 0; round < ROUNDS; round++) {
     const statements = statementsOf(rows);
     if (statements.length === 0) break;
     await run(tx, statements);
     written.push(...rows.filter((row) => row.kind !== 'policy'));
-    rows = await compare(tx, tenantSide);
+    rows = (await compare(tx, tenantSide)).filter(mends);
   }
   return { written, left: rows };
+}
+
+const differenceKey = (d: ReachDifference): string =>
+  [d.kind, d.object, d.right, d.change].join('\0');
+
+/**
+ * While nothing may be given to `erp_ops`: takes from it what it holds beyond its measure. A table of a
+ * new file comes with the rights of the default privileges, and what the file then took from
+ * `erp_admin` would stay with a role the run itself calls unsafe. Answers what was taken and what no
+ * revoke takes (a right through a membership, say).
+ */
+async function takeBeyond(tx: Tx, tenantSide: boolean): Promise<{ taken: Row[]; left: Row[] }> {
+  const first = (await compare(tx, tenantSide)).filter(narrowsOps);
+  if (first.length === 0) return { taken: [], left: [] };
+  const { left: rest } = await writeRights(tx, tenantSide, first, narrowsOps);
+  await changePolicies(
+    tx,
+    rest.filter((row) => row.kind === 'policy'),
+  );
+  const left = (await compare(tx, tenantSide)).filter(narrowsOps);
+  const stays = new Set(left.map(differenceKey));
+  return { taken: first.filter((row) => !stays.has(differenceKey(row))), left };
+}
+
+/** Whether a default privilege of `erp_migrator` names `erp_ops`: it gives with every new object. */
+async function givenByDefault(sql: ISql): Promise<boolean> {
+  const [row] = await sql.unsafe(
+    `select exists (select from pg_catalog.pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a
+                     where d.defaclrole = (select oid from pg_catalog.pg_roles
+                                            where rolname = 'erp_migrator')
+                       and a.grantee = (select oid from pg_catalog.pg_roles
+                                         where rolname = 'erp_ops')) as given`,
+  );
+  return row?.given === true;
 }
 
 /** Why nothing is given to `erp_ops`, or null. */
@@ -558,9 +603,11 @@ async function attempt(tx: Tx, work: (sp: Tx) => Promise<void>): Promise<void> {
  * stops later leaves nothing unequal behind. `state` is the one the
  * transaction reads under the lock. Tried once: when a table of a policy is in use, or another
  * session changes the same catalog row, that part is undone (a savepoint) and left to the pass, for
- * a failure here would count as one of the file. Nothing happens while `erp_ops` is missing or not
- * safe; a new database gives PUBLIC the right to temporary objects until migration 0095, so there
- * the role is not safe before that file.
+ * a failure here would count as one of the file. While `erp_ops` is not safe, or `erp_admin` not
+ * plain, nothing is given, and only what `erp_ops` holds beyond `erp_admin` is taken; a new database
+ * gives PUBLIC the right to temporary objects until migration 0095, so there the role is not safe
+ * before that file. Nothing at all happens while a role is missing, or while `erp_admin` lacks usage
+ * on `tenant` or `tenant_fn`: then its rights are no measure, and the pass says so.
  *
  * In state B `erp_admin` loses what the file gave it by name and `erp_ops` gets it, and the list is
  * written anew: what the file took from `erp_ops` is gone from it, also when a later file fails.
@@ -574,11 +621,14 @@ export async function followInFile(
   if (state === 'B') await followInStateB(tx, lost);
   const tenantSide = state === 'A';
   const rows = await compare(tx, tenantSide);
-  if (rows.length === 0 || (await reasonNotToGive(tx, tenantSide)) !== null) return;
+  if (rows.length === 0) return;
+  const missing = await missingRoles(tx);
+  if (missing.includes('erp_ops') || (tenantSide && missing.length > 0)) return;
   if (tenantSide && (await lostByAdmin(tx)).length > 0) return;
-  let left = rows;
+  const mends = (await reasonNotToGive(tx, tenantSide)) === null ? () => true : narrowsOps;
+  let left = rows.filter(mends);
   await attempt(tx, async (sp) => {
-    left = (await writeRights(sp, tenantSide, rows)).left;
+    left = (await writeRights(sp, tenantSide, rows, mends)).left;
   });
   const policies = left.filter((row) => row.kind === 'policy');
   if (policies.length > 0) await attempt(tx, (sp) => changePolicies(sp, policies));
@@ -633,14 +683,27 @@ async function passOnce(tx: Tx, lockHolder?: number): Promise<ReachPassResult> {
   const b = state === 'B' ? await passInStateB(tx) : { notes: [], warnings: [] };
   const reason = await reasonNotToGive(tx, tenantSide);
   if (reason) {
+    const exists = !(await missingRoles(tx)).includes('erp_ops');
+    const { taken, left } = exists ? await takeBeyond(tx, tenantSide) : { taken: [], left: [] };
+    const more = left.length - LOST_LINES;
     return {
       state,
-      changed: [],
+      changed: taken,
       notes: b.notes,
       warnings: [
         state === 'B'
           ? `${reason}, and it is the role that holds the rights in state B`
           : `${reason}: nothing was given to it`,
+        ...left
+          .slice(0, LOST_LINES)
+          .map((row) => `${formatReachDifference(row)}, and this run cannot take it`),
+        ...(more > 0 ? [`${more} more of that kind: pnpm db:ops-reach --check names all`] : []),
+        ...(tenantSide && (await givenByDefault(tx))
+          ? [
+              'the default privileges erp_ops was given before stay, as far as erp_admin has them: a ' +
+                'new table comes with them',
+            ]
+          : []),
         ...b.warnings,
       ],
     };
@@ -661,9 +724,10 @@ async function passOnce(tx: Tx, lockHolder?: number): Promise<ReachPassResult> {
  * The end of every migrate run, of the generated phase and of the replay, on the migrator's
  * connection: `erp_ops` made equal to `erp_admin` (state A), its fixed list on the platform side,
  * and the database's own id written into the record. One transaction, all or nothing. A role that is
- * missing or not safe is given nothing: a warning, and the run goes on. A table of a policy that
- * stays in use: rolled back, a pause, again; at the end a warning, and the next run does it. Throws
- * `ReachBrokenError` when `erp_admin` lacks usage on `tenant` or `tenant_fn`: nothing is touched.
+ * missing or not safe is given nothing, and what it holds beyond is taken: a warning, which names what
+ * no revoke takes, and the run goes on. A table of a policy that stays in use: rolled back, a pause,
+ * again; at the end a warning, and the next run does it. Throws `ReachBrokenError` when `erp_admin`
+ * lacks usage on `tenant` or `tenant_fn`: nothing is touched.
  *
  * In state B: a role made anew is given the list again, what `erp_admin` got meanwhile goes to
  * `erp_ops`, the list takes in what is new (generated tables), and what `erp_ops` lacks of it is told
@@ -692,8 +756,8 @@ export async function reachPass(
     }
   }
   if (result.changed.length > 0) {
-    const lacked = result.changed.filter((d) => d.change === 'lacks').length;
-    log(`erp_ops: ${lacked} right(s) given, ${result.changed.length - lacked} taken`);
+    const taken = result.changed.filter(narrowsOps).length;
+    log(`erp_ops: ${result.changed.length - taken} right(s) given, ${taken} taken`);
   }
   for (const line of result.notes ?? []) log(line);
   for (const line of result.warnings) warn(line);
@@ -1253,7 +1317,10 @@ const strayLines = (held: Holdings): string[] => [
   ...strayPolicies(held).map((p) => `erp_admin is still named in policy ${p.name} on ${p.table}`),
 ];
 
-/** How many lines about lost rights a run writes; `pnpm db:ops-reach --check` writes them all. */
+/**
+ * How many lines a run writes about lost rights, and about rights it cannot take; `pnpm db:ops-reach
+ * --check` writes them all.
+ */
 const LOST_LINES = 20;
 
 /**

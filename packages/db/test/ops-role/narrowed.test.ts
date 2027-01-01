@@ -6,16 +6,22 @@
 // tenant/4580_ads_funds_narrowed.sql does the same for 4105, which came with main later.
 // tenant/4581_restore_rule_staff_role.sql gives the rule of the restore functions (3811 to 3815) the role
 // whose rights count in the database: in state B `erp_admin` holds none, and every restore was refused.
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+// tenant/4582_experiments_and_stage_narrowed.sql (T12H repair 8) does what 4535 does for 3810, 4301 and
+// 4305. Its last case compares a database that was in state B before every later file with a new one.
+import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/id.ts';
-import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
-import { flipToOps, lostRights, reachState } from '../../src/ops-reach.ts';
+import { flipToOps, giveBack, lostRights, reachState } from '../../src/ops-reach.ts';
 import { RESTORE_SWAP_SQL } from '../../src/restore.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
-import { cleanState, on, reachOf, tenantRights, tenantUrl } from './support.ts';
+import {
+  cleanState,
+  type Env,
+  on,
+  reachOf,
+  someTenantFiles,
+  tenantRights,
+  tenantUrl,
+} from './support.ts';
 
 const scratch = scratchDatabases('erp_t12h_narrowed_');
 
@@ -23,36 +29,10 @@ const FILE = '4535_staff_rights_narrowed.sql';
 /** The six files, and those that change what they made. */
 const LATE = /^(?:151[1-8]|453[1-4])_/;
 
-const folders: string[] = [];
-afterAll(() => {
-  for (const dir of folders) rmSync(dir, { recursive: true, force: true });
-});
-
-/** A migrations folder with the platform files and those tenant files that `keep` takes. */
-function folderOf(keep: (name: string) => boolean): string {
-  const dir = mkdtempSync(join(tmpdir(), 'erp-narrowed-'));
-  folders.push(dir);
-  symlinkSync(join(defaultMigrationsDir, 'platform'), join(dir, 'platform'));
-  mkdirSync(join(dir, 'tenant'));
-  for (const name of readdirSync(join(defaultMigrationsDir, 'tenant'))) {
-    if (name.endsWith('.sql') && keep(name)) {
-      copyFileSync(join(defaultMigrationsDir, 'tenant', name), join(dir, 'tenant', name));
-    }
-  }
-  return dir;
-}
-
-/** Applies the files of `folderOf(keep)` that are not applied yet; answers their names. */
-async function applyTenant(env: Record<string, string>, keep: (name: string) => boolean) {
-  const run = await migrate({
-    env,
-    migrationsDir: folderOf(keep),
-    generated: 'skip',
-    log: () => {},
-    retryPauseMs: 50,
-  });
-  return run.applied.filter((a) => a.kind === 'tenant').map((a) => a.name);
-}
+const some = someTenantFiles();
+/** Applies those tenant files that `keep` takes and that are not applied yet; answers their names. */
+const applyTenant = async (env: Env, keep: (name: string) => boolean): Promise<string[]> =>
+  (await some(env, keep)).applied;
 
 /** Every file before 4535; with `FILE` as well. Later files are never applied. */
 const beforeFile = (name: string) => name < FILE;
@@ -232,7 +212,16 @@ describe('4581: whose rights the rule of the restore functions asks for', () => 
       await applyTenant(db.env, (name) => before(name) && !MADE.test(name));
       const url = tenantUrl(db.env);
       await on(url, (sql) => flipToOps(sql, 'main'));
-      expect((await applyTenant(db.env, before)).every((name) => MADE.test(name))).toBe(true);
+      const late = await some(db.env, before);
+      expect(late.applied.every((name) => MADE.test(name))).toBe(true);
+      // None of the five takes a right from erp_admin, and the run does not say so.
+      expect(late.lines.filter((line) => line.includes('names erp_admin'))).toEqual(
+        late.applied.map(
+          (name) =>
+            `migrate: tenant/${name} names erp_admin, and ${db.name} is in state B: it takes nothing ` +
+            'from erp_admin, but code of it that asks what erp_admin may do finds no right',
+        ),
+      );
       // The gap: only the tables the rule names were taken, so no restore got through.
       const gap = await answers(url);
       expect(count(gap, 'replace')).toBeLessThan(20);
@@ -265,5 +254,116 @@ describe('4581: whose rights the rule of the restore functions asks for', () => 
       });
     },
     2 * SCRATCH_TIMEOUT_MS,
+  );
+});
+
+describe('4582: the rights 3810, 4301 and 4305 took by name', () => {
+  const NARROWED = '4582_experiments_and_stage_narrowed.sql';
+  /** The three, and those that change what they made. */
+  const LATER = /^(?:381[0-9]|43[01][0-9]|4581)_/;
+  const before = (name: string) => name < NARROWED;
+  const withIt = (name: string) => name <= NARROWED;
+  const TABLES = ['experiment_events', 'experiments', 'restore_stage'];
+  const onThem = (rights: string[]) =>
+    rights.filter((r) => TABLES.some((table) => r.endsWith(` on tenant.${table}`))).sort();
+  /** Events are only added, a test is never deleted, and nobody reaches the stage but the functions. */
+  const MEANT = [
+    'INSERT on tenant.experiment_events',
+    'INSERT on tenant.experiments',
+    'SELECT on tenant.experiment_events',
+    'SELECT on tenant.experiments',
+    'UPDATE on tenant.experiments',
+  ];
+  const GAP = [
+    'DELETE on tenant.experiment_events',
+    'DELETE on tenant.experiments',
+    'DELETE on tenant.restore_stage',
+    'INSERT on tenant.restore_stage',
+    'SELECT on tenant.restore_stage',
+    'UPDATE on tenant.experiment_events',
+    'UPDATE on tenant.restore_stage',
+  ];
+  const ruleOf = (url: string) =>
+    on(url, async (sql) => {
+      const rows = await sql.unsafe(
+        `select t as name, tenant_fn.rule_of_restore(t) as rule from unnest($1::text[]) t order by t`,
+        [TABLES],
+      );
+      return rows.map((r) => `${r.name} ${r.rule}`);
+    });
+  const REFUSED = TABLES.map((table) => `${table} refuse`);
+
+  it(
+    'are taken from erp_ops in state B, the record stays right, and a give-back hands none of them on',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => before(name) && !LATER.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      expect((await applyTenant(db.env, before)).every((name) => LATER.test(name))).toBe(true);
+      await on(url, async (sql) => {
+        expect(onThem(await tenantRights(sql, 'erp_ops'))).toEqual([...MEANT, ...GAP].sort());
+      });
+      expect(await ruleOf(url)).not.toEqual(REFUSED);
+      expect(await applyTenant(db.env, withIt)).toEqual([NARROWED]);
+      expect(await ruleOf(url)).toEqual(REFUSED);
+      await on(url, async (sql) => {
+        expect(onThem(await tenantRights(sql, 'erp_ops'))).toEqual(MEANT);
+        expect(onThem(await tenantRights(sql, 'erp_admin'))).toEqual([]);
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+        await giveBack(sql, 'main');
+        for (const role of ['erp_admin', 'erp_ops']) {
+          expect([role, onThem(await tenantRights(sql, role))]).toEqual([role, MEANT]);
+        }
+        expect(await cleanState(sql)).toBe('A');
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'changes no right in state A',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, before);
+      const url = tenantUrl(db.env);
+      const rights = () =>
+        on(url, async (sql) => ({
+          state: await reachState(sql),
+          admin: await reachOf(sql, 'erp_admin'),
+          ops: await reachOf(sql, 'erp_ops'),
+        }));
+      const was = await rights();
+      expect(was.state).toBe('A');
+      expect(onThem(was.ops)).toEqual(MEANT);
+      expect(await applyTenant(db.env, withIt)).toEqual([NARROWED]);
+      expect(await rights()).toEqual(was);
+      expect(await ruleOf(url)).toEqual(REFUSED);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  // The first file after which the state can change is 3001. A file that takes a right by name and has no
+  // narrowing file fails here.
+  it(
+    'with every file after 3001 arriving in state B, erp_ops holds what it holds in a new database',
+    async () => {
+      const early = (name: string) => name < '3002';
+      const db = await scratch.create();
+      await applyTenant(db.env, early);
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      await applyTenant(db.env, () => true);
+      const fresh = await scratch.createMigrated();
+      const meant = await on(tenantUrl(fresh.env), (sql) => reachOf(sql, 'erp_ops'));
+      await on(url, async (sql) => {
+        expect((await reachOf(sql, 'erp_ops')).sort()).toEqual(meant.sort());
+        expect(await cleanState(sql)).toBe('B');
+        await giveBack(sql, 'main');
+        expect((await reachOf(sql, 'erp_admin')).sort()).toEqual(meant);
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
   );
 });

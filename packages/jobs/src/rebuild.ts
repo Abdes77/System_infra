@@ -85,11 +85,14 @@ async function activeTenants(role: 'client' | 'admin'): Promise<string[]> {
   }
 }
 
-function rebuildChange(
-  tenantId: string,
-  role: 'client' | 'admin',
-  topics: RebuildTopics,
-): Change<number> {
+/** What a rebuild of one tenant did: the pointers it wrote, and as which role. */
+interface Rebuilt {
+  pointers: number;
+  /** The role of the connection: by the reach of a database it is `ops` or `admin`. */
+  role: string;
+}
+
+function rebuildChange(tenantId: string, topics: RebuildTopics): Change<Rebuilt> {
   return {
     actor: { userId: null, staffId: null, requestId: 'jobs:rebuild' },
     action: 'jobs.rebuild',
@@ -109,10 +112,15 @@ function rebuildChange(
           runAt: new Date(row.run_at),
         });
       }
-      return rows.length;
+      const [who] = await tx.query<{ role: string }>(
+        `select pg_catalog.regexp_replace(current_user::text, '^erp_', '') as role`,
+      );
+      return { pointers: rows.length, role: String(who?.role) };
     },
-    audit: (pointers) => ({ pointers, role, topics }),
-    events: (pointers) => [{ topic: 'jobs.rebuilt', payload: { pointers, role, topics } }],
+    audit: ({ pointers, role }) => ({ pointers, role, topics }),
+    events: ({ pointers, role }) => [
+      { topic: 'jobs.rebuilt', payload: { pointers, role, topics } },
+    ],
   };
 }
 
@@ -161,7 +169,7 @@ async function rebuild(options: RebuildOptions): Promise<RebuildResult> {
       return rows[0]?.found === true;
     });
     if (!found) return;
-    const pointers = await commitChange(db, rebuildChange(tenantId, role, topics));
+    const { pointers } = await commitChange(db, rebuildChange(tenantId, topics));
     if (pointers === 0) return;
     result.tenants++;
     result.pointers += pointers;

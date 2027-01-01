@@ -27,6 +27,13 @@
 // that merges `main`, nobody else, adds it to the list, with a line in docs/DECISIONS.md. Platform
 // files are not concerned. Not seen: a role name put together from parts, or read from a catalog.
 //
+// It also fails on a tenant migration that makes `tenant_fn.rule_of_restore` again without asking
+// `staff_reach.staff_role()` in the function (T12H repair 8): whoever adds a table to the rule copies the
+// whole function, and a copy from a file before 4581 asks what `erp_admin` may write, or nothing, so
+// every restore of a database in state B is refused, or takes too much. And on one in a file that
+// stands before 4581: a new database runs it first and 4581 overwrites it, a migrated one keeps it. The
+// files before this rule are listed. Not seen: a function put together from parts of strings.
+//
 // It also fails on `create index concurrently` without `if not exists`: a build that is cut off
 // leaves an invalid index, and the migrator finds and drops it at the next run only for a file with
 // these words (`concurrentIndex`, packages/db/src/migrate.ts); without them every later run fails.
@@ -122,6 +129,8 @@ const namedStaffRole = new Set([
   '3810_restore_stage.sql',
   '4301_tenant_experiments.sql',
   '4305_tenant_experiments_repairs.sql',
+  // 3810, 4301 and 4305 above take rights from erp_admin by name as the six below do;
+  // 4582_experiments_and_stage_narrowed.sql takes them in state B.
   // These six take a right from erp_admin by name. That is right in state A, where every hosted
   // database is. In a database in state B when they arrive, erp_ops kept the right from the default
   // privileges of schema `tenant`; 4535_staff_rights_narrowed.sql takes it there.
@@ -149,6 +158,21 @@ const namedStaffRole = new Set([
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
 ]);
+// The tenant files that made `tenant_fn.rule_of_restore` before 4581 asked the staff role of the database.
+// Never add a file: a new one makes the function from its newest file, behind it.
+const ruleBeforeStaffRole = new Set([
+  '3811_restore_rule.sql',
+  '3812_restore_rule_placements.sql',
+  '3813_restore_rule_country_packs.sql',
+  '3814_restore_rule_sites.sql',
+  '3815_restore_rule_documents.sql',
+]);
+const RULE_ASKS_SINCE = '4581_restore_rule_staff_role.sql';
+const makesRule =
+  /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:"?tenant_fn"?\s*\.\s*)?"?rule_of_restore"?\s*\(/gi;
+const dollarQuoted = /(\$(?:[a-z_]\w*)?\$)([\s\S]*?)\1/i;
+const asksStaffRole = /\bstaff_reach\s*\.\s*staff_role\s*\(\s*\)/i;
+
 const staffRole = /\berp_(?:admin|ops)\b/i;
 const askedRole = /\bstaff_role\b/i;
 
@@ -237,6 +261,21 @@ for (const rel of files) {
   if (rel.startsWith('packages/db/migrations/tenant/')) {
     const code = withoutComments(text);
     const listed = namedStaffRole.has(basename(rel));
+    if (!ruleBeforeStaffRole.has(basename(rel))) {
+      for (const { index } of code.matchAll(makesRule)) {
+        const at = `${rel}:${lineOf(code, index)}: tenant_fn.rule_of_restore is made again`;
+        if (!asksStaffRole.test(dollarQuoted.exec(code.slice(index))?.[2] ?? '')) {
+          errors.push(
+            `${at} without asking staff_reach.staff_role(): copy the whole function from its newest migration, which asks it for the role that holds the staff side's rights in the database (docs/HOWTO.md, "Add a tenant table")`,
+          );
+        }
+        if (basename(rel) < RULE_ASKS_SINCE) {
+          errors.push(
+            `${at} in a file before 4581, which overwrites it on a new database and not on a migrated one: give the file a later number (docs/HOWTO.md, "Add a tenant table")`,
+          );
+        }
+      }
+    }
     const named = staffRole.exec(code);
     if (noTransaction && ((named && !listed) || askedRole.test(code))) {
       errors.push(

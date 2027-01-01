@@ -1,0 +1,1 @@
+9001_bad.sql:1: tenant_fn.rule_of_restore is made again without asking staff_reach.staff_role()
