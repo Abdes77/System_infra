@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2027-01-01T02:14:50Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "42fb2afe420b54d431706d16e811735b1d63d891"
   },
   "steps": {
     "TBLK4S01": {
