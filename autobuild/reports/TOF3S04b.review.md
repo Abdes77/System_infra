@@ -108,3 +108,14 @@ No migration was changed.
 - `node tools/checks/frozen.mjs --reviewed`: the line of `docs/contracts/tenancy.md` is accepted. It still ends with 1, for ten older merge lines (between 15030 and 20798). This clone is shallow, which would explain it; the run on GitHub has to show it.
 
 Not run: the whole `pnpm verify` and the browser suites. The old client and the old server were read, not run. Nothing went online; Stripe was only the stand-in.
+
+## Second look
+
+By somebody who saw neither the work nor the review. Judged: only the repairs of findings 1 and 2 and their tests. Result: **accepted, nothing changed in the code or the tests.**
+
+- Finding 1: a trial without a card whose own price cannot be sold is refused before the first write, with and without `seen`: archived, different, gone, of the other mode, or no billing key. While Stripe does not answer it starts at the price of our line, as documented. An offer without a price of its own and a start without an offer take the same way as before, with the same requests to Stripe.
+- Finding 2: the check refuses nobody who rightly pays. A plan's price is stored on a signup only while it is in use, and that it was in use is never forgotten, so a line taken out of use passes. So do a line put in use later and a signup without a stored price. The price and the offer are both stored before a page is made, and neither is taken away after, so no order of events turns a good purchase into `no_price`. A line that was never in use is not sold without its offer.
+- Tests: with both repairs undone, exactly the three new cases are red. With the exception for a line that was in use taken out, 24 cases of `offer-price.test.ts` and `price.test.ts` are red.
+- Small, left: no case in `offer-price`, `price` or `trial-cardless` is red when Stripe is asked also for an offer without a price of its own and without `seen`. The code is right; a case that counts the requests would hold it.
+
+Run: `offer-price.test.ts`, 33 passed. The changes to try the tests were made in memory only, never in a file.
