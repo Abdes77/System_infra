@@ -59,19 +59,27 @@ export function mayWriteAgain(s: UndoSlice, row: UndoRow, plan: IntakePlan | nul
   });
 }
 
-/** The entry of the record's history of exactly this version, as the owner sees it, or null. */
-async function entryAt(s: UndoSlice, row: UndoRow, version: number): Promise<HistoryEntry | null> {
+/** The history of the record as the owner sees it, newest first, from version `from` downwards. */
+async function* entriesFrom(
+  s: UndoSlice,
+  row: UndoRow,
+  from: number,
+): AsyncGenerator<HistoryEntry> {
   let cursor: string | undefined;
   do {
     const page = await s.access.store.history(row.typeId, row.recordId, {
       limit: 100,
       ...(cursor === undefined ? {} : { cursor }),
     });
-    // Newest first.
-    const entry = page.entries.find((one) => one.version <= version);
-    if (entry) return entry.version === version ? entry : null;
+    for (const entry of page.entries) if (entry.version <= from) yield entry;
     cursor = page.nextCursor;
   } while (cursor !== undefined);
+}
+
+/** The entry of exactly the version the load wrote, or null where the owner sees nothing of it. */
+async function entryOfLoad(s: UndoSlice, row: UndoRow): Promise<HistoryEntry | null> {
+  for await (const entry of entriesFrom(s, row, row.version))
+    return entry.version === row.version ? entry : null;
   return null;
 }
 
@@ -81,7 +89,7 @@ async function entryAt(s: UndoSlice, row: UndoRow, version: number): Promise<His
  */
 export async function oldValues(s: UndoSlice, row: UndoRow): Promise<ValuesPatch> {
   const type = typeOf(s, row.typeId);
-  const entry = await entryAt(s, row, row.version);
+  const entry = await entryOfLoad(s, row);
   if (!type || !entry) return {};
   const old = type.fields.flatMap((field) => {
     const change = entry.changes[field.id];
@@ -142,22 +150,23 @@ export async function targetsThere(
 
 /**
  * Whether the owner's write that made `version`, which carries the undo id of `row`, is the one of
- * the undo: every value it wrote is the one from before the load. The owner may have saved the
- * record with that id themselves (`mark.ts`). Where they see nothing of it any more, it is taken
- * for the undo's: the history holds it, and it cannot be sent again.
+ * the undo: with it every value from before the load is back, by that write or by one before it,
+ * whose fields the undo leaves out. The owner may have saved the record with that id themselves
+ * (`mark.ts`), also with one of the values or with none. Where they see nothing of what the load
+ * wrote any more, it is taken for the undo's: the history holds it, and it cannot be sent again.
  */
 export async function tookBack(s: UndoSlice, row: UndoRow, version: number): Promise<boolean> {
   try {
-    const made = await entryAt(s, row, version);
-    if (!made) return true;
-    const loaded = await entryAt(s, row, row.version);
-    const computed = new Set(
-      typeOf(s, row.typeId)?.fields.flatMap((f) => (isComputed(f) ? [f.id] : [])),
-    );
-    return Object.entries(made.changes).every(([id, [, value]]) => {
-      const change = loaded?.changes[id];
-      return computed.has(id) || (change !== undefined && same(change[0], value));
-    });
+    const missing = new Map(Object.entries(await oldValues(s, row)));
+    for await (const entry of entriesFrom(s, row, version)) {
+      if (missing.size === 0 || entry.version <= row.version) break;
+      for (const [id, [, value]] of Object.entries(entry.changes)) {
+        // The newest change of a field is what it held then.
+        if (missing.has(id) && !same(missing.get(id), value)) return false;
+        missing.delete(id);
+      }
+    }
+    return missing.size === 0;
   } catch (error) {
     if (error instanceof NotFoundError) return true;
     throw error;

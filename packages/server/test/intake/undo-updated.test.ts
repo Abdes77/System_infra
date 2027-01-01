@@ -709,6 +709,28 @@ describe('a reference the load put into a record it had made', () => {
     expect(await valuesOf(same)).toMatchObject({ [F.clear]: target });
   });
 
+  it('goes with the record when a later run for people wrote that too', async () => {
+    const { run, a, b } = await pair();
+    const { object, key } = run.rows[0] as LoadedRun['rows'][number];
+    const people = { projectId: run.projectId, kind: 'people' } as const;
+    await loaded([change(a, { [X.person]: ws.ownerId }, { object, key, pass: 3 })], people);
+    await undo(ws, run);
+    expect(await endsOf(ws, run.runId)).toEqual(Array(4).fill('undone'));
+    expect(await versionsOf(ws, [a, b])).toEqual({});
+  });
+
+  it('kept for another reason than the record: the record counts under that of its first row', async () => {
+    const [id, target] = [newId(), await there()];
+    const row = item({}, { recordId: id });
+    const run = await loaded([row, { ...row, values: { [F.clear]: target } as Values, pass: 2 }]);
+    await there({ [F.clear]: id });
+    // May delete, but not change.
+    await roleOfOwner(ws, FIXED);
+    const undoRun = await undo(ws, run);
+    expect(await endsOf(ws, run.runId)).toEqual(['kept in_use', 'kept forbidden']);
+    expect((await runRow(ws, undoRun)).undo).toEqual({ ...none, kept: { in_use: 1 } });
+  });
+
   it('a cancelled undo tells of each record once', async () => {
     const { run } = await pair();
     const undoRun = await startUndo(ws, run);
@@ -939,6 +961,22 @@ describe('a stop, and writes that were under way', () => {
     expect(await versionsOf(ws, [id])).toEqual({ [id]: 3 });
   });
 
+  it('the write of a cut-off slice is known by what it left to others, and not by what they did after', async () => {
+    const id = await there();
+    const both = { [F.name]: 'Imported', [X.email]: 'imported@example.test' };
+    const run = await loaded([change(id, both)]);
+    // One value is back already, so the undo writes only the other one.
+    await save(ws.colleague, id, { [F.name]: 'Before' });
+    const undoRun = await startUndo(ws, run);
+    while ((await undoIds(ws, run.runId))[0] === null) await slice(ws, undoRun, { sliceMs: 0 });
+    await save(ws.store, id, { [X.email]: 'before@example.test' }, await undoIdOf(ws, id));
+    await save(ws.colleague, id, { [X.email]: 'later@example.test' });
+    await finish(ws, undoRun);
+    expect(await endsOf(ws, run.runId)).toEqual(['undone']);
+    expect(await valuesOf(id)).toEqual({ [F.name]: 'Before', [X.email]: 'later@example.test' });
+    expect(await versionsOf(ws, [id])).toEqual({ [id]: 5 });
+  });
+
   it('nor is it taken for a save of the owner when it computed something anew', async () => {
     const id = await there({ [X.number]: 5, [X.more]: 1 });
     const run = await loaded([change(id, { [X.number]: 7 })]);
@@ -957,9 +995,13 @@ describe('a stop, and writes that were under way', () => {
   it.each([
     ['the same field', { [F.name]: 'Own' }],
     ['another field', { [X.phone]: '+31201234567' }],
+    ['one of two old values', { [X.email]: 'before@example.test' }],
+    ['one old value and one of their own', { [F.name]: 'Own', [X.email]: 'before@example.test' }],
+    ['nothing at all', { [F.name]: 'Imported' }],
   ])('a save of the owner with the id of the undo is a change: %s', async (_, values) => {
     const id = await there();
-    const run = await loaded([change(id, { [F.name]: 'Imported' }), item()]);
+    const both = { [F.name]: 'Imported', [X.email]: 'imported@example.test' };
+    const run = await loaded([change(id, both), item()]);
     const undoRun = await startUndo(ws, run);
     await during(
       { action: 'intake.run.take_back' },

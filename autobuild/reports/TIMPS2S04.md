@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Verify: packages apps/admin, apps/client, apps/portal, apps/worker, apps/workspace, packages/server, packages/server-admin (order 1263): exit 0 in 3113 s (tenants 6 before, 5 after; run of TIMPS2S04, tree 6b9ebf272f23)
+Verify: packages apps/admin, apps/client, apps/portal, apps/worker, apps/workspace, packages/server, packages/server-admin (order 1263): exit 0 in 3007 s (tenants 90 before, 31 after; run of TIMPS2S04, tree 596cdc56d8f8)
 
 # TIMPS2S04 · Records that were there before, and what a restore does to an undo
 
