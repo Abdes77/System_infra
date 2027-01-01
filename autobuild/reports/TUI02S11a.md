@@ -78,3 +78,9 @@ Browser seconds: members.spec.ts 67 (first run 67)
 - `access-explain-page.test.tsx` expected "my main unit"; TUI02S13b named it "my primary unit" everywhere. The expectation follows the catalog. It was the one red of 4,137 tests.
 - First load of this step: 349.60 kB, at most 350.00 (main 349.11); the base stands at 349.11 plus what the first part took.
 - Browser run of the five files: 17 passed. Seconds: access-explain 6, access-rules 42, a11y/access 43, members 67, access-closed 24.
+
+Whole run: GitHub 53104742588 on 1de4a5b71f (S11a, S12c and S16 with main's bundle 23), green in every job on its second attempt.
+Red before green: 53098191347 tests (1): `inbox-leads.test.ts` at its limit of 5 s; not of this branch, likely a slow machine
+Red before green: 53098191347 tests (2): `packages/runtime/test/invoicing/invoicing.test.tsx`; red on the base too (53095737488), repaired in bundle 23
+Red before green: 53098191347 tests (7): `refunds.test.ts`, 2 tests; red on the base too, repaired in bundle 23
+Red before green: 53104742588 tests (8), first attempt: `ended-unpaid.test.ts` (likely a second that passed between two readings of the clock) and `lock-order.test.ts` (422 in place of 200, cause not found); not of this branch, green on the same server code in 53103477868; the job was run again once

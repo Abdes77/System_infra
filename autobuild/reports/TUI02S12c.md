@@ -60,3 +60,9 @@ Review items:
 - `packages/runtime/test/render/answer-screen.test.tsx`, "refuses the calls of a block that asks for no right first", was red once in a run beside another worktree's work and green in every run after it (5 alone or in the same selection, and the whole selection above). Cause not found; the file is not changed here.
 
 Skipped: none
+
+Whole run: GitHub 53104742588 on 1de4a5b71f (S11a, S12c and S16 with main's bundle 23), green in every job on its second attempt.
+Red before green: 53098191347 tests (1): `inbox-leads.test.ts` at its limit of 5 s; not of this branch, likely a slow machine
+Red before green: 53098191347 tests (2): `packages/runtime/test/invoicing/invoicing.test.tsx`; red on the base too (53095737488), repaired in bundle 23
+Red before green: 53098191347 tests (7): `refunds.test.ts`, 2 tests; red on the base too, repaired in bundle 23
+Red before green: 53104742588 tests (8), first attempt: `ended-unpaid.test.ts` (likely a second that passed between two readings of the clock) and `lock-order.test.ts` (422 in place of 200, cause not found); not of this branch, green on the same server code in 53103477868; the job was run again once
