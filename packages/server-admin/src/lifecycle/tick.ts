@@ -428,6 +428,9 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
   }
 }
 
+/** At most this many operations that only hold are looked at in one tick. */
+export const HOLDING_LOOKS = 20;
+
 /** One tick; see the top of this file. It never throws. */
 export async function runLifecycleTick(
   options: LifecycleTickOptions,
@@ -471,11 +474,19 @@ export async function runLifecycleTick(
     summary.stoppedEarly = true;
   } else {
     try {
-      const claimed = await claimOperation(run, null);
-      if (claimed) {
-        const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
-        const slice: Run = { ...run, left: () => run.left() - reserve };
+      const reserve = Math.min(LIFECYCLE_PARTS_RESERVE_MS, Math.max(0, options.budgetMs) / 4);
+      const slice: Run = { ...run, left: () => run.left() - reserve };
+      // A look that found its operation still holding is no work: the next one due has its turn too, so
+      // that many that hold slow down nothing. Each holds for a while, so none comes twice.
+      for (
+        let looks = 0;
+        looks < HOLDING_LOOKS && slice.left() >= LIFECYCLE_STOP_MARGIN_MS;
+        looks += 1
+      ) {
+        const claimed = await claimOperation(run, null);
+        if (!claimed) break;
         summary.operation = { kind: claimed.kind, outcome: await runSlice(slice, claimed) };
+        if (summary.operation.outcome !== 'holding') break;
       }
     } catch (error) {
       countError(run, 'claim', error);

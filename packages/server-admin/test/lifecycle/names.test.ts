@@ -17,8 +17,13 @@ import { type DomainReleaseHosting, domainReleaseJob } from '../../../server/src
 import { DELETION_NAMES_RULE } from '../../src/lifecycle/alert-rules.ts';
 import { createDeleteRunner, removalBegun } from '../../src/lifecycle/delete.ts';
 import { releasesNames } from '../../src/lifecycle/names.ts';
-import { cancelOperation, createOperation } from '../../src/lifecycle/operations.ts';
-import { runOperationInline } from '../../src/lifecycle/tick.ts';
+import {
+  cancelOperation,
+  createOperation,
+  removalBegunSql,
+  removalSealedSql,
+} from '../../src/lifecycle/operations.ts';
+import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
 import { removalBegun as reopenRefused } from '../../src/procedures/reopen.ts';
 import {
   newTenant,
@@ -96,11 +101,12 @@ const look = (id: string, releaseNames: boolean | 'default' = true) => {
     },
   });
 };
-const release = (hosting?: DomainReleaseHosting) =>
-  domainReleaseJob({ memory: { quietUntil: null }, ...(hosting ? { hosting } : {}) }).run(
-    '',
-    budget,
-  );
+const release = (tenantId: string, hosting?: DomainReleaseHosting) =>
+  domainReleaseJob({
+    memory: { quietUntil: null },
+    tenantIds: [tenantId],
+    ...(hosting ? { hosting } : {}),
+  }).run('', budget);
 const progressOf = async (id: string) =>
   ((await operationRow(id)) as { progress: Record<string, unknown> }).progress;
 
@@ -125,7 +131,7 @@ describe('a deletion and the names the workspace connected', () => {
       await platformCount('platform.deletion_certificates where tenant_id = $1::uuid', tenantId),
     ).toBe(0);
 
-    await release();
+    await release(tenantId);
     expect(hosted()).toEqual([kept]);
     expect(await look(id)).toBe('done');
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
@@ -137,7 +143,7 @@ describe('a deletion and the names the workspace connected', () => {
 
   it('holds while the hosting gives no answer, and no longer', async () => {
     const { tenantId } = await newTenant('names');
-    const [a, b] = [await connect(tenantId, 'client'), await connect(tenantId, 'client')].sort();
+    const [a, b] = [await connect(tenantId, 'client'), await connect(tenantId, 'portal')];
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     expect(await look(id)).toBe('running');
     const { since } = { since: (await progressOf(id)).waitingSince };
@@ -147,10 +153,11 @@ describe('a deletion and the names the workspace connected', () => {
       asked.push(hostname);
       throw new Error('hosting: the provider did not answer in time');
     };
-    await expect(quietly(() => release(down))).rejects.toThrow('still at the hosting');
-    await expect(quietly(() => release(down))).rejects.toThrow('still at the hosting');
+    for (let i = 0; i < 4; i += 1) {
+      await expect(quietly(() => release(tenantId, down))).rejects.toThrow('still at the hosting');
+    }
     // One name does not keep the other from its turn; no row went, and the note is there already.
-    expect(asked).toEqual([a, b]);
+    expect(asked).toEqual([a, b, a, b]);
     expect(hosted()).toEqual([a, b]);
     expect(await held(a as string)).toEqual([tenantId]);
     expect(await look(id)).toBe('running');
@@ -158,7 +165,7 @@ describe('a deletion and the names the workspace connected', () => {
     // Far more looks than an operation has attempts.
     for (let i = 0; i < 12; i += 1) expect(await look(id)).toBe('running');
 
-    await release();
+    await release(tenantId);
     expect(await look(id)).toBe('done');
     expect(hosted()).toEqual([]);
   });
@@ -183,7 +190,7 @@ describe('a deletion and the names the workspace connected', () => {
     // Not before its time either: another tick finds nothing to claim.
     const again = await runOperationInline(id, 60_000, { now: new Date(Date.now() + later) });
     expect(again).toBe('running');
-    await release();
+    await release(tenantId);
     expect(await look(id)).toBe('done');
   });
 
@@ -216,7 +223,7 @@ describe('a deletion and the names the workspace connected', () => {
     await expect(platformApi('client').hostnames_leaving('eu', 0)).rejects.toMatchObject({
       code: 'INVALID_LIMIT',
     });
-    await release();
+    await release(tenantId);
     await look(id);
   });
 
@@ -225,10 +232,11 @@ describe('a deletion and the names the workspace connected', () => {
     const young = await connect(tenantId, 'client', 'pending', MINUTE);
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     await look(id);
-    await release();
+    await release(tenantId);
     expect(hosted()).toEqual([young]);
     await domainReleaseJob({
       memory: { quietUntil: null },
+      tenantIds: [tenantId],
       now: () => new Date(Date.now() + 10 * MINUTE),
     }).run('', budget);
     expect(hosted()).toEqual([]);
@@ -246,6 +254,7 @@ describe('a deletion and the names the workspace connected', () => {
     let now = Date.now();
     const job = domainReleaseJob({
       memory: { quietUntil: null },
+      tenantIds: [tenantId],
       now: () => new Date(now),
       hosting,
     });
@@ -255,7 +264,7 @@ describe('a deletion and the names the workspace connected', () => {
     now += MINUTE;
     await expect(quietly(() => job.run('', budget))).rejects.toThrow();
     expect(hosting).toHaveBeenCalledTimes(2);
-    await release();
+    await release(tenantId);
     await look(id);
   });
 
@@ -275,8 +284,115 @@ describe('a deletion and the names the workspace connected', () => {
         params: { tenantId, names: 2 },
       },
     ]);
-    await release();
+    await release(tenantId);
     expect(await look(id)).toBe('done');
     expect(await at(6 * HOUR + MINUTE)).toEqual([]);
+  });
+
+  it('without a token in production the job asks nobody and removes no row', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('HOSTING_API_TOKEN', '');
+    try {
+      await expect(quietly(() => release(tenantId))).rejects.toThrow('still at the hosting');
+    } finally {
+      vi.stubEnv('VERCEL_ENV', '');
+    }
+    expect(hosted()).toEqual([name]);
+    expect(await look(id)).toBe('running');
+    await release(tenantId);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('holds also when it was past the purge already, and every reader knows the phase by itself', async () => {
+    const { tenantId } = await newTenant('names');
+    await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const cursor = (text: string, params: unknown[] = []) =>
+      rows(`update platform.tenant_operations set ${text} where id = $1::uuid`, [id, ...params]);
+    // One of an earlier release stood in `platform` when this one came.
+    await cursor(`cursor = cursor || '{"phase":"platform"}', lease_until = null`);
+    expect(await look(id)).toBe('running');
+    expect(await progressOf(id)).toMatchObject({ phase: 'names' });
+    const [kept] = await rows<{ cursor: Record<string, unknown> }>(
+      'select cursor from platform.tenant_operations where id = $1::uuid',
+      [id],
+    );
+    // The phase alone says that the removal began and the database was closed.
+    await cursor(`cursor = '{"phase":"names"}'`);
+    const [said] = await rows<{ begun: boolean; sealed: boolean }>(
+      `select ${removalBegunSql('o')} as begun, ${removalSealedSql('o')} as sealed
+         from platform.tenant_operations o where o.id = $1::uuid`,
+      [id],
+    );
+    expect(said).toEqual({ begun: true, sealed: true });
+    await cursor('cursor = $2::text::jsonb', [JSON.stringify(kept?.cursor)]);
+    await release(tenantId);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('a later deletion finishes what a failed one left, and no name stays with either', async () => {
+    const { tenantId } = await newTenant('names');
+    await connect(tenantId, 'client');
+    const first = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(first.id);
+    await rows(
+      `update platform.tenant_operations
+          set state = 'failed', error_code = 'x', finished_at = now(), lease_until = null
+        where id = $1::uuid`,
+      [first.id],
+    );
+    const second = await createOperation(tenantId, 'delete', { requestedBy: null });
+    expect(await look(second.id)).toBe('running');
+    await release(tenantId);
+    expect(await look(second.id)).toBe('done');
+    for (const { id } of [first, second]) {
+      expect(JSON.stringify(await operationRow(id))).not.toContain('example.test');
+    }
+  });
+
+  it('two runs of the job at the same moment end a name once, without an error', async () => {
+    const { tenantId } = await newTenant('names');
+    await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    // The second run ends the name while the first waits for the hosting.
+    await release(tenantId, () => release(tenantId));
+    expect(hosted()).toEqual([]);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('a tick passes by what only holds and works on the next operation', async () => {
+    const holding = [await newTenant('names'), await newTenant('names')];
+    const ids: string[] = [];
+    for (const { tenantId } of holding) {
+      await connect(tenantId, 'client');
+      const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+      await look(id);
+      ids.push(id);
+    }
+    const plain = await newTenant('names');
+    const work = await createOperation(plain.tenantId, 'delete', { requestedBy: null });
+    const runner = createDeleteRunner({ cancelSubscriptions: false, releaseNames: true });
+    later += 120_000;
+    const tick = await runLifecycleTick({
+      budgetMs: 60_000,
+      now: new Date(Date.now() + later),
+      clock: () => 0,
+      seams: {
+        runners: { delete: runner },
+        tenantIds: [...holding.map((t) => t.tenantId), plain.tenantId],
+        hourly: {},
+        perTick: [],
+      },
+    });
+    expect(tick.operation).toEqual({ kind: 'delete', outcome: 'done' });
+    expect(((await operationRow(work.id)) as { state: string }).state).toBe('done');
+    for (const { tenantId } of holding) await release(tenantId);
+    for (const id of ids) expect(await look(id)).toBe('done');
   });
 });

@@ -486,7 +486,6 @@ export type FunnelEvent =
   | 'trial_started'
   | 'trial_refused';
 
-/** One method per function of schema `platform_api`, under the SQL name. */
 /** A name a deletion waits for (`hostnames_leaving`). */
 export interface LeavingHostname {
   tenantId: string;
@@ -496,6 +495,7 @@ export interface LeavingHostname {
   requestedAt: Date;
 }
 
+/** One method per function of schema `platform_api`, under the SQL name. */
 export interface PlatformApi {
   resolve_host(host: string): Promise<TenantRef | null>;
   tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;

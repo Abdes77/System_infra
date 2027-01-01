@@ -801,7 +801,8 @@ const sum = (values: Iterable<number>): number => {
   return n;
 };
 
-/** Counts of the cursor: what staff see as the operation's progress (no record value). */
+/** Counts of the cursor: what staff see as the operation's progress (no record value;
+ * while it holds for them, the tenant's own domain names). */
 function progressOf(c: DeleteCursor): Record<string, unknown> {
   return {
     phase: c.phase,
@@ -1284,6 +1285,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
   async function run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer> {
     const tenantId = operation.tenantId;
+    const holdsForNames = options.releaseNames ?? releasesNames();
     const c = cursorOf(operation.cursor, operation.progress);
     const room = () => ctx.left() >= DELETE_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
@@ -1795,7 +1797,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           break;
         }
         case 'names': {
-          const names = await ownNames(tenantId);
+          const names = holdsForNames ? await ownNames(tenantId) : [];
           if (names.length === 0) {
             c.waiting = null;
             await enter('platform');
@@ -1814,7 +1816,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           const tenant = c.tenant;
           if (!tenant) return { failed: 'cursor_lost' };
           // Here and not after `purge`, so that one of an earlier release, already past it, holds too.
-          if ((options.releaseNames ?? releasesNames()) && (await ownNames(tenantId)).length > 0) {
+          if (holdsForNames && (await ownNames(tenantId)).length > 0) {
             await enter('names');
             break;
           }
@@ -1923,6 +1925,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                   ],
                 );
                 if (ended.length !== 1) throw new LifecycleError('lease_lost');
+                // An earlier deletion that failed while it held still says which names it waited for.
+                await tx.query(
+                  `update platform.tenant_operations
+                      set cursor = cursor - 'waiting',
+                          progress = progress - 'names' - 'waitingFor' - 'waitingSince'
+                    where tenant_id = $1::uuid and id <> $2::uuid and progress ? 'names'`,
+                  [tenantId, operation.id],
+                );
               },
               { cancelSubscriptions, revenue: false, settleFunds: false },
             );

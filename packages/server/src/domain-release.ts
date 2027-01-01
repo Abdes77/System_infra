@@ -11,10 +11,11 @@
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
 import { appRegion, type LeavingHostname, PlatformApiError, platformApi } from '@erp/db';
-import { type HostingProject, removeDomain } from './adapters/hosting.ts';
+import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
 import { IN_FLIGHT_MS } from './custom-domains.ts';
+import { refusalApplies } from './domain.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -33,6 +34,8 @@ export interface DomainReleaseOptions {
   hosting?: DomainReleaseHosting;
   /** What the process remembers between runs; default the module's own. */
   memory?: { quietUntil: number | null };
+  /** Only the names of these tenants (tests share one database). */
+  tenantIds?: readonly string[];
 }
 
 const PROJECTS: Record<LeavingHostname['kind'], HostingProject> = {
@@ -41,13 +44,27 @@ const PROJECTS: Record<LeavingHostname['kind'], HostingProject> = {
 };
 const processMemory: { quietUntil: number | null } = { quietUntil: null };
 
-/** Ends one name; an error leaves its row. */
-async function releaseName(leaving: LeavingHostname, hosting: DomainReleaseHosting): Promise<void> {
+/**
+ * The hosting adapter's removal. In production without a token its stand-in would answer, and the last
+ * row that names what still stands at the provider would go: there it is an error.
+ */
+const removeAtHosting: DomainReleaseHosting = async (hostname, project) => {
+  if (refusalApplies() && !process.env.HOSTING_API_TOKEN)
+    throw new HostingUnavailableError(project);
+  await removeDomain(hostname, project);
+};
+
+/** Ends one name, which was seen to be the tenant's at `seen`; an error leaves its row. */
+async function releaseName(
+  leaving: LeavingHostname,
+  hosting: DomainReleaseHosting,
+  seen: Date,
+): Promise<void> {
   const { tenantId, hostname, kind } = leaving;
   const api = platformApi();
   const portal = kind === 'portal';
   try {
-    if (leaving.status === 'active') await holdName(tenantId, hostname);
+    if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
     await hosting(hostname, PROJECTS[kind]);
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
@@ -68,7 +85,7 @@ async function releaseName(leaving: LeavingHostname, hosting: DomainReleaseHosti
 
 export function domainReleaseJob(options: DomainReleaseOptions = {}): CronJob {
   const memory = options.memory ?? processMemory;
-  const hosting = options.hosting ?? removeDomain;
+  const hosting = options.hosting ?? removeAtHosting;
   return {
     name: DOMAIN_RELEASE_JOB,
     perDeployment: true,
@@ -80,18 +97,23 @@ export function domainReleaseJob(options: DomainReleaseOptions = {}): CronJob {
       const tried = new Set<string>();
       while (tried.size < DOMAIN_RELEASE_NAMES && errors.length < DOMAIN_RELEASE_ERRORS) {
         // Asked again for each name: one that another run ended since may be another workspace's by now.
+        const seen = new Date();
         const next = (
-          await platformApi().hostnames_leaving(appRegion(), DOMAIN_RELEASE_NAMES * 2)
+          await platformApi().hostnames_leaving(
+            appRegion(),
+            options.tenantIds ? 1000 : DOMAIN_RELEASE_NAMES * 2,
+          )
         ).find(
           (n) =>
             !tried.has(n.hostname) &&
+            (options.tenantIds?.includes(n.tenantId) ?? true) &&
             // A request may still be under way, and add the name after it was taken off.
             (n.status === 'active' || now - n.requestedAt.getTime() > IN_FLIGHT_MS),
         );
         if (!next) break;
         tried.add(next.hostname);
         try {
-          await releaseName(next, hosting);
+          await releaseName(next, hosting, seen);
         } catch (error) {
           errors.push(error);
           console.error(
