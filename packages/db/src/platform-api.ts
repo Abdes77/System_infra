@@ -559,8 +559,8 @@ export function platformApiIn(tx: SqlRunner): PlatformApi {
   );
 }
 
-/** `together`: statements that belong in one transaction, whichever that is. */
-function apiOver(send: Send, alone: Alone, together: Alone): PlatformApi {
+/** `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too. */
+function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
   /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
   async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
@@ -991,7 +991,7 @@ function apiOver(send: Send, alone: Alone, together: Alone): PlatformApi {
       // is in the header of migration 4201), and the second statement sees what the one before committed.
       return changingHosts(async () => {
         try {
-          return await together(async (ask) => {
+          return await joined(async (ask) => {
             await ask('select platform_api.offer_family_lock($1::uuid, $2::text)', [
               signupId,
               hostname,
