@@ -2462,8 +2462,8 @@ is in neither the list nor the file; each export is itself logged. A member with
 `e2e/access-closed.spec.ts`.
 
 **The page `/settings/access-explain` and the button "Who can see this?" (second part).** The page asks only `access.explain`
-and `access.viewers`, and for the names in a condition `people.list`, `org.unitsList` and `records.labels`, each under
-the rights of who reads. It works out no right: `null` is said as "depends on something you cannot see", a field, record
+and `access.viewers`, `members.list` for the person to choose, and for the names in a condition `people.list`,
+`org.unitsList` and `records.labels`, each under the rights of who reads. It works out no right: `null` is said as "depends on something you cannot see", a field, record
 or link the reader cannot see is said to be there and never named, and one sentence stands for a person, a type and a
 record that is not there or not theirs to see. Its address holds ids and nothing else; what it read stays in the
 browser's memory and goes with the sign-out, and no device copy holds it. A member without `manageMembers`, or a
