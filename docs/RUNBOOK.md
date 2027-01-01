@@ -6581,3 +6581,15 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 **Condition of the release:** migrations `4240` and `4242` go out only together with the server part of TOF3S03, which ends with S03b. Until that part is in the release nothing of this track is landed. No offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server.
 
 Set how often an offer may be used before you publish it: a payment page that is open already is counted only when it is paid, for at most 70 minutes.
+
+**An offer with a price of its own.** `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
+
+| Code | What to do |
+| --- | --- |
+| `unknown_price`, `other_plan`, `other_mode`, `not_ready` | take a finished price of this plan, made in this mode |
+| `take_over_first` | the plan is still sold by its lookup key: take today's price over first (`plans.priceAdopt`) |
+| `price_differs` | the price at Stripe is archived, gone or says something else: see `billing_price_differs` |
+| `not_answered` | Stripe did not answer: try again |
+| `payments_not_set_up` | this server has no `STRIPE_SECRET_KEY` |
+
+**The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.

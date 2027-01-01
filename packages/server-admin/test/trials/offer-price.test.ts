@@ -1,11 +1,11 @@
 // `trials.offers.save` with a price (TOF3S04c, Q42.303): which price of the plan an offer may name, that
-// another price is another version, what is refused and when nothing is asked, the log, and two at once. On
-// the real functions of 4220 and 4240 and the stand-in of tools/stripe-mock. The plans are those of
-// `linedPlan`, retired at the end; the offers are removed.
+// another price is another version, what is refused and when nothing is asked, an offer opened or offered
+// again (`reoffer`), the log, and two at once. On the real functions of 4220 and 4240 and the stand-in of
+// tools/stripe-mock. The plans are those of `linedPlan`, retired at the end; the offers are removed.
 import type { TrialOffer } from '@erp/api-contract-admin';
 import { type PlanPrice, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { stripeClient } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
@@ -97,6 +97,16 @@ const versionsOf = async (family: string) =>
       where family = $1::uuid order by created_at, id`,
     [family],
   );
+/** Archives the price of a line at the stand-in, or activates it again. */
+const atStripe = (line: PlanPrice, active: boolean) =>
+  Object.assign(mock.state.prices.get(String(line.stripePriceId)) as object, { active });
+const reoffer = (id: string) => staff.call('trials.offers.reoffer', { id }, owner.cookie);
+const end = (id: string) => staff.call('trials.offers.end', { id }, owner.cookie);
+/** The detail of the last row of the staff's log about an offer. */
+const detailOf = async (id: string) =>
+  JSON.parse(
+    String((await staffAuditRows(owner.staffId, `trial_offer:${id}`)).at(-1)?.detail),
+  ) as Record<string, unknown>;
 const said = (line: PlanPrice) => ({
   id: line.id,
   amountMinor: line.amountMinor,
@@ -144,10 +154,6 @@ describe('the price of an offer', () => {
       { id: longer.id, price: now.id, offered: false },
       { id: none.id, price: null, offered: true },
     ]);
-    const detailOf = async (id: string) =>
-      JSON.parse(
-        String((await staffAuditRows(owner.staffId, `trial_offer:${id}`)).at(-1)?.detail),
-      ) as Record<string, unknown>;
     expect(await detailOf(second.id)).toMatchObject({
       changed: { priceId: { from: own.id, to: now.id } },
       price: { from: { amountMinor: 500 }, to: { amountMinor: 900 } },
@@ -186,9 +192,7 @@ describe('a price that an offer may not name', () => {
     const draft = await p.draft({ amountMinor: 500 });
     const unlike = await p.ready({ amountMinor: 500, unlike: { unit_amount: 501 } });
     const archived = await p.ready({ amountMinor: 510 });
-    Object.assign(mock.state.prices.get(String(archived.stripePriceId)) as object, {
-      active: false,
-    });
+    atStripe(archived, false);
     for (const [priceId, code] of [
       ['500', 'invalid_id'],
       [newId(), 'unknown_price'],
@@ -213,12 +217,32 @@ describe('a price that an offer may not name', () => {
       PRICE('take_over_first'),
     );
     // Once a line was in use the key says nothing any more, though Stripe still has it.
-    await p.sell({ amountMinor: 900 });
+    const sold = await p.sell({ amountMinor: 900 });
+    await saved(campaign(p.key, { priceId: own.id }));
+    // Nor when that line is out of use again and none is in.
+    await p.stop(sold);
     await saved(campaign(p.key, { priceId: own.id }));
     // A plan that is sold at nothing so far has nothing to take over.
     const bare = await plan();
     const only = await bare.ready({ amountMinor: 500 });
     await saved(campaign(bare.key, { priceId: only.id }));
+  });
+
+  it('the price with the lookup key is read at this moment; a Stripe that is silent about it refuses', async () => {
+    const p = await plan();
+    const own = await p.ready({ amountMinor: 500 });
+    mock.addPrice({ lookup_key: p.key, unit_amount: 900, tax_behavior: 'exclusive' });
+    const input = campaign(p.key, { priceId: own.id });
+    expect(await refusedFor(input)).toEqual(PRICE('take_over_first'));
+    for (const price of mock.state.prices.values()) {
+      if (price.lookup_key === p.key) Object.assign(price, { active: false });
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(stripeClient().prices, 'list').mockRejectedValueOnce(
+      new (stripeClient().errors.StripeConnectionError)({ message: 'silent', type: 'api_error' }),
+    );
+    expect(await refusedFor(input)).toEqual(PRICE('not_answered'));
+    await saved(input);
   });
 
   it('without a key of Stripe where one is needed: said, and nothing is written', async () => {
@@ -242,13 +266,56 @@ describe('a price that an offer may not name', () => {
   it('a published version that gives what it gave is saved and ended whatever became of its price', async () => {
     const { p, own } = await priced();
     const offer = await saved(campaign(p.key, { priceId: own.id }));
-    Object.assign(mock.state.prices.get(String(own.stripePriceId)) as object, { active: false });
+    atStripe(own, false);
+    mock.prices.asked.length = 0;
     const more = await saved(again(offer, { maxUses: 5 }));
     expect(more).toMatchObject({ id: offer.id, maxUses: 5, priceId: own.id });
+    expect(await saved(again(more, { priceId: own.id }))).toEqual(more);
+    // Nothing was asked, so a Stripe that is slow or silent does not hold it up.
+    expect(mock.prices.asked).toEqual([]);
     // A new version would sell nothing.
     expect(await refusedFor(again(more, { days: 7 }))).toEqual(PRICE('price_differs'));
-    const end = await staff.call('trials.offers.end', { id: offer.id }, owner.cookie);
-    expect(end.data).toMatchObject({ status: 'ended', priceId: own.id });
+    expect((await end(offer.id)).data).toMatchObject({ status: 'ended', priceId: own.id });
+  });
+
+  it('an offer that ended, or a draft that did, is opened again only at a price that can be sold', async () => {
+    const { p, own } = await priced();
+    for (const status of ['active', 'draft']) {
+      const offer = await saved(campaign(p.key, { status, priceId: own.id }));
+      const ended = (await end(offer.id)).data as TrialOffer;
+      atStripe(own, false);
+      const open = again(ended, { status: 'active' });
+      for (const input of [open, { ...open, priceId: own.id }]) {
+        expect(await refusedFor(input), status).toEqual(PRICE('price_differs'));
+      }
+      // Its numbers stay open to staff while it is ended.
+      const numbers = await saved(again(ended, { maxUses: 4 }));
+      expect(numbers).toMatchObject({ id: offer.id, status: 'ended', maxUses: 4 });
+      atStripe(own, true);
+      const opened = await saved(again(numbers, { status: 'active' }));
+      expect(opened).toMatchObject({ id: offer.id, status: 'active', priceId: own.id });
+    }
+  });
+
+  it('an earlier version is offered again only at a price that can be sold; the log has both prices', async () => {
+    const { p, now, own } = await priced();
+    const first = await saved(campaign(p.key, { priceId: own.id }));
+    const second = await saved(again(first, { priceId: now.id }));
+    atStripe(own, false);
+    expect(issuesOf(await reoffer(first.id))).toEqual([{ path: 'id', code: 'price_differs' }]);
+    expect((await versionsOf(first.id)).map((v) => v.offered)).toEqual([false, true]);
+    atStripe(own, true);
+    expect((await reoffer(first.id)).data).toEqual(first);
+    expect(await detailOf(first.id)).toMatchObject({
+      version: { from: second.id, to: first.id },
+      changed: { priceId: { from: now.id, to: own.id } },
+      price: { from: { amountMinor: 900 }, to: { amountMinor: 500 } },
+    });
+    // For the one that is offered nothing changes, and nothing is asked.
+    atStripe(own, false);
+    mock.prices.asked.length = 0;
+    expect((await reoffer(first.id)).data).toEqual(first);
+    expect(mock.prices.asked).toEqual([]);
   });
 });
 
@@ -266,20 +333,75 @@ describe('two at once', () => {
     expect(await versionsOf(offer.id)).toHaveLength(2);
   });
 
+  /** Runs `change` while Stripe is asked about a price; that the plan can be locked then shows that no save holds it. */
+  function whileAsked(planKey: string, change: () => Promise<unknown>) {
+    const stripe = stripeClient();
+    const real = stripe.prices.retrieve.bind(stripe.prices);
+    return vi.spyOn(stripe.prices, 'retrieve').mockImplementationOnce((async (...args: never[]) => {
+      await sql('select 1 from platform.plans where key = $1 for update nowait', [planKey]);
+      await change();
+      return (real as (...a: never[]) => unknown)(...args);
+    }) as never);
+  }
+  const setPrice = (id: string, priceId: string | null) =>
+    sql('update platform.trial_offers set price_id = $2::uuid where id = $1::uuid', [id, priceId]);
+
   it('the price of a draft changes while a save that leaves it out asks Stripe about the one before: stale', async () => {
     const { p, now, own } = await priced();
     const draft = await saved(campaign(p.key, { status: 'draft', priceId: own.id }));
-    const stripe = stripeClient();
-    const real = stripe.prices.retrieve.bind(stripe.prices);
-    vi.spyOn(stripe.prices, 'retrieve').mockImplementationOnce((async (...args: never[]) => {
-      await sql('update platform.trial_offers set price_id = $2::uuid where id = $1::uuid', [
-        draft.id,
-        now.id,
-      ]);
-      return (real as (...a: never[]) => unknown)(...args);
-    }) as never);
-    const { expectedVersion: _, ...input } = again(draft, { days: 7 });
+    const asked = whileAsked(p.key, () => setPrice(draft.id, now.id));
+    const input = again(draft, { days: 7, expectedVersion: undefined });
     expect(reasonOf(await save(input))).toEqual([409, 'stale']);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(await versionsOf(draft.id)).toMatchObject([{ id: draft.id, price: now.id }]);
+  });
+
+  it('the price of a draft is taken away meanwhile, or the save names one: what is stored or named holds', async () => {
+    const { p, now, own } = await priced();
+    const draft = await saved(campaign(p.key, { status: 'draft', priceId: own.id }));
+    whileAsked(p.key, () => setPrice(draft.id, null));
+    const input = again(draft, { days: 7, expectedVersion: undefined });
+    expect(await saved(input)).toMatchObject({ id: draft.id, days: 7, priceId: null });
+    whileAsked(p.key, () => setPrice(draft.id, now.id));
+    expect(await saved({ ...input, priceId: own.id })).toMatchObject({ priceId: own.id });
+  });
+
+  it('an offer ends while a save of its numbers waits: it is not opened at a price nobody asked about', async () => {
+    const { p, own } = await priced();
+    const offer = await saved(campaign(p.key, { priceId: own.id }));
+    const input = again(offer, { status: 'active', maxUses: 3, expectedVersion: undefined });
+    const res = await withConn('migrator', 'platform', async (c) => {
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('begin');
+      try {
+        await c.query(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [
+          offer.id,
+        ]);
+        const waiting = save(input);
+        waiting.catch(() => {});
+        await vi.waitFor(
+          async () =>
+            expect(
+              await sql(
+                `select 1 from pg_locks
+                  where not granted and locktype <> 'virtualxid'
+                    and $1::int = any(pg_blocking_pids(pid))`,
+                [me?.pid],
+              ),
+            ).toHaveLength(1),
+          { timeout: 4_000, interval: 20 },
+        );
+        await c.query('commit');
+        return await waiting;
+      } catch (error) {
+        await c.query('rollback');
+        throw error;
+      }
+    });
+    expect(reasonOf(res)).toEqual([409, 'stale']);
+    expect(
+      await sql('select status from platform.trial_offers where id = $1::uuid', [offer.id]),
+    ).toEqual([{ status: 'ended' }]);
   });
 });
 

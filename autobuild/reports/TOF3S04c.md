@@ -16,18 +16,18 @@ Red first: packages/server-admin/test/trials/trials.test.ts: the exact answer of
 
 - **Another price is another version;** a draft is changed in place. Left out it stays, `null` takes it away.
 - **Refused at `priceId`:** `invalid_id`, `unknown_price`, `other_plan`, `payments_not_set_up`, `other_mode`, `not_ready`, `price_differs`, `take_over_first`, `not_answered`.
-- **A published version that gives what it gave** is not asked about: its numbers and its end stay open to staff when its price was archived.
+- **A published version that gives what it gave** is not asked about, nor is Stripe: its numbers and its end stay open to staff when its price was archived or Stripe is silent.
+- **What is offered again is asked about:** an offer that ended and is opened again, and a version given to `trials.offers.reoffer` (the issue stands at `id`).
 - **A draft that moves to another plan** brings a price of that plan or none, in one statement.
-- **The log** has the ids under `changed` and what they come to (amount, currency, interval, tax) under `price`.
+- **The log** has the ids under `changed` and what they come to (amount, currency, interval, tax) under `price`, of a save and of `reoffer`.
 
 ## Deviations
 
 - **The errors of 4240 are not translated.** Plan, mode and Stripe's id of a finished line never change and no line is removed (4220), so what was checked before the transaction holds in it, and the save never changes the price of a published row. An answer of 4240 here would be a fault, and stays one.
-- **`trials.offers.reoffer` asks nothing about the price**, as before about the rest of a version. One whose price was archived answers `no_price` at the signup.
 
-Deploy: no migration of its own; 4240 first. An older staff page sends no `priceId` and so keeps it.
+Deploy: no migration of its own; 4240 first. An older staff page sends no `priceId` and so keeps it. An older staff server does not know the price: a new version it makes has none. So no offer gets a price until the new server runs everywhere, and after a step back to an older release no offer with a price is changed.
 
-Mutations: 17 of 17 red in `offer-price.test.ts`; `everInUse` only after a case was added for it.
+Mutations: 17 of 17 red in `offer-price.test.ts` before the review; `everInUse` only after a case was added for it. Those of the review are in `TOF3S04c.review.md`.
 
 Not verified: the page (S05).
 

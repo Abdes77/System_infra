@@ -1913,7 +1913,8 @@ export const trialOfferSaveInputSchema = z.object({
    * new offer, unchanged for an edit. Refused (`VALIDATION`, `priceId`): `invalid_id`, `unknown_price`,
    * `other_plan`, `payments_not_set_up`, `other_mode`, `not_ready`, `price_differs` (not what the line says
    * at Stripe), `take_over_first` (the plan is still sold by its lookup key) and `not_answered` (Stripe is
-   * silent: the same again can end well). A published version that gives what it gave is not asked about.
+   * silent: the same again can end well). Of a published version that gives what it gave nothing is asked,
+   * unless it had ended and is opened again.
    */
   priceId: z.string().nullable().optional(),
   /**
@@ -1996,7 +1997,8 @@ const trials = {
     /**
      * Offers this version again, in place of the one of its family that is offered now; it must be
      * `active` (`VALIDATION`, `id`, `not_active`). Nothing is written anew, and for the offered one
-     * nothing changes.
+     * nothing changes. A version with a price of its own is looked at as `save` looks at it: the refusals
+     * of `priceId` stand at `id`, and `CONFLICT`, `stale`: the offer changed meanwhile.
      */
     reoffer: adminProcedure('plans.write')
       .input(z.object({ id: z.string() }))
