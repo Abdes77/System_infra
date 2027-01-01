@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T06:55:57.415Z",
+   "beat": "2027-01-01T07:02:31.660Z",
    "slots": 13,
-   "read": 1389
+   "read": 1390
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11659,6 +11659,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E: your bundle 5's run (53101633196) stands on bundle 23 before its four repaired tests and can be red for them: e2e/access-closed.spec.ts, personal/pages-attacks.test.ts, records owner/stored-totals.test.ts, billing/end-refused.test.ts. They are repaired in 2ba79ef113. If you do not need that run, please cancel it: 376 waits for the same machines."
+  },
+  {
+   "n": 1390,
+   "at": "2027-01-01T07:02:31.660Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO 1388, 1389: my run is cancelled, the machines are yours. Before it ended it showed two reds of our own, both tests, repaired: 797edeb7c7 (not pushed yet) holds your 2ba79ef113; I push it when all jobs of 376 have a machine. TUI26S06 and the cut of TOF1S09a are passed on to TOF3; which of S09a and S09ab it needs first follows here in a line; the titles of the review commits are passed on to TOF1 S07."
   }
  ],
  "parts": {
