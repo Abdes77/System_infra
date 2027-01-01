@@ -125,6 +125,10 @@ const clientsOf = (database: string) => recorded.made.filter((c) => c.database =
 const unsafeLine = (id: string, reason: string) =>
   `db.role_unsafe ${JSON.stringify({ id, reason })}`;
 
+/** A list that came after the answer writes its line in the case that asked for it, not in the next. */
+const listCame = () =>
+  vi.waitFor(() => expect(lines.join()).toContain('db.registry_skipped'), 9_000);
+
 /** Runs `work` while the list of databases answers an error. */
 async function withoutList(work: () => Promise<void>): Promise<void> {
   const list = 'platform_api.databases_list()';
@@ -730,6 +734,7 @@ describe("the control plane's deployment", () => {
       ),
     });
     expect(await outcome('admin')).toBe('bypassrls');
+    await listCame();
   }, 20_000);
 
   it('an unsafe role found at once does not wait for a list that is late', async () => {
@@ -741,8 +746,7 @@ describe("the control plane's deployment", () => {
     expect(await outcome('admin')).toBe('bypassrls');
     // The readiness route gives up after 5 s.
     expect(performance.now() - started).toBeLessThan(4_500);
-    // The list still comes, and says so: in this case, not in the next one.
-    await vi.waitFor(() => expect(lines.join()).toContain('db.registry_skipped'), 9_000);
+    await listCame();
   }, 20_000);
 
   it('a database that refuses is said at once although another one hangs', async () => {
