@@ -1,35 +1,14 @@
-// The plan limits of workflows (docs/design/part-08.md 2.40): four keys of the plan's limits map
-// (the map that carries `seats` and part 4's keys), which staff raise per tenant with the limit
-// override (`overrides.setLimit`). Pure: no I/O.
-import { isLimitValue } from '@erp/config';
+// The plan limits of workflows as the server reads them (docs/design/part-08.md 2.40). The four
+// keys and their defaults are in `@erp/config` (`workflow-limits.ts`), where the staff app has them
+// too, and are handed on from here. Pure: no I/O.
+import {
+  DEFAULT_WORKFLOW_LIMITS,
+  isLimitValue,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+} from '@erp/config';
 
-/** The four limits of one tenant's workflows. */
-export interface WorkflowLimits {
-  /** Runs started in one UTC month; a trigger over it starts no run (`skipped_limit`). */
-  runsPerMonth: number;
-  /** Connector calls in one UTC month; a step over it fails with `limit_calls`. */
-  callsPerMonth: number;
-  /** Emails sent by steps in one UTC day; a step over it fails with `limit_emails`. */
-  emailsPerDay: number;
-  /** Enabled workflows, checked at `builder.publish` (`too_many_active`). */
-  active: number;
-}
-
-/** The key of each limit in the plan's limits map and in an override. */
-export const WORKFLOW_LIMIT_KEYS = {
-  runsPerMonth: 'workflows.runsPerMonth',
-  callsPerMonth: 'workflows.callsPerMonth',
-  emailsPerDay: 'workflows.emailsPerDay',
-  active: 'workflows.active',
-} as const satisfies Record<keyof WorkflowLimits, string>;
-
-/** The limits where neither the plan nor an override sets one. */
-export const DEFAULT_WORKFLOW_LIMITS: Readonly<WorkflowLimits> = Object.freeze({
-  runsPerMonth: 2000,
-  callsPerMonth: 5000,
-  emailsPerDay: 200,
-  active: 50,
-});
+export { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS, type WorkflowLimits };
 
 /**
  * The workflow limits of a tenant from its limits map (`ctx.limits`, `tenant_runtime.limits`):

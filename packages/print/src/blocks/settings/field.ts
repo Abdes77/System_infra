@@ -1,7 +1,8 @@
 // Settings of `print.field`: one field of the printed record, or of a record reached through 1
 // or 2 references (design part 10, section 4.2).
 import { z } from 'zod';
-import { fieldPath, labeller, localizedText, type PrintSettingsDef, parseWith } from './common.ts';
+import { labeller, localizedText, type PrintSettingsDef, parseWith } from './common.ts';
+import { fieldPath } from './parts.ts';
 
 const label = labeller('print.field');
 

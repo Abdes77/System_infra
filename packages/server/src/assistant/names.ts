@@ -503,6 +503,8 @@ export async function cardReader(
         ),
       ]);
     },
+    ownPage: async (id) =>
+      nameOf(byId((await call<{ pages: Members[] }>('personal.pages.list', {})).pages, id)?.title),
     // Its own rows name it (`screenRows`); an id that comes here is one they left out.
     block: async () => null,
     filter: async (id, beside) => {

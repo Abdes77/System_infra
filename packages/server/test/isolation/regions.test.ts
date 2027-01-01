@@ -3,8 +3,13 @@
 // The cases of the pool guard (TS7BS12), of the scheduled call (TS7BS13) and of the requests that
 // reach the wrong deployment (TS7BS16) have two regions of their own (`twoRegions`); the clients of
 // the database driver and the queues are recorded, so a case sees every statement a request asked.
-import { CONFIG_SCHEMA_VERSION } from '@erp/config';
-import { commitVersion } from '@erp/config/server';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigObject,
+  effectiveConfig,
+  toSchemaView,
+} from '@erp/config';
+import { commitVersion, loadConfigInput } from '@erp/config/server';
 import {
   getTenantDb,
   type PlatformApi,
@@ -15,6 +20,9 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, type SqlRunner, withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
+import { createRecordStore } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
@@ -45,7 +53,9 @@ import {
 } from '../../src/inbox/widget/connection.ts';
 import type { AppEnv } from '../../src/middleware/context.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
+import { PORTAL_LINK_HEADER } from '../../src/portal/rate.ts';
 import { portalRoutes } from '../../src/portal/routes/index.ts';
+import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { provision } from '../../src/provision.ts';
 import { EMAIL_EVENTS_PATH } from '../../src/routes/email-events.ts';
 import { INBOX_META_HOOK_PATH, INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
@@ -431,6 +441,8 @@ interface Side {
   cookie: string;
   /** The `cookie` header of a portal user's session on `portalHost`. */
   portalCookie: string;
+  /** The token of a public link to one of its records that opens on `portalHost`. */
+  portalLink: string;
   /** The provider's id of a message it sent; its test channel; its Calendly link. */
   providerId: string;
   channel: { account: string; secret: string };
@@ -538,8 +550,74 @@ const inTenant = <T>(side: Side, fn: (c: SqlRunner) => Promise<T>): Promise<T> =
     return result;
   });
 
+/** What a public link needs: a type, the role and the page it shows it by, and its maker's role. */
+const LINK = { type: newId(), title: newId(), viewer: newId(), maker: newId(), page: newId() };
+const linkObject = (id: string, kind: string, key: string, body: Record<string, unknown>) =>
+  ({ id, kind, key, rev: 1, body: { ...body, name: { en: key } } }) as unknown as ConfigObject;
+const readsAll = { [LINK.type]: { read: { allow: true } } };
+const linkObjects: ConfigObject[] = [
+  linkObject(LINK.type, 'record_type', 'x_rg_quote', {
+    pluralName: { en: 'x_rg_quote' },
+    storage: 'json',
+    labelFieldId: LINK.title,
+  }),
+  linkObject(LINK.title, 'field', 'x_rg_title', { typeId: LINK.type, order: 1, type: 'text' }),
+  linkObject(LINK.maker, 'role', 'x_rg_maker', { grants: {}, rules: readsAll }),
+  linkObject(LINK.viewer, 'role', 'x_rg_viewer', {
+    grants: {},
+    rules: readsAll,
+    audience: 'portal',
+  }),
+  {
+    id: LINK.page,
+    kind: 'page',
+    key: 'x_rg_page',
+    rev: 1,
+    body: {
+      title: { en: 'x_rg_page' },
+      roles: [LINK.viewer],
+      params: [{ name: 'quote', type: 'id', required: true }],
+      vars: [],
+      root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'x_rg_page' } } },
+    },
+  } as unknown as ConfigObject,
+];
+
 describe('a request that reaches the deployment of another region', () => {
   const sides = {} as Record<Region, Side>;
+
+  /** A public link to a record of the tenant, for a day; its token. */
+  async function seedPortalLink(side: Side): Promise<string> {
+    const { tenantId } = side;
+    const db = getTenantDb(tenantId);
+    const actor = { userId: null, staffId: null, requestId: 'regions-link-seed' };
+    const schema = toSchemaView(effectiveConfig(await loadConfigInput(tenantId, [])));
+    const store = createRecordStore({ db, schema, policy: systemPolicy(), actor });
+    const quote = await store.create(LINK.type, { values: { [LINK.title]: 'Quote 7' } });
+    const maker = newId();
+    await setUserRoles(db, actor, maker, [LINK.maker]);
+    const token = newPortalToken();
+    await inTenant(side, (c) =>
+      c.query(
+        `insert into tenant.portal_links
+           (tenant_id, id, token_hash, record_type_id, record_id, role_id, page_id, param_name,
+            expires_at, created_by)
+         values ($1::uuid, $2::uuid, $3, $4::uuid, $5::uuid, $6::uuid, $7::uuid, 'quote',
+                 now() + interval '1 day', $8::uuid)`,
+        [
+          tenantId,
+          newId(),
+          portalTokenHash(token),
+          LINK.type,
+          quote.id,
+          LINK.viewer,
+          LINK.page,
+          maker,
+        ],
+      ),
+    );
+    return token;
+  }
 
   async function seedSide(region: Region): Promise<Side> {
     // Made by the deployment that serves it, in a database of its region.
@@ -556,6 +634,7 @@ describe('a request that reaches the deployment of another region', () => {
       'schedule.core': true,
       'schedule.calendly': true,
       'portal.domains': true,
+      'portal.links': true,
       // Its sign-in policy lies in its own database, which a hand-off must not open elsewhere.
       'signin.policy': true,
       'signin.sso': true,
@@ -577,6 +656,7 @@ describe('a request that reaches the deployment of another region', () => {
       email,
       cookie: (await signInAs(email, host)).cookie,
       portalCookie: (await portalSignIn(customer, portalHost)).cookie,
+      portalLink: '',
       providerId: unique('provider'),
       channel: { account: unique('account-'), secret: `secret-${newId()}` },
       whatsapp: uniqueGraphId(),
@@ -593,7 +673,8 @@ describe('a request that reaches the deployment of another region', () => {
     await names.portal_domain_request(tenantId, side.portalName);
     await names.portal_domain_activate(tenantId, side.portalName);
 
-    // A configuration with the inbox bound, so that a message of the test channel can be staged.
+    // A configuration with the inbox bound, so that a message of the test channel can be staged,
+    // and with what a public link shows.
     await ensureCrmTemplate();
     const template = await names.latest_template('crm');
     if (!template) throw new Error('no CRM template is published');
@@ -603,9 +684,10 @@ describe('a request that reaches the deployment of another region', () => {
       source: 'provision',
       expectedVersion: null,
       pins: [{ templateId: template.templateId, version: template.version }],
-      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: linkObjects },
     });
     await bindInbox(db, actor, await publishedSchema(tenantId));
+    side.portalLink = await seedPortalLink(side);
 
     // What the open routes name: a sent message, a channel of the test kind, a WhatsApp number, a
     // website chat, a Calendly link and an account that takes payments.
@@ -816,7 +898,9 @@ describe('a request that reaches the deployment of another region', () => {
     expect(endpoints).toEqual(
       expect.arrayContaining(['POST /api/rpc/portal/me', 'GET /api/portal/bootstrap']),
     );
-    const requests = [{}, { cookie: side.portalCookie }].flatMap((headers) =>
+    expect(endpoints).toContain('POST /api/rpc/portal/linkOpen');
+    const link = { [PORTAL_LINK_HEADER]: side.portalLink };
+    const requests = [{}, { cookie: side.portalCookie }, link].flatMap((headers) =>
       endpoints.flatMap((endpoint) => [
         requestTo(endpoint, side.portalHost, headers),
         requestTo(endpoint, side.portalName, headers),
@@ -829,6 +913,11 @@ describe('a request that reaches the deployment of another region', () => {
     deployWithMockHosting(regions, there);
     const me = requestTo('POST /api/rpc/portal/me', side.portalHost, { cookie: side.portalCookie });
     expect((await portalApp().fetch(me)).status).toBe(200);
+    // The link refused above is a good one: in its own region it opens and names its record.
+    for (const endpoint of ['POST /api/rpc/portal/linkOpen', 'POST /api/rpc/portal/me']) {
+      const opened = await portalApp().fetch(requestTo(endpoint, side.portalHost, link));
+      expect(opened.status, `${endpoint}: ${await opened.clone().text()}`).toBe(200);
+    }
   }
 
   it('regions: every portal procedure and route of a na tenant is 404 in the eu portal app, with a portal session too', async () => {

@@ -10,12 +10,13 @@ import {
   useBlockRuntime,
   usePeople,
   usePeopleNames,
+  usePeopleNamesState,
 } from '@erp/blocks';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRuntimeQueryClient, RuntimeDataProvider } from '../../src/index.ts';
-import { fakeApi, flush, type Mounted, meOf, mountRuntime, tick } from './helpers.tsx';
+import { deferred, fakeApi, flush, type Mounted, meOf, mountRuntime, tick } from './helpers.tsx';
 
 const PEOPLE = [
   { id: 'u1', name: 'Ann Lee' },
@@ -181,6 +182,42 @@ describe('usePeopleNames', () => {
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key[1]).toBe(meOf().tenant.id);
     expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('usePeopleNamesState', () => {
+  const states: { status: string; names: Record<string, string> }[] = [];
+  function StateProbe({ ids }: { ids: readonly string[] }) {
+    states.push(usePeopleNamesState(ids));
+    return null;
+  }
+  const last = () => states.at(-1);
+  beforeEach(() => {
+    states.length = 0;
+  });
+
+  it('is pending until the names are here, then success, also for an id without a member', async () => {
+    const { api, list } = withPeople();
+    const answer = deferred<Awaited<ReturnType<typeof list>>>();
+    list.mockImplementationOnce(() => answer.promise);
+    mounted = await mountRuntime(api, <StateProbe ids={['u1', 'gone']} />);
+    await flush();
+    expect(last()).toEqual({ status: 'pending', names: {} });
+    answer.resolve({ people: PEOPLE.slice(0, 1) });
+    await flush();
+    expect(last()).toEqual({ status: 'success', names: { u1: 'Ann Lee' } });
+  });
+
+  it('asks nothing for no ids, and says when the names could not be read', async () => {
+    const { api, list } = withPeople();
+    list.mockRejectedValue(new Error('down'));
+    mounted = await mountRuntime(api, <StateProbe ids={[]} />);
+    expect(last()).toEqual({ status: 'success', names: {} });
+    expect(list).not.toHaveBeenCalled();
+    await mounted.unmount();
+    mounted = await mountRuntime(api, <StateProbe ids={['u1']} />);
+    await flush();
+    expect(last()).toEqual({ status: 'error', names: {} });
   });
 });
 

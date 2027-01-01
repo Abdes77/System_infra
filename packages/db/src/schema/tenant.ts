@@ -4842,3 +4842,31 @@ export const personalUsers = tenantSchema.table(
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
 );
+
+/**
+ * The pages users made for themselves (track TUP3, part 47, migration 4730). A statement on it
+ * stands in `packages/server/src/personal/` and goes by `ownRows` or `ownColumns`.
+ */
+export const personalPages = tenantSchema.table(
+  'personal_pages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull(),
+    screen: jsonb('screen').notNull(),
+    position: integer('position').notNull(),
+    version: integer('version').notNull().default(1),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('personal_pages_title_len', sql`char_length(${t.title}) between 1 and 120`),
+    check('personal_pages_position_check', sql`${t.position} >= 0`),
+    check('personal_pages_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
+    uniqueIndex('personal_pages_command_idx').on(t.tenantId, t.userId, t.commandId),
+    index('personal_pages_user_idx').on(t.tenantId, t.userId, t.position),
+  ],
+);

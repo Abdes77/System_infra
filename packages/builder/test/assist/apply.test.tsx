@@ -616,15 +616,15 @@ describe('the proposed page', () => {
       ),
       retitle('Sales'),
     ]);
-    const said = (key: string) => String(english.t(`records:${key}.unavailable`));
-    await until(() => expect(previewPage()?.textContent).toContain(said('form')));
-    await until(() => expect(previewPage()?.textContent).toContain(said('detail')));
-    expect(previewPage()?.textContent?.split(said('list'))).toHaveLength(3);
-    expect(previewPage()?.textContent).not.toContain('could not be upgraded');
+    // Its blocks lost every field they show, so they are left out, and with them the page: as in the
+    // preview of the draft once the proposal is applied (configuration.md §5.6, §5.9).
+    await until(() => expect(slot('assist-no-page')).not.toBeNull());
+    expect(slot('assist-no-page')?.textContent).toBe(o.t('assist.preview.hidden'));
+    expect(previewPage()).toBeNull();
     // Nothing of the type is drawn or asked for, and the note says why.
-    expect(previewPage()?.textContent).not.toContain('Visitor');
+    expect(slot('assist-page')?.textContent).not.toContain('Visitor');
     expect(o.s.preview.some((c) => c.name.startsWith('records.'))).toBe(false);
-    expect(notes()).toEqual(['unread', 'unlinked', 'less']);
+    expect(notes()).toEqual(['unread']);
     expect(document.querySelector('[data-note="unread"]')?.textContent).toContain('Visit');
 
     // Another page of the proposal is not about it.
