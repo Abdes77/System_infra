@@ -4,7 +4,14 @@
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12IS03j",
+    "phase": "build",
+    "attempt": 1,
+    "base": "0a7261fd963b24eccdd408fa8e3ff0895adb4416",
+    "issued": true,
+    "issued_at": "2027-01-01T23:48:39Z"
+  },
   "steps": {
     "T12IS01": {
       "status": "done",
@@ -111,6 +118,10 @@
     "T12IS14": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12IS03j": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -133,5 +144,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2027-01-01T14:27:21Z",
-  "reason": "main, S03 and S03b are joined after S02"
+  "reason": "--help"
 }
