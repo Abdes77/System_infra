@@ -15,8 +15,10 @@ import {
 import { defineJob, defineSchedule, runSchedules, syncSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { recordSiteOutcome } from '../../../src/sites/index.ts';
 import { tenantsWithRows } from '../../../src/sites/visits/among.ts';
 import { addVisitor } from '../consent/support.ts';
+import { inChange, outcome } from '../seams-support.ts';
 import { emptySite, rowsOf } from '../store-support.ts';
 import { setFeatures, tenantSql } from '../support.ts';
 import { addSite, foldAll, tell } from './fold-support.ts';
@@ -168,7 +170,7 @@ describe('a question', () => {
   });
 });
 
-it('`beacons` is about page views, `any` about every table of visitors', async () => {
+it('`beacons` is about page views, `any` about every table whose rows have an end', async () => {
   const t = await company();
   const has = async () => [
     (await tenantsWithRows('beacons')('main', [t.tenantId])).length,
@@ -204,4 +206,12 @@ it('`beacons` is about page views, `any` about every table of visitors', async (
     ]),
   ).toHaveLength(1);
   expect([await only('beacons'), await only('any')]).toEqual([false, true]);
+
+  // An outcome of somebody nobody knows: its landing address has an end too.
+  const last = await company();
+  const made = await addSite(last);
+  const named = () => tenantsWithRows('any')('main', [last.tenantId]);
+  expect(await named()).toEqual([]);
+  await inChange(last, (tx) => recordSiteOutcome(tx, outcome({ ...made, approvalId: '' })));
+  expect(await named()).toEqual([last.tenantId]);
 });

@@ -19,6 +19,11 @@
 // `sites.visit-outcome` (step TWS3S10) takes `site.outcome.recorded`: A, B and C each have the same
 // outcome of the same visitor with the same visit, of the same ids, and B one more of its own. A's
 // visit gets its outcome and A's day its sum, B's and C's do not. `produced` is A's visit.
+//
+// `sites.visits-clean` (step TWS3S11) runs on its queued topic, also with B's and C's tenants in the
+// payload: A, B and C each have a visitor of 401 days with a visit that led to something, an outcome
+// with its landing address and an old page view, and a lost visitor, all of the same ids. A's go or
+// lose what they name, B's and C's stay. `produced` is A's visit, which names nobody.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobCaseIds, JobInputs } from './types.ts';
@@ -227,6 +232,74 @@ async function outcomeOf(tenantId: string): Promise<unknown[]> {
   return [...visits.map((row) => row.outcome), ...sums.map((row) => row.n)];
 }
 
+const VISITS_CLEAN = 'job.sites.visits-clean';
+/** The same ids in all three tenants. */
+const past = {
+  siteId: newId(),
+  visitorId: newId(),
+  lostId: newId(),
+  visitId: newId(),
+  outcomeId: newId(),
+  beaconId: newId(),
+};
+
+/** What `sites.visits-clean` removes from a tenant, or empties. */
+async function seedPast(tenantId: string): Promise<void> {
+  const add = (text: string, params: unknown[]) => inTenant(tenantId, text, [tenantId, ...params]);
+  await add(
+    `insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, 'Example Plumbing')`,
+    [past.siteId],
+  );
+  await add(
+    `insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing, created_at)
+     values ($1::uuid, $2::uuid, $4::uuid, repeat('d', 64), 'yes', true, true, now() - interval '401 days'),
+            ($1::uuid, $3::uuid, $4::uuid, repeat('e', 64), 'yes', true, true, now() - interval '2 hours')`,
+    [past.visitorId, past.lostId, past.siteId],
+  );
+  await add(
+    `insert into tenant.site_visits
+       (tenant_id, id, site_id, visitor_id, started_at, ended_at, first_page, version_id, outcome)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, now() - interval '50 days',
+             now() - interval '50 days', 'home', $5::uuid, 'lead')`,
+    [past.visitId, past.siteId, past.visitorId, newId()],
+  );
+  await add(
+    `insert into tenant.site_outcomes
+       (tenant_id, id, site_id, version_id, page_key, section_id, via, source_id, kind, at,
+        visitor_id, landing, consent)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'home', 'contact', 'form', $2::uuid, 'lead',
+        now() - interval '50 days', $5::uuid, '/offer', 'granted')`,
+    [past.outcomeId, past.siteId, newId(), past.visitorId],
+  );
+  await add(
+    `insert into tenant.site_beacons
+       (tenant_id, id, site_id, visitor_id, version_id, page_key, at, events)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'home', now() - interval '23 hours',
+             '["view"]')`,
+    [past.beaconId, past.siteId, past.visitorId, newId()],
+  );
+}
+
+/** Visitors, page views, and the rows that still name the visitor or an address. */
+async function pastOf(tenantId: string): Promise<number[]> {
+  const found = async (from: string, more = '') =>
+    (
+      await inTenant(
+        tenantId,
+        `select 1 from tenant.${from} where tenant_id = $1::uuid and site_id = $2::uuid ${more}`,
+        [tenantId, past.siteId],
+      )
+    ).length;
+  const named = `and visitor_id = '${past.visitorId}'`;
+  return [
+    await found('site_visitors'),
+    await found('site_beacons'),
+    await found('site_visits', named),
+    await found('site_outcomes', `${named} and landing is not null`),
+  ];
+}
+
 export const jobs: JobInputs = {
   'sites.clean': {
     setup: async ({ b, c }: JobCaseIds) => {
@@ -330,6 +403,27 @@ export const jobs: JobInputs = {
       // A visit and its sums `visit` and `view`; elsewhere the page view waits.
       if (JSON.stringify(got) !== '[[1,2,0],[0,0,1],[0,0,1]]') {
         throw new Error(`sites.visits: left ${JSON.stringify(got)}`);
+      }
+      return inTenant(a.tenantId, 'select * from tenant.site_visits where tenant_id = $1::uuid', [
+        a.tenantId,
+      ]);
+    },
+  },
+  'sites.visits-clean': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedPast(b.tenantId);
+      await seedPast(c.tenantId);
+    },
+    prepare: ({ a }) => seedPast(a.tenantId),
+    events: ({ b, c }) => [
+      { topic: VISITS_CLEAN, payload: {} },
+      { topic: VISITS_CLEAN, payload: { tenantId: b.tenantId } },
+      { topic: VISITS_CLEAN, payload: { tenantId: c.tenantId, siteId: past.siteId } },
+    ],
+    produced: async ({ a, b, c }) => {
+      const got = [await pastOf(a.tenantId), await pastOf(b.tenantId), await pastOf(c.tenantId)];
+      if (JSON.stringify(got) !== '[[0,0,0,0],[2,1,1,1],[2,1,1,1]]') {
+        throw new Error(`sites.visits-clean: left ${JSON.stringify(got)}`);
       }
       return inTenant(a.tenantId, 'select * from tenant.site_visits where tenant_id = $1::uuid', [
         a.tenantId,

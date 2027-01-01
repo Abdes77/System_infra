@@ -13,7 +13,8 @@
 // website, its ticket, its cookie and its version count for nothing at B's (step TWS3S05).
 // What A's visitor takes back is taken from A's rows alone, also where B has the same ids (TWS3S06).
 // What becomes of somebody after A's website is written in A alone, whatever ids of B it names, and
-// an outcome of A marks A's visit and A's day only (TWS3S10).
+// an outcome of A marks A's visit and A's day only (TWS3S10). A person A is asked to forget is forgotten
+// in A alone, also where B has the same record, visitor and site (TWS3S11).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -68,6 +69,7 @@ import {
   recordSiteOutcome,
   recordSiteStep,
   registerSiteLoader,
+  registerSites,
   releaseSiteSubdomain,
   renameSite,
   resolveSiteHost,
@@ -1123,6 +1125,35 @@ describe("K1: an answer counts at its own tenant's website only (TWS3S05)", () =
       expect(shown[1]).not.toContain('k5a');
     }
   });
+});
+
+it('K1: a person is forgotten in A alone, with the same record, visitor and site in B (TWS3S11)', async () => {
+  const ids = { siteId: newId(), versionId: newId(), visitorId: newId() };
+  const lead = { typeId: newId(), recordId: newId() };
+  registerSites();
+  const open = async (s: Side) => {
+    await tenantSql(s.t, 'client', [siteStatement(s.t.tenantId, ids.siteId)]);
+    const version = await putVersion(s.t, ids.siteId, docOf('k11'), { versionId: ids.versionId });
+    const at = { t: s.t, siteId: ids.siteId, ...version };
+    const made = await busyVisitor(at, { id: ids.visitorId });
+    await inChange(s.t, (tx) => changeSiteOutcome(tx, made.booking, { lead }));
+    return at;
+  };
+  const [mine, theirs] = [await open(a), await open(b)];
+  const rows = async (at: typeof mine) => [
+    await placesOf(at, ids.visitorId),
+    await placesOf(at, lead.recordId),
+    await visitorsAt(at),
+    await consentsAt(at),
+    await outcomesOf(at.t),
+  ];
+  const before = await rows(theirs);
+  expect(before[1]).toEqual(['site_outcomes.lead_record_id']);
+  await inChange(mine.t, (tx) => eraseSitePerson(tx, lead.typeId, lead.recordId));
+  expect(await placesOf(mine, ids.visitorId)).toEqual(['site_consents.visitor_id']);
+  expect(await placesOf(mine, lead.recordId)).toEqual([]);
+  expect(await consentsAt(mine)).toMatchObject([{ basis: 'on_request' }]);
+  expect(await rows(theirs)).toEqual(before);
 });
 
 describe("K1: a withdrawal reaches its own tenant's visitor only (TWS3S06)", () => {

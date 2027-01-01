@@ -19506,3 +19506,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S10: a wrong member of a step is a `TypeError` for every field, and so is a website that is not this company's: only our own code calls it. A signup with a visitor and no website is recorded without the visitor, for nobody can say whose it is.
 - TWS3S10: one signup a subject is kept by a lock of the transaction on the subject: the table has no key for it, and a key would need a migration for a function nobody calls yet.
 - TWS3S10: when a step marks its visit and an outcome of that visit, older than the step, still waits for its job, the visit gets the kind of that outcome: what came first does not depend on how full the queue is.
+- TWS3S11: the cleaning runs every hour, not every day: "at most 25 hours" for a page view must be true also when the fold is stuck.
+- TWS3S11: the cleaning of visits runs under `core`: what a visitor was told about how long things are kept must hold after the feature was taken away.
+- TWS3S11: `eraseSitePerson` forgets the visitors before it runs its list, so no line of any track can empty the way to them or take a lock in another order.
+- TWS3S11: page views are deleted after 22 hours so that "at most 25" is true on a database that sleeps, too.
+- TWS3S11: only a visitor of the last day can be taken for a lost one: an older one without visits is somebody whose visits have run out.
+- TWS3S11: a visitor is deleted three hours before the 400 days are over: the text says "at most", and a pass can come two hours late. What is kept "for" a time (visits, addresses, consents) goes at the first pass after it.
+- TWS3S11: a visitor who is gone by age is named by no outcome, step or visit any more, and nothing else of them changes. `site_visits.visitor_id` takes no null and a visit that led to something has up to 300 days left, so it gets the visit's own id, which is nobody's; the visit's whole landing address goes then too, for nobody could find it again to forget it.
+- TWS3S11: a visitor whose page view waits unread for 20 hours gets a `created_at` of a day ago: once that page view is deleted nothing would tell him or her from a lost visitor, and the next page view would end as a refusal nobody gave. The visitor goes up to four hours earlier for it after 400 days.
+- TWS3S11: a visit whose outcome was never written at it, because its job does not run while the feature is off, gets it before the cleaning judges its age: the 400 days depend on what happened, not on the switch.
+- TWS3S11: `tenantsWithRows("any")` asks about outcomes too: one without a visitor can have a landing address, which ends after 30 days like every other.
+- TWS3S11: a browser that led to two people is forgotten whole when one of them asks: the visits are the browser's. The other outcome stays and names no visitor.

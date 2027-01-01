@@ -11,7 +11,8 @@ const ASKING_MS = 20_000;
 
 const TABLES = {
   beacons: ['site_beacons'],
-  any: ['site_beacons', 'site_visitors', 'site_visits', 'site_consents'],
+  // An outcome can have a landing address without a visitor.
+  any: ['site_beacons', 'site_visitors', 'site_visits', 'site_consents', 'site_outcomes'],
 } as const;
 
 /** Whether the company has a row in one of `tables`. */

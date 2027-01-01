@@ -350,6 +350,38 @@ const FORGET = `${without('type_id', 'record_id')}, ${without('lead_type_id', 'l
 const lockOfRecord = (tx: TenantWriteTx, params: readonly unknown[]) =>
   tx.query(`select 1 from tenant.site_outcomes where ${OF_RECORD} order by id for update`, params);
 
+/** The visitors of the outcomes that name the record, as their own or as their lead. Locks nothing. */
+export async function visitorsOfRecord(
+  tx: TenantWriteTx,
+  typeId: string,
+  recordId: string,
+): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `select distinct visitor_id::text as id from tenant.site_outcomes
+      where ${OF_RECORD} and visitor_id is not null`,
+    [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId')],
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Locks the outcomes of the record and every other one of these visitors, in the order of their ids.
+ * The caller holds the visitors.
+ */
+export async function lockOutcomesOf(
+  tx: TenantWriteTx,
+  typeId: string,
+  recordId: string,
+  visitorIds: readonly string[],
+): Promise<void> {
+  await tx.query(
+    `select 1 from tenant.site_outcomes
+      where (${OF_RECORD}) or (tenant_id = $1::uuid and visitor_id = any($4::uuid[]))
+      order by id for update`,
+    [tx.tenantId, uuid(typeId, 'typeId'), uuid(recordId, 'recordId'), visitorIds],
+  );
+}
+
 /**
  * The outcomes' line of `eraseSitePerson`: where the record or the lead is this person, that pair,
  * the visitor and the landing address are emptied and the consent is `denied`. A booking or an

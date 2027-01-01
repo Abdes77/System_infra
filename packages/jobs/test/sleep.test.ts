@@ -592,7 +592,9 @@ describe("the product's schedules", () => {
       .map((s) => s.job.name)
       .sort();
     // The sixth is `sites.visits` (TWS3S09): what it folds was written to this very database.
-    expect(waits).toHaveLength(6);
+    // The seventh is `sites.visits-clean` (TWS3S11): it deletes by age, and its times have room for a
+    // pass that comes late.
+    expect(waits).toHaveLength(7);
     const jobsIn = async (state: string) =>
       (
         await at.inY<{ job: string }>(`select data->>'job' as job from pgboss.job where ${state}`)
