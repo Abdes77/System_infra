@@ -33,6 +33,12 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
  * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
  * the runtime in two files that compress worse. This keeps the index and what it imports
  * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+ *
+ * `settings`: the start and the lazy components share the settings files of `@erp/print` and
+ * `@erp/blocks`, which the bundler would cut into a dozen small files that compress badly.
+ * `contracts`: a group also takes what its files import. In a file of their own the contracts that
+ * nearly every chunk names stay as they are when a settings file changes; in one file with the
+ * settings each such change would replace 582 kB of the client, not 249.
  */
 const SHELL = [
   { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
@@ -41,6 +47,17 @@ const SHELL = [
     tags: ['$initial' as const],
     test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
     priority: 1,
+  },
+  {
+    name: 'contracts',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/](?:config|records|permissions|blocks)[\\/]src[\\/](?:contract|feature-keys|panels|expr[\\/]schema)\.ts$/,
+    priority: 0.5,
+  },
+  {
+    name: 'settings',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/](?:print|blocks)[\\/]src[\\/].*settings.*\.ts$/,
   },
   { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
 ];

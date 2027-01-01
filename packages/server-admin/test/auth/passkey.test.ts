@@ -170,6 +170,23 @@ describe('staff passkeys', () => {
     expect(first.cookie).not.toMatch(/session_token=/);
   });
 
+  it('signs in without an authenticator too, also when the time to enrol one is over', async () => {
+    const key = newKey();
+    const staff = await staffWithPasskey(key);
+    // What `pnpm staff:owner` leaves of an account that has a passkey, some days later.
+    await sql('delete from staff.two_factor where user_id = $1::uuid', [staff.staffId]);
+    await sql(
+      `update staff."user" set two_factor_enabled = false, enrol_until = now() - interval '1 day'
+        where id = $1::uuid`,
+      [staff.staffId],
+    );
+    expect((await signInWithEmailCode(staff.email)).res.status).toBe(403);
+    const signedIn = await signInWithPasskey(key);
+    expect(signedIn.res.status).toBe(200);
+    expect((await app.call('staff.me', undefined, signedIn.cookie)).status).toBe(200);
+    await sql('update staff."user" set banned = true where id = $1::uuid', [staff.staffId]);
+  });
+
   it('removes a passkey in a fresh marked session; it no longer signs in', async () => {
     const key = newKey();
     const staff = await staffWithPasskey(key);

@@ -1,9 +1,13 @@
 // The switch of a tenant move (docs/design/part-30.md 2.21, steps 4 to 6): both sides hold the same
-// rows and the tenant is read-only. From the state `switching` on the move goes forward: each part may
-// be done twice, so a run that ended anywhere is followed by one that begins again with part 1. The
-// platform update of part 4 is the switch itself. Only the platform's own refusal of it leads back;
-// any other error there may have come after the commit, and only a new connection can tell.
+// rows and the tenant is read-only. Each part may be done twice, so a run that ended anywhere is followed
+// by one that begins again with part 1. Until the target is asked to open, which the platform is told
+// first (`markOpening`), whatever fails gives the window up, as before: the target is shut for certain.
+// From that mark on the move goes forward. The platform update of part 4 is the switch itself, and nothing
+// else tells that it has happened: a later turn that finds the route on the source shuts the target and
+// compares both sides again before it comes here (`goOn`, move.ts). Only the platform's own refusal of it
+// leads back; any other error there may have come after the commit, and only a new connection can tell.
 import type { SqlRunner } from '../contract.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { callHooks } from './hooks.ts';
 import { setHosting } from './hosting.ts';
 import type { Move, MoveRefusal } from './move.ts';
@@ -33,10 +37,13 @@ const laneOf = ({ lanes: [lane] }: CopySide): SqlRunner => {
 
 // ---------- the parts before the switch ----------
 
-const NOT_ACTIVE = 'database_not_active';
-/** What the trigger `tenants_route_guard` answers. */
+/**
+ * What the trigger `tenants_route_guard` answers. It looks at the target's state in the update of the
+ * route itself. A mark of a removal needs no look of its own: a marked row is `retired`
+ * (`databases_state_guard`).
+ */
 const GUARD: Record<string, string> = {
-  DATABASE_NOT_ACTIVE: NOT_ACTIVE,
+  DATABASE_NOT_ACTIVE: TARGET_NOT_ACTIVE,
   DATABASE_IN_USE: 'database_in_use',
 };
 
@@ -84,6 +91,67 @@ async function writeEpoch(source: CopySide, target: CopySide, tenantId: string):
     ),
   );
 }
+
+// ---------- the mark ----------
+
+/** In `stats`: the window in which the target was, or is about to be, asked to open. */
+const OPENING = 'targetOpening';
+type Opening = Pick<Move['row'], 'stats' | 'readOnlyStartedAt'>;
+/** What names a window: when it began. One that was given up leaves a mark that counts for no other. */
+const windowOf = ({ readOnlyStartedAt }: Opening): string | null =>
+  readOnlyStartedAt?.toISOString() ?? null;
+
+/** The mark itself, as `stats` keeps it. */
+export const openingMark = (row: Opening): object => ({ [OPENING]: windowOf(row) });
+
+/**
+ * Whether the target may be `active` by now. False is certain: the mark is stored before the target is
+ * asked, so there its hosting row is `incoming`, and the source may open although nobody reaches it.
+ */
+export const mayBeOpen = (row: Opening): boolean =>
+  OPENING in row.stats && row.stats[OPENING] === windowOf(row);
+
+export const markOpening = (move: Move): Promise<void> => mark(move, openingMark(move.row));
+
+/** The route of the tenant, and the state of the target in the registry; asks neither database. */
+async function askPlatform({ platform, row }: Move) {
+  const [now] = await platform.query<{ state: string | null; route: string }>(
+    `select (select state from platform.databases where id = $2) as state, database_id as route
+       from platform.tenants where id = $1::uuid`,
+    [row.tenantId, row.toDatabaseId],
+  );
+  return { route: now?.route, state: now?.state };
+}
+
+/** Somebody sent the tenant elsewhere by hand: neither copy is this run's to open. */
+function routeDiffers(move: Move): Promise<Turn> {
+  move.inWindow = false;
+  return later(move, 'route_differs');
+}
+
+/**
+ * Ends the switch when the platform does not allow it any more; undefined while it does. `targetToo` as
+ * for `giveUp`.
+ */
+export async function refusedByPlatform(
+  move: Move,
+  options?: { targetToo?: boolean },
+): Promise<Turn | undefined> {
+  const { route, state } = await askPlatform(move);
+  if (route !== move.row.fromDatabaseId) return routeDiffers(move);
+  if (state === 'active') return undefined;
+  return giveUp(move, new WindowError(TARGET_NOT_ACTIVE), options);
+}
+
+/**
+ * Gives up a switch whose target is not open: it is away and was never asked to open (`mayBeOpen` is
+ * false), or it was seen; with `targetToo` it is made `incoming` first.
+ */
+export const goBack = async (
+  move: Move,
+  cause: unknown,
+  options?: { targetToo?: boolean },
+): Promise<Turn> => (await refusedByPlatform(move, options)) ?? giveUp(move, cause, options);
 
 // ---------- the switch itself ----------
 
@@ -134,28 +202,30 @@ async function changeRoute(move: Move): Promise<string | undefined> {
 
 /** Parts 1 to 4, then 5 and 6. The state is `switching`; the target may be `active` already. */
 export async function switchOver(move: Move): Promise<Turn> {
-  const { platform, row, limits } = move;
-  const { tenantId, fromDatabaseId, toDatabaseId } = row;
+  const { row, limits } = move;
+  const { tenantId } = row;
   // A run found `switching` has to take it again. No online step begins in this state, so it is free
   // soon.
   if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
-  const { source, target } = await move.sides();
 
   await move.at('sequences');
-  const [now] = await platform.query<{ state: string | null; route: string }>(
-    `select (select state from platform.databases where id = $2) as state, database_id as route
-       from platform.tenants where id = $1::uuid`,
-    [tenantId, toDatabaseId],
-  );
-  if (now?.route !== fromDatabaseId) {
-    // Somebody sent the tenant elsewhere by hand: neither copy is this run's to open.
-    move.inWindow = false;
-    return later(move, 'route_differs');
+  const targetToo = mayBeOpen(row);
+  // Before a lane is opened: a target that was taken out of service may not answer any more.
+  const stopped = await refusedByPlatform(move, { targetToo });
+  if (stopped) return stopped;
+  let target: CopySide;
+  try {
+    const sides = await move.sides();
+    target = sides.target;
+    await raiseSequences(target, tenantId);
+    await move.at('epoch');
+    await writeEpoch(sides.source, target, tenantId);
+  } catch (error) {
+    if (move.lost() || targetToo) throw error;
+    return giveUp(move, error);
   }
-  if (now.state !== 'active') return giveUp(move, new WindowError(NOT_ACTIVE), { targetToo: true });
-  await raiseSequences(target, tenantId);
-  await move.at('epoch');
-  await writeEpoch(source, target, tenantId);
+  await move.at('mark targetOpening');
+  if (!targetToo) await markOpening(move);
   await move.at('target active');
   await setHosting(laneOf(target), tenantId, 'active', null, limits.windowLock);
   await move.at('route');
@@ -188,11 +258,17 @@ async function mark(move: Move, stats: object): Promise<void> {
   move.row = { ...move.row, stats: { ...move.row.stats, ...stats } };
 }
 
-/** Parts 5 and 6 as far as they are not marked: the tenant works on the target already. */
-export async function finish(move: Move): Promise<Turn> {
+/**
+ * Parts 5 and 6 as far as they are not marked: the tenant works on the target already. `sourceLost`: the
+ * source is gone for good, so it is told nothing, and its mark stays away (`endLost`).
+ */
+export async function finish(
+  move: Move,
+  { sourceLost = false }: { sourceLost?: boolean } = {},
+): Promise<Turn> {
   const { limits, row } = move;
   const { tenantId, toDatabaseId } = row;
-  if (row.stats.sourceMoved !== true) {
+  if (row.stats.sourceMoved !== true && !sourceLost) {
     await move.at('source moved');
     await move.setSource('moved', toDatabaseId, limits.windowLock);
     await move.at('mark sourceMoved');

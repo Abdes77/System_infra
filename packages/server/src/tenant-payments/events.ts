@@ -224,8 +224,8 @@ const isOver = async (tenantId: string): Promise<boolean> => {
 };
 
 /**
- * Works off a verified event. Never throws: a failure is logged with the type of the event and our
- * ids, and one that is neither the provider's, nor a busy database, nor a tenant whose database is
+ * Works off a verified event. One about a tenant another region serves is ignored before anything of
+ * the tenant is read. A failure is logged with the type of the event and our ids, and one that is neither the provider's, nor a busy database, nor a tenant whose database is
  * being moved (as everywhere, no alarm: the provider sends the event again) goes to the operators.
  * An event whose id or type is not the provider's kind of text is ignored before anything is read.
  */

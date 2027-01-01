@@ -330,6 +330,9 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     policy: 'append',
     parent: { table: 'tenant.directory_groups', column: 'group_id' },
   },
+  // Every save of a page sets `updated_at`. Two changes set none, and the check in the window finds
+  // them: a page put in another place moves those beside it, and a removed one is deleted.
+  'tenant.personal_pages': { policy: 'append', since: ['id', 'updated_at'] },
   // Each change of a run sets `updated_at`.
   'tenant.workflow_runs': { policy: 'append', since: ['id', 'updated_at'], batchRows: 100 },
   // A retry makes a new row; a finished one stays as it is.

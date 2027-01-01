@@ -689,6 +689,8 @@ describe('the client role’s function surface (CF-1)', () => {
       bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
+      'timestamptz[]': 'timestamptz[]',
+      float8: 'float8',
       boolean: 'bool',
       date: 'date',
     };

@@ -6,9 +6,9 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
-//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served by
-//            another region than the control plane's: `failed` `other_region`; an open
-//            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served
+//            by another region than the control plane's: `failed` `other_region`; an open restore
+//            run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
@@ -23,7 +23,7 @@
 //   Each slice in `retain` and `documents` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
-//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `posted_documents`, `restore_open`). After the mark it
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `other_region`, `posted_documents`, `restore_open`). After the mark it
 //   runs to its end, whatever the status, the key or the retention say (`pastLine`); only right there,
 //   before its first removal, it may still go back, wait or end: a refund that is open, a posted document
 //   or a kept row that is not written, or a closing that failed (below).
@@ -974,9 +974,9 @@ export type DeletionLook =
         | typeof SWITCHED_OFF
         | typeof EXTENDED
         | typeof NOT_DUE
+        | typeof OTHER_REGION
         | typeof POSTED_DOCUMENTS
-        | 'restore_open'
-        | typeof OTHER_REGION;
+        | 'restore_open';
       tenant: DeletionTenant | null;
       until: Date | null;
     };
@@ -984,7 +984,8 @@ export type DeletionLook =
 /**
  * The one question whether `operation` may delete its tenant now, `now` being the database's time.
  * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was made
- * for; one without a date that was dated since is the same), and has no open restore run. An
+ * for; one without a date that was dated since is the same), is served by the control plane's region
+ * (`servedElsewhere`), and has no open restore run. An
  * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
  * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
  * (only a notice that went out counts), and no posted financial document: `posted` says whether there is one, read

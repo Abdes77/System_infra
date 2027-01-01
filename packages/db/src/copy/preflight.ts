@@ -3,6 +3,7 @@
 // platform database knows (`movePreflight`, for the runner of a move). Nothing here writes.
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { quoteIdent } from '../migrate.ts';
+import { stateForMoveSql } from '../move-rules.ts';
 import { openOperations } from '../move-schedule.ts';
 import { loadSteps } from '../online.ts';
 import { type HostingState, readHosting } from './hosting.ts';
@@ -566,7 +567,7 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
   };
 
   const states = await platform.query<{ id: string; state: string }>(
-    'select id, state from platform.databases where id in ($1, $2)',
+    `select d.id, ${stateForMoveSql('d')} as state from platform.databases d where d.id in ($1, $2)`,
     [from, to],
   );
   const stateOf = new Map(states.map((row) => [row.id, row.state]));

@@ -998,6 +998,63 @@ describe('the copy of a run', () => {
     multi.platform.psql(`update platform.tenants set database_id = 'main' where id = '${later}'`);
   }, 15_000);
 
+  // A run of code that gave copies no number names the tenant in its cursor and starts again, and gives
+  // that name up before its first tenant is looked at. The move of the tenant has switched it already.
+  const begunBefore = (moving: string, expected: Record<string, number> = {}): void => {
+    plantRun('main', 'running', expected);
+    multi.platform.psql(`update platform.archive_runs set cursor = '{"tenant": "${moving}"}'`);
+  };
+  async function switchedAway() {
+    const { moving, id } = await plannedCopy();
+    const ids = await plant('main', moving, 3);
+    await begin(id);
+    await switchNow(id);
+    await cleanupDue(id);
+    return { moving, ids, id };
+  }
+
+  it('that starts again beside the switched move of the tenant it named lets go of it, and then waits itself', async () => {
+    const { moving, ids, id } = await switchedAway();
+    begunBefore(moving);
+    expect(await slice()).toMatchObject({ units: 0, detail: { rows: 0, stopped: 'move' } });
+    expect(runOf('main')).toMatchObject({
+      state: 'running',
+      expected: {},
+      cursor: { tenant: null, file: null, attempt: 2 },
+      free: true,
+    });
+    expect(await retained(moving)).toEqual([]);
+    // The run stands still while the old copy is there, and no name of it holds the cleaning back.
+    expect(await slice()).toEqual(NOTHING);
+    expect(await finish()).toEqual([]);
+    expect(live('main', moving)).toHaveLength(3);
+    expect(await drive(id)).toMatchObject(DONE);
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    expect(runOf('main')).toMatchObject({ state: 'copied', expected: {} });
+    expect(await finish()).toEqual([dropped('main', 0)]);
+    await expectOnce(moving, ids, 'b');
+  }, 15_000);
+
+  it('that starts again and goes on for another move names and counts the tenant anew, and its cleaning waits', async () => {
+    const { moving, ids, id } = await switchedAway();
+    const other = await tenantIn('main');
+    await plant('main', other, 2);
+    await planMove(other, false, 'switched');
+    begunBefore(moving, { [other]: 2 });
+    expect(await slice()).toMatchObject({ units: 2, detail: { rows: 5, copied: 1 } });
+    expect(runOf('main')).toMatchObject({
+      state: 'copied',
+      expected: { [moving]: 3, [other]: 2 },
+      cursor: { attempt: 2 },
+    });
+    expect(await drive(id)).toMatchObject(HELD);
+    expect(live('main', moving)).toHaveLength(3);
+    expect(await finish()).toEqual([dropped('main', 5)]);
+    expect(await drive(id)).toMatchObject(DONE);
+    expect((await retained(moving)).sort()).toEqual([...ids].sort());
+    expect(live('b', moving).sort()).toEqual([...ids].sort());
+  }, 15_000);
+
   it('does not name a tenant without a move: its copy costs no write of its own', async () => {
     const [first, second] = [await tenantIn('main'), await tenantIn('main')];
     await plant('main', first, 1);

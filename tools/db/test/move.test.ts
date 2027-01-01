@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, 
 import type { MoveLimits } from '../../../packages/db/src/copy/move.ts';
 import { MOVE_POLICIES, type TableName } from '../../../packages/db/src/copy/policies.ts';
 import type { CopySide } from '../../../packages/db/src/copy/session.ts';
+import { openingMark } from '../../../packages/db/src/copy/switch.ts';
 import { type Env, localDbEnv } from '../../../packages/db/src/env.ts';
 import { applyGeneratedMigrations } from '../../../packages/db/src/generated/apply.ts';
 import { fieldColumn } from '../../../packages/db/src/generated/plan.ts';
@@ -286,6 +287,7 @@ describe('the command as a process', () => {
       ['plan'],
       ['run', '--now'],
       ['abort'],
+      ['end-lost', '--id', newId(), '--database', 'b'],
       ['list', '--id', newId()],
       ['drain', '--from', 'main'],
     ];
@@ -296,6 +298,7 @@ describe('the command as a process', () => {
       'db:move: plan needs --id\n',
       'db:move: run needs either --id or --watch\n',
       'db:move: abort needs --id\n',
+      'db:move: end-lost needs --confirm\n',
       'db:move: list does not take --id\n',
       'db:move: drain needs --to\n',
     ]);
@@ -359,6 +362,7 @@ describe('the command line', () => {
   const time = '2030-01-31T21:00:00Z';
   const drain = ['drain', '--from', 'main', '--to', 'b', '--reason', 'a test'];
   const schedule = ['schedule', '--tenant', id, '--to', 'b', '--reason', 'a test'];
+  const lost = ['end-lost', '--id', id, '--database', 'b'];
   it.each([
     [[], /^usage: /],
     [['move'], /^unknown command; usage: /],
@@ -380,6 +384,12 @@ describe('the command line', () => {
     [['run', '--id', id, '--lead-hours', '3'], /^run --id does not take --lead-hours/],
     [['run', '--id', id, '--rows-per-second', '0'], /^--rows-per-second is not a whole number/],
     [['abort'], /^abort needs --id/],
+    [['end-lost', '--id', id], /^end-lost needs --database/],
+    [[...lost, '--confirm', 'main'], /^--confirm does not repeat the id of the database/],
+    [['end-lost', '--id', id, '--database', 'B!', '--confirm', 'B!'], /^--database is not the id/],
+    [[...lost, '--confirm', 'b'], /^there is no move/],
+    [['abort', '--id', id, '--confirm', 'b'], /^abort does not take --confirm/],
+    [['abort', '--id', id, '--although-it-answers'], /^abort does not take --although-it-answers/],
     [drain, /^drain needs --start/],
     [[...drain, '--start', time, '--per-hour', '0'], /^--per-hour is not a whole number/],
     [['drain', '--from', 'b', '--to', 'b', '--start', time, '--per-hour', '1'], /^drain needs/],
@@ -498,6 +508,93 @@ describe('the command line', () => {
     for (const { tenantId } of given) {
       expect(await hostedAt(multi.env, tenantId)).toEqual([null, null]);
     }
+  });
+
+  // What it does to the databases: packages/db/test/copy/lost.test.ts.
+  it('end-lost ends the move of a lost database, tells what is left to do, and refuses by a sentence', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const env: Env = {
+      ...multi.env,
+      MIGRATOR_TENANT_DATABASE_URL_B: 'postgres://erp_migrator:hidden_word@127.0.0.1:1/none',
+    };
+    const setB = (set: string) =>
+      multi.platform.psql(
+        `set session_replication_role = replica; update platform.databases set ${set} where id = 'b'`,
+      );
+    onTestFinished(() => void setB(`state = 'active', lost_at = null`));
+    const argv = ['end-lost', '--id', moveId, '--database', 'b', '--confirm', 'b'];
+    const end = () => inProcess(argv, {}, { env });
+    expect(await end()).toEqual({
+      code: 1,
+      text:
+        'db:move: the move is in state ready and not given up yet; run "pnpm db:move abort" first, ' +
+        'which ends it by itself when the database still answers\n',
+    });
+    setB(`state = 'disabled'`);
+    // What an abort leaves whose target does not answer.
+    await setMove(multi.env, moveId, `cursor = cursor || '{"abort_requested": true}'`);
+
+    const holder = platformRunner(multi.platform.connect());
+    const lock = `(hashtextextended('erp:move:${moveId}', 0))`;
+    await holder.query(`select pg_advisory_lock${lock}`);
+    const busy = await end();
+    await holder.query(`select pg_advisory_unlock${lock}`);
+    expect(busy.code).toBe(1);
+    expect(busy.text).toContain(`another runner has the move ${moveId}: stop it first`);
+
+    // With the address of a database that answers.
+    const answering = await inProcess(argv);
+    expect(answering.code).toBe(1);
+    expect(answering.text).toMatch(/^db:move: database b answers, so it is not lost: .+\n$/);
+    expect(answering.text).toContain('--although-it-answers');
+    expect((await move(moveId)).state).toBe('ready');
+
+    const ended = await end();
+    expect(ended.code, ended.text).toBe(0);
+    expect(ended.text).toContain(`move ${moveId}: aborted; the tenant works on main\n`);
+    expect(ended.text).toContain('b was not emptied and never comes back into service');
+    expect((await move(moveId)).state).toBe('aborted');
+    expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
+    const again = await end();
+    expect(again).toEqual({ code: 1, text: 'db:move: the move is over already (aborted)\n' });
+  });
+
+  it('end-lost passes the word of the operator on for a database that answers', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const setB = (set: string) =>
+      multi.platform.psql(
+        `set session_replication_role = replica; update platform.databases set ${set} where id = 'b'`,
+      );
+    onTestFinished(() => void setB(`state = 'active', lost_at = null`));
+    setB(`state = 'disabled'`);
+    await setMove(multi.env, moveId, `cursor = cursor || '{"abort_requested": true}'`);
+    const argv = ['end-lost', '--id', moveId, '--database', 'b', '--confirm', 'b'];
+    const { code, text } = await inProcess([...argv, '--although-it-answers']);
+    expect(code, text).toBe(0);
+    expect((await move(moveId)).state).toBe('aborted');
+    expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
+  });
+
+  it('end-lost after a switch names the address that the rebuild of the queue misses', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env, 'switched');
+    await setHosted(multi.env, tenantId, 'read_only', 'active');
+    multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${tenantId}'`);
+    await setMove(multi.env, moveId, `cleanup_after = now() + interval '7 days'`);
+    const argv = ['end-lost', '--id', moveId, '--database', 'main', '--confirm', 'main'];
+    const { ADMIN_TENANT_DATABASE_URL_B: _, ...env } = multi.env;
+    const named = await inProcess(argv, {}, { env });
+    expect(named).toEqual({
+      code: 1,
+      text:
+        'db:move: the role admin has no address of b: set ADMIN_TENANT_DATABASE_URL_B, or store its ' +
+        'credential with "pnpm db:databases set-credential"\n',
+    });
+    // Once the queue is written, the command needs neither: it goes on to its own rules.
+    await setMove(multi.env, moveId, `stats = '{"sourceMoved": true, "queueRebuilt": true}'`);
+    const next = await inProcess(argv, {}, { env });
+    expect(next.code).toBe(1);
+    expect(next.text).toContain('only one that is disabled can be given up as lost');
+    await setMove(multi.env, moveId, `state = 'done'`);
   });
 
   it('a stop in the window gives it up, or ends the switch, and the command says which', async () => {
@@ -669,7 +766,13 @@ describe('run --watch', () => {
       `insert into platform.databases (id, region) select 'away', region
          from platform.databases where id = 'main' on conflict do nothing`,
     );
-    await setMove(multi.env, cut.moveId, `state = 'switching', to_database_id = 'away'`);
+    // Its target was asked to open, or is about to be: without that mark the window is given up.
+    await setMove(
+      multi.env,
+      cut.moveId,
+      `state = 'switching', to_database_id = 'away',
+       stats = '${JSON.stringify(openingMark(await move(cut.moveId)))}'`,
+    );
     await setHosted(multi.env, cut.tenantId, 'read_only');
     const other = await plantReady(multi.env);
     const watch = watching(

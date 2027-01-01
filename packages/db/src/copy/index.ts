@@ -35,8 +35,10 @@ export {
   setHosting,
   WindowLockError,
 } from './hosting.ts';
+export { LostMoveError } from './lost.ts';
 export {
   abortMove,
+  endLostMove,
   type Move,
   type MoveDeps,
   type MoveLimits,

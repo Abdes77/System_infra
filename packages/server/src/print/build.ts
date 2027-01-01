@@ -7,18 +7,19 @@
 // `{= }` segments resolved by the loader (no second formula path: T10AS08 only cleans the text).
 //
 // The root `report` (design part 10, 2.25 to 2.27, 4.3 "Server") builds a report page the same
-// way: the page from the person's configuration (`hasReportBlocks`; as stored, `pagesAsStored`, so a
-// hidden field is left blank and counted as in a template), the scope as for templates
-// with the initial periods of its `report.params` and the export format in the page scope, a
-// registry of the report definitions only (any other block is left out and counted), the same
-// loader with a deadline, then the document of `@erp/print/html` (a PDF) or the sheets of
-// `buildReportSheets` (a spreadsheet). Its notices are catalog keys and counts only.
+// way, but of the page the person sees (`reportPageOf`, step TUI10S04): what names a hidden field
+// or a record type they may not read is in no file, and no notice counts it. The scope is as for
+// templates with the export format in the page scope and the initial periods of its
+// `report.params` for the periods the request says nothing of (empty values sent are "All time").
+// Then a registry of the report definitions only (any other block is left out and counted), the
+// same loader with a deadline, and the document of `@erp/print/html` (a PDF) or the sheets of
+// `buildReportSheets` (a spreadsheet); with nothing to show, the page's title alone. Its notices are
+// catalog keys and counts only.
 //
 // A report page may also be given (`page`): one the server made for this build, the paper form of
 // a screen. It takes the same path; only the lookup is left out, and its registry holds the three
 // blocks of `screenDefs` as well.
 import type { BlockNode, LocalizedText, ResolvedPage } from '@erp/config';
-import { pagesAsStored } from '@erp/config/server';
 import { platformApi, type TenantDb } from '@erp/db';
 import { type BuiltDocument, DEFAULT_PAPER, type DocNode, type XlsxSheet } from '@erp/print';
 import {
@@ -67,7 +68,7 @@ import type { ScopeValue } from '@erp/records/expr';
 import type { MemberAccess } from '../context.ts';
 import { waitsForDatabase } from '../hosting/waits.ts';
 import { type LoadedPrint, loadPrintCtx, PrintRenderError } from './load.ts';
-import { findTemplate, hasReportBlocks, titleOfPage } from './template.ts';
+import { findTemplate, reportPageOf, titleOfPage } from './template.ts';
 
 export type BuildRoot = 'print.document' | 'email.document' | 'report';
 
@@ -332,8 +333,15 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
 
   const features =
     access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
-  const walk: PrintWalk = { registry: printRegistry(), features, scope };
   const email = input.root === 'email.document' ? (settings as EmailSettings) : null;
+  // The inner blocks carry `print.templates`; in an e-mail they belong to `print.emails` (design
+  // part 10, section 7: a company with e-mails alone designs e-mail templates, body and all).
+  const walk: PrintWalk = {
+    registry: printRegistry(),
+    features:
+      email && features.includes('print.emails') ? [...features, 'print.templates'] : features,
+    scope,
+  };
   const needs = email
     ? unique([
         ...collectNeeds(page.root, { ...walk, scope: emailScope(email, scope) }),
@@ -487,7 +495,6 @@ function reportNotices(
   const own: [string, number][] = [
     ['leftOut', counts.leftOut],
     ['firstRows', loaded.truncated],
-    ['hidden', loaded.hiddenFieldIds.length],
     ['calculated', counts.calculated],
     ['tooSlow', loaded.empty.tooSlow],
     ['refused', loaded.empty.refused],
@@ -519,19 +526,25 @@ const asOfNode = (ctx: PrintCtx, at: Date): DocNode => ({
 });
 
 /**
- * The given `page`, else the report page `pageId` of the person's configuration;
- * `print_template_missing` when that is not theirs or holds no report block.
+ * The given `page`, else the report page `pageId` as the person sees it; `print_template_missing`
+ * when that is not theirs or no report block of it is left for them.
  */
 function reportPage(input: BuildPrintInput): ResolvedPage {
   if (input.page !== undefined) return input.page;
-  const page = pagesAsStored(input.access.config).find((p) => p.id === input.pageId);
-  if (!page || !hasReportBlocks(page)) {
+  const page = input.pageId === undefined ? null : reportPageOf(input.access.config, input.pageId);
+  if (!page) {
     throw new PrintRenderError(
       'print_template_missing',
-      "print_template_missing: the page is not the person's or not built of report blocks",
+      "print_template_missing: the page is not the person's or not built of report blocks they see",
     );
   }
   return page;
+}
+
+/** The body of a report's PDF: the blocks, or the page's title when there is nothing to show. */
+function titledWhenEmpty(tree: DocNode, title: string): DocNode {
+  if (tree.kind !== 'stack' || tree.children.length > 0 || title === '') return tree;
+  return { kind: 'stack', children: [{ kind: 'text', text: title, style: 'heading' }] };
 }
 
 /** `buildPrint` of the root `report`: a report page as a PDF's document or a spreadsheet's sheets. */
@@ -552,7 +565,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     now: now.toISOString(),
     today,
     page: pageScope,
-    vars: withInitialPeriods(page.root, declared, today),
+    vars: withInitialPeriods(page.root, declared, today, Object.keys(input.vars ?? {})),
   };
 
   const features =
@@ -597,7 +610,8 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     return {
       ...result,
       document: null,
-      sheets: built.sheets,
+      // A page with nothing to show is a workbook of one empty sheet with the page's title.
+      sheets: built.sheets.length > 0 ? built.sheets : [{ name: title, columns: [], rows: [] }],
       parts: { settings, body: { kind: 'stack', children: [] }, header: null, footer: null },
       notices: reportNotices([], loaded, {
         leftOut: built.leftOut,
@@ -607,7 +621,8 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   }
 
   const { tree, notices } = buildTree(page.root, walk, ctx);
-  const body = dataAsOf ? withFirst(tree, asOfNode(ctx, dataAsOf)) : tree;
+  const shown = titledWhenEmpty(tree, title);
+  const body = dataAsOf ? withFirst(shown, asOfNode(ctx, dataAsOf)) : shown;
   const document = buildDocument({
     body,
     paper: {

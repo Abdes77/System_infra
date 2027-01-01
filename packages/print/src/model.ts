@@ -35,6 +35,8 @@ export type DocNode =
       widths?: number[];
       foot?: string[][];
       header?: boolean;
+      /** How many first columns name the row (a screen's row headers); paper ignores it. */
+      headerColumns?: number;
     }
   | { kind: 'stack'; children: DocNode[] }
   | { kind: 'row'; children: DocNode[]; gapMm?: number }
@@ -68,6 +70,14 @@ export type ChartSpec = {
   heightPx: number;
   dir: 'ltr' | 'rtl';
   valueLabel: (n: number) => string;
+  /** The colours of texts and lines, for a drawing on a page; absent: those of the paper. */
+  ink?: { text: string; grid: string; axis: string };
+  /**
+   * For a drawing on a page, to be read without its colours: a letter per series (per slice of a
+   * pie) in the legend and on the drawing where it fits, a dash per line, texts of 13 px, and the
+   * legend under a drawing narrower than 480 px. Absent: as on paper.
+   */
+  marks?: boolean;
 };
 
 export type XlsxCell =

@@ -5,11 +5,13 @@
 // a run that finds it read-only goes on at once, whatever the clock says.
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { migrationLock, migrationWaitingLock, windowName } from '../migrate.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { removalBegun } from '../move-schedule.ts';
 import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
 import { callHooks } from './hooks.ts';
 import { setHosting, WindowLockError } from './hosting.ts';
+import type { LostPoint } from './lost.ts';
 import type { Move, MoveRefusal } from './move.ts';
 import { runningTypeMoves } from './preflight.ts';
 import { reportingCopySees } from './reporting-copy.ts';
@@ -65,6 +67,7 @@ export const GIVE_UP_POINTS = ['target incoming', 'source active', 'state ready'
 export const SWITCH_POINTS = [
   'sequences',
   'epoch',
+  'mark targetOpening',
   'target active',
   'route',
   'source moved',
@@ -77,7 +80,8 @@ export type MovePoint =
   | (typeof WINDOW_POINTS)[number]
   | (typeof GIVE_UP_POINTS)[number]
   | (typeof SWITCH_POINTS)[number]
-  | CleanPoint;
+  | CleanPoint
+  | LostPoint;
 
 /** The states in which the tenant cannot save. */
 export const keepsOut = (state: MoveState): boolean =>
@@ -245,8 +249,11 @@ async function openAlone(move: Move, finalRound: FinalRound): Promise<Turn | und
       move.log('db.move_window_changed');
       return go('round');
     }
-    const aborted = error instanceof MoveStateError && error.code === ABORT;
-    if (!aborted && !(error instanceof MoveBusyError)) throw error;
+    const putOff =
+      error instanceof MoveBusyError ||
+      (error instanceof MoveStateError &&
+        (error.code === ABORT || error.code === TARGET_NOT_ACTIVE));
+    if (!putOff) throw error;
     return later(move, error.code, [], { next: 'window' });
   }
   move.log('db.move_read_only');
@@ -357,6 +364,14 @@ export async function letWrite(move: Move): Promise<void> {
   await move.setSource('active', null, move.limits.windowLock);
 }
 
+/** The target takes the tenant no more. When it returns that is committed, whatever a run did before. */
+export async function shutTarget(move: Move): Promise<void> {
+  await move.at('target incoming');
+  const [lane] = (await move.sides()).target.lanes;
+  if (!lane) throw new TypeError('the window needs a lane');
+  await setHosting(lane, move.row.tenantId, 'incoming', null, move.limits.windowLock);
+}
+
 /**
  * Ends the window without a switch, and tries that until it works: the source is `active` again,
  * committed first, then the move is `ready`. `targetToo`: the target may be `active` already and
@@ -367,19 +382,14 @@ export async function giveUp(
   cause: unknown,
   { targetToo = false }: { targetToo?: boolean } = {},
 ): Promise<Turn> {
-  const { platform, id, deps, limits } = move;
+  const { platform, id, deps } = move;
   const { code, unforeseen } = reasonOf(move, cause);
   const { refusals = [], detail = {} } = cause instanceof WindowError ? cause : {};
   const event = code === 'verify_failed' ? 'db.move_verify_failed' : 'db.move_window_failed';
   move.log(event, { error: code, ...detail });
   for (let tries = 1; ; tries++) {
     try {
-      if (targetToo) {
-        await move.at('target incoming');
-        const [lane] = (await move.sides()).target.lanes;
-        if (!lane) throw new TypeError('the window needs a lane');
-        await setHosting(lane, move.row.tenantId, 'incoming', null, limits.windowLock);
-      }
+      if (targetToo) await shutTarget(move);
       await move.at('source active');
       await letWrite(move);
       await move.at('state ready');

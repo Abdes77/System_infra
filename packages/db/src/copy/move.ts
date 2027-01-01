@@ -15,12 +15,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { maintainDatedPartsOn } from '../dated-parts.ts';
 import { commandEnv, type Env, loadReportingUrls } from '../env.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { databaseUrl } from '../registry.ts';
 import { type CopyProgress, copiedTables, copyTenant, paceOf, type Throttle } from './bulk.ts';
 import { catchUpRound, enough, readHorizon } from './catchup.ts';
 import {
   abort,
   askIfGivenUp,
+  askWhyToStop,
   clean,
   cleanupIsDue,
   giveUpIfClosed,
@@ -37,6 +39,7 @@ import {
   type SetHostingOptions,
   setHosting,
 } from './hosting.ts';
+import { endLost } from './lost.ts';
 import { openCopySide, openPlatformLane, withOwner } from './open.ts';
 import type { TableName } from './policies.ts';
 import { type DatabaseAsleep, fitsHosting, ONLINE_LOCK } from './preflight.ts';
@@ -53,7 +56,16 @@ import {
   setState,
 } from './rows.ts';
 import { type CopySide, readTenant } from './session.ts';
-import { finish, isFinished, OutcomeUnknownError, switchOver } from './switch.ts';
+import {
+  finish,
+  goBack,
+  isFinished,
+  markOpening,
+  mayBeOpen,
+  OutcomeUnknownError,
+  refusedByPlatform,
+  switchOver,
+} from './switch.ts';
 import {
   codeOf,
   codesOf,
@@ -77,6 +89,7 @@ import {
   opensNow,
   openWindow,
   openWindowAgain,
+  shutTarget,
   WINDOW_LANES,
   WindowError,
   windowIsDue,
@@ -123,8 +136,8 @@ export interface MoveDeps {
   /** The bulk copy ends its unit of work after this time, but copies something in each. */
   sliceMs?: number;
   /**
-   * Ends the run between two batches; a later run goes on. In the window it is given up first; from
-   * the state `switching` on the switch is ended first.
+   * Ends the run between two batches; a later run goes on. In the window it is given up first, as is a
+   * switch that has to compare its target again; any other switch is ended first.
    */
   signal?: AbortSignal;
   /** Opens the window as soon as the copy is ready; only for a move with `notice_hours` 0. */
@@ -234,8 +247,9 @@ export interface Move {
   /** Aborted when the run is to stop, or when `lost`. */
   readonly signal: AbortSignal;
   /**
-   * Aborted when staff asked to give up the move, which a run sees at each commit on the target, and
-   * at each beat. It ends a step of the copy between two batches; the window ends by its own rules.
+   * Aborted when staff asked to give up the move, or took its target out of service while it is copied,
+   * which a run sees at each commit on the target, and at each beat. It ends a step of the copy between
+   * two batches; the window ends by its own rules.
    */
   readonly givenUp: AbortSignal;
   /** The platform connection is gone, and with it the lock: this runner may write nothing more. */
@@ -665,19 +679,27 @@ async function goOn(move: Move): Promise<Turn> {
   const { state, tenantId, fromDatabaseId: from, toDatabaseId: to } = move.row;
   if (state === 'switched' && isFinished(move)) return { next: null, again: false };
   move.inWindow = true;
-  // Settled: a run that was cut off in the middle of giving up may still open the source.
+  // Settled: a run that was cut off in the middle of giving up may still open the source, and one that
+  // was cut off in the switch the target.
   const read = keepsOut(state) ? readSettledHosting : readHosting;
   const row = await move.onSource((lane) => read(lane, tenantId, move.limits.windowLock));
   const here = row?.state ?? null;
   let there: HostingState | null;
   try {
     const { target } = await move.sides();
-    there = (await readHosting(target.lanes[0] as SqlRunner, tenantId))?.state ?? null;
+    const lane = target.lanes[0] as SqlRunner;
+    there = (await read(lane, tenantId, move.limits.windowLock))?.state ?? null;
   } catch (error) {
-    // The target opens in `switching` only, so before it the window can be given up unseen.
-    const before = state === 'read_only' || state === 'verifying';
-    if (move.lost() || !before || !fitsHosting(state, here, 'incoming')) throw error;
-    return giveUp(move, error);
+    // The target is asked to open in `switching` only, and the platform is told first: without that
+    // mark the window can be given up unseen.
+    const shut = keepsOut(state) && !(state === 'switching' && mayBeOpen(move.row));
+    if (move.lost() || !shut || !fitsHosting(state, here, 'incoming')) throw error;
+    return state === 'switching' ? goBack(move, error) : giveUp(move, error);
+  }
+  if (state === 'switching' && here === 'read_only' && (there === null || there === 'moved')) {
+    // What it said before the copy began: it came back from a backup of then. Nobody can give up a move
+    // in this state by hand, and the tenant does not wait for a whole copy.
+    return goBack(move, new WindowError('target_restored'), { targetToo: true });
   }
   if (!fitsHosting(state, here, there)) {
     const detail = [`${from}: ${here ?? 'no row'}`, `${to}: ${there ?? 'no row'}`];
@@ -691,7 +713,20 @@ async function goOn(move: Move): Promise<Turn> {
     const { refusals } = await giveUp(move, new WindowError('interrupted'));
     return { ...go('window'), refusals };
   }
-  if (state === 'switching') return switchOver(move);
+  if (state === 'switching') {
+    const targetToo = there === 'active';
+    // Before anything else: a run that is killed here must not leave it open and unmarked, for the next
+    // one would open the source beside it when it is away.
+    if (targetToo && !mayBeOpen(move.row)) await markOpening(move);
+    const stopped = await refusedByPlatform(move, { targetToo });
+    if (stopped) return stopped;
+    if (targetToo) await shutTarget(move);
+  }
+  // In `switching` too: both sides were equal, but a target that was away since may have come back from a
+  // backup of before that, also open, as in an earlier stay of the tenant there, and no row of the hosting
+  // or of the platform tells. So nothing is taken on trust while the route names the source: the last
+  // round, the comparison and its repair run again while the tenant cannot save, or the window is given
+  // up, which a target that is seen to be shut always allows.
   return (await openWindowAgain(move, finalRoundOf(move))) ?? switchOver(move);
 }
 
@@ -771,7 +806,11 @@ async function run(move: Move): Promise<Outcome> {
         }
         const missing = looked || !early ? undefined : await clientUrlsMissing(move);
         looked = true;
-        turn = missing ?? (await turnOf(move, onSaved));
+        // This run copies nothing more; the checks of the next one say what the target is by then.
+        const closed = early && codeOf(move.givenUp.reason) === TARGET_NOT_ACTIVE;
+        turn =
+          missing ??
+          (closed ? await later(move, TARGET_NOT_ACTIVE) : await turnOf(move, onSaved));
       }
       if (!turn) return { ended: null };
       onSaved();
@@ -798,14 +837,16 @@ async function run(move: Move): Promise<Outcome> {
       if (deps.signal?.aborted && error === deps.signal.reason) return { ended: 'stopped' };
       // The next turn finds in the row what this one was stopped for.
       if (!aborting && move.givenUp.aborted && error === move.givenUp.reason) continue;
-      if (error instanceof MoveStateError) {
+      const targetAway = error instanceof MoveStateError && error.code === TARGET_NOT_ACTIVE;
+      if (error instanceof MoveStateError && !targetAway) {
         // The state is as expected, so the connection was not the one that has the lock.
         if (error.found === move.row.state) return { ended: 'lock_lost' };
         // Somebody else changed it: the next turn goes by the state it has now.
         if (error.found !== null) continue;
       }
-      if (error instanceof MoveBusyError) {
-        turn = await later(move, error.code);
+      if (error instanceof MoveBusyError || targetAway) {
+        // Nothing was written. The checks of the next turn say more about a target that was closed.
+        turn = await later(move, (error as MoveBusyError | MoveStateError).code);
       } else if (isLost(error) && losses < MAX_LOSSES) {
         losses += 1;
         move.log('db.move_lane_lost', { losses });
@@ -853,10 +894,14 @@ const NOTHING = { next: null, at: null, error: null, refusals: [] } as const;
 const LOCK_LOST: MoveRun = { ...NOTHING, state: null, ended: 'lock_lost' };
 
 /**
- * The run on one platform connection. `lock_lost`: that connection, or what it was told last, can no
- * longer be trusted.
+ * The run on one platform connection, or other `work` on the move that needs its lock. `lock_lost`: that
+ * connection, or what it was told last, can no longer be trusted.
  */
-async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
+async function runOn(
+  moveId: string,
+  shared: RunState,
+  work: (move: Move) => Promise<Outcome> = run,
+): Promise<MoveRun> {
   const { env, deps, limits, write } = shared;
   const now = deps.clock ?? Date.now;
   const lane = await openPlatformLane(env);
@@ -873,7 +918,8 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
   };
   const givenUp = new AbortController();
   const look = async (): Promise<void> => {
-    if (await askIfGivenUp(platform, moveId)) givenUp.abort(new WindowError(ABORT));
+    const why = await askWhyToStop(platform, moveId);
+    if (why) givenUp.abort(new WindowError(why));
   };
   /** A lane that commits only while this runner still has its lock. */
   const guarded = ({ query }: SqlRunner): SqlRunner => ({
@@ -965,7 +1011,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
       if (!row) throw new Error(`there is no move ${moveId}`);
       const move = open(row);
       beat = setInterval(beating, limits.beatMs ?? BEAT, move, look);
-      const { ended, next = null, at, refusals = [] } = await run(move);
+      const { ended, next = null, at, refusals = [] } = await work(move);
       if (ended === 'lock_lost') return LOCK_LOST;
       const { state, error } = (await loadMove(platform, moveId)) ?? row;
       return {
@@ -1080,3 +1126,26 @@ async function runUntilEnd(
     await pause(deps, Math.min(tries * 1_000, LONGEST_PAUSE));
   }
 }
+
+/**
+ * Ends the move `moveId` whose database `databaseId` is lost for good (`endLost`, lost.ts): `aborted`
+ * before its switch, `done` after it, and that database never comes back into service. Nothing is
+ * emptied. One try: `ended` is `busy` while another runner has the move, and `lock_lost` when this one
+ * lost its place; what it has done by then stays, and the next call goes on from there. `error` and
+ * `refusals`: a part after the switch that has to be done first and did not work. Throws `LostMoveError`
+ * when the move is not to be ended like this, and for a database that still answers, unless
+ * `deps.althoughItAnswers` gives it up all the same; nothing was changed then.
+ */
+export const endLostMove = (
+  moveId: string,
+  databaseId: string,
+  deps: MoveDeps & { althoughItAnswers?: boolean } = {},
+  limits: MoveLimits = {},
+): Promise<MoveRun> => {
+  const write = deps.log ?? ((line: string) => console.log(line));
+  const env = commandEnv(undefined, deps.env);
+  return runOn(moveId, { env, deps, limits, write, inWindow: false }, async (move) => ({
+    ended: null,
+    ...(await endLost(move, databaseId, deps)),
+  }));
+};

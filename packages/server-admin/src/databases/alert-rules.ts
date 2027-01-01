@@ -65,6 +65,7 @@ export const MOVE_ERROR_CODES: readonly string[] = Object.freeze([
   'lock_busy',
   'parts_busy',
   'tool_running',
+  'row_locked',
   // The window and the switch (window.ts, switch.ts).
   'notice_missing',
   'window_missed',
@@ -72,6 +73,7 @@ export const MOVE_ERROR_CODES: readonly string[] = Object.freeze([
   'window_lock',
   'copy_too_old',
   'verify_failed',
+  'target_restored',
   'database_not_active',
   'database_in_use',
   'move_state_changed',

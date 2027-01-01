@@ -3,6 +3,7 @@
 // pnpm db:move run --id <move> [--now] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>]
 // pnpm db:move run --watch [--lead-hours <n>] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>]
 // pnpm db:move abort --id <move>
+// pnpm db:move end-lost --id <move> --database <database> --confirm <database> [--although-it-answers]
 // pnpm db:move list [--open]
 // pnpm db:move drain --from <database> --to <database> --start <ISO time, UTC> --per-hour <n> --reason <text>
 // Moves tenants between databases (docs/design/part-30.md 2.17, 2.23; TS6DS08b), as the migrator on
@@ -10,12 +11,16 @@
 // are in packages/db/src/move-schedule.ts, the engine is `@erp/db/copy`, the order of `--watch` is in
 // move-watch.mjs. `run` also needs the URLs of the client and the admin: after the switch the
 // tenant's job queue is written again by both roles.
+// `end-lost` is the word of the operator that a database of the move is lost for good: the move ends, and
+// that database never comes back into service (packages/db/src/copy/lost.ts). One that still answers is
+// refused without `--although-it-answers`.
 // Ctrl-C (or SIGTERM) ends a run between two batches; a window is finished or given up first.
 // No URL, password, key or sealed value is printed: every line goes through one function that
 // scrubs it. Exits 0 on success and after a stop that was asked for, else 1.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { abortMove, runMove } from '../../packages/db/src/copy/move.ts';
+import { UnknownDatabaseError } from '../../packages/db/src/contract.ts';
+import { abortMove, endLostMove, runMove } from '../../packages/db/src/copy/move.ts';
 import { openCopySide } from '../../packages/db/src/copy/open.ts';
 import { estimateWindow, measureTenant } from '../../packages/db/src/copy/plan.ts';
 import { isServed } from '../../packages/db/src/copy/preflight.ts';
@@ -58,7 +63,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
 const SEALED = /\bv1\.[a-z0-9]{1,16}\.[A-Za-z0-9_.-]+/g;
 const USAGE =
-  'usage: pnpm db:move schedule --tenant <id> --to <database> --window <ISO time, UTC> --reason <text> [--notice-hours <n>] | plan --id <move> | run --id <move> [--now] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>] | run --watch [--lead-hours <n>] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>] | abort --id <move> | list [--open] | drain --from <database> --to <database> --start <ISO time, UTC> --per-hour <n> --reason <text> [--target <t>]';
+  'usage: pnpm db:move schedule --tenant <id> --to <database> --window <ISO time, UTC> --reason <text> [--notice-hours <n>] | plan --id <move> | run --id <move> [--now] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>] | run --watch [--lead-hours <n>] [--keep-days <n>] [--rows-per-second <n>] [--max-active <n>] | abort --id <move> | end-lost --id <move> --database <database> --confirm <database> [--although-it-answers] | list [--open] | drain --from <database> --to <database> --start <ISO time, UTC> --per-hour <n> --reason <text> [--target <t>]';
 
 /** A refusal with a sentence of this command; never holds a value that is not an id or a time. */
 export class MoveCommandError extends Error {
@@ -76,6 +81,8 @@ const OPTIONS = {
   tenant: TEXT,
   from: TEXT,
   to: TEXT,
+  database: TEXT,
+  confirm: TEXT,
   window: TEXT,
   start: TEXT,
   reason: TEXT,
@@ -88,6 +95,7 @@ const OPTIONS = {
   now: FLAG,
   watch: FLAG,
   open: FLAG,
+  'although-it-answers': FLAG,
 };
 
 // Per command: the options it requires and the further ones it accepts (besides --target).
@@ -99,6 +107,7 @@ const COMMANDS = {
     optional: ['id', 'watch', 'now', 'lead-hours', 'keep-days', 'rows-per-second', 'max-active'],
   },
   abort: { required: ['id'], optional: [] },
+  'end-lost': { required: ['id', 'database', 'confirm'], optional: ['although-it-answers'] },
   list: { required: [], optional: ['open'] },
   drain: { required: ['from', 'to', 'start', 'per-hour', 'reason'], optional: [] },
 };
@@ -125,7 +134,8 @@ function timeOf(flag, text) {
 
 /**
  * Reads the command line. Returns `{ command, target, ...options }` (`id`, `tenantId`, `from`, `to`,
- * `reason`, `windowAt` and `startAt` as dates, the numbers of `NUMBERS`, `now`, `watch`, `open`).
+ * `database`, `reason`, `windowAt` and `startAt` as dates, the numbers of `NUMBERS`, `now`, `watch`,
+ * `open`, `althoughItAnswers`).
  * Throws `MoveCommandError` with a fixed sentence that repeats nothing of what was typed.
  */
 export function parseMoveArgs(argv) {
@@ -173,7 +183,7 @@ export function parseMoveArgs(argv) {
     if (!UUID.test(values[flag])) throw new MoveCommandError(`--${flag} is not an id (a UUID)`);
     out[name] = values[flag].toLowerCase();
   }
-  for (const flag of ['from', 'to']) {
+  for (const flag of ['from', 'to', 'database']) {
     if (values[flag] === undefined) continue;
     if (!DATABASE.test(values[flag])) {
       throw new MoveCommandError(`--${flag} is not the id of a database`);
@@ -182,6 +192,9 @@ export function parseMoveArgs(argv) {
   }
   if (out.from !== undefined && out.from === out.to) {
     throw new MoveCommandError('--from and --to are the same database');
+  }
+  if (values.confirm !== undefined && values.confirm !== out.database) {
+    throw new MoveCommandError('--confirm does not repeat the id of the database');
   }
   if (values.window !== undefined) out.windowAt = timeOf('window', values.window);
   if (values.start !== undefined) out.startAt = timeOf('start', values.start);
@@ -201,6 +214,7 @@ export function parseMoveArgs(argv) {
     out.reason = reason;
   }
   for (const flag of ['now', 'watch', 'open']) if (values[flag]) out[flag] = true;
+  if (values['although-it-answers']) out.althoughItAnswers = true;
   return out;
 }
 
@@ -262,12 +276,24 @@ const isGivenUp = ({ aborting, cursor }) =>
  * so is a move that is given up: an abort writes no queue, and a deletion of the tenant waits for it.
  */
 async function requireRoles(ctx, move) {
-  const { state, toDatabaseId } = move;
-  if (!EARLY.has(state) || isGivenUp(move)) return;
+  if (EARLY.has(move.state) && !isGivenUp(move)) await requireRoleUrls(ctx, move.toDatabaseId);
+}
+
+/** The addresses of both roles for the rebuild of a queue there; the missing one by its name. */
+async function requireRoleUrls(ctx, databaseId) {
+  const suffix = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
   for (const role of ['client', 'admin']) {
-    // The missing variable by its name.
     loadDbEnv(role, ctx.env);
-    await databaseUrl(toDatabaseId, role, ctx.env);
+    try {
+      await databaseUrl(databaseId, role, ctx.env);
+    } catch (error) {
+      if (!(error instanceof UnknownDatabaseError)) throw error;
+      throw new MoveCommandError(
+        `the role ${role} has no address of ${databaseId}: set ` +
+          `${role.toUpperCase()}_TENANT_DATABASE_URL${suffix}, or store its credential with ` +
+          '"pnpm db:databases set-credential"',
+      );
+    }
   }
 }
 
@@ -492,6 +518,48 @@ async function abort(ctx, { id }) {
   return 1;
 }
 
+/**
+ * Ends a move whose database is lost for good. What the engine does and refuses is in lost.ts; here
+ * the operator hears what is left to do by hand.
+ */
+async function endLost(ctx, { id, database, althoughItAnswers }) {
+  const { fromDatabaseId: from, toDatabaseId: to, state: before, stats } = await moveOf(ctx, id);
+  // The command writes the queue then, and "run it again" would never help.
+  if (before === 'switched' && stats.queueRebuilt !== true) await requireRoleUrls(ctx, to);
+  const { ended, state, error, refusals } = await endLostMove(
+    id,
+    database,
+    {
+      env: ctx.env,
+      log: ctx.say,
+      rebuildPointers: ctx.rebuildPointers,
+      signal: ctx.stop,
+      althoughItAnswers,
+    },
+    ctx.limits,
+  );
+  if (ended === 'busy') {
+    ctx.fail(
+      `another runner has the move ${id}: stop it first, one with --watch as well, then run this again`,
+    );
+    return 1;
+  }
+  if (state === 'aborted' || state === 'done') {
+    ctx.say(`move ${id}: ${state}; the tenant works on ${state === 'aborted' ? from : to}`);
+    ctx.say(
+      `  ${database} was not emptied and never comes back into service; set it to retired with ` +
+        '"pnpm db:databases set", then remove it with "pnpm db:create --remove"',
+    );
+    return 0;
+  }
+  if (state === null) ctx.fail(`the command lost its place at the move ${id}; run it again`);
+  else {
+    ctx.fail(`the move ${id} is not ended yet: ${state}${error ? `, ${error}` : ''}; run it again`);
+    sayRefusals(ctx, refusals);
+  }
+  return 1;
+}
+
 // ---------- run ----------
 
 function throttleOf({ rowsPerSecond, maxActive }) {
@@ -587,7 +655,7 @@ async function run(ctx, args) {
 
 // ---------- the process ----------
 
-const RUN = { schedule, plan, run, abort, list, drain };
+const RUN = { schedule, plan, run, abort, 'end-lost': endLost, list, drain };
 
 const firstLine = (error) => (error instanceof Error ? error.message : 'failed').split('\n')[0];
 

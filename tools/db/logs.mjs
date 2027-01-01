@@ -7,19 +7,23 @@
 // (`mismatched`) and those left. `switch` runs the engine of the online step `1150_logs_switch`
 // (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
 // a stopped run is simply started again. Every statement lives in that file; this one names no
-// table of the log. `switch` leaves out a tenant that is being moved to another database, with a line,
-// and holds the tenant's lock against a move while it writes it (packages/db/src/move-guard.ts); a
-// run whose lock was lost with its connection stops before the next batch. Exits 0 on success, 1 with the reason on a bad command line, any
-// error or a tenant left out (the others are still switched).
+// table of the log. Both reach the databases of the registry too (TS6BS09): `status` leaves out one
+// without a URL that no tenant names, `switch` starts nothing while one in use has none. `switch`
+// leaves out a tenant that is being moved to another database, with a line, and holds the tenant's
+// lock against a move while it writes it (packages/db/src/move-guard.ts); a run whose lock was lost
+// with its connection stops before the next batch. Exits 0 on success, 1 with the reason on a bad
+// command line, any error or a tenant left out (the others are still switched).
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { targetFromArgs } from '../../packages/db/src/env.ts';
 import {
   commandLogsSwitchOptions,
   listLogsTenants,
   logsSwitchStatus,
   switchLogs,
 } from '../../packages/db/src/logs-switch.ts';
+import { migratorDatabaseIds, registryEnv } from '../../packages/db/src/migrate-targets.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USAGE =
@@ -30,6 +34,7 @@ const USAGE =
  * command or option, or a malformed tenant id.
  */
 export function parseLogsArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const { values, positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' }, tenant: { type: 'string' } },
@@ -93,7 +98,7 @@ export async function main(argv, io = {}, env = process.env) {
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseLogsArgs(argv);
-    const vars = commandEnv(args.target, env);
+    const vars = registryEnv(args.target, env);
     const moving = [];
     let lines;
     if (args.command === 'status') {
@@ -103,8 +108,9 @@ export async function main(argv, io = {}, env = process.env) {
       }
       lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
     } else {
+      const databases = await migratorDatabaseIds(vars);
       const options = commandLogsSwitchOptions(vars, out, (id) => moving.push(id), io.lockMs);
-      lines = formatSwitch(await switchLogs(options));
+      lines = formatSwitch(await switchLogs({ ...options, databases }));
     }
     for (const line of lines) out(line);
     if (moving.length > 0) {

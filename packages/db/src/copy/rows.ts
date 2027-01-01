@@ -5,6 +5,7 @@
 // the owner tools must not write beside are stored under the lock of those tools (`move-guard.ts`).
 import type { MoveState, Row, SqlRunner } from '../contract.ts';
 import { TOOL_LOCK_MS, toolLockKey, tryFor } from '../move-guard.ts';
+import { TARGET_NOT_ACTIVE, takesTenantSql } from '../move-rules.ts';
 
 /** The key staff set in `cursor` to stop a move before its switch. */
 export const ABORT = 'abort_requested';
@@ -51,6 +52,12 @@ const FIELDS: Record<keyof MoveFields, { column: string; type: string }> = {
 /** The tenant's people are kept out, or sent elsewhere, from these states on. */
 const NOT_ONCE_ABORTED: readonly MoveState[] = ['read_only', 'switching'];
 
+/**
+ * From these states on the target is filled, or the tenant is about to be sent there, so the target
+ * has to be in service (finding TS6B-F45).
+ */
+const INTO_TARGET: readonly MoveState[] = ['copying', 'read_only', 'switching'];
+
 /** From these states on an owner tool that is writing the tenant would harm the move. */
 const WITHOUT_TOOLS: readonly MoveState[] = ['copying', 'read_only'];
 
@@ -65,7 +72,11 @@ export interface MoveStill {
 
 /** The row was not as the caller expected, and nothing was written. */
 export class MoveStateError extends Error {
-  readonly code: 'move_state_changed' | 'abort_requested' | 'window_changed';
+  readonly code:
+    | 'move_state_changed'
+    | 'abort_requested'
+    | 'window_changed'
+    | typeof TARGET_NOT_ACTIVE;
   /** The state the row has; null when there is no such move. */
   readonly found: MoveState | null;
   constructor(moveId: string, code: MoveStateError['code'], found: MoveState | null) {
@@ -76,14 +87,28 @@ export class MoveStateError extends Error {
   }
 }
 
-/** An owner tool was writing the tenant for the whole limit; nothing was written: try again later. */
+const BUSY = {
+  tool_running: 'an owner tool is writing its tenant',
+  row_locked: 'somebody holds the row of the move or of its target in platform.databases',
+};
+
+/** Somebody else was at work for the whole limit; nothing was written: try again later. */
 export class MoveBusyError extends Error {
-  readonly code = 'tool_running';
-  constructor(moveId: string) {
-    super(`the move ${moveId} was not changed (tool_running): an owner tool is writing its tenant`);
+  readonly code: keyof typeof BUSY;
+  constructor(moveId: string, code: MoveBusyError['code'] = 'tool_running') {
+    super(`the move ${moveId} was not changed (${code}): ${BUSY[code]}`);
     this.name = 'MoveBusyError';
+    this.code = code;
   }
 }
+
+/**
+ * How long the changes that lock the target's row wait for each lock: that one, and before it the one of
+ * the move's own row. Into `switching` the tenant cannot save meanwhile, and a transaction that
+ * somebody left open on such a row would keep it so without an end.
+ */
+const ROW_LOCK = '5s';
+const LOCK_NOT_AVAILABLE = '55P03';
 
 /** The move, or null when there is none with this id. */
 export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow | null> {
@@ -105,12 +130,17 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
  * Takes the move from state `from` to `to` and writes `fields` in the same update; `from` and `to`
  * may be the same. Throws `MoveStateError` when the move is in another state by now, for
  * `read_only` and `switching` when staff asked to stop it, and with `still` when staff gave it a
- * later window meanwhile (`window_changed`). After a lost connection the update may
- * have been written: the caller loads the move again, and never repeats the call unseen.
+ * later window meanwhile (`window_changed`). Into `copying`, `read_only` and `switching` also when the
+ * target is not in service (`database_not_active`): the update looks at its row and locks it, so a
+ * change of it that is not committed yet is waited for, 5 s for each of the two rows, the move's and the
+ * target's (`MoveBusyError`, `row_locked`).
+ * After a lost connection the update may have been written: the caller loads the move again, and never
+ * repeats the call unseen.
  *
- * Into `copying` and `read_only` it waits up to `lockMs` for the owner tools that are writing the
- * tenant, then throws `MoveBusyError`. That change is a transaction of its own on `platform`, which
- * is therefore a connection without an open one that the driver does not replace (`sql.reserve()`).
+ * Into `copying` and `read_only` it first waits up to `lockMs` for the owner tools that are writing the
+ * tenant, then throws `MoveBusyError` (`tool_running`). These three changes are a transaction of their
+ * own on `platform`, which is therefore a connection without an open one that the driver does not
+ * replace (`sql.reserve()`).
  */
 export async function setState(
   platform: SqlRunner,
@@ -121,16 +151,18 @@ export async function setState(
   lockMs = TOOL_LOCK_MS,
   still?: MoveStill,
 ): Promise<void> {
-  if (!WITHOUT_TOOLS.includes(to)) return writeState(platform, id, from, to, fields, null, still);
+  if (!INTO_TARGET.includes(to)) return writeState(platform, id, from, to, fields, null, still);
+  const free = WITHOUT_TOOLS.includes(to)
+    ? `pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')})`
+    : 'true';
   const stored = await tryFor(lockMs, async () => {
     // Read committed, so the update sees what was committed before the lock was taken.
     await platform.query('begin isolation level read committed');
     try {
       const [lock] = await platform.query<{ free: boolean; began: string }>(
-        `select pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')}) as free,
-                now()::text as began
+        `select ${free} as free, now()::text as began, set_config('lock_timeout', $2, true)
            from platform.tenant_moves m where m.id = $1::uuid`,
-        [id],
+        [id, ROW_LOCK],
       );
       if (lock?.free !== false) {
         await writeState(platform, id, from, to, fields, lock?.began ?? null, still);
@@ -140,7 +172,8 @@ export async function setState(
     } catch (error) {
       // A rollback that fails means the connection is gone, and the transaction with it.
       await platform.query('rollback').catch(() => {});
-      throw error;
+      const { code } = error as { code?: unknown };
+      throw code === LOCK_NOT_AVAILABLE ? new MoveBusyError(id, 'row_locked') : error;
     }
   });
   if (!stored) throw new MoveBusyError(id);
@@ -174,11 +207,15 @@ async function writeState(
     // A millisecond more: the row keeps microseconds, and the caller's time has none.
     unlessLater = `and window_at < $${params.length}::timestamptz + interval '1 millisecond'`;
   }
+  const whileActive = INTO_TARGET.includes(to)
+    ? `and exists (select 1 from platform.databases d
+                    where d.id = m.to_database_id and ${takesTenantSql('d')} for share)`
+    : '';
   const changed = await platform.query(
-    `update platform.tenant_moves set ${sets.join(', ')}
-      where id = $1::uuid and state = $2 ${unlessAborted} ${unlessLater}
-        and ($4::text is null or now()::text = $4)
-      returning id`,
+    `update platform.tenant_moves m set ${sets.join(', ')}
+      where m.id = $1::uuid and m.state = $2 ${unlessAborted} ${unlessLater}
+        and ($4::text is null or now()::text = $4) ${whileActive}
+      returning m.id`,
     params,
   );
   if (changed.length > 0) return;
@@ -187,6 +224,13 @@ async function writeState(
   if (now?.state === from) {
     if (unlessAborted !== '' && ABORT in now.cursor) code = 'abort_requested';
     else if (still && now.windowAt.getTime() > still.windowAt.getTime()) code = 'window_changed';
+    else if (whileActive !== '') {
+      const active = await platform.query(
+        `select 1 from platform.databases d where d.id = $1 and ${takesTenantSql('d')}`,
+        [now.toDatabaseId],
+      );
+      if (active.length === 0) code = TARGET_NOT_ACTIVE;
+    }
   }
   throw new MoveStateError(id, code, now?.state ?? null);
 }

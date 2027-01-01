@@ -370,6 +370,19 @@ const exportWonRole = {
     },
   },
 } as ConfigObject;
+/** Reads every deal with every field; may export none. */
+const EXPORT_NONE_ROLE = newId();
+const exportNoneRole = {
+  id: EXPORT_NONE_ROLE,
+  kind: 'role',
+  key: 'x_report_export_none',
+  rev: 1,
+  body: {
+    name: { en: 'Exports nothing' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true }, actions: { export: { allow: false } } } },
+  },
+} as ConfigObject;
 /** Reads the leads only, a rule by choice that stored totals can follow; never sees the amount. */
 const LEADS_ROLE = newId();
 const leadsRole = {
@@ -749,6 +762,7 @@ beforeAll(async () => {
     dealField(AGAIN, 'x_amount_again', { type: 'money', computed: { formula: 'amount' } }),
     conditionalRole,
     exportWonRole,
+    exportNoneRole,
     hiddenPage(),
     listPage(),
     listOnlyPage(),
@@ -1002,13 +1016,58 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
           : { raw: '', sheets: readXlsx(result.bytes).sheets, notices: result.notices };
       expect(textOf(file)).toContain(`${MARK} Alpha`);
       expect(textOf(file)).not.toContain(format === 'pdf' ? '1,234.50' : '1234.5');
-      expect(file.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+      // Nothing says that something is hidden.
+      expect(JSON.stringify(file.notices)).not.toContain('notice.hidden');
       expectOnlyTheLine(file, plain, { format }, earliestAnswer());
     } finally {
       await setUserRoles(ws.db, seedActor, sales, [ROLE_IDS.sales]);
       resetLoaderCaches();
     }
   });
+
+  it.each([
+    ['a list and totals', LIST_PAGE, 2],
+    ['a list alone', LIST_ONLY_PAGE, 1],
+    // Each table asks twice: its groups and its row of totals.
+    ['totals that are stored', STORED_PAGE, 4],
+  ] as const)(
+    'export-none: %s of a type the person reads but may not export: no row, no figure, and at most the notice that parts could not be read',
+    async (_what, pageId, parts) => {
+      const viewer = ws.members.viewer.userId;
+      const asked: Asked = { format, pageId };
+      const told = [`${MARK} Alpha`, `${MARK} Beta`, `${MARK} Gamma`, 'Lead', 'Won'];
+      const figures = format === 'pdf' ? ['1,234.50', '555.00', '1,789.50'] : ['1234.5', '1789.5'];
+      const texts = [...told, ...figures];
+      await storedTotals(pageId === STORED_PAGE);
+      await setUserRoles(ws.db, seedActor, viewer, [EXPORT_NONE_ROLE]);
+      resetLoaderCaches();
+      try {
+        // They read all of it on the screen.
+        const { store } = await accessOf(ws, viewer);
+        const { rows } = await store.list({ typeId: DEAL });
+        expect(rows.filter((r) => r.values[AMOUNT] !== undefined)).toHaveLength(3);
+        // The words looked for are those of a file that has the rows.
+        const full = textOf(await exported(admin(), asked));
+        expect(texts.filter((text) => full.includes(text)).length).toBeGreaterThan(2);
+        for (const copy of [false, true]) {
+          if (copy) withCopy();
+          const file = await exported(viewer, asked);
+          const text = textOf(file);
+          expect(texts.filter((one) => text.includes(one))).toEqual([]);
+          if (format === 'xlsx') {
+            const cells = file.sheets.flatMap((s) =>
+              [...s.rows.values()].flatMap((r) => [...r.values()]),
+            );
+            expect(cells.filter((c) => c.t === 'n')).toEqual([]);
+          }
+          expect(file.notices).toEqual([{ key: 'reports:notice.refused', count: parts }]);
+        }
+      } finally {
+        await setUserRoles(ws.db, seedActor, viewer, [ROLE_IDS.viewer]);
+        resetLoaderCaches();
+      }
+    },
+  );
 
   it('copy-hidden: a hidden measure, a read condition and a computed measure over a hidden field: the same empty columns and rows as without the copy', async () => {
     const asked: Asked = { format, pageId: HIDDEN_PAGE };
@@ -1029,7 +1088,8 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
       // Whoever may see them gets each in both columns of the list.
       expect(textOf(full).split(amount).length).toBeGreaterThan(2);
     }
-    expect(file.notices).toContainEqual({ key: 'reports:notice.hidden', count: 2 });
+    // Nothing says that something is hidden.
+    expect(JSON.stringify(file.notices)).not.toContain('notice.hidden');
   });
 
   it.each([
@@ -1166,10 +1226,8 @@ describe.each(FORMATS)('a report export from stored totals: %s', (format) => {
         expect(shows(file, SUMS.leads)).toBe(false);
         expect(shows(file, SUMS.all)).toBe(false);
         expect(shows(file, SUMS.won)).toBe(role === EXPORT_WON_ROLE);
-        const hidden = file.notices.filter((n) => n.key === 'reports:notice.hidden');
-        expect(hidden).toEqual(
-          role === LEADS_ROLE ? [{ key: 'reports:notice.hidden', count: 1 }] : [],
-        );
+        // Nothing says that something is hidden, to the role without the amount either.
+        expect(JSON.stringify(file.notices)).not.toContain('notice.hidden');
       } finally {
         await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS.viewer]);
         resetLoaderCaches();

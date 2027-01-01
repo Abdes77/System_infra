@@ -92,7 +92,9 @@ a "keep at least one full owner" rule (more states, no gain).
 **2.4 The first owner is a packaged command.** `pnpm staff:owner -- --email <e> --name <n>`
 (`tools/staff/owner.mjs`) calls the existing `ensureStaffUser` with role `owner`; it refuses
 when an owner exists, unless `--another`. It replaces the one-off of `docs/HUMAN_TODO.md` item
-7.1. The authenticator is enrolled at first sign-in, as today.
+7.1. The authenticator is enrolled at first sign-in, as today, but only within three days of being
+added (31 December 2026): until it is there the mailbox alone proves who signs in, and that must end by
+itself. `staffUsers.openEnrolment` gives the days anew, and this command does when nobody can sign in.
 
 ### F10, tenant side (T12B, T12C, T12D)
 

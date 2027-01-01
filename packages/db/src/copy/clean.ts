@@ -4,6 +4,11 @@
 // came from, an abort in the one it was to go to. Each part may be done twice, so a run that ended
 // anywhere is followed by one that begins again.
 //
+// The old copy is as it was at the switch: what people save, and what is erased of them, from then on
+// is saved and erased in the target alone. So the texts and the personal pages of a person whose data was
+// erased since stand in the old copy until the cleaning, seven days after the switch, or as many as
+// `--keep-days` says; nobody is served from it.
+//
 // The copy writes the target without the tenant's lock, so rows of a batch that is still open would
 // land behind the purge. Therefore each lane of a copy to the target holds the lock
 // `erp:copy:<move>` there, shared, for as long as its backend lives (`joinCopy`). An abort takes it
@@ -17,6 +22,7 @@
 import { runNamesSql } from '../archive-moves.ts';
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { tryFor } from '../move-guard.ts';
+import { TARGET_NOT_ACTIVE, takesTenantSql } from '../move-rules.ts';
 import {
   type HostingRow,
   type HostingState,
@@ -62,6 +68,29 @@ export async function askIfGivenUp(platform: SqlRunner, id: string): Promise<boo
     [id],
   );
   return rows.length > 0;
+}
+
+/**
+ * Why a run is to stop in the middle of a step: `abort_requested` as `isGivenUp`, or, while it copies,
+ * `database_not_active`: the target was taken out of service since the run looked (finding TS6B-F45).
+ * A batch that is on its way then is still committed, one for each lane, and nothing is copied after it.
+ * A window that is open goes on to its end, and writes the target in its last round and its repair: it
+ * has its own look, in the change into `switching`.
+ */
+export async function askWhyToStop(
+  platform: SqlRunner,
+  id: string,
+): Promise<typeof ABORT | typeof TARGET_NOT_ACTIVE | undefined> {
+  const [move] = await platform.query<{ aborting: boolean; away: boolean }>(
+    `select m.cursor ? '${ABORT}' and m.${BEFORE_SWITCH_SQL} as aborting,
+            m.state in ('copying', 'ready')
+              and not exists (select 1 from platform.databases d
+                               where d.id = m.to_database_id and ${takesTenantSql('d')}) as away
+       from platform.tenant_moves m where m.id = $1::uuid`,
+    [id],
+  );
+  if (move?.aborting) return ABORT;
+  return move?.away ? TARGET_NOT_ACTIVE : undefined;
 }
 
 /**
@@ -303,6 +332,14 @@ export async function clean(move: Move): Promise<Turn> {
   if (await isArchiving(move, fromDatabaseId)) {
     return later(move, ARCHIVE_RUN_OPEN, [], { next: CLEAN_STEP });
   }
+  await move.closeSides();
+  // Where the tenant is not served from the target, the old copy may be the only good one. Asked before
+  // `cleaning` is stored too, which a target that does not answer would leave behind for nothing.
+  const there = stateOf(await move.onTarget((lane) => readHosting(lane, tenantId)));
+  if (there !== 'active') {
+    const here = stateOf(await move.onSource((lane) => readHosting(lane, tenantId)));
+    return notHosted(move, here, there);
+  }
   if (move.row.state !== 'cleaning') {
     await move.at('state cleaning');
     await advance(move, 'cleaning', { error: null });
@@ -310,13 +347,6 @@ export async function clean(move: Move): Promise<Turn> {
   } else if (move.row.error !== null) {
     // It goes on: what the last run ended with is over, or is stored again.
     await saveError(move.platform, move.id, null);
-  }
-  await move.closeSides();
-  // Where the tenant is not served from the target, the old copy may be the only good one.
-  const there = stateOf(await move.onTarget((lane) => readHosting(lane, tenantId)));
-  if (there !== 'active') {
-    const here = stateOf(await move.onSource((lane) => readHosting(lane, tenantId)));
-    return notHosted(move, here, there);
   }
   await move.at('source emptied');
   const kept = await empty(move, { databaseId: fromDatabaseId, expect: 'moved' }, CLEAN_STEP);

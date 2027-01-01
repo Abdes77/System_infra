@@ -96,6 +96,8 @@ export interface ShownInput {
   types: readonly TypeView[];
   typeId: string;
   cross: boolean;
+  /** Further types whose own fields the list names, as the saved records of a workflow. */
+  also?: readonly string[] | undefined;
   /** Whether a draft is open; without one there is nothing that is only in the draft. */
   open: boolean;
   resolved(): Promise<{ config: Resolved }>;
@@ -111,7 +113,7 @@ export interface ShownInput {
 
 /** What may be offered (see the head of the file); never rejects. */
 export async function shownIn(input: ShownInput): Promise<Shown> {
-  const { types, typeId, cross, open, check, previewed } = input;
+  const { types, typeId, cross, also = [], open, check, previewed } = input;
   const readable = (config: Resolved) => config.recordTypes.filter((t) => t.access.read.allow);
   const answered = await input
     .resolved()
@@ -125,6 +127,8 @@ export async function shownIn(input: ShownInput): Promise<Shown> {
   if (!open && published) return shown;
   if (check) {
     const reached = reachedFrom(types, typeId, cross);
+    for (const id of also) reached.add(id);
+
     // One after the other: a workspace has only a few places at the database at a time.
     for (const type of types) {
       if (!reached.has(type.id)) continue;
@@ -150,12 +154,14 @@ export async function shownIn(input: ShownInput): Promise<Shown> {
     for (const type of drawn) {
       for (const f of type.fields) if (f.unpublished) shown.fields.add(f.id);
     }
-    if (answered && !answered.recordTypes.some((t) => t.id === typeId)) {
-      shown.types.add(typeId);
-      for (const f of types.find((t) => t.id === typeId)?.fields ?? []) shown.fields.add(f.id);
+    for (const id of [typeId, ...also]) {
+      if (!answered || answered.recordTypes.some((t) => t.id === id)) continue;
+      shown.types.add(id);
+      for (const f of types.find((t) => t.id === id)?.fields ?? []) shown.fields.add(f.id);
     }
   }
-  return published || shown.types.has(typeId) ? shown : { ...shown, failed: true };
+  const proven = [typeId, ...also].every((id) => id === '' || shown.types.has(id));
+  return published || proven ? shown : { ...shown, failed: true };
 }
 
 export interface ShownTypes {
@@ -170,9 +176,10 @@ export interface ShownTypes {
 /**
  * What the person may be offered. It is asked when the list is first drawn and again when a type or
  * a field of the draft changes, and kept no longer than the list is there. A source without
- * `config.resolved` is the staff's: nothing is hidden from it.
+ * `config.resolved` is the staff's: nothing is hidden from it. Without any record type (`''` and an
+ * empty `also`) nothing is asked and nothing offered.
  */
-export function useShown(typeId: string, cross: boolean): ShownTypes {
+export function useShown(typeId: string, cross: boolean, also: readonly string[] = []): ShownTypes {
   const { api, store, previewApi } = useBuilder();
   const tools = useFormulaTools();
   const { state } = store;
@@ -185,6 +192,7 @@ export function useShown(typeId: string, cross: boolean): ShownTypes {
     types,
     typeId,
     cross,
+    also,
     open: state?.open === true,
     check: tools?.check,
     previewed:
@@ -195,10 +203,12 @@ export function useShown(typeId: string, cross: boolean): ShownTypes {
   const latest = useRef(input);
   latest.current = input;
   // What the answer depends on (`latest` holds the rest): a save of a page asks nothing.
+  const nothing = typeId === '' && also.length === 0;
   const about = JSON.stringify([
     round,
     typeId,
     cross,
+    also,
     state?.open,
     state?.baseVersion,
     tools !== null,
@@ -215,7 +225,7 @@ export function useShown(typeId: string, cross: boolean): ShownTypes {
     ]),
   ]);
   useEffect(() => {
-    if (!config) return;
+    if (!config || nothing) return;
     let old = false;
     const now = latest.current;
     const ask = now.check;
@@ -231,18 +241,19 @@ export function useShown(typeId: string, cross: boolean): ShownTypes {
     return () => {
       old = true;
     };
-  }, [config, about]);
+  }, [config, nothing, about]);
 
   const offered = useMemo(() => {
     if (!config) return types;
+    if (nothing) return [];
     if (!shown) return null;
     return types
       .filter((t) => shown.types.has(t.id))
       .map((t) => ({ ...t, fields: t.fields.filter((f) => shown.fields.has(f.id)) }));
-  }, [config, types, shown]);
+  }, [config, nothing, types, shown]);
   return {
     types: offered,
-    failed: config !== undefined && shown?.failed === true,
+    failed: config !== undefined && !nothing && shown?.failed === true,
     again: () => setRound((n) => n + 1),
   };
 }

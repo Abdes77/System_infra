@@ -63,6 +63,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'fleet.health',
   'alerts.list',
   'isolation.checks',
+  'databases.list',
   'design.platformGet',
   'advertisingFunds.fees.list',
   'advertisingFunds.funds.get',

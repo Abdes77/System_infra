@@ -1,7 +1,8 @@
 // `tenants.export` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS07):
 // everything one tenant has, as a `.tar.gz` of format 2 in the ops store. The procedure checks the
 // tenant as before (an id that is no UUID: `VALIDATION`; an unknown tenant: `NOT_FOUND`; one that
-// another region than the control plane's serves: `CONFLICT` `other_region`), creates
+// another region than the control plane's serves: `CONFLICT` `other_region`, because its files are
+// in its own region's object store and an archive without them would look whole), creates
 // an operation of kind `export` requested by the staff member (`CONFLICT` `operation_open` while
 // one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs
 // and `restore_open` while a real restore of it is open)

@@ -19,6 +19,12 @@ changes the database structure uses the direct one.
 Use this when data was lost or damaged. You never overwrite the live database: you restore
 into a new branch, look at it, and only then switch to it.
 
+Look for open moves first: `pnpm db:move list --open`. When one names the database you restore, stop its
+run (`pnpm db:move run`, with `--watch` too) before you begin, and read "The new database comes back from a
+backup" under "A database is lost while a workspace moves" before you start it again. When it is the
+platform database, stop every run of every move first, and before any run starts again hold each line of
+`pnpm db:move list` by hand against the workspace's rows in `hosting.tenants` of both its databases.
+
 1. Open the Neon console, choose the project, then Branches. Choose Restore, or Create branch.
 2. Pick "From a point in time" and give the date and time (UTC), a minute before the damage,
    or pick the last good backup. Name the branch `restore-YYYYMMDD`. Create it.
@@ -160,7 +166,9 @@ refused (the sender may repeat them), an access to a mailbox, calendar or channe
 (the customer connects it again). An online step that ran in that time skipped the tenant, and `pnpm db:online` does
 not repeat a finished step: before you open a tenant that was closed during a release, look in this runbook how each
 step of that release is repaired for one tenant. The events that waited are sent again; when the server's log says
-`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`.
+`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>` (with `--staff` when the line says role `admin`).
+With code `WRONG_REGION` another region serves the workspace: run it with the variables of that region's project
+("With more than one region" under the rebuild of the queue).
 
 ## Run migrations and online steps
 
@@ -184,6 +192,7 @@ With a standby (`STANDBY_URLS` set) run `pnpm standby:migrate` instead: `pnpm db
 A new column with `default now()`, `gen_random_uuid()` or an identity on a table with rows gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it, and `pnpm standby:init --rebuild` makes a pair equal again. The migration adds the column without a default and then sets the default; the existing rows of a platform table are filled by an `update` between the two, those of a tenant table by an online step on the primary, because an `update` in a migration reaches no row there and gives no error (`docs/HOWTO.md`, "Add a migration").
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it a step that visits every database (`0250_records_split`, `1150_logs_switch`) starts nothing and names each database it cannot reach, and a step that goes tenant by tenant ends with an error once it meets a tenant of such a database. The step stays not done: set the variable and run the command again.
 
 If `platform/0646_limits_zero.sql` stops with `cannot call jsonb_each on a non-object`, an old server
 stored the limits of a trial offer as text after `0646_limits_text.sql` had run (a save that was open at
@@ -322,6 +331,10 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    `deploy` again. It is skipped
    while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
    Claude Code runs `pnpm db:online`.
+   Before it builds the first app, `deploy` asks `pnpm db:versions --gate` once more (track TS6B). When a
+   database is `behind`, `changed` or `unreachable`, the step "Every database still has this build's migrations"
+   is red and names it, and nothing was deployed or noted: usually it was opened after job `migrate` had looked.
+   Repair it, then run the jobs `migrate` and `deploy` of that run again.
 
 1. Run the migrations first (above); CI does this before `deploy`.
 2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
@@ -359,6 +372,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
    5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
    is refused with "refresh required" for everyone. The track has no migration and no new variable.
+12. (track TS6D) No move of a workspace is in `switching` while this version goes out: stop `pnpm db:move run`
+   (`--watch` too) before the release, see with `pnpm db:move list --open` that none says so, and start it again
+   from the new version. An older version leaves no mark of whether it had asked the new database to open.
 
 ## Roll a release back
 
@@ -687,6 +703,8 @@ run all the time on a container host (`docs/HUMAN_TODO.md`, item 2.10):
   `DISPATCH_TENANT_DATABASE_URL`, the direct address of the database role `erp_dispatch`.
 - `pnpm worker:staff` does the work of the staff app. Give it the variables of the admin project
   and `DISPATCH_TENANT_DATABASE_URL` too.
+- Both also get `DATABASE_DISPATCH_SECRET_KEYS` (step TS6BS14d) once a database has a sealed `dispatch`
+  credential; they are the only programs that do (section "Rotate DATABASE_DISPATCH_SECRET_KEYS").
 
 Run both from this repository with Node 22 and pnpm 10 (`pnpm install`, then the command). On your
 own computer `pnpm dev:stack` starts both beside the apps. Each program says `worker.started` in
@@ -702,6 +720,17 @@ its log, writes a sign of life every 10 seconds and refuses to start, with one l
    ago. The queues show waiting and running jobs.
 4. A line `worker.error` in the log says a database could not be reached or an unexpected error
    happened; the worker tries again every 5 seconds and does not stop.
+5. **On a host, once: take the queue's login out of the two projects.** When Operations shows both
+   workers (item 3), remove `DISPATCH_TENANT_DATABASE_URL` and every
+   `DISPATCH_TENANT_DATABASE_URL_<ID>` from the client project (each region's) and from the staff
+   project, and redeploy them. The workers keep theirs. From then on only the workers can become the
+   database role `erp_dispatch`; every page, alert and readiness fact works without it.
+   - Check: `/api/health/ready` with the token (section "Readiness") answers no `notes`. It speaks
+     for the client project alone: look by hand, in the host's settings, that the staff project has
+     none of these variables left.
+   - If the workers fail later, restart them: that is the way back. Putting the variable back into the two
+     projects, so that the scheduled call stands in, is for an emergency only; take it out again
+     afterwards.
 
 ## When no worker is alive (drain mode)
 
@@ -717,9 +746,24 @@ Signs that this is the case: Operations shows no worker, and the log has the lin
 a minute (it is written only when a call did a pass because no worker was alive). Without a worker that is normal; with workers
 it means none is alive, so look at item 3 of "Run the job workers".
 
+On a host this is a state that ends at go-live: once the workers run, the variable is taken out of
+both projects (item 5 of "Run the job workers") and the scheduled call no longer stands in.
+`/api/health/ready` with the token says which state a client project is in (`notes`, section
+"Readiness").
+
+Since step TS6BS14d the scheduled calls serve only the databases a variable of their project names
+(`DISPATCH_TENANT_DATABASE_URL` and `_<ID>`): the key ring of the sealed `dispatch` credentials is at the
+workers alone. So **while the workers are not hosted, a hosted database that only the registry knows has
+no background work, whatever is sealed, until `DISPATCH_TENANT_DATABASE_URL_<ID>` is set** in both
+projects. That ends at go-live: afterwards a new hosted database gets a sealed credential, and no
+project gets the variable.
+
 1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
    project at all: invitation emails are not sent and Operations shows waiting jobs growing.
    Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+   This holds only while no worker runs. With workers the variable is missing on purpose: then look at the workers, and set
+   it again only in an emergency (item 5 of "Run the job workers"). Operations itself shows the
+   queues and the failed jobs with and without it.
 2. Run the call by hand once for each project:
 
    ```
@@ -758,7 +802,7 @@ It is safe to run again: a job that already did an event does not do it twice.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
 
-With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed until track TS6B has landed, so today there is one region to run.
+With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed ("Open the North American region"), so today there is one region to run.
 
 ### Open rows of staff jobs
 
@@ -865,6 +909,20 @@ header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"cod
 below in this order. Without the token, or with a wrong one,
 no code is shown.
 
+On a production deployment the answer to the token may also hold `"notes":[…]`. A note is no fault
+and never makes a deployment not ready:
+
+| Note | Meaning | What to do |
+| --- | --- | --- |
+| `jobs-by-cron` | The project has the queue's login, and on at least one shared database it serves no worker was seen in the last 5 minutes: the scheduled call stands in ("When no worker is alive"). | Before go-live nothing. After it, look at the workers. |
+| `dispatch-login-left` | A worker is alive on every shared database the project serves, and the project still has a variable `DISPATCH_TENANT_DATABASE_URL` or `_<ID>`. | Take it out (item 5 of "Run the job workers"). |
+| `dispatch-login-left`, whether a worker lives or not | Since step TS6BS14d: the project has `DATABASE_DISPATCH_SECRET_KEYS`, the key ring of the queue's credentials. | Take it out at once, and rotate that ring ("Rotate DATABASE_DISPATCH_SECRET_KEYS"): only the two workers and the operator's machine may hold it. |
+
+The job queue counts as missing in `configuration-missing` only when nobody runs jobs: the project
+has no login of the queue **and** no worker was seen in the last 24 hours on the shared databases
+it serves. A project without the variable whose workers live is ready. While the figures cannot be
+read, neither the setting nor a note is named.
+
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
@@ -879,6 +937,10 @@ no code is shown.
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
 counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+Since step TS6BS14c the failures are counted, not read as a page, and only the shared databases in
+service that the deployment's region serves are asked, never a dedicated one: the alerts
+`worker_down` and `jobs_failing` watch those. A database whose migrations are behind is left out,
+with one log line `queue.figures_missing`.
 Not seen by any code: a second proxy in front while `TRUSTED_PROXY_HOPS` is still 1. Then everybody
 behind it has that proxy's address and one count. Whenever a proxy is put in front, repeat the
 check of `docs/HUMAN_TODO.md` 12.T12F-1 with a second network.
@@ -1085,10 +1147,11 @@ the template `crm`.
 3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
 4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
 
-The quote print template is reachable only through the print procedures (`print.preview`,
-`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
-exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
-app.
+The template `crm` has no quote page yet (`autobuild/UI_DEFERRED.md`, T10DS04) and puts no
+`print.button` on a page, so giving a customer the feature `print.templates` does not by itself give
+its people a quote PDF in the app. The block exists (track TUI10): a builder can put it on a page of
+the customer; without that the quote print template is reached through the print procedures
+(`print.preview`, `print.render`).
 
 ## Release the rule that the lines of a quote follow the quote (chain F repair F3)
 
@@ -1460,6 +1523,22 @@ Use this when someone says a PDF "never came", a file is missing from their list
 
 **When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
 
+**What a person sees for a file error** (track TUI10). The words come from the catalog by the code, never from the server's message: in the dialog of "Download PDF", beside the export buttons of a report page, and in "My files" (`/outputs`).
+
+| Code | What the person reads |
+| --- | --- |
+| `print_stale` | "My files" and the export block: "This file no longer fits what you may see. Make it again." The print dialog: "The record changed while the document was being made. Try again." |
+| `print_not_ready` | "The document is not ready yet." (also a file whose seven days have ended); the export block: "The file could not be downloaded. Try again." |
+| `print_unavailable` | "Printing is not available." A report export: "Exporting is not available." |
+| `too_many` | "Too many documents are waiting. Try again later." A report export: "Too many exports are waiting. Try again later." |
+| `FORBIDDEN` at a print | "You may not export this record.", without "Try again" |
+| `FORBIDDEN` or `NOT_FOUND` at a download | "My files" and the export block: "This file is not available." The print dialog has no words of its own for a download: it says the text of the code as at a print |
+| `print_not_for_person` | "This document cannot be made for you. Ask an administrator of your workspace." (a holder of `config.edit.pages` reads that a hidden field is needed, `print_hidden_field`) |
+| `print_template_missing`, `print_record_missing`, `print_member_missing` | the print template, the record or the person's access is not there any more; a report says "This page is not available." for its page |
+| `renderer_failed`, `renderer_timeout`, `print_timeout`, `report_too_large` and the other codes of a failed row | the text of `print:error.<code>` or `reports:error.<code>`; an unknown code reads "The document could not be made. Try again." (report: "The report could not be made. Try again.") |
+| another failure of a download | "My files" and the export block: "The file could not be downloaded. Try again." The print dialog: "The document could not be made. Try again." |
+| a refused "Attach to record" | in its dialog, the text of `print:files.refusal.<code>` (record changed, may not change, not available, field full, read only), else "The file could not be attached. Try again." |
+
 ## Report exports: failures and report_too_large
 
 Use this when someone says a report's PDF or spreadsheet "never came", says "too large", or the notification `report.failed` appears (track T10B; `docs/ARCHITECTURE.md`, "Report pages and exports").
@@ -1479,7 +1558,7 @@ Use this when someone says a report's PDF or spreadsheet "never came", says "too
 | `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job, or `reports.export` is off for the tenant (the queue skips the job) | check that `pnpm worker` runs and the feature is on |
 | `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `reports.export.pdf` or `reports.export.xlsx` |
 
-A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
+A report file is the page the person sees, so a column, sort, parameter or block that names a field hidden from them, or a record type they may not read, is not in the file at all and no notice says so; a record or a person whose name they may not read prints "Not available". Two people can so get files of different width from one page; that is by design and needs no repair. `print_template_missing` also stands for a page that is dropped for the person, or on which no `report.*` block is left for them.
 
 **Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
 
@@ -1596,6 +1675,42 @@ To recover when nobody holds `staff.manage`, run the same command with `--anothe
 The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
+
+### A staff member without an authenticator
+
+A new staff member has three days to sign in with the emailed code and set up an authenticator. Whoever has no
+authenticator at the release of this rule gets three days from migration `1290` on. After that the emailed code
+opens nothing for them: the sign-in page says that the time is over. A staff member with an authenticator notices
+nothing.
+
+- **Somebody else can sign in and manages staff:** Staff, Users, "Open setup again" at that person. They have three
+  days again; the staff log has a row `staffUsers.openEnrolment`.
+- **It is the first or the only staff account, or nobody who manages staff can sign in:** run on the database, with
+  the environment of the section above:
+
+  ```sh
+  pnpm staff:owner -- --email you@yourcompany.com --name "Your name" --another
+  ```
+
+  It makes the account an owner, removes its authenticator, ends its sessions and gives it three days from now, with
+  a row `staff:owner` in the staff log. Sign in within the three days and set the authenticator up. Its
+  passkeys stay: if somebody else got into the account, delete its rows of `staff.passkey` too. There is no way
+  over the network, on purpose. This is also the way back from a lost phone of the only owner.
+- **The command cannot run:** connected to the platform database as the role that owns its tables
+  (`erp_migrator`), open the setup of that one account (its address in lower case), then sign in:
+
+  ```sql
+  update staff."user" u set enrol_until = now() + interval '3 days', two_factor_enabled = false
+   where u.email = 'you@yourcompany.com' and not exists (
+     select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false);
+  ```
+
+  This leaves no row in the staff log: write down who did it and why. It helps only an account that has no
+  authenticator and is not disabled.
+
+The alert `staff_not_enrolled` (warning, one for each person, looked at once an hour) says that a staff member who is
+not disabled has had no confirmed authenticator for a day. It names the staff id; the page Users shows who has none.
+Ask the person to set it up, or disable the account. It resolves at the next look after that.
 
 ## Switch the file scanner on (before the first customer uploads)
 
@@ -1797,6 +1912,7 @@ most a save of one workspace waits a few milliseconds, once.
 
 1. Deploy the new build, then wait until the old build has stopped answering requests.
 2. Run `pnpm db:online` once, with the same variables as `pnpm db:migrate` (the direct address).
+   Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database and ends with an error.
 3. Confirm with `pnpm db:storage status`. It must print `default split`, `legacy 0`, `copying 0`
    (and `split <n>`, the number of workspaces). If you reach several tenant databases, the same
    lines appear under `database <id>: default split`. A line `database <id>: not reached by this
@@ -2310,6 +2426,8 @@ beforehand, and what was deleted has to be answered before anything is sent:
    old copy is removed seven days after the switch, or in the 2 minutes after a switch (`move_open`); see
    the move with `pnpm db:move list --open`. A moment before the move is refused (`moved_since`), in the
    preview already: the present database holds nothing of the workspace from then.
+   A tenant another region than the EU's serves cannot be restored yet (`other_region`,
+   preview and start): its files are in that region's object store (finding `TS7B-F4`).
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
@@ -2565,6 +2683,9 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   hours and then nothing for 5 minutes. Background jobs of that database are not running. Follow "Run
   the job workers" and "When no worker is alive (drain mode)"; the alert resolves by itself a minute
   after the worker reports again.
+  It also ends when the worker has been silent for 24 hours, which is no repair: where the queue's
+  login was taken out of the projects, nobody runs the jobs then. For `worker` readiness names the
+  job queue as missing from that time on; for `staff` nothing does, so look at Operations.
 - `jobs_failing` (warning): 20 or more failed jobs are open across all tenant databases. Open
   "Failed jobs", find the common cause, fix it, retry or close the failures. It resolves when fewer
   than 20 are open.
@@ -2607,6 +2728,8 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   the log says `alert.rule_failed rule signin_rule_unmet`; if that comes every hour, see that the staff
   project has the client's `APP_DOMAIN` and that `/api/signin/options` there answers without a sign-in to
   the hosting.
+- `staff_not_enrolled` (warning): a staff member who is not disabled has had no confirmed authenticator for a day.
+  What to do: "A staff member without an authenticator".
 - `oauth_vendor_away` (warning): for six hours in a row no renewal of a customer's token at the vendor of a connector
   got an answer (a timeout, no address, a bad certificate, 429 or 5xx), and nobody else's worked meanwhile. One alert
   per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
@@ -2738,6 +2861,7 @@ It reads the catalog and probes with live reads, in read-only transactions, with
 with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
 in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
 changes no role or table.
+Since track TS6B this visits the databases in state `active` and `draining` only, not every row.
 
 **Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
 `duration_ms`, and `databases`: per database its defects, or an error code when the database could not
@@ -2859,6 +2983,7 @@ deliver: see "Failed jobs". An error of the look itself is reported as
 reason: `no admin connection is configured` (looked at again the next hour), or `the registry could
 not be read` (also reported; looked at again at the next call; check `DATABASE_SECRET_KEYS`, see
 "Rotate DATABASE_SECRET_KEYS").
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database and ends with an error. The hourly look visits the databases in state `active` and `draining` only.
 
 ## Dated logs: the switch after a release and the daily parts (track T11A)
 
@@ -2909,6 +3034,7 @@ from older data; and the settings of the ops store, without which no archived au
 `database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
 Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
 between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database (`its migrator credential does not open with DATABASE_SECRET_KEYS`) and ends with exit code 1.
 
 | Action | Meaning | What to do |
 | --- | --- | --- |
@@ -3535,7 +3661,8 @@ minute.
    needs the version.
 4. **Read the preview report.** `rollouts.targets` (`rolloutId`, filters `state` and `wave`, paged
    by `cursor`). `planned` customers show the counts of added, changed, removed, kept and merged
-   objects. `blocked` customers show the issues or an error code; they are never upgraded, so
+   objects, and `notices` when a role's condition needs a look ("An upgrade that asks for a look at
+   a role's condition" below; the customer is upgraded all the same). `blocked` customers show the issues or an error code; they are never upgraded, so
    decide what to do about each (`upgrades.plan` shows their change list). `skipped` customers are
    already at the version or closed. Customers not on the template are not listed. The plan reads
    health snapshots that are up to 15 minutes old: a customer whose template version changed just
@@ -3601,7 +3728,8 @@ The steps below are for the procedures.
 2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
    without a filter it takes every applied customer. Tenant number one (wave 0) is taken with
    `tenantIds` or without a filter; `wave: 0` is refused.
-3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`. One call takes at most
+3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`, and `notices` for a rolled
+   back customer with a role's condition that needs a look (below). One call takes at most
    100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
    taken again first by the next call, so when many are refused, name the others with `tenantIds`
    or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
@@ -3614,13 +3742,73 @@ longer the one the rollout wrote (they published a change, were rolled back alre
 again since). Nothing was changed; look at their versions and agree with them before doing
 anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
 is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
-issues in full. `not_provisioned`: the customer has no configuration. `ERROR` or another code:
+issues in full (see "Rollback refused for a customer" below). `not_provisioned`: the customer has no configuration. `ERROR` or another code:
 read the error reports and try again.
 
 **When to use `upgrades.rollback` instead:** for one customer whose newest upgrade was not made by
 this rollout (an upgrade with `upgrades.apply`), or to see the workflow issues of a refused one. It
 takes only `tenantId`, undoes only the newest upgrade, and does not mark the rollout's target (a
 later `rollouts.rollback` then answers `not_upgraded` for it).
+
+**Rollback refused for a customer: why, and what to do instead.** Going back would let a workflow of
+that customer do more than it does now, so it is refused and nothing is written. This happens
+although the target is what the customer had before the upgrade: a workflow is judged against what
+it may do today, because a rollback has no publisher whose own rights could cover more. Trying
+again gives the same answer. Instead:
+
+1. Read the issues: press "Roll back the last upgrade" on the Configuration tab of the customer in
+   the console, or call `upgrades.rollback`. The console names each workflow (its id when your role
+   may not read the configuration) with the reason and the code; the `message` of the issue in the
+   answer of the call names the steps, record types and fields. An issue at `objects.<id>` is about
+   the workflow with that id, one at `objects` about all of them.
+   - `run_as_exceeds`: it could read or change more than it can now, or its role would be wider.
+   - `missing_ref`: it names a record type or field that it may not see.
+   - `invalid_formula`: one of its formulas names something that it may not see.
+   - `too_many_active`: more workflows would be switched on than the customer's plan allows
+     (`workflows.active`). For this one, raise the limit and roll back again. When the customer
+     switches a workflow off instead, that publishes a version, and the rollback then answers
+     `not_upgraded`.
+2. Publish a new version of the template that takes the bad change back and leaves what the refused
+   workflow leans on as it is now: keep the field, the reference or the role the issues name.
+3. Upgrade that customer to it (`upgrades.apply`, or "Upgrades" in the console). An upgrade is
+   checked the same way: when it is refused as well, the new version still takes back what the
+   issues name.
+
+**An upgrade that asks for a look at a role's condition.** The upgrade or the rollback went through
+(or, in a plan, can go through), nothing was switched off and nothing is refused, but a workflow, an
+API key or an outgoing webhook of that customer now picks its records by a value its own role may not
+see. It happens when the
+condition of the role ("reads the tickets whose total is x") uses a computed field or a number, and
+the version makes that field read a field that is hidden from the role, or gives the role such a
+condition. Who sees what the workflow does, holds the key or receives the webhook's calls can then
+learn the hidden value. The console says it
+under the change list, under the result of the upgrade and under "Roll back the last upgrade";
+`upgrades.plan`, `upgrades.apply`, `upgrades.rollback`, `rollouts.targets` and `rollouts.rollback`
+answer it as `notices`. Rollouts have no screen yet, so read their `notices` in the answer.
+
+1. Read the notice, code `role_condition_hidden`: what acts as the role, `roleId`, and the condition by
+   record type (`typeId`), `action` and field (`fieldId`). `reaches` holds the ids of the hidden
+   fields that field reads. The console shows names, or ids when your role may not read the
+   configuration. What acts as the role is a workflow (`workflowId`), or `acting` with its `kind`
+   (`api_key` or `webhook`), its id and the name the customer gave it. `rollouts.targets` leaves that
+   name out; the answer of `rollouts.rollback` has it. Only live ones are named: not a revoked or
+   expired key, nor a webhook that is off; a paused webhook is. Without the name, ask the customer's
+   admin: the workspace's own lists (`apiKeys.list`, `webhooks.list`) show the id, the name and the
+   role of each.
+2. Decide which of the two is right:
+   - The role should not depend on the hidden value: change the condition of the role to a field it
+     may see. When the template holds the role, publish a new version of the template and upgrade
+     the customer; when the customer holds it, agree it with their admin.
+   - The role may know the value: let the role see the hidden field.
+   - Only the key or the webhook should not: give it another role. The role of a key or a webhook
+     cannot be changed, so ask the customer's admin to make a new one with that role and then revoke
+     the old key or remove the old webhook. Nothing stops it before that.
+3. Was the new formula of the field the mistake? Publish a new version of the template that takes it
+   back, then upgrade the customer to it.
+4. A key or a webhook is not judged again when it is used, so the notice is all that says it. The
+   notice is given once, by the write that causes it: a later upgrade does not repeat it. In a
+   rollout it stays on the customer's target (`rollouts.targets`). The workflow editor does not say
+   it either.
 
 ## Legal entities and the default entity (track T14E)
 
@@ -3869,6 +4057,8 @@ transaction of the app roles calls `hosting.enter`. No new variable is needed to
 database, `main`; a further one is migrated at a release only once its URL is added to that job
 (`docs/HOWTO.md`, "Register a database and its credentials", step 3).
 
+Since track TS6B that last sentence no longer holds: the job migrates every database of the registry (`pnpm standby:migrate --all`, then `pnpm db:versions --gate`), so a registered database that cannot be reached holds the release ("A database holds a release back").
+
 ## Rotate DATABASE_SECRET_KEYS
 
 The stored database credentials are sealed under the first key of the list. Without the key that
@@ -3890,6 +4080,38 @@ A lost key: write each credential again with `pnpm db:databases set-credential` 
 database opens every stored URL, so change the database passwords at the host too.
 Track TS6C: once the copy job runs with `BACKUP_DATABASES=registry` it holds the list too, in the
 secret of the parameter `DatabaseKeysSecretArn`. Change it there in step 2 and again in step 4.
+Since step TS6BS14d this ring opens the credentials of every role but `dispatch`: a leak of it no longer
+opens the queue's. `reseal` prints the rows of each ring apart and does each in a transaction of its
+own. When the other ring is missing or one of its rows does not open, this one is done all the same;
+the command names what is wrong and ends with exit code 1.
+Since track TS6B `reseal` also names the databases still in state `preparing`: a creation that is running stores its credentials under the key it began with, so run `reseal` once more before the old key goes out in step 4.
+
+## Rotate DATABASE_DISPATCH_SECRET_KEYS
+
+The ring of the queue's credentials (role `dispatch`) is held by the two job workers (`pnpm worker`,
+`pnpm worker:staff`; each region's) and the operator's machine, by nobody else. It rotates alone, in
+the order above:
+
+1. Make a new key: `openssl rand -base64 32`. Never use a key of `DATABASE_SECRET_KEYS`: every command
+   refuses it, and the workers count the ring as malformed.
+2. Put it first, the old one second, at every worker and in the operator's shell; restart the workers.
+3. `pnpm db:databases reseal`, with both rings in the shell. The lines that begin with `dispatch:` are this ring's.
+4. Take the old key out in all those places and restart the workers. Keep it somewhere safe as long as
+   the restore window of the platform database: after a restore to an earlier time the old rows are
+   back, so put the key back behind the new one and run `reseal` again. The same holds for `DATABASE_SECRET_KEYS`.
+
+A leaked key together with a copy of the platform database opens the queue's login on each database
+with such a credential: change that password at the host too, and store the new URL.
+
+**The first time** (credentials that were sealed before this ring existed): give both workers the new
+ring beside `DATABASE_SECRET_KEYS`, restart them, and run `reseal` at once: it moves those rows
+(`dispatch: resealed from key ... of DATABASE_SECRET_KEYS`). In between a database whose row is still
+under the other ring has no background work, so do it in one go.
+The value sealed under the old ring stays in the history of the platform database (its backups and restore window). The two rings are wholly apart only once the password of `erp_dispatch` has been changed at the host and the new address stored.
+
+The log line `db.credential_unusable` with `"code":"NO_KEY_RING"` (the variable is not set) or
+`"BAD_KEY_RING"` (malformed, or a key of the other ring) names the databases a process leaves out.
+At a worker, correct the variable and restart it. In a client or staff project it is as it should be.
 
 ## What TENANT_MOVING and db.mismatch mean
 
@@ -3931,14 +4153,24 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    hour to be noticed there.
 4. When it is a fault: the alert `worker_down`. It is also raised for a database of the registry
    without a usable `dispatch` credential (log line `db.credential_unusable` with a code): store it
-   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1). A dead worker of a sleeping database that nobody
+   again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1), then `pnpm db:databases set --id <id> --state active` without `--accepts-new` (why: `docs/HOWTO.md`, "Register a database and its credentials", after a new `dispatch` credential). A dead worker of a sleeping database that nobody
    writes to is reported after about 65 minutes at the latest; one that is written to, about 5
    minutes after the first write.
+   Since step TS6BS14d the note about finding TS6C-L2-1 is settled: a `dispatch` credential is stored for a
+   hosted database too, once both workers hold `DATABASE_DISPATCH_SECRET_KEYS`, and not before; then the
+   same `set --state active`. With the code `NO_KEY_RING` it is the ring that is missing, not the credential.
+   Since step TS6BS14c the staff process does not look at the `dispatch` credential itself: the alert
+   comes when no worker was ever seen on the database although a living worker of its region (or
+   the staff worker) says that it serves others and not this one, 5 minutes after the last change of
+   its row. The line `db.credential_unusable` is in the log of the workers.
 5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
    no worker serves it and no alert says so (for a retired one, or an id the registry does not hold,
    the log line is `queue.database_unlisted`), but `/api/health/ready` still reads its queue
    figures, so remove the variable. The same call also queries a sleeping database that a variable
    names, so its host wakes it.
+   No longer since step TS6BS14c: `/api/health/ready` asks the registry's shared databases in
+   service only, whatever a variable names, so it wakes no sleeping database and reads neither a
+   retired one nor a copy. Remove the variable all the same.
 6. Run a worker before many databases are registered. Without one the cron route's first pass can
    use its whole time every minute when many databases are awake, and the pass over `webhooks` is
    not reached (finding TS6C-M2-1).
@@ -3949,6 +4181,9 @@ address. Set `DISPATCH_TENANT_DATABASE_URL_<ID>` for the workers and the two pro
 seal them anew with `pnpm db:databases set-credential` (`dispatch` of a hosted database not yet:
 `docs/HOWTO.md`, finding TS6C-L2-1). Read in the code, not tried; track TS7C
 owns the rest.
+Since step TS6BS14d `dispatch` of a hosted database is sealed anew like the others, once both workers
+hold `DATABASE_DISPATCH_SECRET_KEYS`: `set-credential --role dispatch`, then `pnpm db:databases set --id
+<id> --state active`. Without the workers the variable is the way.
 
 ## Switch sleeping on or off
 
@@ -4003,9 +4238,134 @@ needs no change of the job, only its `backup` credential.
    `BACKUP_PLATFORM_URL`, and requests `BACKUP_HEARTBEAT_URL` only when all are fresh.
 4. A line `verify <name>: FAILED` or a failed night: look at the job's log. A database without an
    address needs `BACKUP_DATABASE_URL_<ID>` or `set-credential --role backup`.
+## Create a dedicated database
+
+Track TS6B: one command makes a tenant database on a server of its own, or goes on where an earlier run stopped. It also makes a shared one (`--kind shared`). What each stage does: `docs/HOWTO.md`, "Create a dedicated database".
+
+**Before.** In the shell: `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` (direct addresses, role `erp_migrator`), `DATABASE_SECRET_KEYS`, and the host's access: `NEON_API_KEY` for `--host neon`, or the owner's URL of an empty database for `--host postgres`. Each PostgreSQL server holds one database of ours: the login roles belong to the server, so give every database a server of its own (the command refuses a server whose roles serve another database). A server that logs statements writes the new role passwords into its log: switch statement logging off while creating. The owner's URL ends in `sslmode=verify-full`; for Amazon RDS set `NODE_EXTRA_CA_CERTS` to the file with the provider's root certificate. Give each platform (production, staging) a Neon organization of its own, or never use one database id on both.
+
+**The command.**
+
+```
+pnpm db:create --id <id> --kind dedicated --region eu --host neon
+printf '%s' "$OWNER_URL" | pnpm db:create --id <id> --kind dedicated --region ca --host postgres --owner-url-stdin
+```
+
+The URL is never an argument. `--note <text>` notes something for staff; `--target <t>` takes the addresses of a local target.
+
+**Check.** The last lines say `<id>: active in <n> s`, or `<id> is active already`. Then `pnpm db:versions` shows the database `ok` and `pnpm db:databases list` shows it `active` with its credentials. A line that says a role was not made (`erp_backup`: the owner may not grant `BYPASSRLS`) means that the nightly copy cannot read the database: see to the role at the host before the database holds data.
+
+**A run that stopped** (its line ends "run the same command again to continue"): run the same command with the same `--id`, `--kind`, `--region` and `--host`. A role refusal that names a mark ("the login roles were made for another platform, or for another row of a registry") is answered only when the roles are certainly yours: as the owner, `comment on role erp_migrator is null`, then run again. When the server no longer accepts a stored credential, every further `db:create` run for that id stops until `pnpm db:databases set-credential` has replaced it.
+
+**Background work and the queue's credential.** Store no `dispatch` credential for a hosted database before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS`, the queue's key ring ("Rotate DATABASE_DISPATCH_SECRET_KEYS"); no client, portal or staff project gets that ring. Without the ring nothing opens the credential, and one sealed under `DATABASE_SECRET_KEYS` would open for those projects. With the ring in your shell `pnpm db:create` stores it by itself, so leave the ring out of that shell until both workers hold it; without it the command stores none and says so. Until both workers hold the ring, name the queue by `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and at the workers (do not use `set-credential` for this role there). In this order:
+
+1. `pnpm db:create` ends with the database `active` and closed. When the ring was in its shell, the credential is stored and has passed the gate: go to 3.
+2. The password the command gave `erp_dispatch` was shown to nobody, so first set a new one as the owner of that database: `alter role erp_dispatch password '<new>'`. Build the direct address with it. Then either store it under the queue's ring (`pnpm db:databases set-credential --id <id> --role dispatch`, the address on standard input) and pass the gate again (`pnpm db:databases set --id <id> --state active`, without `--accepts-new`; why: `docs/HOWTO.md`, "Register a database and its credentials"), both with `DATABASE_DISPATCH_SECRET_KEYS` in your shell beside `DATABASE_SECRET_KEYS`; or set `DISPATCH_TENANT_DATABASE_URL_<ID>` in the two projects and at the workers, deploy, and restart the workers.
+3. Only then open it.
+
+From the moment a `dispatch` credential is stored, every `set` that brings the database into service or opens it needs that ring in your shell, and so does a further `pnpm db:create` run for an id that is not `active` yet.
+
+Between 1 and 2 the critical alert `worker_down` for the database is expected; after step 2 it must be gone before the database is opened.
+
+**Before it takes a tenant.** All of this must hold:
+
+- `DATABASE_SECRET_KEYS`, the same ring, at the client, staff and portal projects (and the project `workspace` where it exists), at both job workers, as the GitHub Actions secret of that name (without it the job `migrate` of the next release cannot open the database and stops the release), at the copy job (`DatabaseKeysSecretArn`), and in the shell of the daily `pnpm db:parts`.
+- The queue: a `dispatch` credential with `DATABASE_DISPATCH_SECRET_KEYS` at both workers, or `DISPATCH_TENANT_DATABASE_URL_<ID>` (above).
+- The copy: the database has a `backup` credential and the copy job runs with `BACKUP_DATABASES=registry` ("The nightly copy over the registry"). In that mode the copies of the databases of every region go to the one `BACKUP_STORE`.
+- One PostgreSQL server holds one database of ours.
+- No standby is configured (`STANDBY_URLS`, below).
+- `pnpm db:versions` shows it `ok`.
+- Last: `pnpm db:databases set --id <id> --accepts-new true`. A dedicated database takes the tenant that names it as soon as it is `active`, whatever `accepts_new` says, so place no tenant on it before all of the above.
+
+Put no tenant on a database that only the registry knows, a dedicated one included, before its queue and its copy are served: the workers run, both hold `DATABASE_DISPATCH_SECRET_KEYS` and its `dispatch` credential is stored (step TS6BS14d), or `DISPATCH_TENANT_DATABASE_URL_<ID>` names it in the client and staff projects and at the workers; and it has a `backup` credential with `BACKUP_DATABASES=registry` in the copy job. Until then background jobs (invitation emails among them) and the nightly copy do not reach it. The last line that `pnpm db:create` prints still says that they reach it "only with track TS6C": that track is in; what it takes is what this section says.
+
+**With a standby.** Create no database while a standby is configured: from the moment the database has a migrator credential, `pnpm standby:migrate --all` (the job `migrate` of every release) refuses until track TS7C ("A database holds a release back"). `pnpm db:create` refuses when `STANDBY_URLS` is in its environment and only warns when the platform database is marked as a standby's primary: the list may stand in GitHub only, so look there first. A database registered by hand (`pnpm db:databases add`) leads to the same stop. The reverse holds too: with a database that only the registry knows, set up no standby before TS7C. The standby's fence lets in `erp_migrator`, `erp_replicator` and `erp_backup` only, not a role added later (`docs/HOWTO.md`, "Add a login role").
+
+## A database holds a release back
+
+The job `migrate` runs `pnpm standby:migrate --all` and then `pnpm db:versions --gate`; a red run deploys nothing. `pnpm db:versions` names the database and its status.
+
+- **The line says the registry holds databases without a standby** (only with `STANDBY_URLS`). A database that serves nobody: `pnpm db:databases set --id <id> --state disabled`, and the release goes on. One that serves tenants, at every release until TS7C: from the operator's shell, in a clone at the commit that is being released, run `pnpm standby:migrate` without `--all` (with the migrator's addresses, `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS` and `STANDBY_SOURCE_URLS`; it migrates the standbys and the primaries of the environment), then run the job again with the GitHub secret `STANDBY_URLS` empty for that one run, and set it back afterwards.
+- **One registry credential that names a pooler or is malformed** stops the whole `--all` run; the message names it. Store it again with `pnpm db:databases set-credential --id <id> --role migrator` (the direct address).
+- **A database in use whose credential reaches a database with another id, or one with no id** although it was migrated before: the release and the gate refuse it. Store the right address with `set-credential`; never change `hosting.settings` to make the error go away. A database that was lost and made anew is let through once it is `draining` and no tenant points at it.
+- **A moved database**: replace its migrator credential first.
+- **The wait for another run**: `--all` waits at most 20 minutes for one database's migration lock, all tries together when the connection was lost and the lock taken again; that database then fails and the others are done.
+- **A database that serves nobody** can be set `disabled`, a creation that broke off (`preparing`) too; its id is then spent.
+- **A database that was disabled and is wanted again** must be migrated before it is `active`: `pnpm db:migrate` first when the platform database is behind (`--database` does not migrate it), then `pnpm db:migrate --database <id>`, then `pnpm db:databases set --id <id> --state active`, without `--accepts-new`, then `pnpm db:logs switch`, and `pnpm db:logs status` must show `v2` for it. Only then may it take tenants. The switch comes after `active` because it leaves a `disabled` database out, as the online steps that ran meanwhile did, which do not run again. A database that staff closed before migration `3012` is opened again by the operator with the same `set` command.
+- **A database that serves tenants cannot be set to `preparing`** (or disabled): store its migrator credential again with `set-credential` instead.
+- **Staff see `DATABASE_BEHIND` for `main`** when it was only migrated with plain `pnpm db:migrate`, which records no version: run `pnpm db:migrate --all` once.
+
+## Retire and remove a database
+
+A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it or an open move of a tenant names it). A creation that broke off is set `disabled`, then `retired`; when it stopped during its migrations, finish it first (below). Its id is never used again. A database that a workspace has left is retired after the move is cleaned, seven days after its switch: `pnpm db:move list --open` shows such moves, and `pnpm db:move abort --id <move>` gives one up before its switch. Until then the database can be `draining` or `disabled`. One that is lost for good: "A database is lost while a workspace moves". Then:
+
+```
+pnpm db:create --remove <id> --confirm <id>
+```
+
+**Refused** when `--confirm` is not the id, the row is not `retired`, a tenant of the platform database or an open move names it, or the database cannot be looked at: the migrator credential does not open (or is missing although the database was migrated once), the database says another id or is a platform database, it holds a tenant, the host does not show the same database, or another database in use is served by it. A database holds no tenant when every row of `hosting.tenants` is `moved`, or `restored` in a restored copy, or belongs to a deleted workspace of which nothing is left. A creation that stopped before its credentials were stored is looked at as the owner of what the host holds, and refused when that is in use or was made for another row. One that stopped during its migrations is finished first: with the same `pnpm db:create` command while it is `preparing`, or with `pnpm db:migrate --database <id>` once it is `disabled` (`db:create` refuses the id then; a `retired` one is set `disabled` again first). A refusal that says a project cannot be looked into: nothing was dropped; look at the project in the host's console before anything else.
+
+**What goes.** The command looks at the database in the same run, then drops it at its host and deletes its credentials and version record; the row stays `retired` with `removed_ref`. A second removal says "was removed before" and asks the host for nothing. For the host `postgres` nothing is dropped: the database, its login roles and its server are removed at the host, by hand.
+
+**A removal that stopped.** Run the same command again. While the removal mark stands, `pnpm db:databases set` refuses another state, host or reference. A later run that finds for certain that the database is not to be dropped (in use by another platform, another id, name or owner, tenants on it, a creation that got further) refuses and takes the mark out, so `set` works again; a run that could not look leaves it. The older words "a removal that has begun can only be finished" hold only that far.
+
+**A project deleted by hand.** `pnpm db:create --remove <id> --confirm <id> --project-gone <project id>` is your word that the project is gone. It is refused while the host still shows the project or the migrator credential still opens a database, and when the id is not the stored one. When the project was deleted before the first removal and the credential is stored, the plain command answers that the database "could not be looked at, so nothing was dropped", with a login code, and does not name `--project-gone`: that is the way.
+
+## A database is lost while a workspace moves
+
+For a database that will not come back, or that somebody else can reach, while a move of a workspace still names it. One that is only away for some hours needs nothing: the move waits and goes on by itself. `pnpm db:move list --open` shows each open move with its `from`, its `to` and its `state`; note the move's id.
+
+**The new database is lost before the switch** (`state` is `scheduled`, `copying`, `ready`, `read_only` or `verifying`). The workspace lives in its old database, and no row of it is lost. In this order:
+
+1. `pnpm db:databases set --id <new database> --state disabled`, or the same on the staff page. It is allowed while the move is open. From then on no new batch is copied there; one that is on its way is still written, at most one for each connection, and a window that is open just then goes on to its end and is given up before the switch. Migrations and the commands over all databases leave the database out. One whose address stands in variables (`..._TENANT_DATABASE_URL_<ID>`) is still visited: take those variables out everywhere. Answers it `DATABASE_IN_USE` ("still serves tenants"), other workspaces live in that database: leave this step out, step 2 does not need it, and treat the loss of that database as an incident of its own ("Restore a backup or a point in time").
+2. `pnpm db:move abort --id <move>`. A `scheduled` move ends at once. Of any other one the workspace can save again first, if it could not; then the copy is removed. A database that answers is emptied and the move is over: go on with "Retire and remove a database". One that does not answer makes the command end with an error of the connection. That is expected: the workspace works, and the wish to end the move is stored.
+3. Only when it did not answer and will not come back: `pnpm db:move end-lost` (below).
+4. Change or withdraw the passwords of the database at its host. Not before step 2 when it still answers, because the copy is removed with them.
+
+**While `state` is `switching`** (seconds, as a rule) a move cannot be given up by hand. When the new database is lost at that moment, the run opens the old one again by itself and the move is `ready`, as long as it had not asked the new one to open yet; then go on as above. Once it had, nobody can tell whether the new database is open: the workspace stays read-only and the run tries until the database answers (`pnpm db:move list --open` keeps saying `switching`, `error=connection_lost`). A database that answers and is not open yet is compared again before the workspace goes there. When it will not answer again, do step 1 and then `pnpm db:move end-lost` (below); it opens the old database.
+
+**The new database comes back from a backup.** It is not the one that went away, even with the same address: what was copied or compared since that moment is not in it. In `switching` nothing has to be done for that, also when the backup says that the workspace is served there, and before it nothing as long as the move shows no `error=not_hosted`: `pnpm db:move run --id <move>` copies the last changes and compares every row again before the workspace goes there, which takes longer than the announced minutes when much is missing, or it gives the window up. With `error=target_restored` it came back from before the copy began: the workspace works on its old database, `--watch` leaves the move alone, and the right thing is `pnpm db:move abort --id <move>` and a new schedule, so that the copy is made while people work. With `error=not_hosted` the backup says something else of the workspace than the move expects, and no run ends that by itself; with `state` `read_only` or `verifying` the workspace **stays read-only** meanwhile. Run `pnpm db:move abort --id <move>` at once. When the abort answers `not_hosted` too, the backup is of an earlier stay of the workspace there or of a restored copy: when no other workspace lives in that database, set it `disabled` and end the move with `pnpm db:move end-lost` and `--although-it-answers` (below), which gives the database up for good; else it is work for Claude Code (finding TS6D-F6). After the switch it is the workspace's own database (below).
+
+**The old database is lost after the switch, before the cleaning** (`state` is `switched` or `cleaning`). The workspace lives in the new database, and only its old copy is lost; there is nothing to give up. Set the old database `disabled` as in step 1, then `pnpm db:move end-lost`. The old, shared database usually holds other workspaces: then it cannot be `disabled` (`DATABASE_IN_USE`), its loss is an incident of its own, and this move waits until they live elsewhere. When it was lost within minutes of the switch and the move stays open for now, run `pnpm jobs:rebuild --tenant <workspace id>` and the same with `--staff`, so that waiting background work is found in the new database; twice does no harm. `end-lost` does it by itself when no run has done it.
+
+**The new database is lost after the switch.** It is then the workspace's own database and cannot be disabled: "Restore a backup or a point in time". Until it is back the old copy stays whole, however long that takes: the cleaning asks the new database first, and the move stays `switched` while that does not answer. The old copy holds what there was at the switch and nothing later, and nobody is served from it.
+
+**End the move of a database that is lost for good.** Your word that it will not come back; there is no way back from it:
+
+```
+pnpm db:move end-lost --id <move> --database <lost database> --confirm <lost database>
+```
+
+The command connects to the lost database once. One that answers is refused, because an abort that only had to wait (`copy_running`, `archive_run_open`) ends by itself with `pnpm db:move run --id <move>`. Add `--although-it-answers` when it is given up all the same: one that somebody else can reach. The same option is needed when it could not be asked, because this environment has no address of it (its variables were taken out) or because it answered with an error, a refused login for example. One try is no proof: a database that sleeps, or a network that fails at that moment, looks as silent as a lost one, so what counts is your own knowledge that it will not come back.
+
+Stop every run of this move first, `pnpm db:move run --watch` too; start the watch again afterwards. While one is at work the command answers that another runner has the move. What it does:
+
+- Before the switch, and in `switching`: the workspace works on its old database, and the move is `aborted`. That database has to answer.
+- After the switch: the move is `done`. The new database has to answer and serve the workspace. When the waiting background work was not written there yet, the command needs the addresses of the client and the admin too, as `pnpm db:move run` does, and names the one that is missing.
+- Nothing of the lost database is read or emptied. It is marked as lost (`lost_at`), and from then on nobody brings it back into service, whatever it answers one day: it stays `disabled` or becomes `retired`. `pnpm db:databases list` shows `lost=<time>` beside its state; the staff page says that the database is not ready.
+- The staff audit gets a line for the database and one for the move (`db:move:end-lost`).
+
+It is refused, with a sentence that says why, for a database that is not `disabled`; for the one the workspace lives in; for a move that is over; before the switch for one that is not given up (step 2); and when the registry sends the workspace elsewhere than the state of the move says. A command that was cut off is simply run again.
+
+Afterwards set the database `retired` and remove it ("Retire and remove a database"). The removal looks into the database, so for one that does not answer: delete the project at its host by hand, then run the removal with `--project-gone <project id>`. Do the same with one that answers again after all: it may still hold rows of the workspace, so the removal refuses to drop it ("still holds tenants"). A database of the host `postgres` has no project: remove it at its host; its row stays `retired`.
+
+**What stays.** Until the command has ended it, the move of a lost database is open, and its row is not to be changed by hand. As long as it is open:
+
+- the workspace cannot be moved again, deleted or restored to a past moment (`move_open`; a deletion asked for after the switch waits), so an erasure of the workspace waits with it;
+- neither database of the move can be `retired`, so neither can be removed with `pnpm db:create --remove`;
+- the alert `database_move_failed` stays open for it;
+- and when it was lost before the switch: `pnpm db:online` refuses every new step, **for the whole platform**; `pnpm db:logs switch`, `pnpm db:storage revert` and the configuration commands leave this workspace out; changes to the tables of its own record types wait; no month of old audit rows is archived or dropped in either database.
+
+What stays after it: the rows of the workspace in the lost database. Nobody is served from there, and nothing in the product can erase them: they go when its project, its disks and its backups are deleted at the host. When people asked for an erasure since, that deletion is part of it.
+
+When the database answers again before you gave your word, run `pnpm db:move run --id <move>`: it ends the abort or the cleaning, also while the database is `disabled`. A cleaning that answers `archive_run_open` waits for an archive run of that database, which goes on only once it is enabled again ("A database that was disabled and is wanted again").
+
+**What the old copy holds.** What people save, and what is erased of them, after the switch is saved and erased in the new database only. The data of a person erased since, their personal pages among it, stands in the old copy until the cleaning: seven days after the switch, or as many as `--keep-days` said.
+
 ## Set up the standby
 
 A standby is a second PostgreSQL 16 database per primary, in another region, filled by logical replication (`docs/ARCHITECTURE.md` section 15). Nothing is switched on until `STANDBY_URLS` is set. The owner's part comes first: `docs/HUMAN_TODO.md` items `9.TS7A-3` to `9.TS7A-9` (the database, logical replication on the primary's host, the roles and the database ownership, the watcher). The standby's database is new and empty, and has the roles of the primary and `erp_replicator`.
+Since track TS6B: set up no standby while the registry holds a database that only it knows ("Create a dedicated database", "A database holds a release back"); a standby of its own for such a database comes with track TS7C.
 
 1. In your shell, export the primaries' direct addresses as in "Run migrations and online steps" (`MIGRATOR_PLATFORM_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL_<ID>`), then three lists, each `name=url,name=url`, direct addresses only. The names are `main`, `platform` (only when the platform database is not the same one) and one for each further tenant database (its id in lower case, `_` written `-`):
    - `STANDBY_URLS`: the standbys, as `erp_migrator`;
@@ -4163,6 +4523,8 @@ update platform.record_type_moves set ddl_pending = true, updated_at = now()
 then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
+
+Since track TS6B this phase and `pnpm db:typemoves status` also reach the databases that only the registry knows: set `DATABASE_SECRET_KEYS` beside the two addresses. A line `migrate: generated <name> failed: database_not_reached: database <id>: <why>` means a database could not be reached (no key, a credential that does not open, a host that does not answer); `<name>` is `<tenant id>/<type id>` for each pending table there, or the database's id when none is pending. The other databases are done. `pnpm db:migrate --generated` then exits 1, so the hourly job is red; a release only logs it, and the next run tries again. Mend what `<why>` says and run `pnpm db:migrate --generated` again.
 
 ## A leaked API key
 
@@ -4420,75 +4782,6 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
-## Open the North American region
-
-Closed. Not before track TS6B has landed: without it a release does not migrate a database only the registry knows. (Background jobs, staff jobs and the nightly copy reach such a database since track TS6C; they must be set to it, step 6.) Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
-
-The command refuses while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: `TS6B` (the track takes its name out when it lands) and the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F3` (the hourly generated-migrations run reaches only the databases its environment names) and `TS7B-F4` (the staff server cannot delete or export a workspace of another region) of `autobuild/FINDINGS.md` (each goes out with its repair). The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
-
-Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
-
-1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
-   - The commands come with track TS6B, which completes this step.
-   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
-   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
-2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
-3. **Its variables.**
-   - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` until finding TS6C-L2-1 is repaired (then the database's sealed `dispatch` credential takes its place, which the queue reads since track TS6C with `DATABASE_SECRET_KEYS`); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
-   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
-   - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
-   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
-   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
-4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). For tenant payments make a second webhook for connected accounts at Stripe, `https://na.<APP_DOMAIN>/api/hooks/payments`, with its own `STRIPE_CONNECT_WEBHOOK_SECRET` on this project: Stripe sends the events of every account to both addresses, and each deployment drops those of the other's tenants. Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
-5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
-6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there). On the admin project and the staff worker also `DISPATCH_TENANT_DATABASE_URL_NA1` (as in step 3: without it `staff` jobs of `na1` do not run), and the nightly copy with `BACKUP_DATABASES=registry` (`docs/HUMAN_TODO.md`, TS6C-1). The region's own client worker, or its cron route, runs the other jobs.
-7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
-8. **Open.** `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
-
-**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
-
-**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
-
-## A request reached the wrong region
-
-**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
-
-- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
-- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped; the payments provider's: 200, and normal once both regions have an address there). Point the webhook at the deployment of the tenant's region.
-
-**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
-
-**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
-
-**Other log lines of the regions:**
-
-| Line | Meaning | What to do |
-| --- | --- | --- |
-| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
-| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
-| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
-| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
-| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. | Check the platform database and `DATABASE_SECRET_KEYS`. |
-| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
-| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
-| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. |
-| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
-
-A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
-
-**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out there without a line). An environment names no dispatch or tenant URL of another region. Take the variables of a retired database out of every project. Restart a regional worker after a database is added. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
-
-**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
-
-```sql
-select id, region from platform.databases d
- where not exists (select 1 from platform.regions r where r.id = d.region);
-select region, count(*) from platform.tenants t
- where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
-```
-
-**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
-
 ## Stored totals: switching on, reading, repairing (track TS9B)
 
 Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
@@ -4710,6 +5003,7 @@ A restored database, a nightly copy and a standby that was behind hold the publi
    export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
    export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
    ```
+   Since track TS6B a database made by `pnpm db:create` on a hosted server has a migrator password that nobody was shown; it stands only sealed in the registry, and this command does not read it. On the restored copy, never on the live server, give `erp_migrator` a new password as the owner, build the direct address with it for the variable above, and, before the restored database is used, store that address in the restored platform's registry: `pnpm db:databases set-credential --id <id> --role migrator` (address on standard input, `DATABASE_SECRET_KEYS` in the shell). When the copy stands at another host, its other stored credentials (`client`, `admin` and the rest) still name the old one: store each again in the same way, after the migrator's.
 2. Count. This changes nothing; it prints the open links per workspace and, in its last line, what to confirm:
 
    ```
@@ -4805,7 +5099,7 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 ## Archive runs of old audit months
 
-Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
+Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command does not visit: it has no URL of it, and the registry does not know it or has it out of use (`disabled`, `retired`): run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too, or after it is in use again. The months of a database only the registry knows are dropped as well (TS6B), with `DATABASE_SECRET_KEYS`.
 
 **The run needs the ops store.** Before a month is dropped, the command looks for each of its files in the ops store and compares the size with the registered one (`platform.retained_archives`). So it needs, beside the database URLs, the settings the admin app has: `OPS_S3_BUCKET`, `OPS_S3_REGION` (when it is not `eu-central-1`), `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`. The key must be allowed `s3:GetObject` and `s3:ListBucket` on the bucket; without the second one S3 answers 403 for a file that is missing, and the command cannot tell. For a local target set `OPS_DIR` to the folder the admin app writes to (an absolute path); the command never guesses a folder. It downloads no archive. Making and dropping the other parts needs none of this and goes on in every case.
 
@@ -4987,6 +5281,99 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Open the North American region
+
+Closed. Tracks TS6B and TS6C are in: a release migrates every database of the registry, and background jobs, staff jobs and the nightly copy reach it. Two conditions of that are the operator's, and the command checks neither:
+
+- **The copy job** runs with `BACKUP_DATABASES=registry` (step 6). Without it nothing copies `na1`.
+- **The queue of a hosted database needs its variable** `DISPATCH_TENANT_DATABASE_URL_<ID>` until step TS6BS14d gives the queue a key ring of its own: on the regional project and its worker (step 3), on the admin project and the staff worker (step 6). Without it no background work runs for the tenants there.
+  - **This condition ended with step TS6BS14d.** Once the region's worker and the staff worker run and hold `DATABASE_DISPATCH_SECRET_KEYS`, `na1` gets a sealed `dispatch` credential in step 1 (`set-credential --id na1 --role dispatch`, the direct address, then `set --id na1 --state active`), and it takes the place of `DISPATCH_TENANT_DATABASE_URL_NA1` in steps 3 and 6. Only while no worker runs do the two projects need the variable.
+
+`pnpm regions:set --id na --open true` refuses on a hosted platform database while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F4` (the staff server cannot delete or export a workspace of another region), `TS6B-F6` (nor does the automatic deletion take one; and where the archive of a North American database lies is not decided), `TS6B-F15` (Stripe knows one event address for connected accounts, the EU's, which drops the events of a tenant in `na`: until step 4 gives North America an address of its own, a dispute or a refund made at Stripe for a payment older than three days would never be known here; the daily look does not find it, and no test shows the second address yet), `TS6B-F23` (when a customer there pays twice, the second subscription is cancelled at Stripe and the alert `billing_duplicate` says so, but the customer's own audit log never gets the row) and `TS6B-F26` (Stripe knows one event address for the platform's own account too, the EU's, which drops the events about prepaid advertising money of a tenant in `na`: a refund made in Stripe's dashboard or a first dispute of an invoice older than 150 days would never be booked, and nobody would hear of a paid advertising invoice that no charge holds) of `autobuild/FINDINGS.md` (each goes out with its repair). With `TS6B-F15` the events about the account itself are dropped too: a workspace there that takes our access away at Stripe would never be marked `closed` here. The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
+
+Still in `OPENING_WAITS_FOR`: `TS7B-F2`, `TS7B-F4`, `TS6B-F6`, `TS6B-F15`, `TS6B-F23`, `TS6B-F26`. `TS6B-F22` is not in the list on purpose: it only delays (see "What does not work there yet" below). Gone from the list: `TS6B` (the track is in), `TS6C` (the track is in), `TS7B-F3` (closed by step TS6BS09b) and `TS6B-F7` (repaired by track TS7B).
+
+Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
+
+1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
+   - The commands come with track TS6B, which completes this step.
+   - With `DATABASE_SECRET_KEYS` and `NEON_API_KEY` in the shell beside the migrator's addresses: `pnpm db:create --id na1 --kind shared --region na --host neon` (Neon's `aws-us-east-1`). It ends with `na1` `active` and closed to new tenants; `pnpm db:versions --gate` exits 0; `pnpm db:databases list` shows `client`, `admin` and `migrator`. It is opened only in step 7 (`pnpm db:databases set --id na1 --accepts-new true`). Read "Create a dedicated database" first: it holds what applies to every database made by the command.
+   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
+   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
+2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
+3. **Its variables.**
+   - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` (the pooled address of `na1` as `erp_dispatch`): the queue code would also read a sealed `dispatch` credential from the registry, but none is stored for a hosted database until the queue has a key ring of its own (finding TS6C-L2-1). A job worker of this region gets the variables of this project, with the direct address; `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Since step TS6BS14d finding TS6C-L2-1 is settled: with the region's worker holding `DATABASE_DISPATCH_SECRET_KEYS` and a sealed `dispatch` credential of `na1`, no `DISPATCH_TENANT_DATABASE_URL_NA1` is needed, here or at the worker. That ring never goes to this project: the deploy (`region-env.mjs`) refuses it.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. `STRIPE_CONNECT_WEBHOOK_SECRET` alone is its own (step 4). Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
+   - `/api/health/ready` names the job queue as missing only while there is **neither** a `DISPATCH_TENANT_DATABASE_URL_<ID>` **nor** a worker seen in the last 24 hours on the databases this region serves. Once the region's worker runs, take the variable out of this project ("Run the job workers", item 5).
+   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
+   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The steps of the EU client project and of the admin project (`--region eu`) refuse only an `APP_REGION` that names another region. Every one of the three refuses `DATABASE_DISPATCH_SECRET_KEYS`: take it out of the project, rotate that ring, and run the release again.
+4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). For tenant payments make a second webhook for connected accounts at Stripe, `https://na.<APP_DOMAIN>/api/hooks/payments`, with its own `STRIPE_CONNECT_WEBHOOK_SECRET` on this project: Stripe sends the events of every account to both addresses, and each deployment drops those of the other's tenants. Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
+5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
+6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there).
+   - **The staff side needs the queue of `na1` too**: `DISPATCH_TENANT_DATABASE_URL_NA1` on the admin project (pooled address) and on the staff worker (direct address; restart it). Without it no staff job runs for a tenant there, and the alert `worker_down` opens for `na1`. Never on the EU client project or its worker.
+   - Since step TS6BS14d: with the sealed `dispatch` credential the staff worker needs `DATABASE_DISPATCH_SECRET_KEYS` instead of that variable, and the admin project neither.
+   - **The nightly copy**: the copy job runs with `BACKUP_DATABASES=registry` ("The nightly copy over the registry"), and `na1` has a `backup` credential (`pnpm db:databases set-credential --id na1 --role backup`) or the job has `BACKUP_DATABASE_URL_NA1`. Check the next day: `pnpm backup:verify --registry` names no `na1`.
+7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
+8. **Open.** First look at the two conditions once more: the copy of the night before holds `na1` (step 6), and the alert `worker_down` is not open for it. And a third one, which nothing here looks at: Stripe lists the endpoint `https://na.<APP_DOMAIN>/api/hooks/payments` (step 4) for connected accounts, with the event types of "The event address", and a test event sent there was answered `200`. When it is missing, every event of a tenant there is dropped at the EU's address with `200`, and Stripe shows no failure. Then `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
+
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` makes the change and only then warns, on standard error, that an open region has no database left), else those signups fail with `NO_DATABASE`.
+Since track TS6B `pnpm db:databases set` now warns when it closes the last database of an open region: one line on standard error names the region and, for a region other than `eu`, the command that closes it (`pnpm regions:set --id <region> --open false`). For `eu` it says that every sign-up there now ends in `NO_DATABASE`.
+
+**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
+
+And one act of staff is only half done there (finding `TS6B-F22`): after **"Open tenant again"** of a closed workspace the customer's events that waited (mails, webhooks, automations) are not sent by themselves. The page says the workspace is open, and the staff server logs `tenants.reopen_events_failed` with `"role":"client"` and `"code":"WRONG_REGION"`. Nothing is lost: run `pnpm jobs:rebuild --tenant <id>` with the variables of the North American project (`APP_REGION=na`, `PLATFORM_DATABASE_URL`, `DATABASE_SECRET_KEYS`) after every such opening. The staff events are sent.
+
+## A request reached the wrong region
+
+**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
+
+- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
+- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped; the payments provider's: 200, and normal once both regions have an address there). Point the webhook at the deployment of the tenant's region.
+- An event of Stripe about prepaid advertising money of a tenant of another region writes the second line too, answers 200 and is dropped: Stripe has one address for the platform's own account, and it does not send the event again. Each such event also has a line of its own, never held back: `advertising.funds.event_dropped {"invoiceId","eventType"}`. Look the invoice up in Stripe (its metadata names `tenantId` and `chargeId`):
+  - A charge of the tenant holds the invoice, and it is unpaid or younger than 150 days: do nothing. The jobs of the tenant's region read it themselves, an unfinished one within about 30 minutes (once a day for a closed workspace or one without the key; later when more than ten are due), a paid one once a day.
+  - It was paid and is older than 150 days (a refund of ours or an earlier dispute makes that longer): no job reads it, so a refund made in Stripe's dashboard or a first dispute is not booked. Answer a dispute in Stripe before its deadline, and ask a developer to have the invoice read once in the tenant's region (`syncInvoice`), which books it. Do not take the amount out with `funds.adjust`: paying back reads the invoice again first and would then take it out twice.
+  - No charge of the tenant holds it: nobody else is told, and the alarm `invoice_mismatch` does not come. If the customer paid it, pay it back in Stripe, as under "Alarms of prepaid advertising money".
+
+  The last two are finding `TS6B-F26`, which must be repaired before North America is opened.
+
+**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
+
+**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
+
+**Other log lines of the regions:**
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
+| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
+| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
+| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
+| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. With `code` `NO_ANSWER` the list, or a credential in it, did not come within 10 s: the role check then refuses the process too, because nobody knows what was not looked at. | Check the platform database and `DATABASE_SECRET_KEYS`. |
+| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
+| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
+| `db.role_unsafe {"id","reason"}` | The login role that a sealed credential of this database names may see too much (the reasons: "refuses to start: unsafe database role"). It is said by client and staff processes; they refuse to start, and `/api/health` answers 503. | Repair the role at that database, or take it out of service at once: `pnpm db:databases set --id <id> --state disabled` (refused while tenants are on it: then repair the role). Within a minute the check passes again. |
+| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+How soon it is noticed, and how soon it passes again, can be longer than the table says: up to two minutes, and up to five after a new `set-credential`. One unsafe role on one shared database of the registry refuses every client process of its region and every staff process.
+
+A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
+
+**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out; the workers, the cron passes and the staff pages log `queue.database_unlisted` with the id, once per process). The environment of a client project or client worker names no dispatch or tenant URL of another region; the staff side has the dispatch URLs of every region. Take the variables of a retired database out of every project. A running worker finds a newly registered database within a minute when its variable was there at the start or its `dispatch` credential is sealed; a variable that is added later needs a restart. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
+
+**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
+
+```sql
+select id, region from platform.databases d
+ where not exists (select 1 from platform.regions r where r.id = d.region);
+select region, count(*) from platform.tenants t
+ where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
+```
+
+**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
 
 ## Plans, trials and presets on the staff pages (track TUI08)
 

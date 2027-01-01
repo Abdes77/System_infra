@@ -5,15 +5,18 @@
 // at everything again when the move starts and when its window opens.
 import type { MoveState, SqlRunner } from './contract.ts';
 import { newId } from './id.ts';
-import { crossRegionRefusal } from './move-rules.ts';
+import { crossRegionRefusal, stateForMoveSql, takesTenantSql } from './move-rules.ts';
 import { pausedDeletionSql, removalBegunSql } from './paused-deletion.ts';
 
 /** How long before its window a move is announced, when nobody says otherwise. */
 export const NOTICE_HOURS = 48;
 const HOUR = 60 * 60_000;
 
-/** A move is over in these states; the unique index `tenant_moves_one_open_idx` has the same ones. */
-const OPEN = `state not in ('done', 'aborted', 'failed')`;
+/**
+ * A move is over in these states; the unique index `tenant_moves_one_open_idx` and the trigger
+ * `databases_state_move_guard` have the same ones. One that is not may hold rows in both databases.
+ */
+export const OPEN = `state not in ('done', 'aborted', 'failed')`;
 /** Until the switch the tenant does not count as one of the target's yet. */
 const BEFORE_SWITCH = `state in ('scheduled', 'copying', 'ready', 'read_only', 'verifying', 'switching')`;
 /** The states whose window may still get another time. */
@@ -136,7 +139,7 @@ interface Facts {
 async function factsOf(platform: SqlRunner, tenantId: string, to: string): Promise<Facts> {
   const [facts] = await platform.query<Facts & Record<string, unknown>>(
     `select t.status, t.database_id as "from", f.region as "fromRegion",
-            d.kind, d.state, d.region as "toRegion", d.accepts_new as "acceptsNew",
+            d.kind, ${stateForMoveSql('d')} as state, d.region as "toRegion", d.accepts_new as "acceptsNew",
             d.max_tenants as "maxTenants",
             ((select count(*) from platform.tenants h where h.database_id = $2 and h.id <> $1::uuid)
               + (select count(*) from platform.tenant_moves m
@@ -241,6 +244,10 @@ export async function lockMoveDatabases(
  * package may not import): a closing, a deletion or a restore of the tenant under way is waited for
  * and then seen, and one that comes later finds the move. Of two calls at once one gets `open_move`,
  * and no error that would end its transaction; outside a transaction the unique index sees to that.
+ *
+ * The row is written only for a target that is in service at that moment, and keeps it so: the target
+ * is locked by the same statement, and with the row committed `databases_state_move_guard` refuses to
+ * close or remove either database (finding TS6B-F45).
  */
 export async function scheduleTenantMove(
   platform: SqlRunner,
@@ -259,8 +266,9 @@ export async function scheduleTenantMove(
         expected_minutes, requested_by_staff_id)
      select $1::uuid, t.id, t.database_id, $3, $4::timestamptz, $5::int, $6, $7::int, $8::uuid
        from platform.tenants t
+       join platform.databases d on d.id = $3 and ${takesTenantSql('d')}
       where t.id = $2::uuid and t.status = 'active' and t.database_id <> $3
-        for no key update of t
+        for no key update of t for share of d
      on conflict (tenant_id) where state not in ('done', 'aborted', 'failed') do nothing
      returning id::text as id`,
     [
@@ -275,7 +283,7 @@ export async function scheduleTenantMove(
     ],
   );
   if (move) return { id: move.id };
-  // Another call was quicker, or the tenant was closed or moved since the look.
+  // Another call was quicker, or the tenant was closed or moved, or the target closed, since the look.
   const now = await moveProblems(platform, input, deps);
   return { problems: now.length > 0 ? now : [openMove(tenantId)] };
 }

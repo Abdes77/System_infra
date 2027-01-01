@@ -144,6 +144,7 @@ describe('no record data in a staff answer', () => {
       'staffUsers.add': { email: 'not-an-address', name: 'Nobody', roleKey: 'support' },
       'staffUsers.setRole': { staffId: owner.staffId, roleKey: 'support' },
       'staffUsers.setDisabled': { staffId: newId(), disabled: true },
+      'staffUsers.openEnrolment': { staffId: newId() },
       'tenants.list': { search: ws.host.split('.')[0] },
       'tenants.get': { tenantId },
       'tenants.plans': undefined,
@@ -293,6 +294,9 @@ describe('no record data in a staff answer', () => {
       'alerts.resolve': { id: newId(), note: 'sentinel test' },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
+      // The registry of databases holds no tenant data; the change is refused (an unknown id).
+      'databases.list': undefined,
+      'databases.update': { id: 'nr-no-such-database', acceptsNew: false },
       // The platform default is read; the change is refused (an unknown key), so the shared row
       // other files assert is never written here.
       'design.platformGet': undefined,

@@ -4,6 +4,25 @@
 import type { SqlRunner } from './contract.ts';
 import { servingRegion } from './regions.ts';
 
+/** The code of a move whose target is no longer `takesTenantSql`. */
+export const TARGET_NOT_ACTIVE = 'database_not_active';
+
+/**
+ * Whether the database `alias` of `platform.databases` may be filled with a tenant: it is in service,
+ * and no removal of it has begun or ended. A removal looks inside a database once and then drops it
+ * (`removeDatabase`), so a move asks this in the statement that writes, with the row locked.
+ */
+export const takesTenantSql = (alias: string): string =>
+  `(${alias}.state = 'active' and not ${alias}.provider_ref ? 'removing' and ${alias}.removed_ref is null)`;
+
+/**
+ * The state of the database `alias` as a move counts it, for a look that says why: one whose removal
+ * has begun or ended is `retired`, which the registry's own guard makes it. Null without a row.
+ */
+export const stateForMoveSql = (alias: string): string =>
+  `case when ${alias}.provider_ref ? 'removing' or ${alias}.removed_ref is not null then 'retired'
+        else ${alias}.state end`;
+
 /**
  * Whether the tenant's stored files decide about a move between these regions: two regions that one
  * deployment serves. Else the answer of `crossRegionRefusal` is the same with and without files, and

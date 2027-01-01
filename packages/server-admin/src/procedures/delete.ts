@@ -1,6 +1,6 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
-// typed subdomain is its own (`VALIDATION`), the control plane's region serves it (`CONFLICT`
+// typed subdomain is its own (`VALIDATION`), it lives in the control plane's region (`CONFLICT`
 // `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`) and no
 // move to another database that has not switched yet (`CONFLICT` `move_open`; one that has is waited
 // for by the deletion), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`

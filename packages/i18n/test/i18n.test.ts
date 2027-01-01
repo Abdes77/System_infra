@@ -57,6 +57,7 @@ describe('catalogs', () => {
       'imports',
       'staffws',
       'hosting',
+      'workflowEditor',
       'sharing',
       'channels',
       'portal',

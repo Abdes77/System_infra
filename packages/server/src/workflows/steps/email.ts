@@ -4,6 +4,12 @@
 //   1. The addresses: each formula of `to` evaluated as the principal (a text or a list of texts),
 //      empty values left out, each address once; more than 20 fail `too_many_recipients`, one
 //      that is not an address (`plausibleAddress`, the check of tenant mail) `invalid_address`.
+//      With `sendToUnconfirmed: false` (every step made since the setting) an address that a lead has
+//      from a sender nobody confirmed is left out (`../unconfirmed.ts`), and the step's output says
+//      `email: 'unconfirmed'`, also when the other addresses got the message; with nobody left it is
+//      done without a claim. While the email that proves an address is being taken in the step is
+//      retried (`SenderPendingError`); its last attempt takes the address as not confirmed. While the
+//      workspace moves nothing is taken in, so the step waits for the end of it instead. A step without the setting is older than it and sends as it always did.
 //   2. The claim (a step run whose `email_state` is `sent` is done without sending), one commit
 //      that locks the step run and today's usage row (T08E merge-check L1): today's `emails` + the
 //      addresses against `workflows.emailsPerDay` (over: `limit_emails`, nothing claimed), then the
@@ -16,7 +22,7 @@
 //   3. With no transaction open, `sendEmail` as tenant mail (`external`, kind `workflow`, ref the
 //      step run) for each address, with the subject and body rendered by `render.ts`.
 //   4. The outcome: `invalid` fails `invalid_address`; otherwise done with `output.email` (`sent`,
-//      or the first refusal: `held`, `suppressed`, `limited`, `paused`) and, in the step's
+//      or the first refusal: `held`, `suppressed`, `limited`, `paused`, else `unconfirmed`) and, in the step's
 //      commit, `email_state = 'sent'` and the reservation settled to the messages sent
 //      (`settleUsage`: today's `emails` + the messages sent in all). A transient `EmailSendError`
 //      is thrown (the job is retried with the same keys and reservation). A failure after some
@@ -30,6 +36,7 @@ import { plausibleAddress } from '../../email/sender.ts';
 import { workflowLimitsOf } from '../limits.ts';
 import { renderTemplate } from '../render.ts';
 import { STEP_RUN_OPEN } from '../runs.ts';
+import { type GivenAddress, unconfirmedAddresses } from '../unconfirmed.ts';
 import { dayUsage, lockUsage, reserveUsage, settleUsage } from '../usage.ts';
 import type { StepContext, StepOutcome } from './index.ts';
 import { defineStepRunner } from './registry.ts';
@@ -50,23 +57,26 @@ function addressesOf(value: unknown): unknown[] {
   return [typeof value === 'string' ? value.trim() : value];
 }
 
-type Addresses = { ok: true; to: string[] } | { ok: false; outcome: StepOutcome };
+type Addresses = { ok: true; to: GivenAddress[] } | { ok: false; outcome: StepOutcome };
 
 /** Step 1: the addresses of the step, each once, or the failure they are. */
 async function addressesOfStep(ctx: StepContext, step: EmailStep): Promise<Addresses> {
-  const found: unknown[] = [];
-  for (const f of step.to) found.push(...addressesOf(await ctx.evaluate(f.formula, 'value')));
-  const to: string[] = [];
-  const seen = new Set<string>();
-  for (const address of found) {
+  const found: { address: unknown; formula: string }[] = [];
+  for (const { formula } of step.to) {
+    const value = await ctx.evaluate(formula, 'value');
+    found.push(...addressesOf(value).map((address) => ({ address, formula })));
+  }
+  const seen = new Map<string, { address: string; formulas: string[] }>();
+  for (const { address, formula } of found) {
     if (!plausibleAddress(address)) {
       return { ok: false, outcome: { kind: 'fail', code: 'invalid_address' } };
     }
     const key = address.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    to.push(address);
+    const known = seen.get(key);
+    if (known) known.formulas.push(formula);
+    else seen.set(key, { address, formulas: [formula] });
   }
+  const to = [...seen.values()];
   if (to.length > EMAIL_STEP_MAX_ADDRESSES) {
     return {
       ok: false,
@@ -183,8 +193,13 @@ defineStepRunner('email', async (ctx) => {
   if (ctx.stepRun.emailState === 'sent') return { kind: 'done', output: { email: 'sent' } };
   const addresses = await addressesOfStep(ctx, step);
   if (!addresses.ok) return addresses.outcome;
-  const { to } = addresses;
-  if (to.length === 0) return { kind: 'done', output: { email: 'none', sent: 0 } };
+  if (addresses.to.length === 0) return { kind: 'done', output: { email: 'none', sent: 0 } };
+  const left =
+    step.sendToUnconfirmed === false
+      ? await unconfirmedAddresses(ctx, addresses.to)
+      : new Set<string>();
+  const to = addresses.to.flatMap(({ address }) => (left.has(address) ? [] : [address]));
+  if (to.length === 0) return { kind: 'done', output: { email: 'unconfirmed', sent: 0 } };
 
   // Rendered as the principal: the values the run's principal reads, nobody else's.
   const subject = (await renderTemplate(ctx, step.subject)).replace(/[\r\n]+/g, ' ').trim();
@@ -230,7 +245,7 @@ defineStepRunner('email', async (ctx) => {
   const refused = results.find((r) => r.status !== 'sent');
   return {
     kind: 'done',
-    output: { email: refused ? refused.status : 'sent', sent },
+    output: { email: refused?.status ?? (left.size > 0 ? 'unconfirmed' : 'sent'), sent },
     async inCommit(tx) {
       await tx.query(
         `update tenant.workflow_step_runs set email_state = 'sent'

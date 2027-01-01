@@ -256,7 +256,7 @@ export async function addMove(
 }
 
 /** A worker that the database saw just now, until the end of the running test. */
-export async function seeWorker(env: Env, target: 'tenant' | 'tenant:b'): Promise<void> {
+export async function seeWorker(env: Env, target: 'tenant' | `tenant:${string}`): Promise<void> {
   const workerId = newId();
   const onTarget = (text: string) =>
     withConn('migrator', target, (c) => c.query(text, [workerId]), env);
