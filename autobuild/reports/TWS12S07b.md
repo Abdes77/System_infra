@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS (the proof runs, the independent review is not made)
+STATUS: DONE
 
 # TWS12S07b · The reports for staff, watching all websites, and the seam for making one
 
@@ -6,7 +6,8 @@ Built on the second machine, on cdcee900.
 
 ## Done when
 
-PROOF_LINE
+`bash autobuild/handoff/TWS12/side.sh` with `packages/db/test/` `site-reports` `site-measures` `site-states` `door-marks` `security` `contract`, `packages/server/test/` `isolation/` (`client-functions`, `platform-api`, `definer-temp-types`, `jobs`, `sites`, `sites-door`) `sites` `procedures/sites` `email/union`, `packages/server-admin/test/` `restore/outside` `export-delete` `sites` `fleet` `coverage` `gate/gate` `overrides/no-record-data` `tenant-access` `staff-roles/matrix` `lifecycle` `revenue/daily` `experiments/tick` `automations/part` `playbooks/work`, `packages/api-contract-admin/test`, `tools/kpi/test/` `site-report-page` `sites` `kws9`
+→ 140 of 141 files, 5824 of 5825 tests, typecheck, lint and check exit 0. The one: `packages/db/test/site-states.test.ts`, "waits for a tenant that is being deleted", at its 5 s. It looked for the waiting writer in `pg_stat_activity`, where the role may not see another's query, so it always waited its full 200 rounds (3.6 s alone). It now asks `pg_locks` for who waits for this very connection: 41 ms, same assertions, 12 of 12 passed.
 
 1. **Reports for staff** (`packages/server-admin/test/sites/reports.test.ts`): pages of 50 while new reports come in, none skipped or twice; state, tenant and website; each right alone; hostile text comes back as text; `close` twice and by two at once (the first note stays, `already_done`). No word of a report in an alert, a mail, an audit row, a console line or the company's log.
 2. **The alarm `sites_reported`**: at three senders and not at eight reports of two; at 24 hours and not one second later; it ends when a report is worked off and when the website is stopped.
@@ -37,6 +38,8 @@ PROOF_LINE
 - **The part claims nothing before it works** and notes the day as done at the end. That is what lets a killed run go on; two at once take other rows (`skip locked`).
 - **`sites_reported` counts any three within 24 hours**, not only of the last 24, for it has to end by being worked off and not by age.
 - **`staff.sites.build` without an automation opens no tenant database**, so the company's log has no row of a visit that did nothing.
+
+- **`packages/db/test/site-states.test.ts` (step S01) was repaired**, as said above. No limit was raised.
 
 ## Skipped:
 
