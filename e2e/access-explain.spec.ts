@@ -16,6 +16,7 @@ const DEAL = '0190f200-0000-7000-8000-000000000103';
 const COMPANY = '0190f200-0000-7000-8000-000000000101';
 const DEAL_NAME = '0190f200-0000-7000-8000-000000011301';
 const DEAL_STAGE = '0190f200-0000-7000-8000-000000011305';
+const DEAL_LIST = '0190f200-0000-7000-8000-00000000300c';
 
 interface Setup {
   /** The role that may only create, and the one that reads by unit. */
@@ -272,4 +273,47 @@ test('who can see a deal, and one of them', async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${list.replace('?', '\\?')}$`));
   await expect(row(s.north).getByRole('link')).toBeFocused();
+});
+
+test('the button on a record: for an admin, and for nobody else', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  /** The deal in the drawer, as a click in the list of deals opens it. */
+  const openDeal = async (p: Page) => {
+    await p.goto(`http://${NORDIC}/p/${DEAL_LIST}`);
+    await main(p)
+      .locator('tbody tr')
+      .filter({ hasText: s.deal.name })
+      .getByText(s.deal.name)
+      .click();
+    const detail = p.getByRole('dialog').locator('[data-slot="detail-block"]');
+    await expect(detail).toContainText(s.deal.name);
+    return detail;
+  };
+  await signInAdmin(page);
+  const detail = await openDeal(page);
+  const button = detail.getByRole('button', { name: 'Who can see this?' });
+  await expect(button).toBeVisible();
+  await picture(page, 'record-button', { show: button });
+  await button.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/settings/access-explain\\?type=${DEAL}&record=${s.deal.id}$`),
+  );
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(
+    'Who can see this record?',
+  );
+  await expect(main(page).locator(`tr[data-viewer="${s.north}"]`)).toContainText('Can see it');
+  // Back: the record is open again, over its list.
+  await page.goBack();
+  await expect(button).toBeVisible();
+
+  // The same record for a member who may read it: no button, and no word of it.
+  const viewer = await (await browser.newContext()).newPage();
+  try {
+    await signIn(viewer, 'viewer@nordic.test', NORDIC);
+    await openDeal(viewer);
+    await expect(viewer.getByText('Who can see this?')).toHaveCount(0);
+  } finally {
+    await viewer.context().close();
+  }
 });

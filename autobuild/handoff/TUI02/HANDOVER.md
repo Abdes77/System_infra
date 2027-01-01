@@ -1,4 +1,15 @@
-# Hand-over of track TUI02
+# Hand-over of track TUI02, second part
+
+## Now (chain E, 1 January 2027, 05:45 UTC; wins over everything below)
+
+- Branch `claude/final-build-tui02-b-e`, from c4d9233538 (main a2562ec47d, run 53086794187 green). Chain F's session keeps `claude/final-build-tui02-f` for landing the first part.
+- Without the gates of `ab.mjs` (chain session, 05:10 UTC): each step's checks run by hand, then an independent review; one whole run on GitHub for S11a with S12c, for S16 with S17, for S18 with S19. Each report names its run. `state.json` is not kept here.
+- **S11a: done**, reviewed and repaired (f118a0f7a); its whole run comes with S12c.
+- **S12c: built**, in the tree as wip; its suites run, then its review.
+- **S16: not begun**, waits for a commit that holds S13d. Ahead of it: `S16-rollback.patch` beside this file (the change of `rollback.md`, on f118a0f7a, 41 tests green, each new test seen red), not reviewed. Owed there too: L1 and L2 of S13c, and the `Review items:` of S11a's review.
+- S17: review on Fable at high when the week's usage is under 70 % (the chain session sends the figure), else Opus and a line in `autobuild/FABLE_OWED.md`.
+
+# As chain F left it
 
 ## Now (chain F, 31 December 2026, 22:25 UTC; wins over everything below)
 

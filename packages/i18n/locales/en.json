@@ -944,6 +944,7 @@
       "notFound": "This record does not exist or you may not see it.",
       "edit": "Edit",
       "pdf": "Download PDF",
+      "access": "Who can see this?",
       "settings": {
         "showPdf": "Show PDF button",
         "typeId": "Record type",

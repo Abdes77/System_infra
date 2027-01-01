@@ -1,0 +1,242 @@
+diff --git a/packages/builder/src/source.ts b/packages/builder/src/source.ts
+index 6926ca3fc..e9ae98881 100644
+--- a/packages/builder/src/source.ts
++++ b/packages/builder/src/source.ts
+@@ -123,7 +123,7 @@ export interface DraftSource {
+   /** The published versions, newest first. Absent for a document without versions (a template). */
+   versions?(): Promise<VersionEntry[]>;
+   /** Writes a new version that copies `toVersion`; an open draft is rebased onto it. */
+-  rollback?(toVersion: number, note?: string): Promise<void>;
++  rollback?(toVersion: number, expectedVersion: number, note?: string): Promise<void>;
+   /**
+    * Proposes operations for the state's draft; applies nothing (applying is `apply`). Absent when
+    * the source does not offer it (the workspace lacks `ai.builder`).
+@@ -226,8 +226,8 @@ export function tenantSource(
+         author: v.createdBy ? (names.get(v.createdBy) ?? null) : null,
+       }));
+     },
+-    async rollback(toVersion, note) {
+-      await api.builder.rollback({ toVersion, ...(note ? { note } : {}) });
++    async rollback(toVersion, expectedVersion, note) {
++      await api.builder.rollback({ toVersion, expectedVersion, ...(note ? { note } : {}) });
+     },
+     ...(proposes
+       ? {
+diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
+index 305b0ef78..b5900f722 100644
+--- a/packages/builder/src/store.ts
++++ b/packages/builder/src/store.ts
+@@ -259,6 +259,12 @@ function isConflict(error: unknown): boolean {
+   return (error as { code?: unknown } | null)?.code === 'CONFLICT';
+ }
+ 
++/** Whether the source refused because another version is published by now than the one named. */
++export function isStaleBase(error: unknown): boolean {
++  const { data } = (error ?? {}) as { data?: { reason?: unknown } | null };
++  return isConflict(error) && data?.reason === 'stale_base';
++}
++
+ /**
+  * Whether a load brought back exactly the draft already held. The layers count too (a published
+  * template version never changes, so its number stands for it): a write answers with the layers it
+diff --git a/packages/builder/src/versions/VersionsSection.tsx b/packages/builder/src/versions/VersionsSection.tsx
+index d706eebef..1cc2bc91a 100644
+--- a/packages/builder/src/versions/VersionsSection.tsx
++++ b/packages/builder/src/versions/VersionsSection.tsx
+@@ -23,7 +23,7 @@ import {
+   refusedRoles,
+ } from '../roles-editor/refusals.ts';
+ import type { DraftIssue, VersionEntry } from '../source.ts';
+-import { describeError, objectName, refusalIssues } from '../store.ts';
++import { describeError, isStaleBase, objectName, refusalIssues } from '../store.ts';
+ import { PublishRefusal } from '../workflow-editor/PublishRefusal.tsx';
+ import { partRefusal } from '../workflow-editor/right-words.ts';
+ 
+@@ -44,7 +44,11 @@ export function VersionsSection() {
+   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
+   /** Why the list could not be read. */
+   const [loadError, setLoadError] = useState<string | null>(null);
++  /** The version asked about, and the newest one the list showed when it was asked about. */
+   const [choice, setChoice] = useState<number | null>(null);
++  const [seen, setSeen] = useState<number | undefined>(undefined);
++  /** Whether a rollback was refused because of a newer version: no reading of the list clears it. */
++  const [changed, setChanged] = useState(false);
+   const [note, setNote] = useState('');
+   const [working, setWorking] = useState(false);
+   const [done, setDone] = useState<number | null>(null);
+@@ -100,6 +104,8 @@ export function VersionsSection() {
+    */
+   function choose(version: number | null) {
+     setChoice(version);
++    setSeen(newest);
++    setChanged(false);
+     setNote('');
+     setRefused(null);
+   }
+@@ -128,17 +134,25 @@ export function VersionsSection() {
+   }
+ 
+   async function rollback(toVersion: number) {
+-    if (!source.rollback || working) return;
++    if (!source.rollback || working || seen === undefined) return;
+     setWorking(true);
+     try {
+       await store.flush();
+-      await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
++      await source.rollback(toVersion, seen, note.trim() === '' ? undefined : note.trim());
+       store.forgetRefusal();
+       setDone(toVersion);
+       choose(null);
+       await store.reload();
+       await load();
+     } catch (e) {
++      if (isStaleBase(e)) {
++        // Somebody published since the question was opened: theirs stays, and the list is read again.
++        choose(null);
++        setChanged(true);
++        await store.reload();
++        await load();
++        return;
++      }
+       await sayRefused(e);
+     } finally {
+       setWorking(false);
+@@ -150,6 +164,11 @@ export function VersionsSection() {
+       <h2 className="m-0 text-lg font-semibold">{t('versions.title')}</h2>
+       <p className="m-0 text-sm text-muted-foreground">{t('versions.hint')}</p>
+       <PublishRefusal refused={refused?.issues ?? store.refused} />
++      {changed ? (
++        <p role="alert" data-slot="versions-changed" className="text-sm text-destructive">
++          {t('versions.changed')}
++        </p>
++      ) : null}
+       {said ? (
+         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
+           {said}
+diff --git a/packages/builder/test/versions/versions.test.tsx b/packages/builder/test/versions/versions.test.tsx
+index 923acdc1a..1f0593ff4 100644
+--- a/packages/builder/test/versions/versions.test.tsx
++++ b/packages/builder/test/versions/versions.test.tsx
+@@ -1,9 +1,10 @@
+ // The version history: the list with date, author, source and note, and a rollback that asks first.
+ import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+ import { act } from 'react';
+-import { afterEach, describe, expect, it, vi } from 'vitest';
+-import { Builder, type BuilderApi } from '../../src/index.tsx';
++import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
++import { Builder, type BuilderApi, defaultSections, useBuilder } from '../../src/index.tsx';
+ import { PUBLISHED_WAIT_MS } from '../../src/roles-editor/refusals.ts';
++import { VersionsSection } from '../../src/versions/VersionsSection.tsx';
+ import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+ import {
+   ADMIN,
+@@ -48,6 +49,13 @@ const list = [
+   },
+ ];
+ 
++function theyPublish(source: ReturnType<typeof memorySource>, versions: Mock) {
++  const [newest] = list;
++  if (!newest) throw new Error('no version');
++  versions.mockResolvedValue([{ ...newest, version: 4, note: 'Theirs' }, ...list]);
++  vi.mocked(source.load).mockResolvedValue({ ...source.state(), baseVersion: 4 });
++}
++
+ describe('version history', () => {
+   it('lists the versions newest first with their facts', async () => {
+     const opened = await openSection('Versions', withVersions(memorySource(), list));
+@@ -79,7 +87,7 @@ describe('version history', () => {
+       [...confirm.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
+     );
+     await settle();
+-    expect(source.rollback).toHaveBeenCalledWith(2, 'Undo the role');
++    expect(source.rollback).toHaveBeenCalledWith(2, 3, 'Undo the role');
+     expect(host.querySelector('[data-slot="versions-done"]')).not.toBeNull();
+     expect(host.querySelector('[data-slot="rollback-confirm"]')).toBeNull();
+   });
+@@ -139,7 +147,61 @@ describe('version history', () => {
+     await open(2);
+     await press('Confirm');
+     await settle();
+-    expect(source.rollback).toHaveBeenLastCalledWith(2, undefined);
++    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
++  });
++
++  it('a version published meanwhile stays: nothing is rolled back, and the list shows it', async () => {
++    const source = withVersions(memorySource(), list);
++    const opened = await openSection('Versions', source);
++    view = opened.view;
++    const { host } = opened;
++    const press = (label: string) =>
++      click([...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)));
++    source.rollback.mockRejectedValueOnce(
++      Object.assign(new Error('Conflict'), { code: 'CONFLICT', data: { reason: 'stale_base' } }),
++    );
++    theyPublish(source, source.versions);
++    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
++    await press('Confirm');
++    await settle();
++    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
++    expect(host.querySelector('[data-slot="versions-changed"]')?.textContent).toBe(
++      'Another version was published meanwhile, so nothing was rolled back. Look at the list before you try again.',
++    );
++    expect(host.querySelector('[data-slot="versions-done"]')).toBeNull();
++    expect(host.querySelector('[data-slot="rollback-confirm"]')).toBeNull();
++    expect(host.querySelector('[data-slot="version-row"]')?.textContent).toContain('Theirs');
++    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
++    await press('Confirm');
++    await settle();
++    expect(source.rollback).toHaveBeenLastCalledWith(2, 4, undefined);
++    expect(host.querySelector('[data-slot="versions-done"]')).not.toBeNull();
++  });
++
++  it('names the version of the moment the question was opened, though the list moved on', async () => {
++    const source = withVersions(memorySource(), list);
++    let reload = async () => {};
++    const Watched = () => {
++      const { store } = useBuilder();
++      reload = () => store.reload();
++      return <VersionsSection />;
++    };
++    const sections = defaultSections.map((s) =>
++      s.key === 'versions' ? { ...s, Component: Watched } : s,
++    );
++    const opened = await openSection('Versions', source, undefined, sections);
++    view = opened.view;
++    const { host } = opened;
++    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
++    theyPublish(source, source.versions);
++    await act(async () => reload());
++    await settle();
++    expect(host.querySelector('[data-slot="version-row"]')?.textContent).toContain('Theirs');
++    await click(
++      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
++    );
++    await settle();
++    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
+   });
+ 
+   it('names the feature of a refusal in words, so whoever may switch it knows which', async () => {
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index fb4831038..2ac5af0ba 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2392,6 +2392,7 @@
+       "confirmText": "⟦Ţĥé ŵöŕķšþáçé ĝéţš á ñéŵ ṽéŕšíöñ ţĥáţ çöþíéš ṽéŕšíöñ {{version}}. Åñ öþéñ ðŕáƒţ šţáýš öþéñ áñð íš ŕéƀášéð öñţö íţ.⟧",
+       "noteLabel": "⟦Ñöţé ƒöŕ ţĥé ñéŵ ṽéŕšíöñ (öþţíöñáļ)⟧",
+       "confirm": "⟦Çöñƒíŕɱ ŕöļļƀáçķ ţö ṽéŕšíöñ {{version}}⟧",
++      "changed": "⟦Åñöţĥéŕ ṽéŕšíöñ ŵáš þüƀļíšĥéð ɱéáñŵĥíļé, šö ñöţĥíñĝ ŵáš ŕöļļéð ƀáçķ. Ļööķ áţ ţĥé ļíšţ ƀéƒöŕé ýöü ţŕý áĝáíñ.⟧",
+       "cancel": "⟦Çáñçéļ⟧",
+       "rolledBack": "⟦Ŕöļļéð ƀáçķ: ţĥé ŵöŕķšþáçé ñöŵ ĥáš á ñéŵ ṽéŕšíöñ ţĥáţ çöþíéš ṽéŕšíöñ {{version}}.⟧"
+     },
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index ba1e4a347..f102e704f 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2392,6 +2392,7 @@
+       "confirmText": "The workspace gets a new version that copies version {{version}}. An open draft stays open and is rebased onto it.",
+       "noteLabel": "Note for the new version (optional)",
+       "confirm": "Confirm rollback to version {{version}}",
++      "changed": "Another version was published meanwhile, so nothing was rolled back. Look at the list before you try again.",
+       "cancel": "Cancel",
+       "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
+     },
