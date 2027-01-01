@@ -6,10 +6,10 @@
 // `../schedule/calendly-hook.test.ts`, the website chat in `widget/closed.test.ts`.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { platformApi } from '@erp/db';
+import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { configureJobs } from '@erp/jobs';
+import { configureJobs, jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -23,6 +23,7 @@ import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { signTestWebhook } from '../../src/inbox/channels/test/webhook.ts';
 import { bindLeads, type LeadMap } from '../../src/inbox/leads/binding.ts';
+import { INBOX_LEADS_ASSESS_JOB } from '../../src/inbox/leads/match.ts';
 import { sendHooks } from '../../src/inbox/send/job.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
@@ -245,6 +246,61 @@ describe('a message a provider delivers while the channel is taken away', () => 
     const asked = JSON.stringify(model.doGenerateCalls[0]?.prompt);
     expect(asked).toContain(FIRST);
     expect(asked).toContain(SECOND);
+  }, 60_000);
+});
+
+describe('an assessment that no message asks for, while the channel is taken away', () => {
+  /** What a finished merge queues (`leads/merge.ts`), or a member (`leads/api.ts`) with `byMember`. */
+  const asked = (t: InboxTenant, payload: { leadId: string; byMember?: true }) =>
+    commitChange(t.db, {
+      actor,
+      action: 'test.assess',
+      object: { kind: 'lead', id: payload.leadId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => [jobEvent(INBOX_LEADS_ASSESS_JOB, payload)],
+    });
+
+  it('is not made for a merge, and its open write is finished; a member’s own request is', async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => callTools({ name: 'record_lead_facts', input: { facts: [] } }),
+    });
+    modelHooks.languageModel = model;
+    const { t, deliver, work } = await door(['inbox.ai.leads']);
+    const map = readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8');
+    await bindLeads(t.db, actor, t.schema, JSON.parse(map) as LeadMap);
+    await startTrialWithout(t.tenantId, ['inbox.test']);
+    expect(await deliver(FIRST)).toBe(204);
+    await work();
+    const [lead] = await rows<{ id: string }>(
+      t,
+      'select lead_id::text as id from tenant.inbox_identities where tenant_id = $1::uuid',
+    );
+    const leadId = lead?.id as string;
+    // A write a run that died left open: no record was written for it, so it is dropped or made.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `insert into tenant.inbox_lead_assessments
+           (tenant_id, lead_id, type_id, writing_seq, command_id, pending_values, pending_base_version)
+         values ($1::uuid, $2::uuid, $3::uuid, 1, $4::uuid, '{}'::jsonb, 1)`,
+        [tx.tenantId, leadId, t.bindings.lead.typeId, newId()],
+      ),
+    );
+    await asked(t, { leadId });
+    expect(await work()).toContain('inbox.leads.assess:done');
+    expect(model.doGenerateCalls).toHaveLength(0);
+    const open = await rows(
+      t,
+      `select 1 from tenant.inbox_lead_assessments
+        where tenant_id = $1::uuid and lead_id = $2::uuid and writing_seq is not null`,
+      [leadId],
+    );
+    expect(open).toEqual([]);
+    await asked(t, { leadId, byMember: true });
+    expect(await work()).toContain('inbox.leads.assess:done');
+    expect(model.doGenerateCalls).toHaveLength(1);
   }, 60_000);
 });
 

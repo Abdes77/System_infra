@@ -26,18 +26,19 @@ async function setBilling(
   );
 }
 
-/** A trial runs for a week more, without `features`; the plan and what was granted stay. */
+/** A trial runs for a week more, without `features` and with `limits` over the plan's; the plan and what was granted stay. */
 export async function startTrialWithout(
   tenantId: string,
   features: readonly string[],
+  limits: Record<string, number> = {},
 ): Promise<void> {
   const offer = newId();
   offers.push(offer);
   await platform(
     `insert into platform.trial_offers
        (id, scope, code, plan_key, days, card_required, features_off, limits, created_by)
-     values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3::text[], '{}'::jsonb, $4::uuid)`,
-    [offer, `inbd-${offer.slice(-12)}`, [...features], newId()],
+     values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3::text[], $5::jsonb, $4::uuid)`,
+    [offer, `inbd-${offer.slice(-12)}`, [...features], newId(), JSON.stringify(limits)],
   );
   await setBilling(tenantId, { trialEnds: new Date(Date.now() + 7 * DAY_MS), offer });
 }

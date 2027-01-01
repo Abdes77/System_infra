@@ -9781,8 +9781,8 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 **The rule at the open doors** (repairs 20 of chain E, 1 January 2027). A door without a session follows the billing state too, by who begins:
 
 - **What a stranger begins by hand is refused** while a feature it stands on is taken away (`tenantAllowance`). The website chat (`packages/server/src/inbox/widget/service.ts`) then starts and resumes no session, takes no message and no file, and lists nothing. The page is told that the chat is closed, and never why (`inbox_widget_closed`, next to "The website chat").
-- **What a provider delivers is recorded**, so that nothing a customer sent is lost: the message hooks (`routes/inbox-hooks.ts`), the mailbox read by `inbox.email.poll`, the mail events (`routes/email-events.ts`) and Calendly's hook (`routes/schedule-hooks.ts`) ask the features the plan gives (`tenant_runtime`), not the allowance. It is there when the feature is back.
-- **Nothing acts on it meanwhile**: no AI turn, no automatic answer (the confirmation of a stop word included), no assessment of the lead, no cost. The runner drops `inbox.reply` and `inbox.leads.assess` for an account that is not open, or when a trial takes the job's own feature away; when it takes only the channel's feature or `inbox.core` away, the two jobs leave the message alone themselves (`channelTakenAway`, `packages/server/src/inbox/channel-allowance.ts`). Nothing is answered late by itself when the feature comes back: the customer's next message is answered with the earlier ones in view. A feature that is on goes on: a workflow the company built, or the copy of a booking in its calendar.
+- **What a provider delivers is recorded**, so that nothing a customer sent is lost: the message hooks (`routes/inbox-hooks.ts`), the mailbox read by `inbox.email.poll` and Calendly's hook (`routes/schedule-hooks.ts`) ask the features the plan gives (`tenant_runtime`), not the allowance; the mail events (`routes/email-events.ts`) ask only that the workspace is active. It is there when the feature is back.
+- **Nothing acts on it meanwhile**: no AI turn, no automatic answer (the confirmation of a stop word included), no assessment of the lead, no cost. The runner drops `inbox.reply` and `inbox.leads.assess` for an account that is not open, or when a trial takes the job's own feature away; when it takes only the channel's feature or `inbox.core` away, the two jobs leave the message alone themselves (`channelTakenAway`, `packages/server/src/inbox/channel-allowance.ts`), also when a merge of leads or the sweep asks for the assessment; only a member's own request (`byMember`) is made. Nothing is answered late by itself when the feature comes back: the customer's next message is answered with the earlier ones in view. A feature that is on goes on: a workflow the company built, or the copy of a booking in its calendar.
 
 Tests, one for each door: `packages/server/test/inbox/widget/closed.test.ts`, `test/inbox/billing-doors.test.ts`, `test/inbox/meta/hooks.test.ts`, `test/inbox/email/poll.test.ts`, `test/schedule/calendly-hook.test.ts`.
 
@@ -9955,10 +9955,13 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   through `commitChange(ctx.db, …)` and only the final commit through `ctx.commit`. It pauses
   900 s while the billing stage is `restricted` or `shut`. Each slice asks `records.count` again, with
   the records counted at that moment (`countRecords` of `usage-sweep.ts`): the start reserves nothing, so
-  several starts can pass that do not fit together. What fits is taken; the first row after it that would
-  create a record ends the import `failed` with `quota_exceeded`, the place it stood at (`done`) and the
+  several starts can pass that do not fit together. The room is asked where a record would be made, after all that refuses a row or makes it
+  wait. What fits is taken; the first row after it that would create a record ends the import `failed` with `quota_exceeded`, the place it stood at (`done`) and the
   counts of what was written. The slices of a workspace run one at a time, so an import passes the limit by
-  no more than what others write during one slice. The restore step `records.imports.stop`
+  no more than what others write during one slice (after a run that was cut off also by the rows the store
+  had refused and takes now). Where the count is given up for its time (10 s a statement, a very large
+  workspace) the use measured last stands in for it, and imports started together can pass the limit as
+  before; the log line `records.import.count_given_up` names the workspace. The restore step `records.imports.stop`
   (`packages/server-admin/src/restore/swap.ts`) fails every import a restore leaves `queued` or
   `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
   import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30

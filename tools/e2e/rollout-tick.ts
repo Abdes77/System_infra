@@ -17,6 +17,7 @@ import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, loadDbEnv } from '../../packages/db/src/env.ts';
+import { isRegionalDeployment } from '../../packages/db/src/regions.ts';
 
 /** The only database this may work on. */
 export const DATABASE = 'erp_e2e';
@@ -34,14 +35,27 @@ export function refusal(rolloutId: string | undefined, env: Env): string | null 
 
 /** Every address the tick would connect to with this environment. */
 function addressesOf(env: Env): string[] {
-  const admin = loadDbEnv('admin', env);
-  // The check after a wave also asks the queue, when its URL is set.
-  const queue = env.DISPATCH_TENANT_DATABASE_URL ? loadDbEnv('dispatch', env) : null;
-  return [
-    admin.platformUrl,
-    ...Object.values(admin.tenantUrls),
-    ...Object.values(queue?.tenantUrls ?? {}),
-  ];
+  // The tick reads the fleet as the staff role and upgrades a customer as the app's (`getTenantDb`
+  // without a role). The check after a wave also asks the queue, when it has an address.
+  const queue = Object.keys(env).some(
+    (name) => name.startsWith('DISPATCH_TENANT_DATABASE_URL') && env[name],
+  );
+  return (['admin', 'client', ...(queue ? (['dispatch'] as const) : [])] as const).flatMap(
+    (role) => {
+      const { platformUrl, tenantUrls } = loadDbEnv(role, env);
+      return [...(platformUrl ? [platformUrl] : []), ...Object.values(tenantUrls)];
+    },
+  );
+}
+
+/** Whether `address` is the browser tests' database: on this machine, and no parameter says another. */
+function isTestDatabase(address: string): boolean {
+  const { hostname, pathname, search } = new URL(address);
+  return (
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname) &&
+    pathname === `/${DATABASE}` &&
+    search === ''
+  );
 }
 
 /**
@@ -52,7 +66,8 @@ function addressesOf(env: Env): string[] {
 function databaseRefusal(env: Env): string | null {
   try {
     const urls = [...addressesOf(env), ...addressesOf(commandEnv(undefined, env))];
-    return urls.every((url) => new URL(url).pathname === `/${DATABASE}`)
+    // A regional deployment finds its databases in a registry too, which nobody here has read.
+    return !isRegionalDeployment(env) && urls.every(isTestDatabase)
       ? null
       : `this works on the database ${DATABASE} only`;
   } catch {

@@ -11,7 +11,7 @@
 //
 // One run:
 //   1 the event, `inbox.message.stored` of an inbound message or `job.inbox.leads.assess { leadId,
-//     conversationId?, notAFit? }`, says only what to look up in the run's own tenant;
+//     conversationId?, notAFit?, byMember? }`, says only what to look up in the run's own tenant;
 //   2 the gates, reads only: the tenant is active and has `inbox.ai.leads` (a trial's offer may switch it
 //     off), its route has a model, a lead binding is stored. While the account is not open the runner drops
 //     the event (`account: 'drops'`, `jobs.ts`), so no unpaid account spends a model call; the next run
@@ -137,15 +137,6 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   if (!binding) return;
   const about = await leadAskedFor(ctx.db, request);
   if (!about) return;
-  // Nothing is spent on a message whose channel the billing state takes away; a later one of the lead,
-  // or a member, asks again.
-  if (
-    request.messageId &&
-    about.conversationId &&
-    (await channelTakenAway(ctx.db, runtime, about.conversationId))
-  ) {
-    return;
-  }
 
   // An email that proved no sender asks for nothing on the lead of a verified person, and a message
   // marked `automated` (a forged sender) on no lead.
@@ -164,6 +155,13 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
     // A lead nobody writes on any more: one being merged, whose merge waits for its open write, or one
     // whose record was deleted.
     if (about.conversationId === null) await settle(await ownRecords(ctx), false);
+    return;
+  }
+  // Nothing is spent on what came on a channel the billing state takes away, whichever event asks: a
+  // message, a merge, the sweep. Only a member's own request is a member's act. A later message of the
+  // lead asks again. A write left open is finished all the same: it asks no model.
+  if (!request.byMember && (await channelTakenAway(ctx.db, runtime, words.conversationId))) {
+    await settle(await ownRecords(ctx), words.contactFacts);
     return;
   }
   const askedAt = ctx.event?.createdAt ?? new Date();
@@ -206,13 +204,21 @@ interface AssessRequest {
   leadId: string | null;
   conversationId: string | null;
   notAFit: NotAFitCategory | null;
+  /** A member asked for it (`inbox.leads.assessNow`). */
+  byMember: boolean;
 }
 
 /** What the event asks for; null for one that asks for nothing (a message to the customer). */
 function requestOf(event: JobContext['event']): AssessRequest | null {
   const payload = event?.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
-  const none = { messageId: null, leadId: null, conversationId: null, notAFit: null };
+  const none = {
+    messageId: null,
+    leadId: null,
+    conversationId: null,
+    notAFit: null,
+    byMember: false,
+  };
   if (event?.topic === INBOX_MESSAGE_STORED) {
     const messageId = payload.direction === 'in' ? uuidOf(payload.messageId) : null;
     return messageId ? { ...none, messageId } : null;
@@ -222,7 +228,7 @@ function requestOf(event: JobContext['event']): AssessRequest | null {
   // A conversation that is named and is no id is not "any conversation".
   if (!leadId || (payload.conversationId !== undefined && !conversationId)) return null;
   const notAFit = NOT_A_FIT_CATEGORIES.find((category) => category === payload.notAFit) ?? null;
-  return { ...none, leadId, conversationId, notAFit };
+  return { ...none, leadId, conversationId, notAFit, byMember: payload.byMember === true };
 }
 
 /**

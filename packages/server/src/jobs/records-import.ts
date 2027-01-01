@@ -43,7 +43,9 @@
 // would create a record ends the import `failed` with `quota_exceeded`, with the place it stood at and
 // the counts of what was written. Rows before it that change a record go on. Slices of one tenant run
 // one at a time (queue `bulk`), so an import passes the limit by no more than what others write during
-// one slice. Without the limit nothing is counted; limits that only observe count `over.records.count`.
+// one slice. It is asked where a record would be made, after all that refuses a row or makes it wait. A
+// row before one that is written already was refused by an earlier run that was cut off: the store
+// judges it again. The time of the count is not the slice's. Without the limit nothing is counted; limits that only observe count `over.records.count`.
 //
 // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
 // with `again` keeps the same event and would then be skipped. So every write of an unfinished
@@ -65,12 +67,19 @@ import {
   platformApi,
   type TenantDb,
   type TenantWriteTx,
+  TransactionTimeoutError,
 } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { type FieldDef, type Literal, QueryLimitError } from '@erp/records';
 import type { SchemaView } from '@erp/records/model';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../limits/bulk.ts';
-import { type QuotaUsageCache, quotaLimit, quotaRefusal, RECORDS_COUNT } from '../limits/quota.ts';
+import {
+  type QuotaUsageCache,
+  quotaLimit,
+  quotaRefusal,
+  RECORDS_COUNT,
+  usageNow,
+} from '../limits/quota.ts';
 import { tenantAllowance } from '../middleware/allowance.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import {
@@ -296,6 +305,14 @@ async function writtenCounts(
   return { created: count('record.create'), updated: count('record.update') };
 }
 
+/** Thrown instead of creating a record the workspace has no room for. */
+class NoRoom extends Error {
+  constructor() {
+    super('records.import: the limit of records is reached');
+    this.name = 'NoRoom';
+  }
+}
+
 /** Thrown inside a commit, which rolls back: the import ended or moved on without this run. */
 class Overtaken extends Error {
   constructor() {
@@ -384,6 +401,11 @@ async function endFailed(
   );
 }
 
+/** A count the database or its transaction ended for the time it took. */
+const countGivenUp = (error: unknown): boolean =>
+  error instanceof TransactionTimeoutError ||
+  (error as { code?: unknown } | null)?.code === '57014';
+
 /**
  * How many records `rows` may still create: as many as they ask for (`Infinity`) where the tenant has
  * no limit, they create none or all of them fit, and where limits only observe. The records are
@@ -398,7 +420,16 @@ async function roomFor(tenantId: string, schema: SchemaView, creates: () => Prom
   if (add === 0) return Number.POSITIVE_INFINITY;
   const cache: QuotaUsageCache = {
     async usageNow() {
-      const latest = await countRecords(tenantId, schema);
+      let latest: number;
+      try {
+        latest = await countRecords(tenantId, schema);
+      } catch (error) {
+        // Too many to count in the time a statement has: the use measured last, as the start asks.
+        // Then the limit holds no better than that use is, so somebody has to hear of it.
+        if (!countGivenUp(error)) throw error;
+        console.warn(JSON.stringify({ msg: 'records.import.count_given_up', tenantId }));
+        return usageNow(tenantId);
+      }
       const latestDay = new Date().toISOString().slice(0, 10);
       return { [RECORDS_COUNT.metric]: { latest, latestDay, monthSum: latest } };
     },
@@ -440,7 +471,6 @@ async function runSlice(
   options: RecordsImportOptions,
 ): Promise<JobResult> {
   const clock = options.clock ?? Date.now;
-  const started = clock();
   const sliceMs = options.sliceMs ?? SLICE_MS;
   const batchRows = Math.max(1, options.batchRows ?? BULK_BATCH_ROWS);
 
@@ -542,6 +572,10 @@ async function runSlice(
       lines.flatMap((l) => (l.cells && !(l.commandId && done.has(l.commandId)) ? [l.cells] : [])),
     ),
   );
+  // The store refuses a row of an importer who may not create with its own reason.
+  const mayCreate = rule?.create.allow === true;
+  const lastDone = lines.findLast((l) => l.commandId && done.has(l.commandId))?.index ?? -1;
+  const started = clock();
   const found: ImportError[] = [];
   let failed = 0;
   const fail = (rowNumber: number, field: string | null, message: string) => {
@@ -590,20 +624,23 @@ async function runSlice(
       for (const e of parsed.errors) found.push({ row: rowNumber, ...e });
       continue;
     }
-    // The workspace is full: this row and all after it are left, and what was taken stays.
-    if (room <= 0 && (await creates([line.cells])) > 0) {
-      const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
-      await endFailed(ctx, row, [reason, ...found], failed, line.index);
-      return;
-    }
     try {
       const wrote = await writeCommandRow(store, type, row.mode, parsed, line.commandId, claimed, {
         match,
         locked,
         overtaken: () => overtaken(line),
+        beforeCreate: () => {
+          if (room <= 0 && mayCreate && line.index > lastDone) throw new NoRoom();
+        },
       });
       if (wrote === 'created') room -= 1;
     } catch (error) {
+      // The workspace is full: this row and all after it are left, and what was taken stays.
+      if (error instanceof NoRoom) {
+        const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
+        await endFailed(ctx, row, [reason, ...found], failed, line.index);
+        return;
+      }
       // The lookup by the match field was refused on a large type: no row is to blame. While the
       // field's index fills the import waits, with no progress stored: the rows written are skipped
       // by their command ids. Any other refusal would come again at every run.

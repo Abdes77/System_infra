@@ -157,8 +157,11 @@ describe('leaksOf finds what an answer holds of B', () => {
     expect(leaksOf({ error: sent, near: other.sentinel }, other, [sent])).toEqual([data]);
   });
 
-  it('an id of B that the caller did not send', () => {
+  it('every id of B that the caller did not send, also inside a longer text or as a key', () => {
     expect(leaksOf({ id: own }, other, [sent])).toEqual([`B's id ${own}`]);
+    expect(leaksOf({ link: `/records/${own}?tab=1` }, other)).toEqual([`B's id ${own}`]);
+    expect(leaksOf({ byId: { [sent]: 1 } }, other)).toEqual([`B's id ${sent}`]);
+    expect(leaksOf([own, sent], other)).toEqual([`B's id ${own}`, `B's id ${sent}`]);
   });
 
   it('nothing in an answer without either, and none in no answer', () => {

@@ -6,6 +6,8 @@
 import { platformApi } from '@erp/db';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createWidgetService } from '../../../src/inbox/widget/service.ts';
+import { peekWidgetToken } from '../../../src/inbox/widget/token.ts';
 import type { TestApp } from '../../../src/testing.ts';
 import { useLocalStore } from '../../files/support.ts';
 import {
@@ -15,7 +17,7 @@ import {
   startTrialWithout,
   unpaidFor,
 } from '../billing-support.ts';
-import { grantFeatures, type InboxTenant, inboxTenant, rows } from '../support.ts';
+import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows } from '../support.ts';
 import {
   EVIL_SITE,
   getMessages,
@@ -174,6 +176,54 @@ describe('the website chat while the billing state takes it away', () => {
     }
     expect(open.map((shape) => shape.status)).toEqual(open.map(() => 401));
     expect(new Set(open.map((shape) => shape.body)).size).toBe(1);
+  }, 30_000);
+
+  it('a session that ended and a paused channel are refused as before too', async () => {
+    const ended = { revoked: await started(), expired: await started() };
+    const set = (sql: string, params: unknown[]) =>
+      inChange(t.db, (tx) => tx.query(sql, [tx.tenantId, ...params]));
+    const session = (token: string) => peekWidgetToken(token)?.sid;
+    await set(
+      `update tenant.inbox_widget_sessions set revoked_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [session(ended.revoked)],
+    );
+    await set(
+      `update tenant.inbox_widget_sessions set expires_at = now() - interval '1 minute'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [session(ended.expired)],
+    );
+    const live = await started();
+    const pause = (status: string) =>
+      set(
+        'update tenant.inbox_channels set status = $3 where tenant_id = $1::uuid and id = $2::uuid',
+        [ch.id, status],
+      );
+    await startTrialWithout(t.tenantId, ['inbox.widget']);
+    try {
+      for (const [what, token] of Object.entries(ended)) {
+        expect((await getMessages(app, host, token)).status, what).toBe(401);
+        expect((await postMessages(app, host, token, { text: 'Hello' })).status, what).toBe(401);
+      }
+      await pause('paused');
+      for (const [what, call] of doors(live)) expect((await call()).status, what).toBe(401);
+    } finally {
+      await pause('active');
+      await endTrial(t.tenantId);
+    }
+    expect((await getMessages(app, host, live)).status).toBe(200);
+  }, 30_000);
+
+  it('the service itself takes no message either', async () => {
+    const token = await started();
+    const post = () => createWidgetService().postMessage({ token, origin: SITE, text: 'Hello' });
+    await startTrialWithout(t.tenantId, ['inbox.widget']);
+    try {
+      expect(await post()).toEqual({ ok: false, code: 'inbox_widget_closed' });
+    } finally {
+      await endTrial(t.tenantId);
+    }
+    expect(await post()).toMatchObject({ ok: true });
   }, 30_000);
 
   it('stays open where the billing state leaves the chat its features', async () => {
