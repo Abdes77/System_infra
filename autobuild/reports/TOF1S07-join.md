@@ -59,7 +59,7 @@ On databases made anew, one after another, `1 January 2027`:
 
 ## After the review
 
-The independent review (`TOF1S07-join.review.md`) found nothing lost and asked for changes. Repaired:
+The independent review (`TOF1S07join.review.md`) found nothing lost and asked for changes. Repaired:
 
 - `inbox/storage.ts`: the lock over a visitor's upload is taken whenever the amounts of the company hold (`amountsHold`), not only where the installation enforces. Its case runs in both.
 - `jobs/records-import.ts`: a row before one that is written already is asked for room too, and left out alone when there is none. New case in `limits/import-job.test.ts`. The cases there now also forget the limits the job keeps for 30 seconds: until then the job of an import saw the limits of an earlier case. No expectation changed.
@@ -74,3 +74,8 @@ The independent review (`TOF1S07-join.review.md`) found nothing lost and asked f
 | `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
 
 **Not run:** the six parts of the long gate on the joined state, browser suites, the KPIs again. The whole run is GitHub's.
+
+## Main 954aa3f539
+
+Taken in after the review (TOF1's first half is in it). Five files met, all of them documents or records: `docs/DECISIONS.md`, `docs/KPI_LOG.md` and `docs/contracts/permissions.md` keep both sides, `tools/contract-frozen.json` the hashes of the joined files, `autobuild/state.json` this track's own run. Main has a new §2.17 in permissions.md (what roles open together), so `limitWrites` is §2.18, its text unchanged. No code of the two sides met: main builds no record store and no policy that it did not build before, and what a company's offer leaves out is taken off after the roles were joined.
+

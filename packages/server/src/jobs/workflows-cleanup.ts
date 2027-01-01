@@ -18,6 +18,7 @@
 // deletes the definition of a run being started or just committed. A full slice returns `again`.
 import { commitChange, type Json, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
 import {
+  accountOpen,
   defineJob,
   defineSchedule,
   enqueueJob,
@@ -25,9 +26,13 @@ import {
   type JobResult,
   jobByName,
 } from '@erp/jobs';
+import { clearLeftRoles } from '../auth/left-roles.ts';
+import { isMember, listTenantMembers } from '../auth/members.ts';
+import { runtimeReader } from '../middleware/tenant-state.ts';
 import { clockNow } from '../workflows/clock.ts';
 import { FAILED_ATTEMPTS, hasLostSchedule, WORKFLOWS_ARM_JOB } from '../workflows/schedules.ts';
-import { failStepForGood } from './workflows-step.ts';
+import { settleApprovals } from './workflows-leave.ts';
+import { failStepForGood, stepJobHooks } from './workflows-step.ts';
 
 export const WORKFLOWS_CLEANUP_JOB = 'workflows.cleanup';
 /** The most rows one run deletes, in all. */
@@ -282,6 +287,61 @@ export async function closeLost(
   return { steps, armed };
 }
 
+const sharedRuntime = runtimeReader();
+
+/** Whether the tenant's account is open: as the runner asks it for a job that waits. */
+async function mayDecide(tenantId: string): Promise<boolean> {
+  const state = await (stepJobHooks.runtime ?? sharedRuntime).get(tenantId);
+  return state !== null && accountOpen({ status: state.status, stage: state.billing.stage });
+}
+
+/**
+ * The daily pass for the open approval tasks of people who are no members: of somebody who left while
+ * the approval step was asking them, of a removal cut short, and of who left before their tasks went
+ * with them. Each goes the way of a removal (`clearLeftRoles`). Then the open approvals nobody is asked
+ * for any more: their `workflows.leave` failed for good. Resolves to how many people.
+ */
+export async function closeLeftTasks(
+  ctx: Pick<JobContext, 'db' | 'actor' | 'signal'>,
+): Promise<number> {
+  const { tenantId } = ctx.db;
+  const settled = await ctx.db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select a.id::text as id from tenant.workflow_approvals a
+        where a.tenant_id = $1::uuid and a.state = 'open' and not exists (
+          select 1 from tenant.workflow_approval_assignees m
+           where m.tenant_id = a.tenant_id and m.approval_id = a.id and m.decision is null)
+        order by a.created_at limit ${LOST_STEP_SLICE}`,
+      [tx.tenantId],
+    ),
+  );
+  const open = settled.map((r) => r.id);
+  const asked = await ctx.db.read((tx) =>
+    tx.query<{ user_id: string }>(
+      `select distinct m.user_id::text as user_id from tenant.workflow_approval_assignees m
+         join tenant.workflow_approvals a on a.tenant_id = m.tenant_id and a.id = m.approval_id
+        where m.tenant_id = $1::uuid and m.decision is null and a.state = 'open'`,
+      [tx.tenantId],
+    ),
+  );
+  const members = new Set(
+    asked.length === 0 ? [] : (await listTenantMembers(tenantId)).map((m) => m.userId),
+  );
+  const left = asked.map((r) => r.user_id).filter((id) => !members.has(id));
+  // What fails does not hold up the rest; its error is thrown at the end.
+  const failures: unknown[] = [];
+  const attempt = (work: Promise<void>) => work.catch((error: unknown) => failures.push(error));
+  for (const userId of left) {
+    await attempt(clearLeftRoles(ctx.db, ctx.actor, userId, () => isMember(tenantId, userId)));
+  }
+  // Nothing is decided while the account is not open, as `workflows.leave` waits then.
+  if (open.length > 0 && (await mayDecide(tenantId))) {
+    await attempt(settleApprovals(ctx, open, null));
+  }
+  if (failures.length > 0) throw failures[0];
+  return left.length;
+}
+
 /**
  * One run of `workflows.cleanup` at the engine's clock: one slice of at most 1,000 deleted rows,
  * `again` in a minute when the slice was full.
@@ -299,7 +359,9 @@ export async function workflowsCleanupRun(ctx: JobContext): Promise<JobResult> {
     audit: (c): Json => ({ ...c }),
     events: (c) => [{ topic: 'workflow.cleanup', payload: { deleted: totalOf(c) } }],
   });
-  return totalOf(counts) >= WORKFLOWS_CLEANUP_SLICE ? { again: { afterSeconds: 60 } } : undefined;
+  if (totalOf(counts) >= WORKFLOWS_CLEANUP_SLICE) return { again: { afterSeconds: 60 } };
+  // Last: it asks the sign-in store, and the deletions do not wait for that.
+  await closeLeftTasks(ctx);
 }
 
 /** Defines `workflows.cleanup` and its daily schedule, unless this process knows it already. */

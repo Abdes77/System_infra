@@ -250,6 +250,12 @@ const approval = () => ({
   myDecision: null,
 });
 
+/** Whether the table lets the member make an address and renew a secret (`workflowHooks.list`). */
+const mayIssueOf = (member: MemberKey): boolean =>
+  (TABLE.hooksList[member] as { is?: { mayIssue: boolean } }).is?.mayIssue === true;
+/** What gives a secret: its button is there for who may have one. */
+const ISSUES: readonly string[] = ['hooksCreate', 'hooksRotate'];
+
 /** The answers as the table has them for `member`: refused with its code, or done. */
 function serve(member: MemberKey = 'admin'): void {
   const told = (action: ActionKey) =>
@@ -297,7 +303,10 @@ function serve(member: MemberKey = 'admin'): void {
     'workflows.cancel': (input: { runId?: string }) =>
       as(input.runId ? 'cancelOne' : 'cancelAll', () => ({ cancelled: 1 }))(input),
     'workflows.retry': as('retry', () => ({ ok: true })),
-    'workflowHooks.list': as('hooksList', () => ({ items: server.hooks })),
+    'workflowHooks.list': as('hooksList', () => ({
+      items: server.hooks,
+      mayIssue: mayIssueOf(member),
+    })),
     'workflowHooks.create': as('hooksCreate', ({ id }: { id: string }) => ({
       id,
       url: urlOf(id),
@@ -640,7 +649,13 @@ describe('the table on the screens', () => {
           await appears(() => said(words.addresses.off), 'does not say that it is off');
           expect(made('workflowHooks.list')).toEqual([]);
           expect(action('new-address')).toBeNull();
-        } else await appears(() => q(`[data-hook="${HOOK}"]`), 'no address');
+        } else {
+          await appears(() => q(`[data-hook="${HOOK}"]`), 'no address');
+          const may = mayIssueOf(member);
+          expect([action('new-address') !== null, action('rotate') !== null]).toEqual([may, may]);
+          expect(said(words.addresses.notYours)).toBe(!may);
+          expect(action('remove')).not.toBeNull();
+        }
         if (!named) nothing();
       }
 
@@ -671,7 +686,9 @@ describe('the table on the screens', () => {
   const pressed = CHANGE_KEYS.flatMap((key) =>
     IN_APP.filter(
       (member) =>
-        readsOf(key).every((read) => answerIn(read, member) === 'ok') && member !== 'other',
+        readsOf(key).every((read) => answerIn(read, member) === 'ok') &&
+        member !== 'other' &&
+        (!ISSUES.includes(key) || mayIssueOf(member)),
     ).map((member) => [key, member] as const),
   );
   it.each(pressed)('%s: %s', async (key, member) => {

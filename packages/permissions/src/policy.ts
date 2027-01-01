@@ -438,7 +438,7 @@ export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
 }
 
 /**
- * permissions.md §2.17. The policy of a tenant that adds and changes records of the types `typeIds`
+ * permissions.md §2.18. The policy of a tenant that adds and changes records of the types `typeIds`
  * only: for every other type, and for `all`, `create` and `update` are `{ allow: false }`, and of
  * the named actions every key but `export`; `read`, `delete`, `export`, `hidden` and `readonly` are
  * kept. A listed type keeps its entry; in a policy with `all` one without an entry gets that of

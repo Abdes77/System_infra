@@ -87,6 +87,7 @@ function Actions({
   url,
   describedBy,
   busy,
+  mayIssue,
   onRotate,
   onRemove,
   lost,
@@ -94,6 +95,7 @@ function Actions({
   url: string;
   describedBy: string;
   busy: boolean;
+  mayIssue: boolean;
   onRotate: () => void;
   onRemove: () => void;
   lost: () => void;
@@ -128,7 +130,7 @@ function Actions({
       <span className="max-sm:[&_button]:h-11">
         <CopyButton text={url} label={t('addresses.copyAddress')} />
       </span>
-      {button('rotate', onRotate)}
+      {mayIssue ? button('rotate', onRotate) : null}
       {button('remove', onRemove)}
     </div>
   );
@@ -137,12 +139,15 @@ function Actions({
 function Address({
   hook,
   busy,
+  mayIssue,
   problem,
   onRotate,
   onRemove,
 }: {
   hook: Hook;
   busy: boolean;
+  /** Whether the person may have a new secret: who holds one starts the workflow as its role. */
+  mayIssue: boolean;
   problem: WorkflowProblem | undefined;
   onRotate: () => void;
   onRemove: () => void;
@@ -157,9 +162,23 @@ function Address({
     lostFocus.current = false;
     card.current?.focus();
   });
+  // The button that had the focus is gone although the others stay: the right to press it went.
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    if (document.activeElement === document.body) card.current?.focus();
+  });
   return (
     <li
       ref={card}
+      onFocus={(event) => {
+        focused.current = event.target;
+      }}
+      onBlur={(event) => {
+        // A browser may also say so when the button is taken away: then nothing else has the focus.
+        if (event.relatedTarget) focused.current = null;
+      }}
       tabIndex={-1}
       data-hook={hook.id}
       aria-labelledby={url}
@@ -184,6 +203,7 @@ function Address({
           url={hook.url}
           describedBy={url}
           busy={busy}
+          mayIssue={mayIssue}
           onRotate={onRotate}
           onRemove={onRemove}
           lost={() => {
@@ -210,7 +230,13 @@ function Question({
   onConfirm: () => void;
 }) {
   const { t } = useTranslation(['workflows', 'common']);
-  const focus = useReturnFocus();
+  // The button may have gone with the right to press it: then to its address.
+  const focus = useReturnFocus(
+    () =>
+      [...document.querySelectorAll<HTMLElement>('[data-hook]')].find(
+        (card) => card.getAttribute('data-hook') === asked.id,
+      ) ?? null,
+  );
   const button = 'h-11 sm:h-9';
   return (
     <Dialog
@@ -397,8 +423,11 @@ function Hooks({
   );
   const [asked, setAsked] = useState<Asked | null>(null);
   const items = hooks.data?.items ?? [];
-  const question = items.find((hook) => hook.id === asked?.id && !hook.disabled);
-  // Removed meanwhile by somebody else: the question is not asked again.
+  const mayIssue = hooks.data?.mayIssue === true;
+  const question = items.find(
+    (hook) => hook.id === asked?.id && !hook.disabled && (mayIssue || asked.what === 'remove'),
+  );
+  // Removed meanwhile by somebody else, or the right has gone: the question is not asked again.
   useEffect(() => {
     if (asked && !question) setAsked(null);
   }, [asked, question]);
@@ -431,18 +460,22 @@ function Hooks({
       <>
         {hooks.data ? (
           <div className="flex flex-col items-start gap-2">
-            <p className="m-0 text-sm text-muted-foreground">{t('addresses.once')}</p>
-            <Button
-              type="button"
-              data-action="new-address"
-              className={BUTTON}
-              aria-disabled={busy || undefined}
-              onClick={() => {
-                if (!busy) create();
-              }}
-            >
-              {t('addresses.new')}
-            </Button>
+            <p className="m-0 text-sm text-muted-foreground">
+              {t(mayIssue ? 'addresses.once' : 'addresses.notYours')}
+            </p>
+            {mayIssue ? (
+              <Button
+                type="button"
+                data-action="new-address"
+                className={BUTTON}
+                aria-disabled={busy || undefined}
+                onClick={() => {
+                  if (!busy) create();
+                }}
+              >
+                {t('addresses.new')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
         <span role="status" className="text-[13px] text-muted-foreground">
@@ -455,7 +488,9 @@ function Hooks({
   return (
     <>
       {body}
-      {refused && !shown ? <Refusal problem={refused.problem} held={!workflow} /> : null}
+      {refused && !shown ? (
+        <Refusal problem={refused.problem} held={!workflow || !mayIssue} />
+      ) : null}
       {workflow && !closed ? (
         <PageStateView state={state}>
           <ul className="flex flex-col gap-3">
@@ -464,6 +499,7 @@ function Hooks({
                 key={hook.id}
                 hook={hook}
                 busy={busy}
+                mayIssue={mayIssue}
                 problem={refused?.at === hook.id ? refused.problem : undefined}
                 onRotate={() => setAsked({ what: 'rotate', id: hook.id })}
                 onRemove={() => setAsked({ what: 'remove', id: hook.id })}

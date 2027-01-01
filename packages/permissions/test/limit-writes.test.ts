@@ -1,4 +1,4 @@
-// limitWrites (docs/contracts/permissions.md §2.17): records of the listed types alone are added and
+// limitWrites (docs/contracts/permissions.md §2.18): records of the listed types alone are added and
 // changed; reading, exporting and deleting stay for every type. Three laws over generated policies,
 // and a table of every action for a listed type, another type and `all`.
 import type { AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';

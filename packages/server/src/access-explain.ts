@@ -400,7 +400,7 @@ interface Question {
   type: RecordTypeDef;
   actions: readonly string[];
   /**
-   * The actions the tenant's offer leaves out for this type (`limitWrites`, permissions.md §2.17),
+   * The actions the tenant's offer leaves out for this type (`limitWrites`, permissions.md §2.18),
    * whatever a role says: no role's rule was refused, so none is listed as refused.
    */
   notOffered: ReadonlySet<string>;
