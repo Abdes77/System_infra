@@ -169,8 +169,8 @@ async function lastAttempt(world: World, kind: Kind, id: string): Promise<RunOut
 }
 
 /** How many steps one case tries, and where each begins; no run of these has as many as all of them. */
-const STEPS = 8;
-const FIRST_STEPS = [1, 9, 17, 25, 33];
+const STEPS = 2;
+const FIRST_STEPS = Array.from({ length: 20 }, (_, i) => 1 + i * STEPS);
 
 async function shareWorld(kind: 'link' | 'copy'): Promise<World> {
   const each = reportEnv();
@@ -755,7 +755,7 @@ describe.each(KINDS)('$job, $what', (kind) => {
   }
 
   it.each(FIRST_STEPS)(
-    'waits and is done once, refused at step %i or one of the next',
+    'waits and is done once, refused at step %i or the next',
     async (first) => {
       const wrong: (string | null)[] = [];
       for (let at = first; at < first + STEPS && !over; at += 1) wrong.push(await wrongAt(at));
