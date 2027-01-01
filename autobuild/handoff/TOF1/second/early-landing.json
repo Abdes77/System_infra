@@ -1,0 +1,214 @@
+{
+  "use": "Only for the early landing; NOTES.md, 'Landing S06a to S08b first', says how. ab.mjs does not read this file.",
+  "first_plan": {
+    "remove_steps": [
+      "TOF1S09a",
+      "TOF1S09b",
+      "TOF1S09c",
+      "TOF1S10"
+    ],
+    "add_step": {
+      "id": "TOF1S08c",
+      "title": "Acceptance of the part that lands early: versions, kinds and amounts",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Used only when the rest waits for TOF2: runs and documents after a written list; its review is the one Fable review of this pull request (order 877): permissions and the exact number.",
+      "depends_on": [
+        "TOF1S08b"
+      ],
+      "covers": [
+        "Q42.104",
+        "Q42.108",
+        "Q42.113",
+        "Q42.114"
+      ],
+      "checks": [
+        {
+          "cmd": "f=autobuild/reports/TOF1S08c.md; for l in '^Whole runs: ' '^Verify: exit 0 in [0-9][0-9.,]* s' '^Browser suite: exit 0, [0-9]+ passed' '^K4: exit 0' '^KPIs: ' '^Floor: ' '^Deploy: ' '^Deleted files: ' '^Not verified: ' '^For the chain session: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TOF1S08c.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 25) }' || { echo \"browser time $s s is over 25 s\"; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^### Offers: versions and kinds (track TOF1)' docs/ARCHITECTURE.md && grep -q 'TOF1S08c' docs/BUILD_REPORT.md && grep -q 'tenant_offer_kinds' docs/THREAT_MODEL.md && grep -q 'TOF1-2' docs/HUMAN_TODO.md || { echo 'a document lacks its part'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo \"the track session fetches the history first: git fetch --unshallow origin\"; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06a TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 1/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 2/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 3/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 4/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 5/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 6/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/ packages/config/ packages/records/ packages/jobs/",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/ tools/seed/",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/offers.spec.ts e2e/signup-trial.spec.ts e2e/admin/plans-offers.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "CLAUDE.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/e2e-gate-allow.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/db/migrations/tenant",
+        "packages/db/online",
+        "packages/config/src/features.ts",
+        "templates",
+        "autobuild/steps/tof1-gate.mjs"
+      ],
+      "skip_verify": true
+    },
+    "keep_requirements": [
+      "Q42.104",
+      "Q42.108",
+      "Q42.113",
+      "Q42.114"
+    ],
+    "keep_kpis": [
+      "KOF1",
+      "KOF2",
+      "K1",
+      "K2",
+      "K4",
+      "KTOF1-2"
+    ],
+    "kpi_step": "TOF1S08c",
+    "keep_milestones": [
+      "M1",
+      "M2"
+    ]
+  },
+  "second_plan": {
+    "keep_steps": [
+      "TOF1S09a",
+      "TOF1S09b",
+      "TOF1S09c",
+      "TOF1S10"
+    ],
+    "depends_on": {
+      "TOF1S09a": [],
+      "TOF1S10": [
+        "TOF1S09c"
+      ]
+    },
+    "whole_runs_check_of_S10": {
+      "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S09c TOF1S09a TOF1S09b'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
+      "timeout_s": 60
+    },
+    "keep_milestones": [
+      "M3",
+      "M4"
+    ]
+  }
+}
