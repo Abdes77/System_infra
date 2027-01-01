@@ -8,9 +8,9 @@
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type (none of a document table); acme
 //                 also has sales2@acme.test (for tests that change roles), names for all of these
-//                 but the administrator (`PEOPLE`; no other user has one), branding (logo and two
-//                 colours) and a working inbox and schedule (tools/seed/inbox-demo.mjs), whose
-//                 record types get no generic records
+//                 but the administrator (`PEOPLE`), branding (logo and two colours) and a working
+//                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
+//                 generic records
 //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
 //                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
 //                 network and the audit log

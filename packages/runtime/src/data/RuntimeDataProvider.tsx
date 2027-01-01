@@ -125,7 +125,7 @@ import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { historyOptions, historyState } from './history.ts';
 import { createInboxAccess } from './inbox.ts';
-import { createInvoicingRuntime, type InvoicingApi, type TaxCodesApi } from './invoicing.ts';
+import type { InvoicingApi, TaxCodesApi } from './invoicing.ts';
 import {
   historyKey,
   labelsKey,
@@ -311,6 +311,7 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
 
 /** The code behind `recordFiles`, loaded when the first field with a file is drawn. */
 const recordFilesLayer = later(() => import('./files.ts'));
+const invoicingLayer = later(() => import('./invoicing.ts'));
 
 /** The feature key of the change feed. */
 const FEED_FEATURE = 'changes.feed';
@@ -1795,20 +1796,34 @@ function MeGate({
     (features?.includes('invoicing.core') ?? false) && api.invoicing?.documents !== undefined;
   const hasTaxCodes =
     (features?.includes('finance.tax') ?? false) && api.finance?.tax?.codes !== undefined;
-  const invoicing = useMemo(
-    () =>
-      hasInvoicing && api.invoicing && tenantId
-        ? createInvoicingRuntime({
-            invoicing: api.invoicing,
-            taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
-            client,
-            cache,
-            tenantId,
-            retry: writeRetryOf(cache),
-          })
-        : undefined,
-    [hasInvoicing, hasTaxCodes, api, client, cache, tenantId],
-  );
+  const invoicing = useMemo<BlockRuntime['invoicing'] | undefined>(() => {
+    const own = api.invoicing;
+    if (!hasInvoicing || !own || !tenantId) return;
+    // Whose a change is is asked right before its send (`askFor` in `invoicing.ts`), after a load
+    // as well: one that waited while somebody else signed in ends `UNAUTHENTICATED`, unsent.
+    const { hook, call } = invoicingLayer(
+      (module) =>
+        module.createInvoicingRuntime({
+          invoicing: own,
+          taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
+          client,
+          cache,
+          tenantId,
+          retry: writeRetryOf(cache),
+        }),
+      () => true,
+    );
+    return {
+      useCalculation: hook('useCalculation'),
+      usePayments: hook('usePayments'),
+      useTaxCodes: hook('useTaxCodes'),
+      useSettings: hook('useSettings'),
+      post: call('post'),
+      credit: call('credit'),
+      recordPayment: call('recordPayment'),
+      voidPayment: call('voidPayment'),
+    };
+  }, [hasInvoicing, hasTaxCodes, api, client, cache, tenantId]);
   // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
   const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
     if (!features?.includes('files.attachments') || !api.files) return;

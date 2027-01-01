@@ -3671,3 +3671,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | T15I merge 16 | K1 | 0 failed of 5040; tables 169/169, procedures 377/377, jobs 86/86 | target met; main 2efc83bb8f with the track |
 | 2026-12-31 | T15I merge 16 | K2 | 27957 of 27957 | target met; main 2efc83bb8f with the track |
 | 2026-12-31 | T15I merge 16 | K6 | navigation p95 89.3 ms; shell 343.56 kB gzip | target met; visited p95 83 ms, hovered p95 89.3 ms; main 2efc83bb8f alone, same machine: 342.58 kB, p95 79.2 ms |
+| 2027-01-01 | S081 | K6 | navigation p95 87.7 ms; shell 349.1 kB gzip | target met; visited p95 87.7 ms, hovered p95 82.4 ms; browser test e2e/perf/navigation.spec.ts |
