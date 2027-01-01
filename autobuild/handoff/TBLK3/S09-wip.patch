@@ -1,0 +1,783 @@
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index e4bdf5c70f..e2683fab12 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -15095,6 +15095,36 @@
+       "noPreview": "A preview cannot be shown.",
+       "type": "Type “{{name}}” to go on",
+       "typeFirst": "The button works once the text is typed exactly as it is shown."
++    },
++    "members": {
++      "person": "Member",
++      "invitation": "Invitation",
++      "invite": {
++        "title": "Send this invitation?",
++        "text": "An email with an invitation goes out to the address below. Whoever signs in with that address can join this workspace and may then do everything the roles below allow.",
++        "done": "The invitation was sent."
++      },
++      "setRoles": {
++        "title": "Change the roles of {{name}}?",
++        "text": "The roles below take the place of all roles {{name}} has now. Every role that is not listed below is taken away.",
++        "done": "The roles were changed."
++      },
++      "remove": {
++        "label": "Remove member",
++        "text": "{{name}} loses access to this workspace, all roles and the seat. The public links {{name}} made end, and so do the open invitations with roles that {{name}} sent.",
++        "done": "The member was removed."
++      },
++      "revokeInvitation": {
++        "label": "Revoke invitation",
++        "title": "Revoke the invitation of {{name}}?",
++        "text": "{{name}} can no longer join this workspace with the invitation that was sent. To let them in after all, send a new one.",
++        "done": "The invitation was revoked."
++      },
++      "errors": {
++        "invitationsOfDay": "This workspace has sent as many invitations as it may in 24 hours. Try again tomorrow.",
++        "directoryManaged": "The roles of this person come from your company directory. Change them there.",
++        "owner": "This person set the workspace up and cannot be removed by somebody else."
++      }
+     }
+   },
+   "audit": {
+diff --git a/packages/module-registry/src/modules/members-operations.ts b/packages/module-registry/src/modules/members-operations.ts
+new file mode 100644
+index 0000000000..330d733c55
+--- /dev/null
++++ b/packages/module-registry/src/modules/members-operations.ts
+@@ -0,0 +1,138 @@
++// What can be done with the members of a workspace: invite, change roles, remove, revoke an
++// invitation. Each runs the procedure `members.*` of its name with the args as they are. Those take
++// no command id and no version, so nobody is offered *Try again* after an answer that was lost.
++import { f } from '@erp/settings-registry';
++import type { PartField } from '../check.ts';
++import { defineOperation } from '../operation.ts';
++
++const person = {
++  field: f.text({ minLength: 1 }),
++  labelKey: 'modules:members.person',
++  names: 'person',
++} as const satisfies PartField;
++
++/** A page binds one value, which becomes a list of one. */
++const roleIds = {
++  field: f.list(f.text({ minLength: 1 }), { minItems: 1, maxItems: 50, unique: true }),
++  labelKey: 'shell:members.roles',
++  names: 'role',
++} as const satisfies PartField;
++
++/**
++ * The lines of `MEMBER_PROBLEMS` (the members page of apps/client), and those the page has none for.
++ * The long codes are those of the sign-in library.
++ */
++const errors = {
++  SEAT_LIMIT: 'shell:members.errors.seatLimit',
++  NOT_FOUND: 'shell:members.errors.notFound',
++  FORBIDDEN: 'shell:members.errors.forbidden',
++  'VALIDATION:already_invited': 'shell:members.errors.alreadyInvited',
++  'VALIDATION:user_is_already_invited_to_this_organization': 'shell:members.errors.alreadyInvited',
++  'VALIDATION:already_a_member': 'shell:members.errors.alreadyMember',
++  'VALIDATION:user_is_already_a_member_of_this_organization': 'shell:members.errors.alreadyMember',
++  'VALIDATION:invalid_email': 'shell:members.errors.invalidEmail',
++  'VALIDATION:unknown_role': 'shell:members.errors.unknownRole',
++  'VALIDATION:portal_role': 'shell:members.errors.portalRole',
++  'VALIDATION:self': 'shell:members.errors.self',
++  'VALIDATION:exceeds_own_rights': 'shell:members.errors.exceeds',
++  'VALIDATION:last_admin': 'shell:members.errors.lastAdmin',
++  'VALIDATION:out_of_range': 'shell:members.errors.tooManyRoles',
++  // At `email`: the invitations of a day.
++  'VALIDATION:rate_limited': 'modules:members.errors.invitationsOfDay',
++  // At `userId`: the company's directory decides the roles.
++  'VALIDATION:directory_managed': 'modules:members.errors.directoryManaged',
++  // At `userId`: whoever set the workspace up is never removed by somebody else.
++  'VALIDATION:you_cannot_leave_the_organization_as_the_only_owner': 'modules:members.errors.owner',
++} as const;
++
++/** Each of them can change these: a removal and a change of roles cancel invitations, too. */
++const INVITED = ['members.invitations', 'members.seats'] as const;
++
++export const membersInvite = defineOperation({
++  module: 'members',
++  name: 'invite',
++  procedure: 'members.invite',
++  labelKey: 'shell:members.invite',
++  args: {
++    email: {
++      field: f.text({ format: 'email', minLength: 1, maxLength: 254 }),
++      labelKey: 'shell:members.inviteEmail',
++    },
++    roleIds,
++  },
++  // It gives access and sends an email outside, so the question begins at the button that does nothing.
++  confirm: {
++    titleKey: 'modules:members.invite.title',
++    textKey: 'modules:members.invite.text',
++    tone: 'danger',
++  },
++  refresh: INVITED,
++  doneKey: 'modules:members.invite.done',
++  errors,
++});
++
++/** Replaces all roles of the person: what is not in `roleIds` is taken. */
++export const membersSetRoles = defineOperation({
++  module: 'members',
++  name: 'setRoles',
++  procedure: 'members.setRoles',
++  labelKey: 'shell:members.changeRoles',
++  args: { userId: person, roleIds },
++  row: { idArg: 'userId' },
++  confirm: {
++    titleKey: 'modules:members.setRoles.title',
++    textKey: 'modules:members.setRoles.text',
++    tone: 'danger',
++  },
++  refresh: ['members.all', ...INVITED],
++  doneKey: 'modules:members.setRoles.done',
++  errors,
++});
++
++export const membersRemove = defineOperation({
++  module: 'members',
++  name: 'remove',
++  procedure: 'members.remove',
++  labelKey: 'modules:members.remove.label',
++  args: { userId: person },
++  row: { idArg: 'userId' },
++  confirm: {
++    titleKey: 'shell:members.removeTitle',
++    textKey: 'modules:members.remove.text',
++    tone: 'danger',
++  },
++  refresh: ['members.all', ...INVITED, 'people.all'],
++  doneKey: 'modules:members.remove.done',
++  errors,
++});
++
++export const membersRevokeInvitation = defineOperation({
++  module: 'members',
++  name: 'revokeInvitation',
++  procedure: 'members.revokeInvitation',
++  labelKey: 'modules:members.revokeInvitation.label',
++  args: {
++    invitationId: {
++      field: f.text({ minLength: 1 }),
++      labelKey: 'modules:members.invitation',
++      names: 'invitation',
++    },
++  },
++  row: { idArg: 'invitationId' },
++  confirm: {
++    titleKey: 'modules:members.revokeInvitation.title',
++    textKey: 'modules:members.revokeInvitation.text',
++    tone: 'danger',
++  },
++  refresh: INVITED,
++  doneKey: 'modules:members.revokeInvitation.done',
++  errors,
++});
++
++/** The list `operations` of ./members.ts. */
++export const membersOperations = [
++  membersInvite,
++  membersSetRoles,
++  membersRemove,
++  membersRevokeInvitation,
++];
+diff --git a/packages/module-registry/src/modules/members.ts b/packages/module-registry/src/modules/members.ts
+index 26df20935b..16dde396e8 100644
+--- a/packages/module-registry/src/modules/members.ts
++++ b/packages/module-registry/src/modules/members.ts
+@@ -1,6 +1,7 @@
+ // The people of a workspace, for the page that manages them. The three views stand for `members.list`.
+ import { defineModuleParts } from '../parts.ts';
+ import { defineView } from '../view.ts';
++import { membersOperations } from './members-operations.ts';
+ 
+ /**
+  * The id of a row is the user id. `roles` holds the names, not the ids: no field type holds a list
+@@ -59,5 +60,5 @@ export const membersSeats = defineView({
+ 
+ export const members = defineModuleParts('members', {
+   views: [membersAll, membersInvitations, membersSeats],
+-  operations: [],
++  operations: membersOperations,
+ });
+diff --git a/packages/runtime/src/data/modules-run.ts b/packages/runtime/src/data/modules-run.ts
+index 021a9900a9..fd094b845d 100644
+--- a/packages/runtime/src/data/modules-run.ts
++++ b/packages/runtime/src/data/modules-run.ts
+@@ -6,7 +6,7 @@
+ //
+ // Everything that is waited for goes through `askFor` of that person: once somebody else is signed in,
+ // or the session has ended, the run ends there without a word.
+-import type { EventPayload, ModuleRow, ModulesAccess, OperationOutcome } from '@erp/blocks';
++import type { EventPayload, ModuleRow, OperationOutcome } from '@erp/blocks';
+ import type { ResolvedRecordType } from '@erp/config';
+ import { newId } from '@erp/db/id';
+ import { namespacesOf, type useTranslation } from '@erp/i18n';
+@@ -24,7 +24,7 @@ import {
+   rereadType,
+ } from './cache.ts';
+ import { errorCodeOf, OfflineError, RuntimeDataError, toDataError } from './errors.ts';
+-import { ME_KEY } from './keys.ts';
++import { ME_KEY, moduleViewKey } from './keys.ts';
+ import { type OperationsStore, operationFor, type PersonRights } from './modules-operations.ts';
+ import { askFor } from './own.ts';
+ import type { RuntimeApi } from './RuntimeDataProvider.tsx';
+@@ -121,10 +121,6 @@ export interface RunAround {
+   readonly preview: boolean;
+   readonly recordTypes: readonly Pick<ResolvedRecordType, 'id' | 'key'>[];
+   readonly operations: OperationsStore;
+-  /** What is there of the modules: TBLK2 gives `reread`, which reads views again by their names. */
+-  readonly modules:
+-    | (Partial<ModulesAccess> & { reread?(views: readonly string[]): void })
+-    | undefined;
+   /** Absent: nothing is drawn, and only `parts` ask. */
+   readonly windows?: RunWindows | undefined;
+   /** In place of the runtime's own parts of the same name. */
+@@ -386,16 +382,26 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
+     };
+   };
+ 
++  /** Every answer there is of a view: what stands on a screen is asked again at once. */
++  const readViewAgain = (view: string) => {
++    if (!mine()) return;
++    const queryKey = moduleViewKey(around.tenantId, view);
++    // What is on its way was asked before the act: a first read left alone would stand as the answer.
++    void client.cancelQueries({ queryKey });
++    void client.invalidateQueries({ queryKey });
++  };
++
+   const readAgain = ({ refresh }: CatalogueOperation) => {
+     try {
+-      const views: string[] = [];
+       for (const name of refresh) {
+-        const key = name.startsWith('records:') ? name.slice('records:'.length) : null;
+-        if (key === null) views.push(name);
++        if (!name.startsWith('records:')) {
++          readViewAgain(name);
++          continue;
++        }
++        const key = name.slice('records:'.length);
+         const type = around.recordTypes.find((one) => one.key === key);
+         if (type) rereadType(client, around.own, around.tenantId, type.id);
+       }
+-      if (views.length > 0 && mine()) around.modules?.reread?.(views);
+     } catch (error) {
+       console.warn(`what "${press.name}" changed could not be read again`, error);
+     }
+diff --git a/packages/runtime/src/render/OperationsProvider.tsx b/packages/runtime/src/render/OperationsProvider.tsx
+index 10ee819483..de24e5d622 100644
+--- a/packages/runtime/src/render/OperationsProvider.tsx
++++ b/packages/runtime/src/render/OperationsProvider.tsx
+@@ -168,7 +168,6 @@ export function OperationsProvider({
+         preview: preview === true,
+         recordTypes: config.recordTypes,
+         operations: store,
+-        modules: there,
+         windows: { form: setDrawn, question: setAsked, back },
+         parts,
+       }
+diff --git a/packages/runtime/test/modules/operations.test.tsx b/packages/runtime/test/modules/operations.test.tsx
+index e808d2bc71..92665b0a5f 100644
+--- a/packages/runtime/test/modules/operations.test.tsx
++++ b/packages/runtime/test/modules/operations.test.tsx
+@@ -481,7 +481,7 @@ describe('the member `modules`', () => {
+ 
+   it('keeps what other parts of the runtime put there', async () => {
+     const view = vi.fn(() => null);
+-    const more = { view, reread: vi.fn() } as unknown as ModulesAccess;
++    const more = { view, useSettings: vi.fn() } as unknown as ModulesAccess;
+     function There({ children }: { children: ReactNode }) {
+       const value = { ...useBlockRuntime('There'), modules: more };
+       return <BlockRuntimeContext.Provider value={value}>{children}</BlockRuntimeContext.Provider>;
+@@ -495,7 +495,7 @@ describe('the member `modules`', () => {
+       </There>,
+     );
+     for (const name of ['probe', 'page']) {
+-      expect(at(name)).toMatchObject({ view, reread: expect.any(Function) });
++      expect(at(name)).toMatchObject({ view, useSettings: more.useSettings });
+       expect(at(name).operation('a.free'), name).not.toBeNull();
+     }
+   });
+diff --git a/packages/runtime/test/modules/run-helpers.tsx b/packages/runtime/test/modules/run-helpers.tsx
+index 49e82cbc4d..abc79a09a2 100644
+--- a/packages/runtime/test/modules/run-helpers.tsx
++++ b/packages/runtime/test/modules/run-helpers.tsx
+@@ -2,21 +2,22 @@
+ // press and the run as `OperationsProvider` gives them, over a client that is followed), the messages
+ // the person is shown, and a page with a button and a block that run the same operation.
+ import {
+-  BlockRuntimeContext,
+   type EventPayload,
+   type ModulesAccess,
+   type ModuleValues,
+   type OperationRunOptions,
+   useBlockRuntime,
++  useModuleRows,
+ } from '@erp/blocks';
+ import type { PageVariable, ResolvedRole } from '@erp/config';
+ import type { CatalogueEntry, CatalogueOperation } from '@erp/module-registry/catalogue';
+ import { toast } from '@erp/ui';
+-import { QueryClient } from '@tanstack/react-query';
++import { QueryClient, QueryObserver } from '@tanstack/react-query';
+ import type { MouseEvent, ReactNode } from 'react';
+ import { vi } from 'vitest';
+ import { z } from 'zod';
+ import { followOwner } from '../../src/data/cache.ts';
++import { moduleQueryKey } from '../../src/data/keys.ts';
+ import { operationsStore } from '../../src/data/modules-operations.ts';
+ import type { RunParts } from '../../src/data/modules-run.ts';
+ import type { RuntimeApi } from '../../src/index.ts';
+@@ -40,6 +41,7 @@ import {
+   page,
+   testRegistry,
+ } from '../render/helpers.tsx';
++import { type ViewServer, viewEntry, viewRow, viewServer } from './stand-in.ts';
+ 
+ export const TEXT = {
+   preview: 'This is a preview. Nothing was run.',
+@@ -160,13 +162,56 @@ export function tabOf(
+     preview: false,
+     recordTypes: [{ id: 'type-thing', key: 'thing' }],
+     operations: operationsStore(async () => entries),
+-    modules: undefined,
+     parts,
+   };
+   const on = createRunFor(client, () => around);
+   return { client, around, run: on(COMPANY), on, says };
+ }
+ 
++// ---------- a view in a tab ----------
++
++const onScreen = new Set<() => void>();
++/** Takes every view of `showView` from its screen. */
++export const closeViews = () => {
++  for (const close of onScreen) close();
++  onScreen.clear();
++};
++
++export interface ShownView {
++  server: ViewServer;
++  /** The names of the rows that stand there; null while nothing was answered. */
++  names(): string[] | null;
++  close(): void;
++}
++
++/**
++ * The view `view` on the screen of a tab, as the hooks of `modules/access.ts` keep it, with one row
++ * "Name a". `server.count(view)` counts its requests; `forget` leaves the first one out.
++ */
++export function showView(
++  tab: Tab,
++  view: string,
++  {
++    params,
++    tenantId = 't1',
++    server = viewServer([viewEntry(view)], { [view]: [viewRow('a')] }),
++  }: { params?: Record<string, string>; tenantId?: string; server?: ViewServer } = {},
++): ShownView {
++  type Answer = { rows: { values: { name: string } }[] };
++  const observer = new QueryObserver<Answer>(tab.client, {
++    queryKey: moduleQueryKey(tenantId, { view, ...(params && { params }) }),
++    queryFn: async () => (await server.call(`views.${view}`, { params })) as Answer,
++    retry: false,
++  });
++  const close = observer.subscribe(() => {});
++  onScreen.add(close);
++  return {
++    server,
++    names: () => observer.getCurrentResult().data?.rows.map(({ values }) => values.name) ?? null,
++    close,
++  };
++}
++
+ // ---------- a page ----------
+ 
+ const runs = z.object({ run: z.string() });
+@@ -186,16 +231,32 @@ registry.register({
+   component: async () => ({ default: ({ settings }) => <Runs name={settings.run} /> }),
+ });
+ 
++const views = z.object({ view: z.string() });
++/** The titles of a view's rows, each in an `li`. */
++function Rows({ view }: { view: string }) {
++  const { rows } = useModuleRows({ view });
++  return (
++    <ul data-testid="rows">
++      {rows.map(({ id, values }) => (
++        <li key={id}>{String(values.name)}</li>
++      ))}
++    </ul>
++  );
++}
++registry.register({
++  type: 'rows',
++  version: 1,
++  feature: 'core',
++  settings: views,
++  migrate: (s: unknown) => views.parse(s),
++  component: async () => ({ default: ({ settings }) => <Rows view={settings.view} /> }),
++});
++
+ /** What a page of ours does for its own tree (TBLK4). */
+ function Ours({ children }: { children: ReactNode }) {
+   const value = { ...useRuntime('Ours'), ours: true };
+   return <RuntimeCtx.Provider value={value as RuntimeShared}>{children}</RuntimeCtx.Provider>;
+ }
+-/** What the page's other parts put into `modules`. */
+-function With({ modules, children }: { modules: object; children: ReactNode }) {
+-  const value = { ...useBlockRuntime('With'), modules: modules as ModulesAccess };
+-  return <BlockRuntimeContext.Provider value={value}>{children}</BlockRuntimeContext.Provider>;
+-}
+ 
+ export interface Drawn {
+   app: MountedApp;
+@@ -213,7 +274,6 @@ export async function drawPage(
+     ours = false,
+     features = ['core', 'blocks.general'],
+     parts,
+-    modules,
+     call = vi.fn(async () => null),
+     vars = [],
+     beside = [],
+@@ -226,7 +286,6 @@ export async function drawPage(
+     ours?: boolean;
+     features?: string[];
+     parts?: RunParts;
+-    modules?: object;
+     call?: Fn;
+     vars?: PageVariable[];
+     /** More blocks of the page `home`. */
+@@ -269,7 +328,7 @@ export async function drawPage(
+   const app = await mountApp(cfg, '/p/home', {
+     api: { ...fake.api, ...api, call } as RuntimeApi,
+     registry,
+-    children: modules ? <With modules={modules}>{inside}</With> : inside,
++    children: inside,
+   });
+   return {
+     app,
+diff --git a/packages/runtime/test/modules/run.test.ts b/packages/runtime/test/modules/run.test.ts
+index fe250bdd4e..c72c732bb1 100644
+--- a/packages/runtime/test/modules/run.test.ts
++++ b/packages/runtime/test/modules/run.test.ts
+@@ -2,9 +2,13 @@
+ // ends it before anything is called, whose run it is, which version it sends, what it says, and KB5:
+ // one press never has two effects, whatever becomes of the answers.
+ import { setImmediate as turn } from 'node:timers/promises';
+-import type { ModulesAccess, OperationOutcome } from '@erp/blocks';
++import type { OperationOutcome } from '@erp/blocks';
+ import { defineOperation } from '@erp/module-registry';
+-import type { CatalogueOperation } from '@erp/module-registry/catalogue';
++import type {
++  CatalogueEntry,
++  CatalogueOperation,
++  CatalogueView,
++} from '@erp/module-registry/catalogue';
+ import { toast } from '@erp/ui';
+ import { onlineManager, type QueryClient } from '@tanstack/react-query';
+ import * as fc from 'fast-check';
+@@ -19,6 +23,7 @@ import { button, click, config, nav, node, page, scopeOf } from '../render/helpe
+ import {
+   blocks,
+   COMMAND,
++  closeViews,
+   COMPANY,
+   type Drawn,
+   drawPage,
+@@ -27,10 +32,12 @@ import {
+   OURS,
+   operation,
+   ROW,
++  showView,
+   TEXT,
+   tabOf,
+   texts,
+ } from './run-helpers.tsx';
++import { viewEntry, viewRow, viewServer } from './stand-in.ts';
+ 
+ const declared = vi.hoisted(() => ({ operations: [] as unknown[] }));
+ vi.mock('@erp/module-registry', async (original) => ({
+@@ -54,6 +61,7 @@ afterEach(async () => {
+   await drawn?.app.unmount();
+   drawn = undefined;
+   blocks.clear();
++  closeViews();
+   declared.operations.length = 0;
+   onlineManager.setOnline(true);
+   vi.restoreAllMocks();
+@@ -74,6 +82,20 @@ const answerOf = (code: string, status?: number, data?: object) =>
+ const followedBy = (follows: object) => ({ then: follows });
+ const until = (what: () => void) => vi.waitFor(what);
+ 
++/** A view that stands on the screen of the tab, whose first request is not counted. */
++async function standing(tab: ReturnType<typeof tabOf>, ...of: [string, ViewOptions?]) {
++  const view = showView(tab, ...of);
++  await until(() => expect(view.names()).not.toBeNull());
++  view.server.forget();
++  return view;
++}
++type ViewOptions = Parameters<typeof showView>[2];
++/** Waits until no request of the tab is under way: a run does not wait for what it reads again. */
++async function settled({ client }: ReturnType<typeof tabOf>): Promise<void> {
++  await turn();
++  await until(() => expect(client.isFetching()).toBe(0));
++}
++
+ describe('the order of a run', () => {
+   const FULL = operation('full', {
+     ...ROW,
+@@ -98,9 +120,12 @@ describe('the order of a run', () => {
+       },
+     };
+     const tab = tabOf(call, [FULL], { parts });
+-    tab.around.modules = { reread: (views) => void log.push(`views ${views.join()}`) };
++    const keyOf = (filters?: { queryKey?: readonly unknown[] }) => JSON.stringify(filters?.queryKey);
++    vi.spyOn(tab.client, 'cancelQueries').mockImplementation(async (filters) => {
++      log.push(`drop ${keyOf(filters)}`);
++    });
+     vi.spyOn(tab.client, 'invalidateQueries').mockImplementation(async (filters) => {
+-      log.push(`records ${JSON.stringify(filters?.queryKey)}`);
++      log.push(`${filters?.queryKey?.[0] === 'modules' ? 'views' : 'records'} ${keyOf(filters)}`);
+     });
+     const outcome = await tab.run(
+       'things.full',
+@@ -116,7 +141,8 @@ describe('the order of a run', () => {
+       'form note',
+       'question {"id":"a","note":"typed"}',
+       'call',
+-      'views things.all',
++      'drop ["modules","t1","things.all"]',
++      'views ["modules","t1","things.all"]',
+       `then {} after ${TEXT.done}`,
+     ]);
+     const records = log.findIndex((line) => line.startsWith('records'));
+@@ -317,8 +343,9 @@ describe('the order of a run', () => {
+     const broken = () => {
+       throw new Error('broken');
+     };
+-    tab.around.modules = { reread: broken };
++    const read = vi.spyOn(tab.client, 'invalidateQueries').mockImplementation(broken);
+     expect(await tab.run('things.a', { id: 'a' }, { after: broken })).toEqual(DONE);
++    expect(read).toHaveBeenCalledExactlyOnceWith({ queryKey: ['modules', 't1', 'things.all'] });
+     expect(texts(shown)).toEqual([TEXT.done]);
+   });
+ });
+@@ -531,22 +558,28 @@ describe('whose run it is', () => {
+         [ASKS],
+         { parts: { question: async () => true } },
+       );
+-      const reread = vi.fn();
+-      tab.around.modules = { reread };
++      // Neither the records nor the view `things.all`.
+       const read = vi.spyOn(tab.client, 'invalidateQueries');
++      const dropped = vi.spyOn(tab.client, 'cancelQueries');
+       const after = vi.fn();
+       expect(await tab.run('things.a', { id: 'a' }, { after })).toEqual(UNKNOWN);
+       expect(shown).toEqual([]);
+-      expect(reread).not.toHaveBeenCalled();
+       expect(read).not.toHaveBeenCalled();
++      expect(dropped).not.toHaveBeenCalled();
+       expect(after).not.toHaveBeenCalled();
+     });
+ 
+     it('before `then`: it does not follow', async () => {
+       const tab = tabOf(callOf(), [ASKS], { parts: { question: async () => true } });
+-      tab.around.modules = { reread: () => leave(tab) };
++      let left = false;
++      vi.spyOn(tab.client, 'invalidateQueries').mockImplementation(async (filters) => {
++        if (left || filters?.queryKey?.[0] !== 'modules') return;
++        left = true;
++        leave(tab);
++      });
+       const after = vi.fn();
+       await tab.run('things.a', { id: 'a' }, { after });
++      expect(left).toBe(true);
+       expect(after).not.toHaveBeenCalled();
+     });
+ 
+@@ -673,10 +706,10 @@ describe('the words', () => {
+       ['CONFLICT', 1],
+     ] as const) {
+       const tab = tabOf(refusedWith(answerOf(code, 409)), [entry]);
+-      const reread = vi.fn();
+-      tab.around.modules = { reread };
++      const { server } = await standing(tab, 'things.all');
+       await tab.run('things.a', { id: 'a' });
+-      expect(reread, code).toHaveBeenCalledTimes(times);
++      await settled(tab);
++      expect(server.count(), code).toBe(times);
+     }
+   });
+ });
+@@ -688,6 +721,67 @@ async function i18nText(key: string): Promise<string> {
+   return i18n.t(key);
+ }
+ 
++describe('a view that is read again', () => {
++  const ACTS = operation('a', { refresh: ['things.all'] });
++
++  it('is every answer of it there is, and no other view', async () => {
++    const tab = tabOf(callOf(), [ACTS]);
++    const again = [
++      await standing(tab, 'things.all'),
++      await standing(tab, 'things.all', { params: { of: 'x' } }),
++    ];
++    const others = [
++      await standing(tab, 'things.allOfThem'),
++      await standing(tab, 'things.one'),
++      // Of the workspace that was open in this tab before.
++      await standing(tab, 'things.all', { tenantId: 't2' }),
++    ];
++    expect(await tab.run('things.a', { id: 'a' })).toEqual(DONE);
++    await settled(tab);
++    expect(again.map(({ server }) => server.count())).toEqual([1, 1]);
++    expect(others.map(({ server }) => server.count())).toEqual([0, 0, 0]);
++  });
++
++  it('asks nothing when nobody has it on the screen, and when it is drawn then', async () => {
++    const tab = tabOf(callOf(), [ACTS]);
++    const { server, close } = await standing(tab, 'things.all');
++    close();
++    expect(await tab.run('things.a', { id: 'a' })).toEqual(DONE);
++    await settled(tab);
++    expect(server.count()).toBe(0);
++    showView(tab, 'things.all', { server });
++    await until(() => expect(server.count()).toBe(1));
++  });
++
++  it.each(['first', 'second'] as const)(
++    'drops its %s read on the way: it was asked before the act',
++    async (read) => {
++      const server = viewServer([viewEntry('things.all')], { 'things.all': [viewRow('before')] });
++      const tab = tabOf(
++        callOf(() => void server.setRows('things.all', [viewRow('after')])),
++        [ACTS],
++      );
++      if (read === 'first') server.delay('things.all', 30);
++      const view = showView(tab, 'things.all', { server });
++      if (read === 'second') {
++        await until(() => expect(view.names()).toEqual(['Name before']));
++        server.delay('things.all', 30);
++        void tab.client.invalidateQueries();
++      }
++      const asked = read === 'second' ? 2 : 1;
++      await until(() => expect(server.count()).toBe(asked));
++      // What is under way takes long; the next is answered at once.
++      server.delay('things.all', 0);
++      expect(await tab.run('things.a', { id: 'a' })).toEqual(DONE);
++      await until(() => expect(view.names()).toEqual(['Name after']));
++      expect(server.count()).toBe(asked + 1);
++      await new Promise((resolve) => setTimeout(resolve, 60));
++      expect(view.names()).toEqual(['Name after']);
++      expect(server.count()).toBe(asked + 1);
++    },
++  );
++});
++
+ describe('an outcome nobody knows', () => {
+   const html = new Error('Cannot parse response body, please check the response body');
+   const NOBODY = [
+@@ -710,12 +804,12 @@ describe('an outcome nobody knows', () => {
+     const call = callOf(() => (fails-- > 0 ? Promise.reject(error) : null));
+     const entry = operation('a', { ...ROW, ...COMMAND, refresh: ['things.all'] });
+     const tab = tabOf(call, [entry]);
+-    const reread = vi.fn();
+-    tab.around.modules = { reread };
++    const { server } = await standing(tab, 'things.all');
+     const after = vi.fn();
+     expect(await tab.run('things.a', { id: 'a' }, { version: 7, after })).toEqual(UNKNOWN);
+     expect(texts(shown)).toEqual([TEXT.unknown]);
+-    expect(reread).toHaveBeenCalledTimes(1);
++    await settled(tab);
++    expect(server.count()).toBe(1);
+     expect(shown[0]?.press()).toBe(false);
+     await until(() => expect(shown).toHaveLength(2));
+     expect(texts(shown)).toEqual([TEXT.unknown, TEXT.unknown]);
+@@ -732,12 +826,12 @@ describe('an outcome nobody knows', () => {
+ 
+   it.each(NOBODY)('%s: one that could be done twice is not offered again', async (_what, error) => {
+     const tab = tabOf(refusedWith(error), [operation('a', { refresh: ['things.all'] })]);
+-    const reread = vi.fn();
+-    tab.around.modules = { reread };
++    const { server } = await standing(tab, 'things.all');
+     expect(await tab.run('things.a', { id: 'a' })).toEqual(UNKNOWN);
+     expect(texts(shown)).toEqual([TEXT.unknownLook]);
+     expect(shown[0]?.offers).toBeUndefined();
+-    expect(reread).toHaveBeenCalledTimes(1);
++    await settled(tab);
++    expect(server.count()).toBe(1);
+   });
+ 
+   it('*Try again* waits for the same button, and stays', async () => {
+@@ -767,13 +861,15 @@ describe('an outcome nobody knows', () => {
+     const answers = [html, answerOf('CONFLICT', 409)];
+     const call = callOf(() => Promise.reject(answers.shift()));
+     const tab = tabOf(call, [operation('a', { ...ROW, refresh: ['things.all'] })]);
+-    const reread = vi.fn();
+-    tab.around.modules = { reread };
++    const { server } = await standing(tab, 'things.all');
+     await tab.run('things.a', { id: 'a' }, { version: 1 });
++    await settled(tab);
++    expect(server.count()).toBe(1);
+     shown[0]?.press();
+     await until(() => expect(shown).toHaveLength(2));
+     expect(shown[1]?.text).toBe(TEXT.conflict);
+-    expect(reread).toHaveBeenCalledTimes(2);
++    await settled(tab);
++    expect(server.count()).toBe(2);
+   });
+ });
+ 
+@@ -895,15 +991,43 @@ describe('a button and a block of a page', () => {
+     expect(shown).toEqual([]);
+   });
+ 
+-  it('views are read again by what other parts of the runtime gave, when they did', async () => {
+-    const reread = vi.fn();
+-    const modules = { view: () => null, reread } as unknown as ModulesAccess;
+-    await draw([operation('a', { refresh: ['things.all'] })], action(), {
+-      payload: { id: 'x' },
+-      modules,
++  it('the members on a page are read once more after one was removed, and the row is gone', async () => {
++    // The entries of the app itself, for the views as for the operations.
++    const { default: json } = await import('@erp/module-registry/catalogue.json');
++    const entries = json as unknown as CatalogueEntry[];
++    const person = (id: string, name: string) => viewRow(id, { name });
++    const server = viewServer(
++      entries.filter((entry): entry is CatalogueView => entry.kind === 'rows'),
++      { 'members.all': [person('u-ada', 'Ada'), person('u-eve', 'Eve')] },
++    );
++    const call = vi.fn(async (procedure: string, input: unknown) => {
++      if (procedure !== 'members.remove') return server.call(procedure, input);
++      server.setRows('members.all', [person('u-ada', 'Ada')]);
++      return input;
++    });
++    const remove = {
++      do: 'runOperation',
++      operation: 'members.remove',
++      args: { userId: { field: 'id' } },
++    };
++    await draw(entries, remove, {
++      payload: { id: 'u-eve' },
++      grants: { manageMembers: true },
++      parts: { question: async () => true },
++      beside: [node('rows', { view: 'members.all' })],
++      call,
+     });
++    const names = () =>
++      [...document.querySelectorAll('[data-testid="rows"] li')].map((one) => one.textContent);
++    await until(() => act(async () => expect(names()).toEqual(['Ada', 'Eve'])));
++    expect(server.count()).toBe(1);
+     await click(button('Run'));
+-    await until(() => expect(reread).toHaveBeenCalledExactlyOnceWith(['things.all']));
++    await until(() => act(async () => expect(names()).toEqual(['Ada'])));
++    expect(call.mock.calls.filter(([procedure]) => procedure === 'members.remove')).toEqual([
++      ['members.remove', { userId: 'u-eve' }],
++    ]);
++    // `members.all` alone is on the page: the other views it names are not asked.
++    expect(server.requests.map(({ view }) => view)).toEqual(['members.all', 'members.all']);
+   });
+ 
+   it('a page that only `then` names opens', () => {
