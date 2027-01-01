@@ -137,7 +137,7 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
 
   it('countLiveUpTo counts the types it is given, deleted rows left out, and stops at the bound', async () => {
     const live = (types: RecordTypeDef[], atMost: number, db = a) =>
-      countLiveUpTo({ db, schema: { types } }, atMost);
+      db.read((tx) => countLiveUpTo(tx, { types }, atMost));
     const counts = byType(await a.read((tx) => countLiveByType(tx)));
     const own = [SAMPLE, SECOND].map((type) => counts[type.id] ?? 0);
     const all = own.reduce((sum, n) => sum + n, 0);
@@ -178,8 +178,8 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
     const before = await measured();
     await insertRawRecord(a, typed[0]?.id as string, {});
     expect(await measured()).toBe(before + 1);
-    expect(await countLiveUpTo({ db: a, schema }, 1_000)).toBe(before + 1);
-    expect(await countLiveUpTo({ db: a, schema }, before)).toBe(before);
+    expect(await a.read((tx) => countLiveUpTo(tx, schema, 1_000))).toBe(before + 1);
+    expect(await a.read((tx) => countLiveUpTo(tx, schema, before))).toBe(before);
   });
 
   it('countLiveUpTo is one statement whose plan reads the index of live records', async () => {
@@ -198,7 +198,7 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
           } as TenantReadTx),
         ),
     } as unknown as TenantDb;
-    expect(await countLiveUpTo({ db: watched, schema: SCHEMA }, 4)).toBe(4);
+    expect(await watched.read((tx) => countLiveUpTo(tx, SCHEMA, 4))).toBe(4);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.params.slice(0, 2)).toEqual([a.tenantId, 4]);
     const plan = await a.read(async (tx) => {

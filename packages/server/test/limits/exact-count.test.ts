@@ -44,6 +44,7 @@ import { startRun } from '../../src/workflows/runs.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { contextOf } from '../ai/actions-support.ts';
 import { keyFor, v1 } from '../api-keys/support.ts';
+import { contextOf as requestContextOf } from '../assistant/support.ts';
 import { type FireWorld, fireWorld, replyOf, rowsOf } from '../import-schedules/fire-support.ts';
 import {
   addChannel,
@@ -79,6 +80,7 @@ const counted = vi.hoisted(() => ({ calls: [] as number[] }));
 vi.mock('../../src/limits/record-count.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/limits/record-count.ts')>();
   return {
+    ...real,
     liveRecordsOf: (tenantId: string) => {
       const count = real.liveRecordsOf(tenantId);
       return (atMost: number) => {
@@ -300,7 +302,7 @@ describe('at a limit of 500 the 501st record is refused', () => {
 
   it('but never the repeat of a create that was carried out', async () => {
     const { key } = await keyFor(ws, ROLE_IDS.admin);
-    const ctx = await contextOf(ws, ws.members.admin, [], { limits: HOLDS });
+    const ctx = await requestContextOf(ws.members.admin.session, ws.host);
     const ways: Record<string, (input: object) => Promise<{ ok: boolean; data: unknown }>> = {
       member: async (input) => {
         const res = await admin().call('records.create', input);

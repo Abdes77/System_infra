@@ -18,8 +18,10 @@ import { commandRan, liveRecordsOf } from './record-count.ts';
 
 // Made at the first question: this file is loaded in a circle with `tenant-state.ts`.
 let limitsReader: RuntimeReader | null = null;
-const limitsOf = async (tenantId: string): Promise<Readonly<Record<string, number>> | null> =>
-  (await (limitsReader ??= runtimeReader()).get(tenantId))?.limits ?? null;
+async function limitsOf(tenantId: string): Promise<Readonly<Record<string, number>> | null> {
+  limitsReader ??= runtimeReader();
+  return (await limitsReader.get(tenantId))?.limits ?? null;
+}
 
 /** Replaces where the limits are read (tests); null: a new reader, which has kept nothing. */
 export function setRecordRoomLimits(reader: RuntimeReader | null): void {
