@@ -4,7 +4,14 @@
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01LiNex1X2JBuMA2J459E6pC",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVWS04a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "08b0633ad77234359a5883ff44c2ba2a8d717b20",
+    "issued": true,
+    "issued_at": "2027-01-01T00:12:54Z"
+  },
   "steps": {
     "TIMPVWS01": {
       "status": "done",
@@ -61,7 +68,7 @@
     },
     "TIMPVWS04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPVWS05a": {
       "status": "todo",
