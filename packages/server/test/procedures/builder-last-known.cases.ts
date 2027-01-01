@@ -1,10 +1,10 @@
-// TUI02-F1 (design part 4, 4.5; part 12, 4.1): the rule the feature keys `builder.role_apps` and
-// `access.rules` share. With its key off, an operation may leave the governed parts of an object
+// TUI02-F1 (design part 4, 4.5; part 12, 2.12, 4.1): the rule the feature keys `builder.role_apps`,
+// `access.rules` and `access.tags` share. With its key off, an operation may leave the governed parts of an object
 // only as they were in the last body known under its id: the draft's before the call (its entry's
 // or, without an entry, the one below that the draft then shows); when the draft has none, the
 // published version's; else the body live in the layers below; else the newest one a version of the
-// tenant had. An id no one of them knows is new and compared with nothing. Under `access.rules`,
-// which governs access, what a `restore` shows again must have the governed parts of that body too,
+// tenant had. An id no one of them knows is new and compared with nothing. Under the two keys
+// that govern access what a `restore` shows again must have the governed parts of that body too,
 // and the published body comes before the one below also where the draft shows the latter; under
 // `builder.role_apps`, which governs layout, a restore passes. Held by `featureIssue` (the function,
 // on targets built by hand) and by `builder.draftApply` in both storages; each key's own test file
@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import {
   ACCESS_RULES_FEATURE,
+  ACCESS_TAGS_FEATURE,
   featureIssue,
   featureIssueWithHistory,
   ROLE_APPS_FEATURE,
@@ -33,6 +34,7 @@ import {
   type Member,
   NAME,
   objectOf,
+  PROBABILITY,
   ROLE_IDS,
   type Workspace,
 } from './support.ts';
@@ -59,9 +61,10 @@ export interface GovernedKey {
   changed: { id: string; kind: Kind; held: Body; bare: Body };
 }
 
-export const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
+export const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE, ACCESS_TAGS_FEATURE];
 const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
 const VIEWER = objectOf('role', 'viewer') as { id: string; body: Body };
+const PROBABILITY_BODY = objectOf('field', 'probability', DEAL).body as Body;
 /** A template field without any governed part. */
 const PLAIN = { id: NAME, body: objectOf('field', 'name', DEAL).body as Body };
 const read = { allow: true };
@@ -99,6 +102,37 @@ const page = (roles?: string[]): Body => ({
 });
 
 export const KEYS: Record<string, GovernedKey> = {
+  [ACCESS_TAGS_FEATURE]: {
+    feature: ACCESS_TAGS_FEATURE,
+    objects: [
+      {
+        label: 'a field with tags',
+        kind: 'field',
+        held: field(310, { tags: ['financial', 'secret'] }),
+        other: field(310, { tags: ['financial'] }),
+        bare: field(310),
+      },
+      {
+        label: 'a role with tag rules',
+        kind: 'role',
+        held: role({
+          rules: { [DEAL]: { read, tags: { personal: 'readonly' } } },
+          tagRules: { financial: 'hidden' },
+        }),
+        other: role({
+          rules: { [DEAL]: { read, tags: { personal: 'readonly' } } },
+          tagRules: { financial: 'readonly' },
+        }),
+        bare: role({ rules: { [DEAL]: { read } } }),
+      },
+    ],
+    changed: {
+      id: PROBABILITY,
+      kind: 'field',
+      held: { ...PROBABILITY_BODY, tags: ['secret'] },
+      bare: PROBABILITY_BODY,
+    },
+  },
   [ACCESS_RULES_FEATURE]: {
     feature: ACCESS_RULES_FEATURE,
     objects: [

@@ -1,7 +1,10 @@
 // What becomes of a message the console sent. It is taken in by a job, so its record is read
 // again every second until it is there, at most 60 seconds; its conversation is then listed again
 // every 3 seconds. Both wait while the page is hidden and stop when the console closes. Every
-// read is made as the member: their record rights decide.
+// read is made as the member: their record rights decide. Between the two factors of a sign-in,
+// also one in another tab, a read waits like every other the page makes by itself (`whenAwake`);
+// one that waited is not made once the console closed meanwhile, or the page is somebody else's.
+import { whenAwake } from '@erp/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorCode } from '../../../../api';
 
@@ -50,6 +53,13 @@ function poll(read: (alive: () => boolean) => Promise<boolean>, everyMs: number)
   };
 }
 
+/**
+ * A read of a poll, once the page is awake. Undefined, and nothing is asked, when the poll ended
+ * while it waited: whoever is signed in by then did not open this console.
+ */
+const awake = <T>(alive: () => boolean, read: () => Promise<T>): Promise<T | undefined> =>
+  whenAwake(() => (alive() ? read() : undefined));
+
 export function useTestConversation(place: MessagePlace | null) {
   // The message waited for; `round` starts the wait anew ("Look again").
   const [waited, setWaited] = useState<{ id: string; round: number } | null>(null);
@@ -68,8 +78,8 @@ export function useTestConversation(place: MessagePlace | null) {
     lastError.current = null;
     const stop = poll(async (alive) => {
       try {
-        const row = await api.records.get({ typeId, id: waited.id });
-        if (!alive()) return true;
+        const row = await awake(alive, () => api.records.get({ typeId, id: waited.id }));
+        if (row === undefined || !alive()) return true;
         lastError.current = null;
         if (row === null) return false;
         const conversation = row.values[conversationField];
@@ -108,8 +118,10 @@ export function useTestConversation(place: MessagePlace | null) {
     if (listedId === undefined || typeId === undefined) return;
     return poll(async (alive) => {
       try {
-        const page = await api.inbox.messages.list({ conversationId: listedId });
-        if (!alive()) return true;
+        const page = await awake(alive, () =>
+          api.inbox.messages.list({ conversationId: listedId }),
+        );
+        if (page === undefined || !alive()) return true;
         // Newest first from the server; a draft is not yet part of the conversation.
         const items = page.items.filter((m) => m.deliveryState?.state !== 'draft').reverse();
         setMessages({ of: listedId, items });

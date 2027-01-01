@@ -1,0 +1,34 @@
+No fault found in the code of the step. Two gaps in its tests closed; both would have let a later mistake through. Nothing outside two test files was changed.
+
+## Found
+
+1. Medium, case added. The grant could be swapped for another without a red test: with `customize` in place of `manageMembers` in the contract, admin-reset.test.ts, matrix.test.ts and layout.test.ts stayed green (71 passed), because the template's admin holds both and the refused member holds neither. `admin reset 5` now has two roles with one grant each: with `customize` alone the call is `FORBIDDEN` and writes nothing, with `manageMembers` alone the member is reset. Red with the fault, green without.
+2. Low, repaired. The changed `caller 2` of layout.test.ts was weaker than before in one way: it passed over every exception of `personal.admin.reset` unseen, so a later exception for another tenant in that row would not have been noticed there. It now holds that the row's only exception is the colleague's and that it carries `changesOwner`. Planted with an exception `otherTenant` it is red.
+
+No frozen contract file and no protected file was changed, by the step or by this review.
+
+## The deviations of the builder's report
+
+- `caller 2`: the change is needed. The case asks that an exception's `holds` is false for the owner's own answer, which cannot be where the right answer is `{ ok: true }` to everybody. The other rows are judged with the same assertions and the same count (2), the row left out is named, and with the repair above what it may contain is held too. What this case cannot tell of the reset is held by state in `admin reset 3`, `5`, `8` and in the matrix. Not weaker now.
+- 400 for a text that is no UUID: right, as for every procedure of the contract, and it depends on the text alone.
+- The lookup with `who.tenantId`: the same value as `ctx.tenant.id`, both from the session's context.
+- card.ts untouched: right. The card names the member by name and address, and the case in card.test.ts shows that an id of another workspace has no card.
+- `repeat: 'once'`: right, a second call takes away what the member arranged after the first.
+- `admin reset 1` compares the change's statements in order and the whole request's without order: accepted. The readings that may swap are outside the transaction, and none is left out.
+- `admin reset 6` holds the marks and every other `personal_*` table, as those of fields and pages do not exist yet: accepted, the brief says "as far as rows of them exist".
+
+## The questions of the brief
+
+- Can an admin tell whether a member had arranged anything? Not from the answer, the audit row, the event, the feed or the statements: each is the same both ways, compared in `admin reset 1`. Time was not measured: a delete of rows takes the database slightly longer than a delete of none, and the reset waits while a change of the same member holds the lock. I left that as it is; the brief asks for the same statements, not the same time.
+- Does any other path lead to `resetUser`? No. admin.ts is its only importer in the code; a second one fails `personal-tables`, and the list of the check widened by one file fails its test.
+- Can the id of another tenant's member do anything but answer? No. It is looked up in the admin's tenant alone, and `resetUser` takes the tenant from the context. Without the lookup `admin reset 3` is red. For somebody who is a member of both, only the admin's workspace is changed.
+
+One thing that is no fault: a member who is removed between the lookup and the change gets their row of `personal_users` marked once more, with `gone_since` taken off. The sweep counts their days anew; nobody else is touched.
+
+Ran: before any change and again on the final tree: `cases` of admin-reset.test.ts (9 cases passed) and the one `pnpm test` command of the plan (26 files, 1941 tests passed); typecheck and lint ok both times. On the final tree also `node tools/verify.mjs --only check` ok, `surface TUP1S06a` ok, `lines TUP1S06a` with its three labels ok. Not run: `pnpm verify`, as the brief says.
+
+Planted: each alone, against admin-reset, matrix and layout.test.ts, and taken back. Of the brief: `NOT_FOUND` for no member: `admin reset 2`, `3`, `4`, `matrix colleague`, `matrix other tenant`. The audit row only when something was deleted: `admin reset 1`. No delete sent for nothing: `admin reset 1`. The grant left out: `admin reset 5`. The reset run for the admin (through `resetUser`, and with `who` itself): `admin reset 1`, `3`, `5` to `9` each time. The number in the answer: `admin reset 1` to `9` and ten matrix cases. The number in the detail: `admin reset 1`, `9`. A second importer of `resetUser` in procedures/personal/layout.ts: `node tools/checks/personal-tables.mjs` exit 1; that file added to `MAKER_IMPORTERS`: `personal tables: each maker is imported by its one file alone`. My own: the grant `customize`: green at first, now `admin reset 5`. No lookup of the member: `admin reset 2`, `3`, `4`. `personalCaller` left out: `caller 1` and eight matrix cases. `personalCaller` asked for `read`: `matrix support session: changes nothing`. The feed row without its user: `admin reset 1`. The admin's id in the event: `admin reset 1`. Only the menu reset: `admin reset 1`, `3`, `5` to `9` and ten matrix cases. `holds` of the row `change` true for any layout: `caller 2`. An exception for another tenant in the reset's row: `caller 2`, by the repair. `changesOwner` left out there: `matrix colleague`, `caller 2`. The assistant's class `write`: `the closed lists are these and no more`. The assistant's `ids` left out: four cases of card.test.ts. After the last one `git diff --stat` named my two test files and the orchestrator's autobuild/state.json, changed before I began.
+
+Callers: `resetUser`: procedures/personal/admin.ts, and makers.test.ts. `dropLayouts`: admin.ts, layout-change.ts (`resetLayout`) and tests; unchanged by the step. `personalMemberIdSchema`: contract/personal/admin.ts alone. `admin` of the contract and of the handlers: the two index.ts of `personal`. `personal.reset`, the action: admin.ts alone; `hiddenFromTenant` of packages/db/src/logs.ts hides `personal.changed` and keeps this one, and names `personal.admin.reset` among the procedures whose assistant rows stay in the log.
+
+Read: whole: makers.ts, layouts.ts, caller.ts, layout-change.ts, procedures/personal/admin.ts and layout.ts, contract/personal/admin.ts, admin-reset.test.ts, matrix.test.ts, rows/types.ts, rows/TUP1.ts, isolation-inputs/personal.ts, and the whole diff of the step. In part: support.ts, layout.test.ts, audit-quiet.test.ts, rules/personal.ts, auth/members.ts (`tenantMember`), packages/db/src/personal.ts and logs.ts, tools/checks/personal-tables.mjs and its test, procedures/support.ts, docs/design/part-47.md section 9 and D11.

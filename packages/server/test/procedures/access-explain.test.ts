@@ -76,6 +76,13 @@ const TWO_WAYS = newId();
 const SCORED = newId();
 const VIA_ONLY = newId();
 const CLIENTS_ONLY = newId();
+const GRANTED = newId();
+const NEVER = newId();
+const HALF_SHOWN = newId();
+const LINK_NEVER = newId();
+const CHANGES = newId();
+/** A link the admin cannot see. */
+const HIDDEN_REF = newId();
 const yes = { allow: true };
 
 const VISIBLE_CLIENT = newId();
@@ -100,6 +107,7 @@ const objects = [
   field(CLIENT_REF, JOB, 'x_client', { type: 'reference', targetTypeId: CLIENT }),
   field(PARENT, JOB, 'x_parent', { type: 'reference', targetTypeId: JOB }),
   field(SITE_REF, JOB, 'x_site_ref', { type: 'reference', targetTypeId: SITE }),
+  field(HIDDEN_REF, JOB, 'x_hidden_ref', { type: 'reference', targetTypeId: SITE }),
   // The admin: every job but the sealed ones, every client but one, no secret and no rating.
   role(BOSS, 'x_boss', {
     grants: { manageMembers: true },
@@ -108,7 +116,7 @@ const objects = [
         read: { allow: true, when: expr(ne(STATE, 'sealed')) },
         create: yes,
         update: yes,
-        fields: { [SECRET]: 'hidden', [UNSEEN_USER]: 'hidden' },
+        fields: { [SECRET]: 'hidden', [UNSEEN_USER]: 'hidden', [HIDDEN_REF]: 'hidden' },
       },
       [CLIENT]: {
         read: { allow: true, when: expr(ne(CLIENT_NAME, 'Nobody knows')) },
@@ -205,6 +213,51 @@ const objects = [
   }),
   role(CLIENTS_ONLY, 'x_clients_only', {
     rules: { [CLIENT]: { read: { allow: true, when: expr(ne(CLIENT_NAME, 'Gone')) } } },
+  }),
+  // Rights in the workspace; `customize` stands for its `config.*` keys.
+  role(GRANTED, 'x_granted', {
+    grants: { customize: true, manageMembers: false },
+    rules: {},
+  }),
+  // Rules that hold on no record, and one whose only comparison does not decide.
+  role(NEVER, 'x_never', {
+    grants: { manageMembers: true },
+    rules: { [JOB]: { read: { allow: true, when: expr({ op: 'or', args: [] }) } } },
+  }),
+  role(LINK_NEVER, 'x_link_never', {
+    rules: {
+      [JOB]: {
+        read: { allow: true, when: expr({ op: 'or', args: [] }), via: [{ field: CLIENT_REF }] },
+      },
+      [CLIENT]: { read: yes },
+    },
+  }),
+  role(HALF_SHOWN, 'x_half_shown', {
+    rules: {
+      [JOB]: {
+        read: {
+          allow: true,
+          when: expr({ op: 'and', args: [eq(STATE, 'open'), { op: 'or', args: [] }] }),
+        },
+      },
+    },
+  }),
+  // Through a client the member may change, and through a site by a link the admin cannot see.
+  role(CHANGES, 'x_changes', {
+    rules: {
+      [JOB]: {
+        read: {
+          allow: true,
+          via: [
+            { field: CLIENT_REF, action: 'update' },
+            { field: SITE_REF },
+            { field: HIDDEN_REF, action: 'update' },
+          ],
+        },
+      },
+      [CLIENT]: { read: yes, update: { allow: true, when: expr(eq(CLIENT_NAME, 'Acme')) } },
+      [SITE]: { read: yes, update: yes },
+    },
   }),
   role(BROKEN, 'x_broken', {
     rules: { [JOB]: { read: { allow: true, when: expr(eq(NOTE, 'broken below')) } } },
@@ -396,6 +449,7 @@ describe('access.explain', () => {
     expect(actionOf(open, 'read')).toEqual({
       action: 'read',
       allow: true,
+      condition: 'lines',
       conditions: [isOpen],
       holds: null,
       branches: [],
@@ -549,6 +603,7 @@ describe('access.explain', () => {
       expect(actionOf(held, 'read')).toEqual({
         action: 'read',
         allow: true,
+        condition: 'lines',
         conditions: [{ path: '', field: null, op: 'gt', values: null }],
         holds: null,
         branches: [],
@@ -592,6 +647,7 @@ describe('access.explain', () => {
     expect(actionOf(broken, 'read')).toEqual({
       action: 'read',
       allow: false,
+      condition: 'lines',
       conditions: [{ path: '', field: null, op: 'eq', values: null }],
       holds: false,
       branches: [],
@@ -726,6 +782,91 @@ describe('access.explain', () => {
     // Through a client the member does not see only the hidden secret is left to decide.
     const none = await explain(unlucky(), { recordId: jobs.none });
     expect([actionOf(none.total, 'read').holds, none.record?.visible]).toEqual([null, null]);
+  });
+
+  it('says which role gives a right in the workspace, whatever type is asked about', async () => {
+    const config = [
+      'config.edit.data',
+      'config.edit.pages',
+      'config.edit.roles',
+      'config.edit.workflows',
+      'config.publish',
+      'customize',
+    ];
+    await hold(unlucky(), [GRANTED, NEVER, OPEN]);
+    for (const input of [{}, { recordId: jobs.open }, { typeId: CLIENT }]) {
+      const e = await explain(unlucky(), input);
+      expect(roleOf(e, GRANTED).grants).toEqual(config);
+      expect(roleOf(e, NEVER).grants).toEqual(['manageMembers']);
+      expect(roleOf(e, OPEN).grants).toEqual([]);
+      expect(e.total.grants).toEqual([...config, 'manageMembers']);
+    }
+    // The same as the member's own rights.
+    const me = await app.as(unlucky().session, ws.host).call('me.get');
+    const { grants } = me.data as { grants: Record<string, boolean> };
+    const held = Object.keys(grants).filter((key) => grants[key]);
+    expect(held.sort()).toEqual([...config, 'manageMembers']);
+    await hold(unlucky(), []);
+    expect((await explain(unlucky())).total.grants).toEqual([]);
+  });
+
+  it('says whether the lines shown are all that limits an action', async () => {
+    await hold(unlucky(), [OPEN, NEVER]);
+    const e = await explain(unlucky(), { recordId: jobs.open });
+    expect(actionOf(roleOf(e, OPEN), 'update').condition).toBe('none');
+    expect(actionOf(roleOf(e, OPEN), 'delete').condition).toBe('none');
+    // The rule holds on no record and there is nothing to show for it: never a plain yes.
+    expect(actionOf(roleOf(e, NEVER), 'read')).toMatchObject({
+      allow: true,
+      condition: 'other',
+      conditions: [],
+      holds: false,
+    });
+    expect(actionOf(e.total, 'read').condition).toBe('other');
+    expect(actionOf(e.total, 'update').condition).toBe('none');
+    await hold(unlucky(), [HALF_SHOWN]);
+    const half = await explain(unlucky(), { recordId: jobs.open });
+    for (const r of [roleOf(half, HALF_SHOWN), half.total]) {
+      expect(actionOf(r, 'read')).toMatchObject({
+        condition: 'other',
+        conditions: [{ path: 'and.0', field: STATE }],
+        holds: false,
+      });
+    }
+    // A condition that never holds beside a link: the link alone would read as a yes.
+    await hold(unlucky(), [LINK_NEVER]);
+    const never = await explain(unlucky(), { recordId: jobs.linked });
+    for (const r of [roleOf(never, LINK_NEVER), never.total]) {
+      expect(actionOf(r, 'read')).toMatchObject({
+        condition: 'other',
+        holds: false,
+        branches: [{ field: CLIENT_REF, holds: false }],
+      });
+    }
+    await hold(unlucky(), [OPEN, LINKED]);
+    const both = await explain(unlucky());
+    expect(actionOf(roleOf(both, LINKED), 'read').condition).toBe('lines');
+    expect(actionOf(both.total, 'read').condition).toBe('lines');
+  });
+
+  it('says that a link asks for the right to change the linked record, where the admin sees it', async () => {
+    await hold(unlucky(), [CHANGES]);
+    const e = await explain(unlucky(), { recordId: jobs.linked });
+    for (const r of [roleOf(e, CHANGES), e.total]) {
+      expect(actionOf(r, 'read').condition).toBe('lines');
+      expect(actionOf(r, 'read').branches).toEqual([
+        { field: CLIENT_REF, holds: true, action: 'update' },
+        { field: SITE_REF, holds: false },
+        { field: null, holds: null },
+      ]);
+    }
+    expect(JSON.stringify(e)).not.toContain(HIDDEN_REF);
+    const gone = await explain(unlucky(), { recordId: jobs.none });
+    expect(actionOf(gone.total, 'read').branches[0]).toEqual({
+      field: CLIENT_REF,
+      holds: false,
+      action: 'update',
+    });
   });
 
   it('names a role variable of too many ids', async () => {

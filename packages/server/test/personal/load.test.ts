@@ -3,7 +3,7 @@
 // those of the product are empty; each context is one the request path made, and what goes over the
 // wire is asked of the real procedure.
 import type { PersonalAnswer } from '@erp/api-contract';
-import { appIds, type PersonalOwn, type ResolvedConfig } from '@erp/config';
+import { appIds, mustStay, type PersonalOwn, type ResolvedConfig } from '@erp/config';
 import { ownRows, type PersonalUser, personalUser, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -48,7 +48,6 @@ afterAll(removeSupportStaff);
 const CASE_MS = 60_000;
 const HOUR = 3_600_000;
 const EVERYTHING = { layout: true, fields: true, pages: true, share: 'users_and_teams' };
-const EMPTY = { can: EVERYTHING, layouts: {}, keep: [], fields: [], pages: [] };
 const ALL_MARKS = { layout: true, fields: true, pages: true };
 const NO_MARKS = { layout: false, fields: false, pages: false };
 
@@ -68,6 +67,12 @@ const without = (ctx: TenantContext, ...parts: readonly string[]): TenantContext
   });
 const load = (ctx: TenantContext, options?: LoadPersonalOptions, config = ctx.config) =>
   loadPersonal(ctx, config, options);
+
+/** What `who` is told who arranged nothing: `keep` is all that must stay in their app (TUP1S05). */
+const nothingOf = async (who: Person) => {
+  const { config } = await w.contextOf(who);
+  return { can: EVERYTHING, layouts: {}, keep: [...mustStay(config, [])], fields: [], pages: [] };
+};
 
 /** `config.resolved` as its handler answers, before the contract copies the answer. */
 const resolved = (ctx: RequestContext) =>
@@ -183,6 +188,7 @@ describe('config.resolved and what the user made of the app', () => {
   });
 
   it('load: a user without a row is told what they may do, and no part is asked', async () => {
+    const EMPTY = await nothingOf(viewer);
     const { parts, asked } = filled();
     expect(await load(await w.contextOf(viewer), { parts })).toEqual(EMPTY);
     expect(asked).toEqual([]);
@@ -190,6 +196,7 @@ describe('config.resolved and what the user made of the app', () => {
   });
 
   it('load: a row with one mark asks that part alone', async () => {
+    const EMPTY = await nothingOf(w.owner);
     const { userId } = w.owner;
     for (const only of ['fields', 'pages', 'layout'] as const) {
       await mark(w.a.db, userId, { ...NO_MARKS, [only]: true });
@@ -231,7 +238,7 @@ describe('config.resolved and what the user made of the app', () => {
       }
     }
     expect(answer).toEqual({
-      ...{ can: EVERYTHING, keep: [], fields: [field] },
+      ...{ can: EVERYTHING, keep: [...mustStay(ctx.config, [])], fields: [field] },
       pages: [{ id: userId, title: `page of ${userId}`, position: 1 }],
       layouts: { navigation: { root: { order: [userId], hidden: [userId] } } },
     });
@@ -444,6 +451,7 @@ describe('config.resolved and what the user made of the app', () => {
   });
 
   it('load: a part that asks the settings, or reads, waits for no second connection', async () => {
+    const EMPTY = await nothingOf(w.owner);
     await mark(w.a.db, w.owner.userId, ALL_MARKS);
     const ctx = await w.contextOf(w.owner);
     let opened = 0;
@@ -502,7 +510,13 @@ describe('config.resolved and what the user made of the app', () => {
     const restricted = like(ctx, {
       runtime: { ...runtime, billing: { ...runtime.billing, stage: 'restricted' } },
     });
-    const readOnly = await resolved(restricted);
+    const given = await resolved(restricted);
+    // No form of that stage can be saved, so no field has to stay in one (TUP1S05); all else is alike.
+    expect(given.personal?.keep).toEqual([...mustStay(readOnlyView(ctx.config), [])]);
+    expect(answer.personal?.keep).toEqual([...mustStay(ctx.config, [])]);
+    expect(answer.personal?.keep.length).toBeGreaterThan(0);
+    const keep = answer.personal?.keep;
+    const readOnly = { ...given, personal: { ...given.personal, keep } };
     expect(readOnly.personal).toEqual(answer.personal);
     // The view of that stage is made for each answer: its parts are the very ones of before.
     expect(readOnly.config.pages).toBe(ctx.config.pages);
@@ -513,6 +527,7 @@ describe('config.resolved and what the user made of the app', () => {
   });
 
   it('load: two of one role, one after the other: nothing of the first reaches the second', async () => {
+    const EMPTY = await nothingOf(w.colleague);
     const { owner, colleague } = w;
     const { db } = w.a;
     await mark(db, owner.userId, ALL_MARKS);
@@ -607,11 +622,17 @@ describe('config.resolved and what the user made of the app', () => {
           true,
           true,
         ]);
-        expect((await load(ctx))?.keep).toEqual([nested, item]);
-        expect((await answered(viewer)).personal?.keep).toEqual([nested, item]);
+        // The whole set, not the marks alone (TUP1S05): what holds them and what a form needs too.
+        const stay = (config: ResolvedConfig, kept: string[]) => [...mustStay(config, kept)];
+        const whole = stay(ctx.config, [nested as string, item]);
+        expect(whole).toEqual(expect.arrayContaining([nested, item, root?.id]));
+        expect((await load(ctx))?.keep).toEqual(whole);
+        expect((await answered(viewer)).personal?.keep).toEqual(whole);
+        for (const id of [elsewhere, page]) expect(whole).not.toContain(id);
         // Another user's app, without the item: its id is not told.
         const cut = { ...ctx.config, navigation: [] };
-        expect((await load(ctx, {}, cut))?.keep).toEqual([nested]);
+        expect((await load(ctx, {}, cut))?.keep).toEqual(stay(cut, [nested as string]));
+        expect((await load(ctx, {}, cut))?.keep).not.toContain(item);
         const empty = { ...ctx.config, navigation: [], pages: [] };
         expect((await load(ctx, {}, empty))?.keep).toEqual([]);
       } finally {

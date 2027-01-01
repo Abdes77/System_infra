@@ -4,7 +4,7 @@
 // the arrow keys move the highlighted option, Enter toggles it, Escape closes the list). It draws
 // at most `PAGE` options, the window around the highlighted one, so 500 roles cost no more than
 // 8; "Showing x of y" says there are more. Choosing more than `max` is refused with a message.
-import type { LocalizedText, RoleAudience } from '@erp/config';
+import { isPortalRole, type LocalizedText, type RoleAudience } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { Badge, Button, cn, Input } from '@erp/ui';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -159,7 +159,7 @@ export function RolePicker({
           {value.map((id, index) => {
             const role = byId.get(id);
             const name = role ? nameOf(role) : id;
-            const marked = role?.audience === 'portal';
+            const marked = role !== undefined && isPortalRole(role);
             const spoken = marked ? t('portal.markedName', { name }) : name;
             return (
               <li key={id} data-role-id={id}>
@@ -259,9 +259,7 @@ export function RolePicker({
                     id={optionId(r.id)}
                     role="option"
                     aria-selected={on}
-                    aria-label={
-                      r.audience === 'portal' ? t('portal.markedName', { name }) : undefined
-                    }
+                    aria-label={isPortalRole(r) ? t('portal.markedName', { name }) : undefined}
                     aria-disabled={!on && value.length >= max ? true : undefined}
                     aria-posinset={start + i + 1}
                     aria-setsize={matches.length}
@@ -283,7 +281,7 @@ export function RolePicker({
                       {on ? '✓' : ''}
                     </span>
                     <span className="min-w-0 truncate">{name}</span>
-                    {r.audience === 'portal' ? <PortalMark /> : null}
+                    {isPortalRole(r) ? <PortalMark /> : null}
                     {name !== r.key ? (
                       <span className="ms-auto text-xs text-muted-foreground">{r.key}</span>
                     ) : null}

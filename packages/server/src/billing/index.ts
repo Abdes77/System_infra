@@ -1,9 +1,10 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
 // subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
-import { platformApi, type TenantRuntime } from '@erp/db';
+import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
+import { workspaceEndOf } from './end.ts';
 import { allowanceIn } from './state.ts';
-import { subscriptionSeats } from './store.ts';
+import { seatsAndEnd, subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
 export {
@@ -13,6 +14,15 @@ export {
   toStripe,
 } from '../adapters/stripe-decimals.ts';
 export { type BeyondInput, billedBeyondOf } from './beyond.ts';
+export {
+  type Cancelled,
+  cancelWorkspace,
+  type EndChanged,
+  EndRefused,
+  type RecordEnd,
+  resumeWorkspace,
+} from './cancel.ts';
+export { END_ASKED, END_TAKEN_BACK, type EndAction, endRecorder } from './cancel-record.ts';
 export {
   type AppliedChange,
   applyPlanChange,
@@ -54,6 +64,7 @@ export {
   type GoesOn,
   goOnAfterOpening,
 } from './closing.ts';
+export { endFacts, workspaceEndOf } from './end.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,
@@ -122,7 +133,7 @@ export {
   lockExemptFeaturesOf,
   tenantAllowance,
 } from './state.ts';
-export { customerOfTenant, subscriptionEndsAt, subscriptionSeats } from './store.ts';
+export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,
@@ -196,4 +207,21 @@ export async function seatsInForce(tenantId: string): Promise<number | null> {
     platformApi().billing_state(tenantId),
   ]);
   return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
+}
+
+/**
+ * `tenantLimits` for the member's request path, and what a workspace that is cancelled or shut is
+ * (`WorkspaceEnd`; null for every other one). Who pays and stays costs no question more: the seats come with
+ * the answer whether a cancellation is stored.
+ */
+export async function tenantLimitsAndEnd(
+  tenantId: string,
+  runtime: Pick<TenantRuntime, 'limits'>,
+  billing: Promise<Pick<BillingState, 'stage'>>,
+): Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }> {
+  const [{ seats, cancelled }, { stage }] = await Promise.all([seatsAndEnd(tenantId), billing]);
+  return {
+    limits: limitsWithSeats(runtime.limits, seats),
+    end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
+  };
 }

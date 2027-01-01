@@ -502,9 +502,10 @@ for (const db of tenantDatabases()) {
       closed(async (w) => {
         const before = await rowsOf(w.tenant);
         expect(Object.values(before).filter((rows) => rows === '[]')).toEqual([]);
-        await withConn('admin', db.target, (c) =>
-          c.query('select tenant_fn.purge_tenant($1::uuid)', [w.tenant]),
-        );
+        await withConn('admin', db.target, async (c) => {
+          await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [w.tenant]);
+          await c.query('select tenant_fn.purge_tenant($1::uuid)', [w.tenant]);
+        });
         const after = await rowsOf(w.tenant);
         expect(Object.values(after)).toEqual(Object.values(before).map(() => '[]'));
       }));

@@ -164,6 +164,8 @@ describe('a closed tenant', () => {
   it.each([
     ['ends', { ended: false, at: '2026-12-20T10:00:00.000Z' }],
     ['ended', { ended: true, at: null }],
+    // Over, and a debt decides: no day is answered, so none is named.
+    ['ended', { ended: false, at: null, cancelled: true }],
   ] as const)(
     'says before it opens what happens to its payment: %s',
     async (what, subscription) => {
@@ -193,6 +195,23 @@ describe('a closed tenant', () => {
       await click(confirm());
       expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
         `${tx('reopen.said')} ${tx(`reopen.after.${subscription}`)}`,
+      );
+    },
+  );
+
+  it.each(['ended', undefined])(
+    'that stays shut says that nobody can use it yet, not that it reaches its members (%s)',
+    async (subscription) => {
+      stored = closed({ reopen: { needsUntil: false, deletionStarted: false } });
+      reopened = async () => ({ id: 't1', shut: true, subscription });
+      const host = await draw();
+      await click(button(host, tx('reopen.open')));
+      expect(dialog().textContent).not.toContain('Billing tab does not show');
+      await type(reason(), 'x');
+      await click(confirm());
+      const after = subscription ? ` ${tx(`reopen.after.${subscription}`)}` : '';
+      expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
+        `${tx('reopen.saidShut')}${after}`,
       );
     },
   );

@@ -15,7 +15,7 @@
 // step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import { authDb, countLeavingAnew, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
@@ -67,6 +67,7 @@ import {
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
 import { endOwnSession, SIGN_OUT_UNCOUNTED } from './sign-out.ts';
+import { browserAfter } from './signin-browser.ts';
 import {
   authenticatorNotice,
   gateSession,
@@ -98,7 +99,7 @@ import { deployedMethods } from './signin-methods.ts';
 import { oauthProviders } from './signin-providers.ts';
 import { settlingTwoFactor, widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
-import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
+import { noting, notingAuthDb, notingWrite, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 /**
@@ -167,6 +168,22 @@ interface VerificationReader {
 }
 
 const appDomain = (): string => domainOf('localhost');
+
+/**
+ * Records a membership the library has written. In the same transaction the person's own things are
+ * no longer counted as those of somebody who left, so their 30 days begin anew when they leave again,
+ * also when no run of the sweep meets them before (../personal/sweep.ts). Every way in that goes
+ * through the library comes here; a restore writes memberships itself and does the same.
+ */
+function recordJoining(
+  member: { id: string; organizationId: string; userId: string },
+  actor: RequestActor,
+): Promise<void> {
+  const { id, organizationId, userId } = member;
+  return recordChange(organizationId, actor, 'member.add', id, { userId }, (tx) =>
+    countLeavingAnew(tx, userId),
+  );
+}
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
 export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
@@ -365,6 +382,7 @@ function secondFactorPlugin(
               sendNotice,
               tenantOf,
             );
+            await noting(() => browserAfter(ctx));
           }),
         },
       ],
@@ -731,6 +749,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
         handoffId: { type: 'string', required: false, input: false },
+        /** The session this sign-in began with in the browser (platform migration 1291). */
+        browserId: { type: 'string', required: false, input: false },
         // The normalised hostname the session was created on (design 2.7): deactivating a custom
         // domain ends the sessions of that name. Set by the hook below only.
         host: { type: 'string', required: false, input: false },
@@ -797,7 +817,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
-        await endOwnSession(ctx);
+        await endOwnSession(ctx, (token) =>
+          notingWrite(() => platformApi().signin_sign_out(token)),
+        );
         guardBodies(ctx);
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
@@ -965,13 +987,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             });
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            await recordJoining(member, await currentActor(user.id));
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -1080,9 +1096,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                 invitation.id,
                 { email: invitation.email },
               );
-              await recordChange(member.organizationId, actor, 'member.add', member.id, {
-                userId: member.userId,
-              });
+              await recordJoining(member, actor);
               recorded = true;
               await giveInvited(invitation, member, actor);
             } catch (error) {

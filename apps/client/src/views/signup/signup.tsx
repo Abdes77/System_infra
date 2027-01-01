@@ -3,15 +3,16 @@
 // A link may name an offer, a plan and seats. Before any button that confirms, the terms of
 // `signup.terms` are shown (`terms.ts`, `terms-section.tsx`); `start` is told what was seen. A
 // trial without a card is confirmed with a code (`trial-code.tsx`).
+// Where signing up is switched off a sentence says so instead of the form (`signup-off.tsx`).
+import { newId } from '@erp/db/id';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { api, emitAppEvent, needsSecondFactor } from '../../api';
-import { secondFactorHref } from '../../next-path';
+import { api, emitAppEvent, forgetFetched, needsSecondFactor } from '../../api';
+import { secondFactorTo } from '../../next-path';
 import { goTo } from '../../outgoing';
-import { showSwitch } from '../login';
-import { forgetFetched } from '../root';
+import { showSwitch } from '../show-switch';
 import { AccountForm } from './account-form';
 import type { Asked } from './asked';
 import { TermsView } from './offer-terms';
@@ -29,10 +30,11 @@ import {
   suggestSubdomain,
 } from './rules';
 import { SignedInAs } from './signed-in-as';
+import { SignupOff, saysSignupOff } from './signup-off';
 import { mayConfirm, seenOf, type Terms, useTerms } from './terms';
 import { TermsSection } from './terms-section';
 import { type Resent, TrialCode } from './trial-code';
-import { type Account, mustSignIn, sessionAccount } from './who';
+import { type Account, mustSignIn, onOtherTabs, sessionAccount } from './who';
 
 type Step = 'checking' | 'unreachable' | 'signin' | 'workspace';
 /** What follows the workspace step when there is something to read or confirm first. */
@@ -140,6 +142,20 @@ async function signedIn(): Promise<boolean | 'second-factor' | null> {
   }
 }
 
+/**
+ * Whether signing up is switched off here. `signup.status` says so to anybody signed in before it
+ * looks at the id, so it is asked with one that no signup has: "not found" is the answer while it is
+ * on. Any other failure says nothing of it, and `start` answers for itself.
+ */
+async function askSignupOff(): Promise<boolean> {
+  try {
+    await api.signup.status({ signupId: newId() });
+    return false;
+  } catch (error) {
+    return saysSignupOff(error);
+  }
+}
+
 export function SignupPage({
   cancelled,
   asked,
@@ -164,6 +180,9 @@ export function SignupPage({
   const [offer, setOffer] = useState(link.offer ?? '');
   const [plan, setPlan] = useState(link.plan);
   const [after, setAfter] = useState<After>(null);
+  /** Whether signing up is on here: asked once, when the workspace step first opens. */
+  const [signup, setSignup] = useState<'unasked' | 'on' | 'off'>('unasked');
+  const asking = useRef(false);
   const [problem, setProblem] = useState<Problem>(null);
   const [limit, setLimit] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -183,7 +202,7 @@ export function SignupPage({
           seats: seatCount,
         }
       : null,
-    step === 'workspace' && !after,
+    step === 'workspace' && signup === 'on' && !after,
   );
   const { terms, reset: resetTerms } = read;
   const readRefusal =
@@ -199,6 +218,7 @@ export function SignupPage({
   /** Where a sign-in in two steps comes back to: this page, with what its address names. */
   const here = signupHref(asked, cancelled);
   const reading = useRef<HTMLDivElement>(null);
+  const offText = useRef<HTMLParagraphElement>(null);
   const returning = useRef(false);
   /** What takes the focus when the form is back: its button, or the field that was refused. */
   const returnTo = useRef<RefObject<HTMLElement | null>>(submit);
@@ -272,7 +292,7 @@ export function SignupPage({
     setStep('checking');
     // Neither rejects: a failed request is "nobody can say".
     void Promise.all([signedIn(), sessionAccount()]).then(([yes, user]) => {
-      if (yes === 'second-factor') return router.history.replace(secondFactorHref(way.current));
+      if (yes === 'second-factor') return router.history.replace(secondFactorTo(way.current));
       if (yes) return enter(user);
       // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
       // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
@@ -281,20 +301,25 @@ export function SignupPage({
   }, [enter, router]);
   useEffect(check, [check]);
 
-  // Somebody comes back to this tab, or the browser shows the page again as it was left: when
-  // another user signed in meanwhile, the entries, terms and payment page before are not theirs; and
-  // when nobody is signed in any more, the terms and the code step ask for the sign-in.
+  /** Asks who is signed in, for what the other tabs tell; `left`: one of them told of a sign-out. */
+  const told = useRef((_left: boolean) => {});
+  // Somebody comes back to this tab, the browser shows the page again as it was left, or another
+  // tab tells of a sign-in or a sign-out: when another user signed in meanwhile, the entries, terms
+  // and payment page before are not theirs; and when nobody is signed in any more, the terms and the
+  // code step ask for the sign-in.
   useEffect(() => {
-    const look = async () => {
-      if (document.visibilityState !== 'visible' || owner.current === undefined) return;
+    const ask = async (left: boolean) => {
+      if (owner.current === undefined) return;
       question.current += 1;
       const mine = question.current;
       const user = await sessionAccount();
       if (user === undefined || mine !== question.current) return;
-      // The session ended elsewhere: past the form, no address, payment or code field of the one
-      // before stays. What they typed does, for them alone (`enter`). The form itself stays open,
-      // without the address: it leads to no payment, and sending it asks who is signed in.
       if (user === null) {
+        // A sign-out in another tab: as by the button here, nothing stays.
+        if (left) return signedOutHere();
+        // The session only ended: past the form, no address, payment or code field of the one
+        // before stays. What they typed does, for them alone (`enter`). The form itself stays open,
+        // without the address: it leads to no payment, and sending it asks who is signed in.
         if (step !== 'workspace') return;
         return after ? refuse('signedOut') : setEmail(null);
       }
@@ -304,9 +329,15 @@ export function SignupPage({
       setProblem(null);
       setStep('workspace');
     };
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) void look();
+    const look = () => {
+      if (document.visibilityState === 'visible') void ask(false);
     };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) look();
+    };
+    // The sign-in step shows nobody, and somebody may be typing there: it waits until it is looked
+    // at again. A tab that is not looked at asks too: it would show the one before when it is.
+    told.current = (left) => void (step === 'workspace' && ask(left));
     document.addEventListener('visibilitychange', look);
     window.addEventListener('pageshow', restored);
     return () => {
@@ -314,13 +345,27 @@ export function SignupPage({
       window.removeEventListener('pageshow', restored);
     };
   });
+  useEffect(() => onOtherTabs((left) => told.current(left)), []);
+
+  useEffect(() => {
+    if (step !== 'workspace' || asking.current) return;
+    asking.current = true;
+    // A refusal of `start` that came first stays.
+    void askSignupOff().then((off) =>
+      setSignup((now) => (now === 'unasked' ? (off ? 'off' : 'on') : now)),
+    );
+  }, [step]);
 
   // The focus follows: to the terms or the message when they appear, back to the button after, and
   // into the form when the visitor signed in on this page.
   const afterStep = after?.step;
   useEffect(() => {
-    if (step !== 'workspace') return;
-    if (afterStep) {
+    if (step !== 'workspace' || signup === 'unasked') return;
+    if (signup === 'off') {
+      // Not at a first opening, which moves nothing.
+      if (returning.current) offText.current?.focus();
+      returning.current = false;
+    } else if (afterStep) {
       returning.current = true;
       reading.current?.focus();
     } else if (returning.current) {
@@ -328,7 +373,7 @@ export function SignupPage({
       returnTo.current.current?.focus();
       returnTo.current = submit;
     }
-  }, [step, afterStep]);
+  }, [step, signup, afterStep]);
 
   // The button is disabled while `start` runs, which drops its focus: a refusal gives it back.
   useEffect(() => {
@@ -337,15 +382,25 @@ export function SignupPage({
     }
   }, [problem, busy]);
 
-  // A session that ended or lacks its second factor shows itself at this question first.
+  /** Switched off since the form opened: nothing of it can be sent any more. */
+  const turnOff = useCallback(() => {
+    returning.current = true;
+    setProblem(null);
+    setAfter(null);
+    setSignup('off');
+  }, []);
+
+  // A session that ended or lacks its second factor shows itself at this question first, and so
+  // does a sign-up that was switched off.
   useEffect(() => {
     if (read.error === undefined) return;
-    if (needsSecondFactor(read.error)) router.history.replace(secondFactorHref(way.current));
+    if (needsSecondFactor(read.error)) router.history.replace(secondFactorTo(way.current));
+    else if (saysSignupOff(read.error)) turnOff();
     else if (mustSignIn(read.error)) {
       setProblem('signedOut');
       setStep('signin');
     }
-  }, [read.error, router]);
+  }, [read.error, router, turnOff]);
 
   // New terms after a refusal take the focus, so they are read before the next decision; so does
   // the message that they could not be read, for the button lost the focus while `start` ran.
@@ -367,7 +422,7 @@ export function SignupPage({
     returnTo.current = fields.name;
     setProblem(null);
     const [yes, user] = await Promise.all([signedIn(), sessionAccount()]);
-    if (yes === 'second-factor') return router.history.replace(secondFactorHref(here));
+    if (yes === 'second-factor') return router.history.replace(secondFactorTo(here));
     // What the address named stays in the form: from here on it is this user's.
     enter(user);
   }
@@ -381,6 +436,7 @@ export function SignupPage({
   }
 
   function refuse(found: NonNullable<Problem>, bound?: string) {
+    if (found === 'selfSignupOff') return turnOff();
     if (found === 'termsChanged') {
       setProblem(null);
       setChanged(true);
@@ -436,7 +492,7 @@ export function SignupPage({
         if (owner.current !== mine) throw new UserChanged();
         // Signed in, but not with the second factor that is asked for: signing in here again would
         // end at the same refusal.
-        if (needsSecondFactor(error)) router.history.replace(secondFactorHref(here));
+        if (needsSecondFactor(error)) router.history.replace(secondFactorTo(here));
         throw mustSignIn(error) ? new SignedOut() : error;
       });
     if (owner.current !== mine) throw new UserChanged();
@@ -485,7 +541,7 @@ export function SignupPage({
     } catch (error) {
       const { found, limit: bound } = refusalOf(error);
       if (found === 'tooManyCodes' || found === 'tooManyTries') return found;
-      if (found === 'selfSignupOff' || found === 'generic') return found;
+      if (found === 'generic') return found;
       // A refusal of an entry is shown where the entry can be changed.
       const field = FIELD_OF[found];
       if (field) returnTo.current = fields[field];
@@ -511,7 +567,6 @@ export function SignupPage({
       </p>
     ) : null;
   const invalid = (field: FieldName) => shownProblem !== null && FIELD_OF[shownProblem] === field;
-  const off = shownProblem === 'selfSignupOff';
   // The other refusals of `terms` are said where the terms would stand.
   const sectionProblem =
     readRefusal && !FIELD_OF[readRefusal.found] && readRefusal.found !== 'signedOut'
@@ -545,6 +600,8 @@ export function SignupPage({
         </div>
       );
     }
+    if (step === 'workspace' && signup === 'unasked') return loading;
+    if (step === 'workspace' && signup === 'off') return <SignupOff textRef={offText} />;
     if (step === 'workspace' && after) {
       if (after.step === 'terms-code') {
         return (
@@ -556,6 +613,7 @@ export function SignupPage({
             onResend={() => resend(after.shown)}
             onBack={() => setAfter(null)}
             onSignedOut={() => refuse('signedOut')}
+            onSignupOff={turnOff}
           />
         );
       }
@@ -625,7 +683,7 @@ export function SignupPage({
   function workspaceForm() {
     return (
       <form onSubmit={submitWorkspace} className="flex flex-col gap-4">
-        <fieldset disabled={off} className="flex min-w-0 flex-col gap-4">
+        <fieldset className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="workspace-name">{t('billing:signup.workspaceName')}</Label>
             <Input
@@ -758,7 +816,7 @@ export function SignupPage({
           type="submit"
           ref={submit}
           className="aria-disabled:opacity-50 max-md:h-11"
-          disabled={busy || off}
+          disabled={busy}
           aria-disabled={unavailable || undefined}
           aria-describedby={
             unavailable ? (invalid('seats') ? 'seats-error' : 'signup-terms') : undefined
@@ -785,7 +843,7 @@ export function SignupPage({
             <SignedInAs email={email} onSignedOut={signedOutHere} />
           </div>
         ) : null}
-        {cancelled && step === 'workspace' && !after ? (
+        {cancelled && step === 'workspace' && signup === 'on' && !after ? (
           <p role="alert" className="mb-4 text-sm text-destructive">
             {t('billing:signup.paymentFailed')}
           </p>

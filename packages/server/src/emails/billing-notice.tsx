@@ -1,7 +1,9 @@
 // The platform's own billing reminder mails (docs/design/part-06.md 4.3 "Background", Q6.43,
 // Q6.44): an overdue payment, a trial that ends soon (`trial_ending` without a card, `trial_card` with
-// one that is charged then, `trial_cancelled` with one that is not), and the entry into `restricted`,
-// `shut` and `closed`. Sent by the job `billing.notice` to the person responsible for payment or the admins.
+// one that is charged then, `trial_cancelled` with one that is not), the entry into `restricted`,
+// `shut` and `closed`, and the end of a cancelled subscription (autobuild/SPEC.md D10): `ending` until when
+// the workspace can be used, `ending_open` until when it stays open though the subscription is over, `ended`
+// that access ended. Sent by the job `billing.notice` to the person responsible for payment or the admins.
 // Texts come from the catalog namespace `billingMail`. No price, amount or card data is in them.
 // The link leads to the billing page on the workspace's host; a closed workspace, or one without
 // a host that resolves to it, gets the mail without a link and a text that says so.
@@ -16,7 +18,10 @@ export type BillingNoticeMailKind =
   | 'trial_cancelled'
   | 'restricted'
   | 'shut'
-  | 'closed';
+  | 'closed'
+  | 'ending'
+  | 'ending_open'
+  | 'ended';
 
 export interface BillingNoticeEmailProps {
   kind: BillingNoticeMailKind;
@@ -26,10 +31,18 @@ export interface BillingNoticeEmailProps {
   link: string | null;
   /**
    * The date the text names: `payment_failed` when the workspace becomes read-only,
-   * the three of a trial when it ends, `restricted` when it can no longer be used. Absent: the
-   * sentence with the date is left out.
+   * the three of a trial when it ends, `restricted` when it can no longer be used, `ending` and
+   * `ending_open` the day access stops, `ended` the day it stopped. Absent: the sentence with the
+   * date is left out.
    */
   date?: Date | null | undefined;
+  /** `trial_cancelled`, `ending` and `ended`: the day the data is kept until; absent: not said. */
+  keepUntil?: Date | null | undefined;
+  /**
+   * `payment_failed`, `restricted` and `shut` of a subscription that is over: the days paying opens the
+   * workspace for; absent: not said.
+   */
+  payOpensDays?: number | null | undefined;
   lang?: string;
 }
 
@@ -84,12 +97,18 @@ function textOf(props: BillingNoticeEmailProps, part: Part): string {
       return emailText(`billingMail.shut.${part}`, lang, v);
     case 'closed':
       return emailText(`billingMail.closed.${part}`, lang, v);
+    case 'ending':
+      return emailText(`billingMail.ending.${part}`, lang, v);
+    case 'ending_open':
+      return emailText(`billingMail.ending_open.${part}`, lang, v);
+    case 'ended':
+      return emailText(`billingMail.ended.${part}`, lang, v);
   }
 }
 
 /**
- * The sentence with the date: `payment_failed`, `restricted` and those of a trial have one; it is
- * left out without a date. The catalog keys are written out for the key check.
+ * The sentence with the date: every kind but `shut` and `closed` has one; it is left out without a
+ * date. The catalog keys are written out for the key check.
  */
 function deadlineOf(props: BillingNoticeEmailProps): string | null {
   if (!props.date) return null;
@@ -104,7 +123,30 @@ function deadlineOf(props: BillingNoticeEmailProps): string | null {
     return emailText('billingMail.trial_cancelled.deadline', lang, v);
   }
   if (props.kind === 'restricted') return emailText('billingMail.restricted.deadline', lang, v);
+  if (props.kind === 'ending') return emailText('billingMail.ending.deadline', lang, v);
+  if (props.kind === 'ending_open') return emailText('billingMail.ending_open.deadline', lang, v);
+  if (props.kind === 'ended') return emailText('billingMail.ended.deadline', lang, v);
   return null;
+}
+
+/** How long the data is kept, of the kinds that say it. */
+function keptOf(props: BillingNoticeEmailProps): string | null {
+  const says =
+    props.kind === 'trial_cancelled' || props.kind === 'ending' || props.kind === 'ended';
+  if (!says || !props.keepUntil) return null;
+  return emailText('billingMail.kept', props.lang ?? 'en', { keep: dayText(props.keepUntil) });
+}
+
+/** What follows the action: of a debt after the end, what paying does; of a cancelled trial, the way back. */
+function afterActionOf(props: BillingNoticeEmailProps): string | null {
+  const lang = props.lang ?? 'en';
+  if (props.kind === 'trial_cancelled') {
+    return emailText('billingMail.trial_cancelled.takeBack', lang, values(props));
+  }
+  const debt =
+    props.kind === 'payment_failed' || props.kind === 'restricted' || props.kind === 'shut';
+  if (!debt || !props.payOpensDays) return null;
+  return emailText('billingMail.payOpens', lang, { days: props.payOpensDays });
 }
 
 export function BillingNoticeEmail(props: BillingNoticeEmailProps) {
@@ -127,11 +169,15 @@ export function BillingNoticeEmail(props: BillingNoticeEmailProps) {
   };
   const withoutLink = props.kind === 'closed' ? common('closedNoLink') : common('noLink');
   const deadline = deadlineOf(props);
+  const kept = keptOf(props);
+  const afterAction = afterActionOf(props);
   return (
     <EmailLayout lang={lang} dir="ltr" preview={t('preview')} heading={t('heading')}>
       <Text style={textStyle}>{t('intro')}</Text>
       {deadline ? <Text style={textStyle}>{deadline}</Text> : null}
+      {kept ? <Text style={textStyle}>{kept}</Text> : null}
       <Text style={textStyle}>{t('action')}</Text>
+      {afterAction ? <Text style={textStyle}>{afterAction}</Text> : null}
       {props.link ? (
         <Button href={props.link} style={button}>
           {common('button')}
@@ -161,5 +207,11 @@ export function billingNoticeSubject(props: BillingNoticeEmailProps): string {
       return emailText('billingMail.shut.subject', lang, v);
     case 'closed':
       return emailText('billingMail.closed.subject', lang, v);
+    case 'ending':
+      return emailText('billingMail.ending.subject', lang, v);
+    case 'ending_open':
+      return emailText('billingMail.ending_open.subject', lang, v);
+    case 'ended':
+      return emailText('billingMail.ended.subject', lang, v);
   }
 }

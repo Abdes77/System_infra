@@ -11,11 +11,11 @@ import { PRINT_LIMITS, type XlsxCell, type XlsxSheet } from '../model.ts';
 import {
   featureOn,
   migrated,
+  offeredNodes,
   type PrintCtx,
   type PrintWalk,
   shows,
   slotNodes,
-  throughNodes,
 } from '../walk.ts';
 import type { ReportDef, ReportSheet } from './common.ts';
 import type { TableSettings } from './settings/table.ts';
@@ -31,7 +31,7 @@ type Visitor = {
 
 /**
  * Walks the page in order with the walk's own rules: hidden nodes and nodes of a feature the
- * tenant lacks are skipped silently, as in `buildTree`; slots and the nodes inside a container
+ * tenant lacks (a tab's too) are skipped silently, as in `buildTree`; slots and the nodes inside a container
  * without a definition are walked.
  */
 function walkReport(root: BlockNode, walk: PrintWalk, visitor: Visitor): void {
@@ -39,7 +39,7 @@ function walkReport(root: BlockNode, walk: PrintWalk, visitor: Visitor): void {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const def = walk.registry.get(node.type) as ReportDef<unknown> | undefined;
     if (!def) {
-      const inside = throughNodes(node);
+      const inside = offeredNodes(node, walk.features);
       // A leaf of another kind (a screen block) is content the workbook lacks; the page's
       // root is the frame, not content.
       if (inside.length === 0 && node !== root) visitor.leftOut();

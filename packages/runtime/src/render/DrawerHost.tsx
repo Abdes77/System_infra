@@ -5,6 +5,7 @@
 // first, also when the drawer is the upper layer.
 import { text, useTranslation } from '@erp/i18n';
 import { InlineActions, Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
 import {
@@ -21,6 +22,7 @@ import { openablePage } from './PageView.tsx';
 
 export function DrawerHost() {
   const rt = useRuntime('DrawerHost');
+  const { personalRoot } = usePersonal();
   const { t, i18n } = useTranslation();
   const page = openablePage(rt, rt.location.query.get(DRAWER_PARAM));
   const onCloseAutoFocus = useFocusReturn(page !== undefined);
@@ -58,7 +60,7 @@ export function DrawerHost() {
           >
             <div data-slot="drawer-page" className="flex flex-col gap-4 px-4 pb-4">
               <InlineActions>
-                <BlockTree node={page.root} />
+                <BlockTree node={personalRoot(page)} />
               </InlineActions>
             </div>
           </OpenPageProvider>

@@ -342,13 +342,10 @@ export function OverviewTab({
           <ReopenTenant
             tenant={tenant}
             canSetTrialEnd={canSetTrialEnd}
-            onSaved={(subscription) =>
-              setSaid(
-                subscription
-                  ? `${t('reopen.said')} ${t(`reopen.after.${subscription}`)}`
-                  : t('reopen.said'),
-              )
-            }
+            onSaved={(subscription, shut) => {
+              const open = t(shut ? 'reopen.saidShut' : 'reopen.said');
+              setSaid(subscription ? `${open} ${t(`reopen.after.${subscription}`)}` : open);
+            }}
           />
           {/* Drawn also while empty, so that a screen reader says what appears in it. */}
           <p

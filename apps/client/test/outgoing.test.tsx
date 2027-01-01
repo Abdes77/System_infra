@@ -10,15 +10,19 @@ import { TenantPicker } from '../src/views/picker';
 import { mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({ handoff: vi.fn() }));
-vi.mock('../src/api', () => ({
+vi.mock('../src/api', async (original) => ({
+  ...(await original<typeof import('../src/api')>()),
   api: { tenants: { handoff: stub.handoff } },
   myTenantsQuery: () => ({
     queryKey: ['tenants'],
-    queryFn: async () => ({ tenants: [{ id: 't1', name: 'Acme', host: 'acme.ws.test' }] }),
+    queryFn: async () => ({ tenants: [{ id: 't1', name: 'Acme', host: 'acme.ws.localhost' }] }),
   }),
   signOut: vi.fn(),
+  errorData: (error: { data?: object }) => error.data ?? {},
+  needsSecondFactor: (error: { data?: { reason?: string } }) =>
+    error.data?.reason === 'second-factor',
 }));
-vi.mock('../src/views/login', () => ({ showSwitch: 'production' }));
+vi.mock('../src/views/show-switch', () => ({ showSwitch: 'production' }));
 
 const REFUSED: [string, unknown][] = [
   ['javascript:', 'javascript:alert(document.domain)'],
@@ -29,6 +33,8 @@ const REFUSED: [string, unknown][] = [
   ['http: to a host that only looks local', 'http://localhost.evil.example/c'],
   ['http: to a host that only ends like a local one', 'http://evillocalhost/c'],
   ['a host in the place of the user name', 'http://localhost@evil.example/c'],
+  ['http: to a name that only begins like this machine', 'http://127.0.0.1.evil.example/c'],
+  ['http: to another address of a network', 'http://192.168.0.1/c'],
   ['a relative address', '/billing'],
   ['an address without a scheme', '//pay.example/c'],
   ['an empty text', ''],
@@ -38,6 +44,7 @@ const ALLOWED = [
   'https://checkout.stripe.example/c/pay/cs_1?a=b%20c#fid%2F1',
   'https://acme.ws.example:8443/x',
   'http://localhost:4242/checkout/cs_1',
+  'http://127.0.0.1:4243/google/authorize?state=x',
   'http://app.localhost:3000/signup',
   'http://acme.ws.localhost:3000/api/handoff/redeem?token=t',
 ];
@@ -78,6 +85,30 @@ describe('the hand-off', () => {
 });
 
 describe('the workspace picker', () => {
+  it.each([
+    [
+      'takes the sign-in along to the workspace that asks for a second factor',
+      { from: 'b1' },
+      '/api/handoff/signin?from=b1',
+    ],
+    ['goes to its sign-in page when the server names none', {}, '/login'],
+  ])('%s', async (_, more, path) => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const page = await mount(<TenantPicker />);
+    stub.handoff.mockRejectedValueOnce(
+      Object.assign(new Error('SIGNIN_REQUIRED'), {
+        code: 'SIGNIN_REQUIRED',
+        data: { reason: 'second-factor', ...more },
+      }),
+    );
+    await act(async () => (page.host.querySelector('button') as HTMLButtonElement).click());
+    await settle();
+    expect(assign).toHaveBeenCalledTimes(1);
+    const url = new URL(String(assign.mock.calls[0]?.[0]));
+    expect(url.pathname + url.search).toBe(path);
+    page.unmount();
+  });
+
   it('says that an address it may not go to could not be opened, and can be tried again', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const page = await mount(<TenantPicker />);

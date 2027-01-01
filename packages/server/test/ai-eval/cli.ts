@@ -19,6 +19,7 @@ import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
 import { runAdsTextEval } from './ads-text/eval.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
+import { runAssistantEval } from './assistant/eval.ts';
 import {
   type EvalKind,
   intakeMapTables,
@@ -98,6 +99,8 @@ export interface ReportRow {
   costPerFile?: PerFile['costPerFile'];
   /** Only for `intake.extract`. */
   reading?: ExtractReading;
+  /** Only for `assistant`: its readings (KAS4 to KAS16) live, else the line that there are none. */
+  assistant?: string[];
 }
 
 /** The tables a live run of `intake.map` maps beside its cases, one a file. */
@@ -576,6 +579,9 @@ export async function runEval(
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
+  if (task === 'assistant') {
+    return runAssistantEval(options, now, { buildRow, reportName, cellOverrides });
+  }
   if (task === 'ads.text') {
     return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
   }

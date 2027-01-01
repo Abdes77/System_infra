@@ -155,6 +155,17 @@ describe('initialVars', () => {
     });
   });
 
+  it('takes no period from a tab whose feature the tenant lacks', () => {
+    const tabs = node(
+      'tabs',
+      { tabs: [{ id: 'off', label: 'Off', feature: 'records.pdf' }] },
+      { slots: { off: [params()] } },
+    );
+    const report = page('p', 'P', tabs, { vars: VARS });
+    expect(initialVars(report, { ...at, features: [] })).toMatchObject({ from: null, to: null });
+    expect(initialVars(report, { ...at, features: ['records.pdf'] })).toMatchObject(JANUARY);
+  });
+
   it('holds the declared variables alone, whatever the bar names', () => {
     const [from, , status] = VARS;
     const bar = { root: node('stack', {}, { children: [params()] }) };

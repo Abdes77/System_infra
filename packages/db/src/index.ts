@@ -99,6 +99,7 @@ export {
   AUDIT_LOG_SOURCE,
   AUDIT_PART_ROWS_MAX,
   AUDIT_TABLES,
+  AUDIT_VIEW,
   type AuditCursor,
   type AuditLogRow,
   type AuditPage,
@@ -109,6 +110,7 @@ export {
   auditDateOf,
   auditListQuery,
   auditPartRows,
+  auditRowStaffNames,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
@@ -141,6 +143,8 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  countLeavingAnew,
+  markNameLater,
   markPersonal,
   type OwnParams,
   ownColumns,
@@ -157,6 +161,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {
@@ -164,6 +169,8 @@ export {
   closeTenantUnless,
   purgeOrder,
   purgeTenantBatch,
+  purgeTenantData,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
   tenantRowsLeft,
@@ -222,7 +229,6 @@ export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
-  purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
 export {

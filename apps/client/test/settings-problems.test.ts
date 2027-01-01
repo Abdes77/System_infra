@@ -68,8 +68,9 @@ const PAGES: Page[] = [
       ['VALIDATION:portal_role', 'portalRole'],
       ['VALIDATION:self', 'self'],
       ['VALIDATION:exceeds_own_rights', 'exceeds'],
+      ['VALIDATION:last_admin', 'lastAdmin'],
+      ['VALIDATION:out_of_range', 'tooManyRoles'],
       ['VALIDATION:rate_limited', 'generic'],
-      ['VALIDATION:last_admin', 'generic'],
       ['CONFLICT', 'generic'],
     ],
   },
@@ -81,6 +82,7 @@ const PAGES: Page[] = [
     texts: en.shell.domain.errors,
     cases: [
       ['CONFLICT:hostname_taken', 'taken'],
+      ['CONFLICT:hostname_proof', 'proof'],
       ['CONFLICT', 'generic'],
       ['CONFLICT:other', 'generic'],
       ['NOT_FOUND', 'notFound'],

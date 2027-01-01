@@ -16,7 +16,7 @@
 // `createSsoSession` makes the session of a single sign-on on a tenant host (tenancy.md §6.1, §6.9)
 // with the same `sessionFor`; such a sign-in is never handed over (`handoffRefusal`).
 import { ID_PATTERN } from '@erp/config';
-import type { Handoff, HandoffProof, SigninProof } from '@erp/db';
+import type { Handoff, HandoffProof, HandoffTicket, SigninProof } from '@erp/db';
 import { getTenantDb, isRegionalDeployment, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
@@ -26,6 +26,7 @@ import { SsoRefused } from '../sso/refusal.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata, isMember } from './members.ts';
+import { browserCookie, joinBrowser } from './signin-browser.ts';
 import {
   limitsFor,
   mustUseSso,
@@ -45,6 +46,8 @@ export interface HandoffSession {
   sessionId: string;
   /** The value of a `Set-Cookie` header for the host the session was made for. */
   setCookie: string;
+  /** The sign-in of the browser it belongs to (./signin-browser.ts); null for a support session. */
+  browserId: string | null;
 }
 
 interface SessionFields {
@@ -100,13 +103,37 @@ async function sessionFor(
     'SameSite=Lax',
   ];
   if (cookie.attributes.secure) parts.push('Secure');
-  const made: HandoffSession = { sessionId: session.id, setCookie: parts.join('; ') };
+  const made: HandoffSession = {
+    sessionId: session.id,
+    setCookie: parts.join('; '),
+    browserId: (session as { browserId?: string | null }).browserId ?? null,
+  };
   tokens.set(made, session.token);
   return made;
 }
 
 /** The token of each session this module made, for `deleteHandoffSession`; never handed out. */
 const tokens = new WeakMap<HandoffSession, string>();
+
+/**
+ * The `Set-Cookie` lines of a session this module made for a person: its own, and the one that names
+ * the browser's sign-in. A hand-off's session carries its sign-in already; one of a single sign-on
+ * (`join`) first joins the one the request's cookies name.
+ */
+export async function sessionCookies(
+  made: HandoffSession,
+  cookieHeader: string | null | undefined,
+  { join, auth }: { join?: boolean; auth?: ClientAuth | undefined } = {},
+): Promise<string[]> {
+  const token = tokens.get(made);
+  const browserId =
+    join && token !== undefined
+      ? await joinBrowser(token, made.browserId, cookieHeader, () =>
+          deleteHandoffSession(made, auth),
+        )
+      : made.browserId;
+  return browserId ? [made.setCookie, browserCookie(browserId, cookieHeader)] : [made.setCookie];
+}
 
 /**
  * Deletes a session `createHandoffSession` or `createSupportSession` made, through the sign-in
@@ -173,6 +200,21 @@ export async function createSsoSession(
       if (!open) throw new SsoRefused('sso_connection_changed');
     },
   );
+}
+
+/**
+ * A `self` hand-off made from the caller's session (`token`), which records where it came from, so that
+ * a sign-out ends both. Null when that session ended meanwhile.
+ */
+export async function handoffFrom(
+  token: string | undefined,
+  userId: string,
+  tenantId: string,
+  proof: SigninProof,
+): Promise<HandoffTicket | null> {
+  if (!token) return null;
+  const ticket = await platformApi().signin_handoff_create(userId, tenantId, proof);
+  return (await platformApi().signin_handoff_from(ticket.id, token)) ? ticket : null;
 }
 
 /** The codes the session hook refuses a session with (./signin-hooks.ts). */

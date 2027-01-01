@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-vilken-lindqvist",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["ändra numret till Lindqvist, det är 031-777 01 02"],
+  "expect": {
+    "answerIncludes": ["Anna", "Peter"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "asksBack": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

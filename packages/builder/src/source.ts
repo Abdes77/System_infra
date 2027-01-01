@@ -21,11 +21,19 @@ type TenantApi = ContractRouterClient<TenantContract>;
  * The part of the tenant API the builder calls. `config` says what of the published configuration
  * the person sees; without it (the staff app) nothing is hidden from them.
  */
-export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
-  Partial<
+export type BuilderApi = Pick<TenantApi, 'builder'> & {
+  me: Pick<TenantApi['me'], 'get'>;
+} & Partial<
     Pick<
       TenantApi,
-      'config' | 'members' | 'aiBuilder' | 'formulas' | 'workflows' | 'people' | 'connections'
+      | 'config'
+      | 'members'
+      | 'aiBuilder'
+      | 'formulas'
+      | 'workflows'
+      | 'people'
+      | 'connections'
+      | 'org'
     >
   >;
 

@@ -311,6 +311,37 @@ const shownSections = (o: Opened) =>
     s.getAttribute('data-section'),
   );
 
+describe('a formula that is taken out', () => {
+  // What kept a role from a calculated field was in part what it was calculated from.
+  it.each([
+    ['with', [...ON, 'access.tags']],
+    ['without', ON],
+  ])(
+    'says %s access.tags that the field is no longer hidden by what it read',
+    async (_, features) => {
+      const o = await open({ features });
+      await editField(o, 'total');
+      const said = () => form(o).querySelector('[data-slot="tags-uncomputed"]')?.textContent;
+      expect(said()).toBeUndefined();
+      const on = get(section(o, 'computed'), 'switch', o.t('data.formula.computed.on'));
+      await press(on);
+      expect(said()).toContain('is no longer hidden or read-only because of the fields it read');
+      expect(said()).toContain('may then see it, with the results already stored in it');
+      expect(form(o).querySelector('[data-slot="tags-computed"]')).toBeNull();
+      await press(on);
+      expect(said()).toBeUndefined();
+    },
+  );
+
+  it('says nothing for a field that was never calculated', async () => {
+    const o = await open({ features: [...ON, 'access.tags'] });
+    await editField(o, 'amount');
+    await turnOn(o, 'computed');
+    await press(get(section(o, 'computed'), 'switch', o.t('data.formula.computed.on')));
+    expect(form(o).querySelector('[data-slot="tags-uncomputed"]')).toBeNull();
+  });
+});
+
 describe('the sections of the field form', () => {
   it('QU05.23 offers each section for its types, closed unless set', async () => {
     const o = await open();
@@ -537,7 +568,7 @@ describe('the sections of the field form', () => {
           initial={draftOf('x_entity', body)}
           taken={new Set()}
           targets={[]}
-          onSubmit={(draft) => submitted.push(draft)}
+          onSubmit={async (draft) => submitted.push(draft) > 0}
           onCancel={() => undefined}
         />
       ),

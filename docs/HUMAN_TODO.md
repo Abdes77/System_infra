@@ -73,8 +73,7 @@ order. Several items change frozen contract files: the owner gave standing conse
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
    - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
-     export their audit log through the API; the page waits for the owner's mockups,
-     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     export their audit log on the page `/settings/audit-log` or through the API), and how to give it to one customer meanwhile (an override in
      the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
@@ -404,7 +403,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -1121,7 +1120,7 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
@@ -1334,17 +1333,17 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
 12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
-12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
+12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand once their day has passed, and leave the automatic deletion off.** The day is `deleteAt` of `lifecycle.retention`: for a customer at least 90 days after the closing or the last day he paid for, whichever is later; for a trial that never paid at least 30 days after the closing. After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once that day has passed (`docs/RUNBOOK.md`, "Delete one tenant"); by hand nothing checks the day. Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
-12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
+12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes); the screens stand since TUI09.
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
-12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
-   - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. With the key `signin.policy` a customer's administrator can REQUIRE a second step at sign-in (an authenticator app or a passkey) for everybody in the workspace, so give that key to a customer only once the version that is live has the pages for new backup codes and for a forgotten password. Both are built: new codes under "Account security", a forgotten password from the sign-in page. Good to know before a customer requires it: the workspace can then not accept Google or Microsoft; nobody is warned when their backup codes run out; and who has lost both the phone and the codes is helped by your staff, in the admin app, with "Remove authenticator" at that member. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+   - Confirm: you signed in with each method on tenant number one, on the sign-in page.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
 
@@ -1375,6 +1374,8 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - Confirm: two API processes given the same store refuse the request after `rate.user` together, not each.
 12.T06C-2 (from T06C, design part 6 section 8; Claude at go-live with the hosting account of `docs/ACCOUNTS.md`, not owner work) **In the host's firewall add a rate limit per network address** on `/api/*` (1,200 a minute) and on `/api/auth/*` (60 a minute). The build has no limit per address in front of the tenant routes, so one address can use up a tenant's `rate.tenant` bucket.
    - Confirm: from one address, request 1,300 times a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
+12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service. The assistant (track TAS1) is a reason to settle this before `LIMITS_ENFORCE=1`: each of its turns holds a place while the model thinks, so with four turns at work the tenant's fifth request, also the one that cancels a turn, waits 2 s and gets `429 TENANT_BUSY`.
+   - Confirm: from one address, send 1,300 `POST` requests a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
 12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 12.T06C-4 (from T06C, before `LIMITS_ENFORCE=1`) **Build the import dialog first.** Before setting `LIMITS_ENFORCE=1`: the import dialog of `autobuild/UI_DEFERRED.md` (track T06C) must call `records.importStart`; until then an import of more than 200 rows from the existing dialog would be refused. When it is built, also let `records.importStart` and `records.importStatus` report the columns of computed fields the import dropped: today only `records.importCsv` names them in `notices` (the value is dropped on every path, but the importer of a large file is not told; adding `notices` there is a contract change).
@@ -1386,7 +1387,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 
 12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
    - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
-12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does. The key lists the page Network in Settings and lets its list be changed.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
 ## Portals
@@ -1761,6 +1762,17 @@ From `docs/design/part-13.md`, section 8.
 
 12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
    - Confirm: the line is in both published texts.
+
+## Part 46: the assistant (track TAS1)
+
+- **46.TAS1-1** (Claude, after item 5.5, the AI key) **Check once with the real model that a turn can go on after a cut**: the calls of the earlier part go back with ids of ours (`done-1`) and without the model's thinking. Set `ANTHROPIC_API_KEY` and `AI_MODEL`, run `pnpm test:live assistant-turn`. Confirm: it passes; a refusal of the message by the provider would show as `ai_request`.
+- **46.TAS1-2** (Claude, after item 5.5, the AI key) **Read the assistant's quality with the real model.** Set `ANTHROPIC_API_KEY` and `AI_MODEL`, run `pnpm ai:eval --task assistant --live` (efforts `high` and `medium`; it saves in seeded workspaces of the test database only) and commit the report in `docs/ai-eval/`. It gives KAS4, KAS5, the live part of KAS6, KAS11 and KAS16; none has been read yet, and without a key the command says "not live" and writes nothing. It asks more than 300 times for each effort and prints how far it is. A message whose permit request got no whole answer (5 seconds, 600 tokens with the thinking) proves nothing, so KAS16 is missed while there is one: then look at the limits of `assistant.permit` first. **`assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets. KAS11 (at most 10 % of 40 requests asked) cannot reach its target with TAS8's closed forms: on the stand-in 40 of 40 are asked.** So it stays off until the owner of that target changes it or a later track finds a safe way to read more. (TAS1S12b)
+- 46.11 (Claude, with 46.TAS1-2; nothing for the owner) (TAS1) **Read with the real model how often the request for a permit is cut.** `assistant.permit` has 600 tokens and 5 seconds, the model's thinking included, at effort `high`. A cut answer gives no permit, so the user is asked and nothing is saved wrongly; but if many are cut, KAS16 is missed. The live run of 46.TAS1-2 names each such case ("proves nothing"). When more than one of ten is cut, set the effort of `assistant.permit` in `packages/server/src/ai/tasks.ts` to `low` and run it again.
+  - Confirm: `pnpm ai:eval --task assistant --live` reports KAS16 as met, with at most one permit message of ten cut.
+- **46.TAS1-3** (**owner**, before the assistant goes into a paid plan) (TAS1) **Put a price on the monthly AI allowance (`ai.tokens_month`) before the key `assistant.core` goes into a plan.** The allowance is how many tokens (the units the AI provider bills) a workspace may use in a month. A calculation, not a measurement, gives about US$ 15 of AI cost per user and month at 10 questions a day on 21 days, about 8 million tokens. A trial has 200,000 tokens a month unless its offer says otherwise: about five questions. Decide the allowance and what a plan costs with it.
+  - Confirm: the plans that include the assistant have an `ai.tokens_month` value that you chose.
+- **46.TAS1-4** (Claude, the keeper; nothing for the owner) **KAS8 is MISSED: the statements of one `send`.** With 5,000 tenants and 1,000,000 turns they take 62 to 150 ms at p95 on a session's machine, whose speed swings by nearly a factor of two (164 statements; 145 ms and 192 statements before the repair); the target stays 50 ms. The other parts of KAS8 are met. What would reach it is a change for every statement of the product, `prepare: true` in `packages/db/src/tenant-db.ts`, which the keeper takes with a review of its own (finding TAS1-V6 of `autobuild/FINDINGS.md`).
+  - Confirm: with that change in `main`, `pnpm kpi:assistant --only KAS8 --gate` exits 0. Until then KAS8 is recorded as missed, never as met.
 
 ## Several databases (track TS6A)
 
@@ -2179,7 +2191,68 @@ Nothing here is needed to start any app; without the two variables a hosted app 
 12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
    - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.
 
+## A customer cancels (track TUI26)
+
+12.TUI26-1 (**Claude**, the conversation that leads going online; Stripe TEST mode only; before the release that
+   holds TUI26) **Try whether Stripe takes an end on a subscription that is `unpaid`.** The code relies on it and
+   only our stand-in has answered so far. No real card, no live key.
+   What the code asks (`setSubscriptionEnd`, `packages/server/src/billing/stripe.ts`), always
+   `POST /v1/subscriptions/<id>` with an `Idempotency-Key`:
+
+   | Name | Parameters | When |
+   | --- | --- | --- |
+   | A | `cancel_at=<seconds>`, `proration_behavior=none` | the older `unpaid` one, to a day after its own current period |
+   | B | `cancel_at_period_end=true` | the same one, when its own period ends late enough; and every running one a customer cancels |
+   | C | `cancel_at=<another day>`, `proration_behavior=none` | an end of A or B is moved |
+   | D | `cancel_at=` (empty) | an end of A or C is taken back |
+   | E | `cancel_at_period_end=false` | an end of B is taken back |
+
+   Prepare:
+   1. In the test account choose what production uses for failed payments: when all retries fail, mark the
+      subscription as unpaid (Settings, Billing, failed payments).
+   2. Make a test clock, a customer on it with a test card that can be attached but is declined when charged, and
+      a monthly subscription U whose first period is free or paid, so that the renewal is what fails. Move the clock
+      past the renewal and all retries, until U is `unpaid` with an open invoice. Note the amount of that invoice.
+   3. Give the same customer a second subscription P with a card that works, `active`, whose period ends later.
+
+   Try, and read the subscription and its invoices back after each:
+   1. A on U, one hour after the end of P's period. **Good:** 200, `cancel_at` is that day, U is still `unpaid`, its
+      invoice is still open with the same amount, and there is no new invoice, invoice item or credit. **Bad:** an
+      error 4xx; U becomes `active` or `canceled` at once; the invoice is voided or changed; something is prorated.
+   2. C on U, 30 days later than before. Good and bad as in 1; only the day moves.
+   3. D on U. **Good:** 200, `cancel_at` is null, the rest as before.
+   4. B on U, then C on U (from "with its period" to a day of its own), then D. **Good:** after C `cancel_at` is the
+      day and `cancel_at_period_end` is false. **Bad:** an error because both fields are named or one was set. Then B
+      and E on U.
+   5. A on U again; move the clock past that day. **Good:** U is `canceled` with `ended_at` on that day,
+      `customer.subscription.deleted` comes, its invoice is still owed, nothing new is charged. Note what became of the
+      open invoice: open, void or uncollectible.
+   6. On P: B, then E, then B, and the clock past its period. **Good:** `canceled` at the end of the period, no further
+      invoice.
+   7. A repeated with the same idempotency key: the same answer, and the header `idempotent-replayed: true`.
+
+   What the code does when the answer is bad:
+   - **A, B or C refused on U:** the customer's cancellation is done all the same, and nobody is shut or charged by
+     it. The wish stays on record (`platform.billing_end_wishes`), staff get the alert `billing_end_refused`, and it
+     is asked for again. Until U has an end, whoever pays the old debt can be charged for U again each period. So a
+     steady refusal is no danger to data or access, but staff would have to end such subscriptions by hand:
+     **report it to the track before the release**; the code then needs another way to end U.
+   - **D or E refused on U:** U would end although the customer goes on, and its debt would no longer be held. Staff
+     get the same alert and take the end back by hand the same day.
+   - **B refused on P:** the customer reads that it did not work, and nothing is stored as cancelled. That stops the
+     release.
+   - **U changes its state, or an invoice is voided or prorated:** that stops the release; the track repairs it.
+   - Confirm: a table with the seven answers (status, `cancel_at`, `cancel_at_period_end`, `ended_at`, the invoice's
+     state) in the release's report, without ids of the account.
+   - In the same sitting, for track TOF2: a change of the **number of seats** on a subscription whose price is
+     **archived**: `items[0][id]` and `items[0][quantity]`, without `price`, with the preview of the invoice first. **Good:**
+     200 and the old price stays. **Bad:** an error about an inactive price. TOF2's own notes say what its code sends
+     and does (`docs/DECISIONS.md`, TOF2S01).
+
 ## Part 43: tests with real visitors and companies
+
+43-1 (**owner** or his staff; no condition for anything; after TAB5 has registered the kinds `price`, `offer` and `plan`) **Write the hard limits of the kinds `price`, `offer` and `plan`** in the admin app (`experiments.limits.save`; the price floor follows C10). Until then the AI applies nothing there, and each test of a price or an offer asks a staff member to confirm its amounts.
+   - Confirm: `experiments.kinds.list` says `complete` for each of the three kinds.
 
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
    1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add, where they are missing (its list names them since 31 December 2026), the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
@@ -2311,3 +2384,10 @@ Set up what those items say; there is nothing more to do for this track.
   - `INCOMPLETE` (exit 3): run again.
   - `FAILED` (exit 1) with any other scenario or reason than the known weakness below: do not switch the inbox's AI on for customers; no baseline is saved. Give the `.run.md` to Claude, who repairs the cause; then run again.
   - Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4). If only these fail, no baseline is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
+
+## Everyday work on customers (track TUI09)
+
+The timeline, the comments, the quote pages with their PDF button and the calendar are built. Their keys start off and are in no plan, and existing customers do not have the new pages yet.
+
+12.TUI09-1 (**owner** decides which plans get them; **Claude** does the rest at go-live) **Decide which plans hold `records.comments`, `records.history`, `calendar.view` and `print.templates`**, with `notifications.inbox` for mentions (without it a mention tells nobody). Then publish the CRM template and offer the upgrade to existing customers (`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
+   - Confirm: in a test workspace on such a plan, a deal shows "Latest activity", a mention reaches the other member's inbox, a quote gives a PDF and "Calendar" stands in the menu.

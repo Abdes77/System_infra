@@ -160,12 +160,12 @@ describe('what no choice stands for', () => {
       },
       [CONTACT]: { read: { allow: false }, actions: { export: { allow: false } } },
     };
-    const { create: _refused, ...held } = rules[QUOTE] as TypeRule;
+    const held = rules[QUOTE] as TypeRule;
     for (const action of RULE_ACTIONS)
       for (const reach of REACHES) {
         const after = setReach(rules, QUOTE, action, reach, [F1]);
         const { [action]: _chosen, ...others } = after[QUOTE] ?? {};
-        const { [action]: _before, ...same } = held as TypeRule;
+        const { [action]: _before, ...same } = held;
         expect(others, `${action} ${reach}`).toEqual(same);
         expect(after[CONTACT]).toEqual(rules[CONTACT]);
       }
@@ -178,6 +178,24 @@ describe('what no choice stands for', () => {
       ...rules,
       [QUOTE]: { ...held, fields: { ...held.fields, [F1]: 'readonly' } },
     });
+  });
+
+  it('is a rule that allows nothing: it stays as it is until another is chosen', () => {
+    const refused = { allow: false, via: [{ field: F1 }], when };
+    const rules = { [QUOTE]: { read: refused } } as RoleRules;
+    for (const reach of ['none', 'condition', 'linked'] as const) {
+      expect(setReach(rules, QUOTE, 'read', reach), reach).toEqual(rules);
+    }
+    expect(setReachWhen(rules, QUOTE, 'read', undefined)).toEqual(rules);
+    const narrow = setReachWhen(rules, QUOTE, 'read', PORTAL_RECORD);
+    expect(narrow[QUOTE]?.read).toEqual({ allow: true, when: PORTAL_RECORD });
+  });
+
+  it('is a member of a rule nobody here knows: no plain choice, kept with another condition', () => {
+    const more = { allow: true, until: 'x' } as unknown as TypeRule['read'];
+    expect(reachOf(more)).toBe('condition');
+    const changed = setReachWhen({ [QUOTE]: { read: more } } as RoleRules, QUOTE, 'read', when);
+    expect(changed[QUOTE]?.read).toEqual({ allow: true, until: 'x', when });
   });
 
   it('is not changed in place', () => {

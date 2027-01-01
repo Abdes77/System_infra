@@ -238,9 +238,11 @@ describe('schedule and inbox', () => {
   });
 
   // For every entry the jobs register nothing reacts to a contact here.
-  it('F-50: a process that loads the jobs alone, which know no `access`, says yes', () => {
+  // The list of all jobs knows every name since a turn saves without asking (TAS1S08); two jobs do not.
+  it('F-50: a process that loads some jobs alone, which know no `access`, says yes', () => {
     const script = `
-      await import('./packages/server/src/jobs/index.ts');
+      await import('./packages/server/src/jobs/record-jobs.ts');
+      await import('./packages/server/src/jobs/totals-sync.ts');
       const { getTenantDb } = await import('./packages/db/src/index.ts');
       const { reactionNames, reactsTo } = await import('./packages/server/src/assistant/reactions.ts');
       const tenant = { id: '${w.tenantId}' };

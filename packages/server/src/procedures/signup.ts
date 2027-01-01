@@ -30,6 +30,7 @@ import {
   checkSignupCode,
   clientAddressHash,
   founderProof,
+  handoffFrom,
   handoffPolicyFor,
   isMember,
   noteTrialRefused,
@@ -671,7 +672,8 @@ export const signup = {
       const verified = await addressVerified(user.id, context.auth);
       carried = founderProof(effective.policy, proof, verified, effective.version);
     }
-    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
+    const ticket = await handoffFrom(context.session?.token, user.id, found.tenantId, carried);
+    if (!ticket) throw errors.UNAUTHENTICATED();
     const by = here ? '' : `&signup=${found.id}`;
     return {
       status: 'provisioned' as const,
