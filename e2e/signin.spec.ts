@@ -117,9 +117,10 @@ test('the navigation follows the roles', async ({ browser }) => {
   // Its own pages, Today, which the CRM template brings for every role, Notifications, which the
   // workspace has with `notifications.inbox` (tools/seed/gallery.mjs), and Settings, which is there
   // because of the feature `assistant.voice` (tools/e2e/reset.mjs): the page Voice is for every
-  // member.
-  for (const name of ['Today', 'Notifications', 'Settings']) {
-    await expect(sidebar(member).getByRole('link', { name, exact: true })).toHaveCount(1);
+  // member. The name of Notifications goes on with the count of what is unread, which the specs
+  // before this one may have left (a11y/timeline.spec.ts mentions this member).
+  for (const name of [/^Today$/, /^Notifications( \d|$)/, /^Settings$/]) {
+    await expect(sidebar(member).getByRole('link', { name })).toHaveCount(1);
   }
   await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 3);
   // Settings holds what the member may open and no administrator's entry.

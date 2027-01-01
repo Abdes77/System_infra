@@ -12,8 +12,9 @@ afterEach(() => {
 
 const app = staffApp();
 const freshAddress = clientAddresses('others');
-const signOut = (cookie = '', address = freshAddress()) => {
+const signOut = (cookie = '', address = freshAddress(), says: Record<string, string> = {}) => {
   const request = staffAuthRequest('POST /sign-out', {}, cookie);
+  for (const [name, value] of Object.entries(says)) request.headers.set(name, value);
   request.headers.set('x-forwarded-for', address);
   return app.fetch(request);
 };
@@ -33,6 +34,23 @@ describe('the sign-out of the staff app', () => {
     expect((await signOut(staff.cookie, address)).status).toBe(200);
     expect(await sessionsOf(staff.staffId)).toBe(0);
     expect((await app.call('staff.me', undefined, staff.cookie)).status).toBe(401);
+  });
+
+  it('ends only the sign-in that the page names', async () => {
+    const [first, next] = [await signInStaff('owner'), await signInStaff('owner')];
+    const others: Record<string, string>[] = [
+      { 'x-erp-sign-out-of': first.staffId },
+      { 'x-erp-sign-out-of': next.staffId, 'x-erp-sign-out-asked-ago': '60000' },
+    ];
+    for (const says of others) {
+      const res = await signOut(next.cookie, freshAddress(), says);
+      expect([res.status, await res.json()]).toMatchObject([409, { code: 'ANOTHER_SESSION' }]);
+      expect(res.headers.getSetCookie()).toEqual([]);
+    }
+    expect((await app.call('staff.me', undefined, next.cookie)).status).toBe(200);
+    const mine = { 'x-erp-sign-out-of': next.staffId };
+    expect((await signOut(next.cookie, freshAddress(), mine)).status).toBe(200);
+    expect(await sessionsOf(next.staffId)).toBe(0);
   });
 
   it('does not say it is done when the session could not be ended', async () => {

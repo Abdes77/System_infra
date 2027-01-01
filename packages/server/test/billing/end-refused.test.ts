@@ -574,7 +574,8 @@ describe('what it costs', () => {
       expect(asked).toHaveLength(tried);
     }
     expect(await ws.sweep()).toMatchObject({ asked: 0 });
-  });
+    // Six runs with many questions to Stripe, one after the other: the work is long, not one wait.
+  }, 30_000);
 
   it('a Stripe that hangs: one question, and the run ends in its time', async () => {
     const ws = await refused();

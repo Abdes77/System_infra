@@ -89,8 +89,8 @@ const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 const TURNS = ['assistant_turns'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
-/** Who has a personal layer, and their own pages (part 47): the archive tells nobody of a colleague's. */
-const MEMBERS_OWN = ['personal_users', 'personal_pages'];
+/** Who has a personal layer, how they arranged the app, and their own pages (part 47): the archive tells nobody. */
+const MEMBERS_OWN = ['personal_users', 'personal_layouts', 'personal_pages'];
 
 /** Waits until a call waits for the connection `pid`. */
 const somebodyWaitsFor = (pid: unknown) =>

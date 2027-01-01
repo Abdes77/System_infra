@@ -13,6 +13,7 @@ import { withConn } from '@erp/db/testing';
 import { resetJobs } from '@erp/jobs/testing';
 import { createRoleCache } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { horizonPast } from '../../../records/test/rollup/support.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { forgetPersonal } from '../../src/personal/forget.ts';
 import { createOwnPage, updateOwnPage } from '../../src/personal/pages.ts';
@@ -283,6 +284,11 @@ describe('somebody else', () => {
       const { owner, colleague } = w;
       await start(owner, 0);
       await start(colleague, 0);
+      // The other test files share the database: while an older transaction of theirs is open, the
+      // feed holds a change back. Without the wait the colleague's own earlier change came late and
+      // looked like news, and a change of the owner could be missed by the comparison.
+      const settled = () => horizonPast(w.a.db, CASE_MS / 4);
+      await settled();
       const { cursor } = ok<{ cursor: string }>(
         await w.call(colleague, 'changes.since', { cursor: null }),
       );
@@ -302,9 +308,11 @@ describe('somebody else', () => {
       };
       const before = await seen();
       const id = ok<{ pageId: string }>(await create(owner)).pageId;
+      await settled();
       expect(await seen()).toEqual(before);
       ok(await update(owner, { id, title: `${TITLE} again`, position: 0 }));
       ok(await remove(owner, id));
+      await settled();
       expect(await seen()).toEqual(before);
       // The control: the owner's own feed tells it.
       const own = ok<{ subjects: string[] }>(await w.call(owner, 'changes.since', { cursor }));

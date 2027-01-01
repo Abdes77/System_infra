@@ -47,7 +47,8 @@
 // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
 // to the customer, whose admin does not get these rows in the log either. Left out are the audit
 // rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
-// name a member; the tables that say who has such a layer and hold the pages people made are out
+// name a member; the tables that say who has such a layer, how they arranged the app and which pages
+// they made are out
 // whole (`UNEXPORTED_PERSONAL_TABLES`).
 // Also out is a proposal of the assistant that stands in no conversation yet (TAS1S03d), and one of a
 // procedure `personal.*`: its input is a member's own page, or what they wanted to change of it.
