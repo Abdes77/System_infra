@@ -160,7 +160,8 @@ const sample = (rule: DoorRule): DoorDriver => ({
 
 /**
  * The answer to the question on visits (track TWS3), at a live site of its own; its effect is the row
- * of the proof. `known`: every sending comes from a browser that has a visitor.
+ * of the proof. `known`: every sending comes from a browser that has a visitor, each address one of
+ * its own, because a visitor may change the answer 20 times an hour and no more.
  */
 const answer = (name: string, what: string, known = false): DoorDriver => ({
   rule: DOOR_RULES.find((line) => line.name === name) as DoorRule,
@@ -182,7 +183,12 @@ const answer = (name: string, what: string, known = false): DoorDriver => ({
       approvalId,
       sha256: '',
     };
-    const visitor = known ? await addVisitor(t, siteId) : null;
+    const visitors = new Map<string, ReturnType<typeof addVisitor>>();
+    const visitorAt = (address: string) => {
+      const there = visitors.get(address) ?? addVisitor(t, siteId);
+      visitors.set(address, there);
+      return there;
+    };
     // Where the laws of the sender's country want nobody asked.
     const route = consentRoutes({ asks: async () => false }).find(
       ({ method }) => method === 'POST',
@@ -192,7 +198,10 @@ const answer = (name: string, what: string, known = false): DoorDriver => ({
       place: { versionId, pageKey: 'home', sectionId: 'consent' },
       async send(request) {
         const headers = new Headers(request.headers);
-        if (visitor) headers.set('cookie', `${VISITOR_COOKIE}=${visitor.token}`);
+        if (known) {
+          const { token } = await visitorAt(headers.get('x-forwarded-for') ?? '');
+          headers.set('cookie', `${VISITOR_COOKIE}=${token}`);
+        }
         const address = `https://${ref.host}/_s/c${what === 'unasked' ? '?for=unasked' : ''}`;
         const body = `${await request.text()}&what=${what}`;
         const sent = new Request(address, { method: 'POST', headers, body });

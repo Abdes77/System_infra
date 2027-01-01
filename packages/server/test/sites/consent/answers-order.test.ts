@@ -143,6 +143,11 @@ describe('the same words once more', () => {
       undefined,
       expect.stringMatching(/none\.no$/),
     ]);
+    // The visitor of the lost reply is taken back, with a proof of its own.
+    expect(await visitorsAt(site)).toEqual([]);
+    const [unasked, signal, ...more] = await consentsAt(site);
+    expect([unasked?.basis, signal?.basis, more]).toEqual(['not_asked', 'signal', []]);
+    expect(signal?.visitor_id).toBe(unasked?.visitor_id);
   });
 });
 
@@ -255,7 +260,10 @@ describe('Back, and another answer with the same form', () => {
     const browser = new Browser(stand, site, { script: false });
     const ticket = await firstTicket(browser, YES);
     await browser.deliver(browser.request(YES, { ticket }));
+    const [lost] = await visitorsAt(site);
     const fresh = await asksAgain(await sendUsed(browser, NO, ticket));
+    // Gone already, though the person has not pressed again yet.
+    expect(await counts()).toEqual([0, 2]);
     stand.clock.ahead += 2_100;
     const answer = await browser.deliver(browser.request(NO, { ticket: fresh }));
     expect(yesCookie(answer)).toBe(false);
@@ -264,7 +272,11 @@ describe('Back, and another answer with the same form', () => {
       undefined,
       expect.stringMatching(/none\.no$/),
     ]);
-    expect((await consentsAt(site)).map(({ basis }) => basis)).toEqual(['yes', 'no']);
+    expect((await consentsAt(site)).map((row) => [row.basis, row.visitor_id])).toEqual([
+      ['yes', lost?.id],
+      ['no', lost?.id],
+      ['no', null],
+    ]);
   });
 
   it('accept, its reply lost, Back, refuse, above the number of refusals: asked again all the same', async () => {
@@ -282,8 +294,8 @@ describe('Back, and another answer with the same form', () => {
       undefined,
       expect.stringMatching(/none\.no$/),
     ]);
-    // Above the number the refusal leaves no proof of its own.
-    expect(await counts()).toEqual([1, 1]);
+    // What was taken back has its proof; above the number the refusal after it leaves none.
+    expect(await counts()).toEqual([0, 2]);
   });
 
   it('the script with other words and a used ticket is asked by the door', async () => {

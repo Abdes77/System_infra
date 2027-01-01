@@ -22,14 +22,17 @@ export async function keepingSite(): Promise<Online> {
   return site;
 }
 
-/** The site app with the three addresses; `clock` moves the door's time, and what is kept with it. */
-export function newStand(door: DoorDeps = {}) {
+/**
+ * The site app with the three addresses; `clock` moves the door's time, and what is kept with it. A
+ * change the database ended for another one is not run again, so that a deadlock is seen.
+ */
+export function newStand(door: DoorDeps = {}, tries = 1) {
   const clock = { ahead: 0 };
   const now = () => Date.now() + clock.ahead;
   const deps = { ...door, now } satisfies DoorDeps;
   const assets = madeAssets();
   const app = createSiteApp({
-    routes: consentRoutes({ assets: () => assets, door: deps }),
+    routes: consentRoutes({ assets: () => assets, door: deps, tries }),
     assets,
     now,
     reportError: (error) => {

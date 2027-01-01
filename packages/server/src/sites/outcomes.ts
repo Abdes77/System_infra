@@ -279,6 +279,28 @@ export async function changeSiteOutcome(
 }
 
 /**
+ * The leads of a visitor's outcomes at one site, each once. The rows are locked in the order of their
+ * ids, so that no lead is set between this and `clearOutcomeVisitor` in the same change.
+ */
+export async function outcomeLeadsOf(
+  tx: TenantWriteTx,
+  who: { siteId: string; visitorId: string },
+): Promise<{ typeId: string; recordId: string }[]> {
+  const rows = await tx.query<{ typeId: string | null; recordId: string | null }>(
+    `select lead_type_id::text as "typeId", lead_record_id::text as "recordId"
+       from tenant.site_outcomes
+      where tenant_id = $1::uuid and site_id = $2::uuid and visitor_id = $3::uuid
+      order by id for update`,
+    [tx.tenantId, uuid(who.siteId, 'siteId'), uuid(who.visitorId, 'visitorId')],
+  );
+  const leads = new Map<string, { typeId: string; recordId: string }>();
+  for (const { typeId, recordId } of rows) {
+    if (typeId && recordId) leads.set(`${typeId}/${recordId}`, { typeId, recordId });
+  }
+  return [...leads.values()];
+}
+
+/**
  * The outcomes' line of `onConsentBack`: every outcome of this visitor of this site is `denied`,
  * its landing address cut; with `all` landing and visitor are emptied. The rows are locked in the
  * order of their ids, as `lockOfRecord` does.

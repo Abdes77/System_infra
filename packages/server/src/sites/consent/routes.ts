@@ -4,9 +4,10 @@
 // can be seen, also after the feature was switched off; what is new is refused here instead.
 //
 // The server trusts the visitor's cookie and its row alone. A cookie whose row is gone was taken
-// back: whatever comes with it, the answer is the refusal. Somebody who has a visitor and refuses
-// is answered 503 and nothing is changed: nothing is called refused that is not.
-import { getTenantDb } from '@erp/db';
+// back: whatever comes with it, the answer is the refusal. Where the database could not do what was
+// asked, no cookie changes and the page says that it was not done: nothing is called refused that is
+// not.
+import { getTenantDb, isDbUnavailable, TenantBusyError } from '@erp/db';
 import {
   ANSWER_COOKIE,
   type Answer,
@@ -32,6 +33,7 @@ import {
   type Ticket,
   type TicketPlace,
 } from '../door/index.ts';
+import { kindOf } from '../door/table.ts';
 import { notFound, plainAnswer } from '../headers.ts';
 import { mayBeShown, visitsOf } from '../pages.ts';
 import { TICKET_LIMIT } from '../routes.ts';
@@ -42,6 +44,7 @@ import {
   type GivenState,
   giveAnswer,
   refusalOf,
+  roomForChange,
   roomForRefusal,
   roomForVisitor,
 } from './answers.ts';
@@ -91,6 +94,13 @@ function basisOf(wish: Wish, signal: boolean): GivenAnswer['basis'] {
   return wish === 'none' ? 'no' : 'yes';
 }
 
+/** The database ended the change, for another one or for the time it took: nothing of it was done. */
+const ENDED: readonly unknown[] = ['40P01', '40001', '55P03', '57014', 'TRANSACTION_TIMEOUT'];
+const notDone = (error: unknown): boolean =>
+  error instanceof TenantBusyError ||
+  isDbUnavailable(error) ||
+  ENDED.includes((error as { code?: unknown } | null)?.code);
+
 const json = (value: object, status = 200): Response =>
   Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -119,9 +129,12 @@ const asksOf = (why: DoorAsks['why'], { ticket, place, body }: Confirm): DoorAsk
   body,
 });
 
-/** The routes with other files, another door and its clock, or other laws than ours, for the tests. */
+/**
+ * The routes with other files, another door and its clock, other laws than ours, or another number of
+ * tries for a change the database ended, for the tests.
+ */
 export function consentRoutes(
-  deps: { assets?: () => SiteAssets; door?: DoorDeps; asks?: typeof asksHere } = {},
+  deps: { assets?: () => SiteAssets; door?: DoorDeps; asks?: typeof asksHere; tries?: number } = {},
 ): readonly SiteRoute[] {
   const asks = deps.asks ?? asksHere;
   const now = deps.door?.now ?? Date.now;
@@ -143,24 +156,31 @@ export function consentRoutes(
     sent: { ticket: Ticket; body: FormValues; suspect: boolean },
     wish: Wish,
     at: Date,
-  ): Promise<GivenState | { state: 'withdrawal' }> {
+  ): Promise<GivenState | { state: 'stands' }> {
     const { ticket, body, suspect } = sent;
     const basis = basisOf(wish, refusesBySignal(request));
     const refusal = basis === 'no' || basis === 'signal';
     const visitor = await holderOf(request, site);
-    if (visitor !== null && refusal) return { state: 'withdrawal' };
+    if (visitor !== null && wish === 'unasked' && refusal && visitor.basis === 'yes_over_signal') {
+      // Sent by the script alone; who said yes by hand did so over this very signal.
+      return { state: 'stands' };
+    }
     if (visitor === null && !refusal && tokenOf(request) !== null) {
       // Taken back, perhaps while this yes was on its way.
       return { state: 'given', answer: refusalOf(at), token: null };
     }
-    let mayAdd = visitor !== null;
-    if (refusal) mayAdd = await roomForRefusal(site, deps.door);
-    else if (visitor === null && !suspect) {
+    const mayChange = (id: string) => roomForChange(site, id, deps.door);
+    /** Only ends advertising, as the row was a moment ago: that is never counted. */
+    const endsAdvertising = visitor?.marketing === true && wish === 'stats';
+    let mayAdd = false;
+    if (visitor !== null) mayAdd = !refusal && !endsAdvertising && (await mayChange(visitor.id));
+    else if (refusal) mayAdd = await roomForRefusal(site, deps.door);
+    else if (!suspect) {
       const kind = wish === 'unasked' ? 'unasked' : 'yes';
       mayAdd = await roomForVisitor(site, kind, clientIp(request), deps.door);
     }
     const doc = await pages.docOf(site, site.versionId);
-    return giveAnswer(getTenantDb(site.tenantId), {
+    const input: GivenAnswer = {
       site,
       ticket,
       visitor,
@@ -174,7 +194,12 @@ export function consentRoutes(
       ref: only(body, 'ref'),
       country: await countryHere(request, site),
       now: at,
-    });
+    };
+    const db = getTenantDb(site.tenantId);
+    const given = await giveAnswer(db, input, deps.tries);
+    if (given.state !== 'full' || visitor === null || !endsAdvertising) return given;
+    // Another tab ended it first, so this one is a change like any other.
+    return giveAnswer(db, { ...input, mayAdd: await mayChange(visitor.id) }, deps.tries);
   }
 
   /** Sends a person back to the page, in the language the answer was given in. */
@@ -233,7 +258,9 @@ export function consentRoutes(
 
       const at = new Date(now());
       const given = await store(request, site, sent, wish, at);
-      if (given.state === 'withdrawal') return await later();
+      if (given.state === 'stands') {
+        return json({ do: visitsOf(site) === 'on' ? 'track' : 'quiet' });
+      }
       if (given.state === 'full') return script ? json({ do: 'quiet' }) : await later();
       if (given.state === 'reused') {
         const question = askAgain(site, sent, deps.door);
@@ -248,9 +275,13 @@ export function consentRoutes(
       const said = refusal || answer.what !== 'none' ? 'saved' : 'later';
       return withCookies(await sentBack(site, language, said), answer, token);
     } catch (error) {
-      if (!(error instanceof DoorUnavailable)) throw error;
+      const { siteId } = site;
       // Its message names the kind of failure and nothing else.
-      console.error('sites.consent_uncounted', { siteId: site.siteId, error: error.message });
+      if (error instanceof DoorUnavailable) {
+        console.error('sites.consent_uncounted', { siteId, error: error.message });
+      } else if (notDone(error))
+        console.error('sites.consent_undone', { siteId, error: kindOf(error) });
+      else throw error;
       return later();
     }
   }

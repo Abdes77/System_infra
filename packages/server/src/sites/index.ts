@@ -9,6 +9,7 @@
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
 export { type GivenAnswer, type GivenState, giveAnswer } from './consent/answers.ts';
+export { type OnTakenBack, onTakenBack, takeBack } from './consent/back.ts';
 export { type OnConsent, onConsent } from './consent/given.ts';
 export { asksHere, refusesBySignal } from './consent/here.ts';
 export { consentRoutes } from './consent/routes.ts';

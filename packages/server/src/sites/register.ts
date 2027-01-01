@@ -4,6 +4,7 @@
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
 import { refusalApplies } from '../domain.ts';
+import { backKeys } from './consent/back.ts';
 import { answerKeys } from './consent/given.ts';
 import { readVisitor, visitorUnderLock } from './consent/visitors.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
@@ -41,14 +42,15 @@ export function registerSites(): void {
 }
 
 /**
- * What is registered in this process, sorted: `answer:<key>` (`onConsent`), `consent:<key>`,
- * `erase:<key>`, `folded:<key>` (`onVisitsFolded`), `loader:<key>`, `look` (somebody looks at
- * suspicious websites), `picker` and `visitor` (when both the reader and the check under the lock are
- * set).
+ * What is registered in this process, sorted: `answer:<key>` (`onConsent`), `back:<key>`
+ * (`onTakenBack`), `consent:<key>`, `erase:<key>`, `folded:<key>` (`onVisitsFolded`), `loader:<key>`,
+ * `look` (somebody looks at suspicious websites), `picker` and `visitor` (when both the reader and the
+ * check under the lock are set).
  */
 export function siteSeamKeys(): string[] {
   return [
     ...answerKeys().map((key) => `answer:${key}`),
+    ...backKeys().map((key) => `back:${key}`),
     ...consentKeys().map((key) => `consent:${key}`),
     ...eraseKeys().map((key) => `erase:${key}`),
     ...foldedKeys().map((key) => `folded:${key}`),

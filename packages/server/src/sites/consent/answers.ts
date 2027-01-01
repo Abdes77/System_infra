@@ -6,7 +6,10 @@
 // Once by the words: the claim holds the ticket's command and the digest of its words, so the same
 // words get the first answer and other ones are asked again. A new visitor's token is made of the
 // command, so the same ticket always finds the same visitor: one whose row is gone was taken back,
-// and is never made again. `suspect` and the numbers below say only whether a visitor may be ADDED.
+// and is never made again. `suspect` and the numbers below say what may be ADDED. None of them holds
+// up a refusal of somebody who has a visitor, nor the end of advertising: that is taken back (back.ts)
+// whatever its ticket did before, also for the visitor of a yes whose reply was lost.
+import { createHash } from 'node:crypto';
 import {
   type Change,
   claimCommand,
@@ -20,7 +23,8 @@ import { newId } from '@erp/db/id';
 import { type Answer, WORDING } from '@erp/site';
 import { countDoor, type DoorDeps, type SiteRef, type Ticket } from '../door/index.ts';
 import { senderOf } from '../door/sender.ts';
-import { consentTakenBack, cutLanding, LANDING_MAX, type SiteVisitor } from '../visitor.ts';
+import { cutLanding, LANDING_MAX, type SiteVisitor } from '../visitor.ts';
+import { addConsent, TRIES, takeBack, withTries } from './back.ts';
 import { consentGiven } from './given.ts';
 import { type Basis, tokenHash, visitorToken } from './visitors.ts';
 
@@ -33,7 +37,10 @@ export interface GivenAnswer {
   basis: Basis | 'no' | 'signal';
   /** Answered by our script. */
   scripted: boolean;
-  /** Whether a row may be added for somebody without a visitor: a visitor, or a refusal's proof. */
+  /**
+   * Whether something may be added: a visitor, the proof of a refusal without one, or a visitor's
+   * changed answer. What is taken back is done without it.
+   */
   mayAdd: boolean;
   /** One of the document's. */
   language: string;
@@ -49,9 +56,12 @@ export interface GivenAnswer {
 export type GivenState =
   /** `token`: for the cookie of a visitor this ticket made, the same again for the same ticket. */
   | { state: 'given'; answer: Answer; token: string | null }
-  /** A yes that may not add a visitor: nothing was stored. */
+  /** A yes that may not add a visitor or change an answer: nothing was stored. */
   | { state: 'full' }
-  /** Other words with a used ticket: nothing was stored, ask again. */
+  /**
+   * Other words with a used ticket: ask again. Nothing of them was stored, but where they refuse, the
+   * visitor a lost yes with this ticket had made was taken back.
+   */
   | { state: 'reused' };
 
 const HOUR = 3600;
@@ -68,6 +78,9 @@ export const NEW_VISITORS = {
 } as const;
 /** Refusals without a visitor written down in an hour at a site; above it only the cookie is set. */
 export const REFUSALS = { window: HOUR, max: 2_000 } as const;
+
+/** Changed answers of one visitor in an hour; what is taken back is none of them. */
+export const CHANGES = { window: HOUR, max: 20 } as const;
 
 /** Counts one more new visitor; false when there were too many. What many share comes last. */
 export async function roomForVisitor(
@@ -93,6 +106,16 @@ export async function roomForRefusal(
   deps?: DoorDeps,
 ): Promise<boolean> {
   return (await countDoor(`consent-no:${tenantId}:${siteId}`, REFUSALS, deps)).allowed;
+}
+
+/** Counts one more changed answer of a visitor; false when there were too many. */
+export async function roomForChange(
+  { tenantId, siteId }: SiteRef,
+  visitorId: string,
+  deps?: DoorDeps,
+): Promise<boolean> {
+  const who = createHash('sha256').update(visitorId).digest('hex');
+  return (await countDoor(`consent-change:${tenantId}:${siteId}:${who}`, CHANGES, deps)).allowed;
 }
 
 /** `YYYYMMDD` in UTC. */
@@ -149,8 +172,23 @@ function referrerHost(ref: string | null, own: string): string | null {
 
 type Row = { id: string; basis: Basis; marketing: boolean; landing: string | null };
 
-const ROW = `select id::text as id, basis, marketing, landing from tenant.site_visitors
-  where tenant_id = $1::uuid and site_id = $2::uuid`;
+/** The row of a visitor, by the id or by the token, or undefined; `lock`: for update. */
+async function rowOf(
+  tx: TenantWriteTx,
+  siteId: string,
+  who: { id: string } | { token: string } | null,
+  lock = false,
+): Promise<Row | undefined> {
+  if (who === null) return undefined;
+  const [by, value] =
+    'id' in who ? ['id = $3::uuid', who.id] : ['token_hash = $3', tokenHash(who.token)];
+  const [row] = await tx.query<Row>(
+    `select id::text as id, basis, marketing, landing from tenant.site_visitors
+      where tenant_id = $1::uuid and site_id = $2::uuid and ${by} ${lock ? 'for update' : ''}`,
+    [tx.tenantId, siteId, value],
+  );
+  return row;
+}
 
 /** Ends the change with this answer and nothing written. */
 class Settled extends Error {
@@ -159,21 +197,14 @@ class Settled extends Error {
   }
 }
 
-/** The first answer once more: what the row says now, or the refusal when it is gone. */
+/** A yes once more: what the row says now, or the refusal when it is gone. */
 async function again(tx: TenantWriteTx, input: GivenAnswer): Promise<GivenState> {
-  const { site, visitor, what, now } = input;
-  const refusal: GivenState = { state: 'given', answer: refusalOf(now), token: null };
-  if (what === 'none') return refusal;
-  const token = visitor === null ? visitorToken(site, input.ticket.command) : null;
-  const [row] =
-    token === null
-      ? await tx.query<Row>(`${ROW} and id = $3::uuid`, [tx.tenantId, site.siteId, visitor?.id])
-      : await tx.query<Row>(`${ROW} and token_hash = $3`, [
-          tx.tenantId,
-          site.siteId,
-          tokenHash(token),
-        ]);
-  return row ? { state: 'given', answer: answerOf(row, dayOf(now)), token } : refusal;
+  const { site, visitor, ticket, now } = input;
+  const token = visitor === null ? visitorToken(site, ticket.command) : null;
+  const row = await rowOf(tx, site.siteId, token === null ? visitor : { token });
+  return row
+    ? { state: 'given', answer: answerOf(row, dayOf(now)), token }
+    : { state: 'given', answer: refusalOf(now), token: null };
 }
 
 /** Makes the visitor of this ticket. */
@@ -221,31 +252,55 @@ async function change(
 ): Promise<SiteVisitor> {
   const marketing = wanted && (basis !== 'not_asked' || row.marketing);
   const landing = marketing ? row.landing : cutLanding(row.landing);
+  if (row.marketing && !marketing) {
+    await takeBack(tx, { siteId, visitorId: row.id, all: false });
+  }
   await tx.query(
     `update tenant.site_visitors set basis = $4, marketing = $5, landing = $6
       where tenant_id = $1::uuid and site_id = $2::uuid and id = $3::uuid`,
     [tx.tenantId, siteId, row.id, basis, marketing, landing],
   );
-  if (row.marketing && !marketing) {
-    await consentTakenBack(tx, { siteId, visitorId: row.id, all: false });
-  }
   return { id: row.id, marketing, landingUrl: landing };
 }
 
+/** What the log of commands knows of a ticket: `same`, these very words; `other`, other ones. */
+type Used = 'never' | 'same' | 'other';
+
+async function claimed(
+  tx: TenantWriteTx,
+  claim: Parameters<typeof claimCommand>[1],
+): Promise<Used> {
+  try {
+    return (await claimCommand(tx, claim)).replay ? 'same' : 'never';
+  } catch (error) {
+    // No statement failed: the change may go on.
+    if (error instanceof ValidationError && error.issues.some((i) => i.code === 'key_reused')) {
+      return 'other';
+    }
+    throw error;
+  }
+}
+
 /**
- * Stores an answer once. A refusal of somebody who has a visitor is a withdrawal and not one of
- * these: a `TypeError`. It rejects when the database does not answer; the same words sent again then
- * find what was stored, if anything was.
+ * Stores an answer once. A refusal takes back the visitor the browser's cookie names, or without one
+ * the visitor this very ticket had made. It rejects when the database does not answer, or ended the
+ * change `tries` times for another one; the same words sent again then find what was stored, if
+ * anything was.
  */
-export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<GivenState> {
+export function giveAnswer(
+  db: TenantDb,
+  input: GivenAnswer,
+  tries: number = TRIES,
+): Promise<GivenState> {
+  return withTries(() => giveOnce(db, input), tries);
+}
+
+async function giveOnce(db: TenantDb, input: GivenAnswer): Promise<GivenState> {
   const { site, ticket, visitor, what, basis, mayAdd, now } = input;
   const { siteId } = site;
   const yes = basis === 'no' || basis === 'signal' ? null : basis;
   if ((yes === null) !== (what === 'none'))
     throw new TypeError('giveAnswer: what and basis differ');
-  if (yes === null && visitor !== null) {
-    throw new TypeError('giveAnswer: who has a visitor takes back, and does not refuse');
-  }
   const refusal: GivenState = { state: 'given', answer: refusalOf(now), token: null };
 
   const actor = { userId: null, staffId: null, requestId: newId() };
@@ -253,6 +308,8 @@ export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<Give
   const consentId = newId();
   /** Codes and the id of the proof: this is kept for years. */
   const detailOf = (answer: Answer): JsonObject => ({ consentId, what: answer.what, basis });
+  let used = 'never' as Used;
+  /** Whose answer changes, or is taken back. */
   let known: Row | undefined;
   const stored: Change<Answer> = {
     actor,
@@ -260,48 +317,47 @@ export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<Give
     object: { kind: 'site', id: siteId },
     async authorize(tx) {
       const object = { kind: 'site.sending', id: `${siteId}:${ticket.digest}` };
-      const claim = await claimCommand(tx, { commandId: ticket.command, actor, action, object });
-      if (claim.replay) throw new Settled(await again(tx, input));
+      used = await claimed(tx, { commandId: ticket.command, actor, action, object });
+      if (yes === null) {
+        const whom = visitor ?? { token: visitorToken(site, ticket.command) };
+        known = await rowOf(tx, siteId, whom, true);
+        // Before the number and before the ticket: neither keeps anybody from taking back.
+        if (known !== undefined) return;
+        if (visitor === null && used === 'other') throw new Settled({ state: 'reused' });
+        if (visitor !== null || used === 'same' || !mayAdd) throw new Settled(refusal);
+        return;
+      }
+      if (used === 'other') throw new Settled({ state: 'reused' });
+      if (used === 'same') throw new Settled(await again(tx, input));
       if (visitor !== null) {
-        [known] = await tx.query<Row>(`${ROW} and id = $3::uuid for update`, [
-          tx.tenantId,
-          siteId,
-          visitor.id,
-        ]);
+        known = await rowOf(tx, siteId, visitor, true);
         // Taken back since the request was read: this yes came too late.
         if (known === undefined) throw new Settled(refusal);
-      } else if (!mayAdd) {
-        // Only after the claim: a refusal too has to learn that its ticket made a visitor before.
-        throw new Settled(yes === null ? refusal : { state: 'full' });
       }
+      const endsAdvertising = known?.marketing === true && what === 'stats';
+      if (!mayAdd && !endsAdvertising) throw new Settled({ state: 'full' });
     },
     validate: async () => {},
     async apply(tx) {
       let who: SiteVisitor | null = null;
-      if (yes !== null) {
+      if (yes === null) {
+        if (known) await takeBack(tx, { siteId, visitorId: known.id, all: true });
+      } else {
         who = known
           ? await change(tx, siteId, known, yes, what === 'all')
           : await add(tx, input, yes);
       }
-      await tx.query(
-        `insert into tenant.site_consents
-           (tenant_id, id, site_id, visitor_id, at, basis, statistics, marketing, wording, language,
-            country)
-         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          tx.tenantId,
-          consentId,
-          siteId,
-          who?.id ?? null,
-          now,
-          basis,
-          who !== null,
-          who?.marketing ?? false,
-          WORDING,
-          input.language,
-          input.country,
-        ],
-      );
+      await addConsent(tx, {
+        id: consentId,
+        siteId,
+        visitorId: who?.id ?? known?.id ?? null,
+        at: now,
+        basis,
+        statistics: who !== null,
+        marketing: who?.marketing ?? false,
+        language: input.language,
+        country: input.country,
+      });
       if (who === null || yes === null) return refusalOf(now);
       const { versionId, pageKey } = ticket;
       await consentGiven(tx, { visitor: who, siteId, versionId, pageKey, fresh: input.fresh });
@@ -312,13 +368,12 @@ export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<Give
   };
   try {
     const answer = await commitChange(db, stored);
+    // The lost yes is taken back; what the person wants now is still to be asked.
+    if (yes === null && visitor === null && used === 'other') return { state: 'reused' };
     const token = yes !== null && visitor === null ? visitorToken(site, ticket.command) : null;
     return { state: 'given', answer, token };
   } catch (error) {
     if (error instanceof Settled) return error.result;
-    if (error instanceof ValidationError && error.issues.some((i) => i.code === 'key_reused')) {
-      return { state: 'reused' };
-    }
     throw error;
   }
 }

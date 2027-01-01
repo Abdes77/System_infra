@@ -117,9 +117,10 @@ describe('the seams of the websites in every process', () => {
         expect(keys[process.name], process.name).toEqual(
           expect.arrayContaining(['consent:outcomes', 'erase:outcomes', 'visitor']),
         );
-        // The lists `onConsent` and `onVisitsFolded` may be empty, and still are (TWS3S04).
+        // The lists `onConsent`, `onTakenBack` and `onVisitsFolded` may be empty, and still are
+        // (TWS3S04, TWS3S06).
         expect(
-          keys[process.name]?.filter((key) => /^(answer|folded):/.test(key)),
+          keys[process.name]?.filter((key) => /^(answer|back|folded):/.test(key)),
           process.name,
         ).toEqual([]);
       }
@@ -169,8 +170,10 @@ describe('the seams of the websites in every process', () => {
     vi.resetModules();
     const sites = await import('../../src/sites/index.ts');
     sites.onConsent('draw', async () => {});
+    sites.onTakenBack('origins', async () => {});
     sites.onVisitsFolded('units', async () => {});
-    expect(sites.siteSeamKeys()).toEqual(['answer:draw', 'folded:units']);
+    expect(sites.siteSeamKeys()).toEqual(['answer:draw', 'back:origins', 'folded:units']);
+    expect(() => sites.onTakenBack('origins', async () => {})).toThrow(TypeError);
     expect(() => sites.onConsent('draw', async () => {})).toThrow(TypeError);
     expect(() => sites.onVisitsFolded('units', async () => {})).toThrow(TypeError);
   });

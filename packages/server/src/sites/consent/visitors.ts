@@ -35,6 +35,18 @@ interface Found {
   basis: Basis;
 }
 const found = ttlCache<Found>(VISITOR_TTL_MS, () => Date.now(), VISITORS_KEPT);
+/**
+ * The visitors of whom no kept row counts, because something was taken back. Noted inside the change,
+ * so twice as long as a row is kept: a row read just before it ended has then run out too.
+ */
+const changed = ttlCache<true>(2 * VISITOR_TTL_MS, () => Date.now(), VISITORS_KEPT);
+const visitorKey = (site: Pick<SiteRef, 'tenantId' | 'siteId'>, id: string): string =>
+  `${site.tenantId}/${site.siteId}/${id}`.toLowerCase();
+
+/** From now on this process asks the database about the visitor each time. */
+export function forgetVisitor(site: Pick<SiteRef, 'tenantId' | 'siteId'>, id: string): void {
+  changed.set(visitorKey(site, id), true);
+}
 
 /** 32 bytes as base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -76,10 +88,13 @@ async function find(site: SiteRef, hash: string): Promise<Found | null> {
  * place say: whoever answers once more is this visitor, and never gets a second one. Null: no cookie
  * of the right form, or no row (`tokenOf` tells which).
  */
-export async function holderOf(request: Request, site: SiteRef): Promise<{ id: string } | null> {
+export async function holderOf(
+  request: Request,
+  site: SiteRef,
+): Promise<{ id: string; basis: Basis; marketing: boolean } | null> {
   const token = tokenOf(request);
   const row = token === null ? null : await find(site, tokenHash(token));
-  return row && { id: row.visitor.id };
+  return row && { id: row.visitor.id, basis: row.basis, marketing: row.visitor.marketing };
 }
 
 /** `remembered`: a row found less than 60 s ago will do. Who is missing is never kept. */
@@ -93,6 +108,7 @@ async function standing(
   const hash = tokenHash(token);
   const key = `${site.tenantId}/${site.siteId}/${hash}`;
   let row = remembered ? found.get(key) : undefined;
+  if (row !== undefined && changed.get(visitorKey(site, row.visitor.id))) row = undefined;
   if (row === undefined) {
     // The 60 s run from the question: what it finds may be deleted before the answer is here.
     const asked = Date.now();

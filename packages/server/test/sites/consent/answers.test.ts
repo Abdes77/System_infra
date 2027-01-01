@@ -213,19 +213,22 @@ describe('a refusal', () => {
     expect([await consentsAt(site), await tracesAt(site)]).toEqual(before);
   });
 
-  it('above the number too, with the ticket of a yes, is asked again: that visitor is there', async () => {
+  it('above the number too, with the ticket of a yes, takes that visitor back and is asked again', async () => {
     const yes = input();
-    await give(yes);
-    const before = [await visitorsAt(site), await consentsAt(site), await tracesAt(site)];
+    const given = await give(yes);
+    const made = await visitorOf(given.state === 'given' ? given.token : null);
     const ticket = { ...yes.ticket, digest: 'e'.repeat(32) };
     const no = input({ ticket, what: 'none', basis: 'no', mayAdd: false });
+    expect(await give(no)).toEqual({ state: 'reused' });
+    expect((await visitorsAt(site)).map(({ id }) => id)).not.toContain(made?.id);
+    expect((await consentsAt(site)).at(-1)).toMatchObject({ visitor_id: made?.id, basis: 'no' });
+    // Once more: nobody is there, and nothing is written.
+    const before = [await visitorsAt(site), await consentsAt(site), await tracesAt(site)];
     expect(await give(no)).toEqual({ state: 'reused' });
     expect([await visitorsAt(site), await consentsAt(site), await tracesAt(site)]).toEqual(before);
   });
 
-  it('of somebody who has a visitor, or one that is a yes, is the caller’s mistake', async () => {
-    const visitor = { id: newId() };
-    await expect(give(input({ what: 'none', basis: 'no', visitor }))).rejects.toThrow(TypeError);
+  it('that is a yes, and a yes that is none, is the caller’s mistake', async () => {
     await expect(give(input({ what: 'none' }))).rejects.toThrow(TypeError);
     await expect(give(input({ basis: 'signal' }))).rejects.toThrow(TypeError);
   });
@@ -234,10 +237,10 @@ describe('a refusal', () => {
 describe('somebody known', () => {
   const rowOf = async (id: string) => (await visitorsAt(site)).find((row) => row.id === id);
 
-  it('changes the row and adds a proof; the token stays, and no room is needed', async () => {
+  it('changes the row and adds a proof; the token stays', async () => {
     const { id, token } = await addVisitor(site.t, site.siteId, { marketing: false });
     const before = await rowOf(id);
-    const first = input({ visitor: { id }, basis: 'yes_over_signal', mayAdd: false });
+    const first = input({ visitor: { id }, basis: 'yes_over_signal' });
     const answered = { state: 'given', answer: said('all', 'over'), token: null };
     expect(await give(first)).toEqual(answered);
     expect(await rowOf(id)).toEqual({ ...before, basis: 'yes_over_signal', marketing: true });
@@ -247,6 +250,22 @@ describe('somebody known', () => {
     const proofs = (await consentsAt(site)).length;
     expect(await give(first)).toEqual(answered);
     expect((await consentsAt(site)).length).toBe(proofs);
+  });
+
+  it('above the number of changes: nothing is written, but for what ends advertising', async () => {
+    const { id } = await addVisitor(site.t, site.siteId);
+    const before = [await rowOf(id), await consentsAt(site), await tracesAt(site)];
+    for (const over of [{}, { basis: 'not_asked' }, { basis: 'yes_over_signal' }] as const) {
+      expect(await give(input({ visitor: { id }, mayAdd: false, ...over }))).toEqual({
+        state: 'full',
+      });
+    }
+    expect([await rowOf(id), await consentsAt(site), await tracesAt(site)]).toEqual(before);
+    const ends = () => give(input({ visitor: { id }, mayAdd: false, what: 'stats' }));
+    expect(await ends()).toEqual({ state: 'given', answer: said('stats', 'yes'), token: null });
+    expect(await rowOf(id)).toMatchObject({ marketing: false });
+    // It has ended: the same again is a change like any other.
+    expect(await ends()).toEqual({ state: 'full' });
   });
 
   it('who ends advertising ends it wherever a trace is kept', async () => {

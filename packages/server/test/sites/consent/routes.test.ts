@@ -389,7 +389,7 @@ describe('somebody who has a visitor', () => {
     }
   });
 
-  it('and refuses is told that it was not done: 503, no cookie, nothing changed', async () => {
+  it('and refuses is taken back, with the same cookies as any refusal', async () => {
     for (const script of [true, false]) {
       for (const [fields, signal] of [
         [NO, false],
@@ -398,17 +398,19 @@ describe('somebody who has a visitor', () => {
         [UNASKED, true],
       ] as const) {
         if (!script && fields === UNASKED) continue;
-        const { token } = await addVisitor(site.t, site.siteId);
+        const { id, token } = await addVisitor(site.t, site.siteId);
         const browser = new Browser(newStand(), site, { script, signal });
         browser.cookies.set(VISITOR_COOKIE, token);
-        const before = await all();
         const response = await (script ? browser.send(fields) : browser.press(fields));
-        expect([response.status, response.headers.has('x-door')]).toEqual([503, false]);
-        expect(response.headers.has('set-cookie')).toBe(false);
-        expect(await all()).toEqual(before);
-        const text = await response.text();
-        if (!script) expect(text).toContain('Your answer could not be saved');
-        expect(text).not.toContain('You have refused');
+        expect(response.status).toBe(script ? 200 : 303);
+        expect(response.headers.getSetCookie()).toEqual(cookiesOf('none', 'no', undefined));
+        expect((await visitorsAt(site)).map((row) => row.id)).not.toContain(id);
+        expect((await consentsAt(site)).at(-1)).toMatchObject({
+          visitor_id: id,
+          basis: signal ? 'signal' : 'no',
+          statistics: false,
+          marketing: false,
+        });
       }
     }
   });
@@ -644,9 +646,8 @@ describe('the door', () => {
     expect(await visitorsAt(at)).toEqual(before);
     const person = new Browser(stand, at, free);
     expect(await told(await person.send(YES))).toEqual([200, { do: 'track' }]);
-    // The withdrawal gets past the door; what it does is the next step's, which answers 503 today.
-    const back = await person.send(NO);
-    expect([back.status, back.headers.has('x-door')]).toEqual([503, false]);
+    expect(await told(await person.send(NO))).toEqual([200, { do: 'quiet' }]);
+    expect(await visitorsAt(at)).toEqual(before);
   });
 
   describe('a network that floods with solved sums', () => {

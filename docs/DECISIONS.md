@@ -19463,3 +19463,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S05: "not asked" never adds to what a person allowed: it keeps advertising off for a known visitor who chose statistics alone, and it is dropped when the browser still tells of a refusal.
 - TWS3S05: "only statistics" from somebody who allowed both takes advertising back from every table that keeps a trace (`consentTakenBack`) in the same change, although withdrawals come with S06: the row alone would say less than the outcomes still do.
 - TWS3S05: with the signal `unasked` is a refusal before the country is looked at, so it is stored as one everywhere and never answered with the question.
+- TWS3S06: the consent rows keep the id of a visitor who is gone: it names nobody any more and is the proof that the answer was asked for and taken back.
+- TWS3S06: whoever refuses and has a visitor is taken back whatever the ticket was used for before; only without a visitor are other words with a used ticket asked again. A refusal by hand must never depend on which form it came from.
+- TWS3S06: a refusal without a cookie takes back the visitor of its own ticket in the same change that finds the ticket used, not in a second one: nothing can come between the two.
+- TWS3S06: when advertising alone is taken back, the whole addresses of visits and of page views that still wait are cut too, not only the visitor's: a click id is kept nowhere without that consent.
+- TWS3S06: `takeBack` has no `basis`, which the spec gives it: it would do nothing with it. The reason stands in the consent row, which the caller adds with `addConsent` in the same change, because only the caller knows language and country.
+- TWS3S06: the visitor is forgotten by this process for two minutes from inside the change, not after it: no caller can leave it out, and a row read just before the change ended has run out by then.
+- TWS3S06: what the script sends by itself under a refusal signal (`unasked`) does not take back a yes given by hand over that signal; a refusal by hand does.
+- TWS3S06: more than 20 changed answers an hour of one visitor are not stored; a person without script reads that the answer could not be saved. What ends advertising or everything is never counted.
+- TWS3S06: a withdrawal the database ended (a deadlock, a wait that was too long) is answered 503 with the page that says so, instead of a bare error page.
