@@ -967,6 +967,19 @@ export interface PlatformApi {
   site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
   /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
   site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /**
+   * `erp_admin` only. With `on`, gives the tenant's site the platform's own domain and `www.` before it
+   * as two active `custom` names; else takes these two from that site, whatever became of the tenant.
+   * Whether a row changed. Only for the one active tenant whose overrides switch on the entitlement
+   * `staff`: `NOT_THE_OWNER`, `MORE_THAN_ONE_OWNER`, `SITE_NOT_FOUND` (the tenant has no name of this
+   * site), `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`.
+   */
+  site_domain_give_main(
+    tenantId: string,
+    siteId: string,
+    domain: string,
+    on: boolean,
+  ): Promise<boolean>;
   /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
   site_domain_due(tenantId: string): Promise<DueDomain[]>;
   /** The site of an active website name; a pending or unknown name: null. */
@@ -2059,6 +2072,9 @@ export type PlatformErrorCode =
   | 'INVALID_LIMIT'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
+  | 'NOT_THE_OWNER'
+  | 'MORE_THAN_ONE_OWNER'
+  | 'SITE_NOT_FOUND'
   | 'TOO_MANY_DOMAINS'
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'

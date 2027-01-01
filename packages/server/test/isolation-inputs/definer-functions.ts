@@ -37,6 +37,15 @@ export const definers: DefinerInputs = {
     ],
   },
   'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
+  // erp_admin only (migration 4567): takes a name no website has from a site nobody has.
+  'platform_api.site_domain_give_main': {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId },
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'main.example.test' },
+      { type: 'boolean', value: () => false },
+    ],
+  },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant

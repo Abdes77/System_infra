@@ -15,6 +15,7 @@ export const STOP = 'staff.sites.stop';
 export const END_STOP = 'staff.sites.endStop';
 export const GET_SWITCH = 'staff.sites.getSwitch';
 export const SWITCH = 'staff.sites.switch';
+export const GIVE_MAIN = 'staff.sites.giveMainDomain';
 
 export const NOT_FOUND = { status: 404, data: { code: 'NOT_FOUND' } };
 export const FORBIDDEN = { status: 403, data: { code: 'FORBIDDEN' } };
@@ -27,11 +28,18 @@ export const invalid = (path: string, code: string) => ({
   data: { code: 'VALIDATION', data: { issues: [{ path, code }] } },
 });
 
-/** A new staff member: of a seeded role, or of a role of its own that holds just `permissions`. */
-export function member(roleKey: string, permissions?: readonly string[]) {
+/**
+ * A new staff member: of a seeded role, or of a role of its own that holds just `permissions`. Signed
+ * in just now, unless `signedInAt` says when; null for a session that does not say it.
+ */
+export function member(
+  roleKey: string,
+  permissions?: readonly string[],
+  signedInAt: Date | null = new Date(),
+) {
   const staffId = newId();
   const app = adminTestApp({
-    session: { staffId, roleKey, secondFactor: true },
+    session: { staffId, roleKey, secondFactor: true, ...(signedInAt ? { signedInAt } : {}) },
     ...(permissions ? { rolePermissions: () => permissions } : {}),
   });
   return {
