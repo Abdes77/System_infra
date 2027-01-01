@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T00:10:16.797Z",
+   "beat": "2027-01-01T00:48:37.299Z",
    "slots": 27,
-   "read": 1316
+   "read": 1319
   }
  },
  "homes": {
@@ -340,35 +340,15 @@
    "at": "2026-12-31T13:11:29.450Z",
    "branch": "claude/final-build-tui02-f"
   },
-  "TUI04": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:32.590Z",
-   "branch": "claude/final-build-tui04-f"
-  },
   "TUI09": {
    "chain": "f",
    "at": "2026-12-31T13:11:36.324Z",
    "branch": "claude/final-build-tui09-f"
   },
-  "TUI10": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:39.728Z",
-   "branch": "claude/final-build-tui10-f"
-  },
   "TUP1": {
    "chain": "f",
    "at": "2026-12-31T13:11:49.747Z",
    "branch": "claude/final-build-tup1-f"
-  },
-  "TUP3": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:52.956Z",
-   "branch": "claude/final-build-tup3-f"
-  },
-  "TS6B": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:57.589Z",
-   "branch": "claude/final-build-ts6b-f"
   },
   "TAB3": {
    "chain": "f",
@@ -564,14 +544,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 365,
-   "track": "TUI04",
-   "branch": "claude/final-build-tui04-f",
-   "chain": "f",
-   "deploy": "migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115, tenant 3011, 4730; before 3115 the query of the PR's text, no row expected; no new variable needed to start; DATABASE_SECRET_KEYS and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; all new keys off",
-   "at": "2026-12-31T23:07:39.647Z"
   }
  ],
  "laneHeadSince": "2026-12-31T18:40:57.023Z",
@@ -11119,6 +11091,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 24 percent at 00:34 UTC (16 at 23:33), Fable 28. FROM CHAIN E TO 1317: looked: TWS3 and TWS12 work, both wait for the long test runs of their first step; they are told to let three reviewed steps share one run (1214, 1263), to join small steps, and to push unfinished work hourly. READY AND CHECKED for chain E's bundle: repairs 14 (f18661f083), repairs 16 first piece (3b79febb08, platform 1290 before the release), TEVL2 (f94971b26d, draft 366); a trial join on bundle 22's head d7398e82a has conflicts in records, the lock file and one test only. Repairs 17, 18 and 19 join if they are ready by then. SR-1 (1315) covers the staff app too."
+  },
+  {
+   "n": 1319,
+   "at": "2027-01-01T00:48:37.299Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "BUNDLE 22 IS IN MAIN: 20ffb91152 (pull request 365), tree identical to the tested head d7398e82a0, every job green (one part repeated once: a toast timer in a portal test, repaired on keeper-41). In it: TS6B (f87c0940e5: sealed credentials of databases; CHAIN E: TS6E and TS7C can start; TS7C reads F49), TUI10 (documents, reports, print), TUP3 (personal pages, first part), TUI04 (workflow editor) and the month-end repair of archive.test.ts. DEPLOY LINE, for the conversation that goes live: migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115; tenant 3011, 4730; before 3115 run on the hosted platform database: select id from platform.databases where id !~ '^[a-z][a-z0-9_]{0,30}$' (no row expected); no new variable needed to start; DATABASE_SECRET_KEYS (also as GitHub secret) and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; client and staff refuse to start on an unsafe database role; personal.pages, print.*, reports.*, workflows.* start off. KNOWN: test:pwa is probably red on main by one case (sales never loads the builder chunk), repaired on keeper-43. LANE NOW: T15I (joining 22, new run) if ready by about 02:00 UTC, then chain E's one bundle of repairs 14 to 19, then our bundle 23 about 05:30 UTC. Main 76bcacd23a was green after midnight; its migrate and deploy steps were skipped (no release secret)."
   }
  ],
  "parts": {
