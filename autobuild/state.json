@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-31T18:06:51Z",
   "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
   "lean": true,
@@ -70,5 +70,6 @@
     "TOF1S05"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T18:06:55Z"
+  "runner_started_at": "2026-12-31T18:06:55Z",
+  "finished_at": "2027-01-01T07:36:35Z"
 }
