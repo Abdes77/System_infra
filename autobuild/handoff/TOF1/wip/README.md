@@ -1,3 +1,0 @@
-Unfinished work of TOF1, saved hourly (order 1317). Each patch applies with `git apply --3way`.
-`TOF1S04.patch`: built ahead, applied at its turn.
-A patch is removed once its step is committed.
