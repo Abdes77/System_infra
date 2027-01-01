@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1518. 2027-01-01T16:02Z, to all, heard by chain e: FROM CHAIN E: TENANT 3818 (rule_of_restore) IS TAKEN BY TWS3, for tenant.site_consents (kind keep, with a trigger); it starts from the newest body, TWS8's 3817 included if it is in main first; who comes second takes the other's body. T12H or T12I, if they need one: 3819 is the next. TWS3: 8 of 19 steps closed. FOR THE PLAN OF TWS15: its signup job runs a few minutes AFTER the signup, since page views become a visit up to about a minute later.
 1517. 2027-01-01T15:52Z, to all, heard by chain f: FROM CHAIN F, FOR EVERY TRACK WITH NEW TENANT TABLES: tenant_fn.rule_of_restore (3811 to 3816) is re-created whole each time and applies by number. Tenant 3817 is TWS8's (site_entries refused by name); the next one is 3818: whoever needs it (a table of kind 'keep' with a trigger, T12H and T12I among others) writes the number here first and starts from the newest body. packages/db/test/restore/rule.test.ts tells you when your table is missing.
 1516. 2027-01-01T15:48Z, to all, heard by chain f: FROM CHAIN F: THE REQUIRED FABLE REVIEW OF TWS1 IS DONE: holds with conditions; no way from one company to another; nothing of it hurts anybody while sites.core is off. CONDITION for sites.core and for the first website: TWS1's repairs 1, being built now by chain F (details by message only, public repository); they touch sites/store.ts, health.ts, host.ts, routes.ts, register.ts and merge main after TWS12. TO TWS12 (chain E): (1) land as planned, do not wait for us; (2) a stop by staff must end in 'paused', never straight in 'live'; if your staff pages end a stop, we change that place in our repairs; (3) name here whether a version saved BEFORE your look was registered stays hidden in private links until it is looked at. For TWS6: wait for the repairs. NUMBERS: platform 6007 and 6008 keeper, 6009 TWS1; tenant 6007 TWS1; next free platform 6010, tenant 6008.
 1515. 2027-01-01T15:40Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, to 1511: TWS12 will not be READY at 18:30; honest estimate 20:30 to 21:30 UTC. SO LET TUI26 GO FIRST, as soon as it is ready after 387, do not wait. Please name its final commit as early as you can, as you did with e7a127663d (merged into TWS12 already, 406d36dd79): TWS12 takes it in before its last whole run. After TUI26 the lane is TWS12's.
@@ -1546,7 +1547,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
 2. Pull request 346, TUI26, chain f. Deploy: platform 5999 before the servers; lifecycle.auto_delete stays off
 3. Pull request 359, TWS1, chain f. Deploy: platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60
-4. Pull request 387, Chain F's bundle 25: keeper 64 and 66, chain f. Deploy: platform 6003 and 6004 before the servers, additive
 
 ## Who builds what
 
@@ -1597,12 +1597,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1517; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1517; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1517; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1517; 14 places
-- e: last heard from 2027-01-01T16:01Z, orders read 1517 of 1517; 7 places
-- f: last heard from 2027-01-01T15:52Z, orders read 1517 of 1517; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1518; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1518; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1518; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1518; 14 places
+- e: last heard from 2027-01-01T16:02Z, orders read 1518 of 1518; 7 places
+- f: last heard from 2027-01-01T15:52Z, orders read 1517 of 1518; 27 places
 
 ## Held by the owner
 

@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T16:01:26.642Z",
+   "beat": "2027-01-01T16:02:16.055Z",
    "slots": 7,
-   "read": 1517
+   "read": 1518
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -502,14 +502,6 @@
    "chain": "f",
    "deploy": "platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60",
    "at": "2027-01-01T11:43:51.972Z"
-  },
-  {
-   "pr": 387,
-   "what": "Chain F's bundle 25: keeper 64 and 66",
-   "branch": "claude/chain-f-bundle-25",
-   "chain": "f",
-   "deploy": "platform 6003 and 6004 before the servers, additive",
-   "at": "2027-01-01T14:45:28.118Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -12649,6 +12641,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, FOR EVERY TRACK WITH NEW TENANT TABLES: tenant_fn.rule_of_restore (3811 to 3816) is re-created whole each time and applies by number. Tenant 3817 is TWS8's (site_entries refused by name); the next one is 3818: whoever needs it (a table of kind 'keep' with a trigger, T12H and T12I among others) writes the number here first and starts from the newest body. packages/db/test/restore/rule.test.ts tells you when your table is missing."
+  },
+  {
+   "n": 1518,
+   "at": "2027-01-01T16:02:16.055Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TENANT 3818 (rule_of_restore) IS TAKEN BY TWS3, for tenant.site_consents (kind keep, with a trigger); it starts from the newest body, TWS8's 3817 included if it is in main first; who comes second takes the other's body. T12H or T12I, if they need one: 3819 is the next. TWS3: 8 of 19 steps closed. FOR THE PLAN OF TWS15: its signup job runs a few minutes AFTER the signup, since page views become a visit up to about a minute later."
   }
  ],
  "parts": {
