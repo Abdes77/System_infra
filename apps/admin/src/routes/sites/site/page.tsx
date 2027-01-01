@@ -18,7 +18,10 @@ export function SitePage() {
   const { t } = useTranslation('admin');
   const router = useRouter();
   const go = (href: string) => router.history.push(href);
-  const { tenantId = '', siteId = '' } = useParams({ strict: false });
+  const params = useParams({ strict: false });
+  // As the server answers them: what a change answers is kept under the ids of the answer.
+  const tenantId = (params.tenantId ?? '').toLowerCase();
+  const siteId = (params.siteId ?? '').toLowerCase();
   return (
     <div data-care-page="care-page:site" className="min-w-0">
       <StaffPage title={t('sites.one.title')} intro={t('sites.one.intro')} permission="sites.read">

@@ -39,7 +39,9 @@ export function LookDrawer({
         showCloseButton={false}
         className={cn('w-full gap-0 bg-card sm:max-w-[640px]', TOUCH)}
         onOpenAutoFocus={() => {
-          opener.current = document.activeElement as HTMLElement | null;
+          // Safari does not focus a clicked button: then nothing had the focus.
+          const at = document.activeElement as HTMLElement | null;
+          opener.current = at === document.body ? null : at;
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

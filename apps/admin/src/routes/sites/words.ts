@@ -1,6 +1,7 @@
 // The words of `/sites`, and what may be made of a company's own text. No React and no API here.
 import type { StaffSite } from '@erp/api-contract-admin';
 import type { useTranslation } from '@erp/i18n';
+import { currencyDigits } from '@erp/money';
 import type { SitesSearch } from '../../views/care/routes';
 
 export type Translate = ReturnType<typeof useTranslation<'admin'>>['t'];
@@ -98,12 +99,22 @@ export function kindsOf(codes: readonly string[]): { kind: FindingKind; count: n
 
 /**
  * The platform's main domain as the console can know it: the console is served at `admin.` before
- * it (`APP_DOMAIN`). The server gives the names by its own setting; this is what staff have to type.
+ * it (`APP_DOMAIN`). Null at any other host (test hosting, a preview): the server gives the names by
+ * its own setting, so a name guessed there would be another one than the question says.
  */
-export const mainDomainOf = (consoleHost: string): string => consoleHost.replace(/^admin\./, '');
+export const mainDomainOf = (consoleHost: string): string | null =>
+  /^admin\.(.+)$/.exec(consoleHost)?.[1] ?? null;
 
-/** An amount in the smallest unit of its currency, in the words of the language. */
+/**
+ * An amount in the smallest unit of its currency, in the words of the language. The digits are the
+ * platform's: those of a browser can be others, and the amount is then wrong by a factor.
+ */
 export function money(amountMinor: number, currency: string, language: string): string {
-  const format = new Intl.NumberFormat(language, { style: 'currency', currency });
-  return format.format(amountMinor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
+  const digits = currencyDigits(currency);
+  return new Intl.NumberFormat(language, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amountMinor / 10 ** digits);
 }

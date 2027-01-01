@@ -34,5 +34,35 @@
    "packages/i18n/locales/ar-XB.json": "100644 blob b8f49c554bd91cebee3b108a5f3c30286dc5c8c2",
    "packages/i18n/locales/en.json": "100644 blob f616c3dd2b68425f6a4786fbc46ad272c96da080"
   }
+ },
+ "review": {
+  "commit": "fae89cad6a3242b3f6adc27b99e0f356b3683b0f",
+  "from": "2308d639657fcc1db3124da8c2707d51d9236cf7",
+  "onto": "00fb5db54c263d8caed2f7bac7f4d2ba417f04f8",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b fae89cad6a3242b3f6adc27b99e0f356b3683b0f, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 00fb5db54c263d8caed2f7bac7f4d2ba417f04f8",
+  "commits": [
+   "fae89cad6a3242b3f6adc27b99e0f356b3683b0f"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/queries.ts": "100644 blob fa15be5531832ef00c07d18b0beae3ecd253e39f",
+   "apps/admin/src/routes/sites/reports-view.tsx": "100644 blob 1fc178ac593be575cf47d2d7d400b420fc875971",
+   "apps/admin/src/routes/sites/reports.tsx": "100644 blob 3bf59e9f5cd30efa4709de3b97f7dc08f02216aa",
+   "apps/admin/src/routes/sites/site/actions.tsx": "100644 blob 87bcf371378b942b69eeb37b7d4f7f5aa189b20b",
+   "apps/admin/src/routes/sites/site/look-view.tsx": "100644 blob c20263ae6c0e77a9ef3facf94d2f93ce609907ff",
+   "apps/admin/src/routes/sites/site/page.tsx": "100644 blob 5fae5459519616f8550feef5bb92cabde8a26181",
+   "apps/admin/src/routes/sites/site/queries.ts": "100644 blob d042ef7dea89dd24660e29041647be211842468c",
+   "apps/admin/src/routes/sites/site/site-view.tsx": "100644 blob 22be5a7f91fee6e57304cf832eb8ccc7e72abb64",
+   "apps/admin/src/routes/sites/words.ts": "100644 blob 17686d3a761889bb2cc2a4f7812b94576d7a7941",
+   "apps/admin/test/sites-list.test.tsx": "100644 blob 396e4faa067d27a45fc352b0109cf150e62298d0",
+   "apps/admin/test/sites-one.test.tsx": "100644 blob 5aa02359c97596d6bf48a054a725f5dad00b88a2",
+   "apps/admin/test/sites-reports.test.tsx": "100644 blob 11e554c551c8ce8d9f06a6d3b267b6079b91d1e6",
+   "docs/DECISIONS.md": "100644 blob fe400c9af4712288ab2c4d91a5aa6237f7af2ba9",
+   "packages/i18n/locales/ar-XB.json": "100644 blob 24205493e00b51cdd106a5d7edc362bf12eea2a2",
+   "packages/i18n/locales/en.json": "100644 blob ad173508964eaadc9d8993481fc09311b8573cdf"
+  }
  }
 }

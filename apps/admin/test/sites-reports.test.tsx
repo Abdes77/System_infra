@@ -2,6 +2,7 @@
 // in pages, what a stranger wrote as text, and working one off, by the page's address against the
 // faked staff API.
 import type { StaffSiteReport } from '@erp/api-contract-admin';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sitesHref } from '../src/routes/sites/words';
 import { validateSitesSearch } from '../src/views/care/routes';
@@ -250,7 +251,8 @@ describe('working one off', () => {
     expect(staff.inputs(CLOSE)).toEqual([{ id: report(1).id, note: 'Looked at it' }]);
     expect(card().textContent).toContain('Looked at it');
     expect(buttonsIn(card(), tx('sites.reports.close'))).toHaveLength(0);
-    await until(() => expect(document.activeElement).not.toBe(document.body));
+    // The button is gone: whoever works the list off goes on at the same report, not at the top.
+    await until(() => expect(document.activeElement).toBe(card()));
   });
 
   it.each([
@@ -269,6 +271,36 @@ describe('working one off', () => {
     await confirm();
     await until(() => expect(told('warning')).toBe(tx(key)));
     await until(() => expect(staff.count(LIST)).toBe(2));
+  });
+
+  it('another choice opened with Back meanwhile: it is read, and shows the report as it is now', async () => {
+    const wait = gate();
+    let closed = false;
+    const staff = await open({
+      [CLOSE]: after(wait, () => {
+        closed = true;
+        return done;
+      }),
+      [LIST]: async ({ state }: { state?: string }) => {
+        // The answer of a reading that began before the change comes after it.
+        const now = closed;
+        if (state === 'done' && !now) await new Promise((later) => setTimeout(later, 30));
+        const reports = state === 'done' ? (now ? [done] : []) : [now ? done : report(1)];
+        return { reports, nextCursor: null };
+      },
+    });
+    await click(button(card(), tx('sites.reports.close')));
+    await note();
+    await confirm();
+    await until(() => expect(staff.count(CLOSE)).toBe(1));
+    await act(async () => {
+      void page.router.navigate({ to: '/sites', search: { part: 'reports', show: 'done' } });
+    });
+    await until(() => expect(staff.inputs(LIST).at(-1)).toEqual({ state: 'done' }));
+    await wait.open();
+    await until(() => expect(cards()).toHaveLength(1));
+    expect(card().textContent).toContain('Looked at it');
+    expect(body()).not.toContain(tx('sites.reports.loading'));
   });
 
   it('a refused note stays in the question', async () => {
