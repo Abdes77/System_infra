@@ -400,3 +400,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |

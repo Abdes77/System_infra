@@ -6544,6 +6544,9 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 - `seed:platform <n> features, plan standard, 2 staff roles`
 - `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+- `seed:platform start values: plan limited added` and `... offer start-free of plan limited added as a draft`, or `... kept`: the plan stays as it is when there is one with that key, the offer when any offer has that code, in whatever status.
+
+**The draft `start-free`.** It is the free version as a first proposal: no end, no card, 2 users, 500 records, contacts and tasks. A draft is given to nobody, neither by its code nor by its plan, until staff press "Publish" on `/trials` (`docs/HUMAN_TODO.md` 7.TOF1-2 says what belongs to it). Its plan `limited` is not public and has no price; who needs more goes to a paid plan. If nobody wants a free version, the draft can stay or be ended; the command does not add it again while an offer has its code.
 
 **It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
 

@@ -588,9 +588,26 @@ itself.
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
-   records. It adds only what is missing, so running it again changes nothing.
-   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
-     app shows the offer on `/trials`; staff change the values there.
+   records. It also adds the plan "Limited", which no visitor is shown, and the free version as a
+   draft, which nobody gets until you publish it (7.TOF1-2). It adds only what is missing, so running
+   it again changes nothing.
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, `plan limited
+     added` and `offer start-free of plan limited added as a draft`, and the admin app shows both
+     offers on `/trials`, the second with the word "Draft"; staff change the values there.
+7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
+   **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
+   tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
+   without an end" is live; until then the page answers "Offers without an end cannot be saved yet."
+   1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
+      what you like, and press "Publish". Its link can then be copied from its row.
+   2. So that a company can go on with it after the trial: open the trial of the plan Standard, add the
+      limit `limits.enforce_quotas` with the value 1, choose the free version under "What follows", and
+      save. Companies that are in a trial keep what they have; new ones get this.
+   3. Open the plan Standard on `/plans` and switch on `billing.offers`.
+   - Confirm: open the copied link in a private window. The page names the offer, says that it has no
+     end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
+     ends, and a third user is refused with a sentence that says why.
+   - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
