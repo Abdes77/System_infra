@@ -9,11 +9,15 @@
 // a workspace host"): the host the route resolves the tenant from. The subdomain is the tenant's
 // registered one (`email_tenant_info` of the platform), not the request's host, which may be a
 // custom domain: `tenantOrigin` of ../domain.ts, which the schedule's Calendly URL uses too.
+//
+// A preview that may change nothing (`readOnlyPreview`: read-only, or as roles) makes, renews and
+// removes no endpoint: `FORBIDDEN`, before anything is looked up (TUI04S17). `list` answers.
 import { tenantOrigin } from '../domain.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { createHook, listHooks, removeHook, rotateHook } from '../workflows/hooks.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
+import { readOnlyPreview } from './preview-guard.ts';
 import { guarded } from './workflows.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -50,6 +54,7 @@ export const workflowHooks = {
 
   create: impl.workflowHooks.create.handler(async ({ input, context, errors }) => {
     const t = tenantContext(context);
+    if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
     if (!(await publishedWebhook(t.db.tenantId, input.workflowId))) {
       throw (errors as unknown as Raise).NOT_FOUND?.();
     }
@@ -61,12 +66,14 @@ export const workflowHooks = {
 
   rotate: impl.workflowHooks.rotate.handler(async ({ input, context, errors }) => {
     const t = tenantContext(context);
+    if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
     const rotated = await guarded(errors, () => rotateHook(t.db, t.actor, input.id));
     return { secret: rotated.secret };
   }),
 
   remove: impl.workflowHooks.remove.handler(async ({ input, context, errors }) => {
     const t = tenantContext(context);
+    if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
     await guarded(errors, () => removeHook(t.db, t.actor, input.id));
     return { ok: true as const };
   }),

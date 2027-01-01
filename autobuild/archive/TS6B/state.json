@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T21:49:43Z",
+  "runner": "016RdqYjmPKA3KdjrVDFRJyR",
+  "lean": false,
+  "current": null,
+  "steps": {
+    "TS6BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:55:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:01:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:03:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:39:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS6BS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:25:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:35:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS07 packages/db/test/migrate/targets.slow.test.ts:8 packages/db/test/migrate/all.slow.test.ts:7 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/identity.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/extra.test.ts packages/db/test/migrate/multi.test.ts"
+      ],
+      "done_at": "2026-12-23T10:08:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:56:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:48:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:04:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:46:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS6BS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:24:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:12:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:12:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS15": {
+      "status": "blocked",
+      "attempts": 4,
+      "rescued": true,
+      "reason": "its builder reported BLOCKED again after a rescue. Blocked by the plan's own check, not by a reading: the split command of this step, as the orchestrator corrected it for TS6B-F28, names packages/server/test/isolation/formulas.slow.test.ts, which vitest leaves out without ERP_SLOW_TESTS=1, so the check says \"no test file ran\". With the variable set for the whole run, packages/server-admin/test/fleet/stack.slow.test.ts fails in split mode (3 cases; it passes with one database). This was the last attempt, so the step is replaced by TS6BS15a with the corrected command. Every reading below stands.",
+      "blocked_at": "2026-12-30T17:07:13Z"
+    },
+    "TS6BS16": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TS6BS15, which was not built"
+    },
+    "TS6BS09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:39:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS6BS10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:25:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:15:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS13a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:58:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS13b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:27:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:53:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T14:58:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14c": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-30T04:44:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:29:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS14e": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-30T12:58:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6BS15a": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-31T19:25:13Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS6BS16a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T19:50:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TS6BS01",
+    "TS6BS02",
+    "TS6BS06",
+    "TS6BS07",
+    "TS6BS08",
+    "TS6BS09",
+    "TS6BS09a",
+    "TS6BS09b",
+    "TS6BS03",
+    "TS6BS04",
+    "TS6BS05",
+    "TS6BS10",
+    "TS6BS10a",
+    "TS6BS11",
+    "TS6BS12",
+    "TS6BS13",
+    "TS6BS13a",
+    "TS6BS13b",
+    "TS6BS14",
+    "TS6BS14a",
+    "TS6BS14b",
+    "TS6BS14c",
+    "TS6BS14d",
+    "TS6BS14e",
+    "TS6BS15a",
+    "TS6BS16a"
+  ],
+  "watchdog": "trig_01TTAQrjWEbRjotyw3o7k2kv",
+  "runner_started_at": "2026-12-22T21:49:45Z",
+  "taken_over_at": "2026-12-31T19:25:37Z",
+  "finished_at": "2026-12-31T19:50:25Z"
+}

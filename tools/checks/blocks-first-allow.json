@@ -1,6 +1,6 @@
 {
   "ceiling": {
-    "route": 69,
+    "route": 72,
     "block": 3,
     "panel": 0,
     "table": 17
@@ -17,8 +17,7 @@
       "kind": "block",
       "name": "email.document",
       "reason": "General: draws any e-mail document for any record; named for what it does, `email` is only also a feature.",
-      "stays": true,
-      "expected": "TUI10"
+      "stays": true
     },
     {
       "kind": "block",
@@ -42,15 +41,55 @@
       "kind": "block",
       "name": "print.button",
       "reason": "General: prints or downloads the document of any record; named for what it does, `print` is only also a feature.",
-      "stays": true,
-      "expected": "TUI10"
+      "stays": true
     },
     {
       "kind": "block",
       "name": "print.document",
       "reason": "General: draws any document template for any record; named for what it does, `print` is only also a feature.",
-      "stays": true,
-      "expected": "TUI10"
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.chart",
+      "reason": "General: draws the totals of any record type as a chart; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.compare",
+      "reason": "General: compares the totals of any record type between two periods; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.export",
+      "reason": "General: gives the report page it stands on as a file; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.list",
+      "reason": "General: lists the records of any type on a report page; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.params",
+      "reason": "General: sets the variables of any report page; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.pivot",
+      "reason": "General: crosses the totals of any record type by rows and columns; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.table",
+      "reason": "General: shows the totals of any record type by group; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
     },
     {
       "kind": "route",
@@ -304,16 +343,14 @@
     {
       "kind": "route",
       "name": "client /approvals",
-      "reason": "What waits for the approval of a person, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "What waits for a person's approval and what was decided: a block can neither read approvals nor count them; a list with operations replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
       "name": "client /approvals/$id",
-      "reason": "One request for approval, planned before blocks came first; a summary with two actions replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "One request for approval with approve and reject: a block has no such operation; a summary with two actions replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -365,10 +402,15 @@
     },
     {
       "kind": "route",
+      "name": "client /my/$pageId",
+      "reason": "A page a person made for themselves: made of blocks, but cut by the server to their rights at each opening, so it is no page of the configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "client /outputs",
       "reason": "The files a person had made, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI10"
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -528,6 +570,27 @@
     },
     {
       "kind": "route",
+      "name": "client /settings/portal",
+      "reason": "The people of the portal wait for a view of module data. Its values are a security setting in the table `portal_settings`, which the settings registry cannot hold; they wait for operations or a bound module.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/domain",
+      "reason": "The portal's own addresses and their state are a list with operations, as those of the workspace; a standard page replaces it.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/links",
+      "reason": "The public links wait for a view of module data and for an operation that answers a secret, the address that is shown once.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
       "name": "client /settings/post-channels",
       "reason": "The channels a company posts to, planned before blocks came first; a list with operations replaces it.",
       "track": "TBLK12",
@@ -579,16 +642,14 @@
     {
       "kind": "route",
       "name": "client /settings/workflows",
-      "reason": "The workflows and their switches, planned before blocks came first; a list replaces it, only the editor stays code.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "The published workflows with their use, \"cancel all\" and incoming addresses with a secret shown once: module data and operations; a list replaces it, only the editor stays code.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
       "name": "client /settings/workflows/runs",
-      "reason": "The runs of the workflows, planned before blocks came first; a list on a view replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI04"
+      "reason": "The runs of the workflows, one of them in a drawer with cancel and try again: module data and operations; a list on a view replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
