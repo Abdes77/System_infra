@@ -18,6 +18,10 @@ export type Part = { page: number } & (
  * (visible.ts), not the document's own. */
 export type Piece = { id: string } & Part;
 export type LinePiece = Extract<Piece, { kind: 'lines' }>;
+/** A band of a drawn page: `y0` and `y1` are fractions of its height, drawn and turned. */
+export type BandPiece = Extract<Piece, { kind: 'band' }>;
+export type WholePiece = Extract<Piece, { kind: 'whole' }>;
+export type PicturePiece = BandPiece | WholePiece;
 /** `over`: past a limit, never asked. */
 export interface PiecePlan {
   pieces: LinePiece[];
@@ -36,6 +40,11 @@ export interface ExtractedRow {
   table: string;
   cells: Record<string, string>;
   places: RowPlaces;
+  /** Of a row read from a band: its box in pixels of the page as drawn and turned. */
+  at?: { x0: number; y0: number; x1: number; y1: number };
+  /** Of a leading row of a band: the column that may be filled from headings, the first one of its
+   * table, when its heading is not in the band. */
+  above?: string[];
 }
 export type NoticeCode =
   | 'value_not_in_document'
@@ -45,7 +54,11 @@ export type NoticeCode =
   | 'columns_over_limit'
   | 'pages_over_limit'
   | 'text_over_limit'
-  | 'pieces_unread';
+  | 'pieces_unread'
+  | 'box_impossible'
+  | 'cards_too_many'
+  | 'pictures_not_sent'
+  | 'pictures_held_back';
 /** How often each notice happened. */
 export type Notices = Partial<Record<NoticeCode, number>>;
 /** What was left out of a page because perhaps no person sees it (visible.ts): amounts, no text. */
@@ -59,16 +72,41 @@ export interface HiddenPage {
   unsure: number;
   /** The reader's own words in that notice. */
   detail?: string;
+  /** A picture page that was not sent: its drawing shows text that a person may not see (`some`), or
+   * nobody could say that it does not (`unknown`). */
+  held?: 'some' | 'unknown';
 }
-/** Facts of the document, the same in every run. */
+/** The same in every run, but for the picture pages held back so far. */
 export interface HiddenText {
-  /** Only asked pages with an omitted line or the notice, ascending. */
+  /** Only asked pages with an omitted line, the notice or a picture held back, ascending. */
   pages: HiddenPage[];
   /** The plain and the HTML body of the e-mail do not say the same (`bodies_differ`). */
   bodiesDiffer?: true;
 }
+/** What is known of a picture page between runs (picture-loop.ts). Its turn stands in `turns`. */
+export interface PicturePage {
+  /** Rows read from it. */
+  rows: number;
+  /** Drawings asked for since the last turn that had a picture of it. */
+  draws: number;
+  /** Looks that failed. */
+  lookTries: number;
+  /** From its own look; not there when that saw only a part of a tall page and no entry in it. */
+  layout?: Layout;
+  looked?: true;
+  /** How wide it is drawn at its turn, and how high it then was: strips are parts of that height. */
+  width?: number;
+  height?: number;
+  /** Its pieces were made. */
+  planned?: true;
+  /** Not sent, and never drawn again in this reading. */
+  held?: 'some' | 'unknown';
+  /** Nothing more is asked of it: it stands in `unread`. */
+  out?: true;
+}
 /** Plain JSON, at most `LIMITS.stateBytes`. Every line number in it (`done`, `open`, `unread`) is a
- * request's number (visible.ts): only this folder reads them. */
+ * request's number (visible.ts): only this folder reads them. What is still to ask of text and of
+ * pictures stands in two lists, `open` and `openPictures`, and both count alike. */
 export interface ExtractState {
   v: 1;
   tables: ExtractTable[];
@@ -84,6 +122,10 @@ export interface ExtractState {
   rows: number;
   pagesCounted: number[];
   notices: Notices;
+  /** By page; only there once a picture page was begun. */
+  pictures?: Record<number, PicturePage>;
+  /** The pieces of pictures still to ask; only there once a picture page was planned. */
+  openPictures?: { piece: PicturePiece; tries: number }[];
 }
 /** A line as the model sees it. `own` false: context. `sent` has the length of `text`. `apart`: the
  * line shown after it is not the next one of the document, so no value runs over from it. */
@@ -157,5 +199,16 @@ export const LIMITS = {
   openingTries: 2, // the second on half of the lines
   triesAtSmallest: 2, // tries of a piece that cannot be split further
   budgetTimes: 2, // the token budget is this many times the estimate
+  bandRows: 896, // pixel rows of a band of a drawn page (pictures.ts)
+  bandOverlapRows: 84, // rows of the band before that are in a band again
+  smallestBandRows: 280, // a band is not split into halves of fewer rows
+  drawnWidth: 1_344, // pixels a page is drawn wide
+  narrowestWidth: 800, // a page that only fits narrower than this cannot be read
+  drawnPixels: 12_000_000, // the most pixels of a drawn page, as the reader's
+  tallPage: 2.5, // a page higher than this times its width is too small as one whole picture
+  cardsPerPicture: 12, // business cards on one picture
+  stripsPerDraw: 20, // strips asked of one drawing
+  drawTries: 3, // tries of a page that did not get drawn
+  drawMs: 5_000, // time one drawing may take
 } as const;
 export type Limits = { readonly [K in keyof typeof LIMITS]: number };

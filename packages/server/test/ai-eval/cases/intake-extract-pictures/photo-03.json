@@ -1,0 +1,8 @@
+{
+  "id": "intake.extract.picture-photo-03",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "photo-03",
+  "standIn": "expected",
+  "expect": {}
+}

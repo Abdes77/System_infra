@@ -39,8 +39,7 @@
       },
       "billing": {
         "status": "Show the subscription status",
-        "plans": "List the subscription plans",
-        "preview": "Preview the cost of a plan change"
+        "plans": "List the subscription plans"
       },
       "builder": {
         "versions": "List published versions",
@@ -565,6 +564,7 @@
       "timeZone": "Time zone",
       "title": "Title",
       "toVersion": "Version",
+      "replacesVersion": "Replaces version",
       "units": "Units",
       "until": "Until",
       "url": "Web address",
@@ -741,6 +741,49 @@
       "update": "To be saved: {{what}}.",
       "remove": "To be deleted: {{what}}.",
       "other": "To be done: {{what}}."
+    },
+    "progress": {
+      "describe_schema": "Looking up what the workspace holds",
+      "list_records": "Reading records",
+      "totals": "Calculating totals",
+      "show_record": "Showing a record",
+      "show_table": "Showing a table",
+      "show_chart": "Drawing a chart",
+      "propose_create": "Preparing a new record",
+      "propose_update": "Preparing a change",
+      "list_workflows": "Looking up workflows",
+      "propose_workflow": "Preparing the start of a workflow",
+      "find_actions": "Looking for a way to do it",
+      "use_action": "Preparing an action",
+      "open_page": "Adding a link to a page"
+    },
+    "turn": {
+      "stopped": "This was stopped before it was finished. What was saved until then, or still waits for you, stands below."
+    },
+    "yes": {
+      "saved": "Saved.",
+      "already": "This was saved already.",
+      "press": "To save this, press Confirm on the card below.",
+      "changed": "Something in this has changed since, so it was not saved. What would be saved now is said below: say yes, or press Confirm.",
+      "unknown": "It is not known yet whether this was saved. Look at the card below before you try it again.",
+      "refused": {
+        "feature_off": "It was not saved: this workspace does not have the part of the assistant that saves.",
+        "support_session": "It was not saved: a support session cannot save through the assistant.",
+        "preview": "It was not saved: nothing is saved in a preview.",
+        "read_only": "It was not saved: nothing can be saved in this workspace at the moment.",
+        "assistant_off": "It was not saved: saving through the assistant is stopped for everyone at the moment.",
+        "not_found": "It was not saved: the record or its type is not there any more, or you may not see it.",
+        "conversation_closed": "It was not saved: this conversation is closed. Ask again in a new one.",
+        "answer_withheld": "It was not saved: it was made from something you may not see any more.",
+        "not_open": "It was not saved now: this change is not waiting any more. The card below says what became of it.",
+        "expired": "It was not saved: this change waited too long, or it cannot be shown any more. Ask for it again.",
+        "confirm_first": "It was not saved: another change has to be confirmed first.",
+        "quota": "It was not saved: this workspace has reached a limit of its plan.",
+        "forbidden": "It was not saved: you may not make this change.",
+        "conflict": "It was not saved: the record was changed since. Ask for the change again.",
+        "invalid": "It was not saved: a value is not accepted. Ask for the change again.",
+        "other": "It was not saved. Ask for the change again, or make it yourself."
+      }
     }
   }
 }

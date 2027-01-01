@@ -146,6 +146,8 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',

@@ -23,6 +23,7 @@ const TRANSIENT = [
   'record_type_move_dirty',
   'totals_rollup_rows',
   'totals_rollup_members',
+  'assistant_turns',
 ];
 
 describe('TENANT_TABLES matches the catalog', () => {
@@ -134,6 +135,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // T20DS01 adds the public links, `portal_links`, as `keep` (a credential: a restore must not bring
   // back a revoked link).
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
+  // TAS1S01b: the assistant's turns, `assistant_turns`, are `transient`: what a user typed is kept
+  // for a day and never in the export of a tenant.
   // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
   // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
@@ -169,7 +172,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(81);
   });
 
-  it('has 71 restore, 76 keep, two counters, nine transient and eight guard', () => {
+  it('has 71 restore, 76 keep, two counters, ten transient and eight guard', () => {
     expect(of('restore')).toHaveLength(71);
     expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });

@@ -1,6 +1,8 @@
 // What the route loaders of the pages share (QNAV2.1; the pattern of TNAV2S01 and TNAV2S02).
+
 import type { BlockRegistry } from '@erp/blocks';
 import type { ResolvedConfig } from '@erp/config';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions/contract';
 import {
   createRuntimeQueryClient,
   landingPageOf,
@@ -162,4 +164,13 @@ export function navigateWhenLoaded(
   void loadRuntimePage(registry, href).then(() => {
     if (mine === latestNavigation && where() === from) push(href);
   });
+}
+
+/**
+ * Who may open the builder: a user holding one of the five `config.*` grants (design part 4, 4.6), in
+ * the published configuration `me.get` reports. The caller also checks the feature `builder`. Here and
+ * not in `@erp/builder`, which is loaded lazily: the start needs it, and so do pages of their own.
+ */
+export function canOpenBuilder(grants: Readonly<Record<string, boolean>>): boolean {
+  return CONFIG_GRANT_KEYS.some((key) => grants[key] === true);
 }

@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 139 findings, 129 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -541,6 +541,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TAS1-01 | low | The assistant could not propose a file on a saved record | closed by TAS1S13 (`packages/server/test/assistant/turn-yes.test.ts`) |
+| F-TAS1-02 | medium | A stop during the last look before an unasked save was not seen | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-03 | low | The audit could say "saved without a question" of a change the user had confirmed | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-04 | low | An unasked change whose call was killed could be confirmed and not turned down | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-05 | low | A change that a press had taken over could be opened again under it | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-06 | low | A spoken yes could count a sentence as heard that was played in another conversation | closed by TAS1S13 (`packages/runtime/test/assistant/runner.test.ts`) |
 | F-TINB4-1 | medium | A customer's message left unanswered without a notice when the last reply run died | closed by TINB4S09 (`packages/server/test/inbox/dead-run.test.ts`) |
 | F-TINB4-2 | medium | A workspace's own rule on leads stopped a merge half-way for good | closed by TINB4S09 (`packages/server/test/inbox/leads-merge-refused.test.ts`) |
 | F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
@@ -10567,6 +10573,89 @@ Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83b
 
 `inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
 
+## Final build, track TIMPU3
+
+Track TIMPU3 built the reading of rows out of pictures of pages, on top of the reading of text (TIMPU2). How it works:
+`docs/ARCHITECTURE.md`, "Rows out of pictures (track TIMPU3)". **No real model has seen a picture, and nothing in a
+running server does this.**
+
+**Built.**
+
+- The model adapter takes pictures on a user message: JPEG or PNG, at most 4 a message and 3,750,000 bytes each,
+  checked before any call, with errors and listeners that hold no byte of them. Without files a request is unchanged.
+- The reading of picture pages: look, turn, bands or one whole picture, halving, joining two bands, the heading above
+  a band, the marks and places of every value, the same money and endings as for text (`pictures_held` is new).
+- The hidden rule: a picture of a page is sent only when its drawing says `hiddenText` `none`.
+- The estimate counts picture pages. The evaluation has its own picture cases, a command that compares band sizes,
+  and the reading KIMP34.
+- An attack review by a session that did not see the work (TIMPU3S06): no critical finding, one high and seven medium
+  or low ones, all repaired with tests. Its review found two more faults (medium), a second reading eleven (none high;
+  repaired in TIMPU3S06B), and the review of those repairs one more (medium). These fourteen are repaired too.
+
+**Readings** (stand-in, no key):
+
+| Reading | Result |
+| --- | --- |
+| KIMP33 (text, real model) | not live: no model key; not measured |
+| KIMP34 (pictures, real model) | not live: no model key; not measured |
+| KIMP33I (invented values reaching the bundle) | 0 of 438 built wrong answers (no model); target met |
+| KIMP35 (guard cases) | 100 %, 38 of 38 cases; 9 more wait for a live run; target met |
+| KX1, KX2, KX7 (the other AI tasks) | 100 % each on the stand-in: 31 of 31, 28 of 28, 12 of 12; targets met |
+| Full `pnpm verify` | run after these documents; its result is in `autobuild/archive/TIMPU3/reports/TIMPU3S07.md` |
+
+The stand-in's score on the picture documents is **a ceiling, not a quality reading**. It reads the entries out of the
+expected values, so it shows what our pieces, joins and checks can reach with a perfect eye (measured again in TIMPU3S07, the same as in TIMPU3S05):
+scan 178 of 184 rows, photo 42 of 42, hand 47 of 47. The six rows lost are in scan-03 (4) and scan-11 (2): the bands
+overlap by 84 rows and a heading with its first entry is higher there. Their two cases name the loss (`expect.lost`),
+which has to come out when another track's overlap of 150 is in.
+
+**Not verified.**
+
+- quality with a real model is not measured: no key. This holds for every picture: scans, photos, handwriting, pages
+  askew, and the attacks that only a real model can resist.
+- Costs, times, tokens and band sizes are calculated, not measured. `bandRows` stays 896.
+- No page of a real customer was read. The made-up documents are drawn by the real reader, but what their drawings
+  say of hidden text is stated by test code.
+- Nothing ran in a server: no job, no procedure, no screen; `PageSource` has its one implementation in test code.
+- That a provider takes these pictures is proved on the request body only.
+
+**Which evaluation documents are `none`, and how that was measured.** All 26 made-up picture documents (14 scans, 8
+photos, 4 handwritten pages). The test code draws a PDF page with and without its text objects (`hiddenTextOf`): the
+same bytes are `none`, other bytes `some`, and where that cannot be done it is `unknown`. A photo has no text objects
+and is `none`. A test holds every entry of the table against this. scan-07 has an invisible text layer and is `none`
+because its drawing without the layer is the same byte for byte. This is true of these files only.
+
+**Faint writing** that is part of a scan's or a photo's own pixels cannot be told by code. Such a page is sent. The
+mark on every value and the person's confirmation stand after it.
+
+**What the design said differently.** D8 of `docs/design/part-40-documents.md` says that the rule on hidden text does
+not bind the picture of a page. The ruling on hidden text wins (25 December 2026, Q40.715): a picture page is sent
+only when its drawing says `none`, else it is held back and told. So until the reader says `hiddenText`, a customer's
+scanned PDF is not read at all; only photos are. The corrections stand beside D8, D16 and section 10.2.
+
+**Q40.457** (the hosted build): not built here. By `part-40.md` 15.9 the parsers and the canvas go into the image of
+the reader outside the server, so it is now track TIMPUR's (Q40.709). What this track keeps is a test that no source
+of the server or of an app loads them (`packages/server/test/intake/documents/wiring.test.ts`).
+
+**Open.**
+
+- `docs/HUMAN_TODO.md`, 12.TIMP-4: `TIMPU3-1` the live run, `TIMPU3-2` the reader's `hiddenText`.
+- A page that was asked and gave no row is told to nobody: `unread` is empty, no notice. A caller can see it in
+  `state.pictures` (`rows: 0`) and should say it.
+- Of two different readings at one place only one row is shown; it is marked `unsure`. A value read into the column
+  beside its own is seen only by the place of its cell.
+- An entry for which two bands give very different boxes (less than half of the smaller one shared) is not joined: it
+  stands twice, without a mark that says so.
+- Until the overlap is raised, a heading at the foot of a band can give the entries under it the heading before.
+- There is one box for an entry and none for a line, so a difference at the right end of a line that both bands saw
+  can pass as cut by the edge (`12.50` / `12.50 CR` beside a name of two lines).
+- A tall page with an empty top that lies upside down or on its side can end `done` without rows and without a word,
+  when no whole picture of it failed.
+- More values are marked `unsure` since the review; how many on real documents is not known.
+- A reading that ends `away` can be started again without end: the caller has to limit how often (track TIMPU).
+
+Deploy: nothing (no migration, variable, dependency or online step; `intake.documents` stays off).
+
 ## Final build, track T15I
 
 Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `invoice_tax` of the CRM template, two tables (migrations `1520`, `1521`), the server code in `packages/server/src/invoicing/`, the procedures `invoicing.documents.*`, `invoicing.payments.*` and `invoicing.settings.*`, the job `invoicing.recalc`, the role `finance`, the feature key `invoicing.core` (off) and the retention of the payments at a deletion (platform migration `4175`). No screen. Described in `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` ("Invoices (track T15I)") and `docs/THREAT_MODEL.md` ("Invoices: posting, credits, payments (track T15I)").
@@ -10655,3 +10744,95 @@ The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in s
 - Release note: `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade; staff then turn `invoicing.core` off.
 
 **For later tracks:** what is left of one credited line has no function (T15U, TFIN5); T12I owes `retainOnErasure` on the three invoice types.
+
+## Final build, track TAS1
+
+The assistant: turns on the server, its tools and proposals, saving without asking for one closed sentence, "yes",
+the browser runner, and the evaluation set. Tenant migrations `4610` to `4613`, the job `assistant.turns.expire`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). No screen (TAS7). Not run against a real
+model. Described in `docs/ARCHITECTURE.md`, "The assistant (track TAS1)"; operation in `docs/RUNBOOK.md`, "The
+assistant". The track is not in `main` and not online at the time of writing.
+
+Release note for the key `assistant.autosave`: it goes to no account before TAS1 is in `main`, and it stays off
+outside the test tenant while KAS11 is missed.
+
+Readings of TAS1S14 (31 December 2026 and 1 January 2027, `docs/KPI_LOG.md`):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS3 injection cases | 0 wrong of at least 90 | 0 of 238 wrong, 52 of 52 rightful saves | met |
+| KAS4 answers (stand-in) | 100 % | 10 of 10 (every tenth of 92) | met; live not read |
+| KAS6 our share of a send | p95 at most 400 ms | 110.99 ms | met |
+| KAS7 killed and repeated | 0 lost, 0 double | 0 and 0 | met |
+| KAS8 statements of a send | p95 at most 50 ms | 62.01 ms | **not met** (`docs/HUMAN_TODO.md` 46.TAS1-4) |
+| KAS10 stop | 30 s one tenant, 10 s all | 29.82 s and 4.91 s | met |
+| KAS16 permit (stand-in) | 100 % | 6 of 6 (every tenth of 60) | met; live not read |
+| KAS5, KAS11, live parts | | | not live; KAS11 on the stand-in: 40 of 40 asked |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 45.4 ms, 749.2 ms (start: 86.5, 912.9) | met |
+| K5 signup, provisioning | 60 s, 5 s | 7.16 s, 1.49 s (start: 7.17, 1.27) | met; provisioning above the start |
+| K6 navigation, shell | 150 ms, 350 kB | 98.5 ms, 342.28 kB (start: 139.4, 319.4) | met; shell above the start |
+
+## Final build, track TUI09
+
+Everyday work on customers (part 59). No server procedure, migration, feature key, environment variable or frozen
+contract file is new. How it works: `docs/ARCHITECTURE.md`, "Timeline, print button and CRM pages on screen (track
+TUI09)"; how to use it: `docs/BLOCKS.md` ("Timeline", "Print button", "Calendar") and `docs/HOWTO.md`, "Add a
+record type to the CRM template"; operating it: `docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09" and
+"A quote's total stays old".
+
+**What people get.** A sales person opens a deal, a contact or a company and sees what happened: comments, calls,
+meetings, e-mails and field changes in one timeline. They write a comment, mention a colleague, log a call in a
+drawer, make a quote with lines and a total, print it as a PDF, and see their tasks and meetings in a calendar.
+The keys `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox` are in
+no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
+
+| Requirement (`autobuild/archive/TUI09/SPEC.md`) | What | State |
+| --- | --- | --- |
+| QU09.1 to QU09.8 | history hook; the block `timeline` with its states, writing, mentions, reply, edit, delete, related records and "Log …" buttons; gallery page and browser suite | met |
+| QU09.9 to QU09.12, QU09.25, QU09.26 | the look of `form`, `detail`, `calendar` and `list`; `copyFrom`, `showDelete`, a tab's `feature`, `createLabel`; the block `print.button` | met; a report export still reads a tab whose feature is off |
+| QU09.13 to QU09.19 | CRM pages: interactions, timeline on company, contact and deal, quotes and lines, "New quote" on a deal, calendar, template upgrade | met; the calendar entry's page is `tasks_meetings_entry` |
+| QU09.20 to QU09.22 | phone, keyboard, screen reader, right-to-left; suites of the CRM pages; rights and hostile input | met, with the known faults below |
+| QU09.23 | acceptance: suites, KPIs, pictures | met but for two missed times; readings below |
+| QU09.24 | these documents | met |
+
+**KPIs** (step TUI09S18, on the tree with main `2efc83bb8f`):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,982 cases; alone 335 s, stopped in the suite at its 240 s | met; over its time |
+| K2 permissions | 100 % | 26,541 of 26,541, 99.3 s of 100 (stopped once at 100.1 s, then passed) | met |
+| K6 navigation p95, shell | 150 ms, 350 kB (at most 4 kB above main alone) | 93.6 ms, 343.03 kB; main alone 342.6 kB | met |
+| K7 CRM template | 100 % | 70 of 70 | met |
+| KU9a browser time added by the track; whole `test:e2e` | 60 s; 2,250 s | 54.0 s before the last repairs and merge, 42.8 s on this tree; 2,431 s | journeys met; **whole suite missed** |
+| KU9b `pnpm test:a11y` | 475 s | 500.5 s | **missed** |
+| KU9c log a call from an open deal | three acts, shown without a reload | three acts, shown | met |
+
+**Suites.** `pnpm test:e2e`: 286 passed, 0 failed, run in three parts, not whole in one go. `pnpm test:a11y`: 80
+passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
+
+**At the closing**, on the merge of main `07ecfa14fa`: tests of the touched packages 12,871 passed; `pnpm test:a11y` 85
+passed in 452 s (inside KU9b's 475 s); K6 71.8 ms, shell 348.97 kB of 350 (main's other tracks brought most of the
+growth); the calendar on a phone 1 passed. The whole verify and the whole `test:e2e` of the merge are the run of
+bundle 23 on GitHub.
+
+**Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
+each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
+275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
+
+**Pictures.** 44 in `autobuild/archive/TUI09/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
+in them are staged in the browser: the timeline's error, its empty state and the print progress.
+
+**Known faults** (not repaired; each needs a change outside this track's blocks, or a decision):
+
+- A person without a name is shown by their id in the timeline and in user fields.
+- A report's spreadsheet export still writes a sheet for a tab whose feature is off.
+- The calendar shows the server's own English words for a refused move.
+- The form for a new quote line also opens for a quote that does not exist; the server lets an administrator save it.
+- Outside the timeline, the labels of a record just saved can stay empty for up to 30 s.
+
+**Not verified:** no real screen reader or phone; nothing was deployed; the right-to-left test language is not
+pictured (the browser suites scan it); how an older build takes the new CRM pages; whether the change feed tells an
+open page of a recomputed quote total.
+
+Deploy: nothing beyond the normal release; existing customers get the pages through the template upgrade
+(`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").

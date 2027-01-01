@@ -11,6 +11,7 @@ import { gunzipSync } from 'node:zlib';
 import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import {
+  closeTenantToChanges,
   commitChange,
   getTenantDb,
   type JsonObject,
@@ -699,6 +700,7 @@ describe('a deleted tenant and its export', () => {
       expect(counts).toEqual([1, 1, 5]);
       const before = await trace(stays.db, id);
 
+      await closeTenantToChanges(gone.tenantId);
       await purgeTenantData(gone.tenantId);
       expect(await rowsWith(gone.tenantId)).toEqual([0, 0, 0]);
       expect(await rowsWith(stays.tenantId)).toEqual(counts);

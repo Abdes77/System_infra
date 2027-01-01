@@ -10,6 +10,7 @@ import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { settleReports } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, rolloutCronBudgetMs } from '../../src/app.ts';
 import {
@@ -39,6 +40,7 @@ import {
 } from '../../src/fleet/tick.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+import { addRolloutStaff } from './staff.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -82,6 +84,7 @@ let otherTemplateId = '';
 const tenants: string[] = [];
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     const made = await createTemplate(conn, staff, { key: `t11e_tick_${SUFFIX}`, name: 'Tick' });
     templateId = made.id;
@@ -289,7 +292,21 @@ describe('the rollout tick', () => {
       [broken],
     );
     const next = await create(otherTemplateId, 1);
-    const summary = await tick([broken, next]);
+    // What is sent names the unit and the kind of the error, never its words: the database quotes the value.
+    const sent: string[] = [];
+    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: unknown }) => {
+      sent.push(String(init?.body));
+      return new Response(null, { status: 200 });
+    });
+    const summary = await tick([broken, next]).finally(async () => {
+      await settleReports();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('rollout tick: plan failed');
+    expect(sent[0]).not.toMatch(/not-a-uuid|invalid input/);
     expect(summary.errors).toEqual(['plan:PostgresError']);
     expect(summary.stoppedEarly).toBe(false);
     expect(summary.rollouts[broken]).toEqual({

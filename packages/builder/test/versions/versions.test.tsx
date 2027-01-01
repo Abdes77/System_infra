@@ -53,6 +53,17 @@ describe('version history', () => {
     expect(rows[1]?.querySelector('button')).not.toBeNull();
   });
 
+  it('never shows an author by the id when no name came', async () => {
+    const [first, ...rest] = list;
+    const unnamed = [{ ...(first as (typeof list)[number]), author: null }, ...rest];
+    const opened = await openSection('Versions', withVersions(memorySource(), unnamed));
+    view = opened.view;
+    const rows = [...opened.host.querySelectorAll('[data-slot="version-row"]')];
+    expect(rows[0]?.textContent).toContain('Name not available');
+    expect(rows[0]?.textContent).not.toContain('0190f300');
+    expect(rows[1]?.textContent).not.toContain('Name not available');
+  });
+
   it('rolls back only after the confirmation, with the note', async () => {
     const source = withVersions(memorySource(), list);
     const opened = await openSection('Versions', source);

@@ -5,8 +5,8 @@
 //   only `packages/server/src/personal/makers.ts` and tests may import that function.
 // - `ownRows` builds the condition of every read, update and delete, `ownColumns` the owner of
 //   every insert. Both take a `PersonalUser` alone, so no statement gets an id from an input.
-// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal` and
-// `countLeavingAnew` alone send a statement, in the transaction they are given.
+// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal`,
+// `countLeavingAnew` and `markNameLater` alone send a statement, in the transaction they are given.
 
 import type { TenantWriteTx } from './contract.ts';
 
@@ -180,4 +180,20 @@ export async function countLeavingAnew(tx: TenantWriteTx, userId: string): Promi
     [...own.params],
   );
   return noted.length > 0;
+}
+
+/**
+ * Says in `tenant.personal_users` that `who` was asked for their own name in this workspace and
+ * said "Later" (migration 5941). It is no part of the layer: no rows stand behind it, so it is the
+ * whole change. It is never taken back; the row goes when the person leaves or is erased.
+ */
+export async function markNameLater(tx: TenantWriteTx, who: PersonalUser): Promise<void> {
+  const own = ownColumns('personal_users', who);
+  await tx.query(
+    `insert into tenant.personal_users as mine (${own.columns}, name_later)
+     values (${own.values}, true)
+     on conflict (${own.columns}) do update set name_later = true
+      where ${ownRows('personal_users', who, 'mine').text}`,
+    [...own.params],
+  );
 }

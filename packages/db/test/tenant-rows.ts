@@ -1419,6 +1419,19 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // A turn of the assistant (TAS1, migration 4610), just begun: no call works on it yet.
+  assistant_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      state: 'working',
+      text: 'Which deals close this week?',
+      access_digest: 'a'.repeat(64),
+      created_at: '2029-12-31T00:00:00Z',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.
   assistant_files: (tenantId) => ({
     row: {

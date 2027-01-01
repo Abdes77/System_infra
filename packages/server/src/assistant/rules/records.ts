@@ -33,7 +33,7 @@ async function shownValue(
       case 'orgUnit':
         return tools.name('unit', id, {}, otherwise);
       case 'attachment':
-        return tools.name('file', id, beside, otherwise);
+        return tools.name('file', id, { ...beside, fieldId: field.id }, otherwise);
       default:
         return typeof id === 'string' ? id : JSON.stringify(id);
     }

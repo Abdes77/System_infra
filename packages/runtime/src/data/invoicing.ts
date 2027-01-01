@@ -8,7 +8,7 @@ import { newId } from '@erp/db/id';
 import type { RecordRow } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import { hashKey, type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
-import { markFresh, type OwnCache, POLL_MS, pollEvery } from './cache.ts';
+import { markFresh, type OwnCache, POLL_MS, pollEvery, TAX_CODES_STALE_MS } from './cache.ts';
 import { toDataError } from './errors.ts';
 import {
   calculationKey,
@@ -27,9 +27,6 @@ export type InvoicingApi = Pick<Client['invoicing'], 'documents' | 'payments'> &
   settings: Pick<Client['invoicing']['settings'], 'get'>;
 };
 export type TaxCodesApi = Pick<Client['finance']['tax']['codes'], 'list'>;
-
-/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
-export const TAX_CODES_STALE_MS = 300_000;
 
 export interface InvoicingRuntimeOptions {
   invoicing: InvoicingApi;

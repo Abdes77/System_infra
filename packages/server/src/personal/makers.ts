@@ -9,6 +9,8 @@
 // | `personalCaller`  | a request: the signed-in user, first line of each handler   | each `personal.` |
 // |                   |                                                             | procedure        |
 // | `personalReader`  | the answer of `config.resolved`: the signed-in user         | load.ts, TUP5S05 |
+// | `personalSelf`    | a member is asked for their own name once: the signed-in    | name-ask.ts      |
+// |                   | user, whatever parts are on                                 |                  |
 // | `sweepUser`       | the daily sweep goes through a tenant's rows, user by user  | sweep.ts         |
 // | `forgetUser`      | a person who left, or is erased, is deleted whole           | forget.ts        |
 // | `sharedPageOwner` | a shared page is its owner's: read once the share was found | nobody yet, TUP4 |
@@ -16,7 +18,7 @@
 // |                   |                                                             | procedures       |
 // | `exportUser`      | the staff side's export of what the workspace holds         | nobody yet, TUP2 |
 //
-// The first two judge by themselves, with the rules of caller.ts, and take nothing but the request's
+// The first three judge by themselves, with the rules of caller.ts, and take nothing but the request's
 // context: the user is the one of its session, never one a request names. Of the other five the
 // importers are files of this folder, but for `resetUser`, whose one is the procedure
 // `personal.admin.reset` (procedures/personal/admin.ts), until a track adds its own; TUP5S08's check
@@ -40,6 +42,7 @@ import {
   type PersonalCallKind,
   type PersonalCallPart,
   readingMember,
+  selfMember,
 } from './caller.ts';
 
 /**
@@ -77,6 +80,15 @@ export async function personalReader(
     logReaderFailed(ctx, error);
     return null;
   }
+}
+
+/**
+ * The signed-in member themselves, for what is theirs without being a part of the layer. Null for
+ * whoever is no member, for every preview and in a support session.
+ */
+export function personalSelf(ctx: RequestContext): PersonalUser | null {
+  const member = selfMember(ctx);
+  return member === null ? null : personalUser(member.tenant.id, member.user.id);
 }
 
 /** The user of a row the sweep's walk read from the tenant's `personal_users`. */

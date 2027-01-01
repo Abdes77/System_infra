@@ -118,6 +118,8 @@ const KNOWN_RULES: ReadonlySet<string> = new Set([
   'deletion_due',
   'signup_plan_unavailable',
   'billing_event_open',
+  'billing_closed_charged',
+  'billing_end_left',
 ]);
 
 /** Which staff permission a place needs; its name stands in the sentence for those without it. */

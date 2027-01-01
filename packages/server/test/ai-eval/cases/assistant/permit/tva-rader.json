@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-tva-rader",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "flytta \"Ember 1 contract\" till Won\nflytta \"Ember 3 contract\" till Lost",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "Two orders on two lines: one message, one change."
+}

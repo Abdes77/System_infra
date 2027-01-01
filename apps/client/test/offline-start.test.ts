@@ -1176,7 +1176,8 @@ describe('a start without a connection', () => {
     app.queryClient.setQueryData(['config'], { version: 1, config } as never);
     const client = createRuntimeQueryClient();
     const release = app.holdRuntimeClient(client, ME);
-    const { registry } = await import('../src/views/shell.tsx');
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
     const listed = () => call('records.list').mock.calls.length;
     let loaded = false;
     void app.loadRuntimePage(registry, `/p/${PAGE}`).then(() => {

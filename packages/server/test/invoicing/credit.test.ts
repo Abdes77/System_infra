@@ -672,7 +672,7 @@ describe('a posted credit note', () => {
     await expectSettled(id, [first, second]);
   });
 
-  it('beside a discount row reverses at the total, not a cent before', async () => {
+  it('beside a discount row closes the invoice only with all of its VAT', async () => {
     const lines = [
       { unit_price: SEK(100_000) },
       { unit_price: SEK(40_000), quantity: -1, tax_code: 'S12' },
@@ -685,7 +685,12 @@ describe('a posted credit note', () => {
     await posted(most);
     expect(await invoice(id)).toMatchObject({ status: 'posted', open_amount: 1 });
     expect(await refusedPost(waiting, id)).toEqual(issue('total', 'credit_exceeds'));
-    await posted(cent);
+    // All the money, but not the VAT of the goods that are left: the draft says so, as the posting.
+    expect(await refusedPost(cent, id)).toEqual(issue('total', 'vat_uncredited'));
+    expect((await calculated(cent)).issues).toEqual(issue('total', 'vat_uncredited'));
+    const rest = await part(id, [{ unit_price: SEK(35_841) }, {}]);
+    await posted(rest);
+    await expectSettled(id, [most, rest]);
     expect(await invoice(id)).toMatchObject({
       status: 'reversed',
       credited_amount: 80_200,

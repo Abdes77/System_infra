@@ -734,6 +734,8 @@ describe('the decision', () => {
       await appears(() => !action('approve')?.getAttribute('aria-disabled'), 'still busy');
       await click(action('approve'));
       await appears(() => ids().length === count, 'not sent');
+      // The next failure is set once this one was answered, or a slow machine answers with the next.
+      await appears(() => !action('approve')?.getAttribute('aria-disabled'), 'not answered');
     };
     await send(1);
     await appears(() => one()?.textContent?.includes(errors.generic), 'no text');

@@ -15,12 +15,19 @@ vi.mock('@erp/i18n', () => ({
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: () => {} }) }));
 vi.mock('../src/api', () => ({ queryClient: {} }));
 vi.mock('../src/router', () => ({ router: {} }));
-vi.mock('../src/views/shell', () => ({ registry: {} }));
+// The shared address draws no block, so it asks for none of their code.
+vi.mock('../src/views/shell', () => ({
+  registry: {},
+  loadBlocks: async () => {
+    calls.order.push('loadBlocks');
+  },
+}));
 vi.mock('../src/pwa', () => ({
   registerServiceWorker: async () => {},
   watchChunkErrors: () => {},
 }));
 vi.mock('../src/host', () => ({
+  isAppHost: () => true,
   learnHostKind: () =>
     new Promise((resolve) => {
       calls.order.push('learnHostKind:start');
@@ -31,6 +38,7 @@ vi.mock('../src/host', () => ({
     }),
 }));
 vi.mock('../src/device', () => ({
+  currentDeviceBoot: () => null,
   startDevice: async () => {
     calls.order.push('startDevice');
   },

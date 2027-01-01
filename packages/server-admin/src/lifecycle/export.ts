@@ -50,6 +50,8 @@
 // name a member; the tables that say who has such a layer, how they arranged the app and which pages
 // they made are out
 // whole (`UNEXPORTED_PERSONAL_TABLES`).
+// Also out is a proposal of the assistant that stands in no conversation yet (TAS1S03d), and one of a
+// procedure `personal.*`: its input is a member's own page, or what they wanted to change of it.
 //
 // A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
 // serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
@@ -264,15 +266,19 @@ const ABOUT_RECORDING = {
 /**
  * The rows about what a member made of the app for themselves, in the tables that hold other rows
  * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
- * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, and the rows
- * of the change feed that tell one member of their own change. A row without a user is about the
- * workspace's setting and stays; the `coalesce` keeps the rows of records, which have no subject.
+ * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, the rows of
+ * the change feed that tell one member of their own change, and what the assistant proposed of it. A
+ * row without a user is about the workspace's setting and stays; the `coalesce` keeps the rows of
+ * records, which have no subject.
  */
 const ABOUT_PERSONAL = {
   audit: hiddenFromTenant('t'),
   event: `t.topic like 'personal.%'`,
   feed: `t.user_id is not null and coalesce(t.subject, '') = 'personal'`,
+  // A proposal of another kind names no procedure: the `coalesce` keeps it.
+  proposal: `coalesce(t.procedure, '') like 'personal.%'`,
 };
+/** By table: the rows that no archive holds. */
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
   ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
@@ -280,6 +286,8 @@ const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['change_log', ABOUT_PERSONAL.feed],
   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  // Of a turn of the assistant that has not ended: it goes with the turn, which stays out too.
+  ['ai_proposals', `conversation_id is null or ${ABOUT_PERSONAL.proposal}`],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -402,7 +410,11 @@ export interface ExportSource {
     | { more: Record<string, unknown> }
   >;
   /** The tenant database the rows are read from (read only). */
-  tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
+  tenantDb(
+    tenantId: string,
+    state: Record<string, unknown>,
+    operationId: string,
+  ): Pick<TenantDb, 'read'>;
   /**
    * Removes what `open` made; idempotent, also for a state of a source never opened.
    * `operationId` lets a source find what an `open` made whose state was never kept (a cancel
@@ -643,7 +655,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       await save();
     };
     const mtime = () => Math.floor(Date.parse(c.exportedAt as string) / 1000);
-    const db = () => source.tenantDb(tenantId, c.source);
+    const db = () => source.tenantDb(tenantId, c.source, operation.id);
     const shapes = new Map<string, TableShape>();
     // The lines of the entry being made; its memory serves every entry of the slice.
     const entry = new LineBuffer();

@@ -19,6 +19,14 @@
       "reason": "the AI chat; part 46 decides whether it is versioned"
     },
     {
+      "file": "packages/server/src/assistant/turns/call.ts",
+      "reason": "a turn of the assistant: a person asks and reads each answer; not versioned, as the AI chat"
+    },
+    {
+      "file": "packages/server/src/assistant/turns/permit.ts",
+      "reason": "the permit of a turn: the server's own rules read the model's answer and can only refuse; not versioned"
+    },
+    {
       "file": "packages/server/src/ai/builder-help.ts",
       "reason": "builder help for both apps: a person looks at each proposal"
     },
@@ -69,6 +77,7 @@
         "files.sweep",
         "import_schedules.arm",
         "ai.conversations.expire",
+        "assistant.turns.expire",
         "notifications.digest",
         "notifications.cleanup",
         "assistant.files.sweep",

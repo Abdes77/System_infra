@@ -2,7 +2,7 @@
 // (docs/design/part-46.md 4.1). No model, no table and no database: the rows, their English titles
 // and the contract are indexed once per process. What the user may not use is absent, and nothing
 // says that it exists.
-import type { ProcedureMeta } from '@erp/api-contract';
+import type { JsonValue, ProcedureMeta } from '@erp/api-contract';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { allRules } from './rules/index.ts';
@@ -22,6 +22,9 @@ const LIMIT_MAX = 10;
 const INPUT_MAX = 4_000;
 /** Without it the rest of a cut schema would count as not there, a required member too. */
 const INPUT_MARK = '… [cut: the input takes more than this]';
+/** The schema of an input as text; a procedure without one takes anything, as the empty one does. */
+export const inputText = (schema: JsonValue): string =>
+  cutText(JSON.stringify(schema ?? {}), INPUT_MAX, INPUT_MARK);
 /** What is read of a query, so that a long one takes no longer. */
 const QUERY_CHARS_MAX = 1_000;
 const QUERY_WORDS_MAX = 32;
@@ -68,8 +71,7 @@ function indexedActions(): readonly IndexedAction[] {
     if (action === null) return [];
     const { rule, meta } = action;
     const title = assistantText(`assistant.actions.${path}`);
-    // A procedure without an input schema takes anything, as the empty schema does.
-    const input = cutText(JSON.stringify(action.input ?? {}), INPUT_MAX, INPUT_MARK);
+    const input = inputText(action.input);
     return [
       {
         found: { path, title, about: rule.about, class: rule.class, input },

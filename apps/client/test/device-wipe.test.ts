@@ -190,14 +190,25 @@ describe('signing out', () => {
   it('wipes every profile when the server does not answer', async () => {
     await seedProfile(PROFILE);
     await seedProfile('t2:u2');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new TypeError('network down');
-      }),
-    );
+    let down = true;
+    const asked = vi.fn(async () => {
+      if (down) throw new TypeError('network down');
+      return new Response('{}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', asked);
     loaded = await loadApp();
-    await expect(loaded.app.signOut()).rejects.toThrow('network down');
+    let left = false;
+    const leaving = loaded.app.signOut().then((done) => {
+      left = done;
+    });
+    // Wiped at once, though nobody is signed out yet: the sign-out goes on asking (`SignOutGuard`).
+    await vi.waitFor(async () => expect(await rawRows()).toEqual({ profiles: [], entries: [] }));
+    expect(asked).toHaveBeenCalled();
+    expect(left).toBe(false);
+    down = false;
+    window.dispatchEvent(new Event('online'));
+    await leaving;
+    expect(left).toBe(true);
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
   });
 

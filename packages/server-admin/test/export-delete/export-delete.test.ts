@@ -85,6 +85,8 @@ const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** The assistant's turns of the last day hold what a user typed (TAS1): left out. */
+const TURNS = ['assistant_turns'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
 /** Who has a personal layer, how they arranged the app, and their own pages (part 47): the archive tells nobody. */
@@ -356,9 +358,16 @@ describe('tenant export and deletion', () => {
   // The deletion cancels the tenant's subscriptions first (T06BS10): a Stripe stand-in answers;
   // the planted subscription ids are unknown to it, so each is `not_found` and the deletion goes on.
   let mock: StripeMock;
+  let knowCustomer: (tenant: Tenant) => void;
 
   beforeAll(async () => {
     mock = await startStripeMock({ port: 0 });
+    // Closing asks Stripe about the subscription; that it has none is only believed of a customer it knows.
+    knowCustomer = ({ stripeCustomerId: id }) =>
+      void (mock.state as unknown as { customers: Map<string, unknown> }).customers.set(id, {
+        id,
+        object: 'customer',
+      });
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     vi.stubEnv('STRIPE_MOCK_URL', mock.url);
     vi.stubEnv('FILES_S3_BUCKET', '');
@@ -442,6 +451,7 @@ describe('tenant export and deletion', () => {
       ...STAGING,
       ...MOVE_NOTES,
       ...TOTALS,
+      ...TURNS,
       ...SPEAKERS_OWN,
       ...MEMBERS_OWN,
       UNUSED[layout],
@@ -602,6 +612,111 @@ describe('tenant export and deletion', () => {
     for (const id of notLive) expect(bText, id).not.toContain(id);
   });
 
+  it('holds neither the table of the assistant’s turns nor a word of what was typed in one', async () => {
+    const d = await makeTenant('xd', [`${unique('d')}@example.test`]);
+    const typed = unique('typed-in-a-turn-');
+    const noted = unique('noted-in-a-proposal-');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [d.tenantId]);
+      const turns = await c.query(
+        `update tenant.assistant_turns
+            set text = $2::text, calls = jsonb_build_array(jsonb_build_object('input', $2::text))
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, typed],
+      );
+      expect(turns).toHaveLength(1);
+      // Control: a word in a table the archive does hold is found by the same search.
+      const kept = await c.query(
+        `update tenant.ai_proposals set "values" = jsonb_build_object('t', $2::text)
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, noted],
+      );
+      expect(kept).toHaveLength(1);
+      await c.query('commit');
+    });
+    const { entries } = await archiveOf(d.tenantId, d.subdomain, 'legacy');
+    expect([...entries.keys()].filter((k) => k.includes('assistant_turns'))).toEqual([]);
+    const said = (names: string[]) => names.map((k) => entries.get(k)?.toString('utf8')).join('\n');
+    const text = said([...entries.keys()]);
+    expect(text).toContain(noted);
+    expect(text).not.toContain(typed);
+    // The manifest names the table among those that are left out; nothing else speaks of it.
+    const manifest = JSON.parse(said(['manifest.json'])) as { leftOut: unknown[] };
+    expect(manifest.leftOut).toContainEqual({ table: 'tenant.assistant_turns', column: null });
+    expect(said([...entries.keys()].filter((k) => k !== 'manifest.json'))).not.toContain(
+      'assistant_turns',
+    );
+  });
+
+  /** The rows of one statement as the table owner, `$1` the tenant's id, committed. */
+  const asRows = (tenantId: string, sql: string, params: unknown[] = []) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const rows = await conn.query<{ id: string }>(sql, [tenantId, ...params]);
+      await conn.query('commit');
+      return rows;
+    });
+
+  it('holds a proposal of the assistant only once a conversation tells of it', async () => {
+    const e = await makeTenant('xe', [`${unique('e')}@example.test`]);
+    const untold = unique('proposed-in-a-turn-');
+    const told = await asRows(
+      e.tenantId,
+      `select id::text as id from tenant.ai_proposals
+        where tenant_id = $1::uuid and conversation_id is not null`,
+    );
+    expect(told).toHaveLength(1);
+    const added = await asRows(
+      e.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, user_id, kind, procedure, input, command_id, expires_at, turn_id)
+       values ($1::uuid, $2::uuid, $3::uuid, 'action', 'records.create',
+               jsonb_build_object('t', $4::text), $5::uuid, now() + interval '1 hour', $6::uuid)
+       returning id::text as id`,
+      [newId(), newId(), untold, newId(), newId()],
+    );
+    expect(added).toHaveLength(1);
+    const operation = await createOperation(e.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const manifest = JSON.parse(String(entries.get('manifest.json')));
+    expect(tableLines(entries, 'ai_proposals').map((r) => r.id)).toEqual(told.map((r) => r.id));
+    expect(manifest.counts['tenant.ai_proposals']).toBe(1);
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(untold);
+    expect(text).not.toContain(String(added[0]?.id));
+  });
+
+  it('holds no proposal about a page a member made for themselves, and the others of the conversation', async () => {
+    const f = await makeTenant('xf', [`${unique('f')}@example.test`]);
+    const own = unique('own-page-by-the-assistant-');
+    // Beside the one of the world, which names no procedure.
+    const added = await asRows(
+      f.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, conversation_id, message_seq, user_id, kind, procedure, input, command_id,
+          expires_at)
+       select p.tenant_id, gen_random_uuid(), p.conversation_id, p.message_seq, p.user_id, 'action',
+              v.procedure, jsonb_build_object('title', v.title), gen_random_uuid(), p.expires_at
+         from tenant.ai_proposals p,
+              (values ('personal.pages.create', $2::text), ('personal.pages.update', $2::text),
+                      ('comments.create', 'a comment')) v (procedure, title)
+        where p.tenant_id = $1::uuid
+       returning id::text as id, procedure`,
+      [own],
+    );
+    expect(added).toHaveLength(3);
+    const operation = await createOperation(f.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const procedures = tableLines(entries, 'ai_proposals').map((r) => r.procedure);
+    expect(procedures).toHaveLength(2);
+    expect(new Set(procedures)).toEqual(new Set([null, 'comments.create']));
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(own);
+    expect(text).not.toContain('personal.pages.');
+  });
+
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
     // The ops store stays (production would have neither here); only the object store is gone.
     const operation = await createOperation(a.tenantId, 'export', { notBefore: new Date() });
@@ -635,6 +750,7 @@ describe('tenant export and deletion', () => {
     const active = await del(owner, a.tenantId, a.subdomain);
     expect(active.status).toBe(422);
     expect(active.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    knowCustomer(a);
     expect((await app.call('tenants.close', { tenantId: a.tenantId }, owner.cookie)).status).toBe(
       200,
     );
@@ -662,6 +778,7 @@ describe('tenant export and deletion', () => {
         bytes: new TextEncoder().encode('kept'),
         contentType: 'text/plain',
       });
+      knowCustomer(far);
       const closed = await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie);
       expect(closed.status).toBe(200);
       before = await tenantCounts(far.tenantId);

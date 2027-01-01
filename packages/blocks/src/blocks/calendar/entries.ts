@@ -1,7 +1,9 @@
 // Pure helpers of the calendar component: the entries of a source's records and the texts that
 // go with them. Only the component imports this file (the shell does not need it).
+
 import { text as pickText } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
+import { namesThings } from '../../fields/format.ts';
 import { type CalendarEntry, type EntrySource, toEntry } from './model.ts';
 import type { VisibleSource } from './query.ts';
 
@@ -52,7 +54,9 @@ export function entriesOf(rows: readonly RecordRow[], source: VisibleSource): Ca
     ...(source.end ? { end: source.kind } : {}),
     ...(source.color ? { colorOptions: (source.color.options ?? []).map((o) => o.id) } : {}),
   };
-  const labelFieldId = source.type.fields.some((f) => f.id === source.type.labelFieldId)
+  const labelFieldId = source.type.fields.some(
+    (f) => f.id === source.type.labelFieldId && namesThings(f.type),
+  )
     ? source.type.labelFieldId
     : undefined;
   const out: CalendarEntry[] = [];

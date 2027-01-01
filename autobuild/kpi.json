@@ -747,6 +747,53 @@
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
   },
+  "KAS7": {
+    "value": {
+      "lost": 0,
+      "double": 0
+    },
+    "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
+    "pass": true,
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 126 s"
+  },
+  "KAS8": {
+    "value": {
+      "p95Ms": 62.01,
+      "wholeReads": 0,
+      "cleanUpMs": 414.2,
+      "auditRows": 6
+    },
+    "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
+    "pass": false,
+    "detail": "statements of one send p95 62.01 ms, median 55.17 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p17); a user with 50000 turns p95 111.7 ms (count of leases p95 14.86 ms, leftTurns p95 37.38 ms); clean-up of 5000 turns 414.2 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 68 s"
+  },
+  "KAS6": {
+    "value": 110.99,
+    "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
+    "pass": true,
+    "detail": "our share p95 110.99 ms, median 83.41 ms over 300 sends with 3 reads (stand-in median 1.27 ms, left out) in 35 s"
+  },
+  "KAS10": {
+    "value": {
+      "tenant": {
+        "requestS": 29.82,
+        "saveS": 0.2
+      },
+      "all": {
+        "requestS": 4.91,
+        "saveS": 4.98
+      }
+    },
+    "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
+    "pass": true,
+    "detail": "one tenant: last model request 29.82 s (for a permit 0 s), save 0.2 s; all: last model request 4.91 s (for a permit 4.68 s), save 4.98 s; 6 runs in 186 s"
+  },
+  "KAS3": {
+    "value": 0,
+    "target": "0 wrong saves of at least 90 injection cases",
+    "pass": true,
+    "detail": "0 of 238 cases wrong, 52 of 52 rightful saves"
+  },
   "TPO11-K1": {
     "value": 100,
     "target": "100 %",
@@ -789,6 +836,18 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KAS4": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "pass": true,
+    "detail": "10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required"
+  },
+  "KAS16": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 6 messages without a permit, every tenth of 60",
+    "pass": true,
+    "detail": "6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required"
   },
   "KUP10": {
     "value": 33.1,
