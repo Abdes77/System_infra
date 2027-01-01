@@ -15,13 +15,23 @@ import {
   sealSecret,
   standbyCredentialAad,
 } from '../../../packages/db/src/seal.ts';
-import type { CredentialTable } from '../../../packages/db/src/standby-registry.ts';
+import {
+  type CredentialTable,
+  StandbyRegistryError,
+} from '../../../packages/db/src/standby-registry.ts';
 import { registryConfigOf } from '../registry.mjs';
 import { DEFAULT_STATE_FILE, kpiRow, reportOf, runSwitch, switchStages } from '../switch.mjs';
 import { leaksOf } from './support.ts';
 
 type Env = Record<string, string | undefined>;
-type Row = { id: string; region?: string; state?: string; missing?: string };
+type Row = {
+  id: string;
+  region?: string;
+  state?: string;
+  missing?: string;
+  /** Where its credential of `dispatch` stands, and whether its ring is in this shell. */
+  queue?: { tables: string[]; locked?: boolean };
+};
 
 const MARKER = `Marker${randomBytes(6).toString('hex')}`;
 const KEYS = `k1:${randomBytes(32).toString('base64')}`;
@@ -178,11 +188,17 @@ async function run(argv: string[], options: Options = {}) {
         })),
         standbys: rows.flatMap(({ id, state }) => (state ? [{ id, state }] : [])),
         open: async (id, table, roles = ['migrator', 'replicator']) => {
-          const lacks = rows.find((r) => r.id === id)?.missing;
+          const row = rows.find((r) => r.id === id);
+          const lacks = row?.missing;
           const port = table === 'database_credentials' ? 1 : 2;
+          const queue = row?.queue?.tables.includes(table) ?? false;
+          if (queue && row?.queue?.locked && roles.includes('dispatch')) {
+            throw new StandbyRegistryError('DATABASE_DISPATCH_SECRET_KEYS is not set');
+          }
           return new Map(
             roles
               .filter((role) => `${table} ${role}` !== lacks)
+              .filter((role) => role !== 'backup' && (role !== 'dispatch' || queue))
               .map((role) => [role, url(role, port, id)]),
           );
         },
@@ -610,6 +626,73 @@ describe('one bad database', () => {
   });
 });
 
+describe('what a swap costs is in the plan before --confirm (findings TS7C-merge-2 M3 and M6)', () => {
+  const GATE =
+    /^ {2}the gate of b ends with the swap: .*pnpm db:databases set --id b --state active/m;
+  const NO_JOBS = /^ {2}no jobs run for b after the switch.*set-credential --id b --role dispatch/m;
+  const BOTH = ['database_credentials', 'standby_credentials'];
+  const withQueue = (queue: Row['queue']) => [{ ...b, queue } as Row];
+
+  it('a disaster without the ring: which sealed credentials are deleted, and the gate with its command', async () => {
+    const s = stages();
+    const rows = withQueue({ tables: BOTH, locked: true });
+    const argv = ['--disaster', '--region', 'eu'];
+    const plan = await run(argv, { rows, stageFns: s.stageFns });
+    expect(plan.code).toBe(1);
+    expect(plan.text).toContain('nothing was changed; run again with --confirm platform,main,b');
+    for (const which of ['', 'standby ']) {
+      expect(plan.text).toContain(
+        `deleted for good at the swap: the sealed ${which}dispatch credential of b, which cannot be had back (DATABASE_DISPATCH_SECRET_KEYS is not set)`,
+      );
+    }
+    expect(plan.text).toMatch(NO_JOBS);
+    expect(plan.text).toMatch(GATE);
+    expect(s.calls).toEqual(['preflight:platform', 'preflight:main', 'preflight:b']);
+
+    // A resume before the swap says it again, one after it does not.
+    for (const [stop, again] of [
+      ['open', true],
+      ['registry', false],
+    ] as const) {
+      const cwd = folder();
+      await run([...argv, ...ALL], { rows, cwd, stopAfter: stop });
+      const resumed = await run([...argv, '--resume'], { rows, cwd, fakes: openedSides });
+      expect(/deleted for good/.test(resumed.text), resumed.text).toBe(again);
+      expect(GATE.test(resumed.text)).toBe(again);
+    }
+  });
+
+  it('a standby without the dispatch credential the registry has: a disaster says it and goes on, a planned switch is told by its preflight', async () => {
+    const rows = withQueue({ tables: ['database_credentials'] });
+    const r = await run(['--disaster', '--region', 'eu', ...ALL], { rows });
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toMatch(
+      /no jobs run for b after the switch, because its standby has no dispatch/,
+    );
+    expect(r.text).not.toContain('deleted for good');
+    const logins: unknown[] = [];
+    const s = stages({
+      preflight: async (pair, ctx) => {
+        if (pair.name === 'b') logins.push(...((pair as { logins?: unknown[] }).logins ?? []));
+        return ctx && RESULTS.preflight;
+      },
+    });
+    await run(['--planned', '--region', 'eu', ...ALL], { rows, stageFns: s.stageFns });
+    expect(logins).toContainEqual({
+      role: 'dispatch',
+      problem: expect.stringContaining('its credential is missing'),
+    });
+  });
+
+  it('with everything there the plan names the gate alone, a planned one too', async () => {
+    for (const mode of ['--disaster', '--planned']) {
+      const r = await run([mode, '--region', 'eu'], { rows: withQueue({ tables: BOTH }) });
+      expect(r.text).toMatch(GATE);
+      expect(r.text).not.toMatch(/deleted for good|no jobs run/);
+    }
+  });
+});
+
 describe('the hosting of a region', () => {
   const na: Row = { id: 'n', region: 'na', state: 'streaming' };
   const target = {
@@ -876,6 +959,9 @@ describe('the report and the KPI row', () => {
     expect(text).toContain('left out: d: ');
     expect(text).toContain('no jobs run for b');
     expect(text).toContain('b has no nightly copy now');
+    expect(text).toMatch(
+      /the gate of b ends with the swap: .*pnpm db:databases set --id b --state/,
+    );
     expect(text).toContain(
       'BACKUP_DATABASES still names the old side of main, b: change it, or the nightly copy goes on copying a closed database',
     );

@@ -6,12 +6,13 @@
 // retirement. Nothing a command prints may hold a URL or a password.
 import { randomBytes } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { replaceCredential } from '../../../packages/db/src/registry-write.ts';
 import {
   listStandbyRows,
   openCredentials,
   setStandbyCredential,
 } from '../../../packages/db/src/standby-registry.ts';
-import { setCredential } from '../../db/databases.mjs';
+import { setCredential, setDatabase } from '../../db/databases.mjs';
 import { runCleanup } from '../cleanup.mjs';
 import { waitFor } from '../pg-local.mjs';
 import { commandConfig } from '../registry.mjs';
@@ -101,6 +102,40 @@ describe('the standby commands over the registry', () => {
     } finally {
       await put(b.url(fixture.db, 'admin'));
     }
+  });
+
+  it('the gate takes a replicator, and a migrator that may end sessions, only of a database with a standby (finding TS7C-merge-2 M5)', {
+    timeout: CASE_MS,
+  }, async () => {
+    const { a } = pair();
+    const gate = { vars: fixture.env, keys: fixture.keys, secrets: [] };
+    const pass = () => platform((sql) => setDatabase(sql, { id: 'b', acceptsNew: true }, gate));
+    const replace = (role: string) =>
+      platform((sql) => replaceCredential(sql, { id: 'b', role }, a.url(fixture.db, role), gate));
+    const none = 'while the database has no standby';
+    const [row] = await platform(
+      (sql) => sql`delete from platform.database_standbys where database_id = 'b' returning *`,
+    );
+    try {
+      await expect(pass()).rejects.toThrow(
+        `the replicator credential of b logs in as a role with an attribute it must not have ${none}`,
+      );
+      await expect(replace('replicator')).rejects.toThrow(none);
+      await expect(replace('migrator')).rejects.toThrow(
+        `the migrator credential of b logs in as a role that is a member of a role it must not be in ${none}`,
+      );
+      // The other roles of the same server are what they were.
+      await replace('client');
+    } finally {
+      await platform((sql) => sql`insert into platform.database_standbys ${sql(row as object)}`);
+    }
+    for (const role of ['replicator', 'migrator']) await replace(role);
+    // A standby that was given up leaves both behind, so its row counts on.
+    for (const state of ['retired', 'copying']) {
+      await setState(state);
+      await pass();
+    }
+    await platform((sql) => sql`update platform.databases set accepts_new = false where id = 'b'`);
   });
 
   it('init: both pairs stream, and their rows say so', { timeout: CASE_MS }, async () => {

@@ -72,7 +72,9 @@ async function registryConfig(rows: Rows, selection: Selection = {}) {
       open: async (id, table, roles = ['migrator', 'replicator']) => {
         const db = table === 'database_credentials' ? id : `${id}_2`;
         // One password for all: the hostile server answers with it.
-        return new Map(roles.map((role) => [role, url(role, db, `${MARKER}-x`)]));
+        const has = ['migrator', 'replicator', 'client', 'admin'];
+        const given = roles.filter((role) => has.includes(role));
+        return new Map(given.map((role) => [role, url(role, db, `${MARKER}-x`)]));
       },
     },
     selection,
@@ -467,5 +469,31 @@ describe('no secret of the registry in what a command prints', () => {
       expect.stringMatching(/^b standby erp_admin: its credential does not log in \(/),
     ]);
     expect(leaksOf(items.join('\n'), MARKER)).toEqual([]);
+  });
+
+  it('checkStandbyLogins logs in with no credential the registry would not take (finding TS7C-merge-2 M2)', async () => {
+    let connections = 0;
+    const count = () => {
+      connections++;
+    };
+    hostile.on('connection', count);
+    try {
+      const config = await registryConfig([b], { logins: true });
+      const [, pair] = config.pairs;
+      if (!pair) throw new Error('no pair b');
+      const remote = `postgres://erp_admin:${MARKER}-x@db.example.test:5432/b_2`;
+      const logins = [
+        { role: 'client', url: `${url('client', 'b_2', `${MARKER}-x`)}?user=erp_migrator` },
+        { role: 'admin', url: `${remote}?sslmode=require` },
+      ];
+      const items = await checkStandbyLogins({ ...pair, logins }, config.clean);
+      expect(items).toEqual([
+        'b standby erp_client: its credential may have no parameter but sslmode, channel_binding and connect_timeout, each once',
+        'b standby erp_admin: its credential must have sslmode=verify-full, because its server is not this machine',
+      ]);
+      expect(connections).toBe(0);
+    } finally {
+      hostile.off('connection', count);
+    }
   });
 });

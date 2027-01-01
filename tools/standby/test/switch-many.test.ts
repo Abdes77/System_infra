@@ -33,6 +33,8 @@ const io = vi.hoisted(() => ({
   connect: (_url: string): unknown => {
     throw new Error('no servers');
   },
+  /** The databases and roles the gate of the registry was asked for. */
+  gated: [] as string[],
   /** What was done to a state file, in order. */
   files: [] as string[],
   /** The number of writes after which the disk is full. */
@@ -41,6 +43,14 @@ const io = vi.hoisted(() => ({
 vi.mock('../connect.mjs', async (original) => ({
   ...(await original<typeof import('../connect.mjs')>()),
   connectDb: (url: string) => io.connect(url),
+}));
+// The gate of a credential opens connections of its own, to servers that are not there; what it refuses
+// is proven on real ones (switch-registry.slow.test.ts). Here it is only noted for whom it was asked.
+vi.mock('../../../packages/db/src/registry-write.ts', async (original) => ({
+  ...(await original<typeof import('../../../packages/db/src/registry-write.ts')>()),
+  requireStandbyLogins: async (id: string, urls: Map<string, string>) => {
+    io.gated.push(`${id} ${[...urls.keys()].sort()}`);
+  },
 }));
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>();
@@ -314,6 +324,13 @@ class World {
     }
     if (has('select 1 from pg_catalog.pg_subscription')) return s.subscribed ? [{ one: 1 }] : [];
     if (has("key = 'database_id'")) return [{ value: s.name }];
+    // The facts of a role the preflight names (`readLogin`).
+    if (has('as "sessionUser"')) {
+      const role = String(params[0]);
+      const copies = role === 'erp_replicator';
+      const memberOf = copies ? ['pg_read_all_data', 'pg_write_all_data'] : [];
+      return [{ user: role, sessionUser: role, bypassRls: copies, replication: copies, memberOf }];
+    }
     if (has('current_user')) return [{ user }];
     if (has('hosting.enter'))
       throw error('P0001', { message: 'DATABASE_MISMATCH', detail: s.name });
@@ -400,6 +417,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   io.files.length = 0;
+  io.gated.length = 0;
   io.room = Number.POSITIVE_INFINITY;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: START });
 });
@@ -496,6 +514,7 @@ function expectAllDone(world: World) {
     });
   }
   expect([...world.swaps].sort()).toEqual(world.ids);
+  for (const id of world.ids) expect(io.gated).toContain(`${id} ${[...ROLES].sort()}`);
   for (const id of world.ids) {
     const reaches = world.credentials(id, 'database_credentials', ['client']).get('client');
     expect(reaches).toBe(url('client', 2, id));

@@ -12,9 +12,12 @@
 // operator's shell (`regionItems`).
 //
 // With `--registry` (or `--region`) the pairs of the registry are checked as well, and for each of
-// them the sealed `client` and `admin` of its standby are proven by a login (`checkStandbyLogins`).
+// them the sealed credentials of its standby are proven by a login (`checkStandbyLogins`) and its roles
+// are judged as the gate of the registry judges them (`standbyRoleItems`); a `dispatch` credential that
+// the registry has and the standby lacks is an item too, because no jobs would run after a switch.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { credentialUrlProblem, standbyRoleProblems } from '../../packages/db/src/registry-write.ts';
 import { checkOptions } from '../backup/args.mjs';
 import { pgEnv } from '../backup/pg.mjs';
 import { closeDb, connectDb, withDeadline } from './connect.mjs';
@@ -164,6 +167,15 @@ async function ownIdOf(sql) {
   }
 }
 
+/** The roles that may ask `hosting.enter`; of any other the swap proves which database it reaches. */
+const LOGINS_WITH_ID = ['client', 'admin'];
+
+/** Why `written`, the parts of a login's URL, names another database than the standby's, or null. */
+const namesSameDatabase = (written, pair) =>
+  written.PGDATABASE === pgEnv(pair.standbyUrl).PGDATABASE
+    ? null
+    : 'its credential names another database than that of erp_migrator';
+
 /** Why the sealed URL of `login` is wrong for the standby of `pair`, or null; `opened` as below. */
 async function loginProblem(pair, { role, url, problem }, clean, opened) {
   if (problem !== undefined) return problem;
@@ -175,11 +187,15 @@ async function loginProblem(pair, { role, url, problem }, clean, opened) {
   } catch {
     return 'its credential is not a database URL';
   }
+  // Before anything is sent to a server whose certificate nobody would check.
+  const rule = credentialUrlProblem(url);
+  if (rule !== null) return `its credential ${rule}`;
   if (written.PGUSER !== `erp_${role}`) return 'its credential logs in as another role';
   const sql = connectDb(url, 'erp-standby-check');
   try {
     const [{ user }] = await sql`select current_user::pg_catalog.text as user`;
     if (user !== `erp_${role}`) return 'its credential logs in as another role';
+    if (!LOGINS_WITH_ID.includes(role)) return namesSameDatabase(written, pair);
     const own = await ownIdOf(sql);
     if (own === pair.databaseId) return null;
     return own === null
@@ -190,9 +206,7 @@ async function loginProblem(pair, { role, url, problem }, clean, opened) {
     // no application role: this refusal proves the host and the password, and that the database is
     // there; which one it is, only its name tells.
     if (!opened && e?.code === '42501' && e.severity === 'FATAL') {
-      return written.PGDATABASE === pgEnv(pair.standbyUrl).PGDATABASE
-        ? null
-        : 'its credential names another database than that of erp_migrator';
+      return namesSameDatabase(written, pair);
     }
     return `its credential does not log in (${cleanError(e, clean).message})`;
   } finally {
@@ -201,8 +215,7 @@ async function loginProblem(pair, { role, url, problem }, clean, opened) {
 }
 
 /**
- * Proves by a login the sealed credentials of the application roles of a registered standby, which
- * nobody uses before a switch: `pair.logins` (`loadRegistryConfig` with `logins`) holds `{ role, url }`,
+ * Proves by a login the sealed credentials of a registered standby that nobody uses before a switch: `pair.logins` (`loadRegistryConfig` with `logins`) holds `{ role, url }`,
  * or `{ role, problem }` for one that is missing or does not open. Returns the wrong ones as items
  * like those of `checkPairRoles`; none for a pair of the environment, which has no sealed credential.
  * With `opened` the side was opened as the primary: there a refused `CONNECT` is a wrong item too, and
@@ -216,6 +229,36 @@ export async function checkStandbyLogins(pair, clean = standbyCleaner(), { opene
     }),
   );
   return problems.flat();
+}
+
+/**
+ * What the gate of the registry would say of the login roles at the closed standby of a registered
+ * `pair`, read from its catalog over `sql`, the migrator's connection there (`standbyRoleProblems`), as
+ * items: a closed standby cannot be asked by a login of the application roles, and a switch must not
+ * find out after it has opened it. None for a pair of the environment.
+ */
+export async function standbyRoleItems(pair, sql) {
+  if (pair.logins === undefined) return [];
+  // One whose credential is missing or does not open is an item of `checkStandbyLogins` already.
+  const stored = pair.logins.filter((l) => l.problem === undefined).map((l) => l.role);
+  const problems = await standbyRoleProblems(sql, ['migrator', 'replicator', ...stored]);
+  return problems.map(
+    ({ role, problem }) => `${pair.name} standby erp_${role}: its credential ${problem}`,
+  );
+}
+
+/** `standbyRoleItems` on a connection of its own; a standby that cannot be read is an item too. */
+async function readStandbyRoles(pair, clean) {
+  if (pair.logins === undefined) return [];
+  const sql = connectDb(pair.standbyUrl, 'erp-standby-check');
+  try {
+    return await standbyRoleItems(pair, sql);
+  } catch (e) {
+    const { message } = cleanError(e, clean);
+    return [`${pair.name} standby: its login roles could not be read (${message})`];
+  } finally {
+    await closeDb(sql);
+  }
 }
 
 /**
@@ -296,7 +339,11 @@ export async function runCheck({
     const platformUrl = config.platform?.url ?? first.primaryUrl;
     for (const pair of config.pairs) {
       const items = (
-        await Promise.all([pairItems(pair, clean), checkStandbyLogins(pair, clean)])
+        await Promise.all([
+          pairItems(pair, clean),
+          checkStandbyLogins(pair, clean),
+          readStandbyRoles(pair, clean),
+        ])
       ).flat();
       if (
         pair === first &&

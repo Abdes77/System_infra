@@ -17,6 +17,11 @@
 import { DbEnvError } from '../../packages/db/src/env.ts';
 import { forgetCredential } from '../../packages/db/src/registry.ts';
 import {
+  DatabasesError,
+  requireStandbyLogins,
+  requireStandbyUrls,
+} from '../../packages/db/src/registry-write.ts';
+import {
   markStandbySwitched,
   swapStandbyCredentials,
 } from '../../packages/db/src/standby-registry.ts';
@@ -168,11 +173,14 @@ export async function assertPlatformWritable(sql) {
 /**
  * Proves that the standby's credentials of the registered `pair` reach the opened database `opened`, and
  * that it is the pair's: the migrator reads its own id, the replicator reaches the same database, and
- * `client` and `admin` log in there and are told the same id.
+ * `client` and `admin` log in there and are told the same id. Then every one of them passes the gate of
+ * a credential of the registry, of whose database in use they are from the commit on.
  */
 async function prove(pair, opened, urls, { connect, clean }) {
   const id = pair.databaseId;
   const of = (role) => `the standby credential of ${id} for role ${role}`;
+  // Before anything logs in with one of them, and told apart from a server that does not answer.
+  await gate(() => requireStandbyUrls(id, urls));
   const [row] = await opened.sql`select value from hosting.settings where key = 'database_id'`;
   if (row?.value !== id) {
     throw refuse(
@@ -197,6 +205,16 @@ async function prove(pair, opened, urls, { connect, clean }) {
     { opened: true },
   );
   if (problems.length > 0) throw refuse(problems.join('; '));
+  await gate(() => requireStandbyLogins(id, urls));
+}
+
+/** Runs a check of registry-write.ts; its refusal names the id, the role and the rule only. */
+async function gate(check) {
+  try {
+    await check();
+  } catch (e) {
+    throw e instanceof DatabasesError ? refuse(e.message) : e;
+  }
 }
 
 /**

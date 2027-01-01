@@ -58,7 +58,9 @@
 // Then one bad database never stops a disaster switch: the read-only preflight runs before the plan, and a
 // database that does not load, fails it or has no standby is left out and named with its reason in the
 // plan, the state file (`lost`) and the report; only the platform's pair is fatal. `--confirm` names the
-// pairs that are switched. A planned switch refuses any of these. Only the targets of the region are
+// pairs that are switched. A planned switch refuses any of these. The plan also says what the swap costs
+// (`notes`): the sealed `dispatch` credentials a disaster deletes because their ring is not in the shell,
+// the databases that run no jobs afterwards, and the gate that has to pass again, with its command. Only the targets of the region are
 // used, and with the platform's pair in the run the projects of other regions, which hold its address;
 // without one `hosting` and `health` are skipped and `after` runs all the same, `jobs:rebuild` for every
 // region whose databases moved. The after-commands
@@ -129,6 +131,7 @@ import {
   closeDb,
   connectDb,
   StandbyRoleError,
+  standbyRoleItems,
   withDeadline,
 } from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
@@ -320,7 +323,8 @@ export function readState(path, mode) {
   if (
     ![undefined, true].includes(state.registry) ||
     !['undefined', 'string'].includes(typeof state.region) ||
-    (state.registry && !(Array.isArray(state.lost) && Array.isArray(state.registered)))
+    (state.registry && !(Array.isArray(state.lost) && Array.isArray(state.registered))) ||
+    !(state.notes === undefined || Array.isArray(state.notes))
   ) {
     throw refuse('has a part for the registry that is not one');
   }
@@ -491,8 +495,9 @@ async function readSeeds(replicator, pair, ctx) {
 
 /**
  * What the preflight of a run over the registry adds: a registered pair's standby is the database of its
- * id, and its sealed `client` and `admin` log in there (`checkStandbyLogins`); nobody used them before,
- * and after the switch every request does. Returns the standby's own time, by which `open` tells a side
+ * id, its other sealed credentials log in there (`checkStandbyLogins`), and its roles are what the gate
+ * of the registry asks (`standbyRoleItems`); nobody used them before, and after the switch every request
+ * does. Returns the standby's own time, by which `open` tells a side
  * this run opened from one that was a primary before.
  */
 async function assertRegistered(standby, pair, ctx) {
@@ -504,7 +509,10 @@ async function assertRegistered(standby, pair, ctx) {
         `the standby of "${pair.name}" ${own ? `says it is the database ${own.value}` : 'holds no id of its own'}, not ${pair.databaseId}`,
       );
     }
-    const problems = await checkStandbyLogins(pair, ctx.clean);
+    const problems = [
+      ...(await checkStandbyLogins(pair, ctx.clean)),
+      ...(await standbyRoleItems(pair, standby)),
+    ];
     if (problems.length > 0) {
       throw new StandbyError(
         'LOGIN',
@@ -1132,6 +1140,7 @@ export function planLines({
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
   for (const line of lostLines(registry?.lost)) lines.push(`  ${line}`);
+  for (const line of registry?.notes ?? []) lines.push(`  ${line}`);
   for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
   for (const t of targets) {
     if (t.cleared?.length > 0) lines.push(`  ${clearedLine(t.name, t.cleared)}`);
@@ -1159,6 +1168,19 @@ function lostLines(lost) {
   );
 }
 
+/**
+ * What the swap leaves to be done for the databases `names` of the registry: their credentials are others
+ * than the gate looked at, so it has to pass again (`swapStandbyCredentials`). None without one.
+ */
+function gateLines(names) {
+  if (names.length === 0) return [];
+  const ids = names.map((name) => databaseIdOf({ name }));
+  const command = `pnpm db:databases set --id ${ids.length === 1 ? ids[0] : '<id>'} --state active`;
+  return [
+    `the gate of ${ids.join(', ')} ends with the swap: a database that is open goes on serving, but staff cannot open a closed one again until it has passed: ${command}${ids.length === 1 ? '' : ', for each of them'} (with the key rings of its credentials in the shell)`,
+  ];
+}
+
 /** What it means that the registry has no credential of `role` for the database of `name` any more. */
 function withoutRole(name, role) {
   const what =
@@ -1182,6 +1204,7 @@ function registryLines(state) {
   for (const name of names) {
     for (const role of stage.result[name].missing ?? []) lines.push(withoutRole(name, role));
   }
+  lines.push(...gateLines(swapped));
   const old = names.filter((name) => stage.result[name].backup);
   if (old.length > 0) {
     lines.push(
@@ -1689,6 +1712,15 @@ export async function runSwitch(options = {}) {
       if (pairs.length === 0) throw noneLeft(lost);
     }
     const names = pairs.map((p) => p.name);
+    // A resumed switch says again what its first plan said, until the registry was swapped.
+    const notes = state
+      ? state.stages.some((s) => s.id === 'registry')
+        ? []
+        : (state.notes ?? [])
+      : [
+          ...pairs.flatMap((p) => p.notes ?? []),
+          ...gateLines(pairs.filter((p) => p.registered).map((p) => p.name)),
+        ];
     if (state && !sameSet(names, state.names)) {
       throw new StandbyError(
         'STATE',
@@ -1737,7 +1769,7 @@ export async function runSwitch(options = {}) {
       resumeAt,
       driver: args.driver,
       hosting: plan,
-      registry: over ? { region: args.region, lost } : undefined,
+      registry: over ? { region: args.region, lost, notes } : undefined,
     })) {
       say(line);
     }
@@ -1868,6 +1900,7 @@ export async function runSwitch(options = {}) {
         ...(args.region !== undefined && { region: args.region }),
         registered: pairs.filter((p) => p.registered).map((p) => p.name),
         lost,
+        notes,
         clearedVariables: Object.fromEntries(
           hosting.targets.filter((t) => t.cleared.length > 0).map((t) => [t.name, t.cleared]),
         ),

@@ -25,7 +25,7 @@ type Standby = { id: string; state: string };
 
 const MARKER = `Marker${randomBytes(6).toString('hex')}`;
 const url = (role: string, host: string, db: string, password = 'pw-env') =>
-  `postgres://erp_${role}:${password}@${host}.example.test:5432/${db}`;
+  `postgres://erp_${role}:${password}@${host}.example.test:5432/${db}?sslmode=verify-full`;
 const map = (entries: Record<string, string>) =>
   Object.entries(entries)
     .map(([k, v]) => `${k}=${v}`)
@@ -371,43 +371,117 @@ describe('two pairs on one database', () => {
   });
 });
 
+describe('the rule of a registry credential for those of a standby (finding TS7C-merge-2 M2)', () => {
+  const rows = {
+    databases: [database('b'), database('c')],
+    standbys: [standby('b'), standby('c')],
+  };
+  const good = credential('b', 'standby_credentials', 'migrator');
+
+  it.each([
+    [
+      'without verified TLS',
+      good.replace('verify-full', 'require'),
+      /must have sslmode=verify-full/,
+    ],
+    ['with a user in its query', `${good}&user=erp_backup`, /may have no parameter but sslmode/],
+    ['with options in its query', `${good}&options=-c%20role%3Dx`, /may have no parameter but/],
+  ])(
+    'one %s: refused before a check or a planned switch, and lost in a disaster, by id, role and rule',
+    async (_what, bad, rule) => {
+      for (const role of ['migrator', 'replicator']) {
+        const url = bad.replace('erp_migrator', `erp_${role}`);
+        const open = openerWith({ [`b standby_credentials ${role}`]: url });
+        const named = new RegExp(`^the standby ${role} credential of b ${rule.source}`);
+        expect(await refusal(load({ ...rows, open }, { logins: true }))).toMatch(named);
+        const config = await load({ ...rows, open }, { logins: true, disaster: true });
+        expect(config.lost).toEqual([{ databaseId: 'b', reason: expect.stringMatching(named) }]);
+        expect(names(config)).toEqual(['platform', 'main', 'c']);
+      }
+    },
+  );
+
+  it('holds on this machine without TLS, as for the registry', async () => {
+    const here = `postgres://erp_migrator:${MARKER}@127.0.0.1:5432/b_2`;
+    const open = openerWith({ 'b standby_credentials migrator': here });
+    const config = await load({ ...rows, open }, { logins: true });
+    expect(names(config)).toEqual(['platform', 'main', 'b', 'c']);
+  });
+});
+
 describe('the credential of the job queue (TS6BS14d)', () => {
   const databases = [database('b')];
   const standbys = [standby('b')];
-  /** `dispatch` stands in the registry; it opens, or its ring is not in this shell. */
+  const LOCKED = 'DATABASE_DISPATCH_SECRET_KEYS is not set, so it cannot be';
+  /** Where `dispatch` stands; each value opens, or its ring is not in this shell. */
+  type Queue = { registry?: boolean; standby?: boolean; opens?: boolean };
   const withQueue =
-    (opens: boolean) =>
+    ({ registry = false, standby: there = false, opens = true }: Queue) =>
     async (id: string, table: CredentialTable, roles?: string[]): Promise<Map<string, string>> => {
       if (!roles?.includes('dispatch')) {
-        const wanted = roles ?? ['migrator', 'replicator'];
+        const wanted = (roles ?? ['migrator', 'replicator']).filter((role) => role !== 'backup');
         return new Map(wanted.map((role) => [role, credential(id, table, role)]));
       }
-      if (table === 'standby_credentials') return new Map();
+      if (!(table === 'standby_credentials' ? there : registry)) return new Map();
       if (opens) return new Map([['dispatch', credential(id, table, 'dispatch')]]);
-      throw new StandbyRegistryError('DATABASE_DISPATCH_SECRET_KEYS is not set, so it cannot be');
+      throw new StandbyRegistryError(LOCKED);
     };
-  const loginsOf = async (opens: boolean, selection: Selection) => {
-    const config = await load({ databases, standbys, open: withQueue(opens) }, selection);
+  const loginsOf = async (queue: Queue, selection: Selection) => {
+    const config = await load({ databases, standbys, open: withQueue(queue) }, selection);
     const pair = config.pairs.find((p) => p.databaseId === 'b');
-    return { config, logins: (pair?.logins ?? []).map((l) => [l.role, l.problem]) };
+    const logins = (pair?.logins ?? []).map((l) => [l.role, l.problem]);
+    return { config, logins, notes: pair?.notes };
   };
+  const proven = [
+    ['client', undefined],
+    ['admin', undefined],
+  ];
+  const missing = [
+    'dispatch',
+    expect.stringMatching(/^its credential is missing, and the registry/),
+  ];
+  const planned = { logins: true };
+  const disaster = { logins: true, disaster: true };
 
   it('that does not open is a problem of a check and a planned switch, never of a disaster', async () => {
-    const proven = [
-      ['client', undefined],
-      ['admin', undefined],
-    ];
-    expect((await loginsOf(false, { logins: true })).logins).toEqual([
+    const queue = { registry: true, opens: false };
+    expect((await loginsOf(queue, planned)).logins).toEqual([
       ...proven,
-      ['dispatch', 'DATABASE_DISPATCH_SECRET_KEYS is not set, so it cannot be'],
+      ['dispatch', LOCKED],
+      missing,
     ]);
-    expect((await loginsOf(false, { logins: true, disaster: true })).logins).toEqual(proven);
+    expect((await loginsOf(queue, disaster)).logins).toEqual(proven);
   });
 
-  it('that opens is no login to prove, and a secret of the cleaner', async () => {
-    const { config, logins } = await loginsOf(true, { logins: true });
-    expect(logins.map(([role]) => role)).toEqual(['client', 'admin']);
+  it('that the registry has and the standby lacks is one too (finding TS7C-merge-2 M3)', async () => {
+    const { config, logins, notes } = await loginsOf({ registry: true }, planned);
+    expect(logins).toEqual([...proven, missing]);
+    expect(notes).toBeUndefined();
     expect(config.clean(`x ${MARKER}-dispatch y`)).toBe('x *** y');
+    const lost = await loginsOf({ registry: true }, disaster);
+    expect(lost.logins).toEqual(proven);
+    expect(lost.notes).toEqual([
+      expect.stringMatching(/^no jobs run for b after the switch, because its standby has no/),
+    ]);
+  });
+
+  it('that the standby has is a login to prove, and a database without any is none', async () => {
+    for (const selection of [planned, disaster]) {
+      const both = await loginsOf({ registry: true, standby: true }, selection);
+      expect(both.logins).toEqual([...proven, ['dispatch', undefined]]);
+      expect(both.notes).toBeUndefined();
+      const none = await loginsOf({}, selection);
+      expect([none.logins, none.notes]).toEqual([proven, undefined]);
+    }
+  });
+
+  it('what a disaster deletes is in its notes: each sealed value, and that no jobs run (finding M6)', async () => {
+    const { notes } = await loginsOf({ registry: true, standby: true, opens: false }, disaster);
+    expect(notes).toEqual([
+      `deleted for good at the swap: the sealed dispatch credential of b, which cannot be had back (${LOCKED}); stop and set DATABASE_DISPATCH_SECRET_KEYS to keep it`,
+      `deleted for good at the swap: the sealed standby dispatch credential of b, which cannot be had back (${LOCKED}); stop and set DATABASE_DISPATCH_SECRET_KEYS to keep it`,
+      'no jobs run for b after the switch, until a new one is stored (pnpm db:databases set-credential --id b --role dispatch)',
+    ]);
   });
 });
 

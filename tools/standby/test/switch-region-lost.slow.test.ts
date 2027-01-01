@@ -12,11 +12,13 @@ import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
+import { loadKeyRings } from '../../../packages/db/src/seal.ts';
 import {
   listStandbyRows,
   openCredentials,
   setStandbyCredential,
 } from '../../../packages/db/src/standby-registry.ts';
+import { setCredential } from '../../db/databases.mjs';
 import { waitFor } from '../pg-local.mjs';
 import { runInit } from '../setup.mjs';
 import { runStatus } from '../status.mjs';
@@ -104,6 +106,17 @@ const servedAt = async (id: string) => {
   const urls = await onB((sql) => openCredentials(sql, id, fixture.keys, 'database_credentials'));
   return Number(new URL(urls.get('client') as string).port);
 };
+/** How many sealed `dispatch` credentials of `b` there are in both tables, on the platform of B. */
+const queuesOfB = async () => {
+  const [row] = await onB(
+    (sql) => sql`
+      select (select count(*) from platform.database_credentials
+               where database_id = 'b' and role = 'dispatch')::int
+           + (select count(*) from platform.standby_credentials
+               where database_id = 'b' and role = 'dispatch')::int as n`,
+  );
+  return row?.n;
+};
 async function traceOnB(id: 'b' | 'c') {
   const [row] = await pair().b.query(
     `erp_${id}`,
@@ -162,6 +175,14 @@ beforeAll(async () => {
     const wrong = new URL(b.url('erp_c', 'client'));
     wrong.password = `${MARKER}wrong`;
     await setStandbyCredential(sql, { id: 'c', role: 'client' }, wrong.toString(), fixture.keys);
+    // `b` has a job queue on both sides; the ring of its credentials is not in the operator's shell.
+    const rings = loadKeyRings({
+      DATABASE_SECRET_KEYS: fixture.env.DATABASE_SECRET_KEYS,
+      DATABASE_DISPATCH_SECRET_KEYS: `q1:${randomBytes(32).toString('base64')}`,
+    });
+    const queue = { id: 'b', role: 'dispatch' };
+    await setCredential(sql, queue, a.url('erp_b', 'dispatch'), rings);
+    await setStandbyCredential(sql, queue, b.url('erp_b', 'dispatch'), rings);
   });
   for (const id of ['b', 'c'] as const) {
     await a.query(
@@ -191,6 +212,15 @@ describe('the first region is lost', () => {
       /lost: c is not switched and stays on its old side: c standby erp_client: its credential does not log in/,
     );
     expect(r.text).toContain('run again with --confirm main,b to switch');
+    // What the switch costs b is said before it is confirmed (finding TS7C-merge-2 M6).
+    for (const which of ['', 'standby ']) {
+      expect(r.text).toContain(
+        `deleted for good at the swap: the sealed ${which}dispatch credential of b`,
+      );
+    }
+    expect(r.text).toMatch(/no jobs run for b after the switch, until a new one is stored/);
+    expect(r.text).toMatch(/the gate of b ends with the swap: .*set --id b --state active/);
+    expect(await queuesOfB()).toBe(2);
     // A name more than the run switches confirms nothing.
     const wrong = await disaster(before, ['--confirm', 'main,b,c'], 'first');
     expect(wrong.code).toBe(1);
@@ -206,6 +236,11 @@ describe('the first region is lost', () => {
     expect(r.code, r.text).toBe(0);
     expect(stateOf('first')).toMatchObject({ names: ['main', 'b'], lost: [{ databaseId: 'c' }] });
     expect(r.text).toMatch(/registry \(region eu\): b swapped in [\d.]+ s/);
+    expect(r.text).toMatch(
+      /no jobs run for b: its new primary has no credential for role dispatch/,
+    );
+    expect(r.text.match(/the gate of b ends with the swap: /g)).toHaveLength(2);
+    expect(await queuesOfB()).toBe(0);
     for (const db of ['erp', 'erp_b']) expect(await refusal(b.url(db, 'client'))).toBe('ok');
     expect(await refusal(b.url('erp_c', 'admin'))).toBe('42501');
     expect(await servedAt('b')).toBe(b.port);

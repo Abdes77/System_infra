@@ -18,7 +18,8 @@
 // No message holds a URL, a password, a key or a sealed value. An opened URL is unknown to the
 // cleaner of the environment, so whoever loads this configuration prints through its `clean`.
 import { CONTROL_PLANE_REGION, servingRegion } from '../../packages/db/src/regions.ts';
-import { loadRoleKeys, loadSecretKeys } from '../../packages/db/src/seal.ts';
+import { DatabasesError, requireStandbyUrls } from '../../packages/db/src/registry-write.ts';
+import { loadRoleKeys, loadSecretKeys, ringVariable } from '../../packages/db/src/seal.ts';
 import {
   listStandbyRows,
   openCredentials,
@@ -46,18 +47,22 @@ const USABLE = ['copying', 'streaming', 'disabled'];
 const PAIR_ROLES = ['migrator', 'replicator'];
 /** The roles the apps log in with after a switch: proven beforehand (`logins`, `standby:check`). */
 const LOGIN_ROLES = ['client', 'admin'];
+/** A standby may lack the nightly copy's; one that is there goes into the registry too, so it is proven. */
+const OPTIONAL_LOGIN_ROLES = ['backup'];
 
 const databaseIdOf = (pairName) => pairName.replaceAll('-', '_');
 
 /**
  * @typedef {'use' | 'rebuild'} Purpose `rebuild` also loads the pairs whose standby is `switched`
  * @typedef {{ region?: string, disaster?: boolean, purpose?: Purpose, logins?: boolean }} Selection
- *   `logins` also opens the standby's `client` and `admin`, for `checkStandbyLogins`, and looks whether
- *   the credentials of `dispatch` open
+ *   `logins` also opens the credentials of the standby's other roles, for `checkStandbyLogins`, holds
+ *   those of the pair to the rule of a registry credential's URL, and looks whether the one of
+ *   `dispatch` can go along
  * @typedef {{ role: string, url?: string, problem?: string }} StandbyLogin
  * @typedef {{ name: string, databaseId: string, registered: boolean, region: string, state: string | null,
  *   primaryUrl: string, standbyUrl: string, replicatorUrl: string, sourceUrl?: string,
- *   logins?: StandbyLogin[] }} RegistryPair
+ *   logins?: StandbyLogin[], notes?: string[] }} RegistryPair `notes`: what a disaster switch costs the
+ *   job queue of the database, for its plan
  * @typedef {{ silent: string } | { role: string, pair: string | null, changedAt: Date | null }} SideState
  */
 
@@ -196,8 +201,11 @@ async function openPlatform(env, { disaster, connect, clean }) {
 
 // ---------- the pairs ----------
 
-/** The four URLs of the pair of `id`, each a direct URL; `open` as in `registryConfigOf`. */
-async function openPair(id, open, remember) {
+/**
+ * The four URLs of the pair of `id`, each a direct URL; `open` as in `registryConfigOf`. With `strict`
+ * those of the standby must pass the rule of a registry credential before anything logs in with them.
+ */
+async function openPair(id, open, remember, strict) {
   const sides = {};
   for (const [side, table] of [
     ['registry', 'database_credentials'],
@@ -213,6 +221,14 @@ async function openPair(id, open, remember) {
     }
     sides[side] = urls;
   }
+  if (strict) {
+    try {
+      requireStandbyUrls(id, sides.standby);
+    } catch (e) {
+      if (e instanceof DatabasesError) throw new StandbyConfigError(e.message);
+      throw e;
+    }
+  }
   return {
     primaryUrl: sides.registry.get('migrator'),
     standbyUrl: sides.standby.get('migrator'),
@@ -222,16 +238,21 @@ async function openPair(id, open, remember) {
 }
 
 /**
- * The sealed URLs of LOGIN_ROLES of the standby of `id`, each `{ role, url }`. One that is missing or
- * does not open is `{ role, problem }`, not a refusal: the copy runs without it.
+ * The sealed URLs of LOGIN_ROLES of the standby of `id`, each `{ role, url }`, and those of
+ * OPTIONAL_LOGIN_ROLES it has. One that is missing or does not open is `{ role, problem }`, not a
+ * refusal: the copy runs without it.
  */
 async function openLogins(id, open, remember) {
   const out = [];
-  for (const role of LOGIN_ROLES) {
+  for (const role of [...LOGIN_ROLES, ...OPTIONAL_LOGIN_ROLES]) {
     try {
       const url = (await open(id, 'standby_credentials', [role])).get(role);
-      if (url !== undefined) remember(url);
-      out.push(url === undefined ? { role, problem: 'its credential is missing' } : { role, url });
+      if (url !== undefined) {
+        remember(url);
+        out.push({ role, url });
+      } else if (LOGIN_ROLES.includes(role)) {
+        out.push({ role, problem: 'its credential is missing' });
+      }
     } catch (e) {
       if (!(e instanceof StandbyRegistryError)) throw e;
       out.push({ role, problem: e.message });
@@ -240,21 +261,57 @@ async function openLogins(id, open, remember) {
   return out;
 }
 
+/** How a credential of `dispatch` gets into the registry again. */
+const storeQueue = (id) => `pnpm db:databases set-credential --id ${id} --role dispatch`;
+
 /**
- * The credentials of `dispatch` of `id` that could not go along at a switch, each `{ role, problem }`: a
- * planned one is refused for it before anything is changed, because afterwards no jobs would run there.
+ * What a switch does to the job queue of `id`, whose credential of `dispatch` changes places like the
+ * others. `logins`: the standby's, to be proven, and a `{ role, problem }` for each one that does not
+ * open, or that the registry has and the standby lacks: a planned switch is refused for it before
+ * anything is changed, because afterwards no jobs would run there. `notes`: the same for the plan of a
+ * disaster switch, which goes on and deletes what does not open (`withoutDispatch` of
+ * `swapStandbyCredentials`).
  */
-async function queueProblems(id, open, remember) {
-  const out = [];
+async function queueOf(id, open, remember) {
+  const role = 'dispatch';
+  const urls = {};
+  const unopened = [];
   for (const table of ['database_credentials', 'standby_credentials']) {
     try {
-      for (const url of (await open(id, table, ['dispatch'])).values()) remember(url);
+      const url = (await open(id, table, [role])).get(role);
+      if (url === undefined) continue;
+      remember(url);
+      urls[table] = url;
     } catch (e) {
       if (!(e instanceof StandbyRegistryError)) throw e;
-      out.push({ role: 'dispatch', problem: e.message });
+      unopened.push({ table, problem: e.message });
     }
   }
-  return out;
+  const { database_credentials: registry, standby_credentials: standby } = urls;
+  const broken = (table) => unopened.some((u) => u.table === table);
+  const missing =
+    standby === undefined &&
+    !broken('standby_credentials') &&
+    (registry !== undefined || broken('database_credentials'));
+  const logins = unopened.map(({ problem }) => ({ role, problem }));
+  if (missing) {
+    logins.push({
+      role,
+      problem:
+        'its credential is missing, and the registry has one: after a switch no jobs would run there',
+    });
+  }
+  if (standby !== undefined) logins.push({ role, url: standby });
+  const notes = unopened.map(
+    ({ table, problem }) =>
+      `deleted for good at the swap: the sealed ${table === 'standby_credentials' ? 'standby ' : ''}dispatch credential of ${id}, which cannot be had back (${problem}); stop and set ${ringVariable(role)} to keep it`,
+  );
+  if (missing || broken('standby_credentials')) {
+    notes.push(
+      `no jobs run for ${id} after the switch${missing ? ', because its standby has no dispatch credential and the registry has one' : ''}, until a new one is stored (${storeQueue(id)})`,
+    );
+  }
+  return { logins, notes };
 }
 
 /** The pair name of a registry id; an id that does not come back from its name would mix up two. */
@@ -325,12 +382,15 @@ export async function registryConfigOf(
     try {
       const name = registryNameOf(id);
       const pair = { name, databaseId: id, registered: true, region: regionOf(d), state };
-      Object.assign(pair, await openPair(id, open, remember));
+      Object.assign(pair, await openPair(id, open, remember, logins));
       if (logins) {
         const proven = await openLogins(id, open, remember);
-        // A disaster goes on without it (`withoutDispatch` of `swapStandbyCredentials`).
-        const queue = disaster ? [] : await queueProblems(id, open, remember);
-        Object.assign(pair, { logins: [...proven, ...queue] });
+        const queue = await queueOf(id, open, remember);
+        // No credential of the queue that is not there stops a disaster (Q31.34); one that is there
+        // and is wrong does, like any other.
+        const asked = disaster ? queue.logins.filter((l) => l.url !== undefined) : queue.logins;
+        Object.assign(pair, { logins: [...proven, ...asked] });
+        if (disaster && queue.notes.length > 0) Object.assign(pair, { notes: queue.notes });
       }
       registered.push(pair);
     } catch (e) {

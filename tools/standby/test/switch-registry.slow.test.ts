@@ -24,6 +24,7 @@ import {
   loadSecretKeys,
   openSecret,
   ringOf,
+  sealSecret,
   standbyCredentialAad,
 } from '../../../packages/db/src/seal.ts';
 import {
@@ -207,6 +208,37 @@ async function refusal(url: string): Promise<string> {
   }
 }
 
+/**
+ * Puts `url` into the sealed standby credential of (`id`, `role`) on the platform of `side` as it stands,
+ * past the rule `setStandbyCredential` has: what an older tool or a hand may have left there. Answers
+ * what puts the row back.
+ */
+async function forceStandby(side: Side, id: string, role: string, url: string) {
+  const write = (sealed: string) =>
+    onDatabase(
+      pair()[side].url('erp', 'migrator'),
+      (sql) => sql`
+        insert into platform.standby_credentials (database_id, role, sealed, key_id)
+        values (${id}, ${role}, ${sealed}, 'k1')
+        on conflict (database_id, role) do update set sealed = excluded.sealed
+        returning (select s.sealed from platform.standby_credentials s
+                    where s.database_id = ${id} and s.role = ${role}) as was`,
+    );
+  const aad = standbyCredentialAad(id, role);
+  const [row] = await write(sealSecret(url, aad, ringOf(role, rings())));
+  const was = row?.was as string | null;
+  return async () => {
+    if (was !== null) await write(was);
+    else {
+      await onDatabase(
+        pair()[side].url('erp', 'migrator'),
+        (sql) => sql`delete from platform.standby_credentials
+                      where database_id = ${id} and role = ${role}`,
+      );
+    }
+  };
+}
+
 type Connect = (url: string, application: string) => ReturnType<typeof postgres>;
 /**
  * `connect` whose transactions end with an error at their `n`-th statement by text (those of the swap
@@ -292,10 +324,12 @@ beforeAll(async () => {
       await sql`update platform.database_standbys set provider_ref = '{"at":"second"}'
                  where database_id = ${id}`;
     }
-    // `b` has a queue and a nightly copy on its first side only.
+    // `b` has a queue on both sides, and a nightly copy on its first side only.
     for (const role of ['dispatch', 'backup'] as const) {
       await setCredential(sql, { id: 'b', role }, a.url('erp_b', role), rings());
     }
+    const queue = { id: 'b', role: 'dispatch' };
+    await setStandbyCredential(sql, queue, pair().b.url('erp_b', 'dispatch'), rings());
   });
   for (const id of ['b', 'd'] as const) {
     await a.query(
@@ -323,7 +357,7 @@ describe('a planned switch of a region with the databases of the registry', () =
     expect((await run(() => runCheck({ argv: ['--registry'], env: forward }))).code).toBe(0);
     expect(await placesOf('a', 'b')).toEqual({
       database_credentials: allOn('a', { backup: 'a', dispatch: 'a' }),
-      standby_credentials: allOn('b'),
+      standby_credentials: allOn('b', { dispatch: 'b' }),
     });
   });
 
@@ -367,6 +401,107 @@ describe('a planned switch of a region with the databases of the registry', () =
     expect(r.code).toBe(1);
     expect(r.text).toContain(item);
     expect(existsSync(file('ringless'))).toBe(false);
+  });
+
+  it("without the standby's dispatch credential, which the registry has: the check names it, and nothing is changed (finding TS7C-merge-2 M3)", {
+    timeout: CASE_MS,
+  }, async () => {
+    const { a, b } = pair();
+    await a.query('erp', `delete from platform.standby_credentials where role = 'dispatch'`);
+    try {
+      const was = await placesOf('a', 'b');
+      const item = 'b standby erp_dispatch: its credential is missing, and the registry has one';
+      const check = await run(() => runCheck({ argv: ['--registry'], env: forward }));
+      expect(check.code).toBe(1);
+      expect(check.text).toContain(item);
+      for (const argv of [EU, [...EU, '--dry-run']]) {
+        const r = await switchRegion(forward, argv, 'queueless');
+        expect(r.code).toBe(1);
+        expect(r.text).toContain(item);
+        expect(r.text).toContain('nothing was changed');
+      }
+      expect(existsSync(file('queueless'))).toBe(false);
+      expect(await refusal(a.url('erp_b', 'client'))).toBe('ok');
+      expect(await placesOf('a', 'b')).toEqual(was);
+    } finally {
+      await onDatabase(a.url('erp', 'migrator'), (sql) =>
+        setStandbyCredential(
+          sql,
+          { id: 'b', role: 'dispatch' },
+          b.url('erp_b', 'dispatch'),
+          rings(),
+        ),
+      );
+    }
+  });
+
+  it('a standby credential the gate of the registry would refuse: the preflight names database, role and rule, and nothing is changed (finding TS7C-merge-2 M2)', {
+    timeout: CASE_MS,
+  }, async () => {
+    const { a, b } = pair();
+    const refused = async (why: RegExp) => {
+      const check = await run(() => runCheck({ argv: ['--registry'], env: forward }));
+      expect(check.code).toBe(1);
+      expect(check.text).toMatch(why);
+      const planned = await switchRegion(forward, EU, 'ungated');
+      expect(planned.code).toBe(1);
+      expect(planned.text).toMatch(why);
+      expect(planned.text).toMatch(/nothing was changed|^standby:switch refused/m);
+      // A disaster leaves the database out before --confirm is asked for, and says why.
+      const plan = await switchRegion(forward, ['--disaster', '--region', 'eu'], 'ungated');
+      expect(plan.code).toBe(1);
+      expect(plan.text).toMatch(new RegExp(`lost: b is not switched.*${why.source}`));
+      expect(existsSync(file('ungated'))).toBe(false);
+      expect(await refusal(a.url('erp_b', 'client'))).toBe('ok');
+    };
+    const elsewhere = new URL(b.url('erp_b', 'client'));
+    elsewhere.hostname = 'db.example.test';
+    for (const [role, url, why] of [
+      ['client', elsewhere.toString(), /erp_client: its credential must have sslmode=verify-full/],
+      [
+        'client',
+        `${b.url('erp_b', 'client')}?user=erp_admin`,
+        /erp_client: its credential may have/,
+      ],
+      ['admin', `${b.url('erp_b', 'admin')}?options=-c%20a.b%3D1`, /erp_admin: its credential may/],
+      [
+        'migrator',
+        `${b.url('erp_b', 'migrator')}?user=erp_backup`,
+        /the standby migrator credential of b may have no parameter but/,
+      ],
+      [
+        'dispatch',
+        b.url('erp_b', 'client'),
+        /erp_dispatch: its credential logs in as another role/,
+      ],
+    ] as const) {
+      const back = await forceStandby('a', 'b', role, url);
+      try {
+        await refused(why);
+      } finally {
+        await back();
+      }
+    }
+    // The URL is right and the role is not. Closed, the standby refuses its login, so its catalog is asked.
+    for (const [role, more, less, why] of [
+      ['erp_client', 'createdb', 'nocreatedb', /b standby erp_client: .*an attribute it must not/],
+      ['erp_admin', 'bypassrls', 'nobypassrls', /b standby erp_admin: .* not safe \(bypassrls\)/],
+    ] as const) {
+      await b.query('postgres', `alter role ${role} ${more}`);
+      try {
+        const check = await run(() => runCheck({ argv: ['--registry'], env: forward }));
+        expect(check.code).toBe(1);
+        expect(check.text).toMatch(why);
+        const planned = await switchRegion(forward, EU, 'ungated');
+        expect(planned.text).toMatch(why);
+        const plan = await switchRegion(forward, ['--disaster', '--region', 'eu'], 'ungated');
+        expect(plan.text).toMatch(new RegExp(`lost: b is not switched.*${why.source}`));
+        expect(existsSync(file('ungated'))).toBe(false);
+      } finally {
+        await b.query('postgres', `alter role ${role} ${less}`);
+      }
+    }
+    expect((await run(() => runCheck({ argv: ['--registry'], env: forward }))).code).toBe(0);
   });
 
   it('stopped between two swaps: one database moved, the other did not', {
@@ -413,7 +548,7 @@ describe('a planned switch of a region with the databases of the registry', () =
     expect(statements).toBeGreaterThan(15);
     expect(r.text).toContain('stopped at registry of "d"');
     expect(stagesOf('there').at(-1)?.id).toBe('open');
-    expect((await placesOf('b', 'b')).database_credentials).toEqual(allOn('b'));
+    expect((await placesOf('b', 'b')).database_credentials).toEqual(allOn('b', { dispatch: 'b' }));
     expect((await placesOf('b', 'd')).database_credentials).toEqual(allOn('a'));
     expect(await rowsOf('b', 'd')).toMatchObject({ at: 'first', state: 'streaming' });
   });
@@ -455,6 +590,65 @@ describe('a planned switch of a region with the databases of the registry', () =
           was,
         );
       }
+      // And what the gate of a credential of the registry refuses, whoever put it there since.
+      const elsewhere = new URL(b.url('erp_d', 'client'));
+      elsewhere.hostname = 'db.example.test';
+      for (const [role, url, why] of [
+        ['client', elsewhere.toString(), /standby client credential of d must have sslmode=verify/],
+        [
+          'client',
+          `${b.url('erp_d', 'client')}?user=erp_client`,
+          /client credential of d may have/,
+        ],
+        [
+          'admin',
+          `${b.url('erp_d', 'admin')}?options=-c%20a.b%3D1`,
+          /admin credential of d may have/,
+        ],
+        [
+          'dispatch',
+          b.url('erp_d', 'client'),
+          /standby dispatch credential of d .*not erp_dispatch/,
+        ],
+        [
+          'dispatch',
+          b.url('erp_b', 'dispatch'),
+          /dispatch credential of d reaches another database/,
+        ],
+        ['backup', b.url('erp_d', 'replicator'), /standby backup credential of d .*not erp_backup/],
+      ] as const) {
+        const back = await forceStandby('b', 'd', role, url);
+        await expect(STAGE_FNS.registry(p, ctx)).rejects.toThrow(why);
+        await back();
+        expect([(await placesOf('b', 'd')).database_credentials, await rowsOf('b', 'd')]).toEqual(
+          was,
+        );
+      }
+      // The login says it is erp_client, and its session is another role's.
+      await b.query(
+        'postgres',
+        `alter role erp_dispatch in database erp_d set role = 'erp_client'`,
+      );
+      await b.query('postgres', 'grant erp_client to erp_dispatch');
+      const back = await forceStandby('b', 'd', 'dispatch', b.url('erp_d', 'dispatch'));
+      try {
+        await expect(STAGE_FNS.registry(p, ctx)).rejects.toThrow(/of d .*not erp_dispatch/);
+      } finally {
+        await back();
+        await b.query('postgres', 'revoke erp_client from erp_dispatch');
+        await b.query('postgres', 'alter role erp_dispatch in database erp_d reset role');
+      }
+      await b.query('postgres', 'alter role erp_admin createrole');
+      try {
+        await expect(STAGE_FNS.registry(p, ctx)).rejects.toThrow(
+          /standby admin credential of d logs in as a role with an attribute/,
+        );
+      } finally {
+        await b.query('postgres', 'alter role erp_admin nocreaterole');
+      }
+      expect([(await placesOf('b', 'd')).database_credentials, await rowsOf('b', 'd')]).toEqual(
+        was,
+      );
       // Two runs at the same moment: the second waits for the first and finds its work done.
       const both = await Promise.all([STAGE_FNS.registry(p, ctx), STAGE_FNS.registry(p, ctx)]);
       expect(both.map((x) => x.result).sort()).toEqual(['swapped', 'unchanged']);
@@ -472,13 +666,13 @@ describe('a planned switch of a region with the databases of the registry', () =
     );
     expect(stagesOf('there').find((s) => s.id === 'registry')?.result).toMatchObject({
       main: { result: 'recorded', backup: true },
-      b: { result: 'unchanged', missing: ['backup', 'dispatch'] },
+      b: { result: 'unchanged', missing: ['backup'] },
       d: { result: 'unchanged' },
     });
     expect(await Promise.all(['b', 'd'].map((id) => placesOf('b', id)))).toEqual(after);
     expect(after).toEqual([
       {
-        database_credentials: allOn('b'),
+        database_credentials: allOn('b', { dispatch: 'b' }),
         standby_credentials: allOn('a', { backup: 'a', dispatch: 'a' }),
       },
       { database_credentials: allOn('b'), standby_credentials: allOn('a') },
@@ -518,7 +712,10 @@ describe('a planned switch of a region with the databases of the registry', () =
     }
     expect(await traceOf('a', 'b')).toEqual(before);
     expect(r.text).toMatch(/registry \(region eu\): b, d swapped in [\d.]+ s/);
-    expect(r.text).toContain('no jobs run for b');
+    expect(r.text).not.toContain('no jobs run for b');
+    expect(r.text).toMatch(
+      /the gate of b, d ends with the swap: .*pnpm db:databases set --id <id>/,
+    );
     expect(r.text).toContain('b has no nightly copy now');
     expect(r.text).toContain('BACKUP_DATABASES still names the old side of main: change it');
   });
@@ -584,7 +781,7 @@ describe('the way back', () => {
     expect(r.text).not.toContain('no jobs run for b');
     expect(await placesOf('a', 'b')).toEqual({
       database_credentials: allOn('a', { backup: 'a', dispatch: 'a' }),
-      standby_credentials: allOn('b'),
+      standby_credentials: allOn('b', { dispatch: 'b' }),
     });
     expect(await placesOf('a', 'd')).toEqual({
       database_credentials: allOn('a'),
