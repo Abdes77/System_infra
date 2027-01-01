@@ -289,3 +289,7 @@ Code that lands later counts as reviewed by its own independent review; only wha
   bundle 21, 76bcacd23a, after the billing review here had read both files): reviewed before its merge by an agent that did not
   see the work, "No changes needed" (`autobuild/archive/TOF2-1/reports/TOF2S01.review.md` in main). Its plan names Fable, high;
   the report itself does not name the model it ran on.
+- The customer portal's screens (track TUI23, `apps/portal`, in main with bundle 21): reviewed on Fable at high before the
+  merge by an agent that did not see the work (`autobuild/archive/TUI23/reports/TUI23-fable.review.md` in main: no must
+  finding), so they are not read again here. A sign-out the server refuses is shown there as not known to have worked, with
+  tests for 429 and 503.

@@ -1084,3 +1084,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-3** (staff procedures for plans; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
 
 - 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-4, SR-5** (missing tests of sign-up; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, restore-deletion): **RD-1** (restore of a company; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/restore-deletion.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, restore-deletion): **RD-2** (restore of a company; severity low; reproduced at unit level; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/restore-deletion.md`.
