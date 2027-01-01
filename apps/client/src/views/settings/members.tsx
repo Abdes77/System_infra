@@ -2,7 +2,7 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
-import { isMemberRole } from '@erp/config';
+import { isMemberRole, isPortalRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import {
@@ -69,6 +69,7 @@ export const MEMBER_PROBLEMS = {
   'VALIDATION:user_is_already_a_member_of_this_organization': 'alreadyMember',
   'VALIDATION:invalid_email': 'invalidEmail',
   'VALIDATION:unknown_role': 'unknownRole',
+  'VALIDATION:portal_role': 'portalRole',
   'VALIDATION:self': 'self',
   'VALIDATION:exceeds_own_rights': 'exceeds',
   'VALIDATION:last_admin': 'lastAdmin',
@@ -102,6 +103,7 @@ function rolesRefused(error: unknown, offered: readonly Role[]): RolesRefused | 
   for (const { path = '', code } of issues) {
     if (code === 'last_admin') above.add('lastAdmin');
     if (code === 'out_of_range' && path === 'roleIds') above.add('tooManyRoles');
+    if (code === 'portal_role') above.add('portalRole');
     if (code !== 'exceeds_own_rights') continue;
     const id = path.replace(/^roleIds\./, '');
     if (offered.some((r) => r.id === id)) roleIds.add(id);
@@ -330,7 +332,8 @@ export function MembersPage() {
     }
     // An object of its own: it stands for this opening of the dialog.
     setEditing({ ...member });
-    setEditRoles(member.roleIds);
+    // An old row may hold a portal role: the next save drops it.
+    setEditRoles(member.roleIds.filter((id) => !roles.some((r) => r.id === id && isPortalRole(r))));
   }
 
   function submitInvite(event: FormEvent) {
@@ -622,6 +625,11 @@ export function MembersPage() {
             </DialogTitle>
             <DialogDescription>
               {t('members.removeText', { name: removing?.name || removing?.email })}
+              {me.data.features.includes('portal.links') ? (
+                <span className="block">
+                  {t('members.removeLinks', { name: removing?.name || removing?.email })}
+                </span>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

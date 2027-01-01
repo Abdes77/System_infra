@@ -17,7 +17,7 @@ export interface BuilderContextValue {
   registry: BlockRegistry;
   /**
    * The read-only preview client (`BuilderProps.previewApi`); undefined: none. "Try it" of a data
-   * source and the preview of a saved view read through it.
+   * source, the preview of a saved view and the document preview read through it.
    */
   previewApi?: PreviewApi | undefined;
   /** The feature keys that are on for the tenant: the blocks to offer. */
@@ -30,6 +30,10 @@ export interface BuilderContextValue {
   setRoleId(id: string | null): void;
   /** The roles the server refused last (`DraftStore.refused`), each with its sentence. */
   refusedRoles: readonly RefusedRole[];
+  /** The workflow whose page is open; kept here because a section may be drawn anew. */
+  openWorkflowId: string | null;
+  /** Opens the page of a workflow (null: its list), from any section. */
+  openWorkflow(id: string | null): void;
   /**
    * The block type chosen last in "Add block" ('' for none). Kept here because the page editor is
    * unmounted by every change of the section, the preview and the visual mode.
@@ -40,6 +44,10 @@ export interface BuilderContextValue {
   keyPrefix?: string | undefined;
   /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
   viewsNote?: string | undefined;
+  /** A proposal of the AI help is open: nothing else of the builder is usable. */
+  locked?: boolean | undefined;
+  /** The view of that proposal says the store's error, so nothing else does. */
+  errorSaid?: boolean | undefined;
 }
 
 const Context = createContext<BuilderContextValue | null>(null);

@@ -26,6 +26,7 @@ import {
   type ProposeRequest,
   sameDocument,
 } from './source.ts';
+import { isPublishRefusal, onlyOthers } from './workflow-editor/right-words.ts';
 
 export interface PageObject {
   id: string;
@@ -58,8 +59,17 @@ export interface DraftStore {
    * its own caller says (`onRefused`, a proposal) is not kept here.
    */
   refused: readonly DraftIssue[];
-  /** Whether `error` is the word for `refused`: who says those issues itself leaves it out. */
+  /**
+   * Whether `error` is the word for `refused`: who says those issues itself leaves it out. What a
+   * workflow card says of them is never in `error`.
+   */
   errorOfRefused: boolean;
+  /**
+   * The code of that refusal (for `CONFLICT` its `reason`), set and emptied with `refused`;
+   * `NETWORK` when no answer came, `UNKNOWN` without a code. `draft_rev` also for a change that was
+   * dropped unsent because the draft is another one by now (`error` says so).
+   */
+  refusedCode: string | null;
   /** Every live object of the stack under the draft (the pages carry the unsent edits). */
   objects: LiveObject[];
   pages: PageObject[];
@@ -107,6 +117,10 @@ export interface DraftStore {
   setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
   publish(note?: string): Promise<boolean>;
+  /**
+   * Empties `refused`, `refusedCode` and `error`: for a success the store did not make (a rollback).
+   */
+  forgetRefusal(): void;
   discard(): Promise<boolean>;
   reload(): Promise<void>;
 }
@@ -122,8 +136,10 @@ export interface RefusalIssue {
 /** What an issue means, from the catalog; undefined for one without a text. */
 export type IssueText = (issue: RefusalIssue) => string | undefined;
 
+/** What is refused at the draft as at publishing, in the same words: who may hold a role. */
+export const ROLE_ISSUES: readonly string[] = ['portal_role_grant', 'audience_changed'];
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
-const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
+const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights', ...ROLE_ISSUES];
 const FIELD_REFUSALS = ['field_shown', 'field_returning', 'field_hidden'];
 
 /**
@@ -198,10 +214,45 @@ export function refusalIssues(error: unknown): DraftIssue[] {
 
 /** What was refused last, and the text `error` got for it. */
 interface Refusal {
+  code: string | null;
   issues: readonly DraftIssue[];
   text: string | null;
 }
-const NOTHING_REFUSED: Refusal = { issues: [], text: null };
+
+const NOT_REFUSED: Refusal = { code: null, issues: [], text: null };
+/** Nobody refused it: the change stood on a draft that is gone and was not sent. */
+const MOVED: Refusal = { code: 'draft_rev', issues: [], text: null };
+
+/** What went wrong last: the words of the general line and what was refused, kept together. */
+interface Problem {
+  error: string | null;
+  refusal: Refusal;
+}
+
+const NO_PROBLEM: Problem = { error: null, refusal: NOT_REFUSED };
+
+/** The names of what `fetch` throws when no answer came: a lost connection, an abort, a timeout. */
+const NO_ANSWER_NAMES: ReadonlySet<unknown> = new Set([
+  'TypeError',
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+]);
+
+/** What a refused call says: its code (a `CONFLICT`'s reason) and the issues it named. */
+function refusalOf(error: unknown, text: string | null): Refusal {
+  const e = error as { code?: unknown; name?: unknown; data?: { reason?: unknown } } | null;
+  const reason = typeof e?.data?.reason === 'string' ? e.data.reason : undefined;
+  const code =
+    typeof e?.code === 'string'
+      ? e.code === 'CONFLICT' && reason
+        ? reason
+        : e.code
+      : NO_ANSWER_NAMES.has(e?.name)
+        ? 'NETWORK'
+        : 'UNKNOWN';
+  return { code, issues: refusalIssues(error), text };
+}
 
 /** Whether the source refused because the draft is another one by now. */
 function isConflict(error: unknown): boolean {
@@ -272,8 +323,10 @@ export function useDraftStore(
   const preloaded = start.status !== 'loading';
   const [status, setStatus] = useState<DraftStore['status']>(start.status);
   const [state, setState] = useState<DraftState | null>(start.state);
-  const [error, setError] = useState<string | null>(start.error);
-  const [refusal, setRefusal] = useState<Refusal>(NOTHING_REFUSED);
+  const [{ error, refusal }, setProblem] = useState<Problem>({
+    error: start.error,
+    refusal: NOT_REFUSED,
+  });
   const [saving, setSaving] = useState(false);
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
@@ -314,6 +367,44 @@ export function useDraftStore(
   const { t } = useTranslation('builder');
   const moved = useRef('');
   moved.current = t('draftMoved');
+
+  /** Sets the words alone: what was refused stays as it is. */
+  const setError = useCallback(
+    (words: string | null) => setProblem((p) => ({ ...p, error: words })),
+    [],
+  );
+  /**
+   * After a success: the words go with the refusal, else they would stand alone until the draft is
+   * loaded, and read as a draft that could not be.
+   */
+  const forgetRefusal = useCallback(() => setProblem(NO_PROBLEM), []);
+  /**
+   * Says that unsent changes are gone; with `unlessSaid` only when no problem is said already. The
+   * cards of a refused publish stay: they say something else.
+   */
+  const sayMoved = useCallback((unlessSaid = false) => {
+    const objects = liveObjects(stateRef.current);
+    setProblem((p) =>
+      unlessSaid && p.error !== null
+        ? p
+        : {
+            error: moved.current,
+            refusal: isPublishRefusal(p.refusal.issues, objects) ? p.refusal : MOVED,
+          },
+    );
+  }, []);
+  /**
+   * Says a refusal: what a workflow card says is not said a second time in the line. After a load
+   * (`loaded`) what that load said stays when the cards say all of the refusal.
+   */
+  const sayRefused = useCallback((e: unknown, words?: IssueText, loaded = false) => {
+    const left = onlyOthers(e, liveObjects(stateRef.current));
+    const text = left === null ? null : describeError(left, words);
+    setProblem((p) => ({
+      error: text ?? (loaded ? p.error : null),
+      refusal: refusalOf(e, text),
+    }));
+  }, []);
 
   const live = useMemo(() => liveObjects(state), [state]);
 
@@ -367,20 +458,24 @@ export function useDraftStore(
       refusals.current += 1;
       const said = say !== undefined && say(e) !== false;
       if (!said) {
-        const text = describeError(e);
-        setError(text);
-        setRefusal({ issues: refusalIssues(e), text });
+        // The other texts speak of publishing: such a refusal is said as the server says it.
+        sayRefused(e, (issue) =>
+          ROLE_ISSUES.includes(String(issue.code))
+            ? issueTextRef.current?.(issue, liveObjects(stateRef.current))
+            : undefined,
+        );
       }
       try {
         const gone = takeIn(await sourceRef.current.load());
         refusals.current += 1;
-        // The caller speaks of its own change only, not of the page edits that went.
-        if (said && gone) setError(moved.current);
+        // The caller speaks of its own change only, as the cards speak of a workflow only, not of
+        // the page edits that went.
+        if (gone) sayMoved(!said);
       } catch {
         /* the error above stays */
       }
     },
-    [takeIn],
+    [takeIn, sayRefused, sayMoved],
   );
 
   /** Loads the draft; the word of a refusal after `since` (`words`) stays. */
@@ -394,15 +489,20 @@ export function useDraftStore(
         const held = stateRef.current;
         const stale = (!held || loaded.rev >= held.rev) && takeIn(loaded);
         // Judged against a version that is no longer the published one.
-        if (held && loaded.baseVersion !== held.baseVersion) setRefusal(NOTHING_REFUSED);
+        if (held && loaded.baseVersion !== held.baseVersion) {
+          setProblem((p) => ({ ...p, refusal: NOT_REFUSED }));
+        }
         setStatus('ready');
-        if (words() === since) setError(stale ? moved.current : null);
+        if (words() === since) {
+          if (stale) sayMoved();
+          else setError(null);
+        }
       } catch (e) {
         setError(describeError(e));
         setStatus((s) => (s === 'loading' ? 'failed' : s));
       }
     },
-    [takeIn, words],
+    [takeIn, setError, sayMoved, words],
   );
   const reload = useCallback(() => loadNew(words()), [loadNew, words]);
 
@@ -431,10 +531,7 @@ export function useDraftStore(
         sending.current = new Map(sent);
         try {
           adopt(await sourceRef.current.apply(stateRef.current, ops));
-          if (words() === since) {
-            setError(null);
-            setRefusal(NOTHING_REFUSED);
-          }
+          if (words() === since) setProblem(NO_PROBLEM);
           for (const [id, body] of sent) {
             if (!pendingRef.current.has(id) && workingRef.current.get(id) === body) {
               workingRef.current.delete(id);
@@ -467,16 +564,13 @@ export function useDraftStore(
         if (!now) return false;
         if (refusals.current !== since) {
           // Said already, unless the refused write's own caller said it, or nothing was refused.
-          setError((now) => now ?? moved.current);
+          sayMoved(true);
           return false;
         }
         setSaving(true);
         try {
           adopt(await sourceRef.current.apply(now, ops));
-          if (words() === said) {
-            setError(null);
-            setRefusal(NOTHING_REFUSED);
-          }
+          if (words() === said) setProblem(NO_PROBLEM);
           return true;
         } catch (e) {
           await afterRefusal(e, onRefused);
@@ -488,7 +582,7 @@ export function useDraftStore(
       chain.current = run.catch(() => undefined);
       return run;
     },
-    [adopt, flush, afterRefusal, words],
+    [adopt, flush, afterRefusal, sayMoved, words],
   );
 
   /** Runs `work` after every write asked for before it, and before every later one. */
@@ -561,13 +655,11 @@ export function useDraftStore(
           // Looked at again: an edit or a load may have come in while the source was asked.
           if (!stands()) return 'stale';
           adopt(await sourceRef.current.apply(base, ops));
-          if (words() === said) {
-            setError(null);
-            setRefusal(NOTHING_REFUSED);
-          }
+          if (words() === said) setProblem(NO_PROBLEM);
           return 'applied';
         } catch (e) {
           const stale = isConflict(e);
+          // The whole of it in the words: the proposal's own view says them, and no card does.
           if (!stale) setError(describeError(e));
           await loadQuietly();
           return stale ? 'stale' : 'refused';
@@ -576,7 +668,7 @@ export function useDraftStore(
         }
       });
     },
-    [adopt, inTurn, loadAgain, words],
+    [adopt, inTurn, loadAgain, setError, words],
   );
 
   const setInvalid = useCallback(
@@ -610,7 +702,7 @@ export function useDraftStore(
           for (const [cause, page] of [...heldRef.current])
             if (page === id) setInvalid(cause, false);
         }
-        setError((said) => said ?? moved.current);
+        sayMoved(true);
         return;
       }
       const next = change(current);
@@ -627,7 +719,7 @@ export function useDraftStore(
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), delay);
     },
-    [flush, setInvalid, words],
+    [flush, setInvalid, sayMoved, words],
   );
 
   const publish = useCallback(
@@ -645,18 +737,19 @@ export function useDraftStore(
         refusedPublishes.current += 1;
         await reload();
         refusedPublishes.current += 1;
-        const text = describeError(e, (issue) =>
-          issueTextRef.current?.(issue, liveObjects(stateRef.current)),
+        sayRefused(
+          e,
+          (issue) => issueTextRef.current?.(issue, liveObjects(stateRef.current)),
+          true,
         );
-        setError(text);
-        setRefusal({ issues: refusalIssues(e), text });
         return false;
       }
-      if (words() === said) setRefusal(NOTHING_REFUSED);
+      // Not when a save was refused meanwhile: the word of that stays.
+      if (words() === said) forgetRefusal();
       await loadNew(said);
       return true;
     },
-    [flush, reload, loadNew, words],
+    [flush, reload, loadNew, forgetRefusal, sayRefused, words],
   );
 
   const discard = useCallback(async () => {
@@ -669,16 +762,16 @@ export function useDraftStore(
       const stale = takeIn(await sourceRef.current.discard(now));
       setDiscards((n) => n + 1);
       if (words() === since) {
-        setError(stale ? moved.current : null);
-        setRefusal(NOTHING_REFUSED);
+        setProblem(NO_PROBLEM);
+        if (stale) sayMoved();
       }
       return true;
     } catch (e) {
       await reload();
-      setError(describeError(e));
+      sayRefused(e);
       return false;
     }
-  }, [takeIn, dropEdits, reload, words]);
+  }, [takeIn, dropEdits, reload, sayMoved, sayRefused, words]);
 
   const objects = useMemo(
     () =>
@@ -702,6 +795,7 @@ export function useDraftStore(
     error,
     refused: refusal.issues,
     errorOfRefused: error !== null && error === refusal.text,
+    refusedCode: refusal.code,
     objects,
     pages,
     dirty: working.size > 0,
@@ -716,6 +810,7 @@ export function useDraftStore(
     setInvalid,
     flush,
     publish,
+    forgetRefusal,
     discard,
     reload,
   };

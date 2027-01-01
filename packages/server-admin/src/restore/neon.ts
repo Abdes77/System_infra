@@ -7,8 +7,9 @@
 //
 // The calls follow Neon's public API v2 (the OpenAPI description published in
 // `@neondatabase/api-client` 2.7.3, read to confirm the paths and fields; not a dependency).
-// The key goes only in the `Authorization` header, only to the host of `apiUrl`; redirects are
-// refused. Errors carry a code and the HTTP status at most: never the key, a URL or a body.
+// They go through the client of `@erp/db/neon-api` (TS6BS03), which sends the key only in the
+// `Authorization` header, only to the host of `apiUrl`, and refuses redirects; its errors become
+// a `RestoreSourceError` here, with the HTTP status at most: never the key, a URL or a body.
 // The ref holds project, branch and endpoint ids only, never a host or a URL.
 //
 // Exports (docs/design/part-11.md 2.13; T11FS08) use the same source with `branchPrefix`
@@ -21,6 +22,18 @@
 // that is not Neon's is refused.
 import { registerSnapshotHostSuffix, type SnapshotOverride, snapshotPlatformDb } from '@erp/db';
 import {
+  HOST_NAME,
+  inProduction,
+  NEON_HOST_SUFFIX,
+  NEON_ID,
+  NeonApiError,
+  type NeonClient,
+  neonClient,
+  neonEndpointHost,
+  neonPages,
+  neonUntil,
+} from '@erp/db/neon-api';
+import {
   PLATFORM_DATABASE,
   type RestoreSource,
   RestoreSourceError,
@@ -28,23 +41,11 @@ import {
   type RestoreSourceRef,
 } from './source.ts';
 
-/** Neon's API (design 2.3): the default of `NEON_API_URL`. */
-export const NEON_API_URL = 'https://console.neon.tech/api/v2';
-
-/** The suffix every Neon endpoint host ends with; registered for the snapshot host rule. */
-export const NEON_HOST_SUFFIX = '.neon.tech';
-
 /** The name prefix of every branch a restore makes; `sweep` deletes nothing else. */
 export const NEON_BRANCH_PREFIX = 'erp-restore-';
 
 /** What a `branchPrefix` may be: lower-case letters, digits and `-`, ending with `-`. */
 const BRANCH_PREFIX = /^[a-z][a-z0-9-]{0,30}-$/;
-
-/** Whether the process runs in production: a loopback stand-in host is then refused. */
-const inProduction = (): boolean =>
-  ['NODE_ENV', 'APP_ENV', 'VERCEL_ENV'].some(
-    (name) => (process.env[name] ?? '').trim().toLowerCase() === 'production',
-  );
 
 /**
  * Whether `host` is the host of the configured admin database URL, by the snapshot host rule of
@@ -63,12 +64,8 @@ function configuredAdminHost(host: string): boolean {
 
 /** How long a branch lives at most when Neon accepts an expiry (design 2.3). */
 const EXPIRY_MS = 24 * 60 * 60 * 1000;
-/** Neon's id pattern (projects, branches, endpoints). */
-const NEON_ID = /^[a-z0-9-]{1,60}$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATABASE_ID = /^[a-z0-9_]{1,63}$/;
-const HOST_NAME =
-  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 /** HTTP 423: Neon refuses a change while another operation of the project runs. */
 const LOCKED = 423;
 
@@ -124,6 +121,31 @@ const failed = (what: string, status?: number): RestoreSourceError =>
 const unavailable = (why: string): RestoreSourceError =>
   new RestoreSourceError('source_unavailable', why);
 
+/** An error of the client as this source's own: same text, no cause. */
+const asSourceError = (error: unknown): unknown =>
+  error instanceof NeonApiError
+    ? new RestoreSourceError(
+        error.kind === 'config' ? 'source_unavailable' : 'source_failed',
+        error.message,
+      )
+    : error;
+
+/** Neon's client whose every error is a `RestoreSourceError`. */
+function sourceClient(options: NeonSourceOptions): NeonClient {
+  try {
+    const client = neonClient(options);
+    return {
+      local: client.local,
+      call: (...args) =>
+        client.call(...args).catch((error: unknown) => {
+          throw asSourceError(error);
+        }),
+    };
+  } catch (error) {
+    throw asSourceError(error);
+  }
+}
+
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
@@ -152,41 +174,14 @@ function asEndpoint(x: unknown, what: string): NeonEndpoint {
  * answer is refused.
  */
 function neonHost(endpoint: NeonEndpoint, what: string, standIn = false): string {
+  const neon = neonEndpointHost(endpoint.host);
+  if (neon) return neon;
   const host = typeof endpoint.host === 'string' ? endpoint.host.toLowerCase() : '';
-  const neon =
-    HOST_NAME.test(host) && host.endsWith(NEON_HOST_SUFFIX) && host !== NEON_HOST_SUFFIX.slice(1);
-  const local =
-    !neon && standIn && HOST_NAME.test(host) && !inProduction() && configuredAdminHost(host);
-  if (!neon && !local) {
-    throw new RestoreSourceError(
-      'source_failed',
-      `Neon ${what}: the endpoint host is not a Neon host`,
-    );
-  }
-  return host;
-}
-
-/** Whether the checked API base is a loopback `http` stand-in. */
-const isStandIn = (base: URL): boolean =>
-  base.protocol === 'http:' && (base.hostname === 'localhost' || base.hostname === '127.0.0.1');
-
-/** The checked API base: https (http only on the loopback host, a local stand-in), no credentials. */
-function apiBase(apiUrl: string): URL {
-  let u: URL;
-  try {
-    u = new URL(apiUrl);
-  } catch {
-    throw unavailable('NEON_API_URL is not a URL');
-  }
-  const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.username || u.password || u.search || u.hash) {
-    throw unavailable('NEON_API_URL holds credentials, a query or a fragment');
-  }
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loopback)) {
-    throw unavailable('NEON_API_URL is not an https URL');
-  }
-  if (!u.pathname.endsWith('/')) u.pathname = `${u.pathname}/`;
-  return u;
+  if (standIn && HOST_NAME.test(host) && !inProduction() && configuredAdminHost(host)) return host;
+  throw new RestoreSourceError(
+    'source_failed',
+    `Neon ${what}: the endpoint host is not a Neon host`,
+  );
 }
 
 /** The Neon source: a restore source that can also remove a run's branches without their ref. */
@@ -201,21 +196,17 @@ export interface NeonSource extends RestoreSource {
 
 /** A source over Neon branches. Creating it registers Neon's endpoint host suffix. */
 export function neonSource(options: NeonSourceOptions): NeonSource {
-  const apiKey = options.apiKey.trim();
-  if (!apiKey) throw unavailable('NEON_API_KEY is not set');
-  const base = apiBase(options.apiUrl?.trim() || NEON_API_URL);
-  const fetchFn = options.fetch ?? globalThis.fetch;
+  const client = sourceClient(options);
+  const { call } = client;
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
   const pollMs = options.pollMs ?? 1_000;
-  const callTimeoutMs = options.callTimeoutMs ?? 30_000;
   const now = options.now ?? (() => new Date());
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const prefix = options.branchPrefix ?? NEON_BRANCH_PREFIX;
   if (!BRANCH_PREFIX.test(prefix)) throw unavailable('the branch prefix is not a name prefix');
-  const standIn = isStandIn(base);
   const hostOf = (endpoint: NeonEndpoint, what: string): string =>
-    neonHost(endpoint, what, standIn);
+    neonHost(endpoint, what, client.local);
   registerSnapshotHostSuffix(NEON_HOST_SUFFIX);
 
   const projectOf = (databaseId: string): string => {
@@ -230,80 +221,35 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     return [...new Set(listed.map((p) => p.trim()).filter((p) => NEON_ID.test(p)))];
   };
 
-  /** One call to Neon. `path` is relative to the API base and built from checked ids only. */
-  async function call(
-    method: 'GET' | 'POST' | 'DELETE',
-    path: string,
+  /** Repeats `step` until it answers a value, at most for `timeoutMs`; then `onTimeout()`. */
+  const until = <T>(
     what: string,
-    body?: unknown,
-    accept: readonly number[] = [],
-  ): Promise<{ status: number; json: unknown }> {
-    const url = new URL(path, base);
-    // The key never leaves for another host than the configured API's.
-    if (url.origin !== base.origin) throw failed(what);
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: 'application/json',
-    };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    // Every call is bounded, answer included: a hung connection ends as `source_failed`.
-    const signal = AbortSignal.timeout(callTimeoutMs);
-    let response: Response;
-    try {
-      response = await fetchFn(url.toString(), {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'error',
-        signal,
-      });
-    } catch {
-      throw failed(what);
-    }
-    if (!response.ok && !accept.includes(response.status)) {
-      await response.body?.cancel().catch(() => undefined);
-      throw failed(what, response.status);
-    }
-    let json: unknown = null;
-    if (response.ok && response.status !== 204) {
-      try {
-        json = await response.json();
-      } catch {
-        throw new RestoreSourceError(
-          'source_failed',
-          `Neon ${what}: HTTP ${response.status}, no JSON`,
-        );
-      }
-    } else {
-      await response.body?.cancel().catch(() => undefined);
-    }
-    return { status: response.status, json };
-  }
+    timeoutMs: number,
+    onTimeout: () => Error,
+    step: () => Promise<T | undefined>,
+  ): Promise<T> =>
+    neonUntil(what, { timeoutMs, pollMs, now: () => now().getTime(), sleep, onTimeout }, step);
 
   const p = (projectId: string): string => `projects/${encodeURIComponent(projectId)}`;
 
   /** The branches of a project whose name starts with the source's prefix (every page). */
   async function restoreBranches(projectId: string, search: string): Promise<NeonBranch[]> {
-    const out: NeonBranch[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 100; page++) {
-      const q = new URLSearchParams({ search, limit: '100' });
-      if (cursor) q.set('cursor', cursor);
-      const { json } = await call('GET', `${p(projectId)}/branches?${q}`, 'list branches');
-      const list = isObject(json) && Array.isArray(json.branches) ? json.branches : null;
-      if (!list) throw new RestoreSourceError('source_failed', 'Neon list branches: no branches');
-      for (const b of list) {
-        const branch = asBranch(b, 'list branches');
-        if (branch.name.startsWith(prefix)) out.push(branch);
-      }
-      const next =
-        isObject(json) && isObject(json.pagination) && typeof json.pagination.next === 'string'
-          ? json.pagination.next
-          : '';
-      if (!next || list.length === 0 || next === cursor) break;
-      cursor = next;
-    }
-    return out;
+    const branches = await neonPages(
+      client,
+      `${p(projectId)}/branches`,
+      { search, limit: '100' },
+      'list branches',
+      (json) => {
+        const list = isObject(json) && Array.isArray(json.branches) ? json.branches : null;
+        if (!list) throw new RestoreSourceError('source_failed', 'Neon list branches: no branches');
+        const next =
+          isObject(json) && isObject(json.pagination) && typeof json.pagination.next === 'string'
+            ? json.pagination.next
+            : undefined;
+        return { items: list.map((b) => asBranch(b, 'list branches')), next };
+      },
+    );
+    return branches.filter((b) => b.name.startsWith(prefix));
   }
 
   async function getEndpoint(projectId: string, endpointId: string): Promise<NeonEndpoint> {
@@ -393,8 +339,14 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     withinMs: number | undefined,
     notReady: () => Error,
   ): Promise<string> {
-    const deadline = now().getTime() + (withinMs ?? readyTimeoutMs);
-    for (;;) {
+    const onTimeout = (): Error =>
+      withinMs !== undefined
+        ? notReady()
+        : new RestoreSourceError(
+            'source_failed',
+            `Neon branch not ready within ${Math.round(readyTimeoutMs / 1000)} s`,
+          );
+    return until('wait for branch', withinMs ?? readyTimeoutMs, onTimeout, async () => {
       const { json } = await call(
         'GET',
         `${p(projectId)}/branches/${encodeURIComponent(branchId)}`,
@@ -405,22 +357,14 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
       const ready =
         branch.current_state === 'ready' &&
         (endpoint.current_state === 'active' || endpoint.current_state === 'idle');
-      if (ready) return hostOf(endpoint, 'get endpoint');
-      if (now().getTime() >= deadline) {
-        if (withinMs !== undefined) throw notReady();
-        throw new RestoreSourceError(
-          'source_failed',
-          `Neon branch not ready within ${Math.round(readyTimeoutMs / 1000)} s`,
-        );
-      }
-      await sleep(pollMs);
-    }
+      return ready ? hostOf(endpoint, 'get endpoint') : undefined;
+    });
   }
 
   /** Deletes a branch; an absent branch is done; waits through a locked project, bounded. */
   async function deleteBranch(projectId: string, branchId: string): Promise<void> {
-    const deadline = now().getTime() + readyTimeoutMs;
-    for (;;) {
+    const locked = (): Error => failed('delete branch', LOCKED);
+    await until('delete branch', readyTimeoutMs, locked, async () => {
       const { status } = await call(
         'DELETE',
         `${p(projectId)}/branches/${encodeURIComponent(branchId)}`,
@@ -428,10 +372,8 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
         undefined,
         [404, LOCKED],
       );
-      if (status !== LOCKED) return;
-      if (now().getTime() >= deadline) throw failed('delete branch', LOCKED);
-      await sleep(pollMs);
-    }
+      return status === LOCKED ? undefined : status;
+    });
   }
 
   /** The projects, branches and endpoints of a ref, checked. */

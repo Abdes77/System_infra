@@ -1,6 +1,8 @@
 // One field of a record type: the form for adding it and for changing it. A short key and a
 // type are chosen once, so they are only offered while adding. Nothing is sent until it passes.
 
+import type { FieldBody } from '@erp/config';
+import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
@@ -9,6 +11,9 @@ import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { useFormulaTools } from '../formulas/tools.tsx';
+import { PortalNote, portalRolesIn } from '../portal-notes.tsx';
+import { rolesSeeing } from '../roles-editor/effective.ts';
+import { PORTAL_FEATURE } from '../roles-editor/portal-model.ts';
 import {
   ComputedReadOnly,
   ComputedSection,
@@ -23,6 +28,7 @@ import {
   DEFAULT_TYPES,
   emptyDraft,
   type FieldDraft,
+  fieldBody,
   fieldIssues,
   forType,
   fullKey,
@@ -50,13 +56,13 @@ export interface FieldFormProps {
   mode: 'add' | 'edit';
   /** The record type the field belongs to. */
   typeId: string;
+  /** The stored field being changed; a new one has no id yet. */
+  fieldId?: string | undefined;
   initial?: FieldDraft;
   /** The keys the type's fields already have. */
   taken: ReadonlySet<string>;
   /** The record types a reference may point to. */
   targets: readonly { id: string; name: string }[];
-  /** The field itself while changing one. */
-  fieldId?: string;
   /** Resolves to false when the draft refused the field; the form then stays as it was filled. */
   onSubmit(draft: FieldDraft): Promise<boolean>;
   /** A change of the draft is being saved: nothing can be sent now. */
@@ -149,6 +155,30 @@ export function FieldForm({
   );
   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
   const section = { draft, initial, set, typeId, tools, checked, onOk };
+  const portalRoles = useMemo(
+    () => (features.includes(PORTAL_FEATURE) ? portalRolesIn(store.objects) : []),
+    [features, store.objects],
+  );
+  // The portal roles that see the field as the form has it now, its tags included: their customers
+  // see it. The name does not count, so typing one works nothing out again.
+  const [newFieldId] = useState(newId);
+  const judged = JSON.stringify(
+    fieldBody(typeId, { ...draft, name: {} }, 0, fields.find((f) => f.id === fieldId)?.body),
+  );
+  const seenBy = useMemo(
+    () =>
+      rolesSeeing(store.objects, portalRoles, {
+        id: fieldId ?? newFieldId,
+        body: JSON.parse(judged) as FieldBody,
+      }),
+    [store.objects, portalRoles, fieldId, newFieldId, judged],
+  );
+  const seenNote =
+    seenBy.length > 0
+      ? t('portal.field', {
+          roles: seenBy.map((r) => text(r.body.name, i18n.language) || r.key).join(', '),
+        })
+      : '';
   /** `tags` says itself in the tags editor. */
   const errorsOf = (...names: Exclude<(typeof issues)[number], 'tags'>[]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
@@ -410,6 +440,8 @@ export function FieldForm({
         onChange={(tags) => set({ tags })}
       />
 
+      {portalRoles.length > 0 ? <PortalNote id={`${base}-portal`}>{seenNote}</PortalNote> : null}
+
       <ErrorList errors={refused && !store.saving ? [t('data.field.refused')] : []} />
       <div className="flex gap-2">
         <Button
@@ -417,6 +449,7 @@ export function FieldForm({
           type="button"
           size="sm"
           disabled={issues.length > 0 || !ready || busy}
+          aria-describedby={seenNote ? `${base}-portal` : undefined}
           onClick={async () => {
             setRefused(false);
             const saved = await onSubmit(draft);

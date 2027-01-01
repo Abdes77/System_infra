@@ -559,13 +559,25 @@ describe('a rule that allows nothing, without the key', () => {
   });
 });
 
+// A portal role has main's list for the four actions (`PortalReach`, portal.test.tsx); its named
+// actions are chosen here.
 describe('the portal record', () => {
-  const variables = (host: ParentNode) =>
+  const EXPORT = 'actions.export';
+  const variables = (host: ParentNode, action = 'update') =>
     [
-      ...(actionOf(host, 'update').querySelector('select[aria-label="Compare with"]')?.children ??
+      ...(actionOf(host, action).querySelector('select[aria-label="Compare with"]')?.children ??
         []),
     ].map((o) => o.textContent);
   const PORTAL_WORDS = "the portal user's own record";
+  /** A portal role with this rule for its export, which is unfolded. */
+  const exporting = async (rule?: unknown) => {
+    const actions = rule === undefined ? {} : { actions: { export: rule } };
+    const shown = await opened({}, [...KEYS, 'portal'], [portal(actions)]);
+    await expand(shown.host, 'Export');
+    await settle();
+    return shown;
+  };
+  const exported = (source: Source) => (stored(source, 'actions') as { export?: unknown }).export;
 
   it('is not offered in a member role; a stored rule is kept, in words', async () => {
     for (const when of [portalEq, not(portalEq)]) {
@@ -591,8 +603,9 @@ describe('the portal record', () => {
   });
 
   it('is a choice of a portal role, which offers no unit and no colleague choice', async () => {
-    const { host, source } = await opened({}, [...KEYS, 'portal'], [portal({})]);
-    expect(offered(host)).toEqual([
+    const { host, source } = await exporting();
+    expect(offered(host, EXPORT)).toEqual([
+      'As reading',
       'Not allowed',
       'Every record',
       'Own records',
@@ -600,29 +613,31 @@ describe('the portal record', () => {
       "The portal user's own record",
       'Records that match a condition',
     ]);
-    await chooseReach(host, 'update', 'portalRecord');
+    await chooseReach(host, EXPORT, 'portalRecord');
     await settle();
-    expect(stored(source)).toStrictEqual({ allow: true, when: portalEq });
-    expect(modeOf(host).value).toBe('portalRecord');
+    expect(exported(source)).toStrictEqual({ allow: true, when: portalEq });
+    expect(modeOf(host, EXPORT).value).toBe('portalRecord');
   });
 
   it('is offered on the record and on a link with "is" and "is one of", never "is not"', async () => {
-    const { host } = await opened({}, [...KEYS, 'portal'], [portal({})]);
-    await chooseReach(host, 'update', 'condition');
-    await click(named(actionOf(host, 'update'), 'Add condition'));
-    const row = () => rules(actionOf(host, 'update'))[0] as HTMLElement;
-    for (const field of ['id', COMPANY]) {
-      await choose(row(), '.rule-fields', field);
-      await choose(row(), '.rule-operators', 'eq');
-      expect(variables(host)).toContain(PORTAL_WORDS);
-      await choose(row(), '.rule-operators', 'ne');
-      expect(variables(host)).not.toContain(PORTAL_WORDS);
+    const { host } = await exporting();
+    for (const action of ['update', EXPORT]) {
+      await chooseReach(host, action, 'condition');
+      await click(named(actionOf(host, action), 'Add condition'));
+      const row = () => rules(actionOf(host, action))[0] as HTMLElement;
+      for (const field of ['id', COMPANY]) {
+        await choose(row(), '.rule-fields', field);
+        await choose(row(), '.rule-operators', 'eq');
+        expect(variables(host, action)).toContain(PORTAL_WORDS);
+        await choose(row(), '.rule-operators', 'ne');
+        expect(variables(host, action)).not.toContain(PORTAL_WORDS);
+        await choose(row(), '.rule-operators', 'in');
+        expect(row().textContent).toContain(PORTAL_WORDS);
+      }
+      await choose(row(), '.rule-fields', 'ownerId');
       await choose(row(), '.rule-operators', 'in');
-      expect(row().textContent).toContain(PORTAL_WORDS);
+      expect(row().textContent).not.toContain('my colleagues');
     }
-    await choose(row(), '.rule-fields', 'ownerId');
-    await choose(row(), '.rule-operators', 'in');
-    expect(row().textContent).not.toContain('my colleagues');
   });
 
   it('says under "not" whom a rule reaches, also for colleagues', async () => {
@@ -633,24 +648,41 @@ describe('the portal record', () => {
         portal({
           read: { allow: true, when: not(portalEq) },
           update: { allow: true, when: notColleagues },
+          actions: { export: { allow: true, when: not(portalEq) } },
         }),
       ],
     );
-    expect(textOf(host, 'read')).toContain(
-      'A portal user with a record of their own reaches every record except those of that record',
-    );
+    await expand(host, 'Export');
+    await settle();
+    for (const action of ['read', EXPORT]) {
+      expect(textOf(host, action)).toContain(
+        'A portal user with a record of their own reaches every record except those of that record',
+      );
+    }
     expect(textOf(host, 'update')).toContain('Somebody without a unit reaches every record');
+    // Once in each: the editor does not say it a second time.
+    expect(textOf(host, 'read').split('A portal user without a record').length).toBe(2);
+    expect(textOf(host, 'update').split('Somebody without a unit').length).toBe(2);
   });
 
   it('says nothing of whom it reaches where the rule allows nothing', async () => {
     const { host } = await opened(
       {},
       [...KEYS, 'portal'],
-      [portal({ read: { allow: false, when: not(portalEq) } })],
+      [
+        portal({
+          read: { allow: false, when: not(portalEq) },
+          actions: { export: { allow: false, when: not(portalEq) } },
+        }),
+      ],
     );
-    expect(modeOf(host, 'read').value).toBe('none');
+    await expand(host, 'Export');
+    await settle();
+    for (const action of ['read', EXPORT]) {
+      expect(modeOf(host, action).value).toBe('none');
+      expect(textOf(host, action)).not.toContain('reaches every record');
+    }
     expect(host.querySelector('[data-slot="role-portal-not"]')).toBeNull();
-    expect(textOf(host, 'read')).not.toContain('reaches every record');
   });
 
   it('keeps a condition of status beside it as lines', async () => {
@@ -658,11 +690,17 @@ describe('the portal record', () => {
       v: 1,
       root: { op: 'eq', left: { field: STATUS }, right: { value: 'opt_open' } },
     };
+    const rule = { allow: true, when };
     const { host } = await opened(
       {},
       [...KEYS, 'portal'],
-      [portal({ update: { allow: true, when } })],
+      [portal({ update: rule, actions: { export: rule } })],
     );
-    expect(modeOf(host).value).toBe('condition');
+    await expand(host, 'Export');
+    await settle();
+    for (const action of ['update', EXPORT]) {
+      expect(modeOf(host, action).value).toBe('condition');
+      expect(rules(actionOf(host, action))).toHaveLength(1);
+    }
   });
 });

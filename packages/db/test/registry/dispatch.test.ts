@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { main as databasesCommand } from '../../../../tools/db/databases.mjs';
 import { databaseSizeBytes } from '../../src/capacity.ts';
 import { SealError, UnknownDatabaseError } from '../../src/contract.ts';
+import { setDbRole } from '../../src/db-role.ts';
 import { DbEnvError, type Env, loadDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { platformApi } from '../../src/platform-api.ts';
@@ -29,6 +30,7 @@ import {
 } from '../../src/queue.ts';
 import {
   databaseUrl,
+  dispatchCredentialOpens,
   forgetCredential,
   listDatabases,
   resetRegistryCaches,
@@ -36,7 +38,13 @@ import {
   tenantDatabaseIds,
   UNUSABLE_TTL_MS,
 } from '../../src/registry.ts';
-import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
+import {
+  credentialAad,
+  loadRoleKeys,
+  loadSecretKeys,
+  type RingKey,
+  sealSecret,
+} from '../../src/seal.ts';
 import {
   endTenantPools,
   getTenantDb,
@@ -68,6 +76,9 @@ const id = (suffix: string): string => `${run}${suffix}`;
 const secret = (): string => randomBytes(12).toString('hex');
 const ringText = (kid: string): string => `${kid}:${randomBytes(32).toString('base64')}`;
 const RING = ringText('k1');
+/** The ring of the queue's credential (TS6BS14d); its first key has the same name on purpose. */
+const OWN_RING = ringText('k1');
+const OWN = 'DATABASE_DISPATCH_SECRET_KEYS';
 
 type Kind = 'shared' | 'dedicated' | 'restore';
 type State = 'preparing' | 'active' | 'draining' | 'disabled' | 'retired';
@@ -75,30 +86,36 @@ type State = 'preparing' | 'active' | 'draining' | 'disabled' | 'retired';
 let scratch = '';
 let env: Env = {};
 let keys: RingKey[] = [];
+let queueKeys: RingKey[] = [];
 let owner: ReturnType<typeof postgres>;
 /** The registry's clock (the caches of lists and credentials). */
 let now = 1_000_000;
 /** What may appear in no error and no log line. */
-const secrets = new Set<string>([RING.slice(3)]);
+const secrets = new Set<string>([RING.slice(3), OWN_RING.slice(3)]);
 /** Every line of `console` and every error since the case began. */
 let seen: string[] = [];
 const queues: Queue[] = [];
 
-/** A URL of the scratch database for `role`, told apart by its `application_name`. */
-function urlOf(role: 'dispatch' | 'admin' | 'client', app: string, password?: string): string {
+/** A URL of the scratch database for `role`, told apart by its `application_name` (`app`). */
+function urlOf(role: 'dispatch' | 'admin' | 'client', app?: string, password?: string): string {
   const url =
     role === 'dispatch'
       ? new URL(loadDbEnv('dispatch', env).tenantUrls.main as string)
       : platformUrlFor(role, scratch);
   if (password !== undefined) url.password = password;
-  url.searchParams.set('application_name', `${run}_${app}`);
+  if (app !== undefined) url.searchParams.set('application_name', `${run}_${app}`);
   secrets.add(url.toString());
   secrets.add(url.password);
   return url.toString();
 }
 
 /** Seals `url` as the credential of `role` for a registry database (replacing the one it has). */
-async function seal(databaseId: string, url: string, role = 'dispatch', ring = keys) {
+async function seal(
+  databaseId: string,
+  url: string,
+  role = 'dispatch',
+  ring = role === 'dispatch' ? queueKeys : keys,
+) {
   const sealed = sealSecret(url, credentialAad(databaseId, role), ring);
   secrets.add(sealed);
   await owner.unsafe(
@@ -173,6 +190,13 @@ const sessions = async (app: string): Promise<string[]> =>
     )
   ).map((r) => String(r.role));
 
+/** Runs `pnpm db:databases` as the operator, who holds both rings. */
+async function operator(args: string[], stdin = ''): Promise<void> {
+  const write = (t: string) => void seen.push(t);
+  const io = { stdin: Readable.from([stdin]), stdout: { write }, stderr: { write } };
+  expect(await databasesCommand(args, io, env), args[0]).toBe(0);
+}
+
 const jobOf = (tenantId = newId()): QueueJobData => ({
   v: 1,
   job: 'test.dispatch',
@@ -184,7 +208,8 @@ const jobOf = (tenantId = newId()): QueueJobData => ({
 beforeAll(async () => {
   scratch = await createScratch('erp_ts6a_dispatch_');
   keys = loadSecretKeys({ DATABASE_SECRET_KEYS: RING });
-  env = { ...envFor(scratch), DATABASE_SECRET_KEYS: RING };
+  queueKeys = loadRoleKeys('dispatch', { [OWN]: OWN_RING });
+  env = { ...envFor(scratch), DATABASE_SECRET_KEYS: RING, [OWN]: OWN_RING };
   // Under `pnpm test:split` the environment of the run names a second tenant database (`b`), which
   // the registry of this platform does not know: this file's processes know `main` only.
   for (const name of Object.keys(env)) {
@@ -291,18 +316,29 @@ describe('which databases a queue runs on', () => {
     await setState(retired, 'active');
     now += 60_000;
     expect(await idsOf(e)).toEqual(['main', retired]);
-    // `main` needs no row, but a row may forbid it. An id never changes (migration 3114): the owner
-    // of the table sets its trigger aside for the case.
-    const idFixed = (how: 'enable' | 'disable') =>
-      owner.unsafe(`alter table platform.databases ${how} trigger databases_id_fixed`);
-    await idFixed('disable');
-    await owner.unsafe(`update platform.databases set id = 'x' where id = 'main'`);
+    // `main` needs no row, but a row may forbid it.
+    // Nobody may rename a row (3114), so the guard is off while this one is out of the way. Its
+    // mark of a passed gate (3011) names the row and goes with it.
+    const rename = (from: string, to: string) =>
+      owner.begin(async (sql) => {
+        const guard = 'trigger databases_id_fixed';
+        await sql.unsafe(`alter table platform.databases disable ${guard}`);
+        const checked = await sql.unsafe(
+          'delete from platform.database_checks where database_id = $1 returning database_id',
+          [from],
+        );
+        await sql.unsafe('update platform.databases set id = $2 where id = $1', [from, to]);
+        if (checked.length > 0) {
+          await sql.unsafe('insert into platform.database_checks (database_id) values ($1)', [to]);
+        }
+        await sql.unsafe(`alter table platform.databases enable ${guard}`);
+      });
+    await rename('main', 'x');
     try {
       now += 60_000;
       expect(await idsOf(e)).toEqual(['main', retired]);
     } finally {
-      await owner.unsafe(`update platform.databases set id = 'main' where id = 'x'`);
-      await idFixed('enable');
+      await rename('x', 'main');
     }
     await setState('main', 'disabled');
     try {
@@ -421,7 +457,7 @@ describe('which databases a queue runs on', () => {
       broken,
       urlOf('dispatch', broken),
       'dispatch',
-      loadSecretKeys({ DATABASE_SECRET_KEYS: ringText('k9') }),
+      loadRoleKeys('dispatch', { [OWN]: ringText('k9') }),
     );
     await register(none, { url: null });
     await register(last);
@@ -476,34 +512,122 @@ describe('which databases a queue runs on', () => {
     expect((await rejection(queueDatabases({ env: down }))).code).toBe('ECONNREFUSED');
   });
 
-  it("dispatch-no-key: without DATABASE_SECRET_KEYS, or with a malformed one, the environment's databases are served", async () => {
+  it("dispatch-no-key: without DATABASE_DISPATCH_SECRET_KEYS, or with a malformed one, the environment's databases are served", async () => {
     const [sealed, own] = [id('a'), id('own')];
     await register(sealed);
     await register(own, { url: null });
-    const codes = { '': 'SEAL_FAILED', [`k1:${secret()}`]: 'BAD_KEY_RING' };
+    const codes = { '': 'NO_KEY_RING', [`k1:${secret()}`]: 'BAD_KEY_RING' };
     for (const [ring, code] of Object.entries(codes)) {
-      const e: Env = { ...naming(own), DATABASE_SECRET_KEYS: ring };
+      const e: Env = { ...naming(own), [OWN]: ring };
       expect(await idsOf(e)).toEqual(['main', own]);
       expect(lines('db.credential_unusable').at(-1)).toContain(`"code":"${code}"`);
       const queue = await open({ env: e, databaseId: own });
       expect(queue.databaseId).toBe(own);
     }
     const unset: Env = { ...env };
-    delete unset.DATABASE_SECRET_KEYS;
+    delete unset[OWN];
     expect(await idsOf(unset)).toEqual(['main']);
+  });
+});
+
+describe('the ring of the queue (TS6BS14d)', () => {
+  afterEach(() => setDbRole('client'));
+
+  it('dispatch-own-ring: a process that holds DATABASE_SECRET_KEYS only cannot open a dispatch credential', async () => {
+    const O = id('o');
+    await operator(['add', '--id', O, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    await operator(['set-credential', '--id', O, '--role', 'client'], urlOf('client'));
+    await operator(['set-credential', '--id', O, '--role', 'dispatch'], urlOf('dispatch'));
+    await setState(O, 'active');
+    const app: Env = { ...env };
+    delete app[OWN];
+    for (const role of ['client', 'admin'] as const) {
+      setDbRole(role);
+      await rejection(databaseUrl(O, 'dispatch', app));
+      expect(await dispatchCredentialOpens(O, app), role).toBe(false);
+      expect(await idsOf(app), role).toEqual(['main']);
+      expect(await databaseUrl(O, 'client', app), role).toBe(urlOf('client'));
+    }
+  });
+});
+
+describe('a ring that opens nothing', () => {
+  const unusable = () => lines('db.credential_unusable');
+
+  it('dispatch-no-ring: one line names every database whose credential waits for it, once in the process', async () => {
+    const [a, b, bare] = [id('a'), id('b'), id('c')];
+    const without: Env = { ...env };
+    delete without[OWN];
+    await register(bare, { url: null });
+    const start = now;
+    expect(await idsOf(without)).toEqual(['main']);
+    const noRow = `db.credential_unusable ${JSON.stringify({ id: bare, role: 'dispatch', code: 'NO_CREDENTIAL' })}`;
+    // No database has such a row: nothing is said about the ring.
+    expect(unusable()).toEqual([noRow]);
+    await register(a);
+    await register(b);
+    resetRegistryCaches();
+    seen = [];
+    for (const later of [0, UNUSABLE_TTL_MS, 3 * UNUSABLE_TTL_MS]) {
+      now = start + later;
+      expect(await idsOf(without)).toEqual(['main']);
+    }
+    const line = `db.credential_unusable ${JSON.stringify({
+      ids: [a, b],
+      role: 'dispatch',
+      code: 'NO_KEY_RING',
+      message: `${OWN} is not set: this process runs no background work on these databases`,
+    })}`;
+    expect(unusable().sort()).toEqual([noRow, line].sort());
+  });
+
+  it('a fault of one ring never blocks the other', async () => {
+    const both = id('a');
+    await register(both);
+    await seal(both, urlOf('client'), 'client');
+    const badOwn: Env = { ...env, [OWN]: 'k1:broken' };
+    expect(await databaseUrl(both, 'client', badOwn)).toBe(urlOf('client'));
+    expect(await idsOf(badOwn)).toEqual(['main']);
+    const badShared: Env = { ...env, DATABASE_SECRET_KEYS: 'k1:broken' };
+    expect(await idsOf(badShared)).toEqual(['main', both]);
+    expect((await rejection(databaseUrl(both, 'client', badShared))).message).toMatch(
+      /^DATABASE_SECRET_KEYS entry 1 /,
+    );
+  });
+
+  it('a key that stands in both rings counts as a ring that opens nothing, also after the cache has it', async () => {
+    const S = id('s');
+    await register(S);
+    expect(await databaseUrl(S, 'dispatch', env)).toBe(urlOf('dispatch', S));
+    // The same key under another name in the ring that every process holds.
+    const shared: Env = { ...env, DATABASE_SECRET_KEYS: `${RING},k7:${OWN_RING.slice(3)}` };
+    const error = await rejection(databaseUrl(S, 'dispatch', shared));
+    expect(error).toBeInstanceOf(DbEnvError);
+    expect(error.message).toContain(`both DATABASE_SECRET_KEYS and ${OWN}`);
+    expect(await idsOf(shared)).toEqual(['main']);
+    expect(lines('db.credential_unusable').at(-1)).toContain('"code":"BAD_KEY_RING"');
+  });
+
+  it('a credential sealed under DATABASE_SECRET_KEYS does not open, whatever its key is called', async () => {
+    const O = id('o');
+    await register(O, { url: null });
+    await seal(O, urlOf('dispatch', O), 'dispatch', keys);
+    expect(await rejection(databaseUrl(O, 'dispatch', env))).toBeInstanceOf(SealError);
+    expect(await idsOf()).toEqual(['main']);
+    await rejection(openQueue({ databaseId: O, env }));
+    expect(await sessions(O)).toEqual([]);
+    await operator(['reseal']);
+    resetRegistryCaches();
+    expect(await idsOf()).toEqual(['main', O]);
   });
 });
 
 describe('opening a queue', () => {
   it('dispatch-sealed: on a database no variable names it claims and sends; the credential comes from the operator command', async () => {
     const Y = id('y');
-    const command = async (args: string[], stdin = ''): Promise<void> => {
-      const write = (t: string) => void seen.push(t);
-      const io = { stdin: Readable.from([stdin]), stdout: { write }, stderr: { write } };
-      expect(await databasesCommand(args, io, env), args[0]).toBe(0);
-    };
-    await command(['add', '--id', Y, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
-    await command(['set-credential', '--id', Y, '--role', 'dispatch'], urlOf('dispatch', Y));
+    await operator(['add', '--id', Y, '--kind', 'shared', '--region', 'eu', '--host', 'local']);
+    // The command takes no `application_name` (TS6BS14), so the queue's sessions are told by login.
+    await operator(['set-credential', '--id', Y, '--role', 'dispatch'], urlOf('dispatch'));
     await setState(Y, 'active');
     expect(Object.keys(env).filter((name) => name.endsWith(`_${Y.toUpperCase()}`))).toEqual([]);
     expect(await idsOf()).toEqual(['main', Y]);
@@ -528,11 +652,34 @@ describe('opening a queue', () => {
     const claimed = await queue.claimDue(10, { tenantIds: [tenantId] });
     expect(claimed.map((p) => p.outboxId)).toEqual([outboxId]);
     expect(await queue.deleteDue(claimed.map((p) => p.seq))).toBe(1);
-    // It all went through the sealed credential, as erp_dispatch.
-    expect(new Set(await sessions(Y))).toEqual(new Set(['erp_dispatch']));
+    // It all went through the sealed credential (no variable names Y), as erp_dispatch.
+    const [mine] = await owner.unsafe(
+      `select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and usename = 'erp_dispatch'`,
+    );
+    expect(Number(mine?.n)).toBeGreaterThan(0);
     // The role still reaches neither the platform nor tenant data.
     expect(() => platformApi('dispatch', env)).toThrow(TypeError);
     expect(() => getTenantDb(tenantId, 'dispatch')).toThrow(TypeError);
+  });
+
+  it('without a variable and without a credential the error names the variable; in a regional deployment main has the plain one', async () => {
+    const PLAIN = 'DISPATCH_TENANT_DATABASE_URL';
+    const regional: Env = {
+      APP_REGION: 'na',
+      DATABASE_SECRET_KEYS: RING,
+      [OWN]: OWN_RING,
+      PLATFORM_DATABASE_URL: platformUrlFor('client', scratch).toString(),
+    };
+    const withIds: Env = { ...regional, [`${PLAIN}_NA1`]: urlOf('dispatch') };
+    for (const e of [regional, withIds]) {
+      const error = await rejection(openQueue({ env: e }));
+      expect(error).toBeInstanceOf(DbEnvError);
+      expect(error.message).toBe(`${PLAIN} is not set`);
+    }
+    const other = await rejection(openQueue({ env: withIds, databaseId: 'na2' }));
+    expect(other).toBeInstanceOf(DbEnvError);
+    expect(other.message).toBe(`${PLAIN}_NA2 is not set`);
   });
 
   it('dispatch-env-wins: a variable that names the database is used, not its sealed credential', async () => {
@@ -643,7 +790,7 @@ describe('what is told', () => {
     secrets.add(far.toString());
     await register(gone, { url: far.toString() });
     await register(closed, { url: null });
-    await seal(closed, urlOf('dispatch', 'x'), 'client');
+    await seal(closed, urlOf('dispatch', 'x'), 'client', queueKeys);
     await owner.unsafe(
       `update platform.database_credentials set role = 'dispatch' where role = 'client'`,
     );

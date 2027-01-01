@@ -23,10 +23,8 @@ import type {
 import { reachAllBy, treeOf } from '../condition/words.ts';
 import { useBuilder } from '../context.tsx';
 import { selectClass } from '../forms/parts.tsx';
+import { LINKS_MAX, PORTAL_RECORD } from './portal-model.ts';
 import { type Reach, type RuleChange, reachOf, ruleOf } from './reach.ts';
-
-/** The most links one rule names (permissions.md §1.3). */
-export const LINKS_MAX = 20;
 
 /** The actions `roles.reach.linkedRule` has a sentence of its own for. */
 const LINKED_RULES: ReadonlySet<string> = new Set(['read', 'create', 'update', 'delete']);
@@ -86,12 +84,7 @@ type Making =
   | { kind: 'linked' }
   | null;
 
-const PORTAL_WHEN: Expr = {
-  v: 1,
-  root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
-} as unknown as Expr;
-
-const checkRoleCondition = (raw: unknown): void => {
+export const checkRoleCondition = (raw: unknown): void => {
   // For its refusal only: its answer holds stand-in ids.
   parseRoleCondition(raw);
 };
@@ -100,7 +93,33 @@ const checkRoleCondition = (raw: unknown): void => {
  * A condition may have a hundred lines, and every change of the role renders the role several
  * times: the editor is drawn again only when something of its own changed.
  */
-const ConditionOfRule = memo(ConditionEditor);
+export const ConditionOfRule = memo(ConditionEditor);
+
+/** What the store calls the choice of one action while it is not finished. */
+export const causeOf = (roleId: string, typeId: string, action: string): string =>
+  `role:${roleId}:${typeId}:${action}`;
+
+/**
+ * Holds publishing back as long as `open`. The store forgets a hold with a refused page save while
+ * the lines are still on screen: it is set again. Leaving the role takes it away with the lines.
+ */
+export function useHold(cause: string, open: boolean): void {
+  const { invalid, setInvalid } = useBuilder().store;
+  const held = invalid.has(cause);
+  useEffect(() => {
+    if (held !== open) setInvalid(cause, open);
+  }, [held, open, cause, setInvalid]);
+  useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
+}
+
+/** The fields a condition may name, by what they are: with others its editor starts anew. */
+export const shapeOf = (type: ReachType): string =>
+  JSON.stringify(type.conditionFields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
+
+/** Whether a rule holds what `access.rules` governs. */
+export const usesAccessRules = (rule: unknown): boolean =>
+  rule !== undefined &&
+  !same(accessRuleUnits('role', { rules: { _: { read: rule } } }), { rules: [] });
 
 type Stored = { allow?: unknown; when?: Expr; via?: unknown };
 
@@ -150,20 +169,13 @@ export function ReachPicker({
 }: ReachPickerProps) {
   const { t, i18n } = useTranslation('builder');
   const lang = i18n.language;
-  const { invalid, setInvalid } = useBuilder().store;
   const fields = type.conditionFields;
   // The draft may give the same rule with its members in another order: that is no other rule, and
   // the condition editor, which goes by the text of its value, must not start over for it.
   const rule = useKept(given);
   const stored = (rule ?? {}) as Stored;
   const reach = useMemo(() => reachOf(rule, fields, absentMeans), [rule, fields, absentMeans]);
-  const locked = useMemo(
-    () =>
-      !rulesOn &&
-      rule !== undefined &&
-      !same(accessRuleUnits('role', { rules: { _: { read: rule } } }), { rules: [] }),
-    [rulesOn, rule],
-  );
+  const locked = useMemo(() => !rulesOn && usesAccessRules(rule), [rulesOn, rule]);
   // What the choices can show of the stored rule; `kept`: none of them stands for it.
   const mode: Choice | 'kept' = useMemo(() => {
     switch (reach.kind) {
@@ -179,7 +191,7 @@ export function ReachPicker({
       case 'colleagues':
         return portal ? 'kept' : 'colleagues';
       case 'condition':
-        if (portal && same(reach.when, PORTAL_WHEN)) return 'portalRecord';
+        if (portal && same(reach.when, PORTAL_RECORD)) return 'portalRecord';
         return toLines(reach.when, fields, words.variables, lang) ? 'condition' : 'kept';
       default:
         return 'kept';
@@ -195,7 +207,7 @@ export function ReachPicker({
   // Another rule than the one this control made (a refusal, a newer draft), or other fields: what
   // is stored shows again, so nothing is half made any more. The condition editor is made anew,
   // since its own value may be the one it had: only the links beside it changed.
-  const shape = JSON.stringify(fields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
+  const shape = shapeOf(type);
   const known = useRef({ rule, shape });
   useEffect(() => {
     const before = known.current;
@@ -206,14 +218,7 @@ export function ReachPicker({
     setRound((n) => n + 1);
   }, [rule, shape]);
 
-  // The hold on publishing. The store forgets it with a refused page save while the lines are still
-  // on screen: it is set again. Leaving the role takes it away with the lines.
-  const cause = `role:${roleId}:${type.id}:${action}`;
-  const held = invalid.has(cause);
-  useEffect(() => {
-    if (held !== open) setInvalid(cause, open);
-  }, [held, open, cause, setInvalid]);
-  useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
+  useHold(causeOf(roleId, type.id, action), open);
 
   // "Replace this rule" and "Keep the rule" take their button away: the focus goes to the choices,
   // and back to the first button of the kept rule.
@@ -266,7 +271,7 @@ export function ReachPicker({
       return;
     }
     stop();
-    if (next === 'portalRecord') sendReach({ kind: 'condition', when: PORTAL_WHEN });
+    if (next === 'portalRecord') sendReach({ kind: 'condition', when: PORTAL_RECORD });
     else sendReach({ kind: next });
   };
 

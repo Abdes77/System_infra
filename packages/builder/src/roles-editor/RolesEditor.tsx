@@ -1,13 +1,14 @@
 // The roles editor (S062): the roles of the workspace, a new role, and for one role its name,
 // its grants, a rule per record type (read, create, update, delete, each what the role reaches
-// (`ReachPicker.tsx`)) and a choice per field (visible, read-only, hidden).
+// (`ReachPicker.tsx`)) and a choice per field (visible, read-only, hidden). A role for the customers
+// of the portal has no grants, and what each of the four reaches is chosen in `portal.tsx`.
 // Rules by tag stand for the whole role and per type (`TagRules.tsx`), named actions beside the
 // four (`NamedActions.tsx`), and each field says what holds in the end and why (`effective.ts`).
 // Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
 // changed goes back as it was, and a choice that is not finished is never sent: it holds
 // publishing back until it is finished or left (`ReachPicker.tsx`).
 import { unitOptions } from '@erp/blocks/fields/units';
-import { isPortalRole, type LiveObject, type RoleBody } from '@erp/config';
+import { isPortalRole, type LiveObject, type RoleAudience, type RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { SYSTEM_FIELDS } from '@erp/records/model';
@@ -21,6 +22,7 @@ import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
 import { draftModes } from '../page-editor/lookups.ts';
+import { PortalNote } from '../portal-notes.tsx';
 import { tagsInUse, textValid } from '../schema-editor/model.ts';
 import type { BuilderApi } from '../source.ts';
 import { CopyRole } from './CopyRole.tsx';
@@ -46,6 +48,14 @@ import {
   withHomePage,
 } from './model.ts';
 import { NamedActions, namedKeys } from './NamedActions.tsx';
+import {
+  AudienceChoice,
+  AudienceLine,
+  AudienceMark,
+  PortalGrants,
+  PortalReach,
+} from './portal.tsx';
+import { PORTAL_FEATURE } from './portal-model.ts';
 import { ReachPicker, type ReachType, type ReachWords, useKept } from './ReachPicker.tsx';
 import { ruleAt, withRule } from './reach.ts';
 import { type RoleNames, TagRules, useSeen, useStateWords } from './TagRules.tsx';
@@ -56,7 +66,7 @@ const PEOPLE_AT_ONCE = 100;
 interface TypeView extends ReachType {
   key: string;
   name: Record<string, string>;
-  fields: (ConditionField & { key: string; name: Record<string, string> })[];
+  fields: (ConditionField & { key: string; name: Record<string, string>; unique: boolean })[];
   /** Every field the words of a stored condition may name, also one no condition is offered. */
   wordFields: readonly ConditionField[];
 }
@@ -82,6 +92,7 @@ function typeViews(
         name: f.body.name,
         options: f.body.options,
         targetTypeId: f.body.targetTypeId,
+        unique: f.body.unique === true,
       }));
       const system = Object.entries(SYSTEM_FIELDS).map(([id, field]) => ({
         id,
@@ -147,7 +158,7 @@ export function RolesEditor() {
                 type="button"
                 size="sm"
                 variant={r.id === roleId ? 'secondary' : 'ghost'}
-                className="justify-start"
+                className="h-auto min-h-8 flex-wrap justify-start py-1 text-start whitespace-normal"
                 data-role-key={r.key}
                 aria-current={r.id === roleId ? 'true' : undefined}
                 aria-describedby={
@@ -160,6 +171,8 @@ export function RolesEditor() {
                 onClick={() => setRoleId(r.id)}
               >
                 {nameOf(r)}
+                {isPortalRole(r.body) ? ' ' : null}
+                <AudienceMark audience={r.body.audience} />
               </Button>
               {refused.has(r.id) ? (
                 <span id={mark} data-slot="role-mark" className="px-3 text-xs text-destructive">
@@ -170,10 +183,10 @@ export function RolesEditor() {
           );
         })}
         <NewRole
-          onCreate={async (name) => {
+          onCreate={async (name, audience) => {
             const id = newId();
             const ok = await store.applyOps(
-              addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
+              addRoleOps({ id, name, audience }, new Set(roles.map((r) => r.key)), prefix),
             );
             if (ok) setRoleId(id);
             return ok;
@@ -198,10 +211,16 @@ export function RolesEditor() {
   );
 }
 
-function NewRole({ onCreate }: { onCreate(name: Record<string, string>): Promise<boolean> }) {
+function NewRole({
+  onCreate,
+}: {
+  onCreate(name: Record<string, string>, audience: RoleAudience): Promise<boolean>;
+}) {
   const { t } = useTranslation('builder');
+  const portal = useBuilder().features.includes(PORTAL_FEATURE);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState<Record<string, string>>({ en: '' });
+  const [audience, setAudience] = useState<RoleAudience>('members');
   if (!open) {
     return (
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -212,14 +231,16 @@ function NewRole({ onCreate }: { onCreate(name: Record<string, string>): Promise
   return (
     <section data-slot="role-form" className="flex flex-col gap-2 rounded-md border p-2">
       <LocalizedTextEditor label={t('roles.name')} value={name} onChange={setName} />
+      {portal ? <AudienceChoice value={audience} onChange={setAudience} /> : null}
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
           disabled={!textValid(name)}
           onClick={async () => {
-            if (await onCreate(name)) {
+            if (await onCreate(name, portal ? audience : 'members')) {
               setName({ en: '' });
+              setAudience('members');
               setOpen(false);
             }
           }}
@@ -341,24 +362,32 @@ function RoleDetail({
           value={body.name}
           onChange={(name) => change({ ...body, name }, textValid(name))}
         />
-        <fieldset data-slot="role-grants" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-          <legend className="mb-1 text-sm font-medium">{t('roles.grants')}</legend>
-          {GRANT_KEYS.map((key: GrantKey) => (
-            <label key={key} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={body.grants[key] === true}
-                onChange={(e) => change(setGrant(body, key, e.target.checked))}
-              />
-              <span>
-                {t(`roles.grant.${grantCatalogKey(key)}`)}
-                <span className="ms-2 text-xs text-muted-foreground">
-                  {t(`roles.grantHint.${grantCatalogKey(key)}`)}
+        <AudienceLine audience={body.audience} />
+        {portal ? (
+          <PortalGrants body={body} change={change} />
+        ) : (
+          <fieldset
+            data-slot="role-grants"
+            className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0"
+          >
+            <legend className="mb-1 text-sm font-medium">{t('roles.grants')}</legend>
+            {GRANT_KEYS.map((key: GrantKey) => (
+              <label key={key} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={body.grants[key] === true}
+                  onChange={(e) => change(setGrant(body, key, e.target.checked))}
+                />
+                <span>
+                  {t(`roles.grant.${grantCatalogKey(key)}`)}
+                  <span className="ms-2 text-xs text-muted-foreground">
+                    {t(`roles.grantHint.${grantCatalogKey(key)}`)}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+              </label>
+            ))}
+          </fieldset>
+        )}
       </section>
       <RoleApp role={role} roles={roles} body={body} change={change} onCopied={onCopied} />
       <section className="flex flex-col gap-2 rounded-md border p-3">
@@ -763,15 +792,26 @@ function TypeRules({
   onBody(body: RoleBody): void;
 }) {
   const { t, i18n } = useTranslation('builder');
+  const { features } = useBuilder();
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
   const base = useId();
   const { rules } = body;
   const onRules = (next: RoleBody['rules']) => onBody({ ...body, rules: next });
+  const warns = portal && features.includes(PORTAL_FEATURE);
+  const writes = rules[type.id]?.create?.allow === true || rules[type.id]?.update?.allow === true;
+  // What is said of customers who write goes by what a field is for them in the end.
+  const asksStates = fieldsOpen || (portal && writes);
   const states = useMemo(
-    () => (fieldsOpen && schema ? fieldStates(schema, roleId, body, type.id) : undefined),
-    [fieldsOpen, schema, roleId, body, type.id],
+    () => (asksStates && schema ? fieldStates(schema, roleId, body, type.id) : undefined),
+    [asksStates, schema, roleId, body, type.id],
   );
+  /** Whatever closes it: its own choice, a tag, a formula. Without a schema, its own choice. */
+  const accessOf = (fieldId: string): FieldAccess | 'visible' =>
+    states?.get(fieldId)?.access ?? fieldAccess(rules, type.id, fieldId);
+  // A customer who may write can try values: only a field they can write tells them anything.
+  const tried =
+    warns && writes ? type.fields.filter((f) => f.unique && accessOf(f.id) === 'visible') : [];
   const wordsOf = useStateWords(labels);
   const words = useConditionNames(type, portal, rulesOn, names.unitNames, names.peopleNames);
   return (
@@ -782,23 +822,48 @@ function TypeRules({
     >
       <h4 className="m-0 text-sm font-semibold">{name}</h4>
       <div className="grid gap-3 md:grid-cols-2">
-        {RULE_ACTIONS.map((action) => (
-          <ReachPicker
-            key={action}
-            action={action}
-            actionName={t(`roles.action.${action}`)}
-            typeName={name}
-            roleId={roleId}
-            type={type}
-            words={words}
-            lookups={names.lookups}
-            portal={portal}
-            rulesOn={rulesOn}
-            rule={ruleAt(rules, type.id, action)}
-            onRule={(change) => onRules(withRule(rules, type.id, action, change))}
-          />
-        ))}
+        {RULE_ACTIONS.map((action) =>
+          portal ? (
+            <PortalReach
+              key={action}
+              action={action}
+              typeName={name}
+              roleId={roleId}
+              type={type}
+              words={words}
+              lookups={names.lookups}
+              rulesOn={rulesOn}
+              rules={rules}
+              accessOf={accessOf}
+              onRules={onRules}
+            />
+          ) : (
+            <ReachPicker
+              key={action}
+              action={action}
+              actionName={t(`roles.action.${action}`)}
+              typeName={name}
+              roleId={roleId}
+              type={type}
+              words={words}
+              lookups={names.lookups}
+              portal={false}
+              rulesOn={rulesOn}
+              rule={ruleAt(rules, type.id, action)}
+              onRule={(change) => onRules(withRule(rules, type.id, action, change))}
+            />
+          ),
+        )}
       </div>
+      {warns ? (
+        <PortalNote>
+          {tried.length > 0
+            ? t('portal.unique', {
+                fields: tried.map((f) => text(f.name, i18n.language) || f.key).join(', '),
+              })
+            : ''}
+        </PortalNote>
+      ) : null}
       {rulesOn && !portal && type.unitFields.length === 0 ? (
         <p data-slot="role-no-unit-field" className="m-0 text-sm text-muted-foreground">
           {t('roles.reach.noUnitField', { type: name })}

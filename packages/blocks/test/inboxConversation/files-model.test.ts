@@ -8,6 +8,7 @@ import {
   isFinal,
   isPicture,
 } from '../../src/blocks/inboxConversation/files-model.ts';
+import { openTab } from '../../src/files-model.ts';
 import type { InboxRefusal } from '../../src/inbox.ts';
 
 const refused = (refusal: string, noAnswer = false) =>
@@ -82,5 +83,26 @@ describe('the files of a message', () => {
     ]);
     followIn({ closed: true } as Window, 'https://files.example.test/a');
     expect(followed).toHaveLength(1);
+  });
+
+  it('opens a tab that has no hold of this one and nothing of its session storage', () => {
+    const clear = vi.fn();
+    const tab = { opener: window as unknown, sessionStorage: { clear } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    expect(openTab()).toBe(tab);
+    expect(open.mock.calls).toEqual([['', '_blank']]);
+    expect(tab.opener).toBe(null);
+    expect(clear).toHaveBeenCalledTimes(1);
+    // A browser that keeps nothing refuses the storage as a whole; one that blocks the tab gives none.
+    const refusing = {
+      get sessionStorage(): Storage {
+        throw new DOMException('refused', 'SecurityError');
+      },
+    };
+    open.mockReturnValue(refusing as unknown as Window);
+    expect(openTab()).toBe(refusing);
+    open.mockReturnValue(null);
+    expect(openTab()).toBe(null);
+    open.mockRestore();
   });
 });

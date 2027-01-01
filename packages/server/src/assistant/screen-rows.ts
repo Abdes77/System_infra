@@ -1,8 +1,9 @@
-// The rows of the card of `screens.share`: every setting of the screen that would be kept, below the
-// place it stands in, with each id by its name. The rows show what `checkScreen` makes of the screen
-// for the caller, as the action itself stores it: a screen it refuses has no card, so no member the
-// action never keeps, and no word a writer put into an id, stands on one. Not shown, for the action
-// keeps neither: the screen's own title. The ids made for the blocks name nothing.
+// The rows of the card of `screens.share` and of an own page (`personal.pages`): every setting of the
+// screen that would be kept, below the place it stands in, with each id by its name. The rows show
+// what `checkScreen` makes of the screen for the caller, as the action itself stores it: a screen it
+// refuses has no card, so no member the action never keeps, and no word a writer put into an id,
+// stands on one. Not shown, for the action keeps neither: the screen's own title. The ids made for
+// the blocks name nothing.
 
 import type { TenantContext } from '../middleware/context.ts';
 import type { CardRow, CardTools, CardValue } from './rules/index.ts';

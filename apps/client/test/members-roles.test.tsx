@@ -28,6 +28,7 @@ const stub = vi.hoisted(() => {
   return {
     roles,
     setRoles: vi.fn(),
+    invite: vi.fn(),
     members: [
       {
         userId: 'u2',
@@ -63,7 +64,9 @@ vi.mock('../src/api', async () => {
     onAppEvent: () => () => {},
     api: {
       members: {
-        setRoles: () => stub.setRoles(),
+        setRoles: (input: unknown) => stub.setRoles(input),
+        invite: (input: unknown) => stub.invite(input),
+        remove: async () => ({ userId: 'u2' }),
         list: async () => ({
           members: stub.members,
           invitations: [],
@@ -124,6 +127,83 @@ it('offers only the roles of members, in the invitation and in the dialog', asyn
 
 it('still names a portal role a member holds', () => {
   expect(host.querySelector('[data-slot="member-roles"]')?.textContent).toBe('Viewer, Customer');
+});
+
+const pressed = async (name: string) => {
+  const button = [...document.querySelectorAll('button')].find((b) => b.textContent === name);
+  await act(async () => button?.click());
+  for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+};
+const dialogText = () => document.querySelector('[data-slot="dialog-content"]')?.textContent ?? '';
+
+it('leaves a portal role an old row holds out of what the next save sends', async () => {
+  stub.setRoles.mockResolvedValue({ userId: 'u2', roleIds: ['r-viewer'] });
+  await pressed(en.shell.members.changeRoles);
+  // Nothing was touched, and the save is open all the same.
+  await pressed(en.shell.members.saveRoles);
+  expect(stub.setRoles).toHaveBeenLastCalledWith({ userId: 'u2', roleIds: ['r-viewer'] });
+});
+
+it('says that a role for customers cannot be given to a colleague', async () => {
+  stub.setRoles.mockRejectedValue(
+    Object.assign(new Error('no'), {
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'roleIds', code: 'portal_role' }] },
+    }),
+  );
+  await pressed(en.shell.members.changeRoles);
+  await pressed(en.shell.members.saveRoles);
+  // In the dialog, which stays open with the choice, and nowhere else.
+  const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+  expect(alerts()).toEqual([en.shell.members.errors.portalRole]);
+  expect(dialogText()).toContain(en.shell.members.errors.portalRole);
+  // Opened again for the same person: nothing of the refusal, and the portal role is still left out.
+  await pressed(en.shell.members.cancel);
+  await pressed(en.shell.members.changeRoles);
+  expect(alerts()).toEqual([]);
+  await pressed(en.shell.members.saveRoles);
+  expect(stub.setRoles).toHaveBeenLastCalledWith({ userId: 'u2', roleIds: ['r-viewer'] });
+});
+
+it('says it at the invitation too', async () => {
+  stub.invite.mockRejectedValue(
+    Object.assign(new Error('no'), {
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'roleIds', code: 'portal_role' }] },
+    }),
+  );
+  await act(async () => {
+    const email = host.querySelector<HTMLInputElement>('form input[type="email"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      email,
+      'cal@example.test',
+    );
+    email?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => host.querySelector('form')?.requestSubmit());
+  for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  const alerts = [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+  expect(alerts).toEqual([en.shell.members.errors.portalRole]);
+});
+
+const links = en.shell.members.removeLinks.replace('{{name}}', 'Bea');
+
+it('does not speak of public links without portal.links', async () => {
+  await pressed(en.shell.members.remove);
+  expect(dialogText()).toContain('Remove Bea?');
+  expect(dialogText()).not.toContain(links);
+});
+
+it('says that the public links a removed member made end, with portal.links', async () => {
+  await act(async () => {
+    queryClient.setQueryData(['me'], {
+      user: { id: 'u1' },
+      features: ['portal.links'],
+      grants: { manageMembers: true },
+    });
+  });
+  await pressed(en.shell.members.remove);
+  expect(dialogText()).toContain(links);
 });
 
 it('a change that fails after somebody else signed in puts no listing of the first back', async () => {

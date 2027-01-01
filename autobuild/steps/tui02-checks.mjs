@@ -328,6 +328,8 @@ const MEASURED = {
   '833fdb67bbf2083fef348a5d899e77c5627f2d84': 341.95,
   // Its kpi.json says 342.12 kB; two builds on 31 December 2026: 341.94 and 341.96 kB (docs/DECISIONS.md).
   ebb138158a6e39e2f6c6f6a460751aa84446cb63: 341.95,
+  // Its kpi.json says 341.96 kB, read before bundle 22; two builds on 1 January 2027: 348.72 kB both (docs/DECISIONS.md).
+  '07ecfa14fac51d12adf7bfb828f83fcb52da6c67': 348.72,
 };
 
 /** Is in main once the first part of the track is (plan.json, note "LANDING"). */

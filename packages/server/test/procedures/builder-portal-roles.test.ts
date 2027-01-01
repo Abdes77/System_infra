@@ -11,21 +11,26 @@ import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { addRoleOps } from '../../../builder/src/roles-editor/model.ts';
+import { setReach } from '../../../builder/src/roles-editor/portal-model.ts';
+import { portalHostFor } from '../../src/portal/domain.ts';
 import {
   ACCESS_RULES_FEATURE,
   featureIssue,
   portalRoleIssue,
 } from '../../src/procedures/builder.ts';
 import { publishCheck } from '../../src/procedures/publishing.ts';
-import { testApp } from '../../src/testing.ts';
+import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
 import { overrideFeatures, type View } from '../permissions/support.ts';
 import {
   COMPANY,
   crmWorkspace,
   DEAL,
   type Member,
+  NAME,
   objectOf,
   ROLE_IDS,
+  STAGE,
   type Workspace,
 } from './support.ts';
 
@@ -362,6 +367,78 @@ describe('role variables and links of a portal role without access.rules', () =>
       await refused([add(id, bodyOf({ rules: governed }))], off(0), 'a member role with them');
       await applied(admin(), [add(id, bodyOf())]);
     });
+  });
+});
+
+// TUI23S15: the operations and rules are those the roles editor makes, not written here by hand.
+describe('a role the roles editor writes', () => {
+  it('for "their own record" and "linked through" is accepted and published, and its holder reads that and nothing else', async () => {
+    await overrideFeatures(ws.tenantId, { portal: true, 'access.rules': false });
+    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    const id = newId();
+    const name = { en: 'Customers' };
+    await applied(admin(), addRoleOps({ id, name, audience: 'portal' }, new Set(), 'x_s15_'));
+    let rules = setReach({}, COMPANY, 'read', 'record');
+    rules = setReach(rules, DEAL, 'read', 'linked', [COMPANY_FIELD]);
+    await applied(admin(), [update(id, { name, audience: 'portal', grants: {}, rules })]);
+    const published = await publishAs(admin());
+    expect(published.status, JSON.stringify(published.data)).toBe(200);
+
+    const make = async (typeId: string, values: Body) => {
+      const res = await call(admin(), 'records.create', { typeId, values });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as { id: string }).id;
+    };
+    const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+    const mine = await make(COMPANY, { [COMPANY_NAME]: 'Mine' });
+    const other = await make(COMPANY, { [COMPANY_NAME]: 'Other' });
+    const deal = (title: string, company?: string) =>
+      make(DEAL, {
+        [NAME]: title,
+        [STAGE]: 'lead',
+        ...(company ? { [COMPANY_FIELD]: company } : {}),
+      });
+    const myDeal = await deal('Mine', mine);
+    const [otherDeal, looseDeal] = [await deal('Other', other), await deal('Loose')];
+
+    const host = portalHostFor(ws.host.split('.')[0] as string);
+    /** What somebody of the portal with this role is answered. */
+    const person = async (label: string, record?: { typeId: string; id: string }) => {
+      const email = `${label}-${id.slice(-10)}@builder-portal.test`;
+      const roleIds = [id];
+      const input = { tenantId: ws.tenantId, email, status: 'active' as const, roleIds };
+      await seedPortalUser(record ? { ...input, record } : input);
+      const client = portalApp().as(await portalSignIn(email, host), host);
+      return async (path: string, args: unknown) =>
+        (await client.call(path, args)) as { status: number; data: unknown };
+    };
+    const ids = async (as: Awaited<ReturnType<typeof person>>, typeId: string) => {
+      const res = await as('portal.records.list', { typeId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as { rows: { id: string }[] }).rows.map((r) => r.id);
+    };
+    const customer = await person('customer', { typeId: COMPANY, id: mine });
+    expect(await ids(customer, COMPANY)).toEqual([mine]);
+    expect(await ids(customer, DEAL)).toEqual([myDeal]);
+    /** The id of the record as it is answered; null as for one that never was. */
+    const get = async (typeId: string, record: string) => {
+      const res = await customer('portal.records.get', { typeId, id: record });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as { id: string } | null)?.id ?? null;
+    };
+    expect([await get(COMPANY, mine), await get(DEAL, myDeal)]).toEqual([mine, myDeal]);
+    expect([await get(COMPANY, other), await get(DEAL, otherDeal)]).toEqual([null, null]);
+    expect(await get(DEAL, looseDeal)).toBeNull();
+    // A type the role says nothing of, and a write it does not allow.
+    const contact = objectOf('record_type', 'contact').id;
+    expect((await customer('portal.records.list', { typeId: contact })).status).toBe(404);
+    const values = { [NAME]: 'Changed' };
+    const write = { typeId: DEAL, id: myDeal, expectedVersion: 1, values };
+    expect((await customer('portal.records.update', write)).status).toBe(403);
+
+    // Somebody who stands for no record reads none.
+    const nobody = await person('nobody');
+    expect([await ids(nobody, COMPANY), await ids(nobody, DEAL)]).toEqual([[], []]);
   });
 });
 

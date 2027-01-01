@@ -47,6 +47,12 @@ describe('the sentences of a refusal', () => {
     [at(ADMIN, 'last_admin'), LAST],
     [at(ADMIN, 'feature_off', 'access.rules'), RULES],
     [at(ADMIN, 'feature_off', 'access.tags'), TAGS],
+    // Who may hold a role: the words of the list of problems, not a second version of them.
+    [at(ADMIN, 'portal_role_grant'), 'A role for customers cannot hold permissions of members.'],
+    [
+      at(ADMIN, 'audience_changed'),
+      'Who holds a role cannot be changed once it was published. Make a new role.',
+    ],
     [at(ADMIN, 'made_up_yesterday'), UNKNOWN],
     [{ path: `objects.${ADMIN}.rules`, code: 'too_big' }, UNKNOWN],
   ])('%o', (issue, sentence) => {

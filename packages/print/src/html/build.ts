@@ -21,7 +21,7 @@ import {
   className,
   documentCss,
   inlineDeclarations,
-  marginBodyStyle,
+  marginStyle,
   num,
   type PageGeometry,
   type StyleName,
@@ -425,6 +425,11 @@ function paperOf(value: unknown): BuiltDocument['paper'] {
   };
 }
 
+/**
+ * A header or footer. Chromium puts it into a page of its own and drops its `<html>` and `<body>`
+ * tags there, with every attribute on them: so the margins, the font, the colours, the language and
+ * the direction stand on the one `<div>` inside, which stays.
+ */
 function marginDocument(
   drawn: string,
   lang: string,
@@ -436,7 +441,9 @@ function marginDocument(
     '<!doctype html>',
     `<html lang="${escapeHtml(lang)}" dir="${dir}">`,
     `<head><meta charset="utf-8">${CSP_META}</head>`,
-    `<body style="${marginBodyStyle(geometry)}">${drawn}</body>`,
+    '<body style="margin: 0">',
+    `<div lang="${escapeHtml(lang)}" dir="${dir}" style="${marginStyle(geometry)}">${drawn}</div>`,
+    '</body>',
     '</html>',
     '',
   ].join('\n');

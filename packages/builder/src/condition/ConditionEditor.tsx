@@ -34,6 +34,8 @@ export interface ConditionEditorProps {
   label: string;
   readOnly?: boolean | undefined; // words only
   errors?: readonly string[] | undefined;
+  /** The caller says itself whom the condition reaches every record for. */
+  noReachAll?: boolean | undefined;
 }
 
 type View =
@@ -58,6 +60,7 @@ export function ConditionEditor({
   label,
   readOnly = false,
   errors = [],
+  noReachAll = false,
 }: ConditionEditorProps) {
   const { t, i18n } = useTranslation('builder');
   const lang = i18n.language;
@@ -169,12 +172,13 @@ export function ConditionEditor({
 
   const words = (
     <WordsVariables.Provider value={variables}>
-      <ConditionWords node={treeOf(value)} names={names} />
+      <ConditionWords node={treeOf(value)} names={names} noReachAll={noReachAll} />
     </WordsVariables.Provider>
   );
 
   /** The note about people the condition reaches every record for. */
-  const reach = (node: WordsNode) => <ReachAll node={node} variables={variables} />;
+  const reach = (node: WordsNode) =>
+    noReachAll ? null : <ReachAll node={node} variables={variables} />;
 
   let body: React.ReactNode;
   if (readOnly) {

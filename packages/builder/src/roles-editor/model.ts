@@ -1,8 +1,14 @@
 // What the roles editor decides, apart from the screen: how a rule reads as a choice, the
 // changes a choice makes to a role's rules, and the draft operations that create and change
 // roles. Pure. The formats are those of docs/contracts/permissions.md §1.
-import type { DraftOp, LiveObject, LocalizedText, RoleBody } from '@erp/config';
-import { GRANT_KEYS, type GrantKey, KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
+import type { DraftOp, LiveObject, LocalizedText, RoleAudience, RoleBody } from '@erp/config';
+import {
+  GRANT_KEYS,
+  type GrantKey,
+  isPortalRole,
+  KEY_PATTERN,
+  TENANT_KEY_PREFIX,
+} from '@erp/config';
 import type { Expr } from '@erp/records/expr';
 
 /** The feature that lets a tenant set block roles, a role's home page and a role's order. */
@@ -265,9 +271,12 @@ export function roleKey(
   return KEY_PATTERN.test(key) ? key : `${prefix}role_${id.replaceAll('-', '').slice(-8)}`;
 }
 
-/** A new role: no grants and no rules, until the editor gives it some. */
+/**
+ * A new role: no grants and no rules, until the editor gives it some. A role for the customers of
+ * the portal says so (`audience`); one for members has no such member, as before.
+ */
 export function addRoleOps(
-  input: { id: string; name: LocalizedText },
+  input: { id: string; name: LocalizedText; audience?: RoleAudience },
   taken: ReadonlySet<string>,
   prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
@@ -278,7 +287,12 @@ export function addRoleOps(
         id: input.id,
         kind: 'role',
         key: roleKey(input.name, input.id, taken, prefix),
-        body: { name: input.name, grants: {}, rules: {} },
+        body: {
+          name: input.name,
+          ...(isPortalRole(input) ? { audience: input.audience } : {}),
+          grants: {},
+          rules: {},
+        },
       },
     },
   ];

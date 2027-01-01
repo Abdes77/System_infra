@@ -3,7 +3,7 @@
 // never by the code, because fields and formulas are refused with some of the same codes; those
 // issues keep the words of `publishIssueText`. Pure.
 import type { BuilderApi, DraftIssue } from '../source.ts';
-import { describeError, publishIssueText } from '../store.ts';
+import { describeError, publishIssueText, ROLE_ISSUES } from '../store.ts';
 
 type Translate = (key: string, values?: Record<string, string>) => string;
 /** The name of an object, undefined for an id that is none. */
@@ -22,15 +22,17 @@ const TAGS_KEY = 'access.tags';
 export const issueObject = (issue: DraftIssue): string | undefined =>
   /^objects\.([^.]+)/.exec(issue.path)?.[1];
 
+/** Who may hold a role is said in the same words as in the list of problems (`IssueText`). */
 function sentenceKey({ code, message }: DraftIssue): string {
+  if (ROLE_ISSUES.includes(code)) return `publishIssue.${code}`;
   switch (code) {
     case 'exceeds_own_rights':
     case 'last_admin':
-      return code;
+      return `roles.refused.${code}`;
     case 'feature_off':
-      return message === TAGS_KEY ? 'feature_off_tags' : code;
+      return `roles.refused.${message === TAGS_KEY ? 'feature_off_tags' : code}`;
     default:
-      return 'unknown';
+      return 'roles.refused.unknown';
   }
 }
 
@@ -53,7 +55,7 @@ export function refusedRoles(
       continue;
     }
     const role = found.get(roleId) ?? { name, sentences: new Set<string>() };
-    role.sentences.add(t(`roles.refused.${sentenceKey(issue)}`));
+    role.sentences.add(t(sentenceKey(issue)));
     found.set(roleId, role);
   }
   const roles = [...found].map(([roleId, { name, sentences }]) => ({

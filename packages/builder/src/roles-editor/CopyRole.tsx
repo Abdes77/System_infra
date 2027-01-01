@@ -146,6 +146,7 @@ export function CopyRole({ role, onCopied }: CopyRoleProps) {
             className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm"
           >
             <li>{t('roles.copy.takes')}</li>
+            {isPortalRole(role.body) ? <li>{t('roles.portal.copy')}</li> : null}
             {pages ? (
               <li>{t('roles.copy.pages', { count: plan.updated })}</li>
             ) : (

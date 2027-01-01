@@ -5,6 +5,7 @@
 // `effectivePolicy`; what a portal role is not shown of a stored calculation, of `portalPolicy`. No
 // formula is read here. Pure.
 import {
+  type FieldBody,
   isPortalRole,
   type LiveObject,
   portalPolicy,
@@ -241,6 +242,35 @@ export function fieldStates(
       return [field.id, { access: 'visible' }];
     }),
   );
+}
+
+/**
+ * Which of these roles see a field in the end, with `field` in place of the stored one (a field not
+ * stored yet is added): the roles that read its record type and that nothing hides it from, be it
+ * their own entry, a tag rule or what its value is calculated from. Where the schema cannot be read
+ * their own entry has to do.
+ */
+export function rolesSeeing<R extends { id: string; body: RoleBody }>(
+  objects: readonly LiveObject[],
+  roles: readonly R[],
+  field: { id: string; body: FieldBody },
+): R[] {
+  const { typeId } = field.body;
+  const readers = roles.filter((r) => own(r.body.rules, typeId)?.read?.allow === true);
+  if (readers.length === 0) return readers;
+  const added = { id: field.id, kind: 'field', key: 'x_field', rev: 1, body: field.body };
+  const stored = objects.some((o) => o.id === field.id);
+  const schema = schemaOf(
+    stored
+      ? objects.map((o) => (o.id === field.id ? ({ ...o, body: field.body } as LiveObject) : o))
+      : [...objects, added as unknown as LiveObject],
+  );
+  return readers.filter((r) => {
+    const access = schema
+      ? fieldStates(schema, r.id, r.body, typeId).get(field.id)?.access
+      : own(own(r.body.rules, typeId)?.fields, field.id);
+    return access !== 'hidden';
+  });
 }
 
 /** The fields a change opens to the role: those it sees again, and those it may write again. */

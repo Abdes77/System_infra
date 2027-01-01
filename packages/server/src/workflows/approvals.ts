@@ -294,6 +294,8 @@ export interface ApprovalDetail extends ApprovalSummary {
     addedBy: 'step' | 'escalation';
     decision: ApprovalDecision | null;
     decidedAt: Date | null;
+    /** What they wrote with the decision; kept on this row only, never in the audit or outbox. */
+    comment: string | null;
   }[];
 }
 
@@ -455,8 +457,9 @@ export async function getApproval(
       added_by: 'step' | 'escalation';
       decision: ApprovalDecision | null;
       decided_at: string | Date | null;
+      comment: string | null;
     }>(
-      `select user_id::text as user_id, added_by, decision, decided_at
+      `select user_id::text as user_id, added_by, decision, decided_at, comment
          from tenant.workflow_approval_assignees
         where tenant_id = $1::uuid and approval_id = $2::uuid
         order by added_by desc, user_id`,
@@ -469,6 +472,7 @@ export async function getApproval(
         addedBy: p.added_by,
         decision: p.decision ?? null,
         decidedAt: time(p.decided_at),
+        comment: p.comment ?? null,
       })),
     };
   });
