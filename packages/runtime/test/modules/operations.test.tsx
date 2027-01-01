@@ -34,6 +34,7 @@ import {
   page,
   testRegistry,
 } from '../render/helpers.tsx';
+import { viewEntry, viewRow } from './stand-in.ts';
 
 const operation = (name: string, more: object = {}): CatalogueEntry => ({
   name,
@@ -62,7 +63,11 @@ vi.mock('../../../module-registry/src/catalogue.json', () => {
   own.loads += 1;
   return { default: own.entries };
 });
-own.entries.push(operation('own.start'));
+own.entries.push(
+  operation('own.start'),
+  viewEntry('own.list'),
+  viewEntry('own.one', { kind: 'one' }),
+);
 
 const ENTRIES: CatalogueEntry[] = [
   operation('a.free'),
@@ -315,15 +320,57 @@ describe('the member `modules`', () => {
     }
   });
 
-  it('answers `unavailable` for what nobody gives yet, and calls nothing', async () => {
+  it('holds the views of the data layer and the operations together, at a page too', async () => {
+    const row = viewRow('r1');
+    const call = vi.fn(async (procedure: string) =>
+      procedure === 'views.own.list' ? { rows: [row], hidden: [] } : { row, hidden: [] },
+    );
+    let rows: unknown[] = [];
+    let one: unknown;
+    function Views() {
+      rows = useModuleRows({ view: 'own.list' }).rows;
+      one = useModuleRow({ view: 'own.one' }).row;
+      useOperation('own.start');
+      return null;
+    }
+    await draw(
+      <>
+        <Views />
+        <Probe name="probe" />
+        <PageView />
+      </>,
+      { api: { ...fakeApi().api, call } },
+    );
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((done) => setTimeout(done, 0)));
+      expect([rows, one]).toEqual([[row], row]);
+    });
+    for (const name of ['probe', 'page']) {
+      expect(at(name).view('own.list'), name).toMatchObject({ name: 'own.list', kind: 'rows' });
+      expect(at(name).operation('own.start'), name).toMatchObject({ name: 'own.start' });
+      // Neither is the other.
+      expect(at(name).view('own.start'), name).toBeNull();
+      expect(at(name).operation('own.list'), name).toBeNull();
+    }
+    expect(at('page').useRows).toBe(at('probe').useRows);
+    expect(at('page').run).not.toBe(at('probe').run);
+    expect(call.mock.calls.map(([procedure]) => procedure).sort()).toEqual([
+      'views.own.list',
+      'views.own.one',
+    ]);
+  });
+
+  it('answers `unavailable` for what nobody gives, and calls nothing', async () => {
     const api = withCall();
     const got: unknown[] = [];
+    const states: string[][] = [];
     function Hooks() {
-      got.push(
+      // No view of the app's own catalogue, which is loaded for it.
+      states.push([
         useModuleRows({ view: 'a.view' }).status,
         useModuleRow({ view: 'a.view' }).status,
         useModuleSettings('a').status,
-      );
+      ]);
       const { info, run } = useOperation('a.free');
       if (info) void run({}).then((outcome) => got.push(outcome));
       return null;
@@ -335,7 +382,10 @@ describe('the member `modules`', () => {
       </OperationsProvider>,
       { api },
     );
-    expect(got.slice(0, 3)).toEqual(['unavailable', 'unavailable', 'unavailable']);
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((done) => setTimeout(done, 0)));
+      expect(states.at(-1)).toEqual(['unavailable', 'unavailable', 'unavailable']);
+    });
     // The code of the run is loaded with the first one.
     await vi.waitFor(() => expect(got.at(-1)).toEqual({ status: 'unavailable' }));
     expect(at('probe').view('a.view')).toBeNull();

@@ -102,22 +102,19 @@ function parentRefusal(ctx: StoreContext, type: RecordTypeDef): ValidationError 
 }
 
 /**
- * Refuses the write of a line of `type` unless each of `parents`, the documents it belongs or
- * belonged to, is a draft the caller may read. No document, a deleted or foreign one and one the
- * caller may not read are the same `document_parent`, judged before the state, so a line never
- * tells the state of a document its writer cannot see; then `document_posted` at `path`. Asked
- * after the documents were locked (`lockWithParents`, `lockParents`). A type on no line table is
- * not asked.
+ * The states of `parents`, the documents a line of `type` belongs or belonged to; none for a type
+ * on no line table. No document, a deleted or foreign one and one the caller may not read are the
+ * same `document_parent`, so a line never tells the state of a document its writer cannot see.
+ * Asked after the documents were locked (`lockWithParents`, `lockParents`).
  */
-export async function checkParents(
+export async function parentStates(
   ctx: StoreContext,
   tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
   type: RecordTypeDef,
   parents: readonly (string | null | undefined)[],
-  path: string,
-): Promise<void> {
+): Promise<DocumentStatus[]> {
   const table = typedTableOf(type)?.parent?.table;
-  if (table === undefined) return;
+  if (table === undefined) return [];
   const target = documentTypeOf(ctx.schema, table);
   const read = target === null ? null : readAccessOrNull(ctx, target);
   const ids = [...new Set(parents)].filter((id) => typeof id === 'string');
@@ -137,7 +134,22 @@ export async function checkParents(
     params,
   );
   if (rows.length !== ids.length) throw parentRefusal(ctx, type);
-  for (const row of rows) refusePosted(row.status, path);
+  return rows.map((row) => row.status);
+}
+
+/**
+ * Refuses the write of a line of `type` unless each of `parents` is a draft the caller may read:
+ * the refusal of `parentStates`, then `document_posted` at `path`. For a write that names no
+ * version; one that does goes through `refuseFixed` of `locked` (write.ts).
+ */
+export async function checkParents(
+  ctx: StoreContext,
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+  type: RecordTypeDef,
+  parents: readonly (string | null | undefined)[],
+  path: string,
+): Promise<void> {
+  for (const status of await parentStates(ctx, tx, type, parents)) refusePosted(status, path);
 }
 
 /** True for a type whose table is a document or a line table: its guards leave columns to the table. */

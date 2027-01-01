@@ -292,7 +292,9 @@ describe('the focus', () => {
     await click(remove);
     await click(button(words.remove, dialog()));
     expect(listed()).toEqual([]);
-    expect(said()?.textContent).toBe('portal.shop.test was removed.');
+    expect(said()?.textContent).toBe(
+      'portal.shop.test was removed. Now delete its DNS record at your DNS provider.',
+    );
     expect(document.activeElement).toBe(said());
   });
 
@@ -330,6 +332,30 @@ describe('a refusal', () => {
       'portal.shop.test',
     );
   });
+
+  it.each(['portal', 'workspace'] as const)(
+    'because another workspace held the name says which record to create, on the %s page',
+    async (which) => {
+      const record = {
+        type: 'TXT',
+        name: '_workspace-proof.portal.shop.test',
+        value: 'workspace-proof=0123456789abcdef',
+      };
+      fake.refusals.request = refused('CONFLICT', { reason: 'hostname_proof', record });
+      await mount(which);
+      const texts = which === 'portal' ? words : en.shell.domain;
+      await add('portal.shop.test', texts.add);
+      expect(alerts()).toEqual([texts.errors.proof]);
+      const cells = [
+        ...host.querySelectorAll('[data-slot="domain-said"] [data-slot="dns-record"] td'),
+      ];
+      expect(cells.map((c) => c.textContent)).toEqual([record.type, record.name, record.value]);
+      // What was typed is still there, to ask again once the record stands.
+      expect((host.querySelector('#domain-hostname') as HTMLInputElement).value).toBe(
+        'portal.shop.test',
+      );
+    },
+  );
 
   it.each(['portal', 'workspace'] as const)(
     'because nothing can be changed at the moment says that, on the %s page',

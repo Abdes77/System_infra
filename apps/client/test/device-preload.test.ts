@@ -203,6 +203,54 @@ describe('preloadStartScreen', () => {
     expect(loaded()).toEqual(['x_unused']);
   });
 
+  it('loads the code of the user’s own order with that of the blocks, only for who has one', async () => {
+    const laying = vi.fn(() => ({}));
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', laying);
+    const { reg, loaded } = registry();
+    const me = { ...ME, features: [...ME.features, 'personal.layout'] };
+    const personal = {
+      can: { layout: true, fields: false, pages: false, share: 'off' },
+      layouts: { [PAGE_ID]: { 'n1/children': { order: [], hidden: ['n2'] } } },
+      keep: [],
+      fields: [],
+      pages: [],
+    };
+    const nothing = await started({ ...RESOLVED, personal: { ...personal, layouts: {} } }, me);
+    await nothing.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(laying).not.toHaveBeenCalled();
+    vi.resetModules();
+    await wipeAllDeviceCopies();
+    const arranged = await started({ ...RESOLVED, personal }, me);
+    await arranged.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(laying).toHaveBeenCalledTimes(1);
+    // Which blocks are loaded follows the configuration.
+    expect(loaded().sort()).toEqual(['x_list', 'x_tabs', 'x_text']);
+    vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+  });
+
+  it('asks for the code of the user’s own order beside the definitions of the blocks, not behind them', async () => {
+    const laying = vi.fn(() => ({}));
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', laying);
+    const device = await started(
+      {
+        ...RESOLVED,
+        personal: {
+          can: { layout: true, fields: false, pages: false, share: 'off' },
+          layouts: { navigation: { root: { order: [], hidden: ['n9'] } } },
+          keep: [],
+          fields: [],
+          pages: [],
+        },
+      },
+      { ...ME, features: [...ME.features, 'personal.layout'] },
+    );
+    const { reg } = registry();
+    // The definitions never come: the first drawing waits for both, so neither waits for the other.
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, new Promise(() => {}));
+    expect(laying).toHaveBeenCalledTimes(1);
+    vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+  });
+
   it('passes over a locked page at `/`, as the way from `/` does', async () => {
     const me = {
       ...ME,
@@ -249,6 +297,31 @@ describe('preloadStartScreen', () => {
     expect(waited).toBeLessThan(device.START_BLOCKS_WAIT_MS + 1000);
   });
 
+  it('waits for the definitions of the blocks first, and then loads the code', async () => {
+    const device = await started();
+    const { reg, loaded } = registry();
+    let arrive = () => {};
+    const definitions = new Promise<void>((resolve) => (arrive = resolve));
+    const done = device.preloadStartScreen(reg, `/p/${PAGE_ID}`, definitions);
+    await Promise.resolve();
+    expect(loaded()).toEqual([]);
+    arrive();
+    await done;
+    expect(loaded().sort()).toEqual(['x_list', 'x_tabs', 'x_text']);
+  });
+
+  it.each([
+    ['do not come', () => new Promise<void>(() => {})],
+    ['cannot be loaded', () => Promise.reject(new Error('away'))],
+  ])('starts all the same when the definitions %s, within the same time', async (_what, make) => {
+    const device = await started();
+    const { reg, loaded } = registry();
+    const at = performance.now();
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, make());
+    expect(performance.now() - at).toBeLessThan(device.START_BLOCKS_WAIT_MS + 1000);
+    expect(loaded()).toEqual([]);
+  });
+
   it('loads nothing for an address that is no page, or a page the configuration lacks', async () => {
     const device = await started();
     const { reg, loaded } = registry();
@@ -264,6 +337,10 @@ describe('preloadStartScreen', () => {
     expect(device.currentDeviceBoot()).toBeNull();
     const { reg, loaded } = registry();
     await device.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(loaded()).toEqual([]);
+    // Definitions that fail then are nobody's error here either (an unhandled one fails the run).
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, Promise.reject(new Error('away')));
+    await new Promise((r) => setTimeout(r));
     expect(loaded()).toEqual([]);
   });
 });

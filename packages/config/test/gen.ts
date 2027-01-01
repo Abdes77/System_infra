@@ -412,7 +412,7 @@ function removeLeaf(rng: Rng, b: Obj, mine: Mine, wanted: string[]): void {
 }
 /** A new first step that goes on to the one that was first: `/start` changes. */
 function insertFirst(rng: Rng, b: Obj): void {
-  const first = { ...wfStep(rng, rng.pick(['notify', 'wait'])), next: b.start };
+  const first: Obj = { ...wfStep(rng, rng.pick(['notify', 'wait'])), next: b.start };
   b.start = first.id;
   insertStep(rng, b.steps as Obj[], first);
 }

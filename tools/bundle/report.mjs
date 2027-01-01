@@ -60,6 +60,13 @@ export const COMPONENT_MARKER = 'codeReader.typeHint';
 /** Whether the bytes of a built file hold the component of the code reader. */
 export const holdsComponent = (bytes) => Buffer.from(bytes).includes(COMPONENT_MARKER);
 
+/** A text key that only the settings of the block `tabs` name: who holds it holds the definitions of
+ * the standard blocks (`@erp/blocks/standard`), which the client loads on their own. */
+export const BLOCKS_MARKER = 'tabs.settings.tabId';
+
+/** Whether the bytes of a built file hold the definitions of the standard blocks. */
+export const holdsBlocks = (bytes) => Buffer.from(bytes).includes(BLOCKS_MARKER);
+
 /** The descriptions of all feature keys, read from their one source. */
 export async function featureTexts() {
   const { FEATURES } = await tsImport('../../packages/config/src/features.ts', import.meta.url);
@@ -149,6 +156,10 @@ export function buildReport(manifest, read, texts = []) {
     .map((f) => f.file)
     .filter((f) => f.endsWith('.js') && holdsText(read(f), texts))
     .sort();
+  const blockFiles = shellFiles
+    .map((f) => f.file)
+    .filter((f) => f.endsWith('.js') && holdsBlocks(read(f)))
+    .sort();
   return {
     shellKb: kb(totalOf(shellFiles)),
     shellBytesGzip: totalOf(shellFiles),
@@ -160,6 +171,8 @@ export function buildReport(manifest, read, texts = []) {
     readerFiles,
     featureTextsInShell: featureTextFiles.length > 0,
     featureTextFiles,
+    blocksInShell: blockFiles.length > 0,
+    blockFiles,
     shell: shellFiles,
     lazy: lazyFiles,
     lazyKb: kb(totalOf(lazyFiles)),
@@ -181,6 +194,9 @@ export function table(report) {
     report.featureTextsInShell
       ? `Descriptions of feature keys are in the shell: ${report.featureTextFiles.join(', ')}`
       : 'The descriptions of the feature keys are not in the shell.',
+    report.blocksInShell
+      ? `The definitions of the standard blocks are in the shell: ${report.blockFiles.join(', ')}`
+      : 'The definitions of the standard blocks are not in the shell.',
     `Lazy chunks (not in the shell), gzip: ${report.lazyKb} kB in ${report.lazy.length} files`,
     ...rows(report.lazy),
   ].join('\n');
@@ -314,6 +330,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (report.featureTextsInShell) {
       console.error(
         'bundle:report: the descriptions of the feature keys must never reach the client shell; import the keys, not FEATURES',
+      );
+      process.exitCode = 1;
+    }
+    if (report.blocksInShell) {
+      console.error(
+        'bundle:report: the definitions of the standard blocks must never reach the client shell; load @erp/blocks/standard with import()',
       );
       process.exitCode = 1;
     }

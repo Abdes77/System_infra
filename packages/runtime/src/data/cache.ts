@@ -18,12 +18,24 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
-import { computedPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
+import {
+  calculationPrefix,
+  computedPrefix,
+  IMPORT_JOBS_KEY,
+  ME_KEY,
+  sameSubject,
+  typeKey,
+} from './keys.ts';
+import { restReads } from './live/rest.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
+/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
+export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
+/** Period of the lists the feed does not name (the inbox, the meetings, a module's views) with it. */
+export const NEWEST_FEED_MS = 60_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
 export const FRESH_MS = 5_000;
 
@@ -56,12 +68,14 @@ const fromStoredTotals = (query: Query): boolean =>
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
  * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
  * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * With it every query rests between the two factors of a sign-in (`live/rest.ts`).
  * `pollEvery` has the last word on every period: none with `poll: false`, none while offline.
  * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
 export function gateFeedPolling(client: QueryClient, poll?: false): void {
   if (gated.has(client)) return;
   gated.set(client, poll);
+  restReads(client);
   const defaults = client.getDefaultOptions();
   const queries: QueryDefaults = defaults.queries ?? {};
   const interval: IntervalOption = queries.refetchInterval;
@@ -295,7 +309,7 @@ const REFUSALS = new Set([
   'TENANT_LOCKED',
 ]);
 /** True when `error` says that the user may not have what was asked. */
-const refuses = (error: unknown): boolean =>
+export const refuses = (error: unknown): boolean =>
   REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */
@@ -575,12 +589,15 @@ export function isFresh(client: QueryClient, tenantId: string, typeId: string): 
 
 /**
  * After a write settled on the type: its totals are asked fresh, its rows are read again, and so
- * are the computed values of every type, because a formula may read records of another one.
+ * are the computed values of every type, because a formula may read records of another one, and the
+ * figures of invoices.
  */
 export function readAfterWrite(client: QueryClient, tenantId: string, typeId: string): void {
   markFresh(client, tenantId, typeId);
   void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
   void client.invalidateQueries({ queryKey: computedPrefix(tenantId) });
+  // The figures of an invoice on screen are made of records.
+  void client.invalidateQueries({ queryKey: calculationPrefix(tenantId) });
 }
 
 const live = new Set<QueryClient>();
@@ -802,6 +819,11 @@ export type OwnCache = RecordCache & {
  * `client` for the user it has now. Once it is another user's (or the session ended), this finds
  * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
  * the earlier user's.
+ *
+ * Call it once it is known whose the client is: its `me` was read, or it was made with an `owner`. Work
+ * begun before that belongs to nobody yet and becomes the first owner's, so a page must begin none for
+ * a person before its `me` is there. The apps draw no page before it (shell-before-me.test.tsx of
+ * the client); the runtime's own provider takes this cache at its start and relies on that.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);

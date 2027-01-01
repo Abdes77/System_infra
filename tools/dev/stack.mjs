@@ -6,8 +6,8 @@
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
-//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in, target dev
-//   only), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in; target dev,
+//   or when GOOGLE_OIDC_DISCOVERY_URL names it), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
 //   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
 //   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
@@ -152,8 +152,10 @@ try {
     `http://127.0.0.1:${PORTS.clientApi}/api/hooks/payments`,
   ]);
   await ready(PORTS.stripeMock, '/health');
-  // The identity provider stand-in (target dev only): the client API reads its addresses.
-  if (target === 'dev') {
+  // The identity provider stand-in (target dev, or named by GOOGLE_OIDC_DISCOVERY_URL): the client
+  // API reads its addresses.
+  const idpMock = `http://127.0.0.1:${PORTS.idpMock}/`;
+  if (target === 'dev' || env.GOOGLE_OIDC_DISCOVERY_URL?.startsWith(idpMock)) {
     start('idp mock', 'node', ['tools/idp-mock/server.mjs', '--port', String(PORTS.idpMock)]);
     await ready(PORTS.idpMock, '/health');
   }

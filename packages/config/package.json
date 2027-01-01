@@ -23,6 +23,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
     "typescript": "catalog:"
   }
 }

@@ -216,6 +216,7 @@ export function Preview({
               location={href === '/' ? home : href}
               navigate={setHref}
               preview
+              building={viewing.length === 0}
             />
           </InlineActions>
         </div>

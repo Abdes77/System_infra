@@ -88,7 +88,7 @@ const DIRECT =
   /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue|queueReader|openTenantPool)\b/;
 
 // ---------- the source guard ----------
 
@@ -304,7 +304,7 @@ const ENTRIES: readonly Entry[] = [
     expression: "await commitChange(getTenantDb(run.tenantId, 'admin'), {",
     kind: 'own-change',
     reason:
-      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read',
+      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read; the look of a start at the log is inside that change, and its refusal is logged as the end of the run',
   },
   {
     file: 'restore/engine.ts',
@@ -325,6 +325,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `swappingPhase: ${PHASE}`,
   },
   {
+    file: 'restore/swap.ts',
+    expression: "return await getTenantDb(run.tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `decideSwap, the run's own lock and entry, called by the phases and the end of a run: ${PHASE}`,
+  },
+  {
     file: 'restore/stage.ts',
     expression: "const tables = await getTenantDb(run.tenantId, 'admin').read(",
     kind: 'exempt',
@@ -335,6 +341,12 @@ const ENTRIES: readonly Entry[] = [
     expression: "const live = getTenantDb(ctx.run.tenantId, 'admin');",
     kind: 'exempt',
     reason: `excludedUsers of the access phase: ${PHASE}`,
+  },
+  {
+    file: 'restore/access.ts',
+    expression: "await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {",
+    kind: 'own-change',
+    reason: `countLeaversAnew of the access phase: its one change reads and writes only the dates of leaving and logs itself without a name, with the id of the run as request: ${PHASE}`,
   },
   {
     file: 'restore/deleted.ts',
@@ -393,34 +405,29 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'procedures/jobs.ts',
-    expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
+    expression:
+      'const productOpener: JobsQueueOpener = async (databaseId) => queueReader(databaseId);',
     kind: 'exempt',
     reason:
-      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: '/** Opens the queue of one tenant database; the product opens `openQueue`',
-    kind: 'comment',
-    reason: 'a comment of the opener of the queues; opens nothing',
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: "* product's `openQueue`; `null` restores the product opener.",
-    kind: 'comment',
-    reason: 'a comment of the test seam of the queues; opens nothing',
+      "the job queue of a whole tenant database through the functions `jobs.staff_*`, which reach the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
   },
   {
     file: 'experiments/staff-read.ts',
     expression: "await commitStaffRead(getTenantDb(tenantId, 'admin'), staff, now);",
     kind: 'logged',
     reason:
-      'noteStaffRead of experiments.list, get, events, report and forecast (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+      'noteStaffRead of experiments.list, get, events, report, forecast, applies.list, decide and undo (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read, of decide and undo tests_write) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+  },
+  {
+    file: 'automations/queue-results.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason:
+      'queueJob of the automations part of the fleet tick (worker or cron, no staff request): asks whether an event of the job automations.results waits, and writes one, a change that logs itself',
   },
   {
     file: 'experiments/close.ts',
-    expression:
-      "await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, { now });",
+    expression: "await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, opts);",
     kind: 'exempt',
     reason: `closeTest: ${TESTS_TICK}`,
   },
@@ -515,7 +522,7 @@ const REQUEST_PATHS = [
   },
   {
     procedure:
-      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast',
+      'experiments.list, experiments.get, experiments.events, experiments.report, experiments.forecast, experiments.applies.list, experiments.decide, experiments.undo',
     file: 'experiments/staff-read.ts',
     name: 'noteStaffRead',
     verdict: 'logged',
@@ -640,7 +647,7 @@ describe('the source guard', () => {
     const start = text.indexOf('async function lookInto(');
     expect(start).toBeGreaterThan(0);
     const body = text.slice(start, text.indexOf('\n}\n', start));
-    const logged = body.indexOf("await opened(context, tenantId, 'tests_read')");
+    const logged = body.indexOf('await opened(context, tenantId, access)');
     expect(logged).toBeGreaterThan(0);
     expect(body.indexOf('noteStaffRead(')).toBeGreaterThan(logged);
     // The one call of it in `src/`, and the one place that opens a tenant to read its tests.
@@ -656,14 +663,14 @@ describe('the source guard', () => {
 
   it('no staff procedure runs the units of the experiments tick, whose openers are exempt', () => {
     const TICK =
-      /\b(closeTenantTests|closeAndLook|forgetTenant|mendIndexRows|experimentsPart|PLATFORM_TICK_STEPS|closingStep|purgeUnitsStep|upkeepStep|mendIndexStep)\b/;
+      /\b(closeTenantTests|closeAndLook|forgetTenant|mendIndexRows|experimentsPart|PLATFORM_TICK_STEPS|closingStep|purgeUnitsStep|upkeepStep|mendIndexStep|returnsStep|dueUnitsStep|verdictsStep|recheckStep|watchStep)\b/;
     const named = (f: SourceFile) =>
       TICK.test(f.text) || /experiments\/(close|tick|walk|steps\/)/.test(f.text);
     expect(
       files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
     ).toEqual([]);
-    // The folder is reached from the fleet alone (its tick, and the alert rule of TAB2's figures),
-    // apart from the four files of the staff API.
+    // The folder is reached from the fleet alone (its tick, and the alert rules of TAB2's figures and
+    // of TAB3, which read platform rows), apart from the files of the staff API.
     const importers = files.filter(
       (f) =>
         !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
@@ -675,20 +682,28 @@ describe('the source guard', () => {
     ]);
     const procedure = files.find((f) => f.rel === 'procedures/experiments.ts')?.text ?? '';
     expect(procedure.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)?.sort()).toEqual([
+      "from '../experiments/apply.ts'",
       "from '../experiments/baseline.ts'",
+      "from '../experiments/policy.ts'",
+      "from '../experiments/reason.ts'",
       "from '../experiments/report.ts'",
       "from '../experiments/staff-read.ts'",
       "from '../experiments/store.ts'",
     ]);
     const rules = files.find((f) => f.rel === 'fleet/alert-rules.ts')?.text ?? '';
     expect(rules.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)).toEqual([
+      "from '../experiments/alerts.ts'",
       "from '../experiments/figures.ts'",
     ]);
-    // None of the four opens a tenant outside the entry above, nor does the file of the rule.
-    for (const name of ['baseline', 'figures', 'report', 'store']) {
-      const file = files.find((f) => f.rel === `experiments/${name}.ts`);
-      expect(file, name).toBeDefined();
-      expect(OPENER.test(file?.text ?? ''), name).toBe(false);
+    // None of them opens a tenant outside the entry above, nor do the files of the rules and those
+    // they read with.
+    for (const name of [
+      ...['alerts', 'applies', 'apply', 'baseline', 'figures', 'policy', 'reason', 'report'],
+      ...['store', 'verdict'],
+    ]) {
+      const text = files.find((f) => f.rel === `experiments/${name}.ts`)?.text;
+      expect(text, name).toBeDefined();
+      expect(OPENER.test(text ?? ''), name).toBe(false);
     }
   });
 
@@ -1219,6 +1234,27 @@ const CASES: Case[] = [
     role: 'client',
     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
+  {
+    procedure: 'experiments.applies.list',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'experiments.decide',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({
+      ...{ tenantId: a.tenantId, testId: newId(), rev: 1 },
+      ...{ use: 'keep', reason: 'a logged decision' },
+    }),
+  },
+  {
+    procedure: 'experiments.undo',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, applyId: newId(), reason: 'a logged undo' }),
+  },
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
@@ -1738,13 +1774,19 @@ describe('fail closed', () => {
         ['experiments.events', { tenantId: d.tenantId, testId: newId() }],
         ['experiments.report', { tenantId: d.tenantId, testId: newId() }],
         ['experiments.forecast', { tenantId: d.tenantId, testId: newId() }],
+        ['experiments.applies.list', { tenantId: d.tenantId }],
+        [
+          'experiments.decide',
+          { tenantId: d.tenantId, testId: newId(), rev: 1, use: 'keep', reason: 'as a test' },
+        ],
+        ['experiments.undo', { tenantId: d.tenantId, applyId: newId(), reason: 'as a test' }],
       ] as const) {
         expect(await call(procedure, input), procedure).toBeGreaterThanOrEqual(500);
       }
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }
-    expect(tried).toBe(5);
+    expect(tried).toBe(8);
     // Nothing was opened, so nothing of the look was written: no row, no notification, no staff row.
     expect(opened.slice(from)).toEqual([]);
     expect(await inTenant()).toEqual([]);

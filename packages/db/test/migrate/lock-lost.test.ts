@@ -1,13 +1,13 @@
 // A run whose connection is cut at an exact place, between two statements: the driver opens a new
 // one without an error, and the advisory lock is gone. The driver is wrapped, so a case names the
 // statement after which the session ends; the run goes on once the driver has seen it.
-import type postgres from 'postgres';
+import postgres from 'postgres';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
 import { LockLostError, migrate } from '../../src/migrate.ts';
 import { runOnline } from '../../src/online.ts';
 import { closeConnections } from '../../src/testing.ts';
-import { cutHolder, dbEnv, ownDatabase, scratch } from './support.ts';
+import { cutHolder, dbEnv, dbUrl, ownDatabase, scratch } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -123,6 +123,46 @@ describe('a migration run that is cut between two statements', () => {
     expect(lost()).toBe(2);
     expect(cut.times).toBe(17);
   });
+
+  it('records what a database has only with the lock, also when it was cut during its dated parts', async () => {
+    const { s, lost, files } = make('migrate', "to_regclass('lifecycle.dated_tables')");
+    s.write('tenant', '0001_schema.sql', 'create schema $S;');
+    expect((await migrate({ ...files, all: true })).failed).toEqual([]);
+    expect(lost()).toBe(1);
+    const [row] = await s.sql.unsafe(
+      `select applied, latest from platform.database_versions where database_id = 'main'`,
+    );
+    expect({ ...row }).toEqual({ applied: 1, latest: '0001_schema.sql' });
+  });
+
+  it('waits for the lock within one limit, however often it loses it', async () => {
+    const { s, lost, files } = make('migrate', RECORDED, 2);
+    s.write('platform', '0001_schema.sql', 'create schema $S;');
+    // Each time another run takes the lock at once and holds it for three quarters of the limit.
+    const other = postgres(dbUrl(), { max: 1, onnotice: () => {} });
+    const key = 'hashtextextended($1, 0)';
+    const lock = `erp:migrate:${s.meta}`;
+    const freed: Promise<unknown>[] = [];
+    const end = cut.end;
+    cut.end = async () => {
+      await end();
+      await other.unsafe(`select pg_advisory_lock(${key})`, [lock]);
+      freed.push(
+        new Promise((r) => setTimeout(r, 1500)).then(() =>
+          other.unsafe(`select pg_advisory_unlock(${key})`, [lock]),
+        ),
+      );
+    };
+    try {
+      await expect(migrate({ ...files, all: true, lockWaitMs: 2000 })).rejects.toThrow(
+        'another run held its migration lock too long',
+      );
+      expect(lost()).toBe(2);
+    } finally {
+      await Promise.all(freed);
+      await other.end({ timeout: 5 });
+    }
+  }, 15_000);
 });
 
 describe('an online run that is cut between two steps', () => {

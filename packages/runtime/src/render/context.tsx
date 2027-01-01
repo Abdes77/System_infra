@@ -2,10 +2,11 @@
 // address) that `AppRuntime` provides, and the one of each open page (scope, variables, actions)
 // that `PageView` and `DrawerHost` provide.
 import type { ActionRunner, BlockRegistry, PageScope } from '@erp/blocks';
-import type { ResolvedConfig, ResolvedPage } from '@erp/config';
+import type { BlockNode, ResolvedConfig, ResolvedPage } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import { createContext, useContext } from 'react';
 import type { RuntimeApi } from '../data/index.ts';
+import type { PersonalLayer } from '../personal/usePersonal.ts';
 import type { RuntimeLocation } from './location.ts';
 
 export interface RuntimeShared {
@@ -19,6 +20,10 @@ export interface RuntimeShared {
   openable: ReadonlySet<string>;
   /** The builder's preview, also with "Live actions" and "View as": no operation runs in it. */
   preview?: true;
+  /** What the user made of the app for themselves; read by `usePersonal` alone. `config` stays the role's. */
+  personal?: PersonalLayer;
+  /** The root a page is drawn by, for what reads a page ahead; absent: its own. */
+  rootOf?(page: ResolvedPage): BlockNode;
 }
 
 export const RuntimeCtx = createContext<RuntimeShared | null>(null);

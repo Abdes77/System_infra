@@ -114,4 +114,6 @@ export interface AuthSession {
   pending: 'second-factor' | null;
   /** The normalised hostname the session was issued on (`auth.session.host`); null without one. */
   host: string | null;
+  /** The sign-in of its browser it belongs to (platform migration 1291); null: none is known. */
+  browserId?: string | null;
 }

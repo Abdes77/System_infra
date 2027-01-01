@@ -25,16 +25,21 @@ const fake = vi.hoisted(() => ({
   roots: [] as Root[],
   /** Called when the app is drawn for the first time. */
   onRender: null as (() => void) | null,
+  /** What stands in for the loading of the standard blocks' chunk; null: it just loads. */
+  blocks: null as (() => Promise<void>) | null,
   /** Every registry of block types that was made. */
   registries: [] as unknown[],
   /** The registry the builder was given. */
   builderRegistry: null as unknown,
+  /** The answer of `/api/signin/options`; null for none. */
+  options: null as Record<string, unknown> | null,
   serviceWorker: { register: null as unknown as ReturnType<typeof vi.fn> },
 }));
 
 const catalog = (lang: string) =>
   JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8')) as {
     auth: { workspaceSignIn: string; email: string };
+    shell: { error: string; refreshRequired: string };
   };
 const SENTENCE =
   "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address.";
@@ -194,8 +199,10 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = document.getElementById('root') as HTMLElement;
   fake.signedOut = false;
+  fake.options = null;
   fake.steps = [];
   fake.onRender = null;
+  fake.blocks = null;
   fake.registries = [];
   fake.builderRegistry = null;
   fake.serviceWorker.register = vi.fn(async () => {
@@ -221,6 +228,16 @@ beforeEach(() => {
         fake.registries.push(made);
         return made;
       },
+    };
+  });
+  vi.doMock('@erp/blocks/standard', async () => {
+    const actual =
+      await vi.importActual<typeof import('@erp/blocks/standard')>('@erp/blocks/standard');
+    return {
+      registerStandardBlocks: (registry: BlockRegistry) =>
+        fake.blocks
+          ? fake.blocks().then(() => actual.registerStandardBlocks(registry))
+          : actual.registerStandardBlocks(registry),
     };
   });
   vi.doMock('@erp/builder', async () => {
@@ -252,6 +269,9 @@ beforeEach(() => {
         fake.steps.push('learnHostKind');
         return new Response('{}', { status: 404 });
       }
+      if (fake.options && url.startsWith('/api/signin/options')) {
+        return new Response(JSON.stringify(fake.options), { status: 200 });
+      }
       const lang = /\/locales\/([\w-]+)\.json$/.exec(url)?.[1];
       return new Response(JSON.stringify(lang ? catalog(lang) : { colors: {} }), { status: 200 });
     }),
@@ -262,6 +282,7 @@ afterEach(async () => {
   for (const r of fake.roots.splice(0)) await act(async () => r.unmount());
   Reflect.deleteProperty(navigator, 'serviceWorker');
   vi.doUnmock('@erp/blocks');
+  vi.doUnmock('@erp/blocks/standard');
   vi.doUnmock('@erp/builder');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -314,6 +335,77 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     expect(fake.registries[0]).toBe(registry);
   });
 
+  it('draws the signed-in area once the standard blocks are there', async () => {
+    let arrive = () => {};
+    fake.blocks = () => new Promise((resolve) => (arrive = resolve));
+    const shown = () => root.querySelector('[data-slot="sidebar"]');
+    await mount('/settings/members');
+    await settle(30);
+    expect(shown()).toBeNull();
+    const { registry } = await import('../src/views/shell.tsx');
+    expect(registry.list()).toEqual([]);
+    await act(async () => arrive());
+    await until(() => expect(shown()).not.toBeNull());
+    expect(registry.get('text')?.type).toBe('text');
+  });
+
+  it('shows the sign-in page while the standard blocks are still loading', async () => {
+    fake.signedOut = true;
+    fake.blocks = () => new Promise(() => {});
+    await mount('/login');
+    await until(() => expect(signInForm()).not.toBeNull());
+  });
+
+  it('an app with blocks of its own starts also when the standard blocks cannot be loaded, and has both after the next try', async () => {
+    fake.signedOut = true;
+    fake.blocks = async () => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/standard.js');
+    };
+    const register = vi.fn((registry: BlockRegistry) => registry.register(note(registry)));
+    await mount('/login', { register, kind: 'workspace' });
+    await until(() => expect(signInForm()).not.toBeNull());
+    expect(register).not.toHaveBeenCalled();
+    fake.blocks = null;
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
+    expect(register).toHaveBeenCalledExactlyOnceWith(registry);
+    expect(registry.get('text')?.type).toBe('text');
+    expect(registry.get(TYPE)?.type).toBe(TYPE);
+  });
+
+  it('refuses to start with an own block that cannot be registered, and says why', async () => {
+    fake.signedOut = true;
+    const { mountClientApp } = await load('/login');
+    const register = () => {
+      throw new Error('the block is registered twice');
+    };
+    await expect(mountClientApp({ root, register, kind: 'workspace' })).rejects.toThrow(
+      'the block is registered twice',
+    );
+    // A later call tells the same, not that the standard blocks are there already.
+    const { loadBlocks } = await import('../src/views/shell.tsx');
+    await expect(loadBlocks()).rejects.toThrow('the block is registered twice');
+  });
+
+  it('says so when the standard blocks cannot be loaded, and loads them at the next try', async () => {
+    let tries = 0;
+    fake.blocks = async () => {
+      tries += 1;
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/standard.js');
+    };
+    await mount('/settings/members');
+    const said = () => root.querySelector('section[role="alert"]')?.textContent;
+    await until(() => expect(said()).toContain(catalog('en').shell.error));
+    // The prompt to load the page anew: the way out where the browser keeps the failed import.
+    await until(() => expect(root.textContent).toContain(catalog('en').shell.refreshRequired));
+    expect(root.querySelector('[data-slot="sidebar"]')).toBeNull();
+    expect(tries).toBeGreaterThan(0);
+    fake.blocks = null;
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
+    expect(registry.get('text')?.type).toBe('text');
+  });
+
   it('main.tsx starts the client: the standard blocks, a service worker, no sentence at sign-in', async () => {
     fake.signedOut = true;
     window.history.replaceState(null, '', '/login');
@@ -343,13 +435,26 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await until(() => expect(prompt()).not.toBeNull());
   });
 
+  it.each([
+    'Failed to fetch dynamically imported module: /assets/x.js',
+    'error loading dynamically imported module: /assets/x.js',
+    'Importing a module script failed.',
+    "'text/html' is not a valid JavaScript MIME type.",
+  ])('takes "%s" for a file that did not come', async (message) => {
+    const { isChunkLoadError } = await import('../src/pwa/chunk-errors.ts');
+    expect(isChunkLoadError(new TypeError(message))).toBe(true);
+    expect(isChunkLoadError(new TypeError('x is not a function'))).toBe(false);
+  });
+
   it('a workspace app registers no service worker and says at sign-in where the other ways are', async () => {
     fake.signedOut = true;
     await mount('/login', { kind: 'workspace' });
     await until(() => expect(signInForm()).not.toBeNull());
     expect(sentence()?.textContent).toBe(SENTENCE);
-    // Below the form, not in it.
-    expect(signInForm()?.nextElementSibling).toBe(sentence());
+    // Directly under the card, not in it or in the form.
+    const card = signInForm()?.closest('[data-slot="card"]');
+    expect(card).toBeTruthy();
+    expect(card?.nextElementSibling).toBe(sentence());
     expect(fake.serviceWorker.register).not.toHaveBeenCalled();
     expect(fake.steps).toEqual(['learnHostKind', 'render', 'watchChunkErrors']);
 
@@ -363,6 +468,37 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await until(() => expect(sentence()?.textContent).toBe(other));
     expect(document.documentElement.dir).toBe('rtl');
   });
+
+  it.each([
+    ['client', 3],
+    ['workspace', 0],
+  ] as const)(
+    'a %s app has %i links to the methods of the platform address',
+    async (kind, links) => {
+      fake.signedOut = true;
+      vi.stubGlobal('PublicKeyCredential', class {});
+      fake.options = {
+        methods: ['email-code', 'password', 'passkey', 'google', 'microsoft'],
+        workspaceMethods: null,
+        secondFactor: 'optional',
+        remember: false,
+        authenticator: true,
+        platformUrl: 'https://app.example.com',
+        platformDomain: 'app.example.com',
+        workspace: { tenantId: 't1', host: 'acme.example.com', name: 'Acme' },
+        session: 'none',
+        sso: [],
+      };
+      await mount('/login', { kind });
+      // What is typed is offered in both: the answer has arrived.
+      const named = (text: string) =>
+        [...root.querySelectorAll('button')].filter((b) => b.textContent === text);
+      await until(() => expect(named('Use a password')).toHaveLength(1));
+      expect(named('Send code')).toHaveLength(1);
+      expect(root.querySelectorAll('a[href^="https://app.example.com/login"]')).toHaveLength(links);
+      expect(root.querySelectorAll('a')).toHaveLength(links);
+    },
+  );
 
   it('refuses a second mount, also while the first is still starting', async () => {
     fake.signedOut = true;

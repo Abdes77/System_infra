@@ -382,3 +382,44 @@ describe('a menu a member arranged', () => {
     ]);
   });
 });
+
+describe('menuOf with the deeper containers as the member arranged them', () => {
+  const navigation = [
+    item('a', 'A', 'a'),
+    item('group', 'Group', undefined, [item('b', 'B', 'b'), item('c', 'C', 'c')]),
+  ];
+  /** Leaves out everything inside a group. */
+  const without = (items: readonly ResolvedNavItem[]) =>
+    items.map((i) => ({ ...i, children: [] as ResolvedNavItem[] }));
+
+  it('asks once, with the full navigation, and draws what it is answered', () => {
+    const asked: unknown[] = [];
+    const laid = (items: readonly ResolvedNavItem[]) => {
+      asked.push(items);
+      return items.map((i) => ({ ...i, children: [...i.children].reverse() }));
+    };
+    expect(drawn(menu(navigation, undefined, { laid }))).toEqual([
+      '[main]',
+      'A -> /p/a',
+      'Group',
+      '  C -> /p/c',
+      '  B -> /p/b',
+    ]);
+    expect(asked).toEqual([navigation]);
+    expect(asked[0]).toBe(navigation);
+  });
+
+  it('knows the locked modules of what was left out, and gives their entries no place of their own', () => {
+    const answer = shellOf([entry('inbox'), locked('calendar', { pageId: 'c' })]);
+    expect(drawn(menu(navigation, answer, { laid: without }))).toEqual([
+      '[main]',
+      'A -> /p/a',
+      'inbox -> /inbox',
+    ]);
+  });
+
+  it('is the menu without it when it answers what it was given', () => {
+    const answer = shellOf([entry('inbox'), locked('calendar', { pageId: 'c' }), settings]);
+    expect(menu(navigation, answer, { laid: (items) => items })).toEqual(menu(navigation, answer));
+  });
+});

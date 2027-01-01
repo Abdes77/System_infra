@@ -81,6 +81,10 @@ vi.mock('@erp/db', async (original) => {
         return fn({ query: async () => [] });
       },
     }),
+    closeTenantToChanges: async (tenantId: string) => {
+      fakes.events.push(`close:${tenantId}`);
+      return true;
+    },
     purgeTenantData: async (tenantId: string) => {
       fakes.events.push(`purge:${tenantId}`);
     },
@@ -247,9 +251,10 @@ describe('the object store in the tenant export', () => {
 });
 
 describe('the object store in the tenant deletion', () => {
-  it('removes the objects of the tenant before its rows', async () => {
+  it('closes the tenant first, then removes its objects before its rows', async () => {
     await deleteTenant(TENANT.toUpperCase());
     expect(fakes.events).toEqual([
+      `close:${TENANT.toUpperCase()}`,
       `objects:${TENANT}`,
       `purge:${TENANT.toUpperCase()}`,
       'platform',
@@ -265,12 +270,17 @@ describe('the object store in the tenant deletion', () => {
       },
     };
     await expect(deleteTenant(TENANT)).rejects.toThrow('remove failed');
-    expect(fakes.events).toEqual([]);
+    expect(fakes.events).toEqual([`close:${TENANT}`]);
   });
 
   it('deletes the rows when there is no object store', async () => {
     fakes.store = null;
     await deleteTenant(TENANT);
-    expect(fakes.events).toEqual([`purge:${TENANT}`, 'platform', `look:${TENANT}`]);
+    expect(fakes.events).toEqual([
+      `close:${TENANT}`,
+      `purge:${TENANT}`,
+      'platform',
+      `look:${TENANT}`,
+    ]);
   });
 });

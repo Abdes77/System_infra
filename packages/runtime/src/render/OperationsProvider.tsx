@@ -1,6 +1,7 @@
 // Gives the blocks `BlockRuntime.modules` (design part 60, 4.3) where the client can call a procedure
 // by its path: which operations there are for this person, and the run of one, which knows the open
-// page it is for. What other parts of the runtime put into `modules` stays as it is.
+// page it is for. They are laid over the `modules` of `RuntimeDataProvider` (`data/modules.ts`), whose
+// views stay as they are; where it gives none, there are no operations either.
 //
 // The press is settled here, in the tick in which it happens: whose it is, a copy of what it was
 // given, and that it runs once. The run itself (`data/modules-run.ts`) is loaded with the first one.
@@ -26,7 +27,6 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { ownCache, ownerOf } from '../data/cache.ts';
-import type { RuntimeApi } from '../data/index.ts';
 import { ME_KEY } from '../data/keys.ts';
 import {
   clientCatalogue,
@@ -34,7 +34,6 @@ import {
   operationAccess,
   operationsStore,
   type PersonRights,
-  withOperations,
 } from '../data/modules-operations.ts';
 import type { CallingApi, Press, RunAround, RunParts } from '../data/modules-run.ts';
 import { type RuntimeShared, useRuntime } from './context.tsx';
@@ -114,10 +113,7 @@ const runOfBlocks =
   (name, args, opts) =>
     run(name, args, { row: opts?.row, version: opts?.version });
 
-/** A bare oRPC client answers any property (`RuntimeApi.call`). */
-const canCall = (api: RuntimeApi): api is CallingApi => Object.hasOwn(api, 'call');
-
-const NO_RIGHTS: PersonRights = { features: [], grants: {} };
+const NO_RIGHTS: PersonRights = { features: [] };
 
 const NO_PARTS: RunParts = {};
 
@@ -142,12 +138,12 @@ export function OperationsProvider({
   const blocks = useBlockRuntime('OperationsProvider');
   const client = useQueryClient();
   const { i18n } = useTranslation();
-  const calls = canCall(api);
   // Only looks: `RuntimeDataProvider` reads `me.get`, and draws its children once it has answered.
   const me = useQuery({ queryKey: ME_KEY, queryFn: () => api.me.get(), enabled: false });
   const { features, grants } = me.data ?? NO_RIGHTS;
   const store = operationsStore(catalogue);
   const operations = useSyncExternalStore(store.subscribe, store.get);
+  // There only for a client with a `call` of its own, and for a person who is known.
   const there = blocks.modules;
   const around = useRef<Around>(null);
   around.current = {
@@ -163,17 +159,16 @@ export function OperationsProvider({
   const runFor = given ?? ownRun;
   const modules = useMemo(
     () =>
-      calls
-        ? withOperations(there, {
-            operation: operationAccess(store, operations, { features, grants }),
-            run: runOfBlocks(runFor(NO_PAGE)),
-          })
-        : undefined,
-    [calls, there, store, operations, features, grants, runFor],
+      there && {
+        ...there,
+        operation: operationAccess(store, operations, { features, grants }),
+        run: runOfBlocks(runFor(NO_PAGE)),
+      },
+    [there, store, operations, features, grants, runFor],
   );
   const value = useMemo(() => (modules ? { ...blocks, modules } : blocks), [blocks, modules]);
   return (
-    <RunCtx.Provider value={calls ? runFor : null}>
+    <RunCtx.Provider value={there ? runFor : null}>
       <BlockRuntimeContext.Provider value={value}>{children}</BlockRuntimeContext.Provider>
     </RunCtx.Provider>
   );

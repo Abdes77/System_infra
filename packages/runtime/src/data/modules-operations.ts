@@ -12,17 +12,18 @@ import type {
 /** Gives the entries of a catalogue. */
 export type LoadCatalogue = () => Promise<readonly CatalogueEntry[]>;
 
-/** The catalogue of the tenant app. */
+/** The catalogue of the tenant app; the views (`modules.ts`) read the same one through this. */
 export const clientCatalogue: LoadCatalogue = async () => {
   const { default: entries } = await import('@erp/module-registry/catalogue.json');
   // The generator wrote the file from these types; TypeScript reads `kind` in it as `string`.
   return entries as unknown as CatalogueEntry[];
 };
 
-/** What `me.get` says of a person's rights. */
+/** What `me.get` says of a person's rights; no `grants` counts as none. */
 export interface PersonRights {
+  /** The tenant's feature keys. */
   readonly features: readonly string[];
-  readonly grants: Readonly<Partial<Record<string, boolean>>>;
+  readonly grants?: Readonly<Partial<Record<string, boolean>>> | undefined;
 }
 
 /** An operation: its entry, and the part of it a block may know. */
@@ -107,8 +108,11 @@ export function operationsStore(load: LoadCatalogue): OperationsStore {
   return store;
 }
 
-/** Whether the person may use the part. Nobody may who lacks the key, or where it names none. */
-function mayUse(part: CatalogueRights, { features, grants }: PersonRights): boolean {
+/**
+ * Whether the person may use the part, a view or an operation. Nobody may who lacks the key, or where
+ * it names none. It is comfort: the server refuses on its own.
+ */
+export function mayUse(part: CatalogueRights, { features, grants = {} }: PersonRights): boolean {
   const { feature, grant, permission } = part;
   if (feature === undefined || !features.includes(feature)) return false;
   // A right of the staff, of which `me.get` of a tenant says nothing.
@@ -144,39 +148,4 @@ export function operationAccess(
     }
     return operationFor(operations, name, rights)?.info ?? null;
   };
-}
-
-const nothing = () => {};
-const ROWS: ReturnType<ModulesAccess['useRows']> = Object.freeze({
-  status: 'unavailable',
-  rows: [],
-  hidden: [],
-  error: null,
-  hasMore: false,
-  loadMore: nothing,
-  refetch: nothing,
-});
-const ROW: ReturnType<ModulesAccess['useOne']> = Object.freeze({
-  status: 'unavailable',
-  row: null,
-  hidden: [],
-  error: null,
-  refetch: nothing,
-});
-
-/** What nobody fills yet, as the hooks of `@erp/blocks` answer without modules. */
-const UNAVAILABLE: Omit<ModulesAccess, 'operation' | 'run'> = {
-  view: () => null,
-  useRows: () => ROWS,
-  useOne: () => ROW,
-  settings: () => null,
-  settingsHref: () => null,
-};
-
-/** `there`, what other parts of the runtime gave already, with the two members of operations. */
-export function withOperations(
-  there: Partial<ModulesAccess> | undefined,
-  own: Pick<ModulesAccess, 'operation' | 'run'>,
-): ModulesAccess {
-  return { ...UNAVAILABLE, ...there, ...own };
 }

@@ -161,6 +161,61 @@ describe('a closed tenant', () => {
     expect(sent()).toEqual([{ tenantId: 't1', reason: 'x', expectedClosedAt: CLOSED_AT }]);
   });
 
+  it.each([
+    ['ends', { ended: false, at: '2026-12-20T10:00:00.000Z' }],
+    ['ended', { ended: true, at: null }],
+    // Over, and a debt decides: no day is answered, so none is named.
+    ['ended', { ended: false, at: null, cancelled: true }],
+  ] as const)(
+    'says before it opens what happens to its payment: %s',
+    async (what, subscription) => {
+      stored = closed({
+        reopen: { needsUntil: false, deletionStarted: false },
+        billing: { locked: true, pastDueSince: null, subscription } as never,
+      });
+      const host = await draw();
+      await click(button(host, tx('reopen.open')));
+      const text = dialog().querySelector('[data-slot="reopen-payment"]')?.textContent ?? '';
+      const [before = '', after = ''] = tx(`reopen.payment.${what}`).split('{{when}}');
+      expect(text.startsWith(before) && text.endsWith(after)).toBe(true);
+      expect(text).not.toContain('{{');
+      if (what === 'ends') expect(text).toContain('2026');
+      expect(accessProblems(dialog())).toEqual([]);
+    },
+  );
+
+  it.each(['goes_on', 'ends', 'ended', 'pending'])(
+    'says after it opened what became of its subscription: %s',
+    async (subscription) => {
+      stored = closed({ reopen: { needsUntil: false, deletionStarted: false } });
+      reopened = async () => ({ id: 't1', subscription });
+      const host = await draw();
+      await click(button(host, tx('reopen.open')));
+      await type(reason(), 'x');
+      await click(confirm());
+      expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
+        `${tx('reopen.said')} ${tx(`reopen.after.${subscription}`)}`,
+      );
+    },
+  );
+
+  it.each(['ended', undefined])(
+    'that stays shut says that nobody can use it yet, not that it reaches its members (%s)',
+    async (subscription) => {
+      stored = closed({ reopen: { needsUntil: false, deletionStarted: false } });
+      reopened = async () => ({ id: 't1', shut: true, subscription });
+      const host = await draw();
+      await click(button(host, tx('reopen.open')));
+      expect(dialog().textContent).not.toContain('Billing tab does not show');
+      await type(reason(), 'x');
+      await click(confirm());
+      const after = subscription ? ` ${tx(`reopen.after.${subscription}`)}` : '';
+      expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
+        `${tx('reopen.saidShut')}${after}`,
+      );
+    },
+  );
+
   it('whose deletion has begun says so and has no button, nor has a role that may not close', async () => {
     stored = closed({ reopen: { needsUntil: true, deletionStarted: true } });
     let host = await draw();
@@ -279,4 +334,34 @@ describe('a closed tenant', () => {
     );
     expect(page.host.textContent).toBe('');
   });
+});
+
+describe('closing a tenant', () => {
+  const YES = () => button(dialog(), tx('close.confirm'));
+  const open = () => closed({ status: 'active', closedAt: null, reopen: null });
+
+  it('says what happens to the payment before it is done', async () => {
+    const host = await draw(open());
+    await click(button(host, tx('close.open')));
+    expect(dialog().querySelector('[data-slot="close-payment"]')?.textContent).toBe(
+      tx('close.payment'),
+    );
+    expect(accessProblems(dialog())).toEqual([]);
+  });
+
+  it.each(['stripe_no_answer', 'stripe_refused', 'stripe_not_found', 'subscription_changed'])(
+    'says why when the server refuses: %s',
+    async (why) => {
+      const others = link.answer;
+      link.answer = async (path, input) => {
+        if (path !== 'tenants.close') return others?.(path, input);
+        throw refusal('CONFLICT', { reason: why, fields: ['sub_1'] });
+      };
+      const host = await draw(open());
+      await click(button(host, tx('close.open')));
+      await click(YES());
+      expect(problem()).toBe(tx(`close.refused.${why}`).replace('{{subscription}}', 'sub_1'));
+      expect(YES().disabled).toBe(false);
+    },
+  );
 });

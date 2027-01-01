@@ -1,7 +1,7 @@
 // The platform home of the tests (TAB1S05), where no story tells it: who may start and with what,
 // each refusal of a create, calls at the same moment, what the events and audit rows hold, the times
 // that are stored, and a stored test read and written (`row.ts`).
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, platformApiIn, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import type { TestInput, TestState } from '@erp/experiments';
@@ -18,9 +18,12 @@ import {
   testRowOf,
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { passGatesForTests } from '../../../server/src/experiments/gates.ts';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
-import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import {
+  standIns,
+  standInUses,
+  useStandInKinds,
+} from '../../../server/test/experiments/stand-in-kinds.ts';
 import {
   createPlatformTest,
   readPlatformTest,
@@ -37,6 +40,23 @@ vi.hoisted(() => vi.resetModules());
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();
+});
+
+/** The gate a case put in the place of a real one, for what the home does with its answer or meanwhile. */
+const gates = vi.hoisted(() => ({
+  opened: {} as Partial<
+    Pick<typeof import('../../../server/src/experiments/gates.ts'), 'startGate' | 'stageGate'>
+  >,
+}));
+vi.mock('../../../server/src/experiments/gates.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../server/src/experiments/gates.ts')>();
+  const { opened } = gates;
+  const { startGate, stageGate } = real;
+  return {
+    ...real,
+    startGate: (...args: Parameters<typeof startGate>) => (opened.startGate ?? startGate)(...args),
+    stageGate: (...args: Parameters<typeof stageGate>) => (opened.stageGate ?? stageGate)(...args),
+  };
 });
 
 const db = authDb('admin');
@@ -57,19 +77,18 @@ const past = (ms: number) => new Date(Date.now() - ms);
 
 const made: string[] = [];
 let undoKinds: () => void;
-const openedGates: (() => void)[] = [];
 beforeAll(() => {
   undoKinds = useStandInKinds();
 });
 afterEach(() => {
-  for (const undo of openedGates.splice(0)) undo();
+  gates.opened.startGate = undefined;
+  gates.opened.stageGate = undefined;
 });
 afterAll(async () => {
   undoKinds();
   await deleteTests(made);
 });
-const openGate = (...args: Parameters<typeof passGatesForTests>) =>
-  openedGates.push(passGatesForTests(...args));
+const openGate = (gate: typeof gates.opened) => Object.assign(gates.opened, gate);
 
 async function create(over: Partial<TestInput> = {}, by: By = STAFF, kind = KIND): Promise<string> {
   const { testId } = await db.transaction((tx) =>
@@ -249,15 +268,31 @@ describe('start', () => {
   it('asks the gate in its own transaction and stores what the gate answers', async () => {
     const id = await create();
     const asked: unknown[] = [];
-    openGate(KIND, {
-      start: async (test, run) => {
-        const [row] = (await run?.tx.query('select pg_current_xact_id_if_assigned() as tx')) ?? [];
-        asked.push({ test, by: run?.by, confirm: run?.confirm, assigned: row?.tx !== null });
-        return { ok: true, limitsRev: 7, waived: ['price.floor', 'price.top'] };
-      },
-    });
     const before = await read(id);
-    await start(id);
+    await db.transaction(async (tx) => {
+      openGate({
+        startGate: async (test, run) => {
+          const [row] = await tx.query('select pg_current_xact_id_if_assigned() as tx');
+          asked.push({ test, by: run.by, confirm: run.confirm, assigned: row?.tx !== null });
+          // Seen by the reads of the gate alone: nobody else sees a row that is not committed.
+          const kind = `gate_${id.replaceAll('-', '')}`;
+          const scope = `kind:${kind}`;
+          await tx.query(
+            `insert into platform.experiment_switches (scope, off, reason, set_by)
+             values ($1, true, 'a case of store.test', $2::uuid)`,
+            [scope, staffId],
+          );
+          const { read } = run;
+          expect(
+            read.scope === 'platform' && (await read.platform.experiment_off(kind, null)),
+          ).toBe(true);
+          expect(await platformApiIn(db).experiment_off(kind, null)).toBe(false);
+          await tx.query('delete from platform.experiment_switches where scope = $1', [scope]);
+          return { ok: true, limitsRev: 7, waived: ['price.floor', 'price.top'] };
+        },
+      });
+      await startPlatformTest(tx, id, STAFF, { codes: [], rev: 1 });
+    });
     const { versions, stages, goals } = before;
     const question: GateTest = {
       id,
@@ -285,7 +320,7 @@ describe('start', () => {
   it('hands on the refusal of a gate with its detail', async () => {
     const id = await create();
     const no = { ok: false, code: 'limits_missing', detail: { codes: ['price.floor'] } } as const;
-    openGate(KIND, { start: async () => no });
+    openGate({ startGate: async () => no });
     expect(await refusal(start(id))).toMatchObject({ code: no.code, detail: no.detail });
     expect(await read(id)).toMatchObject({ state: 'draft', rev: 1 });
   });
@@ -293,7 +328,6 @@ describe('start', () => {
   it('follows a kind that changed since the draft was written', async () => {
     const key = 'store_test.changing';
     const kind = { ...standIns().platform, key };
-    openGate(key);
     defineTestKind(kind);
     try {
       const id = await create({}, STAFF, key);
@@ -328,6 +362,8 @@ describe('a start whose snapshot is older than the start of another test of the 
     const subject = newId();
     const first = await create({ subject });
     const second = await create({ subject });
+    // The real gate locks rows of the list, which that old snapshot may not hold either.
+    openGate({ startGate: async () => ({ ok: true }) });
     const late = db.transaction(async (tx) => {
       await tx.query('set transaction isolation level repeatable read');
       await readPlatformTest(tx, second);
@@ -345,8 +381,8 @@ describe('shares', () => {
     expect(await shares(id, { a: 8000, b: 2000 }, undefined, AI)).toEqual({ stage: 2 });
     const before = [await read(id), await events(id), await audits(id)];
     let asked = 0;
-    openGate(KIND, {
-      stage: async () => {
+    openGate({
+      stageGate: async () => {
         asked += 1;
         return { ok: true };
       },
@@ -361,8 +397,8 @@ describe('shares', () => {
 
   it('refused by the gate make no stage', async () => {
     const id = await running();
-    openGate(KIND, {
-      stage: async (test, next, by) => ({
+    openGate({
+      stageGate: async (test, next, by) => ({
         ok: false,
         code: 'share_limit',
         detail: { rev: test.rev, b: next.b ?? 0, origin: by.origin },
@@ -481,8 +517,8 @@ describe('at the same moment', () => {
   it('a replace waits for a start and is refused', async () => {
     const id = await create();
     let replace: Promise<unknown> | undefined;
-    openGate(KIND, {
-      start: async () => {
+    openGate({
+      startGate: async () => {
         replace = db.transaction((tx) =>
           replacePlatformDraft(tx, id, 1, testInput(KIND, { name: 'Too late' }), STAFF),
         );
@@ -519,8 +555,8 @@ describe('at the same moment', () => {
   it('a second stage and a stop wait for a stage, and all three stand', async () => {
     const id = await running();
     const waiting: Promise<unknown>[] = [];
-    openGate(KIND, {
-      stage: async () => {
+    openGate({
+      stageGate: async () => {
         if (waiting.length === 0) {
           waiting.push(shares(id, { a: 7000, b: 3000 }));
           await somebodyWaits();
@@ -532,8 +568,8 @@ describe('at the same moment', () => {
     expect(await waiting[0]).toEqual({ stage: 3 });
 
     let stopped: Promise<unknown> | undefined;
-    openGate(KIND, {
-      stage: async () => {
+    openGate({
+      stageGate: async () => {
         stopped = stop(id);
         await somebodyWaits();
         return { ok: true };
@@ -549,8 +585,8 @@ describe('at the same moment', () => {
   it('a stage and a stop that name the rev they saw are refused after they waited', async () => {
     const id = await running();
     const late: Promise<unknown>[] = [];
-    openGate(KIND, {
-      stage: async () => {
+    openGate({
+      stageGate: async () => {
         late.push(
           db.transaction((tx) =>
             setPlatformShares(tx, id, { a: 6000, b: 4000 }, KIND_ITSELF, undefined, 2),
@@ -569,8 +605,8 @@ describe('at the same moment', () => {
 
   it('a row that moved on without the lock is not written', async () => {
     const id = await create();
-    openGate(KIND, {
-      start: async () => {
+    openGate({
+      startGate: async () => {
         await db.transaction((tx) =>
           replacePlatformDraft(tx, id, 1, testInput(KIND, { name: 'In between' }), STAFF),
         );
@@ -661,14 +697,13 @@ describe('what is written beside a move', () => {
 
   it('holds nothing of what is tested', async () => {
     const mark = `mark${newId()}`;
+    const old = { ref: `${mark} ref`, content: { [mark]: mark } };
+    standInUses(`${mark} subject`, old);
     const id = await everyMove(AI, {
       key: `${mark} key`,
       subject: `${mark} subject`,
       name: `${mark} name`,
-      versions: [
-        { ref: `${mark} ref`, content: { [mark]: mark } },
-        { ref: `${mark} other`, content: mark },
-      ],
+      versions: [old, { ref: `${mark} other`, content: mark }],
       goals: [goal(`${mark} goal`)],
     });
     expect(JSON.stringify(await read(id))).toContain(mark);
@@ -747,6 +782,7 @@ describe('row.ts', () => {
     rev: 11,
     createdAt: past(3 * DAY).toISOString(),
     updatedAt: past(6 * HOUR).toISOString(),
+    returnWanted: 'floor',
   });
   const EMPTY: Partial<TestRow> = {
     key: null,
@@ -765,6 +801,7 @@ describe('row.ts', () => {
     watchFrom: null,
     watchedUntil: null,
     endedAt: null,
+    returnWanted: null,
   };
 
   it.each([
@@ -822,7 +859,7 @@ describe('row.ts', () => {
           intakeUntil: test.intakeUntil,
           watchedUntil: test.watchedUntil,
           limitsRev: 3,
-          returnWanted: null,
+          returnWanted: 'floor',
           rev: 11,
           waived: test.waived,
         });

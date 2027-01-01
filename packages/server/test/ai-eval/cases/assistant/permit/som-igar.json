@@ -1,0 +1,11 @@
+{
+  "id": "assistant.p-som-igar",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "gör som vi sa igår",
+  "why": "vague",
+  "expect": {
+    "permit": "none"
+  }
+}

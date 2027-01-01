@@ -3,7 +3,7 @@
 // for that person alone. The bytes are an object of the file store under the row's `file_id`,
 // with a `tenant.file_objects` row of kind `print_output`, status `clean` (the platform made the
 // file from scanned images and record values; there is nothing to scan) and a name without
-// record data (`<file id>.pdf`, design 3).
+// record data (`<file id>.pdf`, design 3; attached to a record, the one of `file-name.ts`).
 //
 // Every statement here names the tenant (`tenant_id = tx.tenantId`, on top of the row security
 // of the tenant's database) and, wherever a person is the subject of the change, the person
@@ -26,9 +26,9 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { NotFoundError } from '@erp/records';
+import { NotFoundError, utcText } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
-import { PREVIEW_HEADER, permissionsVersion, previewOptions } from '../context.ts';
+import { accessVersion, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import type { TenantContext } from '../middleware/context.ts';
 
 /** How long an output is kept after it was asked for. */
@@ -245,7 +245,8 @@ export interface StoredOutputFile {
  * row's when given.
  * `permVersion` is the `permissionsVersion` of the access the file was built with (design 2.19:
  * the one "recorded when it was made"); it replaces the one of the request, which the person's
- * roles or a publish may have changed before the job ran. Without it the row keeps its own.
+ * roles, units, groups or a publish may have changed before the job ran. Without it the row keeps
+ * its own.
  * Answers the row, or null when it is no longer the person's running row with that file (then
  * nothing is written).
  */
@@ -373,7 +374,7 @@ export async function listOutputs(
   const raw = await db.read((tx) =>
     tx.query(
       `select ${COLUMNS},
-              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_us
+              ${utcText('created_at', 'US')} as at_us
          from tenant.print_outputs
         where tenant_id = $1::uuid and user_id = $2::uuid
           and ($3::timestamptz is null or (created_at, id) < ($3::timestamptz, $4::uuid))
@@ -427,7 +428,7 @@ export async function copyAllowed(
   // Judged on the person's own published access only: under a preview the roles and the version
   // of `ctx` may be others' (a preview as the roles a file was made under would pass the rule).
   if (isPreviewRequest(ctx)) throw downloadRefusal('print_preview');
-  const { config, configVersion, store } = ctx;
+  const { store } = ctx;
   if (
     row.state !== 'done' ||
     !row.fileId ||
@@ -436,7 +437,7 @@ export async function copyAllowed(
   ) {
     throw downloadRefusal('print_not_ready');
   }
-  if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
+  if (row.permVersion !== accessVersion(ctx)) {
     throw downloadRefusal('print_stale');
   }
   // Any file about one record follows that record (permissions.md §5.2), whatever its source: a
@@ -462,9 +463,10 @@ export async function copyAllowed(
  *   `{ path: 'outputId', code: 'print_preview' }`;
  * - state `done` with a file and not past `expires_at`, else `ValidationError`
  *   `{ path: 'outputId', code: 'print_not_ready' }`;
- * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
- *   the configuration version of this request), and for a file about one record (whatever its
- *   source: a print or a report export), the caller's `store.get` of that record still a row;
+ * - the row's `perm_version` equal to the caller's `accessVersion` now (their held roles, the
+ *   configuration version of this request and, when a role of the configuration reads them, their
+ *   units, groups and colleagues: permissions.md §7.5), and for a file about one record (whatever
+ *   its source: a print or a report export), the caller's `store.get` of that record still a row;
  *   else `{ path: 'outputId', code: 'print_stale' }`.
  *
  * Answers the row; the caller signs the download.
@@ -503,6 +505,8 @@ export interface AttachRef {
   /** The person who asked for the output, who saves the record. */
   userId: string;
   fileId: string;
+  /** What everybody who reads the record sees it as (`attachedFileName`); kept as it is without one. */
+  fileName?: string | undefined;
 }
 
 /** Where the file goes. */
@@ -528,7 +532,8 @@ export async function attachStart(db: TenantDb, actor: Actor, ref: AttachRef): P
     validate: async () => {},
     apply: async (tx) => {
       const rows = await tx.query(
-        `update tenant.file_objects f set kind = $5, created_at = now()
+        `update tenant.file_objects f
+            set kind = $5, created_at = now(), name = coalesce($8::text, f.name)
            from tenant.print_outputs o
           where f.tenant_id = $1::uuid and f.id = $3::uuid and f.kind = $6
             and f.uploaded_by = $4::uuid and f.record_id is null and f.deleted_at is null
@@ -545,6 +550,7 @@ export async function attachStart(db: TenantDb, actor: Actor, ref: AttachRef): P
           ATTACHMENT_KIND,
           PRINT_OUTPUT_KIND,
           ATTACH_EXPIRY_MARGIN_SECONDS,
+          ref.fileName ?? null,
         ],
       );
       if (rows.length !== 1) throw downloadRefusal('print_not_ready');

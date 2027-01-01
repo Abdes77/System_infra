@@ -13,7 +13,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as { __APP_ENV__?: string }).__APP_ENV__ = 'production';
 
-const fake = vi.hoisted(() => ({ permissions: [] as string[], roleKey: 'owner' }));
+const fake = vi.hoisted(() => ({
+  permissions: [] as string[],
+  roleKey: 'owner',
+  navigate: vi.fn(async () => {}),
+}));
 
 vi.mock('../api', () => ({
   meQuery: () => ({
@@ -29,7 +33,7 @@ vi.mock('../api', () => ({
 
 vi.mock('@tanstack/react-router', () => ({
   Outlet: () => null,
-  useRouter: () => ({ navigate: async () => {} }),
+  useRouter: () => ({ navigate: fake.navigate }),
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: '/tenants' } }),
 }));
@@ -194,6 +198,19 @@ describe('the sidebar of the admin app', () => {
   it('offers Email without a condition because its page needs the permission of staff.me', () => {
     expect(permissionOf('emailOps.domains')).toBe(permissionOf('staff.me'));
     expect(permissionOf('emailOps.paused')).toBe(permissionOf('staff.me'));
+  });
+
+  it('offers "Your passkeys" in the user menu of every role', async () => {
+    await entries([]);
+    await act(async () => {
+      host
+        .querySelector('[data-slot="user-menu"]')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((item) => item.textContent)).toEqual(['Your passkeys', 'Sign out']);
+    await act(async () => items[0]?.click());
+    expect(fake.navigate).toHaveBeenCalledWith({ to: '/passkeys' });
   });
 
   it('labels Billing policies from the catalog', async () => {

@@ -2,7 +2,7 @@
 // QU23.35 to QU23.37): the picker's list of the draft's roles, which hands their audience on, and
 // the one paragraph that says what follows from the choice. Without a portal role in the draft, or
 // without the feature `portal`, nothing is said and nothing more is worked out.
-import type { LiveObject } from '@erp/config';
+import { isPortalRole, type LiveObject } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { useBuilder } from './context.tsx';
 import type { RolePickerRole } from './forms/RolePicker.tsx';
@@ -15,13 +15,13 @@ export function rolePickerRoles(objects: readonly LiveObject[]): RolePickerRole[
     id: r.id,
     key: r.key,
     name: r.body.name,
-    ...(r.body.audience === 'portal' ? { audience: r.body.audience } : {}),
+    ...(isPortalRole(r.body) ? { audience: r.body.audience } : {}),
   }));
 }
 
 /** The roles of the draft for the customers of the portal. */
 export function portalRolesIn(objects: readonly LiveObject[]): RoleObject[] {
-  return rolesOf(objects).filter((r) => r.body.audience === 'portal');
+  return rolesOf(objects).filter((r) => isPortalRole(r.body));
 }
 
 /**
@@ -35,7 +35,7 @@ export function useNamedNote(
   const { t } = useTranslation('builder');
   const on = useBuilder().features.includes(PORTAL_FEATURE);
   if (!on) return undefined;
-  const portal = roles.filter((r) => r.audience === 'portal');
+  const portal = roles.filter(isPortalRole);
   if (portal.length === 0) return undefined;
   return portal.some((r) => chosen.includes(r.id)) ? t('portal.named') : t('portal.none');
 }

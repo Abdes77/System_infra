@@ -13,6 +13,10 @@ import {
   listKey,
   meetingsPrefix,
   orgUnitsKey,
+  printEmailKey,
+  printOutputKey,
+  printPreviewKey,
+  printTemplatesKey,
   recordKey,
   totalsKey,
 } from '../../src/data/keys.ts';
@@ -292,6 +296,29 @@ describe('persistQueries: what is written', () => {
     for (const [queryKey] of calls.put ?? []) {
       expect(['inbox', 'meetings']).not.toContain((queryKey as unknown[])[0]);
     }
+    expect(JSON.stringify(await rawRows())).not.toContain(MARKER);
+  });
+
+  it('nothing of print.* is written: no template, document, e-mail or made file', async () => {
+    start();
+    const input = { pageId: 'page-1', recordId: 'deal-1', lang: 'en', timeZone: 'UTC' };
+    // One id is a record type the server listed: the first word of the key decides, not the type.
+    const answers: [QueryKey, unknown][] = [
+      [printTemplatesKey(TENANT, DEAL), { templates: [{ pageId: 'page-1', title: MARKER }] }],
+      [printPreviewKey(TENANT, input), { html: MARKER, title: MARKER }],
+      [printEmailKey(TENANT, input), { subject: MARKER, html: MARKER, text: MARKER }],
+      [printEmailKey(TENANT, { ...input, recordId: null }), { subject: MARKER }],
+      [printOutputKey(TENANT, 'output-1'), { id: 'output-1', title: MARKER, version: 1 }],
+    ];
+    for (const [queryKey, answer] of answers) {
+      await client.fetchQuery({ queryKey, queryFn: async () => answer });
+    }
+    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
+    await flush();
+
+    // The record beside them is: the copy was at work.
+    expect(await storedKeys()).toEqual([keyText(recordKey(TENANT, DEAL, 'deal-1'))]);
+    expect((calls.put ?? []).map(([queryKey]) => (queryKey as unknown[])[0])).toEqual(['records']);
     expect(JSON.stringify(await rawRows())).not.toContain(MARKER);
   });
 

@@ -1,6 +1,8 @@
 // The runtime of every preview knows that it is one (design part 60, 4.3): `RuntimeShared.preview`,
 // read by a block that stands on the page, through the real `Preview` in each of its kinds, the
-// preview of a proposal and the live preview of a view.
+// preview of a proposal, the live preview of a view and the document preview of a template; and that no
+// `AppRuntime` of the builder is without it.
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { type ConfigDoc, type ConfigLayer, resolveConfig } from '@erp/config';
 import { useRuntime } from '@erp/runtime';
@@ -11,8 +13,15 @@ import type { ProposedChange } from '../../src/assist/changes.ts';
 import { ProposedPage } from '../../src/assist/ProposedPage.tsx';
 import { BuilderProvider } from '../../src/context.tsx';
 import { allGrants, Preview, type PreviewApi, ROLE_PREVIEW_FEATURE } from '../../src/index.tsx';
+import DocumentPreviewPanel from '../../src/print/DocumentPreviewPanel.tsx';
 import { ViewPreview } from '../../src/views-editor/ViewPreview.tsx';
 import { click, type Mounted, mount } from '../forms/helpers.tsx';
+
+// The document of a template is no block: here it says what its runtime is.
+vi.mock('@erp/blocks/document', async (original) => ({
+  ...(await original<object>()),
+  EmailPreview: () => <Says />,
+}));
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const [PAGE, NAV, ROLE, TYPE, TITLE, VIEW] = [id(1), id(2), id(3), id(4), id(5), id(6)];
@@ -178,4 +187,46 @@ it('`ViewPreview`', async () => {
     inBuilder(<ViewPreview view={{ id: VIEW, key: 'x_open', body }} body={body} ready />),
   );
   expect(await said(host, '[data-slot="view-preview-records"]')).toBe('true');
+});
+
+it('`DocumentPreviewPanel`', async () => {
+  const root = { id: id(21), type: 'email.document', v: 1, settings: {} };
+  const host = await draw(
+    <BuilderProvider
+      value={
+        {
+          previewApi: client(),
+          registry: { get: () => undefined },
+          pageId: PAGE,
+          store: {
+            pages: [{ id: PAGE, body: { root } }],
+            held: new Set(),
+            flush: async () => {},
+            state: {},
+          },
+        } as never
+      }
+    >
+      <DocumentPreviewPanel />
+    </BuilderProvider>,
+  );
+  await click(host.querySelector('button') as HTMLElement);
+  expect(await said(host, '[data-slot="document-preview-panel"]')).toBe('true');
+});
+
+it('every `AppRuntime` of the builder is given `preview`', () => {
+  const folder = 'packages/builder/src';
+  const drawn = readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.tsx'))
+    .flatMap((file) =>
+      [
+        ...readFileSync(`${folder}/${file}`, 'utf8').matchAll(/<AppRuntime\b[\s\S]*?\n? *\/?>\n/g),
+      ].map(([tag]) => ({ file, says: /\spreview(?=\s|\/|>)/.test(tag) })),
+    );
+  expect(drawn.map(({ file }) => file).sort()).toEqual([
+    'preview/Preview.tsx',
+    'print/DocumentPreviewPanel.tsx',
+    'views-editor/ViewPreview.tsx',
+  ]);
+  expect(drawn.filter(({ says }) => !says)).toEqual([]);
 });

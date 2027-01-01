@@ -847,6 +847,7 @@ describe('the owner passes the guards', () => {
   it('guard owner: tenant_fn.purge_tenant empties a tenant with posted documents', async () => {
     const { tenant } = await committed();
     expect((await rowsOf(tenant)).g_doc).toHaveLength(1);
+    await conns.admin.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant]);
     await conns.admin.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
     expect(await rowsOf(tenant)).toEqual({ g_line: [], g_dated: [], g_doc: [] });
   });

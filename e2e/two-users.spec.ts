@@ -4,10 +4,15 @@
 // for one frame. Last, the same for two staff members in one browser, on the staff console.
 //
 // What makes the tab learn: the 30 s polls of `me.get` (the shell's and the runtime's own), the
-// window's focus (the runtime's only, without the change feed), a page that opens (the runtime's;
+// window's focus, a page that opens (the runtime's;
 // the shell's too when it is older than 30 s), and with the change feed an answer that carries
 // another `permissionsVersion`, or else the 300 s poll. Whichever of the two learns it first tells
 // the other in the same tick. The tab's clock is Playwright's, so the waits are short.
+//
+// A sign-in or sign-out on the app's own page is told to the other tabs at once
+// (apps/client/src/session-signal.ts), and the focus of the window makes the shell read `me` too,
+// with the change feed as without: the cases "in another tab" and the focus with the feed, in real
+// time. In the others the second person signs in without a page of the app, so nothing tells.
 //
 // - Another role: the second person's role reads their own deals only and hides the amount.
 // - The same role: `permissionsVersion` is equal, so nothing but the user id tells the two apart.
@@ -21,6 +26,19 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { ADMIN, STAFF, signInStaff } from './admin/helpers';
 import { setFeatureOverride } from './db';
 import { type ApiSession, apiSignIn, browserFetch, signIn, tenantHost, unique } from './helpers';
+import {
+  CONSOLE,
+  focusWindow,
+  hasAny,
+  neverPainted as neverPaintedBefore,
+  noted,
+  nothingOfTheFirst,
+  PREVIEW,
+  SHELL,
+  seenNow,
+  watch,
+} from './two-users-witness';
+import { emailedCode, messagesTo } from './ui';
 
 const ACME = tenantHost('acme');
 const DEAL = '0190f200-0000-7000-8000-000000000103';
@@ -153,6 +171,9 @@ function draftOps() {
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(240_000);
+  // The server keeps a tenant's features for half a minute: the cases with the change feed come
+  // first, and the switch is set before the preparations, which take about as long.
+  await setFeatureOverride('acme', FEED, true);
   const boss = await apiSignIn('admin@acme.test', ACME);
   admin = boss;
   await discardDraft(boss);
@@ -223,8 +244,11 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   test.setTimeout(120_000);
+  // As it was before, also when only some of the cases ran.
+  await setFeatureOverride('acme', FEED, false);
   const boss = admin;
   if (!boss) return;
+  await changeFeed(false);
   for (const id of deals) {
     const { data } = await boss.call('records.get', { typeId: DEAL, id });
     if (!data) continue;
@@ -238,152 +262,10 @@ test.afterAll(async () => {
   }
 });
 
-// ---------- the witness in the first tab ----------
+// ---------- what the first tab is, by the witness (two-users-witness.ts) ----------
 
-/** What the tab is at one moment. */
-interface Seen {
-  /** Milliseconds of the tab's clock since the witness started. */
-  at: number;
-  /** The user menu's text; null while the shell is not drawn. */
-  menu: string | null;
-  /** Whom the shell's `me` names (by email; staff by role), and the watched runtime's own `me`. */
-  shell: string | null;
-  runtime: string | null;
-  /** The words of the first person in the watched part of the page, and in every cache seen so far. */
-  shown: string[];
-  held: string[];
-}
-type Witness = { witness: { now(): Seen; log: Seen[]; painted: Seen[] } };
-
-const SHELL = { inside: ['[data-slot="user-menu"]'], text: 'body' };
-const CONSOLE = { inside: ['[data-slot="sidebar"]'], text: 'body' };
-/** The builder stands in the shell's runtime, and its preview has a runtime of its own. */
-const PREVIEW = {
-  inside: ['[data-slot="user-menu"]', '[data-slot="preview-page"] > *'],
-  text: '[data-slot="preview-page"]',
-};
-
-/**
- * Starts the witness: it notes every state of the tab that differs from the one before, at each
- * change of the page and of the two query caches, so what shows for a moment only is noted too;
- * and, in `painted`, every state at the start of the task after such a change: what a frame shows.
- * A runtime's query client is the nearest one above an element of `inside`; the first is the one
- * whose `me` is noted. What a client holds is watched on after its runtime is gone.
- */
-async function watch(page: Page, words: string[], where: typeof SHELL): Promise<void> {
-  await page.evaluate(
-    async ({ words, where }) => {
-      type Query = { queryKey: unknown[]; state: { data: unknown } };
-      type Known = { user?: { email: string }; roleKey?: string };
-      type Client = {
-        getQueryData(key: string[]): Known | undefined;
-        getQueryCache(): { getAll(): Query[]; subscribe(listener: () => void): void };
-      };
-      type Fiber = { return: Fiber | null; memoizedProps: { client?: Client } | null };
-      // The app's own module, as the development server serves it.
-      const app = '/src/api.ts';
-      const { queryClient } = (await import(app)) as { queryClient: Client };
-      const clientAbove = (element: Element | null): Client | null => {
-        const key = Object.keys(element ?? {}).find((k) => k.startsWith('__reactFiber$'));
-        let fiber = key ? (element as unknown as Record<string, Fiber | null>)[key] : null;
-        while (fiber) {
-          const client = fiber.memoizedProps?.client;
-          if (typeof client?.getQueryCache === 'function') return client;
-          fiber = fiber.return;
-        }
-        return null;
-      };
-      // The app's `me` names a `user`; the staff console's has the role, another for each of the two.
-      const nameOf = (client?: Client | null) => {
-        const me = client?.getQueryData(['me']);
-        return me?.user?.email ?? me?.roleKey ?? null;
-      };
-      const wordsIn = (text: string) => words.filter((word) => text.includes(word));
-      const started = Date.now();
-      const watched = new Set<Client>();
-      const log: Seen[] = [];
-      const painted: Seen[] = [];
-      const now = (): Seen => {
-        const clients = where.inside.map((at) => clientAbove(document.querySelector(at)));
-        for (const client of clients) {
-          if (!client || watched.has(client)) continue;
-          watched.add(client);
-          client.getQueryCache().subscribe(note);
-        }
-        const rows = [...watched]
-          .flatMap((client) => client.getQueryCache().getAll())
-          .filter((q) => q.queryKey[0] !== 'me');
-        return {
-          at: Date.now() - started,
-          menu: document.querySelector('[data-slot="user-menu"]')?.textContent ?? null,
-          shell: nameOf(queryClient),
-          runtime: nameOf(clients[0]),
-          shown: wordsIn(document.querySelector(where.text)?.textContent ?? ''),
-          held: wordsIn(JSON.stringify(rows.map((q) => q.state.data ?? null))),
-        };
-      };
-      const last = new Map<Seen[], string>();
-      const add = (list: Seen[]) => {
-        const seen = now();
-        const state = JSON.stringify({ ...seen, at: 0 });
-        if (state !== last.get(list)) list.push(seen);
-        last.set(list, state);
-      };
-      // A message is a task of its own, and no clock of a test holds it back.
-      const nextTask = new MessageChannel();
-      let asked = false;
-      nextTask.port1.onmessage = () => {
-        asked = false;
-        add(painted);
-      };
-      function note(): void {
-        add(log);
-        if (asked) return;
-        asked = true;
-        nextTask.port2.postMessage(null);
-      }
-      (window as unknown as Witness).witness = { now, log, painted };
-      queryClient.getQueryCache().subscribe(note);
-      new MutationObserver(note).observe(document.body, {
-        subtree: true,
-        childList: true,
-        characterData: true,
-      });
-      note();
-    },
-    { words, where },
-  );
-}
-
-const seenNow = (page: Page): Promise<Seen> =>
-  page.evaluate(() => (window as unknown as Witness).witness.now());
-/**
- * The states noted since the last call, the one the tab was in at that call first: a state is noted
- * when it differs from the one before, so the last one lasts and belongs to the next call too.
- */
-const taken = (page: Page, which: 'log' | 'painted'): Promise<Seen[]> =>
-  page.evaluate((which) => {
-    const list = (window as unknown as Witness).witness[which];
-    const states = [...list];
-    list.splice(0, list.length - 1);
-    return states;
-  }, which);
-const noted = (page: Page) => taken(page, 'log');
-
-/** In no frame since the last call (and in the one then on screen) in which the tab knew `second` was anything of the first person. */
-async function neverPainted(
-  page: Page,
-  second = people.sales2.email,
-  label = people.sales2.label,
-): Promise<void> {
-  const frames = await taken(page, 'painted');
-  const known = frames.filter((s) => s.runtime === second || s.shell === second);
-  expect(known.length, 'frames in which the tab knew the second person').toBeGreaterThan(0);
-  expect(known.filter(hasAny)).toEqual([]);
-  // Nor one with the first person's name: the shell is the second's in that frame, or not drawn.
-  const named = known.filter((s) => s.menu !== null && !s.menu.includes(label));
-  expect(named, 'frames under the first person’s name').toEqual([]);
-}
+const neverPainted = (page: Page, second = people.sales2.email, label = people.sales2.label) =>
+  neverPaintedBefore(page, second, label);
 
 /** Lets the tab's clock run until the shell knows sales2, at most `limit` milliseconds. */
 async function shellLearns(page: Page, limit: number): Promise<void> {
@@ -396,12 +278,6 @@ async function shellLearns(page: Page, limit: number): Promise<void> {
     await page.waitForTimeout(50);
   }
 }
-
-/** The window gets the focus back, as TanStack Query hears it. */
-const focusWindow = (page: Page) =>
-  page.evaluate(() => {
-    window.dispatchEvent(new Event('visibilitychange'));
-  });
 
 /**
  * The watched runtime has read sales2's `me` and holds and shows nothing of the first person; the
@@ -421,13 +297,6 @@ async function runtimeEmptied(page: Page): Promise<void> {
     });
   await neverPainted(page);
   await noted(page);
-}
-
-const hasAny = (seen: Seen) => seen.shown.length > 0 || seen.held.length > 0;
-
-/** Nothing of the first person on screen or held, now and in every state noted meanwhile. */
-async function nothingOfTheFirst(page: Page): Promise<void> {
-  expect([...(await noted(page)), await seenNow(page)].filter(hasAny)).toEqual([]);
 }
 
 // ---------- the two people ----------
@@ -460,9 +329,13 @@ async function openDeal(page: Page, who: Who): Promise<void> {
 }
 
 /** A tab of `who`, watched, with both lists and their deal read; the first list is open. */
-async function openLists(context: BrowserContext, who: 'admin' | 'guest'): Promise<Page> {
-  const page = await context.newPage();
-  await page.clock.install();
+async function openLists(
+  context: BrowserContext,
+  who: 'admin' | 'guest',
+  { realTime = false, on }: { realTime?: boolean; on?: Page } = {},
+): Promise<Page> {
+  const page = on ?? (await context.newPage());
+  if (!realTime) await page.clock.install();
   await signIn(page, people[who].email, ACME);
   await page.goto(`http://${ACME}/p/${pages.second}`);
   await expect(row(page, who)).toBeVisible();
@@ -482,6 +355,50 @@ async function sales2SignsIn(context: BrowserContext, page: Page): Promise<strin
     answers.push(`${new URL(response.url()).pathname} ${text}`);
   });
   return answers;
+}
+
+/** The longest until the first tab belongs to whom another tab tells of, in real time. */
+const TOLD = { timeout: 2_000 };
+
+/**
+ * Another role, then the same role: the first person has the lists open in the first tab, and sales2
+ * signs in on the page of a second one, which stood there before and is left alone by the sign-in
+ * elsewhere. The first tab is sales2's in 2 seconds. A sign-out in the second tab leads the first
+ * to the sign-in page as soon.
+ */
+async function sales2TakesOver(context: BrowserContext): Promise<void> {
+  const second = await context.newPage();
+  await second.goto(`http://${ACME}/login`);
+  const first = await context.newPage();
+  for (const who of ['admin', 'guest'] as const) {
+    await test.step(`${who} is in the first tab, sales2 signs in in the second`, async () => {
+      const email = second.getByLabel('Email');
+      await email.fill(people.sales2.email);
+      await openLists(context, who, { realTime: true, on: first });
+      expect(await seenNow(first)).toMatchObject({ shell: people[who].email });
+      await expect(email).toHaveValue(people.sales2.email);
+      // As a person does; a click in a tab behind another one waits a second for its frame.
+      await second.bringToFront();
+      const before = messagesTo(people.sales2.email).length;
+      await second.getByRole('button', { name: 'Send code' }).click();
+      await second.getByLabel('Code').fill(await emailedCode(people.sales2.email, before));
+      await second.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(menu(first)).toContainText(people.sales2.label, TOLD);
+      await runtimeEmptied(first);
+      await expect(row(first, 'sales2')).toBeVisible();
+      await expect(dealRows(first)).toHaveCount(1);
+      await neverPainted(first);
+      await nothingOfTheFirst(first);
+    });
+    await test.step('sales2 signs out in the second tab', async () => {
+      await menu(second).click();
+      await second.getByRole('menuitem', { name: 'Sign out' }).click();
+      await expect(second).toHaveURL(`http://${ACME}/login`);
+      await expect(first).toHaveURL(`http://${ACME}/login`, TOLD);
+      await expect(first.getByLabel('Email')).toBeVisible();
+      await expect(menu(first)).toHaveCount(0);
+    });
+  }
 }
 
 /** The server answered the first tab, after the change of session, with sales2's rows only. */
@@ -510,116 +427,10 @@ async function tabIsSales2s(page: Page, answers: string[]): Promise<void> {
   onlySales2(answers);
 }
 
-test('another role: the first person’s list stays until the poll of 30 s, then is gone', async ({
-  context,
-}) => {
-  test.setTimeout(120_000);
-  const page = await openLists(context, 'admin');
-  const answers = await sales2SignsIn(context, page);
-  // The tab has not asked yet: it still shows what the admin left open.
-  const before = await seenNow(page);
-  expect(before).toMatchObject({ shell: people.admin.email, runtime: people.admin.email });
-  expect(before.shown).toContain(AMOUNT_SHOWN);
-  await shellLearns(page, 31_000);
-  await tabIsSales2s(page, answers);
-});
-
-test('another role: the focus of the window gives the tab, shell and all, to the second person', async ({
-  context,
-}) => {
-  test.setTimeout(120_000);
-  const page = await openLists(context, 'admin');
-  const answers = await sales2SignsIn(context, page);
-  // The runtime's own `me` is read at once, and its other permissionsVersion empties the cache.
-  await focusWindow(page);
-  await runtimeEmptied(page);
-  // A navigation now: never an entry of the admin's.
-  await go(page, 'second');
-  await expect(row(page, 'sales2')).toBeVisible();
-  await expect(dealRows(page)).toHaveCount(1);
-  await nothingOfTheFirst(page);
-  await tabIsSales2s(page, answers);
-});
-
-test('the same role: the focus of the window gives the tab, shell and all, to the second person', async ({
-  context,
-}) => {
-  test.setTimeout(120_000);
-  const page = await openLists(context, 'guest');
-  const answers = await sales2SignsIn(context, page);
-  // The runtime's own `me` is read at once; only its user id differs.
-  await focusWindow(page);
-  await runtimeEmptied(page);
-  // A navigation now: never an entry of the first person's.
-  await go(page, 'second');
-  await expect(row(page, 'sales2')).toBeVisible();
-  await expect(dealRows(page)).toHaveCount(1);
-  await nothingOfTheFirst(page);
-  await tabIsSales2s(page, answers);
-});
-
-test('the same role: once the shell knows, no entry of the first person is served', async ({
-  context,
-}) => {
-  test.setTimeout(120_000);
-  const page = await openLists(context, 'guest');
-  const answers = await sales2SignsIn(context, page);
-  expect((await seenNow(page)).shown).toEqual([dealOf('guest')]);
-  await shellLearns(page, 31_000);
-  await tabIsSales2s(page, answers);
-});
-
-test('the preview of the builder: another role, then a preview of the second person', async ({
-  context,
-}) => {
-  test.setTimeout(180_000);
-  const page = await context.newPage();
-  await page.clock.install();
-  await signIn(page, people.admin.email, ACME);
-  await page.goto(`http://${ACME}/builder`);
-  const preview = page.locator('[data-slot="preview-page"]');
-  const openPreview = async () => {
-    await page.locator(`[data-slot="page-list"] [data-page-key="x_${mark}_first"]`).click();
-    await page.getByRole('button', { name: 'Preview' }).click();
-  };
-  await page
-    .getByRole('navigation', { name: 'Sections' })
-    .getByRole('button', { name: 'Pages', exact: true })
-    .click();
-  await openPreview();
-  await expect(preview).toContainText(dealOf('admin'));
-  await expect(preview).toContainText(AMOUNT_SHOWN);
-
-  await watch(page, secretsOf('admin'), PREVIEW);
-  const answers = await sales2SignsIn(context, page);
-  const before = await seenNow(page);
-  expect(before.shown).toContain(AMOUNT_SHOWN);
-  expect(before.held).toContain(dealOf('admin'));
-  // The runtimes learn by their own `me`: both are emptied, the shell has it from them, and the
-  // builder of the first person, which stands in the shell's, closes with its preview.
-  await focusWindow(page);
-  await runtimeEmptied(page);
-  await expect(preview).toHaveCount(0);
-  await nothingOfTheFirst(page);
-
-  // sales2, whose role edits pages only (no row of sections), opens a preview of their own.
-  await expect(menu(page)).toContainText(people.sales2.label);
-  await expect(preview).toHaveCount(0);
-  await openPreview();
-  await expect(preview).toContainText(dealOf('sales2'));
-  await neverPainted(page);
-  await nothingOfTheFirst(page);
-  onlySales2(answers);
-});
-
 test.describe('with the change feed', () => {
   test.beforeAll(async () => {
     test.setTimeout(60_000);
     await changeFeed(true);
-  });
-  test.afterAll(async () => {
-    test.setTimeout(60_000);
-    await changeFeed(false);
   });
 
   test('another role: an answer of the feed gives the tab to the second person', async ({
@@ -646,12 +457,150 @@ test.describe('with the change feed', () => {
     await tabIsSales2s(page, answers);
   });
 
+  test('another role, then the same: a sign-in in another tab gives the tab to the second person at once, a sign-out leads it to the sign-in page', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await sales2TakesOver(context);
+  });
+
+  test('the same role: the focus of the window gives the tab to the second person', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openLists(context, 'guest', { realTime: true });
+    await sales2SignsIn(context, page);
+    expect(await seenNow(page)).toMatchObject({ shell: people.guest.email });
+    // The feed stops the runtime's own reading on focus: the shell's is what learns it.
+    await focusWindow(page);
+    await expect(menu(page)).toContainText(people.sales2.label, TOLD);
+    await runtimeEmptied(page);
+    await expect(row(page, 'sales2')).toBeVisible();
+    await nothingOfTheFirst(page);
+  });
+
   test('the same role: a tab left alone learns by the poll of 300 s', async ({ context }) => {
     test.setTimeout(180_000);
     const page = await openLists(context, 'guest');
     const answers = await sales2SignsIn(context, page);
     await shellLearns(page, 301_000);
     await tabIsSales2s(page, answers);
+  });
+});
+
+test.describe(() => {
+  test.beforeAll(async () => {
+    test.setTimeout(60_000);
+    await changeFeed(false);
+  });
+
+  test('another role: the first person’s list stays until the poll of 30 s, then is gone', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openLists(context, 'admin');
+    const answers = await sales2SignsIn(context, page);
+    // The tab has not asked yet: it still shows what the admin left open.
+    const before = await seenNow(page);
+    expect(before).toMatchObject({ shell: people.admin.email, runtime: people.admin.email });
+    expect(before.shown).toContain(AMOUNT_SHOWN);
+    await shellLearns(page, 31_000);
+    await tabIsSales2s(page, answers);
+  });
+
+  test('another role: the focus of the window gives the tab, shell and all, to the second person', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openLists(context, 'admin');
+    const answers = await sales2SignsIn(context, page);
+    // The runtime's own `me` is read at once, and its other permissionsVersion empties the cache.
+    await focusWindow(page);
+    await runtimeEmptied(page);
+    // A navigation now: never an entry of the admin's.
+    await go(page, 'second');
+    await expect(row(page, 'sales2')).toBeVisible();
+    await expect(dealRows(page)).toHaveCount(1);
+    await nothingOfTheFirst(page);
+    await tabIsSales2s(page, answers);
+  });
+
+  test('the same role: the focus of the window gives the tab, shell and all, to the second person', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openLists(context, 'guest');
+    const answers = await sales2SignsIn(context, page);
+    // The runtime's own `me` is read at once; only its user id differs.
+    await focusWindow(page);
+    await runtimeEmptied(page);
+    // A navigation now: never an entry of the first person's.
+    await go(page, 'second');
+    await expect(row(page, 'sales2')).toBeVisible();
+    await expect(dealRows(page)).toHaveCount(1);
+    await nothingOfTheFirst(page);
+    await tabIsSales2s(page, answers);
+  });
+
+  test('the same role: once the shell knows, no entry of the first person is served', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await openLists(context, 'guest');
+    const answers = await sales2SignsIn(context, page);
+    expect((await seenNow(page)).shown).toEqual([dealOf('guest')]);
+    await shellLearns(page, 31_000);
+    await tabIsSales2s(page, answers);
+  });
+
+  test('another role, then the same: a sign-in in another tab gives the tab to the second person at once, a sign-out leads it to the sign-in page', async ({
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await sales2TakesOver(context);
+  });
+
+  test('the preview of the builder: another role, then a preview of the second person', async ({
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const page = await context.newPage();
+    await page.clock.install();
+    await signIn(page, people.admin.email, ACME);
+    await page.goto(`http://${ACME}/builder`);
+    const preview = page.locator('[data-slot="preview-page"]');
+    const openPreview = async () => {
+      await page.locator(`[data-slot="page-list"] [data-page-key="x_${mark}_first"]`).click();
+      await page.getByRole('button', { name: 'Preview' }).click();
+    };
+    await page
+      .getByRole('navigation', { name: 'Sections' })
+      .getByRole('button', { name: 'Pages', exact: true })
+      .click();
+    await openPreview();
+    await expect(preview).toContainText(dealOf('admin'));
+    await expect(preview).toContainText(AMOUNT_SHOWN);
+
+    await watch(page, secretsOf('admin'), PREVIEW);
+    const answers = await sales2SignsIn(context, page);
+    const before = await seenNow(page);
+    expect(before.shown).toContain(AMOUNT_SHOWN);
+    expect(before.held).toContain(dealOf('admin'));
+    // The runtimes learn by their own `me`: both are emptied, the shell has it from them, and the
+    // builder of the first person, which stands in the shell's, closes with its preview.
+    await focusWindow(page);
+    await runtimeEmptied(page);
+    await expect(preview).toHaveCount(0);
+    await nothingOfTheFirst(page);
+
+    // sales2, whose role edits pages only (no row of sections), opens a preview of their own.
+    await expect(menu(page)).toContainText(people.sales2.label);
+    await expect(preview).toHaveCount(0);
+    await openPreview();
+    await expect(preview).toContainText(dealOf('sales2'));
+    await neverPainted(page);
+    await nothingOfTheFirst(page);
+    onlySales2(answers);
   });
 });
 

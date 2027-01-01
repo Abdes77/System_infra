@@ -43,6 +43,7 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../packages/server-admin/src/fleet/rollouts/index.ts';
+import { addRolloutStaff } from '../../packages/server-admin/test/rollouts/staff.ts';
 import { psql } from '../db/lib.mjs';
 import { connectSeed } from '../seed/connect.mjs';
 import { usePerfEnv } from './model.ts';
@@ -385,6 +386,7 @@ async function run(): Promise<void> {
   let finalState = planState;
   if (planState === 'ready') {
     t0 = performance.now();
+    await addRolloutStaff(staff.staffId);
     await startRollout(id, staff, { now: nowOf() });
     runState = await tickWhile('run', ['running']);
     phases.run = round(performance.now() - t0);

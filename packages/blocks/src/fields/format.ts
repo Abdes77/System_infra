@@ -10,6 +10,12 @@ export type WidgetField = Omit<FieldDef, 'options'> & {
   options?: Array<{ id: string; label?: Readonly<Record<string, string>> }>;
 };
 
+/** Field types whose stored value is an id: nothing is ever called by such a value. */
+const HOLDS_ID = new Set<string>(['reference', 'user', 'orgUnit', 'legalEntity']);
+
+/** Whether the stored value of a field of this type may stand as a title; an id may not. */
+export const namesThings = (type: string): boolean => !HOLDS_ID.has(type);
+
 /** Digits after the decimal point of a currency's minor unit (2 for EUR, 0 for JPY, 3 for KWD). */
 export function minorDigits(currency: string): number {
   // The table of `@erp/money` (design part 14, D6), not `Intl`: browser and server agree whatever

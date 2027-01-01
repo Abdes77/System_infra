@@ -30,6 +30,16 @@ export {
 } from './feed.ts';
 export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
 export type { InboxApi } from './inbox.ts';
+export type { InvoicingApi, TaxCodesApi } from './invoicing.ts';
+export {
+  isResting,
+  readsByItself,
+  restedSince,
+  restMark,
+  restReads,
+  whenAwake,
+} from './live/rest.ts';
+export { beginRest, endRest, onRest } from './live/resting.ts';
 export type { ScheduleApi } from './meetings.ts';
 export { invalidateMoney, MONEY_MUTATION, watchMoneyChanges } from './money.ts';
 export { type Ask, askedThrough, askFor } from './own.ts';

@@ -33,6 +33,7 @@ import {
   followConnection,
   hasOfflineGrant,
   idbQueueStorage,
+  isResting,
   keepsProfile,
   latestProfile,
   listDeviceProfiles,
@@ -40,6 +41,8 @@ import {
   type OfflineBinding,
   type OfflineGrant,
   refusesUser,
+  restedSince,
+  restMark,
   wipeOtherProfiles,
 } from '@erp/runtime';
 import type { QueryClient } from '@tanstack/react-query';
@@ -51,6 +54,7 @@ import {
   meQuery,
   onAppEvent,
   queryClient,
+  queueApi,
   watchRequests,
 } from './api';
 import { type Owner, offlineView, profileOf, type SignOutCheck, showOffline } from './offline-view';
@@ -182,6 +186,9 @@ export function openAgainWhenConnected(start: OfflineStart): void {
  */
 async function openAgain(start: OfflineStart): Promise<boolean> {
   if (!start.isCurrent()) return true;
+  // Between the two factors of a sign-in the server would refuse the user: asked again later.
+  if (isResting()) return false;
+  const mark = restMark();
   let asked = false;
   const heard: { answer?: DeviceOpenAnswer; error?: unknown } = {};
   const next = await bootDevice({
@@ -191,6 +198,8 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
         heard.answer = await api.device.open(input);
         return heard.answer;
       } catch (error) {
+        // `bootDevice` keeps the copy when there was no answer.
+        if (restedSince(mark)) throw new DOMException('between two factors', 'AbortError');
         heard.error = error;
         // `bootDevice` wipes on this error: what still runs ends first (of this start, not of a
         // session that began meanwhile).
@@ -218,6 +227,7 @@ async function openAgain(start: OfflineStart): Promise<boolean> {
     return true;
   }
   const { answer, error } = heard;
+  if (restedSince(mark) && !answer) return false;
   if (asked && !answer && (error === undefined || keepsProfile(error))) {
     if (error === undefined) noteNoAnswer();
     return false;
@@ -362,7 +372,7 @@ async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<He
   const deviceKey = await unwrapDeviceKey(profile);
   const now = () => Date.now();
   const binding = await startOffline({
-    api,
+    api: queueApi(),
     client: () => heldRuntimeClient(me),
     // The API client reports every answer already (`watchRequests`): a send counts once.
     connection: { ...theConnection(), reportAnswer: noop },
@@ -373,6 +383,7 @@ async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<He
     policy: () => api.offline.policy(),
     now,
     onAuth: () => emitAppEvent('unauthenticated'),
+    onSignin: (reason) => emitAppEvent('signin-again', { reason, queue: true }),
     onRefresh: () => emitAppEvent('refresh-required'),
     // The app's own `me.get`, asked now and not at its next poll, wipes (`followRefusals`, device.ts).
     onRefused: () =>

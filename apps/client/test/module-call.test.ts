@@ -50,6 +50,8 @@ interface Sent {
   body: unknown;
 }
 const sent: Sent[] = [];
+/** The refusal the server answers every request with, while there is one. */
+let refusal: { code: string; data: object } | undefined;
 
 // Before the import: a link keeps the `fetch` it finds when it is made.
 vi.stubGlobal('__BUILD_ID__', 'build-7');
@@ -62,7 +64,9 @@ vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
   const text = await request.text();
   const body = text === '' ? undefined : (JSON.parse(text) as { json?: unknown }).json;
   sent.push({ path, headers: request.headers, body });
-  const { status, json } = answers.get(path) ?? { status: 200, json: { ok: true } };
+  const { status, json } = refusal
+    ? { status: 403, json: { defined: false, status: 403, message: refusal.code, ...refusal } }
+    : (answers.get(path) ?? { status: 200, json: { ok: true } });
   return new Response(JSON.stringify({ json }), {
     status,
     headers: { 'content-type': 'application/json' },
@@ -71,10 +75,11 @@ vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
 beforeEach(() => {
   sent.length = 0;
   answers.clear();
+  refusal = undefined;
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const { api, previewApi, previewApiFor } = await import('../src/api.ts');
+const { api, onAppEvent, previewApi, previewApiFor, queueApi } = await import('../src/api.ts');
 const { moduleCall } = await import('../src/module-call.ts');
 
 /** Names that no catalogue of this app may turn into a request. */
@@ -207,6 +212,31 @@ describe('the clients that have it', () => {
     await previewApi.records.list({ typeId: 't' });
     expect(sent.map(({ path }) => path)).toEqual(['/api/rpc/me/get', '/api/rpc/records/list']);
     expect(sent[1]?.headers.get('x-config-preview')).toBe('1');
+  });
+});
+
+describe('a call by name that is refused for the sign-in', () => {
+  it('opens the window to sign in again as a call by its property does; the offline queue has no `call` and opens nothing', async () => {
+    const heard: unknown[] = [];
+    const stop = onAppEvent('signin-again', (detail) => heard.push(detail));
+    refusal = { code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } };
+    try {
+      const failed = { code: 'SIGNIN_REQUIRED' };
+      await expect(api.call('members.remove', { userId: 'u2' })).rejects.toMatchObject(failed);
+      expect(heard).toEqual([{ reason: 'fresh' }]);
+      await expect(api.members.remove({ userId: 'u2' } as never)).rejects.toMatchObject(failed);
+      expect(heard).toEqual([{ reason: 'fresh' }, { reason: 'fresh' }]);
+      // A preview sends no operation, so here it is a view that is refused.
+      await expect(previewApi.call('views.members.all', {})).rejects.toMatchObject(failed);
+      expect(heard).toHaveLength(3);
+
+      const queue = queueApi();
+      expect(Object.hasOwn(queue, 'call')).toBe(false);
+      await expect(queue.members.remove({ userId: 'u2' } as never)).rejects.toMatchObject(failed);
+      expect(heard).toHaveLength(3);
+    } finally {
+      stop();
+    }
   });
 });
 

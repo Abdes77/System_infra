@@ -5,11 +5,11 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { sendCode, signInWithCode } from '../../api';
-import { toChallenge } from '../../next-path';
-import { showSwitch } from '../login';
+import { type SigninRefusal, sendCode, signInWithCode } from '../../api';
+import { secondFactorTo, toChallenge } from '../../next-path';
+import { showSwitch } from '../show-switch';
 
-type Problem = 'sendFailed' | 'codeRefused' | 'generic' | null;
+type Problem = 'sendFailed' | 'generic' | SigninRefusal | null;
 
 export function AccountForm({
   notice,
@@ -54,9 +54,9 @@ export function AccountForm({
         else setProblem('sendFailed');
       } else {
         const result = await signInWithCode(email.trim(), code.trim());
-        if (result === 'refused') setProblem('codeRefused');
-        else if (result === 'challenge') toChallenge(router.history, here);
-        else await onSignedIn();
+        if (result === 'challenge') toChallenge(router.history, secondFactorTo(here));
+        else if (result === 'session') await onSignedIn();
+        else setProblem(result);
       }
     } catch {
       // No answer at all.
@@ -65,6 +65,12 @@ export function AccountForm({
     setBusy(false);
   }
 
+  /** After the code was right the refusals have the sign-in form's own texts. */
+  const wordsOf = (is: NonNullable<Problem>): string => {
+    if (is === 'refused') return t('billing:signup.codeRefused');
+    if (is === 'sendFailed' || is === 'generic') return t(`billing:signup.${is}`);
+    return t(`auth:refusal.${is}`);
+  };
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       {said ? (
@@ -107,7 +113,7 @@ export function AccountForm({
       )}
       {problem ? (
         <p role="alert" className="text-sm text-destructive">
-          {t(`billing:signup.${problem}`)}
+          {wordsOf(problem)}
         </p>
       ) : null}
       <Button type="submit" className="max-md:h-11" disabled={busy}>

@@ -71,7 +71,8 @@ async function openDialog(page: Page, dir: 'ltr' | 'rtl'): Promise<Locator> {
   const row = page.locator('[data-member="viewer@globex.test"]');
   await expect(row).toBeVisible();
   await useDirection(page, dir);
-  await row.getByRole('button').last().click();
+  // The last button of the line that asks in a dialog; the menu "More" stands after it.
+  await row.locator('button:not([aria-haspopup="menu"])').last().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button')).toHaveCount(3);
   return dialog;

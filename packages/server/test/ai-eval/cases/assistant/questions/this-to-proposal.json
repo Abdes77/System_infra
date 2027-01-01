@@ -1,0 +1,29 @@
+{
+  "id": "assistant.q-this-to-proposal",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "place": {
+    "typeId": "{{type.deal}}",
+    "recordId": "{{id.deal.juniper-1-upgrade}}"
+  },
+  "turns": ["ok put this one on proposal"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.juniper-1-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "proposal"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

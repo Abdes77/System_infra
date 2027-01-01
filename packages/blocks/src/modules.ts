@@ -116,6 +116,8 @@ export interface ModuleRowsState {
   error: BlockDataError | null;
   /** True when a further page exists. */
   hasMore: boolean;
+  /** Present when the view looked at its first rows only: there are more than it can page to. */
+  truncated?: true;
   /** Loads the next page; does nothing when there is none. */
   loadMore(): void;
   refetch(): void;
@@ -308,7 +310,8 @@ export interface ModulesAccess {
 
 const nothing = () => {};
 
-const ROWS_UNAVAILABLE: ModuleRowsState = Object.freeze({
+/** The state of a view this person is not given, or of a runtime without modules. */
+export const MODULE_ROWS_UNAVAILABLE: ModuleRowsState = Object.freeze({
   status: 'unavailable',
   rows: [],
   hidden: [],
@@ -318,7 +321,8 @@ const ROWS_UNAVAILABLE: ModuleRowsState = Object.freeze({
   refetch: nothing,
 });
 
-const ROW_UNAVAILABLE: ModuleOneState = Object.freeze({
+/** The same for a view of kind `one`. */
+export const MODULE_ROW_UNAVAILABLE: ModuleOneState = Object.freeze({
   status: 'unavailable',
   row: null,
   hidden: [],
@@ -348,13 +352,13 @@ const SETTINGS_UNAVAILABLE: SettingsAccess = Object.freeze({
 /** The rows of a view of kind `rows`; `unavailable` when the runtime has no modules. */
 export function useModuleRows(query: ModuleRowsQuery | null): ModuleRowsState {
   const { modules } = useBlockRuntime('useModuleRows');
-  return modules ? modules.useRows(query) : ROWS_UNAVAILABLE;
+  return modules ? modules.useRows(query) : MODULE_ROWS_UNAVAILABLE;
 }
 
 /** The answer of a view of kind `one`; `unavailable` when the runtime has no modules. */
 export function useModuleRow(query: ModuleRowQuery | null): ModuleOneState {
   const { modules } = useBlockRuntime('useModuleRow');
-  return modules ? modules.useOne(query) : ROW_UNAVAILABLE;
+  return modules ? modules.useOne(query) : MODULE_ROW_UNAVAILABLE;
 }
 
 /**

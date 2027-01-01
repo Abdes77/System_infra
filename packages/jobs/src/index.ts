@@ -27,6 +27,7 @@ export {
   type DrainOptions,
   type DrainResult,
   drainOnce,
+  servesNoteFresh,
 } from './drain.ts';
 export { cancelJob, enqueueJob, jobEvent } from './enqueue.ts';
 export { FAILED_HOOK_MS, type FailedJob, runFailedHook } from './failed.ts';

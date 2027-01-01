@@ -1,6 +1,6 @@
 // `staffUsers.*` (docs/design/part-12.md 2.3, 2.4 and 4.2, requirements Q12.5 and Q12.6): staff
-// with `staff.manage` list staff users, add one, change a user's role and disable or enable a user.
-// `add`, `setRole` and `setDisabled` work in this order:
+// with `staff.manage` list staff users, add one, change a user's role, disable or enable a user and
+// open a user's enrolment again. `add`, `setRole`, `setDisabled` and `openEnrolment` work in this order:
 //   1. malformed input is refused before any database work (`invalid_id`, `invalid_email`,
 //      `required`); the address is trimmed and put in lower case, the id in lower case. What the
 //      database cannot store as sent never reaches it: an address with a control character or
@@ -12,9 +12,10 @@
 //   3. the refusals, `VALIDATION` with issues and nothing written: `own_account`, `unknown_role`,
 //      `NOT_FOUND` (an unknown staff id), `exceeds_own_rights` (the role given, and the role the
 //      person holds now: a lesser manager cannot demote or disable a stronger one), `email_taken`,
-//      `last_manager`;
+//      `last_manager`, `already_enrolled`;
 //   4. the write and the audit row (`staff:<id>`), in the same transaction. A new user has no
-//      authenticator: it is enrolled at the first sign-in. A new role or a disable ends the
+//      authenticator: it is enrolled at the first sign-in, within `STAFF_ENROL_DAYS`; after that
+//      `openEnrolment` gives the days anew, to somebody without a confirmed one only. A new role or a disable ends the
 //      person's staff sessions; a disable, or a new role without `support.signin`, also ends their
 //      support access (tenant sessions they opened, support hand-offs nobody redeemed yet).
 // `changeStaffUser` is steps 1 to 4 without the audit row on a transaction the caller opened, so the
@@ -27,6 +28,7 @@ import {
   endStaffSessions,
   endSupportAccess,
   listStaffUserRows,
+  openStaffEnrolment,
   readStaffRoleRow,
   readStaffUserRow,
   setStaffUserDisabled,
@@ -34,6 +36,7 @@ import {
   staffEmailTaken,
   writeStaffUserRow,
 } from '../auth/index.ts';
+import { pauseRolloutsOf } from '../fleet/rollouts/control.ts';
 import {
   editorRights,
   lastManagerLeft,
@@ -64,7 +67,8 @@ const storable = (text: string): boolean => storableText(text) === text;
 export type StaffUserChange =
   | { kind: 'add'; email: string; name: string; roleKey: string }
   | { kind: 'setRole'; staffId: string; roleKey: string }
-  | { kind: 'setDisabled'; staffId: string; disabled: boolean };
+  | { kind: 'setDisabled'; staffId: string; disabled: boolean }
+  | { kind: 'openEnrolment'; staffId: string };
 
 /** One refusal of a staff-user change: the input field and the code. */
 export interface UserIssue {
@@ -134,7 +138,7 @@ export async function applyStaffUserChange(
 
   // The role given, for `add` and `setRole`: it exists and the editor holds all it grants.
   let given: { key: string; grants: StaffPermission[] } | null = null;
-  if (change.kind !== 'setDisabled') {
+  if (change.kind === 'add' || change.kind === 'setRole') {
     // A key the database cannot hold as sent is the key of no role, and is never sent to it.
     const row = storable(change.roleKey) ? await readStaffRoleRow(tx, change.roleKey) : null;
     if (!row) return refuse('roleKey', 'unknown_role');
@@ -179,13 +183,27 @@ export async function applyStaffUserChange(
     if (!given?.grants.includes(SUPPORT_SIGNIN)) {
       await endSupportAccess(tx, { staffId: person.staffId });
     }
+    const paused = given?.grants.includes('upgrades.run')
+      ? []
+      : await pauseRolloutsOf(tx, [person.staffId]);
     return {
       ok: true,
       staffId: person.staffId,
-      detail: { fromRole: person.roleKey, toRole: change.roleKey },
+      detail: {
+        fromRole: person.roleKey,
+        toRole: change.roleKey,
+        ...(paused.length > 0 ? { pausedRollouts: paused } : {}),
+      },
     };
   }
 
+  if (change.kind === 'openEnrolment') {
+    const enrolUntil = await openStaffEnrolment(tx, person.staffId);
+    if (enrolUntil === null) return refuse('staffId', 'already_enrolled');
+    return { ok: true, staffId: person.staffId, detail: { enrolUntil } };
+  }
+
+  let paused: string[] = [];
   if (change.disabled) {
     if (await lastManagerLeft(tx, { kind: 'disable', staffId: person.staffId })) {
       return refuse('disabled', 'last_manager');
@@ -193,19 +211,24 @@ export async function applyStaffUserChange(
     await setStaffUserDisabled(tx, person.staffId, `disabled by staff ${editor.staffId}`);
     await endStaffSessions(tx, person.staffId);
     await endSupportAccess(tx, { staffId: person.staffId });
+    paused = await pauseRolloutsOf(tx, [person.staffId]);
   } else {
     await setStaffUserDisabled(tx, person.staffId, null);
   }
   return {
     ok: true,
     staffId: person.staffId,
-    detail: { role: person.roleKey, disabled: change.disabled },
+    detail: {
+      role: person.roleKey,
+      disabled: change.disabled,
+      ...(paused.length > 0 ? { pausedRollouts: paused } : {}),
+    },
   };
 }
 
 /**
- * Adds a staff user, changes a role or disables or enables a staff user on the caller's
- * transaction: steps 1 to 4 without the audit row. Writes nothing unless the answer is `ok`.
+ * Adds a staff user, changes a role, disables or enables a staff user or opens an enrolment on the
+ * caller's transaction: steps 1 to 4 without the audit row. Writes nothing unless the answer is `ok`.
  */
 export async function changeStaffUser(
   tx: SqlRunner,
@@ -288,5 +311,12 @@ export const staffUsersSetDisabled = impl.staffUsers.setDisabled.handler(
   async ({ input, context, errors }) => {
     const staffId = await run({ kind: 'setDisabled', ...input }, context, errors);
     return { staffId, disabled: input.disabled };
+  },
+);
+
+export const staffUsersOpenEnrolment = impl.staffUsers.openEnrolment.handler(
+  async ({ input, context, errors }) => {
+    const staffId = await run({ kind: 'openEnrolment', ...input }, context, errors);
+    return { staffId };
   },
 );

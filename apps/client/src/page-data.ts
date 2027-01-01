@@ -1,12 +1,17 @@
 // What the route loaders of the pages share (QNAV2.1; the pattern of TNAV2S01 and TNAV2S02).
+
 import type { BlockRegistry } from '@erp/blocks';
 import type { ResolvedConfig } from '@erp/config';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions/contract';
 import {
   createRuntimeQueryClient,
   landingPageOf,
   loadPage,
+  loadPersonalCode,
   lockedPagesOf,
   openablePages,
+  personalLayer,
+  personalOf,
 } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
@@ -74,9 +79,11 @@ export function holdRuntimeClient(
   };
 }
 
-/** The resolved configuration the sign-in check cached; none on the app host. */
-const cachedConfig = () =>
-  isAppHost() ? undefined : queryClient.getQueryData(configQuery().queryKey)?.config;
+/** The answer of `config.resolved` the sign-in check cached; none on the app host. */
+const cachedAnswer = () =>
+  isAppHost() ? undefined : queryClient.getQueryData(configQuery().queryKey);
+/** The resolved configuration of that answer. */
+const cachedConfig = () => cachedAnswer()?.config;
 
 /**
  * The loader of `/p/<pageId>` on a workspace: waits until the page's blocks have their code and
@@ -103,7 +110,16 @@ export async function loadRuntimePage(registry: BlockRegistry, href: string): Pr
     return loadRuntimePage(registry, href);
   }
   const openable = openablePages(config);
-  await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);
+  // The page is read as the shell will draw it: in the user's own order, without what they hid.
+  const answer = cachedAnswer();
+  const layer = personalLayer(answer, me.features);
+  if (layer) {
+    await loadPersonalCode();
+    // Another user may have signed in meanwhile, or the answer changed: begin with what is so now.
+    if (cachedMe() !== me || cachedAnswer() !== answer) return loadRuntimePage(registry, href);
+  }
+  const own = layer ? { rootOf: personalOf(layer).personalRoot } : {};
+  await loadPage({ config, registry, api, openable, ...own }, runtimeClient(me), href, me);
 }
 
 /**
@@ -148,4 +164,13 @@ export function navigateWhenLoaded(
   void loadRuntimePage(registry, href).then(() => {
     if (mine === latestNavigation && where() === from) push(href);
   });
+}
+
+/**
+ * Who may open the builder: a user holding one of the five `config.*` grants (design part 4, 4.6), in
+ * the published configuration `me.get` reports. The caller also checks the feature `builder`. Here and
+ * not in `@erp/builder`, which is loaded lazily: the start needs it, and so do pages of their own.
+ */
+export function canOpenBuilder(grants: Readonly<Record<string, boolean>>): boolean {
+  return CONFIG_GRANT_KEYS.some((key) => grants[key] === true);
 }

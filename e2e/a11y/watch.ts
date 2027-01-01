@@ -23,8 +23,22 @@ function note(whole: boolean): void {
   const due = new Map<unknown, number>();
   page.__due = due;
   page.__whole = whole;
+  // A clock in the test's hands (`page.clock`) that came after these notes sets a timer of its own
+  // while it is asked the time, through the `setTimeout` below: asked again there, it never answers.
+  let asking = false;
+  let last = 0;
+  const now = (): number => {
+    if (asking) return last;
+    asking = true;
+    try {
+      last = performance.now();
+    } finally {
+      asking = false;
+    }
+    return last;
+  };
   const stir = (): void => {
-    page.__stirred = performance.now();
+    page.__stirred = now();
   };
   const ask = window.fetch;
   window.fetch = (...args) => {
@@ -47,7 +61,7 @@ function note(whole: boolean): void {
       ms,
       ...args,
     );
-    due.set(id, performance.now() + (Number(ms) || 0));
+    due.set(id, now() + (Number(ms) || 0));
     return id;
   }) as typeof window.setTimeout;
   window.clearTimeout = (id) => {
