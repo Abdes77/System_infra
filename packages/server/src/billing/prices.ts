@@ -141,7 +141,8 @@ async function otherThanNow(
  * 1. It has a subscription (`subscribed`: the price on it, as the caller read it; null without one) and
  *    the plan is its own: that price, whatever is in use, archived or without a lookup key. The plan is
  *    its own by the price (`planOfPrice`) or, when that names another one or none, by `tenant_own_plan`.
- * 2. It has none, and the line of its signup is of this plan: that line, in use or not.
+ * 2. It has none, and the line it holds (given by staff, of its offer or of its signup: migration 4245) is
+ *    of this plan: that line, in use or not.
  * 3. The price of now (`salePrice`).
  */
 export async function priceFor(

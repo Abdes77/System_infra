@@ -3958,8 +3958,8 @@ that fits:
 
 1. The company has a subscription and the plan is its own (the plan of our line of its price, else of the
    price's lookup key, else `tenant_own_plan`): the price on the subscription, active or not.
-2. It has none, and the line its signup stored (`tenant_held_price`) is of this plan: that line, in use
-   or not.
+2. It has none, and the line it holds (`tenant_held_price`: the one given by staff, else that of its offer,
+   else the one its signup stored) is of this plan: that line, in use or not.
 3. Else the price of now (`salePrice`). No line of the plan was ever in use in this mode: the active
    Stripe price whose lookup key is the plan's key, drafts or not. Else the line in use in the plan's sale
    currency (else that of the line in use longest), per month before per year. None in use: the plan is
@@ -3999,6 +3999,27 @@ the line with `signup_set_price` before anything that lasts; `billing/checkout.t
 `billing/events.ts`; `billing.plans`, `billing.status` (`toPay`) and `shell.module`; and `plans.prices`
 (`checkLine`). The price a company holds is also told as `held`.
 
+**Another price for one company** (track TOF3, Q42.304; migration `platform/4245_price_for_one.sql`).
+`platform.tenant_prices` has one row per price staff gave: the line, the line held before, reason, by whom,
+when. A company has at most one open row (neither applied nor ended). The database refuses a change of what
+was given, a line of another plan or an unfinished one, another company's subscription, and a delete in a
+transaction that leaves the company.
+
+- Without a subscription that runs the row counts at once: `tenant_held_price` answers it first, also for a
+  former customer, so `billing.status`, `billing.plans` and the payment page say and charge it.
+- With one (`stripe_subscription_id`) the row charges nothing: the company pays the price on its
+  subscription until that is changed at Stripe (TOF3S07). `not_before` is null when the new price is not
+  higher, else 14 days on (`platform.tenant_price_notice()`, the only place; `tenant_price_not_before`
+  compares, and takes what cannot be compared for higher). When that subscription is over the row is over,
+  also before it is noted (`tenant_price_over`), and is never answered as a price.
+- `tenant_price_note`, which every saved subscription calls, settles the open row: `applied_at` when the
+  company pays its price, `plan_changed` or `subscription_over` when it ends. A company that bought at
+  another price, on a page opened before, keeps its right to the one given: the row gets that
+  subscription's id, once. It takes the company's row lock, so a purchase beside a staff change is seen.
+- `tenants.price.get` and `give` (`packages/server-admin/src/procedures/tenant-price.ts`): `held` is the
+  answer of `priceFor`, `heldBy` comes from `platform.tenant_held_line`, the function `tenant_held_price`
+  itself reads. `give` asks Stripe before its transaction and compares `version` under the lock.
+
 ## 13. Admin boundary
 
 `apps/admin` serves `admin.<domain>`: a static app and its own Node entry
@@ -4021,6 +4042,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `tenantConfig.draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` | `config.edit` |
 | `overrides.setPlan`, `setFeature`, `setLimit` | `plans.write` |
 | `overrides.setGrace` | `billing.override` |
+| `tenants.price.get` (the price a company holds and those staff gave it; track TOF3) | `tenants.read` |
+| `tenants.price.give` (another price of its plan, with a reason; track TOF3) | `billing.override` and `plans.write` |
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |

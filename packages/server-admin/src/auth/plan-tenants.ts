@@ -15,8 +15,8 @@ export interface PlanTenants {
 /**
  * Counts the tenants that are on the plan now and are not closed. With a current subscription: by the
  * price noted for it (`tenant_billing.price_id`); a note that names a line of another plan is of before the
- * tenant came here, so it counts as none. Without one: by the line of its signup, as
- * `tenant_held_price` answers it, which is nothing for a tenant that once had a subscription.
+ * tenant came here, so it counts as none. Without one: by the line given by staff or that of its signup, as
+ * `tenant_held_price` answers it; only the first for a tenant that once had a subscription.
  */
 export async function tenantsOfPlan(conn: SqlRunner, planKey: string): Promise<PlanTenants> {
   const rows = await conn.query<{ price_id: string | null; tenants: number }>(
@@ -37,8 +37,10 @@ export async function tenantsOfPlan(conn: SqlRunner, planKey: string): Promise<P
         cross join (values (true), (false)) m (livemode)
         cross join lateral platform_api.tenant_held_price(h.id, m.livemode) g
         where not h.pays
-          and exists (select 1 from platform.signups u
-                       where u.tenant_id = h.id and u.price_id is not null)
+          and (exists (select 1 from platform.signups u
+                        where u.tenant_id = h.id and u.price_id is not null)
+               or exists (select 1 from platform.tenant_prices p
+                           where p.tenant_id = h.id and p.applied_at is null and p.ended_at is null))
      )
      select c.price_id::text as price_id, count(*)::int as tenants
        from (select price_id from paying union all select price_id from held) c

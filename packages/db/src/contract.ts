@@ -716,13 +716,18 @@ export interface PlatformApi {
    */
   signup_set_offer_price(signupId: string, offerId: string, priceId: string): Promise<boolean>;
   /**
-   * The price a company holds that never had a subscription: that of the version of an offer it went on
-   * with, else that of the signup it came from, in use or not, unless that is the own price of the signup's
-   * version and the company is on another version by now. Only of its present plan and of this mode. Else
-   * null.
+   * The price a company without a subscription that runs holds: the one staff gave it while it had none
+   * (migration 4245), also when it was a customer before. Else, when it never had a subscription, that of
+   * the version of an offer it went on with, else that of the signup it came from, in use or not, unless
+   * that is the own price of the signup's version and the company is on another version by now. Only of its
+   * present plan and of this mode. Else null.
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
-  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  /**
+   * Keeps the price a company now pays for staff's lists, and settles the price staff gave it (migration
+   * 4245): applied when it is its own, over when its plan or its subscription is, else still due. Called
+   * after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   */
   tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
   /**
    * Opens the alert that the price at Stripe is not what the line says, one per line.

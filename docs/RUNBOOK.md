@@ -6898,6 +6898,13 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 **The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. `/trials` says it under the offer's price and in its form. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
 
+**Another price for one company.** Through the API until its page is built: `tenants.price.get` with `tenantId` says which price of its plan the company holds and where it comes from (`heldBy`), the one given that is still open, the earlier ones, and the prices that can be given (`choices`). `tenants.price.give` with `tenantId`, `priceId`, `reason` and `expectedVersion` (the `version` just read) gives another one; every call is in the staff's log with the reason and both prices. Giving needs `billing.override` and `plans.write`, so `support` reads and may not give.
+
+- A company **without a subscription** is shown the new price at once and pays it when it buys.
+- A company **with a subscription** is charged nothing else by this. The price is kept as `open`, with `notBefore` when it is higher. Until the next step of the track (TOF3S07, the mail and the change at Stripe) is online nothing puts it on the subscription: **tell no customer of a date before that.**
+- **Take it back:** give the price the company holds (`held`). The open one ends as `taken_back`.
+- A refusal stands at `priceId` with the codes of the table above, and `other_currency`, `other_interval` (the subscription has another one; the company changes that itself by changing its plan), `same_price` (it holds this price and none is open). `stale`: somebody changed something since; read again.
+
 ## The key `intake.core` (imports)
 
 `intake.core` is off and in no plan. It opens the import up to and including the load and its report; the load also needs `records.csv`. There is no screen yet, so an import runs through the API only.

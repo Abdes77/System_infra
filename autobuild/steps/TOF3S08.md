@@ -2,7 +2,7 @@
 
 Depends on: TOF3S07. Requirement Q42.304; design section 5.
 
-**Touches:** shows money, moves none by itself. Permissions: the button follows `billing.override`, which exists. Sign-in, tenant isolation: no.
+**Touches:** shows money, moves none by itself. Permissions: the button follows `billing.override` and `plans.write`, both of which exist (`give` needs both since S06). Sign-in, tenant isolation: no.
 
 ## Outcome
 

@@ -125,7 +125,7 @@ async function lockedPrices(errors: unknown, tx: SqlRunner, key: string): Promis
 // ---- the answer ----
 
 /** What `work` says within the time an answer waits for Stripe, else `late`. */
-async function inTime<T>(work: Promise<T>, late: T): Promise<T> {
+export async function inTime<T>(work: Promise<T>, late: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = new Promise<T>((resolve) => {
     timer = setTimeout(() => resolve(late), STRIPE_WAIT_MS);

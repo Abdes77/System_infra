@@ -1030,6 +1030,35 @@ describe('the companies of a price', () => {
     expect(lineIn(after, next.id).tenantCount).toBe(1);
   }, 60_000);
 
+  it('a price given by staff (TOF3S06): of whoever pays nothing yet, also a former customer; a payer stays on its own', async () => {
+    const p = await plan();
+    const line = await p.sell();
+    const own = await p.ready({ amountMinor: 500 });
+    const give = (tenantId: string, subscription: string | null = null) =>
+      sql(
+        `insert into platform.tenant_prices
+           (id, tenant_id, price_id, stripe_subscription_id, reason, given_by)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'Given in a test', $1::uuid)`,
+        [newId(), tenantId, own.id, subscription],
+      );
+    await give(await p.trial(line));
+    // Without a price of its signup, and one that left.
+    await give(await p.trial());
+    const left = await p.trial(line);
+    await subscribe(left, 'canceled');
+    await give(left);
+    const paying = await payer(p, line);
+    const [sub] = await sql<{ id: string }>(
+      'select stripe_subscription_id as id from auth.subscription where reference_id = $1::uuid',
+      [paying],
+    );
+    await give(paying, sub?.id);
+    const prices = await read(p.key);
+    expect(lineIn(prices, own.id).tenantCount).toBe(3);
+    expect(lineIn(prices, line.id).tenantCount).toBe(1);
+    expect(prices.unnoted).toBe(0);
+  });
+
   it('each line has its own, also one of the other mode', async () => {
     const p = await plan();
     const [test, live] = [await p.sell(), await p.sell({ livemode: true })];

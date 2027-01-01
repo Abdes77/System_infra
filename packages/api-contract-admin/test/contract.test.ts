@@ -145,7 +145,7 @@ describe('staff contract', () => {
     const json = contractToJson(adminContract);
     const permissionOf = Object.fromEntries(
       json.procedures
-        .filter((p) => p.path.startsWith('trials.') || p.path === 'overrides.setStage')
+        .filter((p) => /^(trials|tenants\.price)\.|^overrides\.setStage$/.test(p.path))
         .map((p) => [p.path, (p.meta as { permission: string }).permission]),
     );
     expect(permissionOf).toEqual({
@@ -157,6 +157,8 @@ describe('staff contract', () => {
       'trials.offers.reoffer': 'plans.write',
       'trials.offers.end': 'plans.write',
       'trials.extend': 'billing.override',
+      'tenants.price.get': 'tenants.read',
+      'tenants.price.give': 'billing.override',
     });
   });
 

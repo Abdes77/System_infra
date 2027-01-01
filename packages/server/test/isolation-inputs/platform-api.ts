@@ -343,15 +343,16 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
-  // B's own id answers at most a price line, which names no company (migration 4220); B's ids of
-  // another kind name no tenant: no row.
+  // B's own id answers at most a price line, which names no company (migration 4220), also of a price staff
+  // gave B, and never that they did (4245); B's ids of another kind name no tenant: no row.
   tenant_held_price: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
       { type: 'boolean', value: () => false },
     ],
   },
-  // The copy for staff's lists (migration 4220): the tenant id is the one the webhook passes, as for
+  // The copy for staff's lists (migration 4220), and what it means for a price staff gave that company
+  // (4245, its own case in platform-api.test.ts): the tenant id is the one the webhook passes, as for
   // `billing_set_past_due`; B's ids of another kind name no tenant (TENANT_NOT_FOUND).
   tenant_price_note: {
     args: [

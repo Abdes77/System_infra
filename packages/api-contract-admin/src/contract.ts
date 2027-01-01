@@ -361,6 +361,85 @@ const connectorTypes = {
   list: adminProcedure('tenants.read').output(z.object({ types: z.array(connectorTypeSchema) })),
 };
 
+// The price of one company (TOF3S06, Q42.304): what it holds, and another price of its plan given by staff
+// (`platform.tenant_prices`, migration 4245).
+
+/** A price per user as the page of a customer says it. */
+export const tenantPriceLineSchema = z.object({
+  /** The line of `plans.prices`; null: a price at Stripe that is no line of ours. */
+  id: z.string().nullable(),
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: z.number().int(),
+  /** Three capital letters. */
+  currency: z.string(),
+  interval: z.enum(['month', 'year']),
+  /** `unspecified`: only of a price that is no line. */
+  tax: z.enum(['exclusive', 'inclusive', 'unspecified']),
+  /** New customers of the plan get it too. */
+  inUse: z.boolean(),
+  /** `amountMinor` is rounded up: only of a price that is no line. */
+  rounded: z.literal(true).optional(),
+});
+export type TenantPriceLine = z.infer<typeof tenantPriceLineSchema>;
+
+/** A price staff gave the company. */
+export const tenantPriceGivenSchema = z.object({
+  id: z.string(),
+  line: tenantPriceLineSchema,
+  /** The plan of the line: a row that is open counts only while the company is on it. */
+  planKey: z.string(),
+  /**
+   * True: given for the subscription it has, whose price stays what it is until this one is put on it.
+   * False: the company had none, and is shown this price and pays it since `at`.
+   */
+  forSubscription: z.boolean(),
+  reason: z.string(),
+  /** The staff id, and the name when it is known. */
+  by: z.string(),
+  byName: z.string().nullable(),
+  /** ISO times, UTC. */
+  at: z.string(),
+  /** From when it may be put on the subscription; null: with its next bill, or `forSubscription` is false. */
+  notBefore: z.string().nullable(),
+  /** When the company was told by mail. */
+  toldAt: z.string().nullable(),
+  /** When the company was seen to pay it. */
+  appliedAt: z.string().nullable(),
+  /** Null beside `endedWhy` `subscription_over`: the subscription is over and nobody noted it yet. */
+  endedAt: z.string().nullable(),
+  endedWhy: z.enum(['replaced', 'taken_back', 'plan_changed', 'subscription_over']).nullable(),
+});
+export type TenantPriceGiven = z.infer<typeof tenantPriceGivenSchema>;
+
+/** The answer of `tenants.price.get` and `tenants.price.give`. */
+export const tenantPriceSchema = z.object({
+  /** Changes when the company holds another price, or what staff gave it changes. */
+  version: z.string(),
+  /** The mode of this server's key; null: none is set, and nothing is sold or given. */
+  mode: z.object({ livemode: z.boolean(), source: z.enum(['stripe', 'standin']) }).nullable(),
+  /** The plan the company is on. */
+  plan: z.string(),
+  /** What it pays, or would pay if it bought its plan now. Null: no price, or `unread`. */
+  held: tenantPriceLineSchema.nullable(),
+  /**
+   * Where `held` comes from: the price on its subscription; given by staff; that of its offer; that of its
+   * signup; the plan's price for new customers.
+   */
+  heldBy: z.enum(['subscription', 'given', 'offer', 'signup', 'in_use']),
+  /** True: what it pays cannot be read at Stripe at this moment, so `held` is null and nothing can be given. */
+  unread: z.boolean(),
+  /** The price given that is not in effect on its subscription yet, or that it holds without one. */
+  open: tenantPriceGivenSchema.nullable(),
+  /** Those that are over, the newest first. */
+  past: z.array(tenantPriceGivenSchema),
+  /**
+   * What `give` can take: finished prices of the plan in this mode, for a subscription of its currency and
+   * interval. The price it holds is one of them only while one is open: to give it takes that one back.
+   */
+  choices: z.array(tenantPriceLineSchema),
+});
+export type TenantPrice = z.infer<typeof tenantPriceSchema>;
+
 const tenants = {
   list: adminProcedure('tenants.read')
     .input(
@@ -492,6 +571,32 @@ const tenants = {
     )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
+  price: {
+    /** The price of the company, and those staff gave it. Of one with a subscription it asks Stripe. */
+    get: adminProcedure('tenants.read').input(tenantId).output(tenantPriceSchema),
+    /**
+     * Gives the company another price of its plan, with a reason (1 to 500 characters, in the staff's log).
+     * It needs `plans.write` as well (`FORBIDDEN`), so the role `support` reads a price and gives none.
+     * Without a subscription it is shown this price and would pay it from now on. With one nothing is
+     * charged differently yet: it is kept as `open`, with the day from which it may count. An open one
+     * before it ends as `replaced`. The price the company holds already: the open one ends as `taken_back`.
+     * `VALIDATION`, `priceId`: as `trials.offers.save` refuses a price (`invalid_id` to `not_answered`), and
+     * `other_currency`, `other_interval` (than its subscription), `same_price` (it holds it, and none is
+     * open); `reason`: `required`, `too_long`. `CONFLICT`, `stale`: another `version` by now. `NOT_FOUND`:
+     * also a closed company.
+     */
+    give: adminProcedure('billing.override')
+      .input(
+        z.object({
+          tenantId: z.string(),
+          priceId: z.string(),
+          reason: z.string(),
+          /** The `version` of the answer the decision was made on. */
+          expectedVersion: z.string(),
+        }),
+      )
+      .output(tenantPriceSchema),
+  },
 };
 
 const templateRef = z.object({ templateId: z.string() });

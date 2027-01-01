@@ -195,6 +195,7 @@ import {
   tenantConfigRollback,
   tenantConfigVersions,
 } from './tenant-config.ts';
+import { tenantsPriceGet, tenantsPriceGive } from './tenant-price.ts';
 import {
   tenantRestoreCancel,
   tenantRestoreGet,
@@ -268,6 +269,7 @@ export const implemented: Tree = {
     reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
+    price: { get: tenantsPriceGet, give: tenantsPriceGive },
   },
   templates: {
     list: templatesList,

@@ -1262,6 +1262,61 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it('platform functions tenant_held_price and tenant_price_note with a price staff gave B (migration 4245): say the line and never that it was given, why or by whom, and settle only B’s row', async () => {
+      const [line, given, maker] = [newId(), newId(), newId()];
+      await rolledBack('migrator', async (c) => {
+        const [tenant] = await c.query<{ plan: string }>(
+          'select plan_key as plan from platform.tenants where id = $1::uuid',
+          [w.b.ids.tenantId],
+        );
+        await c.query(
+          `select platform_api.plan_price_add(
+             $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+          [line, tenant?.plan],
+        );
+        await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [
+          line,
+          `price_${line}`,
+        ]);
+        await c.query('delete from auth.subscription where reference_id = $1::uuid', [
+          w.b.ids.tenantId,
+        ]);
+        await c.query(
+          `insert into platform.tenant_prices (id, tenant_id, price_id, reason, given_by)
+           values ($1::uuid, $2::uuid, $3::uuid, 'B alone was promised it', $4::uuid)`,
+          [given, w.b.ids.tenantId, line, maker],
+        );
+        const heldBy = (tenantId: string) =>
+          c.query('select * from platform_api.tenant_held_price($1::uuid, false)', [tenantId]);
+        const held = await heldBy(w.b.ids.tenantId);
+        expect(held.map((r) => r.id)).toEqual([line]);
+        expect(JSON.stringify(held)).not.toMatch(new RegExp(`promised|${maker}|${given}`));
+        expect(leaksOf(held, w.b, [])).toEqual([]);
+        expect((await heldBy(w.a.ids.tenantId)).map((r) => r.id)).not.toContain(line);
+        // Noted for A it settles nothing of B.
+        const note = 'select platform_api.tenant_price_note($1::uuid, $2::uuid) as r';
+        let was = await writesOf(c);
+        await c.query(note, [w.a.ids.tenantId, line]);
+        expect(written(was, await writesOf(c)).join()).not.toContain('tenant_prices');
+        was = await writesOf(c);
+        await c.query(
+          `insert into auth.subscription
+             (id, plan, reference_id, stripe_subscription_id, status, seats, period_start)
+           values ($1::uuid, 'x', $2::uuid, $3, 'active', 1, now())`,
+          [newId(), w.b.ids.tenantId, `sub_${given}`],
+        );
+        expect(await c.query(note, [w.b.ids.tenantId, line])).toEqual([{ r: '' }]);
+        expect(written(was, await writesOf(c))).toContain('platform.tenant_prices update');
+        expect(
+          await c.query(
+            'select id::text as id from platform.tenant_prices where applied_at is not null and id = $1::uuid',
+            [given],
+          ),
+        ).toEqual([{ id: given }]);
+      });
+      await bUnchanged();
+    });
+
     it("platform function signup_set_offer_price (migration 4240): with B's signup learns yes or no, and writes only that signup's price", async () => {
       const [line, offerId] = [newId(), newId()];
       await rolledBack('migrator', async (c) => {

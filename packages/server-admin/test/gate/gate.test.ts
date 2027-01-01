@@ -340,6 +340,8 @@ describe('the gate', () => {
       'tenants.get',
       'tenants.list',
       'tenants.plans',
+      'tenants.price.get',
+      'tenants.price.give',
       'tenants.reopen',
       'totalsRollups.create',
       'totalsRollups.rebuild',
