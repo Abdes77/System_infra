@@ -53,5 +53,26 @@
    "tools/contract-frozen.json": "100644 blob 549876b333e7ffc032aea8ce7737edd507f9f11f",
    "tools/kpi/test/site-report-page.test.ts": "100644 blob 251058584ad0a13f9402cd9e55b8ca82d1ffa463"
   }
+ },
+ "review": {
+  "commit": "cdcee9003d736e2390f0085fda1410842628ee37",
+  "from": "212b55cbffbbb73b1424e48489ec2aa92fb3bfa0",
+  "onto": "78e6e8878a21d0399583ed84b89795342d73e9ab",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b cdcee9003d736e2390f0085fda1410842628ee37, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 78e6e8878a21d0399583ed84b89795342d73e9ab",
+  "commits": [
+   "cdcee9003d736e2390f0085fda1410842628ee37"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "docs/ARCHITECTURE.md": "100644 blob c732a265bf0e58c0a49f4ad2456768f75207171a",
+   "docs/DECISIONS.md": "100644 blob c44802961e558c8cc8cc11a3cee628f3abc945a6",
+   "docs/THREAT_MODEL.md": "100644 blob 428025a9e827eabb9998c83e4c8dc7f9919e944c",
+   "packages/server/src/sites/report-page.tsx": "100644 blob dc01bcccd018f8294b3a883e4d8556667be62602",
+   "packages/server/src/sites/report.ts": "100644 blob 1aa7ecc48bc79eb49dad70c8d56da89525f1265b",
+   "packages/server/test/sites/report.test.ts": "100644 blob e578edbc976ac76b300c2a5092fb04e586ac8e7b"
+  }
  }
 }

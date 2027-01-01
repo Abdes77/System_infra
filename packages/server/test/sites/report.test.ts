@@ -13,6 +13,7 @@ import { createSiteApp } from '../../src/sites/app.ts';
 import { countDoor, DoorUnavailable } from '../../src/sites/door/index.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { REPORTS_PER_HOUR, reportRoutes } from '../../src/sites/report.ts';
+import { NOTHING, renderReportPage } from '../../src/sites/report-page.tsx';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import { KEY } from './door/support.ts';
 import {
@@ -101,11 +102,11 @@ const later = (): number => {
   ahead += 3_000;
   return Date.now() + ahead;
 };
-const newApp = (door: Parameters<typeof reportRoutes>[0] = {}) =>
+const newApp = (door: Parameters<typeof reportRoutes>[0] = {}, clock?: () => number) =>
   createSiteApp({
     routes: [
       ...siteRoutes({ assets: () => madeAssets() }),
-      ...reportRoutes({ now: later, ...door }),
+      ...reportRoutes({ now: later, ...door }, clock),
     ],
     assets: madeAssets(),
     now: stillClock().now,
@@ -418,6 +419,27 @@ describe('hostile text', () => {
     expect(await reportsOf(site.t.tenantId)).toEqual([]);
   });
 
+  it('a version that is none adds no field to the address a page sends to', async () => {
+    // The page of a site that could not be read: the address still holds what was asked for.
+    const { html } = renderReportPage({
+      language: 'sv&step=send',
+      host: 'made-up.example.test',
+      doc: null,
+      linked: 'x&lang=ar&step=send#"><b>',
+      place: null,
+      back: null,
+      state: { kind: 'form', typed: NOTHING, notice: 'unavailable' },
+    });
+    const [form] = (await readPage(new Response(html))).forms;
+    const sentTo = new URL(form?.action ?? '', 'https://made-up.example.test');
+    expect(sentTo.pathname).toBe('/_s/report');
+    expect([...sentTo.searchParams]).toEqual([
+      ['lang', 'sv&step=send'],
+      ['version', 'x&lang=ar&step=send#"><b>'],
+    ]);
+    expect(sentTo.hash).toBe('');
+  });
+
   it('the style is the one thing inside the page, allowed by its hash', async () => {
     const site = await newSite();
     const page = await at(site).open('/_s/report?lang=sv');
@@ -473,7 +495,7 @@ describe('what the door refuses', () => {
 
   it('the eleventh of an address in an hour: 429, when to try again, and every word kept', async () => {
     const site = await newSite();
-    const who = at(site, newApp(), '203.0.113.9');
+    const who = at(site, newApp(), newIp());
     for (let i = 0; i < 10; i++) expect((await send(who)).text).toContain(THANKS);
     const typed = { ...WORDS, email: 'alva@visitor.example.test' };
     const page = await send(who, undefined, typed);
@@ -743,6 +765,101 @@ describe('which site and which version answers', () => {
       isPlain404(await fresh.open(by(site.versionId)));
     }
     expect(await reportsOf(site.t.tenantId)).toEqual([]);
+  });
+
+  it('a flood of requests does not tell a site that is not online from none', async () => {
+    const [paused, live] = [await notOnline('paused'), await newSite()];
+    // A clock that stands still: the minute of the limit does not end within the case.
+    const app = newApp({}, stillClock().now);
+    const ip = newIp();
+    const said = async (host: string, address: string, init: RequestInit = {}) => {
+      const answer = await ask(app, `https://${host}${address}`, {
+        ...init,
+        headers: { 'x-forwarded-for': ip, ...init.headers },
+      });
+      return [answer.status, await answer.text(), Object.fromEntries(answer.headers)];
+    };
+    const form = (): RequestInit => ({
+      method: 'POST',
+      headers: { origin: `https://${paused.host}` },
+      body: new URLSearchParams(WORDS),
+    });
+    const unknown = await said(freeName(), '/_s/report?lang=sv');
+    expect(unknown.slice(0, 2)).toEqual([404, '404']);
+    // More than the 60 a minute of the route: the answer never becomes another one.
+    for (let n = 0; n < 62; n += 1) {
+      expect(await said(paused.host, '/_s/report?lang=sv'), `GET ${n}`).toEqual(unknown);
+      expect(await said(paused.host, by(newId())), `GET ${n} of a version`).toEqual(unknown);
+      expect(await said(paused.host, '/_s/report?lang=sv', form()), `POST ${n}`).toEqual(unknown);
+    }
+    // A site that answers still counts: the limit itself is not gone.
+    const statuses: number[] = [];
+    for (let n = 0; n < 61; n += 1) {
+      statuses.push((await said(live.host, '/_s/report?lang=sv'))[0] as number);
+    }
+    expect([statuses.slice(0, 60).every((status) => status === 200), statuses[60]]).toEqual([
+      true,
+      429,
+    ]);
+    const posted: number[] = [];
+    for (let n = 0; n < 61; n += 1) {
+      const init = { ...form(), headers: { origin: 'https://elsewhere.example.test' } };
+      posted.push((await said(live.host, '/_s/report?lang=sv', init))[0] as number);
+    }
+    expect([posted.slice(0, 60).every((status) => status === 403), posted[60]]).toEqual([
+      true,
+      429,
+    ]);
+  });
+
+  it('a body that never ends is not waited for where no site answers', async () => {
+    const paused = await notOnline('paused');
+    await linkTo(paused.t, paused.versionId);
+    const sending = (address: string) => {
+      let stop = (): void => {};
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('reason=fraud&text=slow'));
+          stop = () => {
+            try {
+              controller.close();
+            } catch {
+              // Cancelled by the reader already.
+            }
+          };
+        },
+      });
+      const began = performance.now();
+      const answer = ask(newApp({ bodyMs: 1_500 }), `https://${paused.host}${address}`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${paused.host}`,
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-forwarded-for': newIp(),
+        },
+        body,
+        duplex: 'half',
+      } as RequestInit).then(async (got) => ({
+        status: got.status,
+        text: await got.text(),
+        ms: performance.now() - began,
+      }));
+      return { answer, stop };
+    };
+    // Without a version that has a link: the plain 404 at once, as a host without a site gives it.
+    for (const address of ['/_s/report?lang=sv', by(newId())]) {
+      const { answer, stop } = sending(address);
+      const got = await answer;
+      stop();
+      expect([got.status, got.text], address).toEqual([404, '404']);
+      expect(got.ms, address).toBeLessThan(1_000);
+    }
+    // With one, the door waits as long as it waits for anybody, and then refuses.
+    const { answer, stop } = sending(by(paused.versionId));
+    const got = await answer;
+    stop();
+    expect(got.status).toBe(400);
+    expect(got.ms).toBeGreaterThanOrEqual(1_400);
   });
 
   it('every refusal is byte for byte the same, whatever the reason', async () => {

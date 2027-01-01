@@ -3,10 +3,13 @@
 // stores it for the staff of the platform (`platform.site_reports`, migration 4565). The pages are in
 // report-page.tsx.
 //
-// Which site answers is asked of the tenant's database each time, past the gate's memory, and after
-// the door, which may wait for a slow body: a live site always; any other that is not stopped only
-// for a version with a private link that has not run out, which the address names (`version=`), never
-// by the token. Everything else is the plain 404, whatever was sent.
+// Which site answers is asked of the tenant's database each time, past the gate's memory: a live site
+// always; any other that is not stopped only for a version with a private link that has not run out,
+// which the address names (`version=`), never by the token. Everything else is the plain 404,
+// whatever was sent. A sending is asked twice: before the door, so that a site that does not answer
+// neither waits for a slow body nor counts anything, and after it, since the door may have waited.
+// The limit on requests is counted here and not by the route, after the first asking: counted before
+// it, the 61st request of a minute would be a 429 at a new or paused site and the 404 where none is.
 //
 // Nothing of the sender is kept: the address is asked of the door's counters alone. An error that
 // goes to the reports names neither the text nor the e-mail.
@@ -21,6 +24,7 @@ import { newId } from '@erp/db/id';
 import { isCleanText, type SiteDoc } from '@erp/site';
 import { clientIp } from '../middleware/client-ip.ts';
 import { hostingRefusal } from '../middleware/hosting.ts';
+import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { findPage, pagePath } from './addresses.ts';
 import {
   countDoor,
@@ -38,7 +42,7 @@ import {
 import { isFormPost, isFromHost, readForm, type SentForm } from './door/request.ts';
 import { lineOf } from './door/rules.ts';
 import { senderOf } from './door/sender.ts';
-import { notFound } from './headers.ts';
+import { notFound, plainAnswer } from './headers.ts';
 import { YES_HOLDS } from './holds.ts';
 import { HTML_TYPE, mayBeShown, readDoc } from './pages.ts';
 import {
@@ -59,7 +63,10 @@ import type { OpenSite, SiteRoute } from './serve.ts';
 export const REPORTS_PER_HOUR = { window: 3_600, max: 200 } as const;
 /** An address counts as a new sender at a site once a day. */
 const SENDER_DAY = { window: 86_400, max: 1 } as const;
-/** Against floods before anything is read; a person meets the door's ten an hour first. */
+/**
+ * Against floods, of one address to one host as the limit of a route counts (`aroundSite`), but only
+ * where the site answers; a person meets the door's ten an hour first.
+ */
 const REQUESTS = { windowSeconds: 60, max: 60 } as const;
 const KEEP_NOT = { 'Cache-Control': 'no-store' };
 
@@ -185,11 +192,27 @@ function pageOf(
   });
 }
 
+/** The 429 for an address that asked too often, null while it may. */
+type Limit = (request: Request, site: OpenSite) => Response | null;
+
+function limitOf(now: () => number): Limit {
+  const limiter = createMemoryRateLimiter({ ...REQUESTS, now });
+  return (request, site) => {
+    const hit = limiter.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
+    if (hit.allowed) return null;
+    return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+  };
+}
+
 /** The form, for whoever pressed the link. */
-export async function showReport(request: Request, site: OpenSite): Promise<Response> {
+export async function showReport(
+  request: Request,
+  site: OpenSite,
+  limit?: Limit,
+): Promise<Response> {
   const subject = await subjectOf(site, askedOf(request).linked);
   if (subject === null) return notFound();
-  return pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
+  return limit?.(request, site) ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
 }
 
 /**
@@ -339,11 +362,23 @@ export async function sendReport(
   request: Request,
   site: OpenSite,
   deps: DoorDeps = {},
+  limit?: Limit,
 ): Promise<Response> {
   const rule = lineOf('report', deps);
   if (rule === undefined) throw new TypeError('sendReport: the rule "report" has no line');
   const json = wantsJson(request);
   const { linked } = askedOf(request);
+  // Before the door reads or counts anything. A database that is away now is asked again below,
+  // where the answer keeps the words.
+  let early: Subject | null | undefined;
+  try {
+    early = await subjectOf(site, linked);
+  } catch (error) {
+    if (!isAway(error)) throw error;
+  }
+  if (early === null) return notFound();
+  const over = limit?.(request, site);
+  if (over) return over;
   const opened = await open(request, site, rule, deps);
   const { result, sent } = opened;
   const place = placeOf(opened);
@@ -413,27 +448,34 @@ export async function sendReport(
   }
 }
 
-/** The two routes of a report, with another door for the tests. */
-export const reportRoutes = (door: DoorDeps = {}): readonly SiteRoute[] => [
-  {
-    method: 'GET',
-    path: REPORT_PATH,
-    needs: 'open',
-    feature: null,
-    limit: REQUESTS,
-    handle: showReport,
-  },
-  {
-    method: 'POST',
-    path: REPORT_PATH,
-    needs: 'open',
-    feature: null,
-    limit: REQUESTS,
-    // A site that is only looked at can be reported too.
-    goesOn: true,
-    handle: (request, site) => sendReport(request, site, door),
-  },
-];
+/**
+ * The two routes of a report, with another door and another clock for the tests. Neither names a
+ * `limit`: each counts its own, once the site answered (the head of this file).
+ */
+export function reportRoutes(
+  door: DoorDeps = {},
+  now: () => number = Date.now,
+): readonly SiteRoute[] {
+  const [shown, sent] = [limitOf(now), limitOf(now)];
+  return [
+    {
+      method: 'GET',
+      path: REPORT_PATH,
+      needs: 'open',
+      feature: null,
+      handle: (request, site) => showReport(request, site, shown),
+    },
+    {
+      method: 'POST',
+      path: REPORT_PATH,
+      needs: 'open',
+      feature: null,
+      // A site that is only looked at can be reported too.
+      goesOn: true,
+      handle: (request, site) => sendReport(request, site, door, sent),
+    },
+  ];
+}
 
 /** The routes of every website's "Report this site". */
 export const REPORT_ROUTES: readonly SiteRoute[] = reportRoutes();
