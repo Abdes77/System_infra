@@ -152,11 +152,13 @@ import {
 } from './setting-presets.ts';
 import { signinAuthenticatorRemove } from './signin.ts';
 import {
+  sitesClear,
   sitesEndStop,
   sitesGet,
   sitesGetSwitch,
   sitesGiveMainDomain,
   sitesList,
+  sitesLook,
   sitesStop,
   sitesSwitch,
 } from './sites.ts';
@@ -237,6 +239,8 @@ export const implemented: Tree = {
     sites: {
       list: sitesList,
       get: sitesGet,
+      look: sitesLook,
+      clear: sitesClear,
       stop: sitesStop,
       endStop: sitesEndStop,
       giveMainDomain: sitesGiveMainDomain,

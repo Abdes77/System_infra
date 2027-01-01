@@ -1069,6 +1069,43 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
   });
 }
 
+/** What one page, or (`key` null) the site's name and details, says and leads to. */
+export interface ShownPage {
+  key: string | null;
+  texts: { section: string | null; text: string }[];
+  links: string[];
+}
+
+/**
+ * Every text and link of a document by page, in every language, as plain text: for a person who must
+ * not open the page itself. The links are as they are written.
+ */
+export function shownPages(doc: SiteDoc): ShownPage[] {
+  const known: Addresses = new Map();
+  const details = [doc.name, ...Object.values(doc.legal)].filter((text) => text !== null);
+  const site: ShownPage = {
+    key: null,
+    texts: details.map((text) => ({ section: null, text })),
+    links: [],
+  };
+  const pages = doc.pages.map((page): ShownPage => {
+    const head = [...Object.values(page.title), ...Object.values(page.description)];
+    const shown: ShownPage = {
+      key: page.key,
+      texts: head.map((text) => ({ section: null, text })),
+      links: [],
+    };
+    for (const { id, part, content } of page.sections) {
+      const { byLanguage, links } = readSection(part, content, known);
+      for (const { text } of [...byLanguage.values()].flat())
+        shown.texts.push({ section: id, text });
+      shown.links.push(...links);
+    }
+    return shown;
+  });
+  return [site, ...pages];
+}
+
 /** The codes of `riskFindings`, each once, in their order; none: nothing is suspicious. */
 export const siteRisk = (doc: SiteDoc, site: { hosts: readonly string[] }): string[] => [
   ...new Set(riskFindings(doc, site).map(({ code }) => code)),

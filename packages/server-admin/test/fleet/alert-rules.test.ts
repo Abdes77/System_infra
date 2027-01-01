@@ -386,6 +386,15 @@ describe('the rules', () => {
           reason: ['not_active', 'staff_lost', 'more_than_one'],
         },
       ],
+      ['sites_flagged_live', 'critical', 'tenant', 300, { tenantId: 'uuid', siteId: 'uuid' }],
+      ['sites_flagged', 'warning', 'tenant', 300, { tenantId: 'uuid', siteId: 'uuid' }],
+      [
+        'sites_look_failed',
+        'warning',
+        'tenant',
+        300,
+        { tenantId: 'uuid', siteId: 'uuid', count: 'count' },
+      ],
       [
         'ads_wrong_account',
         'critical',
@@ -607,7 +616,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 18 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 21 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

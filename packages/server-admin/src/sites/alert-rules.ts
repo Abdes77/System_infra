@@ -1,6 +1,16 @@
-// The staff alarm of the main domain (Q45.1209):
+// The staff alarms of the tenants' websites:
 //
-//   sites_main_domain  critical, tenant  300 s  the company that has the main domain may not have it
+//   sites_main_domain   critical, tenant   300 s  the company that has the main domain may not have it
+//   sites_flagged_live  critical, tenant   300 s  a website that is online waits for staff
+//   sites_flagged       warning, tenant    300 s  one that is not online waits for staff
+//   sites_look_failed   warning, tenant    300 s  the last night could not look at versions of one
+//
+// The last three (Q45.1204) read `platform.site_states` alone, one alert a website, and say ids and a
+// count: never what was found or a name. The first two of them end when nothing waits any more or the
+// website is stopped, the third with a night without a failure. While a night is under way its count
+// begins at 0 again, so an alert about a website with many versions can end and come back.
+//
+// The main domain (Q45.1209):
 //
 // The names are given only to the one active company with the entitlement `staff`, and that can end
 // later. They are not taken off by themselves: a mistake in one switch would take the owner's website
@@ -64,3 +74,62 @@ export const SITES_MAIN_DOMAIN_RULE: AlertRule = defineAlertRule({
     );
   },
 });
+
+interface StateRow {
+  tenant_id: string;
+  site_id: string;
+  failed: number;
+}
+/** The websites of active companies whose copy `s` fits `where`. */
+async function sitesWhere(where: string, tenantIds: readonly string[] | undefined) {
+  const only = tenantIds ? tenantIds.filter((id) => UUID.test(id)) : null;
+  if (only !== null && only.length === 0) return [];
+  return authDb('admin').query<StateRow & Record<string, unknown>>(
+    `select s.tenant_id::text as tenant_id, s.site_id::text as site_id, s.look_failed as failed
+       from platform.site_states s
+       join platform.tenants t on t.id = s.tenant_id and t.status = 'active'
+      where ($1::uuid[] is null or s.tenant_id = any($1::uuid[])) and ${where}
+      order by 1, 2`,
+    [only],
+  );
+}
+
+function stateRule(
+  code: string,
+  severity: AlertRule['severity'],
+  where: string,
+  counted = false,
+): AlertRule {
+  return defineAlertRule({
+    code,
+    severity,
+    subjectKind: 'tenant',
+    everySeconds: 300,
+    params: { tenantId: 'uuid', siteId: 'uuid', ...(counted ? { count: 'count' } : {}) },
+    async evaluate({ tenantIds }) {
+      const rows = await sitesWhere(where, tenantIds);
+      return rows.map(({ tenant_id: tenantId, site_id: siteId, failed }) => ({
+        key: `${code}:${tenantId}:${siteId}`,
+        subjectId: tenantId,
+        params: { tenantId, siteId, ...(counted ? { count: Number(failed) } : {}) },
+      }));
+    },
+  });
+}
+
+export const SITES_FLAGGED_LIVE_RULE: AlertRule = stateRule(
+  'sites_flagged_live',
+  'critical',
+  `s.flagged and s.status = 'live'`,
+);
+export const SITES_FLAGGED_RULE: AlertRule = stateRule(
+  'sites_flagged',
+  'warning',
+  `s.flagged and s.status in ('new', 'paused')`,
+);
+export const SITES_LOOK_FAILED_RULE: AlertRule = stateRule(
+  'sites_look_failed',
+  'warning',
+  's.look_failed > 0',
+  true,
+);

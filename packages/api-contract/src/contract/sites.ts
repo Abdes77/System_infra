@@ -7,8 +7,11 @@
 // Every change answers the site as `sites.get` does. A site, version or file of another tenant, or of
 // another site, is `NOT_FOUND`, as one that does not exist. The refusals of a site's state are
 // `CONFLICT` with the reason: `site_changed` (somebody else was faster), `site_other_content`,
-// `site_stopped`, `site_waits_for_staff`, `site_check_missing` (nobody looks at suspicious websites
-// yet, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
+// `site_stopped`, `site_waits_for_staff`, `site_check_missing` (nobody looks at suspicious websites in
+// this process, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
+// `saveVersion` and `approve` also answer `VALIDATION` `rate_limited` (looked at too often this hour) and
+// `look_unfinished` (the look failed twice: nothing was saved, nothing is online and nothing is held
+// against the website; say `common:websites.look_unfinished` and let the person try again).
 //
 // `get`, `pause` and `withdraw` are lock-exempt: they only show or end something. `approve`, `back`
 // and `resume` put something online and `previewLink` makes an address that outlives the session: the

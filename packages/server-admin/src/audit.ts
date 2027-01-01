@@ -26,6 +26,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.sites.list',
   'staff.sites.get',
   'staff.sites.getSwitch',
+  'staff.sites.look',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',

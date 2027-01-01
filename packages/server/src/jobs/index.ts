@@ -19,6 +19,7 @@ import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
 import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSiteLookJob } from '../sites/look-job.ts';
 import { registerSites } from '../sites/register.ts';
 import { registerSiteStateJobs } from '../sites/state-job.ts';
 import { registerSiteTellJob } from '../sites/tell-job.ts';
@@ -141,6 +142,7 @@ export function registerServerJobs(): void {
   registerSites();
   registerSitesJobs();
   registerSiteStateJobs();
+  registerSiteLookJob();
   registerSiteTellJob();
   registerOutboxHandlers(outboxHandlers);
 }

@@ -1,6 +1,7 @@
-// Telling a company's admins that staff took one of its websites off the web, or ended that (track
-// TWS12, autobuild/SPEC.md Q45.1202). `stopSite` writes the event `site.stopped` and the staff API
-// `site.stop_ended`, each in the change it tells of; the job `sites.tell` takes both. What it says is
+// Telling a company's admins that staff took one of its websites off the web, ended that, or let a
+// version go on that waited for them (track TWS12, autobuild/SPEC.md Q45.1202, Q45.1204). `stopSite`
+// writes the event `site.stopped`, the staff API `site.stop_ended` and `site.version.cleared`, each in
+// the change it tells of; the job `sites.tell` takes all three. What it says is
 // what the event says and not how the site is now, so a stop that is ended soon is told like any other.
 //
 // Each admin gets two things for each event, however often the job runs:
@@ -21,6 +22,7 @@ import { platformNoticeMessage } from '../emails/index.ts';
 import { TenantLinkError, tenantLink } from '../jobs/tenant-link.ts';
 import {
   type NotificationKind,
+  SITE_CLEARED,
   SITE_STOP_ENDED,
   SITE_STOPPED,
   siteStopReason,
@@ -43,7 +45,7 @@ interface SiteNotice {
   eventId: string;
   kind: NotificationKind;
   siteId: string;
-  /** Why it was stopped; null for the end of a stop. */
+  /** Why it was stopped; null for the two others. What was found in a version is never told. */
   code: string | null;
 }
 
@@ -53,6 +55,7 @@ function noticeOf(event: JobContext['event']): SiteNotice | null {
   if (!event || typeof siteId !== 'string' || !UUID.test(siteId)) return null;
   const notice = { eventId: event.id, siteId };
   if (event.topic === SITE_STOP_ENDED.key) return { ...notice, kind: SITE_STOP_ENDED, code: null };
+  if (event.topic === 'site.version.cleared') return { ...notice, kind: SITE_CLEARED, code: null };
   if (event.topic !== SITE_STOPPED.key) return null;
   return typeof code === 'string' && CODE.test(code)
     ? { ...notice, kind: SITE_STOPPED, code }
@@ -189,7 +192,7 @@ export async function tellOfSite(ctx: JobContext): Promise<void> {
   );
 }
 
-/** Defines `sites.tell` on its two events, unless this process knows it already. */
+/** Defines `sites.tell` on its three events, unless this process knows it already. */
 export function registerSiteTellJob(): void {
   if (jobByName(SITE_TELL_JOB)) return;
   const job = defineJob({
@@ -202,4 +205,5 @@ export function registerSiteTellJob(): void {
   });
   onEvent('site.stopped', job);
   onEvent('site.stop_ended', job);
+  onEvent('site.version.cleared', job);
 }

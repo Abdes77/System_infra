@@ -19477,3 +19477,13 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S09: an address of a website is a link only while the website neither waits for staff nor is stopped, and only when it is a whole hostname; else it is text.
 - TWS12S09: after `stale` the question closes and the new state is shown. The switch has two states, so somebody else has done what was asked; the other direction is another question, asked anew.
 - TWS12S09: the column for `liveAt` is called "Version approved", not "Online since": it is when a person said yes to the present version, also for a paused or stopped website.
+- TWS12S06a: the nightly look covers the live and the previous version of every site, stopped and paused ones too, and every version in a test; `back` and `resume` need no look of their own then: what they can bring online was looked at within a day. The seam if that is ever too long: a look before `changeSite` in `resumeSite` and `goBack` of store.ts.
+- TWS12S06a: a live site that the nightly look flags stays online and an alert tells staff; one press stops it.
+- TWS12S06a: a look that fails at night flags nothing, is counted, told to staff and tried again the next night; when a version is saved or agreed to, a failed look still refuses.
+- TWS12S06a: the end of a stop looks at the live version first.
+- TWS12S06a: clearing holds for the findings that were there, by the hash of what matched; a new finding of the same kind waits again.
+- TWS12S06a: staff read a flagged version as text and links, never as a page.
+- TWS12S06a: at a save and at a yes a look that fails is asked once more, and then refused with a word of its own (`look_unfinished`), never as suspicious and no longer as "nobody looks" (order of the chain: the look takes up to 97 of its 100 ms, and time alone must not count against a website). The limit of 100 ms is not raised, and nothing goes online unlooked.
+- TWS12S06a: a flag of the night holds only the codes that are new for the version, so that what waits is what staff have not seen.
+- TWS12S06a: staff read only a version that was ever flagged (`not_flagged` else): no text of a company without a cause.
+- TWS12S06a: the time test of the look (`risk.test.ts`, 250 ms) judges the fastest of ten readings and no longer the median of five: on a busy machine the median failed by chance (274 and 282 ms), which the brief of S05 forbids. The bound is unchanged, and the 100 ms are still measured alone.

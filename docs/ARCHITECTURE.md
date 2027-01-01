@@ -3847,7 +3847,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
 | `staff.sites.list` (every tenant's websites from `platform.site_states`, by tenant, state, flag or one whole address; opens no tenant), `get` (one website, named by tenant and site id: addresses, state, versions, the last yes without the person, what waits, sums of 30 days; writes `staff_access.sites_read`), `getSwitch` (track TWS12) | `sites.read` (owner, support) |
-| `staff.sites.stop` (with one of seven codes; the company's admins are told by the job `sites.tell`), `endStop` (into `paused` or `new`, never `live`) (track TWS12) | `sites.manage` (owner) |
+| `staff.sites.stop` (with one of seven codes; the company's admins are told by the job `sites.tell`), `endStop` (into `paused` or `new`, never `live`; the live version is looked at first), `look` (a flagged version as text, in bounds), `clear` (lets the version go on whose newest flag it names; puts nothing online, and the admins are told) (track TWS12) | `sites.manage` (owner) |
 | `staff.sites.giveMainDomain` (the main domain `APP_DOMAIN` and its `www.`, and no other name, for one website of the owner's own company, or back; track TWS12, `packages/server-admin/src/sites/main-domain.ts`). Asked in this order: a sign-in of the last 15 minutes (`assertFresh`, `procedures/fresh.ts`), the ids, with `on` the hosting project `site`, which must say that both names are connected (`not_connected`, `hosting_unavailable`: the staff project needs `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID` for it; nothing is connected here), then `platform_api.site_domain_give_main`, which alone decides who the owner is: the one active company whose overrides switch on `staff`. The names change before the company's database is opened, so a company that may not have them is refused without a row in its log, and they can be taken from one whose database takes no writes any more. Rows: `site.domain.give_main` or `site.domain.take_main` in the company's log, and the staff audit with the reason | `sites.mainDomain` (owner) |
 | `staff.sites.switch` (every website of every company on or off, the one row of `platform.site_switch`, with the state the person saw and a reason; track TWS12) | `sites.switch` (owner) |
 
@@ -4184,8 +4184,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
-| `sites_read` | `sites.get` of `staff` |
-| `sites_write` | `sites.stop`, `endStop`, `giveMainDomain` of `staff` |
+| `sites_read` | `sites.get`, `sites.look` of `staff` |
+| `sites_write` | `sites.stop`, `sites.clear`, `endStop`, `giveMainDomain` of `staff` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -8091,7 +8091,10 @@ migration 3743; the outcome `marked_<code>` of a connection marked after a day o
 `vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`),
 `sites_main_domain` (track TWS12, critical, tenant, every 5 minutes, `sites/alert-rules.ts`: a website has the
 main domain or its `www.` and its company is not active, lost the entitlement `staff`, or is not the only active
-one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`) and
+one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`),
+`sites_flagged_live` (critical: a website that is online waits for staff), `sites_flagged` (warning: one that is
+not) and `sites_look_failed` (warning: last night's look failed for `count` of its versions; all three TWS12, tenant,
+every 5 minutes, the same file, from `platform.site_states` alone, one a website) and
 `signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
 rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public

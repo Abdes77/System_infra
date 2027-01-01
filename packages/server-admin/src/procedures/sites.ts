@@ -9,14 +9,17 @@ import { NotFoundError } from '@erp/records';
 import { normaliseHostname } from '@erp/server';
 import { isHostname } from '@erp/server/domain';
 import {
+  clearStaffSite,
   decodeSitesCursor,
   EndStopError,
   endStaffStop,
   giveMainDomain,
   listStaffSites,
   logMainDomain,
+  lookAtFlagged,
   MainDomainError,
   readStaffSite,
+  SiteFlagError,
   SiteSwitchChangedError,
   stopStaffSite,
   storedSiteSwitch,
@@ -66,7 +69,11 @@ interface Opened extends Named {
 /** The refusals of `../sites` as errors of the contract. */
 function refusalOf(errors: unknown, error: unknown): unknown {
   if (error instanceof NotFoundError) return (errors as Raise).NOT_FOUND?.();
-  if (error instanceof EndStopError || error instanceof MainDomainError) {
+  if (
+    error instanceof EndStopError ||
+    error instanceof MainDomainError ||
+    error instanceof SiteFlagError
+  ) {
     return conflict(errors, error.reason);
   }
   return error;
@@ -182,6 +189,28 @@ export const sitesGiveMainDomain = impl.staff.sites.giveMainDomain.handler(
     });
   },
 );
+
+export const sitesLook = impl.staff.sites.look.handler(async ({ input, context, errors }) => {
+  const { tenantId, siteId, versionId } = input;
+  refuse(errors, idIssues({ tenantId, siteId, versionId }));
+  return onSite(context, errors, input, 'sites_read', (site) =>
+    lookAtFlagged(site.db, { siteId: site.siteId, versionId: versionId.toLowerCase() }),
+  );
+});
+
+export const sitesClear = impl.staff.sites.clear.handler(async ({ input, context, errors }) => {
+  const { tenantId, siteId, versionId, flagId } = input;
+  const { reason, issues } = reasonOf(input.reason);
+  refuse(errors, [...idIssues({ tenantId, siteId, versionId, flagId }), ...issues]);
+  return onSite(context, errors, input, 'sites_write', async (site) => {
+    const { staffId } = context.staff;
+    const actor = { userId: null, staffId, requestId: context.requestId };
+    const cleared = { versionId: versionId.toLowerCase(), flagId: flagId.toLowerCase() };
+    await clearStaffSite(site.db, actor, { siteId: site.siteId, ...cleared });
+    await record(context, site, { ...cleared, reason });
+    return shown(site);
+  });
+});
 
 export const sitesGetSwitch = impl.staff.sites.getSwitch.handler(() => storedSiteSwitch());
 
