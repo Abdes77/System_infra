@@ -6,6 +6,7 @@ import {
   CLOSE_STATEMENT_MS,
   closeTenantToChanges,
   closeTenantUnless,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
 } from '../../src/purge.ts';
@@ -284,7 +285,9 @@ describe('closeTenantUnless', () => {
 
   it('throws for a tenant whose data moved to another database', async () => {
     await setState(a, 'moved', 'elsewhere');
-    await expect(closeTenantUnless(a, async () => false)).rejects.toThrow('TENANT_MOVED');
+    await expect(closeTenantUnless(a, async () => false)).rejects.toThrow(
+      TenantNotBeingDeletedError,
+    );
     await setState(a, 'active');
     await expect(closeTenantUnless('x', async () => false)).rejects.toThrow(TypeError);
   });

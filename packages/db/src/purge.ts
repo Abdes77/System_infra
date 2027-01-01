@@ -220,8 +220,8 @@ export async function tenantIsOpen(tenantId: string, env?: Env): Promise<boolean
  * closes, then asks `keep`, which reads (only reads) the tenant's rows as they will stay, with every
  * write that was under way; `wasOpen` tells it whether writes were still let in until now. True from `keep`, or a throw anywhere, undoes the closing: no process ever
  * saw it, and the tenant is as it was. The closing commits right after `keep` said no, so what must still
- * hold then is checked at its end. The answer: whether the tenant is closed now. A database that
- * holds the tenant no longer (`hosting.enter`) throws: its rows would say nothing.
+ * hold then is checked at its end. The answer: whether the tenant is closed now. A tenant that is
+ * held closed for another reason, or that the database holds no longer, throws (`TenantNotBeingDeletedError`).
  * After a failure the caller has to know whether the closing was committed, as the answer of the commit
  * may be what was lost. So the database is asked (`provedOpen`): `TenantNotClosedError` when the tenant is
  * open; the failure itself when it is closed, or when nothing proves the one or the other.
