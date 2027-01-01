@@ -5,7 +5,15 @@
   "runner": null,
   "lean": false,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TOF3S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T07:24:15Z",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
   "known": [
     "TOF3S01",
     "TOF3S02",

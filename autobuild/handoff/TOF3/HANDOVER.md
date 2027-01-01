@@ -6,9 +6,11 @@ Migration `4201_offers.sql` was changed in place at the base: a local database m
 
 | Step | State | Waits for |
 | --- | --- | --- |
-| S01 | being built | nothing |
+| S01 | **done**, reviewed, its gate green (`autobuild/reports/TOF3S01.md`) | nothing |
 | S02 | waits | TOF1S08 (the page of offers with versions), which waits for TOF1S06b |
-| S03 | its database part (`4242`) touches functions of `4201` only; its server part waits | TOF1S09a, TOF2S06 (the order of `signup.start`) |
+| S03 | cut in two: **a**, the database (`4242`), is being built; **b**, the server and KOF5, waits | b: TOF1S09a (the part with `signup.ts`), TOF2S06 (reviewed, on `claude/final-build-tof2-e`) |
 | S04 to S08 | wait | the whole of TOF1 and TOF2 |
 | S09 to S11 | wait | also the second part of TUI26 (S04b, S06) and TOF1's `5998`; the numbers 6190 to 6199 are given |
 | S12 | waits | all |
+
+Owed: one whole run over S01 and the next reviewed steps, on GitHub through the one draft pull request (order 1031). `running.test.ts` once more when 5990 and 5998 are in this branch.

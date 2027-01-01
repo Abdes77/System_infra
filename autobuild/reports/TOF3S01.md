@@ -49,3 +49,7 @@ Figures = { signups, workspaces, paying }
 
 - S02: 50 rows in a page, always; `next` is the next `cursor`. Versions come oldest first, offers newest first.
 - The figures page says: a company that went from one offer to another counts at both; a refused trial is a signup and no workspace; a deleted company counts nowhere.
+
+## The gate, on the tree after the review
+
+Typecheck, lint and check exit 0. `packages/db`, `api-contract`, `api-contract-admin` and `plans.test.ts`: 5,755 tests passed. `packages/server-admin`: 3,628 passed, 8 skipped (the slow ones, as always). KOF4 within its target. Whole run: owed, shared with the next reviewed steps.
