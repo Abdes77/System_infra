@@ -7,12 +7,18 @@
 // workspace is not closed. A failure proves nothing (the answer may be lost), so Stripe is asked once more
 // what it has.
 //   Whose end it is stands at Stripe, written by the same request as the end itself (`CLOSING_MARK` in the
-// metadata): `none`, or the day that was set before and came later than the period's end. An end without the
+// metadata): `none`, or the end that was set before, when the closing needs another one. An end without the
 // mark is the customer's, or was made by hand at Stripe: nothing here touches it, at the opening neither.
+//   Those that run come first. One that is `unpaid` holds a debt, which counts no more once it is over beside a
+// paid one: it ends an hour after the last day of those, as beside a cancellation (./end-wish.ts, D18). Where that
+// is not with its own period, the mark names the day too: `none@<day>`. An end it has already stays when it
+// is late enough. The end that stands at Stripe is ours only when it is the one the mark speaks of.
 //   Two kinds are left as they are when Stripe answers that it will not end them, since they charge nothing by
 // themselves: `unpaid` and `paused`. One whose first payment never came (`incomplete`) is not asked for: it
 // is over within a day. Were one of these paid after all, its row says that it runs, and staff are told
 // (alert `billing_closed_charged`).
+//
+// `takeOver`: the customer's own cancellation, or the taking back of it, while a mark stands (./cancel.ts).
 //
 // `goOnAfterOpening` takes our ends back, only while the workspace is open. It looks at that once more
 // afterwards: closed again meanwhile, the ends are set again, so that of two people at once neither leaves a
@@ -30,6 +36,7 @@ import { type PlatformApi, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
+import { AFTER_LAST_DAY_S, endAfter, endOfSub, hasEnd, withoutEnd } from './end-wish.ts';
 import {
   attachTenantCheckout,
   ENDED,
@@ -45,6 +52,7 @@ import {
   END_CALL,
   type EndWanted,
   readSubscription,
+  seatItem,
   setSubscriptionEnd,
   stripeClient,
 } from './stripe.ts';
@@ -52,6 +60,11 @@ import type { BillingDeps } from './types.ts';
 
 /** The key in a subscription's metadata that says that its end is that of a closing. */
 export const CLOSING_MARK = 'closing_end';
+/**
+ * The key that names the customer's newest cancellation; empty once he took it back. Stripe does one request after
+ * the other, so the answer to a taking back of a closing's end says whether he cancelled since it was decided.
+ */
+export const PRESSED_MARK = 'end_pressed';
 /** No day was set before. */
 const NO_DAY = 'none';
 
@@ -90,7 +103,7 @@ export interface GoesOn {
   takenBack: string[];
   /** Those that are current and have no end, whoever saw to it. */
   running: string[];
-  /** Those with an end that is not ours. */
+  /** Those with an end that is not ours, a day of before the closing that was put back among them. */
   ending: string[];
   /** The workspace is closed by now: nothing was taken back, or it was set again. */
   closed: boolean;
@@ -107,8 +120,23 @@ const workOf = (tenantId: string, deps: BillingDeps): Work => ({
   deps: { ...deps, stripe: deps.stripe ?? stripeClient() },
 });
 
-/** The mark of a closing on a subscription, or null. */
-const markOf = (sub: Stripe.Subscription): string | null => sub.metadata?.[CLOSING_MARK] || null;
+/** What the mark of a closing says: the end that was set before, and the day it set; null: none, its period's. */
+interface Mark {
+  before: number | null;
+  day: number | null;
+}
+const nameOfMark = ({ before, day }: Mark): string =>
+  `${before ?? NO_DAY}${day === null ? '' : `@${day}`}`;
+/** The mark of a closing on a subscription, or null. One that nobody here wrote names no day. */
+function markOf(sub: Stripe.Subscription): Mark | null {
+  const text = sub.metadata?.[CLOSING_MARK];
+  if (!text) return null;
+  const [, before, day] = /^(?:none|(\d{1,12}))(?:@(\d{1,12}))?$/.exec(text) ?? [];
+  return { before: before ? Number(before) : null, day: day ? Number(day) : null };
+}
+/** Whether the end a subscription has is the one its mark speaks of; if not, somebody changed it since. */
+const isItsEnd = (sub: Stripe.Subscription, { day }: Mark): boolean =>
+  day === null ? endsWithPeriod(sub) : sub.cancel_at === day;
 
 /** Stripe answered that it will not do it: not a silence, a wrong key, or a failure of its own. */
 function saidNo(error: unknown): boolean {
@@ -143,7 +171,7 @@ async function look(work: Work, id: string): Promise<Stripe.Subscription | null>
 
 /**
  * Asks Stripe for `wanted`, with the mark in the same request, and answers what it has afterwards (null: it
- * is over). `reached` says whether that is it; when it is not, the failure is thrown.
+ * is over). `reached` says whether that is it; when it is not, the failure is thrown. `more`: other metadata.
  */
 async function change(
   work: Work,
@@ -151,11 +179,13 @@ async function change(
   wanted: EndWanted,
   mark: string,
   reached: (sub: Stripe.Subscription) => boolean,
+  more: Stripe.MetadataParam = {},
 ): Promise<Stripe.Subscription | null> {
   let failure: unknown = new Error(`billing: the end of subscription ${id} was not changed`);
   try {
     const key = `closing:${id}:${newId()}`;
-    await setSubscriptionEnd(id, wanted, key, work.deps, END_CALL, { [CLOSING_MARK]: mark });
+    const metadata = { [CLOSING_MARK]: mark, ...more };
+    await setSubscriptionEnd(id, wanted, key, work.deps, END_CALL, metadata);
   } catch (error) {
     failure = error;
   }
@@ -170,22 +200,44 @@ async function change(
   return now;
 }
 
-/** Sets the end of one subscription; whether it is ours, or null when it is over or left as it is. */
-async function endOne(work: Work, id: string): Promise<'ours' | 'theirs' | 'left' | null> {
-  const seen = await look(work, id);
-  if (!seen) return null;
+/**
+ * Sets the end of one that is not over; whether it is ours, or null when it is over or left as it is. `last`: the
+ * last day of those that run, for an `unpaid` one, which ends after it (`endAfter`) as beside a cancellation.
+ */
+async function endOne(
+  work: Work,
+  seen: Stripe.Subscription,
+  last: number | null,
+): Promise<'ours' | 'theirs' | 'left' | null> {
   if (seen.status === 'incomplete') return 'left';
-  if (endsWithPeriod(seen)) return markOf(seen) ? 'ours' : 'theirs';
-  const mark = seen.cancel_at ? String(seen.cancel_at) : NO_DAY;
+  const { id } = seen;
+  const unpaid = seen.status === 'unpaid';
+  const mark = markOf(seen);
+  const ours = mark !== null && isItsEnd(seen, mark);
+  const end = endOfSub(seen);
+  const wanted: EndWanted =
+    unpaid && last !== null ? endAfter(new Date(last * 1000), seen) : 'with_period';
+  // An `unpaid` one charges nothing by itself: any end will do that is not before those of the others.
+  const fits = unpaid
+    ? end !== null && (last === null || end >= last + AFTER_LAST_DAY_S)
+    : endsWithPeriod(seen);
+  if (fits) return ours ? 'ours' : 'theirs';
+  const before = ours ? mark.before : end;
+  const day = typeof wanted === 'string' ? null : wanted.day;
+  const next: Mark = { before, day };
   try {
-    return (await change(work, id, 'with_period', mark, endsWithPeriod)) ? 'ours' : null;
+    const now = await change(work, id, wanted, nameOfMark(next), (sub) => isItsEnd(sub, next));
+    return now ? 'ours' : null;
   } catch (error) {
     if (!isCurrent(seen) && saidNo(error)) return 'left';
     throw error;
   }
 }
 
-/** Sets every subscription in `ids` to end with its paid period (see the top of this file). */
+/**
+ * Sets every subscription in `ids` to end with its paid period (see the top of this file): those that run
+ * first, then the others, an `unpaid` one after the last day of those.
+ */
 export async function endForClosing(
   tenantId: string,
   ids: readonly string[],
@@ -193,25 +245,43 @@ export async function endForClosing(
 ): Promise<EndedForClosing> {
   const work = workOf(tenantId, deps);
   const done: EndedForClosing = { ending: [], left: [] };
-  for (const id of ids) {
+  const refusedFor = async <T>(id: string, step: Promise<T>): Promise<T> => {
     try {
-      const came = await endOne(work, id);
-      if (came === 'left') done.left.push(id);
-      else if (came) done.ending.push({ subscriptionId: id, ours: came === 'ours' });
+      return await step;
     } catch (error) {
       console.error('billing: a subscription is not set to end', scrubError(error));
       const no = notFound(error) ? 'stripe_not_found' : 'stripe_refused';
       throw new ClosingRefused(saidNo(error) ? no : 'stripe_no_answer', id, { cause: error });
     }
+  };
+  /** Ends one; whether it has an end now. */
+  const end = async (seen: Stripe.Subscription, last: number | null): Promise<boolean> => {
+    const came = await refusedFor(seen.id, endOne(work, seen, last));
+    if (came === 'left') done.left.push(seen.id);
+    else if (came) done.ending.push({ subscriptionId: seen.id, ours: came === 'ours' });
+    return came === 'ours' || came === 'theirs';
+  };
+  const others: Stripe.Subscription[] = [];
+  let last: number | null = null;
+  for (const id of ids) {
+    const seen = await refusedFor(id, look(work, id));
+    if (seen && !isCurrent(seen)) others.push(seen);
+    else if (seen && (await end(seen, null))) {
+      last = Math.max(last ?? 0, seatItem(seen)?.current_period_end ?? 0);
+    }
   }
+  for (const seen of others) await end(seen, last);
   return done;
 }
 
 const isOpen = async ({ api, tenantId }: Work): Promise<boolean> =>
   (await api.tenant_runtime(tenantId))?.status === 'active';
 
-/** Takes the end of one subscription back when it is that of a closing. */
-async function goOnOne(work: Work, id: string, done: GoesOn): Promise<void> {
+/**
+ * Takes the end of one subscription back when it is that of a closing. `byHim`: the customer asks for it. Otherwise
+ * he may have cancelled between the look and the request, which then took his end too: it is set again.
+ */
+async function goOnOne(work: Work, id: string, done: GoesOn, byHim = false): Promise<void> {
   let seen: Stripe.Subscription | null;
   try {
     seen = await look(work, id);
@@ -223,27 +293,73 @@ async function goOnOne(work: Work, id: string, done: GoesOn): Promise<void> {
   if (!seen || seen.status === 'incomplete') return;
   const mark = markOf(seen);
   if (!mark) {
-    if (endsWithPeriod(seen)) done.ending.push(id);
+    if (hasEnd(seen)) done.ending.push(id);
     else if (isCurrent(seen)) done.running.push(id);
     return;
   }
-  if (!endsWithPeriod(seen)) {
+  if (!isItsEnd(seen, mark)) {
     // Taken back, or given another day, by hand at Stripe: that stays, and only the mark goes.
-    const same: EndWanted = seen.cancel_at ? { day: seen.cancel_at } : 'not_with_period';
-    const left = await change(work, id, same, '', (sub) => !markOf(sub));
-    if (left?.cancel_at) done.ending.push(id);
+    const left = await change(work, id, 'as_it_is', '', (sub) => !markOf(sub));
+    if (left && hasEnd(left)) done.ending.push(id);
     else if (left && isCurrent(left)) done.running.push(id);
     return;
   }
-  const day = Number(mark);
   // The day that was set before the closing, while it is still to come.
-  const back = Number.isSafeInteger(day) && day * 1000 > Date.now() ? { day } : null;
-  const none: EndWanted = seen.cancel_at_period_end ? 'not_with_period' : 'no_day';
-  const free = (sub: Stripe.Subscription) => !markOf(sub) && !endsWithPeriod(sub);
-  const now = await change(work, id, back ?? none, '', free);
+  const back =
+    mark.before !== null && mark.before * 1000 > Date.now() ? { day: mark.before } : null;
+  const free = (sub: Stripe.Subscription) =>
+    !markOf(sub) && (back ? sub.cancel_at === back.day : !hasEnd(sub));
+  const pressed = (sub: Stripe.Subscription) => sub.metadata?.[PRESSED_MARK] || null;
+  const now = await change(
+    work,
+    id,
+    back ?? withoutEnd(seen),
+    '',
+    // (His end may be set by now, by the look of his own press: then there is nothing to put right.)
+    (sub) => free(sub) || (!markOf(sub) && pressed(sub) !== pressed(seen)),
+    byHim && pressed(seen) ? { [PRESSED_MARK]: '' } : {},
+  );
   if (!now) return;
+  if (!byHim && isCurrent(now) && pressed(now) && pressed(now) !== pressed(seen)) {
+    const put = () => change(work, id, 'with_period', '', endsWithPeriod);
+    // (Asked twice: nothing says afterwards that this end is missing, and he would be charged.)
+    const his = endsWithPeriod(now) ? now : await put().catch(put);
+    if (his) done.ending.push(id);
+    return;
+  }
   done.takenBack.push(id);
-  if (!now.cancel_at && isCurrent(now)) done.running.push(id);
+  if (hasEnd(now)) done.ending.push(id);
+  else if (isCurrent(now)) done.running.push(id);
+}
+
+/**
+ * The customer cancels (`end`) or takes that back (`go_on`) while the mark of a closing stands on `seen`, for the
+ * undoing of a refused closing failed, say. From then on the end is his: nothing of a closing is left that a
+ * later taking back would find. Answers the subscription as it is afterwards (null: it is over), and whether the
+ * end it had was that of the closing, with the day set before that one (`before`); null, and no request, when there is no mark.
+ *   He cancels one that runs: its end stays and only the mark goes, also where another day had been set before the
+ * closing: the day he read and confirmed is that of the closing. An end that is taken back, and that of one which
+ * does not run (./cancel.ts sets its end anew), goes as at an opening.
+ */
+export async function takeOver(
+  tenantId: string,
+  seen: Stripe.Subscription,
+  wanted: 'end' | 'go_on',
+  deps: BillingDeps,
+): Promise<{ sub: Stripe.Subscription | null; wasOurs: boolean; before: Date | null } | null> {
+  const mark = markOf(seen);
+  if (!mark) return null;
+  const work = workOf(tenantId, deps);
+  const wasOurs = isItsEnd(seen, mark);
+  const before = mark.before === null ? null : new Date(mark.before * 1000);
+  if (wanted === 'end' && isCurrent(seen)) {
+    const press = { [PRESSED_MARK]: newId() };
+    const his = await change(work, seen.id, 'as_it_is', '', (sub) => !markOf(sub), press);
+    return { sub: his, wasOurs, before };
+  }
+  const done: GoesOn = { takenBack: [], running: [], ending: [], closed: false };
+  await goOnOne(work, seen.id, done, true);
+  return { sub: await look(work, seen.id), wasOurs, before };
 }
 
 /**

@@ -181,7 +181,7 @@ describe('the classification of the contract', () => {
       screens.sharedGet screens.sharedList
       personal.pages.list personal.pages.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+    // 4.3), taking a cancellation back (it renews), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
@@ -190,6 +190,7 @@ describe('the classification of the contract', () => {
       'assistant.continue',
       'billing.change',
       'billing.checkout',
+      'billing.resume',
       'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',

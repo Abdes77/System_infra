@@ -31,6 +31,16 @@ defineRules('billing', {
     why: 'It is about paying for the subscription, which the user does on the billing page.',
     page: '/billing',
   },
+  cancel: {
+    class: 'never',
+    why: 'It ends the subscription, which the user does on the billing page.',
+    page: '/billing',
+  },
+  resume: {
+    class: 'never',
+    why: 'It is about paying for the subscription, which the user does on the billing page.',
+    page: '/billing',
+  },
   portal: {
     class: 'never',
     why: 'It is about paying for the subscription, which the user does on the billing page.',

@@ -7,7 +7,7 @@
 // billing state is `closed` is closed (the request path answers NOT_FOUND) before the job that
 // stores it has run. The reader itself is `runtimeReaderWith` (runtime.ts), which the portal API
 // shares.
-import { allowanceIn, tenantLimits } from '../billing/index.ts';
+import { allowanceIn, tenantLimitsAndEnd } from '../billing/index.ts';
 import {
   type FreshRuntimeReader,
   RUNTIME_TTL_MS,
@@ -17,7 +17,10 @@ import {
 
 export { type FreshRuntimeReader, RUNTIME_TTL_MS, type RuntimeReader };
 
-/** The member API's reader: the limits with the subscription's seats, the billing state applied. */
+/**
+ * The member API's reader: the limits with the subscription's seats, the billing state applied, and for a
+ * workspace that is cancelled or shut what its end is (`TenantState.end`).
+ */
 export function runtimeReader(now?: () => number): FreshRuntimeReader {
-  return runtimeReaderWith(tenantLimits, now, allowanceIn);
+  return runtimeReaderWith({ limitsAndEndOf: tenantLimitsAndEnd }, now, allowanceIn);
 }

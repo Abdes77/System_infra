@@ -10,7 +10,8 @@
 //            by another region than the control plane's: `failed` `other_region`; an open restore
 //            run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
-//            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
+//            whose day moved by more than 7 days (staff's, or its tenant is kept longer than when it was
+//            made): `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
 //            document: `cancelled` `posted_documents` (below). Then: no ops store: `failed` `no_store`; an
 //            export of the tenant `running`: wait a minute (`queued` again); a refund of the tenant's own
@@ -983,7 +984,6 @@ export async function mayDelete(
             ${ms(DELETE_AT_SQL)} as delete_at, ${ms('o.not_before')} as not_before,
             ${ms('o.notice_sent_at')} as notice_sent
        from platform.tenants t
-       left join platform.tenant_retention r on r.tenant_id = t.id
        join platform.tenant_operations o on o.id = $2::uuid and o.tenant_id = t.id
       where t.id = $1::uuid`,
     [operation.tenantId, operation.id, automatic],

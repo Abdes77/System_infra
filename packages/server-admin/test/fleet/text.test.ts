@@ -57,6 +57,13 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_strange',
     reason: 'other_reference',
   },
+  // The press that cancels and the billing sweep, for an older subscription (TUI26S03a, migration 5994).
+  billing_end_refused: {
+    tenantId: TENANT,
+    subscriptionId: 'sub_older',
+    reason: 'refused',
+    code: 'invalid_request_error',
+  },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
   billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
@@ -94,6 +101,18 @@ describe('alertText', () => {
     expect(textOf('billing_duplicate_late')).not.toContain('refund the invoice');
     expect(textOf('billing_duplicate')).not.toContain('owed');
     expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
+  });
+
+  it('says for each reason what is wrong with the end of an older subscription, and what to do', () => {
+    const { body } = alertText('billing_end_refused', RULES.billing_end_refused);
+    const about = (from: string, to: string) => body.slice(body.indexOf(from), body.indexOf(to));
+    const missing = about('refused (Stripe answered no)', 'back_refused or');
+    expect(missing).toContain('no_answer');
+    expect(missing).toContain('set it to cancel on a day after the last paid day');
+    // The opposite: an end that staff set there is never taken back by us, so the debt would go with it.
+    const back = about('back_refused or back_no_answer', 'ends_too_early');
+    expect(back).toContain('remove the planned cancellation, and set no other day');
+    expect(about('ends_too_early', 'Never cancel')).toContain('move it at Stripe to a day after');
   });
 
   it('tells staff what to do when nobody can sign up', () => {

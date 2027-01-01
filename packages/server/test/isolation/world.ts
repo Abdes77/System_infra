@@ -3029,6 +3029,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_overrides x where x.tenant_id = $1::uuid',
     ],
+    // The days its data is kept: staff write them, `workspace_end` answers them (migration 5990).
+    'platform.tenant_retention': [
+      'x::text',
+      'platform.tenant_retention x where x.tenant_id = $1::uuid',
+    ],
     'platform.signups': [
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',

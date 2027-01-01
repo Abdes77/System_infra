@@ -39,7 +39,6 @@ export const NOT_COMPARED: Readonly<Record<string, string>> = {
   'platform.service_credits': STAFF_ONLY,
   'platform.tenant_health': STAFF_ONLY,
   'platform.tenant_restore_runs': STAFF_ONLY,
-  'platform.tenant_retention': STAFF_ONLY,
 };
 
 /**

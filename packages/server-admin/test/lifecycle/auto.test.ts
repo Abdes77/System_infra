@@ -126,9 +126,9 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('creates the deletion exactly 7 days before the day and not at 8, then sends one notice naming the day', async () => {
-    const closedAt = at(-20 * DAY);
+    const closedAt = at(-80 * DAY);
     const t = await tenant(closedAt);
-    const deleteAt = new Date(closedAt.getTime() + 30 * DAY);
+    const deleteAt = new Date(closedAt.getTime() + 90 * DAY);
     const since = Date.now();
     await run(new Date(deleteAt.getTime() - 8 * DAY), [t.id]);
     await run(new Date(deleteAt.getTime() - 7 * DAY - 1), [t.id]);
@@ -162,7 +162,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('makes no deletion and tells nobody for a tenant another region serves, and does once the EU serves it', async () => {
-    const t = await tenant(at(-40 * DAY));
+    const t = await tenant(at(-100 * DAY));
     const since = Date.now();
     const place = (region: string) =>
       sql('update platform.tenants set region = $2 where id = $1::uuid', [t.id, region]);
@@ -177,8 +177,8 @@ describe('the hourly part autoDeletions', () => {
     expect((await run(T0, [t.id])).detail).toMatchObject({ created: 1, noticesSent: 1 });
   });
 
-  it('gives a tenant closed 25 days ago when the part first runs its day 7 days after the notice', async () => {
-    const t = await tenant(at(-25 * DAY));
+  it('gives a tenant closed 85 days ago when the part first runs its day 7 days after the notice', async () => {
+    const t = await tenant(at(-85 * DAY));
     const since = Date.now();
     await run(T0, [t.id]);
     const [op] = await ops(t.id);
@@ -189,7 +189,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('tries a failed send again at the next run and moves the day with it', async () => {
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     const since = Date.now();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const failing = vi.fn(async () => {
@@ -214,7 +214,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('counts a tenant reopened and closed again from its new closed_at', async () => {
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     await run(T0, [t.id]);
     const [first] = await ops(t.id);
     expect(first?.state).toBe('queued');
@@ -226,18 +226,18 @@ describe('the hourly part autoDeletions', () => {
     expect((await ops(t.id)).map((o) => [o.state, o.error_code])).toEqual([
       ['cancelled', 'not_closed'],
     ]);
-    await run(new Date(again.getTime() + 22 * DAY), [t.id]);
+    await run(new Date(again.getTime() + 82 * DAY), [t.id]);
     expect(await ops(t.id)).toHaveLength(1);
-    await run(new Date(again.getTime() + 23 * DAY), [t.id]);
+    await run(new Date(again.getTime() + 83 * DAY), [t.id]);
     const [, second] = await ops(t.id);
     expect(second).toMatchObject({
       state: 'queued',
-      not_before: new Date(again.getTime() + 30 * DAY).toISOString(),
+      not_before: new Date(again.getTime() + 90 * DAY).toISOString(),
     });
   });
 
   it("cancels a reopened tenant's waiting deletion", async () => {
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     await run(T0, [t.id]);
     await setStatus(t.id, 'active', null);
     const report = await run(at(HOUR), [t.id]);
@@ -248,8 +248,8 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it("holds after a staff cancel until the tenant is closed again; an 'extended' cancel does not hold", async () => {
-    const held = await tenant(at(-23 * DAY));
-    const extended = await tenant(at(-23 * DAY));
+    const held = await tenant(at(-83 * DAY));
+    const extended = await tenant(at(-83 * DAY));
     await run(T0, [held.id, extended.id]);
     const [h] = await ops(held.id);
     const [e] = await ops(extended.id);
@@ -264,7 +264,7 @@ describe('the hourly part autoDeletions', () => {
     const again = at(2 * HOUR);
     await setStatus(held.id, 'active', null);
     await setStatus(held.id, 'closed', again);
-    await run(new Date(again.getTime() + 23 * DAY), [held.id]);
+    await run(new Date(again.getTime() + 83 * DAY), [held.id]);
     expect((await ops(held.id)).map((o) => o.state)).toEqual(['cancelled', 'queued']);
   });
 
@@ -273,14 +273,14 @@ describe('the hourly part autoDeletions', () => {
     // `lifecycle.setRetention` that committed meanwhile was not seen by either side and the
     // deletion kept the old day. A transaction locks the tenant as setRetention does and
     // lengthens the retention while the part runs.
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     let result: Awaited<ReturnType<typeof run>> | undefined;
     await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       await c.query('select 1 from platform.tenants where id = $1::uuid for update', [t.id]);
       await c.query(
         `insert into platform.tenant_retention (tenant_id, closed_keep_days, audit_keep_years, reason, updated_by)
-         values ($1::uuid, 60, 7, 'review', $2::uuid)`,
+         values ($1::uuid, 120, 7, 'review', $2::uuid)`,
         [t.id, newId()],
       );
       const running = run(T0, [t.id]).then((r) => {
@@ -295,7 +295,7 @@ describe('the hourly part autoDeletions', () => {
     expect(await ops(t.id)).toEqual([]);
   });
 
-  it('dates a closed tenant without closed_at from the run, and deletes it 30 days later', async () => {
+  it('dates a closed tenant without closed_at from the run, and deletes it 90 days later', async () => {
     const t = await tenant(null);
     const report = await run(T0, [t.id]);
     expect(report.detail).toMatchObject({ closedAtSet: 1, created: 0 });
@@ -305,8 +305,8 @@ describe('the hourly part autoDeletions', () => {
       [t.id],
     );
     expect(row?.closed_at).toBe(T0.toISOString());
-    await run(at(23 * DAY), [t.id]);
-    expect((await ops(t.id)).map((o) => o.not_before)).toEqual([at(30 * DAY).toISOString()]);
+    await run(at(83 * DAY), [t.id]);
+    expect((await ops(t.id)).map((o) => o.not_before)).toEqual([at(90 * DAY).toISOString()]);
   });
 
   it('never touches an active tenant', async () => {
@@ -322,7 +322,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('makes no deletion of a tenant another region serves and tells nobody; back in the EU it does (TS7B-F4)', async () => {
-    const t = await tenant(at(-25 * DAY));
+    const t = await tenant(at(-85 * DAY));
     const since = Date.now();
     // `ca` has no deployment of its own: the one of `na` serves it.
     for (const region of ['na', 'ca']) {
@@ -354,7 +354,7 @@ describe('the hourly part autoDeletions', () => {
     sql('update platform.tenants set region = $2 where id = $1::uuid', [id, region]);
 
   it('says each hour how many workspaces of another region stay past their day, without an id (TS7B-F4)', async () => {
-    const [first, second] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-30 * DAY))]);
+    const [first, second] = await Promise.all([tenant(at(-100 * DAY)), tenant(at(-90 * DAY))]);
     const both = [first.id, second.id];
     await inRegion(first.id, 'na');
     await inRegion(second.id, 'ca');
@@ -375,7 +375,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('is silent about one of another region that staff hold or whose key is off, and speaks without an ops store too', async () => {
-    const [held, keyless] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-40 * DAY))]);
+    const [held, keyless] = await Promise.all([tenant(at(-100 * DAY)), tenant(at(-100 * DAY))]);
     await run(T0, [held.id]);
     const [op] = await ops(held.id);
     await cancelOperation(op?.id as string, 'staff_hold');
@@ -396,7 +396,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
-    const t = await tenant(at(-25 * DAY));
+    const t = await tenant(at(-85 * DAY));
     const undated = await tenant(null);
     const since = Date.now();
     const context = {
@@ -437,7 +437,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('makes no deletion of a tenant without a billing user, and counts it each time it looks', async () => {
-    const t = await tenant(at(-23 * DAY), { billing: false });
+    const t = await tenant(at(-83 * DAY), { billing: false });
     for (const now of [T0, at(HOUR), at(60 * DAY)]) {
       const report = await run(now, [t.id]);
       expect(report.detail).toMatchObject({ created: 0, noticesSent: 0, noBillingUser: 1 });
@@ -460,7 +460,7 @@ describe('the check phase of an automatic deletion', () => {
     });
 
   it('waits for its notice, and for 7 days after it', async () => {
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     const failing = vi.fn(async () => {
       throw new Error('provider down');
     }) as unknown as typeof sendEmail;
@@ -486,7 +486,7 @@ describe('the check phase of an automatic deletion', () => {
   });
 
   it('ends cancelled when the tenant was closed again after the operation was made', async () => {
-    const t = await tenant(at(-23 * DAY));
+    const t = await tenant(at(-83 * DAY));
     await run(T0, [t.id]);
     const [op] = await ops(t.id);
     await setStatus(t.id, 'active', null);
@@ -519,8 +519,8 @@ describe('the check phase of an automatic deletion', () => {
   it('goes on by itself once a store exists: one notice, then deleted on its day and not before', async () => {
     stubStores();
     try {
-      // Its notice day (23 days after the closing) and its day (30) both pass without a store.
-      const t = await tenant(at(-23 * DAY));
+      // Its notice day (83 days after the closing) and its day (90) both pass without a store.
+      const t = await tenant(at(-83 * DAY));
       const since = Date.now();
       const noStore = createAutoDeletions({ store: () => null });
       for (const d of [0, 1, 7, 8]) {
@@ -564,7 +564,7 @@ describe('the check phase of an automatic deletion', () => {
   it('deletes no tenant without its notice when the store went away before the notice was sent', async () => {
     stubStores();
     try {
-      const t = await tenant(at(-23 * DAY));
+      const t = await tenant(at(-83 * DAY));
       const since = Date.now();
       const failing = vi.fn(async () => {
         throw new Error('provider down');
@@ -611,7 +611,7 @@ describe('the check phase of an automatic deletion', () => {
   it('ends no_store on its day when the store went away after the notice, then is announced anew', async () => {
     stubStores();
     try {
-      const t = await tenant(at(-23 * DAY));
+      const t = await tenant(at(-83 * DAY));
       const since = Date.now();
       await run(T0, [t.id]);
       const [op] = await ops(t.id);
