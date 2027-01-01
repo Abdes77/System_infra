@@ -1,5 +1,6 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them, and `lifecycle/settles.test.ts` those of the connected accounts.
+// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, and `prices/` its
+// products and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take.
 declare module '*/stripe-mock/server.mjs' {
   type Step = (...args: string[]) => Promise<unknown>;
   export interface ConnectStandIn {
@@ -21,11 +22,36 @@ declare module '*/stripe-mock/server.mjs' {
       refunds: { object: { id: string; amount: number; status: string; payment_intent: string } }[];
     };
   }
+  export interface StandInPrice {
+    id: string;
+    product: string;
+    lookup_key: string | null;
+    unit_amount: number | null;
+    metadata?: Record<string, string>;
+    [field: string]: unknown;
+  }
+  export interface StandInPrices {
+    /** Every request for a product or a price so far. */
+    asked: string[];
+    fail(part: string, when?: 'before' | 'after', times?: number): void;
+    answerAmount(amount: number): void;
+    makeUnlike(fields: Record<string, unknown>): void;
+  }
   export interface StripeMock {
     /** The address the Stripe client is pointed at. */
     url: string;
     port: number;
+    /** The webhook secret. */
+    secret: string;
+    prices: StandInPrices;
+    addPrice(input: {
+      lookup_key: string;
+      unit_amount: number;
+      tax_behavior?: string;
+    }): StandInPrice;
     state: {
+      prices: Map<string, StandInPrice>;
+      sessions: Map<string, { subscription: string | null }>;
       customers: Map<string, { id: string; balance: number; currency: string | null }>;
       invoices: Map<string, Record<string, unknown>>;
       balanceTransactions: Map<
@@ -46,12 +72,19 @@ declare module '*/stripe-mock/server.mjs' {
   export function startStripeMock(options?: {
     port?: number;
     publicUrl?: string | undefined;
+    deliver?: (payload: string, headers: Record<string, string>) => Promise<{ status: number }>;
     connect?: {
       deliver: (payload: string, headers: Record<string, string>) => Promise<{ status: number }>;
       enforceRefundLimit: boolean;
     };
   }): Promise<StripeMock>;
   export function signature(payload: string, secret: string, timestamp?: number): string;
+  export function fixture(type: string): Record<string, unknown>;
+  export function buildEvent(
+    type: string,
+    object: unknown,
+    previous?: unknown,
+  ): Record<string, unknown>;
 }
 
 declare module '*/credits/run.mjs' {
