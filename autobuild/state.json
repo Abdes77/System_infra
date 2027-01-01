@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01LiNex2Ard3nLaRTD42h798",
   "lean": false,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 3,
     "base": "8dd496b5a877f1ef4777f005eb28d0df81a0de4b",
-    "issued": false,
-    "issued_at": "2027-01-01T00:36:32Z",
+    "issued": true,
+    "issued_at": "2027-01-01T02:54:41Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "954de926ab3b343e29817b46e8b6da5149a99151"
   },
   "steps": {
     "TADAS02a": {
@@ -258,7 +259,7 @@
     "TADAS18a",
     "TADAS18b"
   ],
-  "watchdog": "trig_01EoyAMjG9GjTwJSVq29mkMg",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T23:27:59Z",
   "taken_over_at": "2026-12-31T21:41:35Z",
   "last_failure": {
@@ -268,5 +269,6 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/tada-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit e3c06d43fe30ec26b837f9994e50aed239474a50 (git show e3c06d43fe30ec26b837f9994e50aed239474a50:<file>). Do the work without editing them.",
     "log": null,
     "at": "2027-01-01T00:36:32Z"
-  }
+  },
+  "reason": "parked by chain E (order 1343); TADAS04d is built, its Fable review was not started"
 }
