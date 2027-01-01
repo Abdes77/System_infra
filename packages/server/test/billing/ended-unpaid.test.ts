@@ -309,7 +309,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
   ])('an end that was asked for %s: no day more, `unpaid` before it or not', async (_, mark) => {
     for (const heard of [true, false]) {
       const t = await givenUp({ old: false });
-      if (heard) await told(t.updated());
+      if (heard) await t.heard();
       // The end of what was paid is now, so nothing but a hold could keep it open.
       t.atStripe({ ...mark(), status: 'active' });
       Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
@@ -320,6 +320,19 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
       expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
       expect(await endOf(t.tenantId)).toMatchObject({ cancelled: true });
     }
+  });
+
+  it('an end that was asked for after an event had said that he owes: the debt of before decides', async () => {
+    const t = await givenUp({ old: false });
+    await told(t.updated());
+    await t.passes(1);
+    t.atStripe({ cancel_at_period_end: true, status: 'active' });
+    Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
+    await told(t.updated());
+    await told(t.ends());
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+    await t.passes(13.1);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'restricted' });
   });
 
   it('paid within the 14 days: open as before; given up again, a debt with 14 days of its own', async () => {
