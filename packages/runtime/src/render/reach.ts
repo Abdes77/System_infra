@@ -3,7 +3,8 @@
 // `openDrawer` or `openModal` action of a page that itself opens names. Every other page id is "not found", also when the configuration holds the page.
 import type { BlockNode, ResolvedConfig, ResolvedNavItem } from '@erp/config';
 
-function linkedPages(items: readonly ResolvedNavItem[], into: string[]): void {
+/** Adds the pages the navigation links to, in its order, to `into`. */
+export function linkedPages(items: readonly ResolvedNavItem[], into: string[]): void {
   for (const item of items) {
     if (item.pageId) into.push(item.pageId);
     linkedPages(item.children, into);

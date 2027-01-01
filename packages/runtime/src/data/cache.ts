@@ -26,6 +26,7 @@ import {
   sameSubject,
   typeKey,
 } from './keys.ts';
+import { restReads } from './live/rest.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -65,12 +66,14 @@ const fromStoredTotals = (query: Query): boolean =>
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
  * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
  * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * With it every query rests between the two factors of a sign-in (`live/rest.ts`).
  * `pollEvery` has the last word on every period: none with `poll: false`, none while offline.
  * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
 export function gateFeedPolling(client: QueryClient, poll?: false): void {
   if (gated.has(client)) return;
   gated.set(client, poll);
+  restReads(client);
   const defaults = client.getDefaultOptions();
   const queries: QueryDefaults = defaults.queries ?? {};
   const interval: IntervalOption = queries.refetchInterval;

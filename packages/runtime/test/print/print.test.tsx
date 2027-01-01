@@ -34,7 +34,7 @@ import {
 } from '../../../blocks/test/list/helpers.tsx';
 import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { renderPdf } from '../../src/print/pdf.tsx';
-import { loadPrintContext, type PrintEnv } from '../../src/print/printPage.ts';
+import { loadPrintContext, type PrintEnv, savePagePdf } from '../../src/print/printPage.ts';
 import { printNeeds, printTree } from '../../src/print/tree.ts';
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
@@ -273,6 +273,31 @@ describe('loadPrintContext', () => {
     expect(ctx.record(TYPE, record.id)).toEqual(record);
     expect(ctx.list?.({ typeId: TYPE })).toEqual([]);
   });
+
+  it('the page of a record is printed and saved under its own title, not the name in its head', async () => {
+    const api = stub(async () => ({ rows: [] }));
+    const root: BlockNode = { ...page, id: '0190a2c4-0000-7000-8000-0000000000e3' };
+    const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } });
+    let saved: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob;
+      return 'blob:x';
+    });
+    try {
+      const { title: _, ...rest } = env(root, api);
+      const open = { ...rest, page: { ...rest.page, title: { en: 'One item' } } };
+      await savePagePdf(open, () => true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(link.click).toHaveBeenCalledTimes(1);
+    expect(link.download).toBe('One-item.pdf');
+    const lines = pdfText(Buffer.from(await (saved as Blob).arrayBuffer())).split('\n');
+    expect(lines[0]).toBe('One item');
+    // The record is there below, by its name.
+    expect(lines.slice(1).join(' ')).toContain('Item 7');
+  }, 60_000);
 
   it('loads the labels of the records a multiReference field points to', async () => {
     const RELATED = '0190a2c4-0000-7000-8000-000000000016';

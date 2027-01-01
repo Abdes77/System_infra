@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { otherTab } from './session-channel.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -388,6 +389,13 @@ describe('the sign-in on the signup pages', () => {
     ['/signup?offer=spring', auth.sendCode],
     [DONE, words.signInToGoOn],
   ])('%s makes the two calls of /login, once each, and leaves no trace', async (path, first) => {
+    // Each call has a time limit of its own; all else of it is compared.
+    const withoutLimit = (calls: typeof fake.auth) =>
+      calls.map(({ url, init }) => {
+        const { signal, ...sent } = init as RequestInit;
+        expect(signal).toBeInstanceOf(AbortSignal);
+        return { url, sent };
+      });
     fake.status['u-a'] = refusedTrial;
     const { host } = await openApp(path, first);
     await signIn(host, 'u-a');
@@ -406,7 +414,7 @@ describe('the sign-in on the signup pages', () => {
     fake.auth = [];
     const login = await openApp('/login', auth.sendCode);
     await signIn(login.host, 'u-a', auth.signIn);
-    expect(fake.auth).toEqual(calls);
+    expect(withoutLimit(fake.auth)).toEqual(withoutLimit(calls));
   });
 
   it('a press while the answer is awaited sends nothing: the button is disabled', async () => {
@@ -655,6 +663,140 @@ describe('"Signed in as"', () => {
     fake.user = 'u-b';
     await lookAgain();
     expect(host.textContent).toContain(signedInAs('u-b'));
+    expect(host.textContent).not.toContain(addressOf('u-a'));
+  });
+});
+
+describe('beside the other tabs of the platform address (TUI01B-DESIGN.md, section 5)', () => {
+  let tabs: ReturnType<typeof otherTab>;
+  beforeEach(() => {
+    tabs = otherTab();
+  });
+
+  /** Another tab tells who is signed in now (`null`: a sign-out); nobody looks at this tab again. */
+  async function tell(message: string | null | undefined) {
+    await act(async () => {
+      tabs.tell(message);
+      // What is told within 50 ms is one question to the server.
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    await settle();
+  }
+  const field = (host: HTMLElement, id: string) =>
+    host.querySelector<HTMLInputElement>(`#${id}`)?.value;
+  const KEPT = 'signup.asked';
+
+  /** The form of `u-a`, with an offer kept from the link and a name typed. */
+  async function formOfA() {
+    fake.user = 'u-a';
+    window.sessionStorage.setItem(KEPT, JSON.stringify({ offer: 'spring', user: 'u-a' }));
+    const { host } = await openApp('/signup', words.workspaceName);
+    await type(host, 'workspace-name', 'Acme Ltd');
+    expect(host.textContent).toContain(signedInAs('u-a'));
+    expect(field(host, 'offer')).toBe('spring');
+    return host;
+  }
+
+  it.each([
+    ['in a window beside it', 'visible'],
+    ['in a tab nobody looks at', 'hidden'],
+  ])(
+    '/signup %s: a sign-out in another tab leaves nothing of the form, as the button here',
+    async (_name, state) => {
+      const host = await formOfA();
+      const seen = vi.spyOn(document, 'visibilityState', 'get');
+      seen.mockReturnValue(state as DocumentVisibilityState);
+      // The message alone is not believed: the session is still there.
+      await tell(null);
+      expect(field(host, 'workspace-name')).toBe('Acme Ltd');
+      expect(host.textContent).toContain(signedInAs('u-a'));
+      fake.user = null;
+      await tell(null);
+      expect(host.textContent).not.toMatch(/Signed in as|@|Acme|spring/);
+      expect(host.querySelector('#workspace-name')).toBeNull();
+      expect(host.querySelector('#email')).not.toBeNull();
+      expect(window.sessionStorage.getItem(KEPT)).toBeNull();
+      // Also not for the same user: the form is a new one.
+      seen.mockRestore();
+      await signIn(host, 'u-a');
+      expect(field(host, 'workspace-name')).toBe('');
+      expect(host.querySelector('#offer')).toBeNull();
+    },
+  );
+
+  it('/signup: a session that only ended is no sign-out: what is told of somebody changes nothing', async () => {
+    const host = await formOfA();
+    fake.user = null;
+    await tell('u-b');
+    await tell(undefined);
+    expect(field(host, 'workspace-name')).toBe('Acme Ltd');
+    expect(window.sessionStorage.getItem(KEPT)).not.toBeNull();
+    expect(host.querySelector('#email')).toBeNull();
+  });
+
+  it('/signup: no answer about the session takes nothing away', async () => {
+    const host = await formOfA();
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url === '/api/auth/get-session' ? new Response('', { status: 503 }) : answer(url, init),
+    );
+    await tell(null);
+    expect(field(host, 'workspace-name')).toBe('Acme Ltd');
+    expect(host.textContent).toContain(signedInAs('u-a'));
+    expect(window.sessionStorage.getItem(KEPT)).not.toBeNull();
+  });
+
+  it('/signup: another tab tells of somebody else: it is the new address and an empty form', async () => {
+    const host = await formOfA();
+    fake.user = 'u-b';
+    await tell('u-b');
+    expect(host.textContent).toContain(signedInAs('u-b'));
+    expect(host.textContent).not.toMatch(/u-a@|Acme|spring/);
+    expect(field(host, 'workspace-name')).toBe('');
+    expect(host.textContent).toContain(words.userChanged);
+    expect(window.sessionStorage.getItem(KEPT)).toBeNull();
+  });
+
+  it('/signup: the sign-in step, where somebody may be typing, is not taken away by what another tab tells', async () => {
+    const host = await formOfA();
+    // The session ended, and the press says so: the page asks to sign in.
+    fake.user = null;
+    await click(host, words.verify);
+    expect(host.textContent).toContain(words.signedOut);
+    await type(host, 'email', addressOf('u-b'));
+    fake.user = 'u-b';
+    await tell('u-b');
+    await tell(null);
+    expect(field(host, 'email')).toBe(addressOf('u-b'));
+    expect(host.querySelector('#workspace-name')).toBeNull();
+    // Looked at again, it is the form of the one signed in now, and empty.
+    await lookAgain();
+    expect(host.textContent).toContain(signedInAs('u-b'));
+    expect(field(host, 'workspace-name')).toBe('');
+  });
+
+  it('/signup/done: a sign-out in another tab takes the payment page and the address of the one before away', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    fake.user = null;
+    await tell(null);
+    await until(host, words.signInToGoOn);
+    expect(buttonOf(host, words.continueToPayment)).toBeUndefined();
+    expect(host.textContent).not.toMatch(/Signed in as|@/);
+  });
+
+  it('/signup/done: another tab tells of somebody else: neither the payment page nor the address of the one before stay', async () => {
+    fake.user = 'u-a';
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await openApp(DONE, words.trialRefused);
+    await until(host, signedInAs('u-a'));
+    fake.user = 'u-b';
+    await tell('u-b');
+    await until(host, words.notYours);
+    await until(host, signedInAs('u-b'));
+    expect(buttonOf(host, words.continueToPayment)).toBeUndefined();
     expect(host.textContent).not.toContain(addressOf('u-a'));
   });
 });

@@ -60,6 +60,8 @@ describe('catalogs', () => {
       'workflowEditor',
       'sharing',
       'channels',
+      'notifications',
+      'signin',
       'portal',
       'portalSettings',
     ]);

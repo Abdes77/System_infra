@@ -101,7 +101,8 @@ function Opened({ open: { link, config, api, queries } }: { open: OpenLink }) {
           navigate={navigate}
           queryClient={queries}
         >
-          <PageView />
+          {/* The page's own title, also for a record: a link leads to one page and has no way back. */}
+          <PageView ownTitle />
         </AppRuntime>
       </main>
     </div>

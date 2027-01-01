@@ -71,12 +71,13 @@ const REFUSED_AS: Readonly<Record<string, Pick<ProposalPart, 'state' | 'code'>>>
   PROPOSAL_EXPIRED: { state: 'expired' },
 };
 
-/** Refusals after which the proposal can be confirmed as before; the last two come before any work. */
+/** Refusals after which the proposal can be confirmed as before; the last three come before any work. */
 const STAYS_OPEN: ReadonlySet<string> = new Set([
   'QUOTA_EXCEEDED',
   'TENANT_READ_ONLY',
   'TENANT_LOCKED',
   'UNAUTHENTICATED',
+  'SIGNIN_REQUIRED',
 ]);
 
 /** The answer of a workspace that is being moved: it can come in the middle of the work. */

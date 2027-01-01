@@ -49,6 +49,7 @@ export {
   prefetchPage,
 } from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { detailHref } from './nav/record-href.ts';
 export { type ShellText, type ShellTexts, useShellTexts } from './nav/texts.ts';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
