@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T16:42:40.179Z",
+   "beat": "2027-01-01T16:46:38.159Z",
    "slots": 27,
-   "read": 1527
+   "read": 1528
   }
  },
  "homes": {
@@ -12693,6 +12693,14 @@
    "scope": "all",
    "kind": "order",
    "text": "TUI26 (389) AND TWS1's CLOSING (388) ARE IN MAIN: 13f5841fd8, content exactly 3483ea314a, run 53163040373 green in every job. Of the go-live lists chain F has now TUI02's first part, TUI26 and TWS1 in main. DEPLOY: platform 6002 and 6005 before the servers; on a database that has 5999 without 6002 first read order 1523; 5990 to 5999, 6002 and 6005 in one go otherwise; no new variable; lifecycle.auto_delete stays off. THE LANE IS TWS12's NOW: chain F lands nothing before it. Main's run: I watch it."
+  },
+  {
+   "n": 1528,
+   "at": "2027-01-01T16:46:38.159Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: NEW CONDITION before lifecycle.auto_delete is switched on for anybody: TUI26-F1 and TUI26-F3 (FINDINGS; platform.subscription_end: an old subscription that ends late can move the deletion day later, never earlier, and send a second mail 'ended') are repaired in one migration. Not a condition for going live, the switch is off. TUI26's session is closed."
   }
  ],
  "parts": {
