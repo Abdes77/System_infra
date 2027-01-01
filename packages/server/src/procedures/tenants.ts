@@ -10,7 +10,9 @@
 // decides at the redeem.
 import { type ClosedTenant, normaliseHost, PlatformApiError, platformApi } from '@erp/db';
 import {
+  browserLink,
   createAuth,
+  handoffFrom,
   handoffPolicyFor,
   handoffRefusal,
   invitedHere,
@@ -127,6 +129,8 @@ export const tenants = {
     if (!user) throw errors.UNAUTHENTICATED();
     const proof = sessionProof(context.session);
     if (!proof) throw errors.UNAUTHENTICATED();
+    const browserId = context.session?.browserId;
+    const from = browserId ? { from: browserLink(browserId) } : {};
     // Design 2.10: no hand-off carries a session that is not full. An enrolment-only session
     // (rule R-B), or one without the second factor its person has now (rule R-A, read again here
     // for a person who enrolled since the session was read), is told to sign in again.
@@ -140,7 +144,9 @@ export const tenants = {
       { twoFactorEnabled: await hasAuthenticator(internalAdapter, user.id) },
     );
     if (state !== 'full') {
-      throw errors.SIGNIN_REQUIRED({ data: { reason: 'second-factor', secondFactor: true } });
+      throw errors.SIGNIN_REQUIRED({
+        data: { reason: 'second-factor', secondFactor: true, ...from },
+      });
     }
     // A workspace the user is neither a member of nor invited to is "not found", like an
     // unknown one; so is a `host` that is not this workspace's.
@@ -162,11 +168,13 @@ export const tenants = {
           // Where the workspace requires company sign-on of this person, nothing else will do.
           methods: mustUseSso(policy, user) ? ['sso'] : [...policy.methods],
           secondFactor: policy.secondFactor === 'required',
+          ...from,
         },
       });
     }
     try {
-      const ticket = await platformApi().signin_handoff_create(user.id, target.id, proof);
+      const ticket = await handoffFrom(context.session?.token, user.id, target.id, proof);
+      if (!ticket) throw errors.UNAUTHENTICATED();
       const next = input.next === undefined ? '' : `&next=${encodeURIComponent(input.next)}`;
       return { url: `https://${host}/api/handoff/redeem?token=${ticket.token}${next}` };
     } catch (error) {

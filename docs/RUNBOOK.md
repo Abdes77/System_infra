@@ -88,9 +88,13 @@ subscriptions; nothing has to be cancelled by hand. What it needs, how it goes o
 when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
 `pnpm rehearse:restore`.
 
-When to delete: 30 days after the customer closed the account (`docs/REQUIREMENTS.md` section 9,
-B4). Staff do this by hand: no tenant is deleted by itself now, see "Automatic deletion of closed
-tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
+When to delete: not before the tenant's own day. Read it each time: `lifecycle.retention { tenantId }`
+answers it as `deleteAt`. For a customer it is at least 90 days after the closing or after the last day he
+paid for, whichever is later; for a trial that never paid, at least 30 days after its closing. The deletion by
+hand does not check the day, so you do. No `deleteAt`: somebody can still use the tenant, or it owes; do not
+delete it. While its subscription still runs at Stripe the day moves on with each period, and the customer is
+charged: closing a tenant cancels nothing there. Staff delete by hand: no tenant is deleted by itself now, see
+"Automatic deletion of closed tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
 documents the law makes them keep. The invoices posted in the app's own invoices are kept in the
 storage for retained files ("Posted documents of a deleted tenant" below), and you are asked to
 confirm their number. Invoices the customer keeps as records of a type of its own are deleted.
@@ -110,8 +114,8 @@ Only prepaid advertising money goes its own way: read "After reopening, look at 
    a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
    (30), then it closes again.
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
-   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
-   customer subscribes again: agree on that with him first.
+   shut, as before (tab Billing). One whose subscription has ended opens only for the days that are still paid for or
+   that staff gave it; after them it stays shut until the customer subscribes again: tell him so first.
 4. Read what the page says about the subscription. Closing had set it to end with the paid period; opening takes that
    back. "Goes on": the customer is charged again from the next period. "Still ends": the customer had cancelled it
    before, and that stays. "Over": the period ran out while it was closed, so a new plan must be bought. "Stripe did not
@@ -159,7 +163,8 @@ itself; an alert older than two hours needs a person.
 select s.reference_id as tenant_id, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.period_end
   from auth.subscription s join platform.tenants t on t.id = s.reference_id
  where t.status = 'closed' and s.status in ('active', 'trialing', 'past_due', 'unpaid')
-   and not coalesce(s.cancel_at_period_end, false);
+   and not coalesce(s.cancel_at_period_end, false)
+   and not (s.status = 'unpaid' and s.cancel_at is not null);
 ```
 
 An end set by hand in Stripe is not taken back when the workspace is opened again: do that in Stripe too.
@@ -183,7 +188,8 @@ hold it" below). One that nobody paid for has this long, with the standard setti
 | 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
 | 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
 
-So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+So 60 days after the end of the trial at the earliest. A customer's tenant is kept longer: at least 90 days after the
+closing or its last paid day, whichever is later (`deleteAt` of `lifecycle.retention`). Later still when
 staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
 `OPS_S3_BUCKET` nothing is planned, mailed or deleted.
 
@@ -1925,6 +1931,12 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   else has to be done: the next sign-in is a new session with a new key and store id, `device.open`
   answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
   was in them (only names, sizes, times and versions).
+- `AUTH_SECRET` is also the key of the note of names that customers had connected
+  (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
+  value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
+  region, the same value in each, and leave it there. Without it
+  the domains of customers who left are forgotten; those connected now are noted again within an
+  hour or so, and a customer who was told a TXT record gets another value.
 - A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
   (needs the grant `customize`). Each open page and each device follows at the next start, when the
   page is shown again, or within about 15 minutes, and wipes its copy.
@@ -2877,6 +2889,13 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   test ends (looked at every hour).
   For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
   test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), and for one that was in use no more when its 14 days were over (code `undo_blocked`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
@@ -2888,7 +2907,8 @@ it again.
 **Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
-state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
+state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
+`billing_end_refused` (below; it needs no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
 alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
 
@@ -2920,6 +2940,37 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
 
+**`billing_end_refused`: the end of a customer's older subscription is not right at Stripe.** (Track TUI26, migration
+`5994`.) The customer cancelled, and his page says so rightly: his running subscription ends on the last paid day.
+Beside it stands an older one in `unpaid` that holds a debt. It should end an hour after that day, or with its own
+period, so that whoever pays the debt later is not charged for it again every period. Stripe refused that
+(`refused`) or gave no answer (`no_answer`); `code` is Stripe's.
+
+Since migration `5995` the end that was set is followed until that debt is paid or the subscription is over: it is
+set anew when the last paid day moves later, and taken back when the customer buys another plan or goes on. Three more
+reasons say what is wrong with it, each with what to do below: `back_refused`, `back_no_answer`, `ends_too_early`.
+
+- **`refused`, `no_answer`: nothing is lost and nobody is waiting.** The debt stays owed and access is as before. The sweep asks again once a
+  day, and the alert closes by itself when the end is set, the debt is paid, the subscription is over, or the customer
+  takes the cancellation back or buys another plan. Where it has an end already that comes too early, it is asked for
+  every 10 minutes from a day before that end.
+- **`back_refused`, `back_no_answer`: do it the same day.** The customer goes on with another plan, and Stripe did not
+  take back the end we had set on the older subscription. The sweep asks again every 10 minutes. When that end comes
+  first, the debt is no longer held and he is open without having paid. Open the subscription (`sub_...`) in Stripe and
+  remove the planned cancellation ("Don't cancel"); change nothing else. The next sweep closes the alert.
+- **`ends_too_early`: look before that day.** Somebody set an end at Stripe that comes on or before the customer's last
+  paid day. We never touch an end that staff set. Is it meant? Then leave it and close the alert with a note: from that
+  day the debt is no longer held. If not, move it at Stripe to a day after the last paid day, or remove it: with an
+  end that fits the alert closes, and one that is removed is not set again before the customer cancels anew.
+- **After three days, or at once when `code` is `api_key_expired` or the like:** look first whether other calls to Stripe
+  fail too (`STRIPE_SECRET_KEY`, Stripe's status page); then it is not about this customer. Else open the
+  subscription (`sub_...`) in Stripe, "Cancel subscription", "On a custom date", and take a day after the last paid
+  day, without a proration or a refund. A sweep in the next half hour puts it on record and closes the alert.
+- **Never cancel it at once while the debt is open, and do not void its invoice for this:** an ended one beside a paid
+  one no longer holds the debt, so the customer would be open without having paid.
+- If Stripe refuses it in the dashboard too: close the alert with a note, and tell Claude Code Stripe's words. The end is
+  still asked for every day; the same reason raises no new alert.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
 page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
 reading only, on the platform database:
@@ -2944,11 +2995,16 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
          when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
          when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         when 'billing_end_refused refused' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_end_refused back_refused' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused back_no_answer' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused ends_too_early' then 'an end set at Stripe comes before the last paid day: move it to a day after that, or leave it if it is meant and close'
+         when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused')
  order by a.first_seen_at;
 ```
 
@@ -3294,8 +3350,8 @@ answer `NOT_FOUND`.
 record at the DNS provider, then call `portalDomains.verify` until the name is active. `portalDomains.list`
 shows the names and their state.
 
-**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on tenants that have
-`portal.domains` only. A pending name expires after 7 days; an active name is checked about hourly; the first
+**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on every tenant's portal
+names; only the activation of a pending one needs `portal.domains`. A pending name expires after 7 days; an active name is checked about hourly; the first
 failure of an hour or more sends a warning; 48 hours of failing without a break deactivates the name. A check
 that fails because the hosting itself errs records nothing. Expiry and deactivation end the name's portal
 sessions.
@@ -3309,6 +3365,19 @@ answer for up to 30 s in another process (the resolve cache is per process); its
 so nobody stays signed in on it. A session works only on the host it was made on: a cookie of the default
 portal host does not open the custom name and the reverse.
 
+**A customer who leaves should delete its DNS record.** Tell every customer who disconnects a domain or closes its
+workspace to delete the DNS record at its DNS provider; the app, the emails and the notice of the deletion say it
+too. A name one workspace had connected (workspace or portal) is given to another workspace only with a proof: the
+request answers `CONFLICT` `hostname_proof` with a TXT record (`_workspace-proof.<name>`, a value of that
+workspace's own); the customer creates it, waits until it has spread and adds the name again. It stays until the
+name is active. The workspace that held the name last needs no proof. There is no switch to skip it.
+
+**A request failed and the name stays "pending".** The log says "the hosting still holds a domain whose request
+failed": the hosting did not take the name off either. The pending row keeps the name; the job removes both after
+7 days and counts a failure of `domain-recheck` while the hosting refuses. The customer can also press Remove, or
+verify the name and use it. "The hosting did not remove a domain" (a connected name was removed) is not repeated:
+take the name off the project's domains by hand, or nobody can connect it again.
+
 **The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
 (7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
 was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
@@ -3316,8 +3385,8 @@ was disconnected (48 hours). They are the workspace emails of the same three eve
 **A name does not verify.** Check (1) the DNS record is exactly the one `portalDomains.request` returned and
 has spread; (2) the name is listed among the domains of the portal project at the hosting provider (and not on
 the client project: one name lives on one project); (3) `HOSTING_PORTAL_PROJECT_ID` is the portal project's
-id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (the job skips
-tenants without it). The provider's side of a second project of the same team is from memory, not verified.
+id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (without it the
+job activates nothing); (5) the name was another workspace's before: "A customer who leaves should delete its DNS record" above. The provider's side of a second project of the same team is from memory, not verified.
 
 ## AI model, effort and the EU route (track T13C)
 
@@ -5024,6 +5093,8 @@ Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 
+**What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
+
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
 - `retained/<tenant>/documents/<YYYY-MM>-<table>-deletion-<operation>.jsonl.gz`: gzip, one JSON object per line. The first line is about the file: the tenant's companies whole and, under `types`, what each field is called (a value under `extra` is keyed by the id of its field). Every other line is one document: `document` (the row), `children` (its lines and tax rows by table) and `files` (kind, name, size, SHA-256 and `entry`, the name in the bundle).
@@ -5138,11 +5209,11 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 **It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
-**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
+**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose day has passed: `deleteAt` of `lifecycle.retention { tenantId }`, at least 90 days after the closing or the last paid day for a customer, 30 days after the closing for a trial that never paid ("Delete one tenant", "When to delete"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
-**What happens where it is on.** The tenant's day is 30 days after it was closed (`tenants.close` sets the date), or later when staff gave more time. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
+**What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself: cancel it at Stripe when the customer is to be charged no more. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
 
 **Switch it on for one tenant (only once the review above is done).**
 
@@ -5177,7 +5248,7 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 **A restore run left open.** While a restore of the tenant is open ("Restore one tenant to a past moment") nothing is deleted: the deletion ends `failed` with `restore_open`, and the alert `lifecycle_failed` names it. Find the run with `tenantRestore.list` and end it with `tenantRestore.cancel { runId }`, or let it finish. Do not leave it open: 24 hours after each such failure a new deletion is made, and the customer gets one more email. A finished restore does not move the day; if the customer needs time to look at the result, give more time (below).
 
 - See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days, but not one that is paused.
-- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (never less than the tenant has anyway: 90 days, or 30 for a trial that never paid, else `too_small`; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled (`extended`) and made anew later, with a new email. This works until the deletion has crossed the line: one that is `running` past `check` ends `extended` as soon as its new day is not reached.
 - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`, also when it is paused. The hold lasts until the tenant is closed again, also when the feature is switched off and on. A deletion that is `running` cannot be cancelled; switch the feature off, which stops an automatic one that has not crossed the line.
 - Delete at once: `tenants.delete` takes the waiting deletion over, paused or not. From then on it is a deletion by staff: no switch, no day and no email count any more.
 
@@ -5185,8 +5256,8 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the 30 days start again |
-| `extended` | staff gave more time | nothing; a new one is made, at the earliest 7 days before the new day |
+| `not_closed` | the tenant was reopened, or closed anew | nothing; after a new closing the days start again, and the day is never earlier than before |
+| `extended` | staff gave more time, or the tenant is kept longer than when it was made | nothing; a new one is made, at the earliest 7 days before the new day |
 | `switched_off` | the feature was switched off | nothing; switched on again, a new one is made with a new email |
 | `not_due` | the last look found the 7 days since the email not over | nothing; a new one is made. If it comes back, compare the clocks |
 | `posted_documents` | the tenant has a posted financial document | "Kept for its posted documents" above; the hold lasts until the tenant is closed again |
@@ -5405,7 +5476,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 3. **Its variables.**
    - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` (the pooled address of `na1` as `erp_dispatch`): the queue code would also read a sealed `dispatch` credential from the registry, but none is stored for a hosted database until the queue has a key ring of its own (finding TS6C-L2-1). A job worker of this region gets the variables of this project, with the direct address; `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
    - Since step TS6BS14d finding TS6C-L2-1 is settled: with the region's worker holding `DATABASE_DISPATCH_SECRET_KEYS` and a sealed `dispatch` credential of `na1`, no `DISPATCH_TENANT_DATABASE_URL_NA1` is needed, here or at the worker. That ring never goes to this project: the deploy (`region-env.mjs`) refuses it.
-   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. `STRIPE_CONNECT_WEBHOOK_SECRET` alone is its own (step 4). Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `HOSTNAME_HASH_KEY` (when the EU has one), `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. `STRIPE_CONNECT_WEBHOOK_SECRET` alone is its own (step 4). Where a sign-in method is missing here, members who use it get a 403 at the redeem.
    - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
    - `/api/health/ready` names the job queue as missing only while there is **neither** a `DISPATCH_TENANT_DATABASE_URL_<ID>` **nor** a worker seen in the last 24 hours on the databases this region serves. Once the region's worker runs, take the variable out of this project ("Run the job workers", item 5).
    - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
@@ -6027,7 +6098,7 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A workspace that took payments is closed or deleted.** Closed, it goes on settling: events about its payments are worked off, open payments are looked at, and a refund that was asked for is sent; the admins are told by mail. Nothing has to be done before a closing, and a workspace opened again carries on as if it had never been closed. No new payment begins and no refund can be asked for while it is closed; the tenant gives money back in Stripe's dashboard, and the events bring it here.
 
-**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting.
+**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting. A refund cannot be settled or cancelled while the workspace's database is held closed by something else (a move): when refunds do not go on, look at the row of `hosting.tenants` as well ("A tenant that its database does not let go" above) and end that first.
 
 1. In the staff application open the workspace, Overview, "Show open refunds". You need the permission "End refunds of closed workspaces", which only `owner` has. Each look leaves a row in the workspace's own log.
 2. Without a code, or with `refund_stuck`: see that the worker runs and that Stripe answers; the refund is tried every hour, an old one once a day.
@@ -6386,3 +6457,39 @@ decision (`docs/HUMAN_TODO.md` 46.TAS1-2). The key goes to no account before tra
 **Before limits are enforced** (`LIMITS_ENFORCE=1`), settle item 12.T06C-3: a thinking turn holds a place of the
 requests in flight, so four turns at work keep a tenant's fifth request, also a cancel, waiting.
 
+
+## A version went back (track TAB3)
+
+A test tries a new version of something. The engine can put the winner into use and can bring the old one back by itself.
+These alerts tell staff what happened. **Nothing has to be answered to stay safe.** The test is named by its id, a
+tenant's test also by `tenantId` in the details. Look it up with `experiments.get` and `experiments.events`, and what was
+put into use with `experiments.applies.list` (each with `tenantId` for a tenant's test; looking is recorded in the
+tenant).
+
+The seven alerts of this brake are named in the paragraph beside `experiment_figures_missing`, which has its own text.
+
+- **A winner waits** (`experiment_waits`): the engine found a winner that only staff may put into use; the test goes on
+  as before. Look at the figures (`experiments.report`), then `experiments.decide` with the challenger or `keep`, the
+  `rev` you saw and a reason. Without an answer the test ends as declined after 30 days.
+- **A winner is in use and watched** (`experiment_applied`): it is watched for 14 days and some still get the old version.
+  For a test of the platform the alert stands only when the AI or a kind put it in. Do nothing, or take it back with `experiments.undo` and the id of the apply.
+- **A winner was taken back** (`experiment_returned`): a limit refused it, it turned worse, or staff undid it; the old
+  version is in use again. Read the events to see why. If it was a limit that is wrong, look at the list
+  (`experiments.limits.get`, `experiments.limits.history`). The alert goes after 7 days.
+- **A winner turned worse** (`experiment_worse`): staff put it into use, so it stays. Take it back with
+  `experiments.undo` if you want the old one.
+- **It could not be changed back or put into use** (`experiment_undo_blocked`): somebody changed the thing since, and
+  that change stays. An undo refused this way answers `changed_since`. Look at what is in use now and set by hand what
+  you want; the engine will not overwrite it. The alert goes after 7 days.
+- **A limit refused the old version** (`experiment_none_allowed`, critical) means one of two things. Either nothing could
+  be given out at all, or a watched winner stood in for the old version: people are served, but there is nothing to go
+  back to. In both cases correct the list (`experiments.limits.save`, with the `rev` from `experiments.limits.get` and a
+  reason), or change the thing itself so that it keeps the limit.
+- **The watch is silent** (`experiment_watch_silent`, critical): no watch confirmed a test of the platform in time, so
+  everybody has the old version. Check that the platform's tick runs (part `experiments`) and its error reports; a test
+  that cannot get on can be ended with `experiments.stop`. A tenant's silent watch has no alert.
+
+**Switch testing off.** `experiments.switch` with `scope` `all`, `kind:<key>` or `tenant:<id>`, `off: true` and a reason
+(permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
+wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
+(`off: false`).

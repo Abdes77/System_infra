@@ -12,11 +12,14 @@
 //     operation was made (reopened in between), is `cancelled` with `not_closed`; one whose
 //     tenant's key is off, or was switched off since it was made (`keyLostSql`), gets the mark `progress.paused` and stays `queued`: the tick leaves it
 //     alone from then on, key on or not (`pausedDeletionSql` of `@erp/db`);
+//     After the look at the clock (below), one whose tenant is by now kept more than 7 days longer (made
+//     before its days were 90, say) is `cancelled` with `extended`, as `lifecycle.setRetention` does: nobody
+//     is told a day that is not kept, and it is made and announced anew before the right one;
 //   2 a `closed` tenant whose `closed_at` is null gets `closed_at = now` (it counts from then);
 //   3 each `closed` tenant with the key, with a person responsible for payment who has a usable
 //     address (nobody told, nothing deleted: it is looked at again each hour, and the alert
-//     `deletion_untold` tells staff once its day has passed), and with `deleteAt = closed_at + closed_keep_days` (`tenant_retention`,
-//     default 30) and `deleteAt - 7 days <= now` gets a `queued` `delete` operation with
+//     `deletion_untold` tells staff once its day has passed), and with `deleteAt - 7 days <= now`
+//     (`DELETE_AT_SQL`: the day of `platform_api.workspace_end`) gets a `queued` `delete` operation with
 //     `not_before = max(deleteAt, now + 7 days)`, `requested_by` null and `reason` `automatic`,
 //     unless the tenant has a `queued`, `running` or `done` deletion, one `failed` in the last 24
 //     hours, or one cancelled by staff (any code but those of `NO_HOLD`)
@@ -72,15 +75,16 @@ import {
   readDatabaseNow,
   SWITCHED_OFF,
   servedByStaffSql,
+  whenAutoDeletedSql,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import { postedAsks } from './posted-asks.ts';
 
 // The procedures and the alert rules read these here; `delete.ts` needs them too, so they live there.
 export {
-  DEFAULT_CLOSED_KEEP_DAYS,
   DELETE_AT_SQL,
   EXTENDED,
+  GONE_SQL,
   NOT_CLOSED,
   NOT_DUE,
   POSTED_DOCUMENTS,
@@ -110,7 +114,7 @@ export const heldSql = (o: string, t: string): string =>
     and ${o}.created_at >= ${t}.closed_at)`;
 
 /**
- * True for a tenant `t` (with its retention row `r`) that may not get a new automatic deletion
+ * True for a tenant `t` that may not get a new automatic deletion
  * at `$now` (a paused one is no obstacle: it is replaced); `$now` is the parameter number given.
  */
 export const blockedSql = (now: string): string => `exists (
@@ -124,8 +128,9 @@ export const blockedSql = (now: string): string => `exists (
 /** Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4). */
 export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
   and ${servedByStaffSql('t')}
-  and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz
-  and ${autoDeleteOnSql('t.id')}`;
+  and ${whenAutoDeletedSql(
+    `${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz`,
+  )}`;
 
 export interface AutoDeletionsDeps extends NoticeDeps {
   /** The ops store a deletion keeps its files in; default `opsStore()`. */
@@ -146,7 +151,6 @@ async function skippedAloud(
   const [owed] = await db.query(
     `select 1 as one
        from platform.tenants t
-       left join platform.tenant_retention r on r.tenant_id = t.id
       where ${dueSql('$1')} and ($2::uuid[] is null or t.id = any($2::uuid[]))
         and (not ${blockedSql('$1')}
              or exists (select 1 from platform.tenant_operations o
@@ -175,11 +179,10 @@ async function leftInOtherRegions(
   const [left] = await db.query<{ n: number }>(
     `select count(*)::int as n
        from platform.tenants t
-       left join platform.tenant_retention r on r.tenant_id = t.id
       where t.status = 'closed' and t.closed_at is not null
         and not ${servedByStaffSql('t')}
-        and ${DELETE_AT_SQL} <= $1::timestamptz
-        and ${autoDeleteOnSql('t.id')} and not ${blockedSql('$1')}
+        and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
+        and not ${blockedSql('$1')}
         and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
     [now, tenants],
   );
@@ -227,7 +230,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       returning o.id`,
       [tenants, SWITCHED_OFF],
     );
-    const withdrawn = {
+    const withdrawn: Record<string, number> = {
       cancelled: stale.length,
       ...(paused.length > 0 ? { paused: paused.length } : {}),
     };
@@ -238,6 +241,24 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       console.error('lifecycle: autoDeletions skipped, this clock and the database are apart');
       return { ran: true, units: 0, detail: { closedAtSet: 0, ...withdrawn, skipped: 'clock' } };
     }
+
+    // and one whose day moved on by more than 7 days since it was made. A paused one waits for its key. One
+    // that has begun and waits (for refunds, say) is its runner's, which looks at the day itself each hour
+    // and lets go of the files it was writing.
+    const extended = await db.query(
+      `update platform.tenant_operations o
+          set state = 'cancelled', error_code = $2, finished_at = now()
+         from platform.tenants t
+        where t.id = o.tenant_id and o.kind = 'delete' and o.state = 'queued'
+          and o.requested_by is null and o.reason = $3
+          and not ${pausedDeletionSql('o')}
+          and coalesce(o.cursor->>'phase', 'check') = 'check'
+          and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
+          and ${DELETE_AT_SQL} > $4::timestamptz + make_interval(secs => ${NOTICE_LEAD_MS / 1000})
+      returning o.id`,
+      [tenants, EXTENDED, AUTOMATIC_REASON, now],
+    );
+    if (extended.length > 0) withdrawn.extended = extended.length;
 
     // 2. a closed tenant without `closed_at` counts from now
     const dated = await db.query(
@@ -277,7 +298,6 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     const candidates = await db.query<{ id: string; database_id: string }>(
       `select t.id::text as id, t.database_id
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where ${dueSql('$1')} and ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
         order by row_number() over (partition by t.database_id order by t.closed_at, t.id),
@@ -289,7 +309,6 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     const [untold] = await db.query<{ n: number }>(
       `select count(*)::int as n
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where ${dueSql('$1')} and not ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
       [now, tenants],
@@ -341,7 +360,6 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
                          $3::timestamptz + make_interval(secs => ${NOTICE_LEAD_MS / 1000})),
                 $5::timestamptz
            from platform.tenants t
-           left join platform.tenant_retention r on r.tenant_id = t.id
           where t.id = $2::uuid and ${dueSql('$3')} and ${canBeToldSql('t.id')}
             and not ${blockedSql('$3')}
          on conflict do nothing
@@ -382,7 +400,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       units: created + notices.sent,
       detail: {
         closedAtSet: dated.length,
-        cancelled: stale.length,
+        ...withdrawn,
         paused: paused.length,
         replaced,
         created,

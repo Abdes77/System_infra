@@ -4,10 +4,17 @@ import { AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
+import { api, errorData, myTenantsQuery, needsSecondFactor, signOut } from '../api';
 import { redeemUrl } from '../host';
 import { goTo } from '../outgoing';
 import { showSwitch } from './login';
+
+/** The sign-in page of a workspace, by way of the route that takes the caller's sign-in along. */
+function signInAt(host: string, from: unknown): string {
+  return typeof from === 'string'
+    ? `https://${host}/api/handoff/signin?from=${encodeURIComponent(from)}`
+    : `https://${host}/login`;
+}
 
 export function TenantPicker() {
   const { t } = useTranslation(['shell', 'auth']);
@@ -25,7 +32,9 @@ export function TenantPicker() {
     } catch (error) {
       // No hand-off carries a sign-in without the second factor the workspace, or the person's own
       // authenticator, asks for: they sign in on the workspace's own address.
-      if (needsSecondFactor(error) && goTo(redeemUrl(`https://${host}/login`))) return;
+      // `from` lets the sign-out there end the session here too (the route leads on to `/login`).
+      if (needsSecondFactor(error) && goTo(redeemUrl(signInAt(host, errorData(error).from))))
+        return;
       // Any other failure is said below, like an address the browser is not sent to.
     }
     setFailed(true);

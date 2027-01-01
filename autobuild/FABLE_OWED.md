@@ -383,6 +383,12 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | T15I | T15IS17a | done 30 December 2026 (on Fable, `autobuild/archive/T15I/reports/T15IS17a.review.md`): independent review of the order of refusals in the record store and of invoicing.*: whether any refusal tells a draft from a posted document; and of "T15I repairs 2" (5297a6dd2a, money) | `git log --oneline --grep '^T15IS17a'` |
 | TUI09 | TUI09S06a (review) | review of what the assistant may write into block settings (`tools/ai/block-catalogue.ts` and its table), done on Opus at high | `f9a35d8009`, `878c80dbe8`; `autobuild/archive/TUI09/reports/TUI09S06a.review.md` |
 
+## Track TAB3: applying, watching and returning
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TAB3 | TAB3S14a (review) | independent review of applying, watching and returning (guards of part 43, first part of two; done on Opus at high) | git log --oneline --grep '^TAB3S' |
+
 ## Track TUP1: order and hiding
 
 | Track | Step | What Fable was to do | Commits / where |

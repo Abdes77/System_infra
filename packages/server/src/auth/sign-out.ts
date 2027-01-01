@@ -22,14 +22,21 @@ interface SignOutContext {
   context: {
     secret: string;
     authCookies: { sessionToken: { name: string } };
-    internalAdapter: { deleteSession(token: string): Promise<unknown> };
   };
 }
 
-/** Before the library, on `/sign-out`: ends the session of the request's own cookie, or throws. */
-export async function endOwnSession(ctx: unknown): Promise<void> {
+/**
+ * Before the library, on `/sign-out`: ends the session of the request's own cookie with `end`, or
+ * throws. The client's `end` is `signin_sign_out`: with the session goes the whole sign-in of that
+ * browser, the one at the platform address and every workspace opened from it, so that nothing leads
+ * the next person back in. Other browsers of the person stay signed in.
+ */
+export async function endOwnSession(
+  ctx: unknown,
+  end: (token: string) => Promise<unknown>,
+): Promise<void> {
   const { path, context, getSignedCookie } = ctx as SignOutContext;
   if (path !== SIGN_OUT_PATH) return;
   const token = await getSignedCookie(context.authCookies.sessionToken.name, context.secret);
-  if (token) await context.internalAdapter.deleteSession(token);
+  if (token) await end(token);
 }

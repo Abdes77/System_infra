@@ -404,7 +404,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -1326,7 +1326,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
 12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
-12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
+12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand once their day has passed, and leave the automatic deletion off.** The day is `deleteAt` of `lifecycle.retention`: for a customer at least 90 days after the closing or the last day he paid for, whichever is later; for a trial that never paid at least 30 days after the closing. After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once that day has passed (`docs/RUNBOOK.md`, "Delete one tenant"); by hand nothing checks the day. Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes); the screens stand since TUI09.
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
@@ -1368,6 +1368,8 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 12.T06C-2 (from T06C, design part 6 section 8; Claude at go-live with the hosting account of `docs/ACCOUNTS.md`, not owner work) **In the host's firewall add a rate limit per network address** on `/api/*` (1,200 a minute) and on `/api/auth/*` (60 a minute). The build has no limit per address in front of the tenant routes, so one address can use up a tenant's `rate.tenant` bucket.
    - Confirm: from one address, request 1,300 times a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
 12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service. The assistant (track TAS1) is a reason to settle this before `LIMITS_ENFORCE=1`: each of its turns holds a place while the model thinks, so with four turns at work the tenant's fifth request, also the one that cancels a turn, waits 2 s and gets `429 TENANT_BUSY`.
+   - Confirm: from one address, send 1,300 `POST` requests a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
+12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 12.T06C-4 (from T06C, before `LIMITS_ENFORCE=1`) **Build the import dialog first.** Before setting `LIMITS_ENFORCE=1`: the import dialog of `autobuild/UI_DEFERRED.md` (track T06C) must call `records.importStart`; until then an import of more than 200 rows from the existing dialog would be refused. When it is built, also let `records.importStart` and `records.importStatus` report the columns of computed fields the import dropped: today only `records.importCsv` names them in `notices` (the value is dropped on every path, but the importer of a large file is not told; adding `notices` there is a contract change).
    - Confirm: in `enforce`, the dialog imports a file of 1,000 rows through `records.importStart` and shows its progress.
@@ -2182,7 +2184,68 @@ Nothing here is needed to start any app; without the two variables a hosted app 
 12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
    - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.
 
+## A customer cancels (track TUI26)
+
+12.TUI26-1 (**Claude**, the conversation that leads going online; Stripe TEST mode only; before the release that
+   holds TUI26) **Try whether Stripe takes an end on a subscription that is `unpaid`.** The code relies on it and
+   only our stand-in has answered so far. No real card, no live key.
+   What the code asks (`setSubscriptionEnd`, `packages/server/src/billing/stripe.ts`), always
+   `POST /v1/subscriptions/<id>` with an `Idempotency-Key`:
+
+   | Name | Parameters | When |
+   | --- | --- | --- |
+   | A | `cancel_at=<seconds>`, `proration_behavior=none` | the older `unpaid` one, to a day after its own current period |
+   | B | `cancel_at_period_end=true` | the same one, when its own period ends late enough; and every running one a customer cancels |
+   | C | `cancel_at=<another day>`, `proration_behavior=none` | an end of A or B is moved |
+   | D | `cancel_at=` (empty) | an end of A or C is taken back |
+   | E | `cancel_at_period_end=false` | an end of B is taken back |
+
+   Prepare:
+   1. In the test account choose what production uses for failed payments: when all retries fail, mark the
+      subscription as unpaid (Settings, Billing, failed payments).
+   2. Make a test clock, a customer on it with a test card that can be attached but is declined when charged, and
+      a monthly subscription U whose first period is free or paid, so that the renewal is what fails. Move the clock
+      past the renewal and all retries, until U is `unpaid` with an open invoice. Note the amount of that invoice.
+   3. Give the same customer a second subscription P with a card that works, `active`, whose period ends later.
+
+   Try, and read the subscription and its invoices back after each:
+   1. A on U, one hour after the end of P's period. **Good:** 200, `cancel_at` is that day, U is still `unpaid`, its
+      invoice is still open with the same amount, and there is no new invoice, invoice item or credit. **Bad:** an
+      error 4xx; U becomes `active` or `canceled` at once; the invoice is voided or changed; something is prorated.
+   2. C on U, 30 days later than before. Good and bad as in 1; only the day moves.
+   3. D on U. **Good:** 200, `cancel_at` is null, the rest as before.
+   4. B on U, then C on U (from "with its period" to a day of its own), then D. **Good:** after C `cancel_at` is the
+      day and `cancel_at_period_end` is false. **Bad:** an error because both fields are named or one was set. Then B
+      and E on U.
+   5. A on U again; move the clock past that day. **Good:** U is `canceled` with `ended_at` on that day,
+      `customer.subscription.deleted` comes, its invoice is still owed, nothing new is charged. Note what became of the
+      open invoice: open, void or uncollectible.
+   6. On P: B, then E, then B, and the clock past its period. **Good:** `canceled` at the end of the period, no further
+      invoice.
+   7. A repeated with the same idempotency key: the same answer, and the header `idempotent-replayed: true`.
+
+   What the code does when the answer is bad:
+   - **A, B or C refused on U:** the customer's cancellation is done all the same, and nobody is shut or charged by
+     it. The wish stays on record (`platform.billing_end_wishes`), staff get the alert `billing_end_refused`, and it
+     is asked for again. Until U has an end, whoever pays the old debt can be charged for U again each period. So a
+     steady refusal is no danger to data or access, but staff would have to end such subscriptions by hand:
+     **report it to the track before the release**; the code then needs another way to end U.
+   - **D or E refused on U:** U would end although the customer goes on, and its debt would no longer be held. Staff
+     get the same alert and take the end back by hand the same day.
+   - **B refused on P:** the customer reads that it did not work, and nothing is stored as cancelled. That stops the
+     release.
+   - **U changes its state, or an invoice is voided or prorated:** that stops the release; the track repairs it.
+   - Confirm: a table with the seven answers (status, `cancel_at`, `cancel_at_period_end`, `ended_at`, the invoice's
+     state) in the release's report, without ids of the account.
+   - In the same sitting, for track TOF2: a change of the **number of seats** on a subscription whose price is
+     **archived**: `items[0][id]` and `items[0][quantity]`, without `price`, with the preview of the invoice first. **Good:**
+     200 and the old price stays. **Bad:** an error about an inactive price. TOF2's own notes say what its code sends
+     and does (`docs/DECISIONS.md`, TOF2S01).
+
 ## Part 43: tests with real visitors and companies
+
+43-1 (**owner** or his staff; no condition for anything; after TAB5 has registered the kinds `price`, `offer` and `plan`) **Write the hard limits of the kinds `price`, `offer` and `plan`** in the admin app (`experiments.limits.save`; the price floor follows C10). Until then the AI applies nothing there, and each test of a price or an offer asks a staff member to confirm its amounts.
+   - Confirm: `experiments.kinds.list` says `complete` for each of the three kinds.
 
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
    1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add, where they are missing (its list names them since 31 December 2026), the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.

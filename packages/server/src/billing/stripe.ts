@@ -228,7 +228,7 @@ const CLOCK_SLACK_SECONDS = 300;
 const PREVIEW_LINES_MAX = 1000;
 
 /** What a line comes to without tax: Stripe gives its discounts beside the amount. */
-const net = (line: Stripe.InvoiceLineItem): number =>
+export const net = (line: Stripe.InvoiceLineItem): number =>
   (line.discount_amounts ?? []).reduce((left, discount) => left - discount.amount, line.amount);
 
 const sum = (lines: Stripe.InvoiceLineItem[]): number =>
@@ -238,7 +238,7 @@ const startOf = (lines: Stripe.InvoiceLineItem[]): number =>
   Math.min(...lines.map((line) => line.period.start));
 
 /** A line for a whole period of the subscription, not a proration and not a separate item. */
-const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
+export const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
   line.parent?.subscription_item_details?.proration === false;
 
 /**
@@ -358,6 +358,7 @@ async function askPreview(
  * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
  *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
  *   a field, as the type of the installed SDK has it).
+ * - `as_it_is`: nothing of it, for a request that changes only the metadata (./closing.ts).
  * - `{ day }`: `cancel_at`, a day of its own (seconds). Setting one makes a proration when it cuts a period
  *   short, unless `proration_behavior` is `none` (docs.stripe.com/api/subscriptions/update).
  * The two fields are never sent together.
@@ -366,6 +367,7 @@ const END_PARAMS = {
   with_period: { cancel_at_period_end: true },
   not_with_period: { cancel_at_period_end: false },
   no_day: { cancel_at: '' },
+  as_it_is: {},
 } as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
 export type EndWanted = keyof typeof END_PARAMS | { day: number };
 
@@ -404,23 +406,25 @@ export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
 /**
  * Cancels a subscription at once (`DELETE /v1/subscriptions/:id`). When Stripe refuses the
  * request, the subscription is looked up to tell "already cancelled" (it exists, status
- * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws.
+ * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws. No final
+ * invoice and no proration is made: both are Stripe's default, and nothing here asks for them.
  */
 export async function cancelSubscription(
   subscriptionId: string,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound?: Stripe.RequestOptions,
 ): Promise<CancelOutcome> {
   const stripe = deps.stripe ?? stripeClient();
   const invalid = (error: unknown): error is Stripe.errors.StripeInvalidRequestError =>
     error instanceof stripe.errors.StripeInvalidRequestError;
   try {
-    await stripe.subscriptions.cancel(subscriptionId);
+    await stripe.subscriptions.cancel(subscriptionId, {}, bound);
     return 'cancelled';
   } catch (error) {
     if (!invalid(error)) throw error;
     let found: Stripe.Subscription;
     try {
-      found = await stripe.subscriptions.retrieve(subscriptionId);
+      found = await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
     } catch (lookup) {
       if (invalid(lookup) && lookup.code === 'resource_missing') return 'not_found';
       throw lookup;
@@ -435,6 +439,9 @@ export async function cancelSubscription(
  * delivers it again. The SDK's own limit (80 s, three tries) is longer than a webhook lives.
  */
 export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
+
+/** How long the billing sweep waits for one answer (./ask-end.ts). No retry: the next sweep is it. */
+export const SWEEP_READ = { timeout: 5_000, maxNetworkRetries: 0 } as const;
 
 /**
  * A subscription as Stripe has it now, for a payment event; `missing` when Stripe has none of that id.
@@ -470,6 +477,31 @@ export async function readSubscription(
       throw error;
     }
     return 'missing';
+  }
+}
+
+/**
+ * One page of Stripe's subscriptions that are not cancelled, the newest first, after the one named
+ * `after`; `gone` when Stripe has none of that id any more.
+ */
+export async function subscriptionsPage(
+  after: string | null,
+  limit: number,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<{ data: Stripe.Subscription[]; has_more: boolean } | 'gone'> {
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    return await stripe.subscriptions.list(
+      { limit, ...(after ? { starting_after: after } : {}) },
+      SWEEP_READ,
+    );
+  } catch (error) {
+    const gone =
+      after !== null &&
+      error instanceof stripe.errors.StripeInvalidRequestError &&
+      error.code === 'resource_missing';
+    if (gone) return 'gone';
+    throw error;
   }
 }
 

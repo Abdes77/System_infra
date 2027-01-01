@@ -375,6 +375,9 @@ const HOSTILE = [
 
 beforeAll(async () => {
   await import('../../src/render/AnswerScreen.tsx');
+  // Loaded when something first uses one, which takes the machine's time.
+  await import('../../src/data/timeline/writes.ts');
+  await import('../../src/data/print/access.ts');
   await Promise.all(standard().list().map(loadBlock));
 }, 60_000);
 beforeEach(() => {
@@ -674,11 +677,14 @@ describe('AnswerScreen', () => {
     const before = results.length;
     const onPage = await drawPage(node('figure', {}), registry);
     await click(onPage.querySelector('[data-testid="probe"]'));
-    await settle();
-    // Control: there the runtime has both, so "absent" above is the screen's doing.
-    expect(results.slice(before)).toEqual(
-      expect.arrayContaining(['outputs: there', 'emails: there']),
+    // Control: there the runtime has both, so "absent" above is the screen's doing. The last entries of
+    // the list: on a busy machine one `settle` is over before they are there.
+    await vi.waitFor(() =>
+      expect(results.slice(before)).toEqual(
+        expect.arrayContaining(['outputs: there', 'emails: there']),
+      ),
     );
+    await settle();
     expect(new Set(stand.acts())).toEqual(
       new Set([
         'workflows.start',

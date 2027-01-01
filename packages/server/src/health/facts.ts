@@ -23,6 +23,7 @@ import { type ReadinessFigures, readinessFigures } from '@erp/db/queue-figures';
 import { missingMailSettings } from '../adapters/email.ts';
 import { scanMode } from '../adapters/scan.ts';
 import { scrubError } from '../adapters/scrub.ts';
+import { DeadlineError, withinDeadline } from '../deadline.ts';
 import { refusalApplies } from '../domain.ts';
 import { jobQueueState, type ReadinessFacts } from './readiness.ts';
 
@@ -61,23 +62,6 @@ export const REQUIRED_SETTINGS = ['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SE
 export const JOB_QUEUE_MISSING = 'job queue';
 /** The setting of the file scanner, missing on a production that stores files without GuardDuty. */
 export const FILES_SCAN_SETTING = 'FILES_SCAN';
-
-class DeadlineError extends Error {
-  constructor(ms: number) {
-    super(`no answer within ${ms} ms`);
-    this.name = 'DeadlineError';
-  }
-}
-
-/** `work`, or a rejection once `ms` passed; the timer never keeps the process alive. */
-function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new DeadlineError(ms)), ms);
-    timer.unref?.();
-  });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
-}
 
 async function databaseFact(
   checkRole: () => Promise<void>,

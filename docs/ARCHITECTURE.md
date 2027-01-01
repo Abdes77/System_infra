@@ -227,6 +227,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   TSI1; section "Versions of automations on the server (track TSI1)").
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
+  Track TAB3 lets `server-admin` import it: first for the stories of the guard in `test/experiments/guard`.
+  Track TAB3 since: `server` and `server-admin` import it in their product code (section "Tests of everything: limits, applying and going back (track TAB3)").
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
@@ -3157,7 +3159,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`, `askName`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `subscriptionEndsAt`, `ended`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`, `askName`) |
 | `me` (for a member without a name) | `setName`, `nameLater` (the signed-in member gives their account its first name, once: over an empty name only, `signin_user_name_first`; or is not asked again in this workspace, `tenant.personal_users.name_later`. Never in a preview or a support session; both in `packages/server/src/personal/name-ask.ts`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
@@ -3237,7 +3239,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
-| `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+| `billing` (lock-exempt) | `status`, `portal`, `checkout`, `cancel`, `resume` |
 | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
@@ -3248,6 +3250,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `intake.collect` (feature `intake.core`, no grant) | `start` (TIMPS1, `packages/server/src/intake/{collect,store}.ts`, `packages/server/src/jobs/intake-collect.ts`: reads the source of a project of the caller; answers the id of a new run, or of the paused collect, which goes on from its `progress`; `CONFLICT` `run_active` for any other active run, `nothing_to_collect` for a project of files without one that is `uploaded`, `project_closed`, `project_removing`; a new run clears the preview, the plan stays. The job `intake.collect { runId }` on queue `bulk` runs the collector registered for the kind of source (`registerCollector`; none: the run fails with `source_not_available`), one slice of at most 12 s a run, with the owner's access read anew each time (`no_access`). A collector answers `done`, `again` with seconds, `paused` or `stopped` with a code; it saves pages with `commitInSlice`, never `ctx.commit`. A cancel wins over every end and pause. No file is read before `scanSource` called it clean: `infected`, `file_gone` and `scan_failed` (24 hours after the first question, or at once when the scanner can never judge the file) fail that file alone) |
 | `intake.tables` (feature `intake.core`, no grant) | `get` (TIMPS1, `packages/server/src/intake/store.ts`: one staged table of a project of the caller by its key: the columns, what the pages read found in each (`profiles`), and the first `rows` rows, 0 to 20 and none unless asked, each with a cell for every column, a cell cut at 500 characters; an unknown project or key is `NOT_FOUND`, a table being read or out of date `CONFLICT` `object_staging` or `object_stale`) |
 | `intake.plan` (feature `intake.core`, no grant) | `get`, `propose`, `save` (TIMPS1, `packages/server/src/intake/plan.ts` and `targets.ts`: `get` answers the saved plan with its version, the type each ready table becomes (`tables`), what is still open (`open`, `stillToAsk`), every issue of the plan held against the tables and rights of now, the record types and fields the caller may import into (`targets`) and how many types, fields and options the plan would add (`needs`); `save` puts a whole plan in the place of the one with `expectedVersion`: refused in this order: a preview session `FORBIDDEN`, an unknown project `NOT_FOUND`, `CONFLICT` `project_closed`, `project_removing`, `run_active` or `version`, then `VALIDATION` with `{ path, code }` of every error; warnings stop nothing. A path names an entry of a map of choices by its number, never by the text of the cell; a hidden field or a type the caller may not import into is answered as one that does not exist; neither the plan nor an issue is in the audit entry or the event; `propose` starts the run (kind `propose`) in which fixed rules make a complete plan of every ready table in the place of the one with `expectedVersion`, and answers `{ runId }`; while one is active every call answers that same run and writes nothing; refused in this order: `FORBIDDEN`, `NOT_FOUND`, `project_closed`, `project_removing`, `run_active` for a run of another kind, `version`, `nothing_staged`. With `goOn: true` (`useAi` is then required) no run starts: one turn of the model (`proposeWithModel` of `packages/server/src/intake/ai-map.ts`, at most 20 s with the reading before it, no transaction open meanwhile) about a few of the tables in the stored list `plan_to_ask`; the answer is that of `get` with `source`, `taken` and `dropped` of this call and `stillToAsk`, empty when the caller is to stop; refused also with `run_active` for every active run, `version` when a plan, another turn or a new collect came meanwhile, and `no_plan` while no proposal is `done` since the last collect. What may leave is decided once, by `useAi` and the setting `ai.sends` (`samplesOf` in `intake/plan.ts`): `off` calls nobody and reads no row; at every other level the same first rows are read (`turnRowsOf`, at most 5,000 a table, 8 MB in all), because the answer of the model is held against them on the server, and `samples` alone decides what is sent: no value of a cell at `names`, example values at `examples`, rows at `rows`. A turn that fails leaves the plan and counts as asked; when nobody could be asked (no model, credit or key) the list stays for a later call; a plan with an error is not saved. A column whose number signs no cell proves, or that no cell can be read by, is kept in `plan_checks` and answered as `checks` until the person changes its field or names it in `checked` of `save`, which also agrees to a guessed order of day and month. What a person settled is kept in `plan_settled`, `{ table, column, by, at }` each (`column` null: the table): what a `save` changes of a column (its fields, the type of its table, being the own id or a currency's column) or of a table (type, `match`, fields without a column, put in or out), and every column in `checked`; not a column that only lost its field because its table got another type. A turn leaves it alone: `keepSettled` in `intake/plan.ts` compares the plans themselves, puts back what the model changed with what cannot stand beside it, and says so in `dropped` (`settled_by_person`, only where the model wanted something else; `table_kept` for a column that went back with its table); `savePlan` throws for a turn that changes something settled, by the same comparison (`changedParts`). The list is emptied when a new proposal is `done`, not when it fails, and not by a collect or a restore; the audit entry of a save holds how many things it settled. The job `intake.propose { runId }` (`packages/server/src/jobs/intake-propose.ts`, slices in `packages/server/src/intake/propose.ts`, queue `bulk`) calls `proposePlan` of `@erp/intake` once for a small input; a wider one is typed table by table in slices of 10 s, then one last call gets the types found, so the plan is always that of one call. Plan, open questions, `plan_to_ask` and the end of the run are one commit (`savePlan` with `ends`): a run that fails, is cancelled or cut off leaves the earlier plan. It fails as `too_wide` with `counts.tooWide` when the tables without a type, and the headers the others have that their own type does not name, are more than one call can compare in time (`CALL_WORK_MAX`)) |
+| `intake.setup` (feature `intake.core`, no grant) | `get`, `propose`, `save`, `ops`, `settle`, `revert` (TIMPC, `packages/server/src/intake/setup.ts`, one row a project in `tenant.intake_setup`: what the workspace lacks for the plan, item by item, each with a proposal; the configuration, its draft and the draft's revision stay as they are. `propose` takes the plan's version: refused in this order: `FORBIDDEN` from a preview, `NOT_FOUND`, `CONFLICT` `project_closed`, `project_removing`, `run_active`, `version`, `no_plan`, `already_settled` when the set-up is settled and the plan needs nothing new. The wishes come from the plan, the source info while it is kept and the wishes stored before (`setup-wishes.ts`), at most 500 with the look, `more` counting the rest; of each column's list the platform gives, the options the plan names and 750 others are read, once for all fields that use the column, and `passedOver` counts the rest; they are matched (`intake-setup/`) with the published record types and fields the person may import into and write, and the theme: a hidden or read-only one is no target. An item with an equal key keeps its ids, label and choice; `chosen` names the items the person set, and those whose added options stand first because the person can read no record of the type. No lock is held while matching: a proposal that another one overtook is made again on that one, so two at once answer the same ids. Every write gives a new `revision`; audit entry and event hold ids and numbers. `get` answers null before the first proposal, else the same view: `current` is false once the plan changed, `problems` holds keys and codes only, judged by the whole published configuration, but an item on something the person does not see has the problem of an unknown id; `may` says whether they can have fields and options, record types and the look made; `undo` whether the last settled round can be taken back. `save` takes the set-up's `revision` and stores choices (`create`, `map` with `mapTo`, `leave`, a label, the order of added options) and the look, all or nothing, in one commit under the project's lock: `CONFLICT` as `propose`, `version` also for another revision; `VALIDATION` at `choices.<n>` `unknown_item`, `parent_left`, `not_fitting`. The targets are judged after the matching by what the person sees and may write only, so a hidden, a read-only and an unknown one get one answer, as does a field that another column of the same table fills. The look (name shown, logo) is an item mapped to the published theme or a new one; its logo must be a file of kind `logo`. In a full set-up it takes the place of the last item nobody chose; what was chosen has room first in every later proposal. `ops` (`opsOf`, a read) hands out the draft operations of the set-up with the given `revision`; it writes nothing, and the client applies them with `builder.draftApply` batch by batch, then `builder.publish`, so the builder checks every right again. `NOT_FOUND`, `CONFLICT` `version`, `already_settled`; then one state, the first that holds. `not_allowed` with the missing features and grants, and from a read-only preview, is said before a problem is told and before the draft is read. Then `not_ready` (problems, no operations), `nothing`, `draft_open`, `ready` (`baseVersion`, `expectedRev`, `batches`). The operations are made on the whole published configuration, so a new key is free among hidden fields too, and within the room `config.objects` leaves. `draft_open` says `own` with the revision only when this person wrote last and the draft is the published configuration with some first part of these operations and nothing else, as after a cut; of any other draft nothing more. A person who may not open the builder never gets operations and is answered from what they see alone, so a hidden object is told as a deleted one, and nothing of a role or of the room left. A proposal gives an item a field of its own where another column of the same table fills the one it met, and makes a reference to a record type the person may not read a text: the plan could else be published and never settled. An item whose own field is published with another type than it needs now gets a fresh id. `settle` (`settleSetup`, the rules in `setup-settle.ts`) follows `builder.publish`: it reads the published configuration, never the draft, and puts the keys and option ids that are there, found by the ids of the items, in the place of the new ones of the plan; a transform the published field does not take becomes one it takes (text, or a map of its options); what is left out stays new, under another key where its own is taken now. `CONFLICT` `project_closed`, `project_removing`, `run_active`, `version`, `not_published` with the keys of the items in `fields` (a hidden target as one that stands nowhere); `VALIDATION` with the issues of `checkPlan`. Plan and set-up change in one commit (`savePlan` with `setup`: its own audit action, the marks `plan_checks` stay), a preview counts no more, and the row keeps `plan_before`, `made` (objects, options, look), `published_version` and `base_version`, the version before it when that has nothing of `made`, else null. A repeat, also with the old revision, answers the same version while the plan stays as it is. `undo` (`undoOf`) goes by what the round left in the row, whatever `state` says, the first that holds: no settled round; `records_stand` while a load of the project stands, or `records_kept` when every load that stands was undone by a run that kept records; `next: 'revert'` when nothing of `made` is live, whoever took it away; `next: 'rollback'` with `toVersion` (`base_version`) and `expectedVersion` (`published_version`) while the latter is still published; else `later_version`. The client gives both to `builder.rollback`, so a version a colleague publishes after the answer is refused with `CONFLICT` `stale_base` and not undone unseen; then it asks `get` again. A load stands (`isStanding`: a run of kind `load` or `changes`) unless it has ended, left no batch uncounted (`batch_import_id`) and its `counts.objects` say 0 `created` and 0 `updated` in every table, or a run that is `done` took it back and says in `counts.undo.kept` that it kept no record (without that member it may have); the ledger is never asked, since it is swept after 30 days. Known limit (P12): only the loads of this project are asked. Records that came into a record type or field the round made in another way (another project, by hand, the API, a workflow) do not hold the round, and a rollback takes the type away from them. Nothing is deleted, but nobody of the workspace reaches them any more: publishing the version that had a new record type once more is refused to its members (`exceeds_own_rights`, as no role has a rule for the type then), and only the staff's rollback (`tenantConfig.rollback`) brings it back. The client calls `builder.rollback`, then `revert` (`revertSetup`): `CONFLICT` `nothing_settled`, `project_closed`, `project_removing`, `version`, `run_active`, `records_stand` or `records_kept` (asked again under the project's lock), `still_published` with the keys of the items in `fields`; `VALIDATION` when `plan_before` does not hold for the tables and targets of now. In one commit `plan_before` is the plan again under a new version, the round's columns are emptied and the set-up is proposed anew for it with the person's choices and look and fresh ids only, for publishing refuses an id an older version held; `propose` gives fresh ids to what `made` names and is not live any more; **names**: a new option of the plan whose text is still the cell of a column that holds ids of the platform (its source info says `reference` and lists no options, and the pipelines do not show that the rows hold labels) and that neither the platform's list nor the person names is open: the wish says `open`, the item the note `names_open` and null in `optionNames`, `detail` leaves it out, and `ops` answers `not_ready` with `names_open`; `save` takes `optionNames`, and a name given there (`given`) stays when the list comes later. Digits alone never make a name open. An id that is also the name of another option of the item stays open. A record type or field of that name published since the proposal makes the item `stale` in `ops`, by the matching itself on what the person sees (`madeTwice`); `propose` and `save` then use it, also in the place of a chosen `create`, when it is newer than the last write of the set-up (`takenSince`), and add the options it lacks) |
 | `dataSources` (feature `datasources.core`) | `rows` |
 | `importSchedules` (feature `imports.scheduled`, grant `config.edit.workflows`) | `list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -3294,7 +3297,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; `create`, `update`, `rotateSecret` and `resume` ask `manageMembers` again in the write's transaction; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
-| `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
+| `portalDomains` (feature `core`, grant `customize`) | `list`, `remove` (also without `portal.domains`, so that a workspace that lost it can see and give back its names; keeper's repairs 19) |
+| `portalDomains` (feature `portal.domains`, grant `customize`) | `request`, `verify` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
 | `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
@@ -3487,8 +3491,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - Sign-in from the browser: `POST /api/auth/email-otp/send-verification-otp` emails a six-digit
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
-  page does both, and `POST /api/auth/sign-out` ends the session (never refused for a count; a page goes on
-  only after its `200`, `@erp/ui/sign-out`).
+  page does both, and `POST /api/auth/sign-out` ends the sign-in of that browser: the
+  session at `app.<domain>` and every workspace opened from it (`auth.session.browser_id`,
+  `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
+  `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
+  `200`, `@erp/ui/sign-out`).
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
@@ -4218,7 +4225,7 @@ one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` ta
 procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
 TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
 `fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
-`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, `billing_end_refused`; an alert says it itself with
 `resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
 `detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
 `CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
@@ -4262,8 +4269,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 | `payments_read` | `refunds.open` of `payments` |
 | `payments_write` | `refunds.cancel` of `payments` |
-| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
-| `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast`, `applies.list` with a tenant |
+| `tests_write` | `experiments.create`, `start`, `setShares`, `stop`, `decide`, `undo` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -8330,7 +8337,9 @@ reached every workspace, so silence neither opens nor resolves the alert.
 Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
 `verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
 whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). `due-units`
-begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. One more rule
+begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. Both run
+before `recheck` and `watch`, which decide on them, and leave those at least 2 seconds of the budget (`leaving` in
+`experiments/tick.ts`); the returns that are wanted come before both. One more rule
 stands beside those above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
 an open test never came; key `experiment_figures_missing:<test id>`).
 
@@ -8343,6 +8352,34 @@ run of the process; no answer in what others left of the time is not a failure, 
 one test at once, for a kind that handed in totals, and answers its report.
 A run commits each change with `commitChange`, not `ctx.commit`, which would record the event of the run done with the
 first change: the retry of a step that failed, and the run `again` asks for, would be skipped (`tenant-tick.ts`).
+The step runs after `returns` and before `recheck` and `watch`. `tickTenantTest` lets the watch look at the test too,
+unless its kind watches itself or a staff member asks.
+
+**Deciding by the figures** (track TAB3, `verdictOfTest` and `tenantVerdictOfTest`). Whoever applies a version, and the
+watch, read the verdict from the stored totals as of their own time, never from a kept event `verdict`
+(`reportToDecide`, `tenantReportToDecide`: the report, and the split counts that no tick has kept yet). An apply reads
+it in its own transaction, over its own connection. The watch first keeps a verdict that may move the test
+(`keepVerdict`), so that the report of the ended test tells why it ended. Totals that the rules refuse are an error:
+nothing moves and the test is not confirmed. A start on the platform gets its forecast from its caller
+(`forecastAhead`), who reads it before the transaction, because that one may not wait for a second connection.
+
+**What a kind does when a version comes into use** (track TAB3, `ApplyFns`). `apply` is told in `replaces` what the engine
+found in use (version `a`; null without a test). The kind locks its thing, compares once more and throws
+`changed_since` when it is another one: the lock of the subject does not hold up somebody who changes the thing
+without it, or by another subject that is the same thing. Any other code of the engine that a kind throws out of
+`apply`, `undo` or `finish` is reported as a failure of the kind and never read as a lost race.
+
+**When a watch may end** (track TAB3, rule `mayFinish`). A winner stays in use for good only when its test was checked
+against the list of limits as it is now; until then the look changes nothing and nobody confirms the test. A
+transaction of the platform's tick waits 2 seconds for a lock at most (`tickTransaction`), so a row that a frozen
+process holds keeps its own test from moving and no other.
+When the 14 days are over and the winner is in use no more, because somebody put something else there by hand
+(`endOverHand`), the test ends as `stopped`, code `undo_blocked`: that stays, `finish` is not called, staff are told.
+Whether the winner is still in use says the kind's `current`: after an `apply` it must answer the `ref` and the
+`content` the test holds for that version, as it does for version `a` at a start. A kind that words what it applied
+differently has every watch end so, and `finish` is never called for it.
+For 10 seconds after `finish` another process or a page may still come with version `a`. What a page may give ends with
+the confirmation of the watch, when that is over before the 10 seconds of the answer.
 
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
@@ -9376,7 +9413,7 @@ The hosting mock keeps one set of names per project and refuses a name the other
 rows with `record: null`, and the job records nothing.
 
 **Procedures.** `portalDomains.list`, `.request`, `.verify` and `.remove` (`packages/server/src/procedures/portal-domains.ts`),
-feature `portal.domains` (new key, starts off), grant `customize`. The workspace's and the portal's names share
+feature `portal.domains` (new key, starts off; `.list` and `.remove` are `core`), grant `customize`. The workspace's and the portal's names share
 one implementation, `packages/server/src/custom-domains.ts`, driven by a `DomainSurface` (`WORKSPACE_DOMAINS`,
 `PORTAL_DOMAINS`). Audit actions `portal.domain.request`, `.activate`, `.removed`, `.expire`, `.warn`,
 `.deactivate` (object kind `portal_domain`).
@@ -9387,13 +9424,19 @@ and the 48-hour deactivation (`endPortalSessions`, reason `expired` or `deactiva
 activation deletes the sessions left on the name in its own `commitChange` (detail `sessionsEnded`).
 
 **The job.** `domain-recheck` has a portal path beside the workspace path (`DomainJobPath`), run after it with
-its own count of 5 names per call. Only tenants whose runtime features hold `portal.domains` are asked for
-`portal_domain_due`; a tenant without the key keeps its rows untouched until it has the key again. Rules as
-for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
+its own count of 5 names per call, for every tenant; only the activation of a pending name asks for
+`portal.domains`, so a name ends whatever the features are. Rules as for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
 or more is warned, 48 hours of failing deactivates it; an error of the hosting records nothing. The warnings
 reuse the topics `domains.expired`, `domains.failing`, `domains.deactivated` with `scope: 'portal'` and the
 same three outbox handlers; the email says "portal address" (`portalDomain*` texts of `en.json`). A handler
 throws on any other scope.
+
+**A name that changes hands** (workspace and portal names). `packages/server/src/domain-proof.ts`: from its
+activation on a name counts as held; `platform.hostname_holds` (migration `2090`) has a keyed hash of it, the
+last holder and the time, through `platform_api.hostname_hold` and `hostname_held_by_other` (`erp_client` only).
+`requestDomainOn` refuses another workspace with `DomainProofError` (`CONFLICT` `hostname_proof` and the TXT
+`record`) until the record stands, and `verifyDomainOn` asks again. A request that fails takes the name off the
+hosting before its row; a pending row whose name the hosting does not give up stays for the job.
 
 **Tenant deletion and export.** The export lists `platform/portal_domains.jsonl` (`PLATFORM_TABLES`);
 deletion removes the tenant's rows before `platform.tenants`; a restore keeps the table (`RESTORE_OUTSIDE`,
@@ -10036,7 +10079,19 @@ Tests, one for each door: `packages/server/test/inbox/widget/closed.test.ts`, `t
 
 **The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
 
-**A subscription that is over or set to end** (review E3, 25 December 2026). State and stage are those of a paying workspace (`active`, `ok`); only the pages tell them apart, from our own row and without a call to Stripe. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to the end of its period (`subscriptionEndsAt`), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
+**A subscription that is over or set to end** (review E3, 25 December 2026; the end itself: track TUI26). Until the day the workspace is open until, state and stage are those of a paying workspace (`active`, `ok`) and only the pages tell them apart, from our own row and without a call to Stripe; from that day on one that was cancelled is `shut`. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to a day, and while one that ended is still open (the day it is open until), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
+
+**The customer cancels and takes it back** (TUI26S03). `billing.cancel` and `billing.resume` (`packages/server/src/billing/cancel.ts`; feature `core`, `billingUserOnly`) end every current subscription with its paid period, or clear that again. `cancel` takes the day the customer read (`cancelEndsAt` of `billing.status`); with another one by now it is refused. A subscription left behind (`unpaid`, `paused`) is ended at once, before the others are set, and our row notes first that the end was asked for, so that no 14 days are given for it; but an `unpaid` one while the payment clock runs is set to end after the last day instead (when Stripe refuses that, see the next paragraph), since the debt of one that is over counts no more beside one that was paid, and `resume` takes that back too. A customer's own press that Stripe holds before our row does gives no 14 days either. The audit rows `billing.cancel` and `billing.resume` hold the day before and after and Stripe's ids, one row for each change (`billing/cancel-record.ts`). Every day a page shows comes from `workspace_end` (`billing/end.ts`): `billing.status` asks it always; the request path only when a cancellation is stored or the stage is `shut`, known from the statement that reads the seats (`seatsAndEnd`), and `me.get` tells `subscriptionEndsAt` and `ended` from it. In a database without the function nothing has ended.
+
+**The end of an older subscription that Stripe does not set** (TUI26S03a, migration 5994; autobuild/SPEC.md D17). The cancellation of the workspace is done and has its audit row before the older `unpaid` one is asked for, which has an audit row of its own (`billing.cancel`, naming it alone). Its end is noted as a wish first (`platform.billing_end_wishes`: Stripe id, last paid day, last try, whether a request may be under way), already before the subscription that runs is asked for, so that a press whose answer is lost there leaves it to the sweep. When Stripe refuses it or gives no answer, `billing.cancel` still answers as done, and `billing_end_wish_failed` opens the alert `billing_end_refused` (key `billing_end_refused:<subscription>`, warning, subject the tenant, params `tenantId`, `subscriptionId`, `reason` `refused` or `no_answer`, `code`). The last part of the billing sweep (`billing/end-wish.ts`, called by `askAboutEnds`) asks again once a day, out of the 20 questions and the time that the late ends of the others leave: it reads the subscription first, sets the end only where there is none, and never before the last paid day. `billing_end_wishes_take` first closes what stands no more by our rows (paid or over), with its alert. An end that a request set while the customer took his cancellation back is taken back too, with an audit row `billing.resume` that names it alone. Staff can close the alert (`CLOSED_BY_PERSON`); the same subscription and reason open no other.
+
+**That end follows what comes after it** (TUI26S03b, migration 5995; autobuild/SPEC.md D18). The row of `platform.billing_end_wishes` stays once the end is set, until the older subscription is paid or over: the end Stripe has (`set_end`), whether it was asked for here (`ours`) or by staff, the last paid day it was set for (`set_for`), and the end a request that is under way asks for (`asked_end`, noted by `billing_end_asking` before Stripe is asked). What is to be done is read from the rows each time and stored nowhere (`platform.billing_end_follow`, handed to the server by `billing_end_next`): an end of ours is taken back once something runs without a planned end (another plan was bought), and set anew when it comes less than an hour after a last paid day that moved (a change of plan, a renewal); an end of staff is never touched. The press does it at once for what it changes, the sweep does the rest within 10 minutes; each change has its audit row, and one that is found done without a row gets it then. The alert `billing_end_refused` has three more reasons: `back_refused` and `back_no_answer` (Stripe did not take it back), `ends_too_early` (an end of staff before the last paid day; it closes when it fits). An end that fits is asked about no more. That Stripe was asked to end one at once is noted by `billing_end_at_once` (`platform.billing_end_checks.now_asked_at`), not in the subscription's row, where it passed for an end that Stripe had.
+
+**What a closing set is not the customer's** (TUI26 joined with keeper repairs 18, migration 5997). A closing sets the subscriptions that run to end first, and an `unpaid` one that holds a debt an hour after the last day of those (`endForClosing`), so that its debt does not disappear beside them; the mark `closing_end` in the metadata says the end that was there before, and the day it set where that is not the end of the period (`none`, `<before>`, `<before>@<day>`). While a workspace is closed, or its closing is not settled by the staff's notes (`platform.billing_closing_waits`), the older one's end waits (`wait` of `billing_end_follow`) and no mail of a planned end is claimed. The customer who cancels or goes on meanwhile makes it his: the server takes the mark, or the end with it, off first (`takeOver`) and notes his press (`billing_end_pressed`, `tenant_billing.end_pressed_at`).
+
+**The 14 days of a payment beside a planned end** (TUI26S03b, migration 5995). A paid older subscription runs again to its planned end. The 14 days its payment gives go only when something runs that has no planned end (`platform.billing_debt_hold_gone`), and are given in every order in which the payment, the subscription and its end are told (`billing_end_checks.back_at`, `hold_from`; `platform.billing_only_back`).
+
+**Only the invoice that was paid counts** (TUI26S02f, migration 5993). On `invoice.paid` the server tells the database the subscription and the last day of the period the invoice was for (`notePaid` in `billing/events.ts`, `billing_invoice_paid`), read by `billing/paid-period.ts` from the event, or, where that does not carry its lines with what each is for, from the invoice at Stripe by its id. A total of zero or less, prorations, separate items, lines of nothing and an invoice without a subscription give no period. The day is kept in `platform.billing_end_checks.paid_until`, where only a later one takes its place, so the payment and the end may come in any order; `platform.subscription_end` counts it for a subscription that Stripe gave up, never beyond the period of its row. The first invoice of a signup is told before `checkout.session.completed` has made the workspace: it is noted by the subscription alone (`tenant_id` null), when the invoice names a signup or a workspace of ours as the buyer. A payment still opens an ended workspace for 14 days, whatever it paid. Without an answer from Stripe the clock does its work, staff get a throttled report and the event fails, so that it comes again; an answer that does not say it is reported and gives no period.
 
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
 
@@ -11067,6 +11122,9 @@ line, the version to be given is checked against the limits; if refused, `a` is 
 refused too nothing is given (`none`). The first refusal is reported as `touch`. A member that is missing or of
 another type than the contract says ends at the version in use.
 
+Since track TAB3: while a winner is in use and watched, an `a` that a limit refuses is replaced by that winner, when the
+limits allow the winner the very act; only if they do not is nothing given.
+
 The next move (`move.ts`) takes the first line that fits: a return code returns, in every state and before any
 other member is looked at; switched off, stay. A winner that waits for staff ends as declined after 30 days and
 nothing else moves it. While the winner is watched: refusals that count as a touch return it; so does a worse
@@ -11098,7 +11156,7 @@ How it is proven:
 - `node tools/kpi/experiment-rules.mjs` (`--gate`; rows, limits and seed in `tools/kpi/experiment-rules/`):
   KTB5 measures with real chance how often `verdictOf` is wrong, how often it finds a version half again as good,
   and how true the lead is; KTB6 plays 100,000 random histories and lets a judge hold each event against the
-  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 24 planted
+  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 27 planted
   faults is found, and `--fault half-bound` that a bound half as wide fails.
 
 To add a case: put `name`, `why` (section and line of the rule), `input` and `expect` into the file of its group
@@ -11458,7 +11516,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 
 ## Set-up proposals of an import (track TIMPCB)
 
-From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen of its own; track TIMPC calls it (below, "The set-up of an import project"). `index.ts` is the entry other folders use; the shapes are in `types.ts`.
 
 ### The path
 
@@ -11489,13 +11547,11 @@ A role changes only when it has `customize`: it gets the allow-all rule for each
 
 ### Left to TIMPC and the builder
 
-- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
-- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
-- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
-- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
-- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
-- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
-- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+- TIMPC is built (see "The set-up of an import project (track TIMPC)"): it stores the items and `chosen`, calls `reviseSetup`, checks `grants` and `features` against the person and hands the batches to the client.
+- The builder applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- Two columns of one table never fill one field in the plan: a proposal gives the later one a field of its own and `intake.setup.save` refuses it (`not_fitting`), so the load has no values to pick or join. Settling finds the options of a mapped item by its `optionIds`, else by label.
+- Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; TIMPC hands the free number in as `room`.
 
 ### Proof
 
@@ -12707,6 +12763,14 @@ access to a tenant database"): when that row cannot be written, no record of a l
 no notification sent; a move that is refused after the tenant was opened leaves its row. The tenant's
 log shows the staff member's display name beside both rows. The list over all tenants reads
 `platform.experiment_index`, which holds ids and codes only, so it leaves no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
+
+**Staff and the guard** (track TAB3, `procedures/experiments.ts`). `experiments.kinds.list`, `limits.get`,
+`limits.history` and `applies.list` need `experiments.read`; `kinds.setMode`, `decide` and `undo` need
+`experiments.manage`; `limits.save` alone needs `experiments.limits`. The handlers hold no rule: they
+call `experiments/policy.ts`, `apply.ts` and the tenant home. `applies.list`, `decide` and `undo` with a
+tenant write the record of the look before they read or move anything, like the other looks. A
+`CONFLICT` of `start`, `decide` and `limits.save` carries more than its reason: the `codes`, `rev` and
+`amounts` staff send back as `confirm`, the `version` a limit stopped, the `breaks` of a list.
 
 **The import rule.** Check `experiments-imports` lists who may import `@erp/server/experiments`; a
 procedure of a page is never added. The rule `experiment-units-only-guard` keeps `units.ts` to
@@ -18467,3 +18531,162 @@ Every end empties the text, typed ranges, place, calls, parts and permit (`EMPTI
 database holds the turns of its moment. The question and the answer stay in the user's conversation as chat
 answers do (`ai.conversationDays`, 90 days by default), with their proposals. Audit rows and events hold ids,
 states, codes and numbers, no text.
+
+## The set-up of an import project (track TIMPC)
+
+What the workspace lacks for the plan of an import project, item by item, each with a proposal, and the way to make it with the builder. Feature `intake.core`, no grant of its own; only the person who made the project may call it (anybody else gets `NOT_FOUND`, as for an unknown id). The procedures are `intake.setup.get`, `intake.setup.propose`, `intake.setup.save`, `intake.setup.ops`, `intake.setup.settle` and `intake.setup.revert` (`packages/server/src/intake/setup.ts`, `setup-wishes.ts`, `setup-settle.ts`; the matching and the operations are `intake-setup/` of track TIMPCB). None of them changes the configuration of the workspace: the client does that with the builder's procedures, which check every right again. The assistant may call none of them. There is no screen yet.
+
+### The way of a client
+
+The words in `code` after "Refused" are the reasons of a `CONFLICT` unless another error is named. A read-only preview and a preview as other roles are `FORBIDDEN` at `propose`, `save`, `settle` and `revert`.
+
+1. `get` answers null before the first proposal, else the view. After a cut or a refusal, read it again.
+2. `propose` with the plan's version. Refused: `project_closed`, `project_removing`, `run_active`, `version` (another plan, or overtaken four times), `no_plan`, `already_settled` (settled and nothing new). Sent again after a cut it keeps ids, labels and choices and gives a new `revision`.
+3. `save` with the `revision` read, choices (`create`, `map` with `mapTo`, `leave`, label, names of open options, place of added options) and the look, all or nothing. Refused: `project_closed`, `project_removing`, `run_active`, `version` (another revision, or the plan changed), `already_settled`; `VALIDATION` `unknown_item`, `unknown_option`, `parent_left`, `not_fitting`, `too_many`, and for the look `required`, `too_many`, `unknown_file`. After a lost answer the old revision is refused: `get` shows whether the choices are there; if not, send them with the new one.
+4. `ops` with the `revision` writes nothing and answers one state. Refused: `version`, `already_settled`. `not_allowed`: the missing rights are to be asked for, or items mapped or left out; in a preview both lists of `missing` can be empty. `not_ready`: `propose` again or change the choices; at `names_open` give the options that are null in `optionNames` a name with `save`, or leave the item out. `nothing`: go on to `settle`. `draft_open` with `own: true`: a cut left this set-up's own draft, so `builder.draftDiscard` with `expectedRev` and `ops` again; with `own: false` somebody else's draft must first be published or discarded in the builder. `ready`: go on.
+5. `builder.draftApply` batch by batch (`expectedRev`, then the `rev` of each answer), then `builder.publish` with `baseVersion` and the last `rev` as `expectedRev`. A publish refused with issues: show them and offer `builder.draftDiscard`. After a cut, and at `draft_rev` or `stale_base` (somebody was faster), start at `get` and `ops` again.
+6. `intake.setup.settle`. Refused: `project_closed`, `project_removing`, `run_active`, `version`, `not_published` with the keys of the items in `fields`; `VALIDATION` with the issues of `checkPlan`. A repeat, also with the old revision, answers the same plan version and writes nothing.
+7. The way back, when `undo.next` says so: `rollback` is `builder.rollback` with `toVersion` and `expectedVersion` (`stale_base` when somebody published in between), then `get`; `revert` is `intake.setup.revert`. It is refused with `nothing_settled`, `project_closed`, `project_removing`, `version`, `run_active`, `records_stand` or `records_kept`, `still_published` (keys in `fields`), or `VALIDATION` when the plan of before does not hold any more. After a lost answer a repeat of `revert` is `nothing_settled`.
+
+What the client does at a refusal, wherever it comes:
+
+- `no_plan`: save a plan with `intake.plan.save` first.
+- `version`, and `stale_base` of a rollback: `get`, show what is there now, and `propose` again when `current` is false.
+- `run_active`: wait for the run to end or cancel it, then send the call again.
+- `project_closed`, `project_removing`: nothing more can be done with this project.
+- `already_settled`: the round is made; `get` and go on to the preview.
+- `not_published`: publish what is in `fields`, or `propose` and choose otherwise, and settle again.
+- `records_stand`: undo the load first. `records_kept`: delete the kept records by hand, remove in the builder what the set-up made, and begin with a new project.
+- `still_published`: `get` again; it says whether a `rollback` is still possible.
+- `nothing_settled`: no round is left to take back; after a repeat of `revert` that is the end.
+- `VALIDATION` of `settle` or `revert`: the plan does not hold for the tables and targets of now, for example because a file was removed. Read the source again, or save a plan that holds and `propose`.
+
+### The table
+
+`tenant.intake_setup` (tenant migration `4010`), one row a project, under row security. It holds `wishes`, `items`, `chosen` (the keys of the items the person set), `counts`, `plan_version` and, of the last settled round, `plan_before`, `made`, `base_version` and `published_version`. The lock of a write is `revision`, a new id with every write, and not a number called `version`: a tenant restore raises every such number, and an id never comes back with other content. It is exported, restored (3 rows a page), and deleted by `intake.sweep` in the commit that deletes its project. No row of the staged data is in it, but names of columns are, and the values of choice columns, as options and in the maps of `plan_before`: so it may hold personal data. Audit entries (`setup.propose`, `setup.save`, `setup.settle`, `setup.revert`) and events hold ids and numbers only.
+
+### What the person sees, and what `setupOps` sees
+
+A proposal is made only of what the person may import into (`seenOf`): the record types of `targetsFor`, their writable fields and the theme. A hidden or read-only one is no target, and its item says `create`. `setupOps` is given the whole published configuration, so that a new key is free among hidden fields too, but only for a person who may open the builder (the feature and a configuration grant). Anybody else is answered from what they see alone and never gets an operation. `problems` of the view name item keys and codes only; on something the person does not see it is the code of an unknown id.
+
+### What the template has already
+
+A table that is called like a record type of the template goes into that one: with the CRM template `Products` into `product`, `Invoices` into `invoice`, `Invoice lines` into `invoice_line`. Only the fields and options it lacks are added, no role changes, and the way back takes these away and leaves the record type and its records. A person who may not write `product` (the role `sales`) has it proposed as a new one, as for every target they may not write.
+
+A choice field that stands in a column of a table (`column`: the unit, the supply and the place of an invoice line) never gets an option. The table refuses every record with a value the template did not give (`unknown_option`), so such an option could be published and settled but never loaded. `roomIn` (`intake-setup/fields.ts`) says so for the matching, the operations and the wishes. With all its options there the field is used; a new column with another one gets a field of its own beside it, with the note `too_many_options`; where the plan names the field itself the item is left out with that note, and its options stay new in the plan.
+
+### The order in `ops`
+
+`version` or `already_settled` first. Then `not_allowed`, before any problem is told and before the draft is read; `not_ready` (problems of `setupOps`, and `stale` for a name published since the proposal); `nothing`; `not_ready` `id_taken` (a new record type published and taken back before settling); then the draft: `draft_open` or `ready`. A version published between the reading of configuration and draft makes it read once more, then `version`.
+
+### Settling, the versions and `undo`
+
+`settle` reads the published configuration, never the draft, and puts the keys and option ids found by the ids of the items into the plan. A transform the published field does not take becomes one it takes; what is left out stays new. Plan and set-up change in one commit (`savePlan` with `setup`). `made` is every object with an item's own id, and the options and the look that were not published when the items were last written; `published_version` is the version found, `base_version` the one just before it, if that has nothing of `made`, else null. `undo` in the view, the first that holds: no settled round; `records_stand` or `records_kept` while a load of the project stands; `next: 'revert'` when nothing of `made` is live; `next: 'rollback'` while `published_version` is still published and there is a `base_version`; else `later_version`. `revert` puts `plan_before` back as a new plan version (later edits of the plan are lost) and proposes anew with the person's choices and fresh ids. Records that reached a made record type in another way (another project, by hand, the API) do not hold the round: a known limit, described in the row of `intake.setup` in the table of procedures above.
+
+### After a restore
+
+Restored to before the proposal there is no set-up, and the way begins anew. Between publishing and settling, the old revision is refused (`version`) and a new proposal settles without publishing anything twice; its way back is closed (`later_version`), since the version before already has all of it. After settling it is still settled, with `current: false`, and `propose` answers `already_settled`; the way back is closed too, since the restore published a new version. A restore leaves the staged tables `stale`: until the source was read again, `settle` and `revert` refuse the plan (`VALIDATION` `unknown_source`).
+
+### The hints of a template, and the limits
+
+`templates/crm/intake/setup.json` names the stage, tags and owner fields. `apps/client/server/index.ts` hands it to `setTemplateSetup` (`intake/template-setup.ts`) at load; of a type two pinned templates name, the first pin wins. A broken file is logged and left out. Limits: 500 items and 1 MiB of wishes a round (`more` counts the rest), 200 options a field (none more in a column of a table), of a column a platform describes the options the plan names and 750 others (`passedOver`), batches of 200 operations and 1,000,000 bytes, and the room `config.objects` leaves.
+
+### What is left
+
+- TIMPS reads `leaveOut` of a load run: what the set-up leaves out is not loaded.
+- TIMPVW fills `tenant.intake_source_info`, which this track reads and only its tests write.
+- TIMPCW writes what is answered as `no_setting_yet` (address, language, fiscal year).
+- The screens (`autobuild/archive/TIMPC/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`; with record types the template has, `setup-existing.test.ts`).
+
+## Tests of everything: limits, applying and going back (track TAB3)
+
+The brake of the engine (design part 43): a version is checked before it acts, a winner waits for staff or is put into
+use, and the version before comes back by itself. All conditions of the rules are in `packages/experiment-rules`; the
+homes feed them and do what they say. No real kind is registered yet, so nothing of this acts for anybody. The
+arithmetic, the two homes and the figures have their own sections ("... the arithmetic (track TAB7)", "Tests of
+everything (track TAB1)", "Figures of tests and revenue (track TAB2)").
+
+**The way of one act** (`armFor` for things of the platform, `tenantArmFor` and `tenantArmsFor` for a tenant's own;
+`guard-run.ts`). Read: the open test of the subject, mode, limits and switch of the kind, and whether the caller takes
+part. Guard: `chooseVersion`. Draw: the unit gets its version, noted before the answer (a tenant's answer only names
+it). Check: `checkFacts` with the facts the kind says for the act; `heldTo` says which version is held to a staff limit
+without a value (`a` and a watched winner are not). Touch: a refusal is reported (`reportTouch`) before the answer. A
+`never` limit drops a challenger, or wants the return of a watched winner; a `most` limit is counted and judged by the
+watch. The answer comes within 1.5 seconds. What cannot be read pauses the test, so `a` is given (the last 0.4 seconds
+are kept for it); with `fresh` (every act with money) `none` is given. A kind this process does not know gives `none`
+(`none_allowed`); nothing in use gives `none` (`no_test`). A kind that watches itself has only its version in use
+given here. Both functions that ask for one act open changes of their own and are never called inside a transaction. A
+page draws among `allowed` with `pageArm`; `allowed` may come without `a`, when a limit stops it and the watched winner
+stands in.
+
+**Modes and who may apply** (`modeInForce`, `applyRefusal`). `staff_first` or `ai_applies`, stored for a kind or for a
+family (`platform.experiment_kinds`); a kind that `follows` another uses that one's. Nothing stored: `ai_applies` for
+the family `automation`, else `staff_first`; while the list is not complete always `staff_first`. A key `automation:...`
+belongs to the family `automation`. Staff may always apply. Anybody else needs `ai_applies`, a complete list and the
+server's own verdict `winner` for that version with leads that agree; only a kind that watches itself, with a `share`
+or `rate` goal, may do without. A winner that waits is left to staff whatever the mode says by then.
+
+**The list of limits** has one writer (`packages/server-admin/src/experiments/policy.ts`: `saveLimits`, `setMode`).
+`rev` of a row is what a writer must have seen (`changed_since` otherwise); `limitsRev` counts the saved lists, each
+kept with who and why in `platform.experiment_limit_history`. A save confirms the whole list. It is refused when what
+is in use would break it (`in_use_breaks`), asked for every act a limit of the kind names, not only its `acts`; a kind
+of the platform needs `subjects` for that. A value is not removed while a test of the kind is open (`in_test`). A test
+keeps the `limitsRev` it was checked against: until the step `recheck` has checked it against the newest list, the
+guard pauses it (`a`). The lists of a kind of the tenants are checked against their tests by their own processes.
+
+**The start** (`startGate`, `stageGate`). Refused: a kind with an act that no limit names (`no_guard`), a switched-off
+test (`switched_off`), a version `a` that is not what is in use (`changed_since`), a version that breaks a limit in the
+act `use`, and for the AI the engine's two limits (`engineLimitsHold`: the challengers' share of a stage and the open
+tests, at most). A kind with `confirmsMissing` answers `limits_missing` with `codes`, `rev` and `amounts` until staff
+send them back (`Confirm`, with `Confirm.amounts`; other amounts than those of the draft now are `changed_since` or
+`limits_missing`).
+
+**Apply, watch, undo.** All transactions take their locks in one order: `lockSubject`, the test's row, the rows of the
+list, the record of the apply, then what the kind locks. On the platform they are one transaction of the caller (a
+staff request, or `tickTransaction` of the tick): the kind's `apply` or `undo`, the record in
+`platform.experiment_applies`, the move and its event. In a tenant they are one `commitChange` (`commitMove`): kind,
+record, move, event, audit row and outbox entry; mode and limits are read from the platform, another database, once the
+locks are held. `undo` compares what is in use with what was applied, inside a savepoint: something else gives
+`changed_since`, nothing changes, and the record says so. A stop of a watched winner takes it back first; one with the
+outcome `applied` keeps it and calls `finish`. An apply or undo beside an open test of the subject that is not its own
+is `in_test`. The watch (`watch.ts` and `tenant-watch.ts`, `lookAtTest`) asks `nextMove` what an open test does next:
+drop, wait for staff, apply for the AI, return, warn or end. Only a test it looked at is confirmed (`watched_until`,
+60 minutes on the platform, 180 in a tenant); without that everybody gets the old version. What the kind's `apply` and the
+rule `mayFinish` hold to stands in the paragraphs "What a kind does when a version comes into use" and "When a watch may
+end" (section "The fleet tick, health and alerts").
+
+**The ticks**, in the order of `PLATFORM_TICK_STEPS`: `returns`, `closing`, `due-units`, `verdicts`, `recheck`,
+`watch`, `purge-units`, `upkeep`, `mend-index`; of `TENANT_TICK_STEPS`: `returns`, `figures`, `recheck`, `watch`,
+`resend-index`, `purge-units`. `due-units`, `verdicts` and `figures` are TAB2's: a wanted return needs no figure and
+comes first, the figures come before `recheck` and `watch` so that the watch decides on the newest of them, and
+they leave those their share of the time.
+
+**Where the figures come in.** An apply asks `verdictOfTest` (platform, over its transaction `tx`) or
+`tenantVerdictOfTest` (tenant, over the tenant's database), with the caller's `now`; the watch asks `keptVerdictOf`,
+or `keptTenantVerdictOf`. No caller hands a verdict over. An apply that hears by then that the figures or the mode
+changed (`no_winner`, `leads_differ`, `staff_first`) writes nothing and the next look decides anew; the test stays
+confirmed.
+
+**Tables** (migrations 4320 to 4329 and 4380).
+
+| Table | Restore | When a tenant is deleted |
+| --- | --- | --- |
+| `platform.experiment_kinds`, `experiment_limit_history` | not rewound: name no tenant | untouched |
+| `platform.experiment_applies` | not rewound: names no tenant | untouched |
+| `platform.experiment_touches` | `keep` | its rows are deleted |
+| `tenant.experiment_applies` | `keep` | purged with the tenant's tables |
+
+`return_wanted` stands on both `experiments` tables (4323, 4324). A process of a tenant reaches the lists and the
+counts only through `platform_api.experiment_policy`, `experiment_touch_counts` and `experiment_touch`.
+
+**What staff can and cannot see of a tenant's tests in the alerts.** The seven rules read platform tables only: the
+index row (state, outcome without its code), the counted refusals and two reserved codes `engine.worse` and
+`engine.undo_blocked`. A tenant's words name the test by id, the tenant in the details; never a kind, subject, name or
+limit. Its events and `watched_until` lie in the tenant, so a tenant's silent watch raises no alert; `jobs_failing`
+speaks only from 20 open failures over all tenants on.
+
+**Measurements** (`tools/kpi/experiments.mjs`, `tools/kpi/experiment-rules.mjs`; rows in `docs/KPI_LOG.md`), readings
+of the acceptance of this track: KTB1 0 units changed; KTB2 0 lost, doubled or split; KTB3 0.9999; KTB4 9.39 ms;
+KTB4-tick 1,864.52 ms of 2,000; KTB6 0 of 100,000 broken; KTB7 0 of 1,000 histories with database, two ticks, kills and
+stored figures broken; KTB8 0.9939 of its target in the record (a touch reaches
+everybody within 9.94 s, 0.03 s with `fresh`); KTB9 0 challengers too late after a switch or the loss of the database.

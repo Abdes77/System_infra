@@ -9,12 +9,15 @@ import {
   adminContract,
   alertSchema,
   contractToJson,
+  keptDataSchema,
   overridesSchema,
   permissionProblems,
   procedurePaths,
   ROLE_VOCABULARY,
   STAFF_PERMISSIONS,
   STAFF_ROLES,
+  subscriptionEndSchema,
+  tenantDetailSchema,
 } from '../src/index.ts';
 
 const inputOf = (procedure: unknown): z.ZodType =>
@@ -142,7 +145,7 @@ describe('staff contract', () => {
     });
   });
 
-  it('the experiments procedures: five need experiments.read, five experiments.manage', () => {
+  it('the experiments procedures: nine need experiments.read, eight experiments.manage, one experiments.limits', () => {
     const permissionOf = Object.fromEntries(
       contractToJson(adminContract)
         .procedures.filter((p) => p.path.startsWith('experiments.'))
@@ -158,7 +161,15 @@ describe('staff contract', () => {
       'experiments.start': 'experiments.manage',
       'experiments.setShares': 'experiments.manage',
       'experiments.stop': 'experiments.manage',
+      'experiments.decide': 'experiments.manage',
+      'experiments.undo': 'experiments.manage',
       'experiments.switch': 'experiments.manage',
+      'experiments.kinds.list': 'experiments.read',
+      'experiments.kinds.setMode': 'experiments.manage',
+      'experiments.limits.get': 'experiments.read',
+      'experiments.limits.save': 'experiments.limits',
+      'experiments.limits.history': 'experiments.read',
+      'experiments.applies.list': 'experiments.read',
     });
     expect(STAFF_ROLES.support).not.toContain('experiments.manage');
     expect(STAFF_ROLES.support).not.toContain('experiments.limits');
@@ -596,6 +607,40 @@ describe('the lifecycle group (T11FS06)', () => {
       false,
     );
     expect(inputOf(adminContract.lifecycle.retention).safeParse({}).success).toBe(false);
+  });
+});
+
+describe('what staff read of a workspace that ended (TUI26S04a)', () => {
+  const outputOf = (procedure: unknown) =>
+    (procedure as { '~orpc': { outputSchema: z.ZodType } })['~orpc'].outputSchema;
+
+  it('takes the answer of an older server, and the days a new one adds', () => {
+    const day = '2027-01-01T00:00:00.000Z';
+    for (const said of [
+      { ended: true, at: null },
+      { ended: false, at: null, cancelled: true },
+      { ended: true, at: day, cancelled: true, openUntil: day, ownUntil: day, held: true },
+    ]) {
+      expect(subscriptionEndSchema.parse(said)).toEqual(said);
+    }
+    expect(subscriptionEndSchema.safeParse({ ended: true }).success).toBe(false);
+    const keep = { days: 90, until: day, pending: null, autoDelete: false };
+    expect(keptDataSchema.parse(keep)).toEqual(keep);
+    for (const missing of ['days', 'until', 'pending', 'autoDelete']) {
+      expect(keptDataSchema.safeParse({ ...keep, [missing]: undefined }).success).toBe(false);
+    }
+    for (const part of [tenantDetailSchema.shape.billing, overridesSchema.shape.billing]) {
+      expect(part.shape.subscription.safeParse(undefined).success).toBe(true);
+      expect(part.shape.keep.safeParse(undefined).success).toBe(true);
+    }
+  });
+
+  it('tenants.reopen says `shut: true` or nothing', () => {
+    const opened = { id: 't', name: 'n', subdomain: 's', status: 'active', planKey: 'p' };
+    const output = outputOf(adminContract.tenants.reopen);
+    expect(output.parse(opened)).toEqual(opened);
+    expect(output.parse({ ...opened, shut: true })).toEqual({ ...opened, shut: true });
+    expect(output.safeParse({ ...opened, shut: false }).success).toBe(false);
   });
 });
 

@@ -2,9 +2,9 @@
 // and the stand-in kinds with which the other homes tell them.
 import { readdirSync, readFileSync } from 'node:fs';
 import { closeConnections } from '@erp/db/testing';
-import { checkTest, type DueUnit, type Goal } from '@erp/experiments';
+import { checkTest, type DueUnit, type Goal, type Scope } from '@erp/experiments';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { type GateTest, startGate } from '../../../server/src/experiments/gates.ts';
+import { type GateRun, type GateTest, startGate } from '../../../server/src/experiments/gates.ts';
 import { type Reader, testKind } from '../../../server/src/experiments/kinds.ts';
 import {
   answerMeasured,
@@ -14,6 +14,7 @@ import {
 import { type FigureStory, goal, money } from './figure-stories/home.ts';
 import { FIGURE_STORIES, figureStoriesOf, tellFigureStories } from './figure-stories/tell.ts';
 import { type FigureFault, figuresMemory } from './figures-memory.ts';
+import { version } from './stories/input.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -110,7 +111,28 @@ describe('the measured stand-in kinds', () => {
   // The stand-ins read nothing, so no database stands behind it.
   const read = {} as Reader;
 
-  it('are there with open gates until the last user is done, and answer what a test sets', async () => {
+  /** A test whose version `a` is in use, and a start by staff with nothing missing on the list. */
+  const gateTest = (kind: string, scope: Scope): GateTest => ({
+    ...{ id: 'id', scope, kind, subject: 'x', name: 'x', origin: 'staff', delivery: 'drawn' },
+    ...{ watchedBy: 'engine', goals: [goal('chosen_1d')], minDays: 1, maxDays: 30, rev: 1 },
+    versions: (['a', 'b'] as const).map((key, i) => ({
+      ...version(['first', 'second'][i] as string),
+      ...{ key, droppedAt: null, dropCode: null },
+    })),
+    stages: [{ no: 1, from: '', shares: { a: 5000, b: 5000 } }],
+  });
+  const run: GateRun = {
+    by: { origin: 'staff', staffId: 'staff' },
+    read,
+    off: async () => false,
+    policy: async () => ({
+      mode: 'staff_first',
+      limits: { rev: 0, values: {}, complete: true },
+    }),
+    openTestsOfAi: async () => 0,
+  };
+
+  it('are there and pass the real gates until the last user is done, and answer what a test sets', async () => {
     const { platform, tenant } = measuredKinds();
     expect([platform.key, tenant.key]).toEqual([
       'standin.platform.measured',
@@ -121,7 +143,7 @@ describe('the measured stand-in kinds', () => {
     undo[0]?.();
     for (const kind of [platform, tenant]) {
       expect(testKind(kind.key)).toBe(kind);
-      expect(await startGate({ kind: kind.key } as GateTest)).toEqual({ ok: true });
+      expect(await startGate(gateTest(kind.key, kind.scope), run)).toMatchObject({ ok: true });
     }
 
     const [chosen] = platform.goals('x') as [Goal];
@@ -140,7 +162,7 @@ describe('the measured stand-in kinds', () => {
     undo[1]?.();
     for (const kind of [platform, tenant]) {
       expect(testKind(kind.key)).toBeUndefined();
-      expect(await startGate({ kind: kind.key } as GateTest)).toMatchObject({ ok: false });
+      expect(await startGate(gateTest(kind.key, kind.scope), run)).toMatchObject({ ok: false });
     }
     expect([...((await tenant.measure?.(read, chosen, due)) ?? [])]).toEqual([]);
   });

@@ -147,10 +147,14 @@ function stubProvider(body: Record<string, unknown> = { verified: true, misconfi
 }
 
 describe('who may use portalDomains.*', () => {
-  it('answers NOT_FOUND for a tenant without portal.domains, like an unknown path', async () => {
+  it('adds and verifies nothing for a tenant without portal.domains; list and remove ask for the grant alone', async () => {
     const as = app.as(plain.session, plain.host);
-    expect((await as.call('portalDomains.list')).status).toBe(404);
-    expect((await as.call('portalDomains.request', { hostname: name('plain') })).status).toBe(404);
+    const own = { hostname: name('plain') };
+    expect((await as.call('portalDomains.request', own)).status).toBe(404);
+    expect((await as.call('portalDomains.verify', own)).status).toBe(404);
+    // This member has no `customize`; an admin's calls are in ../domains/names-end.test.ts.
+    expect((await as.call('portalDomains.list')).status).toBe(403);
+    expect((await as.call('portalDomains.remove', own)).status).toBe(403);
   });
 
   it('needs the grant customize, and a session', async () => {

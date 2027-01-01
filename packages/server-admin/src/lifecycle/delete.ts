@@ -10,7 +10,8 @@
 //            by another region than the control plane's: `failed` `other_region`; an open restore
 //            run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
-//            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
+//            whose day moved by more than 7 days (staff's, or its tenant is kept longer than when it was
+//            made): `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
 //            document: `cancelled` `posted_documents` (below). Then: no ops store: `failed` `no_store`; an
 //            export of the tenant `running`: wait a minute (`queued` again); a refund of the tenant's own
@@ -110,6 +111,8 @@
 // documents that changed meanwhile are written anew. Only when an earlier deletion closed the tenant's
 // database for good, so that no refund can be settled any more, does it go on; it then says how many were
 // open (`refundsUnsettled`: progress, result and the staff audit row). Its cursor says that it did (`sealedAt`).
+// A tenant that somebody else holds closed (a move) is waited for like an open one while a refund is open, and
+// only without one does its deletion end `not_closed_for_deletion`.
 // Advertising money (track TADY, `open-funds.ts`): no deletion, automatic or of staff, removes a tenant whose
 // prepaid money is not settled, and none cancels its subscriptions before. In `check` it settles it: collection
 // ends, open invoices are voided, what is left goes back; a slice at a time, an hour between two. Until that is done
@@ -489,6 +492,9 @@ export async function deleteTenant(
     ]);
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
+    // `platform.hostname_holds` (migration 2090) keeps its rows on purpose: a keyed hash of each name
+    // the tenant had connected, and the time. Its foreign key takes the tenant's id out of them here.
+    // A DNS record the customer leaves behind must not give the name to the next one who asks.
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     // What the company paid (TAB2S02a) stays, without its id. `platform_api.revenue_put` locks
     // the tenant's row before it writes the id: the lock above waited for one that was under way,
@@ -497,10 +503,11 @@ export async function deleteTenant(
       'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid',
       [tenantId],
     );
-    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The
-    // lock above waited for an `experiment_index_put` that was under way and holds off every later
-    // one, which then finds no tenant: an index row written in the meantime is seen here and goes too.
-    for (const table of ['experiment_index', 'experiment_switches']) {
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, and the refused
+    // acts, with and without a test (TAB3S02a); no foreign key. The lock above waited for an
+    // `experiment_index_put` or an `experiment_touch` that was under way and holds off every later
+    // one, which then finds no tenant: a row written in the meantime is seen here and goes too.
+    for (const table of ['experiment_index', 'experiment_switches', 'experiment_touches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
     // Advertising pacing and alarms (TADHS06): no foreign key. After the tenant's own row, whose
@@ -981,7 +988,6 @@ export async function mayDelete(
             ${ms(DELETE_AT_SQL)} as delete_at, ${ms('o.not_before')} as not_before,
             ${ms('o.notice_sent_at')} as notice_sent
        from platform.tenants t
-       left join platform.tenant_retention r on r.tenant_id = t.id
        join platform.tenant_operations o on o.id = $2::uuid and o.tenant_id = t.id
       where t.id = $1::uuid`,
     [operation.tenantId, operation.id, automatic],
@@ -1646,7 +1652,20 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               c.removalStartedAt = null;
               delete c.sealedAt;
               await save();
-              throw closedByOthers ? error : error.cause;
+              if (!closedByOthers) throw error.cause;
+              // Refused before the last look could ask for refunds. One that is open is waited for
+              // whoever holds the tenant: no deletion closed it, so a refund can still be settled.
+              const refunds = await openRefundsOf(tenantId);
+              if (refunds === 0) {
+                if (c.waiting) {
+                  c.waiting = null;
+                  await save();
+                }
+                throw error;
+              }
+              // Settling them changes the rows that are kept: they are written once more after it.
+              keepAgain(1);
+              return waitForRefunds(refunds);
             }
             if (last.kept !== null) {
               // Something came or changed since the look at the line. Nothing was removed and nothing is

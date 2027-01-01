@@ -34,7 +34,7 @@
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
-// with its bytes in the store, a staged table and a ledger.
+// with its bytes in the store, a staged table, a ledger and a proposed set-up (TIMPCS03).
 // Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
@@ -1241,6 +1241,14 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // Refused acts of a test of the tenant (TAB3S02a): the test has the id of its record, the code
+    // is the sentinel.
+    await c.query(
+      `insert into platform.experiment_touches
+         (kind, test_id, version, code, day, tenant_id, count, last_at)
+       values ('k1.touch', $1::uuid, 'b', $2, (now() at time zone 'utc')::date, $3::uuid, 3, now())`,
+      [recordId, sentinel, seeded.tenantId],
+    );
     // The payment account of the tenant (TWS9S02), named after the tenant id.
     await c.query(
       `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
@@ -2404,12 +2412,28 @@ export type IntakeHome = Pick<
 export const intakeCsv = (sentinel: string): Uint8Array =>
   new TextEncoder().encode(`Id,Name\n1,${sentinel} person\n`);
 
+/** The set-up of a tenant's intake project (TIMPCS03): one new record type with the sentinel in its label. */
+function seededSetup(sentinel: string, objectId: string) {
+  const type = { key: 'visit', label: `${sentinel} visit`, pluralLabel: `${sentinel} visits` };
+  const item = {
+    key: `type:${type.key}`,
+    kind: 'type',
+    label: type.label,
+    detail: type.pluralLabel,
+    objectId,
+    choice: 'create',
+    notes: ['needs_roles_grant'],
+  };
+  return { wishes: { language: 'en', types: [type], fields: [], options: [] }, items: [item] };
+}
+
 /**
  * The intake project of a tenant (TIMPS1S03; docs/design/part-40-core.md section 3), plain rows as
  * the import will write them: the project of the owner named after the sentinel, a finished
  * `collect` run, one uploaded source with its `file_objects` row (kind `intake_source`) and its
  * bytes in the active store (size and hash are theirs), one table with one staged row, a key, a page of
- * what the source says about itself, the link of that row to `recordId` and its ledger row.
+ * what the source says about itself, the link of that row to `recordId`, its ledger row, and a set-up
+ * nobody settled (`intake_setup`, TIMPCS03).
  *
  * With `ids` it puts the project of those ids back as it was: every row of the project and of its
  * runs goes first, those a call or a job added too, then the rows and the bytes are written again.
@@ -2501,6 +2525,16 @@ export async function seedIntake(
     ['intake_source_info', { project_id: project, run_id: run, items: [{ name: person }] }],
     ['intake_links', { ...link, ...record, project_id: project, record_version: 1 }],
     ['intake_writes', { ...link, ...record, command_id: newId(), object_no: 1, row_no: 1 }],
+    // The project's own id is its revision, so that the row comes back the same.
+    [
+      'intake_setup',
+      {
+        project_id: project,
+        revision: project,
+        ...seededSetup(subdomain, project),
+        plan_version: 0,
+      },
+    ],
   ];
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
@@ -2516,6 +2550,7 @@ export async function seedIntake(
       [file, project],
     );
     for (const table of [
+      'intake_setup',
       'intake_links',
       'intake_source_info',
       'intake_keys',
@@ -3033,6 +3068,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_overrides x where x.tenant_id = $1::uuid',
     ],
+    // The days its data is kept: staff write them, `workspace_end` answers them (migration 5990).
+    'platform.tenant_retention': [
+      'x::text',
+      'platform.tenant_retention x where x.tenant_id = $1::uuid',
+    ],
     'platform.signups': [
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
@@ -3090,6 +3130,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
     'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
+    'platform.hostname_holds': [
+      'x::text',
+      'platform.hostname_holds x where x.tenant_id = $1::uuid',
+    ],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
@@ -3097,6 +3141,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    // Not `experiment_kinds`: it names no tenant, and other test files write kinds meanwhile.
+    'platform.experiment_touches': [
+      'x::text',
+      'platform.experiment_touches x where x.tenant_id = $1::uuid',
     ],
     // Staff code alone writes it; `tenant_settles` and `settling_tenants` (4534) read it for erp_client.
     'platform.tenant_operations': [

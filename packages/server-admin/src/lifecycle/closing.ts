@@ -32,7 +32,7 @@ import {
 } from '@erp/server';
 import { scrubError } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
-import { closedAndCharged, subscriptionEnd } from '../auth/subscription-end.ts';
+import { closedAndCharged, subscriptionsOver } from '../auth/subscription-end.ts';
 import { openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
 import type { LifecyclePartContext, LifecyclePartReport } from './operations.ts';
@@ -131,11 +131,22 @@ async function takeEndsBack(tenantId: string, staffId: string | null): Promise<G
   return goes;
 }
 
-/** After a closing that was refused. What fails here, the hourly part does. */
+/**
+ * After a closing that was refused. What fails here, the hourly part does. It is asked for once more then: a press
+ * of the customer after the first note, and before the end was set, was not about the end that stands now.
+ */
 export async function undoEnds(tenantId: string, staffId: string): Promise<void> {
-  await takeEndsBack(tenantId, staffId).catch((error) =>
-    console.error('closing: an end is not taken back yet', scrubError(error)),
-  );
+  try {
+    await takeEndsBack(tenantId, staffId);
+  } catch (error) {
+    console.error('closing: an end is not taken back yet', scrubError(error));
+    try {
+      const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+      if (ids.length > 0) await note(CLOSING_ASKED, tenantId, staffId, { subscriptionIds: ids });
+    } catch (other) {
+      console.error('closing: the taking back is not noted again', scrubError(other));
+    }
+  }
 }
 
 /** What became of the subscription of a workspace that was opened again; undefined: it never had one. */
@@ -151,13 +162,14 @@ export async function subscriptionAfterOpening(
     if (ids.length > 0) {
       const goes = await takeEndsBack(tenantId, staffId);
       if (goes.running.length > 0) return 'goes_on';
-      if (goes.ending.length + goes.takenBack.length > 0) return 'ends';
+      if (await subscriptionsOver(authDb('admin'), tenantId)) return 'ended';
+      if (goes.ending.length > 0) return 'ends';
     }
   } catch (error) {
     console.error('closing: an end is not taken back yet', scrubError(error));
     return 'pending';
   }
-  return (await subscriptionEnd(tenantId))?.ended ? 'ended' : undefined;
+  return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : undefined;
 }
 
 /** The open tenants whose newest note asks for something, for at least `olderThanMs`. */
