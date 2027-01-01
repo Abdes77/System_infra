@@ -167,6 +167,8 @@ describe('a subscription that is over or set to end', () => {
       cancelled: false,
       openUntil: iso(12),
       ownUntil: iso(12),
+      // No closing asked for it.
+      closing: false,
     });
     expect(paid.keep).toBeUndefined();
     expect(paid.overrides).toMatchObject({ billingState: 'active', stage: 'ok' });
@@ -234,7 +236,7 @@ describe('a subscription that is over or set to end', () => {
     expect(tenant).toMatchObject({ locked: false });
   });
 
-  it('a debt that decides: not ended, without a day; said only when an end was asked for', async () => {
+  it('a debt that decides: not ended, without a day; said also when nobody asked for the end', async () => {
     const over = { status: 'canceled', periodEnd: at(-3), endedAt: at(-3) };
     const asked = await tenantWith({ ...over, ends: true });
     const given = await tenantWith(over);
@@ -250,7 +252,10 @@ describe('a subscription that is over or set to end', () => {
     expect(ofAsked.keep).toBeUndefined();
     expect(ofAsked.tenant).toMatchObject({ pastDueSince: iso(-20) });
     const ofGiven = await read(given);
-    expect(ofGiven.said).toBeUndefined();
+    expect(ofGiven.said).toEqual({ ended: false, at: null, cancelled: false });
+    // Closed too, where the columns name no days that a payment opens it for.
+    await closeAt(given, -1);
+    expect((await read(given)).said).toEqual({ ended: false, at: null, cancelled: false });
     expect(ofGiven.keep).toBeUndefined();
     expect(ofGiven.tenant).toMatchObject({ pastDueSince: iso(-20) });
   });

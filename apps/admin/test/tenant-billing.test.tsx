@@ -582,6 +582,20 @@ describe('the stage form', () => {
     expect(refusalAt(input('graceUntil'))).toBe(tx('billingTab.issue.invalid_date'));
   });
 
+  it('says at its field that the deletion has begun, so a later end changes nothing', async () => {
+    await draw();
+    await openForm();
+    link.answer = async (path, value) => {
+      if (path !== 'overrides.setStage') return answer(path, value);
+      throw refusal('VALIDATION', { issues: [{ path: 'shutUntil', code: 'deletion_started' }] });
+    };
+    await fill('shutUntil', local(Date.now() + 9 * DAY));
+    await because();
+    await save();
+    expect(refusalAt(input('shutUntil'))).toContain(tx('billingTab.issue.deletion_started'));
+    expect(slot('billing-said')).toBe('');
+  });
+
   it.each(['FORBIDDEN', 'NOT_FOUND'])('says a refusal that names no field: %s', async (code) => {
     await draw();
     await openForm();

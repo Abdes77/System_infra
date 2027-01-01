@@ -26,7 +26,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { isAppHost } from './host';
 import { type ModuleCall, withCall } from './module-call';
-import { type KeptPage, sharedNext } from './next-path';
+import { BILLING_PATH, type KeptPage, sharedNext } from './next-path';
 import { offlineView, profileOf } from './offline-view';
 
 export type AppEventName =
@@ -167,15 +167,16 @@ export function personLeft(): void {
 /**
  * The state of the `/login` entry that a page asked for without a session leads to: it keeps that
  * page. Once this document has had a session the next person need not be the same: then only a
- * shared screen is kept, and for the person of that session alone. A shared screen is kept by its
- * path, without what stands behind it. The platform address has no page to keep here.
+ * shared screen or the payment page is kept (`sharedNext`), and for the person of that session alone,
+ * by its path, without what stands behind it. So is a shared screen always. The platform address has
+ * no page to keep here.
  */
 export function keepWanted(to: { pathname: string; publicHref: string }): KeptPage {
-  const shared = sharedNext(to.pathname);
-  if (hadSession) {
-    return shared && lastPerson ? { signinNext: shared, signinFor: lastPerson } : {};
-  }
-  return isAppHost() || to.publicHref === '/' ? {} : { signinNext: shared ?? to.publicHref };
+  const own = sharedNext(to.pathname);
+  if (hadSession) return own && lastPerson ? { signinNext: own, signinFor: lastPerson } : {};
+  if (isAppHost() || to.publicHref === '/') return {};
+  // The payment page with its search: Stripe leads back to it with `?checkout=done`.
+  return { signinNext: own && own !== BILLING_PATH ? own : to.publicHref };
 }
 
 /** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */

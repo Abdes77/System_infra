@@ -290,7 +290,9 @@ describe('a page asked for without a session', () => {
     server.session = null;
     await act(async () => void app.api.me.get().catch(() => {}));
     await settle();
-    expect([app.at(), app.kept()]).toEqual(['/login', undefined]);
+    // But the payment page, by its path alone and for its person (`sharedNext`).
+    expect([app.at(), app.kept()]).toEqual(['/login', '/billing']);
+    expect(window.history.state).toMatchObject({ signinFor: MIA.id });
     // Nor by the guard, for a page asked for afterwards.
     await app.go(WANTED);
     expect([app.at(), app.kept()]).toEqual(['/login', undefined]);
