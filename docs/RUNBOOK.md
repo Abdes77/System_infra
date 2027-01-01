@@ -1658,6 +1658,42 @@ The command also ends that person's staff sessions, so they sign in again. Set `
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
 
+### A staff member without an authenticator
+
+A new staff member has three days to sign in with the emailed code and set up an authenticator. Whoever has no
+authenticator at the release of this rule gets three days from migration `1290` on. After that the emailed code
+opens nothing for them: the sign-in page says that the time is over. A staff member with an authenticator notices
+nothing.
+
+- **Somebody else can sign in and manages staff:** Staff, Users, "Open setup again" at that person. They have three
+  days again; the staff log has a row `staffUsers.openEnrolment`.
+- **It is the first or the only staff account, or nobody who manages staff can sign in:** run on the database, with
+  the environment of the section above:
+
+  ```sh
+  pnpm staff:owner -- --email you@yourcompany.com --name "Your name" --another
+  ```
+
+  It makes the account an owner, removes its authenticator, ends its sessions and gives it three days from now, with
+  a row `staff:owner` in the staff log. Sign in within the three days and set the authenticator up. Its
+  passkeys stay: if somebody else got into the account, delete its rows of `staff.passkey` too. There is no way
+  over the network, on purpose. This is also the way back from a lost phone of the only owner.
+- **The command cannot run:** connected to the platform database as the role that owns its tables
+  (`erp_migrator`), open the setup of that one account (its address in lower case), then sign in:
+
+  ```sql
+  update staff."user" u set enrol_until = now() + interval '3 days', two_factor_enabled = false
+   where u.email = 'you@yourcompany.com' and not exists (
+     select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false);
+  ```
+
+  This leaves no row in the staff log: write down who did it and why. It helps only an account that has no
+  authenticator and is not disabled.
+
+The alert `staff_not_enrolled` (warning, one for each person, looked at once an hour) says that a staff member who is
+not disabled has had no confirmed authenticator for a day. It names the staff id; the page Users shows who has none.
+Ask the person to set it up, or disable the account. It resolves at the next look after that.
+
 ## Switch the file scanner on (before the first customer uploads)
 
 **When.** Together with the file store, and before the first customer uploads a file: GuardDuty Malware
@@ -2718,6 +2754,8 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   the log says `alert.rule_failed rule signin_rule_unmet`; if that comes every hour, see that the staff
   project has the client's `APP_DOMAIN` and that `/api/signin/options` there answers without a sign-in to
   the hosting.
+- `staff_not_enrolled` (warning): a staff member who is not disabled has had no confirmed authenticator for a day.
+  What to do: "A staff member without an authenticator".
 - `oauth_vendor_away` (warning): for six hours in a row no renewal of a customer's token at the vendor of a connector
   got an answer (a timeout, no address, a bad certificate, 429 or 5xx), and nobody else's worked meanwhile. One alert
   per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
