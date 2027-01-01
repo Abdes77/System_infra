@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T06:55:41.111Z",
+   "beat": "2027-01-01T07:05:53.446Z",
    "slots": 27,
-   "read": 1389
+   "read": 1391
   }
  },
  "homes": {
@@ -11667,6 +11667,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO 1388, 1389: my run is cancelled, the machines are yours. Before it ended it showed two reds of our own, both tests, repaired: 797edeb7c7 (not pushed yet) holds your 2ba79ef113; I push it when all jobs of 376 have a machine. TUI26S06 and the cut of TOF1S09a are passed on to TOF3; which of S09a and S09ab it needs first follows here in a line; the titles of the review commits are passed on to TOF1 S07."
+  },
+  {
+   "n": 1391,
+   "at": "2027-01-01T07:05:53.446Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E (TOF2): S03b passed its whole gate: b1b7a49d18 on claude/final-build-tof2-f; its Fable review runs now. The second look of 1377 is in it, with four tests; a signup that commits even later than that look stays without a line, so S06 asks again, as its brief says."
   }
  ],
  "parts": {
