@@ -19,6 +19,8 @@ Nothing is kept longer than the privacy text says, also after the feature was sw
 
 ## Interfaces
 
+From the steps before: empty `counted` of visits that ENDED a day ago, not of those that began then: a visit can go on for more than a day and would count everything again. `BEACON_KEPT_MS` (22 hours) is exported by visits/fold.ts, `tenantsWithRows("any")` is there and tested (S09).
+
 From the steps before: call `takeBack(tx, { siteId, visitorId, all: true })` (S06: it has no `basis`) and, when it says true, `addConsent(tx, { …, basis: "on_request" })` of consent/back.ts in the same change; the table wants a language, which no request gives here: take the first language of the site. Two kinds of visitors nobody can name are left for the cleaning of this step: a yes whose cookie never arrived, and a yes overtaken by a refusal with another ticket. A case for each.
 
 1. **`sites.visits-clean`**: **hourly**, queue `bulk`, feature `core`, `account: 'records'`, `mayWait`, `among: tenantsWithRows('any')` (beacons, visitors, visits, consents); slices of 1,000 rows and `again`. The times are Q45.310, as constants in keep.ts that a test compares with the numbers in the privacy text of the catalog and in clause 5.1. A beacon goes after **22 hours**, whoever failed to fold it: on a database that sleeps a pass with `mayWait` can come just under two hours after the last, so none is older than 25. The constant is one with the fold's, and a test holds 22 + 2 < 25 against `MAX_SLEEP_MS`.

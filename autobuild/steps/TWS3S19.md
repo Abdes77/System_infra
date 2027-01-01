@@ -15,6 +15,8 @@ Those who build on this track, run it or decide about it find what they need, tr
 
 ## Interfaces
 
+From the steps before: docs/HOWTO.md, "Add a schedule", does not know `among` yet; its rule stands at `defineSchedule` (S09).
+
 From the steps before: for docs/HUMAN_TODO.md 12.TWS3-1, in plain words: the Arabic texts of the question and the privacy page were written here and read by nobody who speaks the language; the legal ground the privacy text names for countries where nobody is asked is a wording for the owner to decide (S03 and its review).
 
 1. "Keep a visitor's trace" gives the one order of locks first, with the three lines a job needs; it is what TWS8, TWS2, TWS10 and TWS17 will read. Each command in the recipes was run.

@@ -17,6 +17,8 @@ Ten million page views of 5,000 companies become visits through the real queue, 
 
 ## Interfaces
 
+From the steps before: the question which companies have page views (`among`) took about 4 s in a pass of 5,000 companies, every minute (S09), and it may use a quarter of what is left of the cron drain where no worker runs (its review). Measure it beside the fold: how many companies one database can hold before the rest get a job without a question.
+
 From the steps before: Measure after an `analyze` of the tables: without statistics the join of `insertBeacon` read all 200,000 visitors (53 ms), with them it took 0.1 ms (S02).
 
 1. The rows are made in the database (`generate_series`, by company, the share of small and large ones written down), in a database of the run, and taken away again, also after an error. It states the disk it needs before it starts, and stops with a clear word when it is not there.

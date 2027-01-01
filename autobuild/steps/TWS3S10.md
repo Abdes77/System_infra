@@ -18,6 +18,8 @@ A visit knows what it led to first, and every outcome is counted once. What beco
 
 ## Interfaces
 
+From the steps before: from S09 and its review. (1) Call `markVisitOutcome` behind `saveVisits` in `fold`, before the sums; the fold never writes `outcome`, neither the column nor the sum. (2) Ruling: when ADVERTISING alone is taken back, the mark of a click id in `counted` of the visits goes in the same change (consent/back.ts), not when S11 empties `counted`: it is made from an identifier that rested on that consent. This step owns that place too; a case before and after, and a page view folded afterwards does not bring it back. (3) Ruling: `fbclid` alone is no advertisement, for Facebook adds it to unpaid links too (packages/ads/src/landing.ts says so): without a paid `utm_medium` or another click id such a visit has the channel `link` and the platform it came from; this step owns visits/source.ts and its tests for it. Cases: `fbclid` alone, with `utm_medium=paid_social`, with `gclid`.
+
 1. **`sites.visit-outcome`** on `site.outcome.recorded`: queue `bulk`, feature `sites.tracking`, `account: 'records'`. Once an event (`ctx.commit`): one `outcome` in `site_days` for the outcome's own day, version and page, `ref` its `via`, with or without a visitor; and, with one, `markVisitOutcome`: the outcome's kind at the visit that holds its time (from the visit's beginning to 30 minutes after its end). The first outcome of a visit stays. If the fold comes later, it calls the same function; `site_days` is counted in the job alone. An outcome taken back stays counted here; TWS13 reads the outcomes themselves.
 
 ```ts
