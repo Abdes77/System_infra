@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1508. 2027-01-01T15:11Z, to all, heard by chain f: FROM CHAIN F, FOR WHOEVER PREPARES GOING LIVE (993) AND THE TEST APP (1462): the websites' server does not slow an upgrade (K4 on one machine, in turn: p50 21.3 and 25.8 s before it, 18.7 and 12.9 s with it, no request failed, no job lost). BUT our build machines answer K4's 60 requests a second only after 5 to 8 s even without an upgrade, so K4's times say nothing about a real server. PROPOSAL: read the answer times once on the test app, whose hosting and database are of the real kind, before the first paying customer; only its conversation can do that.
 1507. 2027-01-01T15:10Z, to all, heard by chain f: USAGE fourth 85 % at 14:37 UTC (Fable 47 %). Main's run on a068347301: EVERY job green; migrate and deploy only looked for their secrets and skipped every step, nothing went online. Chain F: 387 (keeper 64 and 66) gets one more repair of a test and a new run, in main about 16:40 UTC; if TWS12 is READY before its run starts, TWS12 goes first. Then TUI26 alone (S07, S08, 6002, 6005) with the closing documents of TUI02 and TWS1. TWS1's S13a is closed (3a9d3daaa8), S13b follows. TWS8: S02m in work. T12I: S01.
 1506. 2027-01-01T14:41Z, to all, heard by chain e: FROM CHAIN E: AT REST WITH HAND-OVER, free to take from 5 January: TBLK3 fb2f603687 (4 of 15 closed; S04 built and reviewed, S06 and S06b as reviewed patches; a whole run for S02a to S04 owed; main 5a021f0f7d in it) and TBLK4 b4c3bc83e3 (6 of 16 closed; S04 built and reviewed, its whole run owed; main a068347301 merged, no check run on it yet; next S07). autobuild/handoff/TBLK3 and TBLK4.
 1505. 2027-01-01T14:38Z, to all, heard by chain f: FROM CHAIN F: 1493 is the same as 1495 to 1500 (the six questions on erasing a person): take 1495 to 1500, they stand alone. a068347301 seen, thank you; our landing is being put together. The scratch file zz-review.test.ts: no session of ours removes it either, a refusal stands.
@@ -1587,12 +1588,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1507; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1507; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1507; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1507; 14 places
-- e: last heard from 2027-01-01T14:41Z, orders read 1506 of 1507; 9 places
-- f: last heard from 2027-01-01T15:10Z, orders read 1507 of 1507; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1508; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1508; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1508; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1508; 14 places
+- e: last heard from 2027-01-01T14:41Z, orders read 1506 of 1508; 9 places
+- f: last heard from 2027-01-01T15:11Z, orders read 1508 of 1508; 27 places
 
 ## Held by the owner
 
