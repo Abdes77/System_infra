@@ -1,0 +1,541 @@
+diff --git a/autobuild/reports/TBLK3S06b.md b/autobuild/reports/TBLK3S06b.md
+new file mode 100644
+index 0000000000..3d301ced0f
+--- /dev/null
++++ b/autobuild/reports/TBLK3S06b.md
+@@ -0,0 +1,48 @@
++STATUS: DONE
++
++`closePages` now looks at what follows an operation. When the `then` of a `runOperation` action leads to a page the person does not get, only the `then` goes; the operation, its event and its button stay, and the page has lost no node by it. The clause 5.6 says so in one added sentence part.
++
++## Done when
++
++- **The cases in `packages/config/test/resolve-emptied-pages.test.ts`.** `pnpm test packages/config/test/resolve-emptied-pages.test.ts`: `Tests 76 passed (76)`. By title:
++  - the three ways in a `then`, on a button and on the `rowClick` of a list, with the page that is left beside them, and each as root, in a text and in tabs, as the only block, with menu entry and home page: "%s, of a %s: the operation and the block stay as they are" (six cases)
++  - a `setVariable`, and no `then`: "of a %s: what leads to no page stays"
++  - two events of one node: "each event of a node for itself"
++  - a chain: "a page that goes only because of another takes what leads to it"
++  - every reason once: "the page is not there by %s" (six reasons, and a page that is nowhere at all). The list of reasons is now shared with the older test of the same name, which asks what it asked.
++  - the page has lost no node: "the page has lost no block by it: one of layout alone stays"
++  - `closePages` alone: "copies of an operation that leads nowhere any more only what changed" (same objects, frozen input, nothing given changed) and "takes what leads to each page of a long chain that goes" (20,000 pages and 20,000 buttons, both orders)
++  - the page that went is named nowhere in the answer: `forClerk`, through which all but the feature case go; that one asks it itself.
++- **The slow model** knows the kind `run` (a button that runs an operation and then leads to a page) and gives `run` or `ran`. 400 runs, seed as before. Two counts are added, each above 50: 71 buttons given with what follows, 137 without. The older counts in the same run are 278 pages gone, 481 kept, 97 tabs, 59 print buttons, with their bounds unchanged.
++- **Each rule broken alone** in `page-rest.ts`, then put back (compared byte for byte), same test file:
++
++  | Broken | Red cases |
++  | --- | --- |
++  | the `then` left in | 18 |
++  | the whole action taken, the button with it | 18 |
++  | the whole action taken, the button left | 17 |
++  | the button taken | 14 |
++  | the page counted as having lost a node | 1 ("the page has lost no block by it: one of layout alone stays") |
++
++- **Frozen tests and `packages/blocks/test/page-rest.test.ts`**, unchanged. `pnpm test packages/config/test/resolve-emptied-pages.test.ts packages/config/test/contract packages/blocks/test/page-rest.test.ts`: `Test Files 7 passed (7)`, `Tests 466 passed (466)`. `node tools/checks/frozen.mjs`: `frozen ok: 54 frozen files match the manifest`. `git diff` shows nothing under `packages/config/test/contract`, `packages/blocks`, `packages/runtime`, nor in `packages/config/src/resolve.ts`.
++- **`tblk3.sh static`**: typecheck, lint and check exit 0; `RUN-END exit 0 in 196 s`.
++- **`tblk3.sh tests`** with the paths of the brief: `Test Files 1103 passed (1103)`, `Tests 26941 passed (26941)`, `RUN-END exit 0 in 1197 s`.
++- **`tblk3.sh shell`**: `shell 330.04 kB, at most 330.17 (main 328.17 + 2, never over 350)`. `page-rest.ts` is not in the first load: in the build its table stands only in `assets/ProposalView-*.js`, which `index.html` does not name. 0.13 kB is left for the steps that follow.
++- **`tblk3.sh whole TBLK3S06b`**: not run here; it comes after the review and belongs to the orchestrator.
++
++Contract changed: `docs/contracts/configuration.md`, clause 5.6, with its record line at the end of `docs/DECISIONS.md` and the new hash in `tools/contract-frozen.json`.
++
++NOT FROM BLOCKS: none: no screen.
++
++Rule 14: existing code used: `closePages` and its tests; no search, as the brief says.
++
++## For the reviewer
++
++- The case for "the page counted as having lost a node" needs a page of layout alone whose text carries the action, because a button is content and keeps its page whatever is counted. It is the only case that sees this rule; the slow model does not make such a node.
++- A button whose `click` is a plain way to the page still goes, also when another of its events runs an operation (a line in `docs/DECISIONS.md`).
++
++Deviations:
++- The draw of the slow model holds three print buttons instead of two. With the three new buttons beside two, the print buttons given fell to 46, under the bound of 50 that stands there; the bound was kept and the draw changed (a line in `docs/DECISIONS.md`).
++- The Biome comment for a member `then` is not needed in this file: the member is given by a spread, which Biome does not refuse.
++
++Skipped: none
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8a22e1bb59..1c6df0a5db 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -22721,3 +22721,6 @@ that track follow word for word; where they stand twice after TS10B merged `main
+ - CONTRACT 2027-01-01 | file: `packages/blocks/test/contract/boundary.test.tsx` | sha256: 6e5877a75b3e11310ec860f260fd2771a48c5be4e49772a11243082bd3723b4f | clause: optional member `can` of `BlockProps` (design part 60, 4.5 and 6) | reason: the runtime tells a block whether the button of an event is drawn for this person, so that an operation they may not run has no button; two cases are added (absent, handed on and not asked by the boundary), those of today are unchanged, and a block that is told nothing draws as it did | review: autobuild/reports/TBLK3S06.review.md
+ - CONTRACT 2027-01-01 | file: `packages/blocks/test/contract/define.test.ts` | sha256: 4b3127f80e566e9a356a80f5238cf0f84ef6fe337d15d18208e698df1a8092ce | clause: optional member `eventsOf` of `BlockDefinition` (design part 60, 4.5 and 6) | reason: a block may offer buttons whose events its settings name; three cases are added (absent, a function, no function), those of today are unchanged, and a definition without it means what it meant | review: autobuild/reports/TBLK3S06.review.md
+ - TBLK3S06: `packages/runtime/test/modules/form.test.tsx`, the case "a second press before anything answered sends once" also waits for its message "Sent", which comes after the window has gone. On a busy machine it came into the next case, which then failed; nothing of what either case asks is less.
++- TBLK3S06b: when the page that follows an operation is not there for a person, only the `then` goes, whoever the operation belongs to: the operation is the point of the button, what follows is a courtesy. A button whose `click` is a plain way to that page goes as before, also when another of its events runs an operation.
++- TBLK3S06b: the random stacks of `resolve-emptied-pages.test.ts` hold three print buttons in the draw instead of two beside the three new buttons that run an operation, so that the print buttons are still met as often as the test asks.
++- CONTRACT 2027-01-01 | file: `docs/contracts/configuration.md` | sha256: 86e9b298fc1d00508a3a7c5c8ad8993aa459ff541665d511a3063225c99fa04c | clause: 5.6, the `then` of a `runOperation` action (part 60) | reason: an operation may be followed by a page the person does not get; only what follows goes then, so that the operation can still be run and no button leads to a page that is not there; no other word of the clause changed | review: autobuild/reports/TBLK3S06b.review.md
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index 7097039517..d4c1d59f74 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -113,7 +113,7 @@ An issue is `ConfigIssue = { path, code, message? }`; tests and callers rely on
+ - **5.3** Layers. `effective = effectiveConfig(input)` (§3.2 to §3.5, R38).
+ - **5.4** Features (R18). A page whose `feature` is not in `features` is dropped.
+ - **5.5** Roles. The *held* roles are `rolesOf(effective, roles)` (§3.6): the live roles among the assigned ids, without the portal roles (§2.8), which no member holds; with audience `portal` they are the live portal roles among the ids and no other (§5.13). With `user.id` null no role is held. `policy = buildAccessPolicy(held, user)` and `grants = grantsOf(held)` (permissions.md §2): seven keys, with the implication of permissions.md §2.8; `heldRoleIds` are the held ids, ascending. The policy is then made effective, `policy = effectivePolicy(buildAccessPolicy(held, user), toSchemaView(effective))` (permissions.md §3.10): a computed field over a field hidden from the held roles is hidden, and every computed field is read-only.
+-- **5.6** Pages (R12). A page with `roles` is dropped unless one of them is held; with audience `portal`, a page or an item without `roles` is dropped (§5.13). No grant overrides this. Then the blocks: in every kept page, a block node with `roles` of which none is held is removed with everything under it (its `children` and its `slots`, at any depth); a page whose `root` is removed so is dropped as well. With `user.id` null, or no held role, only nodes without `roles` are kept. Block roles are layout, not access control: record access stays with §5.8. Last, when §5.9 has cleaned the pages: an action `openPage`, `openDrawer` or `openModal` whose `pageId` names no page that is left is removed from the `on` of its node, an `on` emptied so with it, and a node of type `button` that loses its `click` so is removed with everything under it; a node of type `print.button` whose setting `templatePageId` names a page the user does not get by §5.4, by the `roles` of that page and of its `root`, or by §5.13 is removed with everything under it (a page that only §5.9 or the rest of this rule took still counts as one the user gets here, since printing reads the pages as they were before; without that setting the node stays); a page that lost a node by this section or by §5.9 and keeps no node but layout (type `tabs`, or type `text` whose `text` holds no word) is dropped as if its root were removed. Both are repeated until nothing changes. A page, a list or an action stored empty stays.
++- **5.6** Pages (R12). A page with `roles` is dropped unless one of them is held; with audience `portal`, a page or an item without `roles` is dropped (§5.13). No grant overrides this. Then the blocks: in every kept page, a block node with `roles` of which none is held is removed with everything under it (its `children` and its `slots`, at any depth); a page whose `root` is removed so is dropped as well. With `user.id` null, or no held role, only nodes without `roles` are kept. Block roles are layout, not access control: record access stays with §5.8. Last, when §5.9 has cleaned the pages: an action `openPage`, `openDrawer` or `openModal` whose `pageId` names no page that is left is removed from the `on` of its node, an `on` emptied so with it, and a node of type `button` that loses its `click` so is removed with everything under it; an action `runOperation` whose `then` names such a page loses only its `then`: the action, its event and its node stay; a node of type `print.button` whose setting `templatePageId` names a page the user does not get by §5.4, by the `roles` of that page and of its `root`, or by §5.13 is removed with everything under it (a page that only §5.9 or the rest of this rule took still counts as one the user gets here, since printing reads the pages as they were before; without that setting the node stays); a page that lost a node by this section or by §5.9 and keeps no node but layout (type `tabs`, or type `text` whose `text` holds no word) is dropped as if its root were removed. Both are repeated until nothing changes. A page, a list or an action stored empty stays.
+ - **5.7** Navigation (R12). With audience `portal`, a page or an item without `roles` is dropped (§5.13). An item is dropped when it has `roles` and none is held, when its `pageId` names no page that is left after §5.4 and §5.6, or when its `parentId` names no item that is itself kept; so a dropped item takes everything below it along, and items whose chain of parents is a cycle or leads nowhere are dropped. After that, a group without a kept child is dropped, and this is repeated until no such group is left. `navigation` holds the kept items without `parentId`; an item is `{ id, key, label, icon?, pageId?, children }`, `children` being the kept items whose `parentId` it is. Siblings, and the top level, are ordered by `order`, then id.
+ - **5.8** Record types and fields (R10). Let `P = policy.types[<type id>]`. A record type is dropped when `P` is absent or none of its four actions has `allow: true`. A kept type is `{ id, key, name, pluralName, storage, table?, labelFieldId?, fields, access }`:
+   - `fields`: the live fields whose `typeId` is the type and whose id is not in `P.hidden`, each `{ id, key, readonly }` plus the members of its body as they are; `readonly` is `true` when the id is in `P.readonly`, else `false`; ordered by `order`, then id. A field of a preview may also have `unpublished: true` (§8.3), a field of `resolveConfig` never;
+diff --git a/packages/config/src/page-rest.ts b/packages/config/src/page-rest.ts
+index fe1f6ffe80..daed090ccc 100644
+--- a/packages/config/src/page-rest.ts
++++ b/packages/config/src/page-rest.ts
+@@ -1,11 +1,13 @@
+ // What is left of the pages of one user (configuration.md §5.6 at its end, step TUI10S06b): an
+ // action that leads to a page the user does not get goes, a button that was only that way goes with
+ // it, and a page that lost a block and keeps nothing to see goes too. A block that names such a page
+-// in a setting, the print button with its one template, goes as well (step TUI10S06d).
++// in a setting, the print button with its one template, goes as well (step TUI10S06d). An action
++// that runs an operation and then leads to such a page loses only that `then`: the operation still
++// runs, and its button stays (step TBLK3S06b).
+ // `resolveConfig` calls `closePages` once, on the pages §5.6 and §5.9 left. `@erp/config` cannot
+ // import the blocks, so it holds here which types are layout, only a way, or lead by a setting;
+ // `packages/blocks/test/page-rest.test.ts` proves the tables against the registered blocks.
+-import type { ActionKind, BlockNode, ResolvedPage } from './contract.ts';
++import type { Action, ActionKind, BlockNode, ResolvedPage } from './contract.ts';
+ 
+ /** When a block type is only layout. */
+ export interface LayoutBlock {
+@@ -38,6 +40,24 @@ export const PAGE_SETTING_BLOCKS: Readonly<Record<string, string>> = {
+ /** The actions whose `pageId` names the page they lead to. */
+ const TO_A_PAGE: ReadonlySet<string> = new Set<ActionKind>(['openPage', 'openDrawer', 'openModal']);
+ 
++/** What goes of an action whose page is not left: the whole of it, or only what follows it. */
++type Closed = 'action' | 'then';
++
++/** The page an action leads to, by itself or by its `then`, and what goes without that page. */
++function wayOf(action: Action): { pageId: string; closes: Closed } | undefined {
++  const leads = action.do === 'runOperation' ? action.then : action;
++  if (leads === undefined || !TO_A_PAGE.has(leads.do)) return undefined;
++  const { pageId } = leads as Extract<Action, { pageId: string }>;
++  return { pageId, closes: leads === action ? 'action' : 'then' };
++}
++
++/** An action that runs an operation, without what follows it. */
++function withoutThen(action: Action): Action {
++  const copy = { ...action } as Extract<Action, { do: 'runOperation' }>;
++  delete copy.then;
++  return copy;
++}
++
+ /** A character that is not white space, a control character or an invisible format character. */
+ const VISIBLE = /[^\s\p{Z}\p{Cc}\p{Cf}]/u;
+ 
+@@ -97,8 +117,8 @@ interface Place {
+   gone: boolean;
+   /** Something of it or under it went, so it is copied. */
+   changed: boolean;
+-  /** Its events whose action went. */
+-  readonly closed: Set<string>;
++  /** Its events whose action went, or only the `then` of it. */
++  readonly closed: Map<string, Closed>;
+   result: BlockNode;
+ }
+ 
+@@ -108,7 +128,7 @@ function openPage({ page, lost }: TrimmedPage): OpenPage {
+     above,
+     gone: false,
+     changed: false,
+-    closed: new Set(),
++    closed: new Map(),
+     result: node,
+   });
+   const places = [placeOf(page.root)];
+@@ -154,7 +174,9 @@ function rest({ page, places }: OpenPage): ResolvedPage {
+     if (place.gone || !place.changed) continue;
+     const copy: BlockNode = { ...place.node };
+     if (place.closed.size > 0) {
+-      const on = Object.entries(copy.on ?? {}).filter(([event]) => !place.closed.has(event));
++      const on = Object.entries(copy.on ?? {})
++        .filter(([event]) => place.closed.get(event) !== 'action')
++        .map(([event, action]) => [event, place.closed.has(event) ? withoutThen(action) : action]);
+       if (on.length === 0) delete copy.on;
+       else copy.on = Object.fromEntries(on);
+     }
+@@ -173,6 +195,8 @@ function rest({ page, places }: OpenPage): ResolvedPage {
+  * §5.6, at its end: the pages that are left of `pages`, in their order. Until nothing changes:
+  * - an action to a page that is not left goes, and the `on` it leaves empty; a one-way block
+  *   that loses its event so goes with everything under it, and its page has lost a node;
++ * - an action `runOperation` whose `then` leads to such a page loses only the `then`: its event and
++ *   its node stay, a one-way block too, and the page has lost no node;
+  * - a block whose setting names a page (`PAGE_SETTING_BLOCKS`) that is not in `printable` goes in
+  *   the same way. `printable` are the ids of the pages the person gets by features, roles and
+  *   audience, whatever a hidden field took: printing reads its templates from those
+@@ -189,7 +213,10 @@ export function closePages(
+ ): ResolvedPage[] {
+   const open = pages.map(openPage);
+   const ids = new Set(pages.map(({ page }) => page.id));
+-  const waysTo = new Map<string, { from: OpenPage; place: Place; event: string }[]>();
++  const waysTo = new Map<
++    string,
++    { from: OpenPage; place: Place; event: string; closes: Closed }[]
++  >();
+   /** The ids that name no page that is left, whose ways are still to be closed. */
+   const notLeft: string[] = [];
+   const dropIfEmpty = (p: OpenPage): void => {
+@@ -202,12 +229,13 @@ export function closePages(
+       const named = pageOfSetting(place.node);
+       if (named !== undefined && !printable.has(named)) takeOut(from, place);
+       for (const [event, action] of Object.entries(place.node.on ?? {})) {
+-        if (!TO_A_PAGE.has(action.do)) continue;
+-        const { pageId } = action as Extract<typeof action, { pageId: string }>;
++        const way = wayOf(action);
++        if (way === undefined) continue;
++        const { pageId, closes } = way;
+         const ways = waysTo.get(pageId);
+-        if (ways !== undefined) ways.push({ from, place, event });
++        if (ways !== undefined) ways.push({ from, place, event, closes });
+         else {
+-          waysTo.set(pageId, [{ from, place, event }]);
++          waysTo.set(pageId, [{ from, place, event, closes }]);
+           if (!ids.has(pageId)) notLeft.push(pageId);
+         }
+       }
+@@ -215,11 +243,11 @@ export function closePages(
+   }
+   for (const p of open) dropIfEmpty(p);
+   while (notLeft.length > 0) {
+-    for (const { from, place, event } of waysTo.get(notLeft.pop() as string) ?? []) {
++    for (const { from, place, event, closes } of waysTo.get(notLeft.pop() as string) ?? []) {
+       if (!from.left || place.gone) continue;
+-      place.closed.add(event);
++      place.closed.set(event, closes);
+       place.changed = true;
+-      if (!isOneWay(place.node.type, event)) continue;
++      if (closes === 'then' || !isOneWay(place.node.type, event)) continue;
+       takeOut(from, place);
+       dropIfEmpty(from);
+     }
+diff --git a/packages/config/test/resolve-emptied-pages.test.ts b/packages/config/test/resolve-emptied-pages.test.ts
+index 8af2236d01..2fcd79bf99 100644
+--- a/packages/config/test/resolve-emptied-pages.test.ts
++++ b/packages/config/test/resolve-emptied-pages.test.ts
+@@ -4,6 +4,8 @@
+ // entry and as home page. What is stored empty stays, and who sees every block gets every page as
+ // stored. A print button whose one template the person does not get goes too (step TUI10S06d); one
+ // whose template only a hidden field took from the screen stays, since printing still offers it.
++// What follows an operation and leads to a page that is not there goes alone: the operation and its
++// button stay (step TBLK3S06b).
+ // The last test holds `resolveConfig` against a slow model of these rules, and of the slot that goes
+ // with its tab (§5.9), written here.
+ import * as fc from 'fast-check';
+@@ -16,6 +18,7 @@ import {
+   type ResolvedConfig,
+   type ResolvedPage,
+   resolveConfig,
++  type ThenAction,
+ } from '../src/index.ts';
+ import { closePages } from '../src/page-rest.ts';
+ import { pagesAsStored } from '../src/resolve.ts';
+@@ -80,10 +83,18 @@ const list = (more: object = {}) =>
+ /** Goes for the clerk: by its role, and by its only column. */
+ const ofOther = () => list({ roles: [OTHER] });
+ const ofPay = () => node('list', { typeId: ITEM, columns: [{ field: PAY }] });
+-const to = (n: number, how: 'openPage' | 'openDrawer' | 'openModal' = 'openPage'): Action => ({
++const to = (n: number, how: 'openPage' | 'openDrawer' | 'openModal' = 'openPage'): ThenAction => ({
+   do: how,
+   pageId: P(n),
+ });
++/** Runs an operation nobody knows, then does `then`. */
++const run = (then?: ThenAction): Action => ({
++  do: 'runOperation',
++  operation: 'nobody.knowsThis',
++  args: { id: { var: 'page.id' }, note: { value: 'x' } },
++  ask: ['note'],
++  ...(then === undefined ? {} : { then }),
++});
+ const button = (click?: Action, more: object = {}) =>
+   node(
+     'button',
+@@ -174,6 +185,15 @@ const stays = (root: BlockNode, seen: BlockNode = told(root), ...more: ConfigObj
+ };
+ /** Page 9, which only the boss gets. */
+ const closedPage = () => page(9, list(), { roles: [OTHER] });
++/** Every reason why the clerk does not get page 9. */
++const REASONS: [string, ConfigObject][] = [
++  ['a feature', page(9, list(), { feature: 'x.off' })],
++  ['its roles', page(9, list(), { roles: [OTHER] })],
++  ['the roles of its root', page(9, ofOther())],
++  ['a hidden field of its root', page(9, ofPay())],
++  ['a hidden field of its title', page(9, list(), { title: { en: `Of ${PAY}` } })],
++  ['being left empty', page(9, blank(ofOther(), ofPay()))],
++];
+ 
+ describe('a page that lost a block and keeps only layout goes', () => {
+   const losses: [string, () => BlockNode][] = [
+@@ -328,14 +348,7 @@ describe('an action to a page the person does not get goes', () => {
+     stays(one, bare, closedPage());
+   });
+ 
+-  it.each<[string, ConfigObject]>([
+-    ['a feature', page(9, list(), { feature: 'x.off' })],
+-    ['its roles', page(9, list(), { roles: [OTHER] })],
+-    ['the roles of its root', page(9, ofOther())],
+-    ['a hidden field of its root', page(9, ofPay())],
+-    ['a hidden field of its title', page(9, list(), { title: { en: `Of ${PAY}` } })],
+-    ['being left empty', page(9, blank(ofOther(), ofPay()))],
+-  ])('the page is not there by %s', (_why, target) => {
++  it.each(REASONS)('the page is not there by %s', (_why, target) => {
+     const [press, shown] = [button(to(9)), list()];
+     const root = blank(press, shown);
+     if (!('feature' in target.body)) {
+@@ -416,6 +429,105 @@ describe('an action to a page the person does not get goes', () => {
+   });
+ });
+ 
++describe('what follows an operation and leads to a page the person does not get goes alone', () => {
++  const open = (n: number) => page(n, list());
++  const WAYS = (['openPage', 'openDrawer', 'openModal'] as const).flatMap((how) =>
++    (['button', 'list'] as const).map((type) => [how, type] as const),
++  );
++  /** A button, or a list whose rows, do `action`. */
++  const doing = (type: 'button' | 'list', action: Action, more: object = {}) =>
++    type === 'button' ? button(action, more) : list({ on: { rowClick: action }, ...more });
++  const only = (type: 'button' | 'list', action: Action) => ({
++    on: type === 'button' ? { click: action } : { rowClick: action },
++  });
++
++  it.each(WAYS)('%s, of a %s: the operation and the block stay as they are', (how, type) => {
++    const block = doing(type, run(to(9, how)), { children: [list()] });
++    // As the root, and as the only block of a page that else is layout.
++    stays(block, { ...block, ...only(type, run()) }, closedPage());
++    const [blankRoot, slots] = [blank(block), tabs({ one: [block], two: [] })];
++    const seen = { ...block, ...only(type, run()) };
++    stays(blankRoot, { ...blankRoot, children: [seen] }, closedPage());
++    stays(slots, { ...slots, slots: { one: [seen], two: [] } }, closedPage());
++    // A page the person does get.
++    stays(blank(doing(type, run(to(2, how)))), undefined, open(2), closedPage());
++  });
++
++  it.each(['button', 'list'] as const)('of a %s: what leads to no page stays', (type) => {
++    const picked: Action = run({ do: 'setVariable', name: 'picked', value: { value: 'x' } });
++    for (const action of [picked, run()]) {
++      const root = blank(doing(type, action), ofOther());
++      const vars = [{ name: 'picked', type: 'text' }];
++      const r = forClerk([page(1, root, { vars }), closedPage()]);
++      expect(rootOf(r, 1)).toStrictEqual({ ...root, children: root.children?.slice(0, 1) });
++    }
++  });
++
++  it('each event of a node for itself', () => {
++    const rows = list({
++      on: { rowClick: run(to(9)), create: to(9), open: run(to(2)), edit: to(2) },
++    });
++    const left = { rowClick: run(), open: run(to(2)), edit: to(2) };
++    stays(rows, { ...rows, on: left }, closedPage(), open(2));
++    const press = button(undefined, { on: { click: run(to(9)), held: to(9) } });
++    stays(blank(press), undefined, open(9));
++    stays(press, { ...press, on: { click: run() } }, closedPage());
++    // The click was only a way: the button goes, whatever its other event runs.
++    goes(blank(button(undefined, { on: { click: to(9), held: run(to(9)) } })), closedPage());
++  });
++
++  it('a block that goes anyway goes with it', () => {
++    goes(blank(button(to(9), { children: [button(run(to(9)))] })), closedPage());
++    goes(blank(list({ roles: [OTHER], on: { rowClick: run(to(9)) } })), closedPage());
++  });
++
++  it('the page has lost no block by it: one of layout alone stays', () => {
++    const root = { ...blank(tabs({ one: [] })), on: { click: run(to(9)) } };
++    stays(root, { ...root, on: { click: run() } }, closedPage());
++    // Beside a block that did go, it is layout as ever.
++    goes({ ...blank(ofOther()), on: { click: run(to(9)) } }, closedPage());
++  });
++
++  it.each(REASONS)('the page is not there by %s', (_why, target) => {
++    const press = button(run(to(9)));
++    const root = blank(press);
++    const seen = { ...root, children: [{ ...press, on: { click: run() } }] };
++    if (!('feature' in target.body)) {
++      stays(root, seen, target);
++      return;
++    }
++    // Nobody has a page whose feature is off, or one that is nowhere, the boss neither.
++    for (const more of [[target], []]) {
++      const input = deepFreeze(inputOf([page(1, root), ...more]));
++      for (const held of [CLERK, BOSS]) {
++        const r = resolveConfig(input, [held], user);
++        expect(r.pages.map((p) => p.root)).toStrictEqual([seen]);
++        expect(JSON.stringify(r)).not.toContain(P(9));
++        // The print path has the page as it was stored.
++        expect(pagesAsStored(r).map((p) => p.root)).toStrictEqual([root]);
++      }
++    }
++  });
++
++  it('a page that goes only because of another takes what leads to it', () => {
++    const r = forClerk([
++      page(1, blank(button(run(to(2))))),
++      page(2, tabs({ one: [button(to(3))] })),
++      page(3, blank(ofOther())),
++      page(4, blank(button(run(to(1))), button(to(2)), button(run(to(3))))),
++      ...[1, 2, 3, 4].map((n) => entry(n)),
++    ]);
++    // Page 1 has lost nothing but what followed, so the way from page 4 to it is left.
++    expect(keysOf(r)).toEqual(['x_page_1', 'x_page_4']);
++    expect(entriesOf(r)).toEqual(['x_entry_1', 'x_entry_4']);
++    expect(rootOf(r, 1)?.children?.map((n) => n.on)).toStrictEqual([{ click: run() }]);
++    expect(rootOf(r, 4)?.children?.map((n) => n.on)).toStrictEqual([
++      { click: run(to(1)) },
++      { click: run() },
++    ]);
++  });
++});
++
+ describe('a print button to a template the person does not get goes', () => {
+   /** A print button for the template on page `n`, or for every template of the person. */
+   const print = (n?: number, more: object = {}) =>
+@@ -611,6 +723,46 @@ describe('closePages', () => {
+     expect(second).toStrictEqual({ ...changed, root: { ...changed.root, children: [shown] } });
+     expect(second?.root.children?.[0]).toBe(shown);
+   });
++  it('copies of an operation that leads nowhere any more only what changed', () => {
++    const untouched = given(1, blank(button(run(to(2)))));
++    const [beside, below] = [button(run(to(1))), list()];
++    const press = button(undefined, {
++      on: { click: run(to(9)), held: run(to(2)) },
++      children: [below],
++    });
++    const changed = given(2, blank(press, beside));
++    const pages = deepFreeze([
++      { page: untouched, lost: false },
++      { page: changed, lost: false },
++    ]);
++    const before = JSON.stringify(pages);
++    const [first, second] = closePages(pages);
++    expect(first).toBe(untouched);
++    const seen = second?.root.children?.[0];
++    expect(seen).toStrictEqual({ ...press, on: { click: run(), held: run(to(2)) } });
++    expect(seen?.on?.held).toBe(press.on?.held);
++    expect(seen?.children?.[0]).toBe(below);
++    expect(second?.root.children?.[1]).toBe(beside);
++    expect(JSON.stringify(pages)).toBe(before);
++  });
++  it('takes what leads to each page of a long chain that goes', () => {
++    const length = 20_000;
++    const chain = Array.from({ length }, (_, i) => ({
++      page: given(1000 + i, i === 0 ? blank() : blank(button(to(1000 + i - 1)))),
++      lost: i === 0,
++    }));
++    const presses = Array.from({ length }, (_, i) => button(run(to(1000 + i))));
++    const last = { page: given(1, blank(...presses)), lost: false };
++    for (const pages of [
++      [...chain, last],
++      [last, ...[...chain].reverse()],
++    ]) {
++      const left = closePages(pages);
++      expect(left.map((p) => p.id)).toEqual([P(1)]);
++      expect(left[0]?.root.children).toHaveLength(length);
++      expect(JSON.stringify(left)).not.toContain('"then"');
++    }
++  });
+   it('asks for the page of a print button among those it is given, and changes nothing else', () => {
+     const print = (n: number) => node('print.button', { templatePageId: P(n) });
+     const both = given(1, blank(print(8), print(9)));
+@@ -650,11 +802,13 @@ describe('closePages', () => {
+ 
+ type Kind =
+   | ('blank' | 'words' | 'tabs' | 'list' | 'other' | 'pay' | 'button' | 'rows')
++  /** A button that runs an operation and then leads to `target`. */
++  | 'run'
+   /** Tabs of which a hidden field takes the first, or every one; a print button to `target`. */
+   | ('payTab' | 'payTabs' | 'print');
+ interface Shape {
+   kind: Kind;
+-  /** The page the button, the rows or the print lead to; the last ones are no page of the stack. */
++  /** The page the buttons, the rows or the print lead to; the last ones are no page of the stack. */
+   target: number;
+   under: Shape[];
+ }
+@@ -663,8 +817,8 @@ const shape = fc.letrec<{ node: Shape }>((tie) => ({
+   node: fc.record({
+     kind: fc.constantFrom<Kind>(
+       ...(['blank', 'blank', 'tabs', 'tabs', 'words', 'list', 'other', 'pay'] as const),
+-      ...(['button', 'button', 'button', 'rows'] as const),
+-      ...(['payTab', 'payTab', 'payTabs', 'print', 'print'] as const),
++      ...(['button', 'button', 'button', 'rows', 'run', 'run', 'run'] as const),
++      ...(['payTab', 'payTab', 'payTabs', 'print', 'print', 'print'] as const),
+     ),
+     target: fc.nat({ max: PAGES }),
+     under: fc.oneof(
+@@ -692,6 +846,8 @@ const builtOf = (s: Shape): BlockNode => {
+       return { ...ofPay(), children: under };
+     case 'button':
+       return button(to(s.target), { children: under });
++    case 'run':
++      return button(run(to(s.target)), { children: under });
+     case 'rows':
+       return list({ on: { rowClick: to(s.target) }, children: under });
+     case 'payTab':
+@@ -705,7 +861,10 @@ const builtOf = (s: Shape): BlockNode => {
+       return node('print.button', { templatePageId: P(s.target) }, { children: under });
+   }
+ };
+-/** What the clerk sees of a node: null, or its kind (`plain`: rows that lead nowhere). */
++/**
++ * What the clerk sees of a node: null, or its kind (`plain`: rows that lead nowhere; `ran`: a button
++ * that runs its operation and then leads nowhere).
++ */
+ type Seen = [kind: string, under: Seen[]];
+ /**
+  * The rules as §5.6 and §5.9 say them, each time over all pages from the start. A page is printed
+@@ -736,6 +895,7 @@ function model(roots: (Shape | undefined)[]): (Seen | null)[] {
+       ];
+     }
+     const under = s.under.map((u) => seen(u, lost)).filter((u) => u !== null);
++    if (s.kind === 'run') return [leads ? 'run' : 'ran', under];
+     return [s.kind === 'rows' && !leads ? 'plain' : s.kind, under];
+   };
+   const shows = ([kind, under]: Seen): boolean =>
+@@ -764,6 +924,12 @@ const seenOf = (n: BlockNode): Seen => {
+     expect(Object.keys(n.slots ?? {})).toHaveLength(settings.tabs?.length ?? 0);
+     return [settings.tabs?.length === 1 ? 'tab' : 'tabs', under];
+   }
++  const click = n.on?.click;
++  if (n.type === 'button' && click?.do === 'runOperation') {
++    // Whatever follows it or not, the operation is as stored.
++    expect(click).toStrictEqual(run(click.then));
++    return ['then' in click ? 'run' : 'ran', under];
++  }
+   if (n.type !== 'list') return [n.type, under];
+   return [n.on === undefined ? 'list' : 'rows', under];
+ };
+@@ -773,6 +939,8 @@ describe('any stack', () => {
+     let [gone, kept] = [0, 0];
+     /** What was left of the tabs that lost one, and of the print buttons, in the pages given. */
+     const [cut, printed] = [{ n: 0 }, { n: 0 }];
++    /** The buttons given that run an operation: what follows still there, and gone. */
++    const [follows, alone] = [{ n: 0 }, { n: 0 }];
+     await fc.assert(
+       fc.property(
+         fc.array(fc.record({ root: shape, open: fc.boolean() }), {
+@@ -805,6 +973,8 @@ describe('any stack', () => {
+           kept += expected.filter((e) => e !== null).length;
+           cut.n += plain.split('["tab",').length - 1;
+           printed.n += plain.split('["print",').length - 1;
++          follows.n += plain.split('["run",').length - 1;
++          alone.n += plain.split('["ran",').length - 1;
+           const doc = input.doc as { schemaVersion: number; objects: ConfigObject[] };
+           const mixed = doc.objects
+             .map((o, i) => [places[i] ?? 0, o] as const)
+@@ -822,5 +992,7 @@ describe('any stack', () => {
+     expect(kept).toBeGreaterThan(100);
+     expect(cut.n).toBeGreaterThan(50);
+     expect(printed.n).toBeGreaterThan(50);
++    expect(follows.n).toBeGreaterThan(50);
++    expect(alone.n).toBeGreaterThan(50);
+   });
+ });
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 8df7783052..a28e642069 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "fa67a6aa3548730ad8dd0ae269d0171b3eb4b7b14adc1f625a056110821f93b0",
++    "docs/contracts/configuration.md": "86e9b298fc1d00508a3a7c5c8ad8993aa459ff541665d511a3063225c99fa04c",
+     "docs/contracts/permissions.md": "d2df4c082432ee305e82888b5eab5e730035d76eec6df3982c0b47fd4a1a8d15",
+     "docs/contracts/records.md": "325c319b08ab359315ff8e22a06720262a7fd526c96a9647c3756a88f814eb22",
+     "docs/contracts/tenancy.md": "2fb94f94b95d0cacdf5c5dc706c6fd25812465b34a258d180936d4ed24206c95",
