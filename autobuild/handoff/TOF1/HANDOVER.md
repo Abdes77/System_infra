@@ -23,7 +23,7 @@ By the coordinator's order 1420 chain E finishes this track. Branch `claude/fina
 6. **S09ab**, after S07 and S08: open pages learn that the kinds changed, amounts and kinds on an offer without an end, and both refusals `not_yet` in `packages/server-admin/src/procedures/trials.ts` go.
 7. **S09b** (platform 4203) and **S09c** wait for TOF2's S09 in `main`. **S10** is the acceptance, with the one Fable review of this half (permissions and money).
 
-S09a goes into `main` only together with S09ab: between them staff must not be able to publish an offer without an end.
+**S09a, S09ab and S09b go into `main` together** (decided by chain E on 1 January 2027): between S09a and S09ab staff must not be able to publish an offer without an end, and the signup page names a next offer that only S09b lets a company take. Before that release: `docs/HUMAN_TODO.md` item 7.TOF1-2.
 
 ## What others wait for
 

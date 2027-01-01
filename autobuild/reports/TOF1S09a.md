@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TOF1S09a · An offer without an end
 
-What a customer gains: whoever signs up on an offer without an end has a workspace that goes on, with exactly the features and amounts they were shown, without a card. What they use before they buy is never charged. When they buy a plan, the plan holds from the payment on. Until TOF1S09ab nobody can save or publish such an offer, so **S09a goes to `main` only together with S09ab**, and not before S09b (see `Deploy:`).
+What a customer gains: whoever signs up on an offer without an end has a workspace that goes on, with exactly the features and amounts they were shown, without a card. What they use before they buy is never charged. When they buy a plan, the plan holds from the payment on. Until TOF1S09ab nobody can save or publish such an offer, and the next offer the signup page names can be taken only with TOF1S09b: **S09a, S09ab and S09b go into `main` together** (see `Deploy:`).
 
 ## What this step added
 
@@ -84,7 +84,7 @@ It reads `trial.days` of `start` as a number. Without it the step of the code sh
 
 Whole run: owed until TOF1S09c
 
-Deploy: run `pnpm db:migrate` before the new servers: one migration, 5998, which replaces three functions and nothing else. The code of before works with it: it applies an offer in the state `trialing` only, so for a company on an offer without an end it would leave the plan's features and limits in force until the new server is there; there is no such company yet. No new variable, no start-up check. **Not before S09b:** the signup names the offer a company can go on with, and `billing.takeOffer` comes with S09b. Before the release, staff look whether an offer with a card allows more users than its plan sells at least; from then on a signup with fewer seats on it is refused, and its offer needs a new version: `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+Deploy: run `pnpm db:migrate` before the new servers: one migration, 5998, which replaces three functions and nothing else. The code of before works with it: it applies an offer in the state `trialing` only, so for a company on an offer without an end it would leave the plan's features and limits in force until the new server is there; there is no such company yet. No new variable, no start-up check. **Only together with S09ab and S09b:** the signup names the offer a company can go on with, and `billing.takeOffer` comes with S09b. Before the release (`docs/HUMAN_TODO.md` item 7.TOF1-2), look whether an offer with a card allows more users than its plan sells at least; from then on a signup with fewer seats on it is refused, and its offer needs a new version: `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
 
 For TOF1S09ab: `billing_state` and `tenant_offer_kinds` answer an offer without an end (kinds tested in `offer-state.test.ts`), and `signup.terms` tells its kinds. Left to it: `kindsKey`, the two refusals `not_yet`, the seats of an offer with a card at save, publish and reoffer (`seats.md`), and the amounts with the small plan. The check on `kindsKey` in the plan's S09a belongs to it (`changes.md`, section 5).
 
