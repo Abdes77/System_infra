@@ -309,6 +309,7 @@ describe('the owner', () => {
     );
     expect(await read()).toEqual(before);
     for (const tenant of [w.a, w.b]) {
+      await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant]);
       await c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
     }
     for (const rows of Object.values(await read())) expect(rows).toEqual([]);

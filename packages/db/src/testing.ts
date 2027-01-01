@@ -437,10 +437,13 @@ export function tenantDatabases(): TenantDatabase[] {
   }));
 }
 
-/** Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`). */
+/**
+ * Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`), as the owner: the
+ * admin role may empty only a tenant that a deletion closed (docs/contracts/tenancy.md §2.5).
+ */
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
-    await withKeptConn('admin', db.target, async (conn) => {
+    await withKeptConn('migrator', db.target, async (conn) => {
       await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
     });
   }

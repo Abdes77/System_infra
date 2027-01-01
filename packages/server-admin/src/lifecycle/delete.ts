@@ -134,6 +134,7 @@ import {
   purgeTenantBatch,
   purgeTenantData,
   type SqlRunner,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   type TenantReadTx,
   tenantRowsLeft,
@@ -400,7 +401,7 @@ async function leaveShelf(tx: SqlRunner, tenantId: string, waitMs: number): Prom
  * Deletes one tenant completely: first it settles its prepaid advertising money (not settled yet:
  * `FundsNotSettledError`) and cancels its Stripe subscriptions (a failure throws `TenantDeleteError`),
  * both unless `options.cancelSubscriptions` is false and before anything is deleted, and stores what its paid invoices say (at most 10 seconds, never a failure); then its
- * objects in the object store, its rows in its tenant
+ * database takes no write of it any more, and its objects in the object store go, its rows in its tenant
  * database, its platform rows and its sign-in rows. The objects go first, while the rows that
  * name them still exist, so a failure there leaves every row in place. It does not look at the tenant's status: the staff procedure refuses an active
  * tenant before it calls this. `beforeCommit` runs inside the platform transaction, after the
@@ -426,6 +427,9 @@ export async function deleteTenant(
   if (revenue) {
     await storeRevenueBeforeDelete(tenantId, { stripe: revenue, platform: platformApi('admin') });
   }
+  // The tenant's database lets rows go only of a tenant that is closed for it. Before the objects: a
+  // tenant that somebody else holds closed (`TenantNotBeingDeletedError`) keeps every file and row.
+  await endWrites(tenantId);
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
   await objectStore()?.removeTenant(tenantId.toLowerCase());
   await purgeTheRest(tenantId);
@@ -580,6 +584,11 @@ export const PURGE_RESTARTS = 5;
 export const PURGE_REFUSED = 'purge_refused';
 /** The deletion failed: rows were written after every purge of their table. */
 export const ROWS_LEFT = 'rows_left';
+/**
+ * The deletion failed: the tenant's database says that somebody else holds the tenant closed, not a
+ * deletion (`TenantNotBeingDeletedError`), so it lets none of its rows go.
+ */
+export const NOT_CLOSED_FOR_DELETION = 'not_closed_for_deletion';
 /** No unit of the runner starts with less of the slice left (a purge call stays under 2 s). */
 export const DELETE_SLICE_RESERVE_MS = 1_500;
 /** The retain phase reads audit rows older than this before it began; the tail the rest. */
@@ -1616,11 +1625,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               });
             } catch (error) {
               // Any other error may hide a closing that was committed: the mark stays.
-              if (!(error instanceof TenantNotClosedError)) throw error;
-              // Proven open, nothing removed: the next try asks everything anew at the line.
+              const closedByOthers = error instanceof TenantNotBeingDeletedError;
+              if (!closedByOthers && !(error instanceof TenantNotClosedError)) throw error;
+              // Not closed by this deletion, nothing removed: the next try asks everything anew at the line.
               c.removalStartedAt = null;
               await save();
-              throw error.cause;
+              throw closedByOthers ? error : error.cause;
             }
             if (last.kept !== null) {
               // Something came or changed since the look at the line. Nothing was removed and nothing is
@@ -1879,7 +1889,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     }
   }
 
-  return { run, cleanup };
+  return {
+    run: (operation, ctx) =>
+      run(operation, ctx).catch((error: unknown) => {
+        if (error instanceof TenantNotBeingDeletedError) return { failed: NOT_CLOSED_FOR_DELETION };
+        throw error;
+      }),
+    cleanup,
+  };
 }
 
 /** The runner of kind `delete` (`LIFECYCLE_RUNNERS`). */

@@ -308,6 +308,25 @@ describe('the rules of the data lifecycle', () => {
     expect(body).toContain('"Posted documents of a deleted tenant"');
   });
 
+  it('lifecycle_failed: names a tenant that its database does not let go, and where the steps are', async () => {
+    const t = tenant();
+    await operation(t, 'delete', 'failed', {
+      finishedAt: at(-DAY),
+      errorCode: 'not_closed_for_deletion',
+      requestedBy: newId(),
+    });
+    const [condition] = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
+    expect(condition?.params).toMatchObject({ code: 'not_closed_for_deletion' });
+    expectText(LIFECYCLE_FAILED_RULE, condition?.params ?? {});
+    const { body } = alertText('lifecycle_failed', {
+      kind: 'delete',
+      tenantId: t,
+      code: 'not_closed_for_deletion',
+    });
+    expect(body).toMatch(/not_closed_for_deletion: .*held closed for another reason/);
+    expect(body).toContain('"A tenant that its database does not let go"');
+  });
+
   it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
     const [half, old, before, exported] = [tenant(), tenant(), tenant(), tenant()];
     const failed = { finishedAt: at(-90 * DAY), errorCode: 'store_failed' };

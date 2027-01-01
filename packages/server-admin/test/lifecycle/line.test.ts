@@ -21,6 +21,7 @@ import {
   type DeletePhase,
   type DeleteRunnerOptions,
   type DeletionLook,
+  deleteTenant,
   mayDelete,
   NOTICE_WAIT_MS,
   removalBegun,
@@ -379,6 +380,26 @@ describe('the line, held at the lock', () => {
     });
     await expectEnd(w, 'failed', 'other_region');
   });
+
+  it.each(['staff', 'automatic'] as const)(
+    'held closed by a move: the %s deletion ends not_closed_for_deletion and removes nothing; after the move it goes',
+    async (kind) => {
+      const w = await worlds[kind]();
+      await inTenant(w.id, (q) =>
+        q(`select hosting.set_state($1::uuid, 'read_only', null)`, [w.id]),
+      );
+      await go(w);
+      await expectEnd(w, 'failed', 'not_closed_for_deletion');
+      // The direct call as well: no file and no row goes.
+      await expect(
+        deleteTenant(w.id, undefined, { cancelSubscriptions: false }),
+      ).rejects.toMatchObject({ code: 'not_closed_for_deletion' });
+      await expectUntouched(w);
+      await inTenant(w.id, (q) => q('select hosting.set_state($1::uuid, null, null)', [w.id]));
+      await deleteTenant(w.id, undefined, { cancelSubscriptions: false });
+      expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);
+    },
+  );
 
   it('the deletion first: a reopening waits for it, finds removalBegun and refuses; the tenant goes', async () => {
     const w = await byStaff();

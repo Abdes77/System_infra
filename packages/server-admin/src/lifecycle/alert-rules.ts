@@ -101,6 +101,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'documents_incomplete',
   'purge_refused',
   'rows_left',
+  'not_closed_for_deletion',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',

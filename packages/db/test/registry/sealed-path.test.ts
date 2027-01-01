@@ -34,10 +34,15 @@ import { type Env, loadDbEnv } from '../../src/env.ts';
 import { probeIsolation } from '../../src/isolation-probe.ts';
 import { runOnline } from '../../src/online.ts';
 import { platformApi } from '../../src/platform-api.ts';
-import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
+import {
+  closeTenantToChanges,
+  purgeOrder,
+  purgeTenantBatch,
+  purgeTenantData,
+} from '../../src/purge.ts';
 import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
-import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
+import { endTenantPools, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
@@ -401,6 +406,7 @@ describe('a tenant database reached only through sealed credentials (target mult
       resetRegistryCaches();
       const order = await purgeOrder('b');
       resetRegistryCaches();
+      await closeTenantToChanges(doomed.tenantId);
       const deleted: Record<string, number> = {};
       for (const table of order) {
         for (;;) {
@@ -413,7 +419,7 @@ describe('a tenant database reached only through sealed credentials (target mult
     } finally {
       vi.unstubAllEnvs();
     }
-    expect(await rowsOf('b', doomed.tenantId)).toEqual({});
+    expect(await rowsOf('b', doomed.tenantId)).toEqual({ 'hosting.tenants': 1 });
     expect(await rowsOf('main', doomed.tenantId)).toEqual(before.copy);
     expect(await rowsOf('b', neighbour.tenantId)).toEqual(before.neighbour);
   });
@@ -423,6 +429,7 @@ describe('a tenant database reached only through sealed credentials (target mult
     const before = await rowsOf('b');
     const [table] = order.filter((name) => (before[`tenant.${name}`] ?? 0) > 0);
     if (!table) throw new Error('the tenant of this file has no row on b');
+    await closeTenantToChanges(tenantId(), env);
     expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(before[`tenant.${table}`]);
     expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(0);
     const { [`tenant.${table}`]: _gone, ...rest } = before;
