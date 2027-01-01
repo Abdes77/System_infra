@@ -29,7 +29,8 @@ import {
 } from '../cache.ts';
 import { RuntimeDataError, toDataError } from '../errors.ts';
 import { MODULE_NOT_ASKED_KEY, moduleQueryKey } from '../keys.ts';
-import type { Call, ModuleNames, Rights, ViewAhead, ViewsInput } from '../modules.ts';
+import type { Call, ModuleNames, ViewAhead, ViewsInput } from '../modules.ts';
+import { mayUse, type PersonRights } from '../modules-operations.ts';
 import { askFor } from '../own.ts';
 
 // ---------- the answers ----------
@@ -59,17 +60,11 @@ function checked<T extends { hidden: string[] }>(
   throw new RuntimeDataError('UNKNOWN', 'The answer is not one of a view');
 }
 
-/** The view `name` if this person may use it. It is comfort: the server refuses on its own. */
-function viewFor(
-  names: ModuleNames,
-  name: string,
-  { features, grants }: Rights,
-): CatalogueView | null {
+/** The view `name` if this person may use it. */
+function viewFor(names: ModuleNames, name: string, rights: PersonRights): CatalogueView | null {
   const entry = names.get(name);
   if (!entry || entry.kind === 'operation' || entry.retired) return null;
-  const { feature = '', grant } = entry;
-  const granted = grant === undefined || [grant].flat().some((key) => grants?.[key] === true);
-  return granted && features.includes(feature) ? entry : null;
+  return mayUse(entry, rights) ? entry : null;
 }
 
 type ViewKey = ReturnType<typeof moduleQueryKey>;

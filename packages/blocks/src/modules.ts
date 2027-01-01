@@ -81,6 +81,8 @@ export interface ModuleFieldInfo {
   readonly field: ModuleField;
   readonly labelKey: string;
   readonly helpKey?: string;
+  /** Of an arg only: what the id in it belongs to; the question before a run shows its name. */
+  readonly names?: 'person' | 'role' | 'invitation';
 }
 
 /** The values of params or args by name, as plain JSON. */
@@ -212,11 +214,21 @@ export type OperationOutcome =
   /** The person took it back; nothing was called. */
   | { status: 'cancelled' }
   /** Unknown, retired, not for this person, or a runtime without modules; nothing was called. */
-  | { status: 'unavailable' };
+  | { status: 'unavailable' }
+  /**
+   * It was called and nobody can say whether it was done: no answer came. The person was told, and
+   * may have been offered to try again. It is no refusal.
+   */
+  | { status: 'unknown' };
 
 /** The row an operation runs on. TBLK3 may add members and changes none. */
 export interface OperationRunOptions {
   row?: ModuleRow;
+  /**
+   * The view `row` came from (`<module>.<name>`), which a row does not say itself: the question before
+   * the run then calls the row by its title.
+   */
+  view?: string;
   /** The version to send where it is not the one of `row`. */
   version?: number;
 }

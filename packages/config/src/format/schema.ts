@@ -3,6 +3,7 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
+import { PART_NAME_PATTERN } from '@erp/module-registry/names';
 import {
   GRANT_KEYS,
   NAMED_ACTION_PATTERN,
@@ -36,6 +37,7 @@ import {
   LANGUAGE_PATTERN,
   NAME_PATTERN,
   OBJECT_KINDS,
+  OPERATION_ARGS_MAX,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
   TAG_RULES_MAX,
@@ -87,18 +89,41 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
+const operandsByName = operands(paramKey);
+/** The args of an operation: at most 40, and every own member stands under a name. */
+const operationArgs = z
+  .custom<z.input<typeof operandsByName>>((args) => {
+    if (!isPlain(args)) return false;
+    const names = Object.keys(args);
+    return names.length <= OPERATION_ARGS_MAX && names.every((name) => NAME_PATTERN.test(name));
+  })
+  .pipe(operandsByName);
+
+const openPageSchema = z.strictObject({
+  do: z.literal('openPage'),
+  pageId: idSchema,
+  params: operands(paramKey).optional(),
+});
+const openDrawerSchema = z.strictObject({
+  do: z.literal('openDrawer'),
+  pageId: idSchema,
+  params: operands(paramKey).optional(),
+});
+const openModalSchema = z.strictObject({
+  do: z.literal('openModal'),
+  pageId: idSchema,
+  params: operands(paramKey).optional(),
+});
+const setVariableSchema = z.strictObject({
+  do: z.literal('setVariable'),
+  name: z.string(),
+  value: operandSchema,
+});
+
+/** One of the eight actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
-  z.strictObject({
-    do: z.literal('openPage'),
-    pageId: idSchema,
-    params: operands(paramKey).optional(),
-  }),
-  z.strictObject({
-    do: z.literal('openDrawer'),
-    pageId: idSchema,
-    params: operands(paramKey).optional(),
-  }),
+  openPageSchema,
+  openDrawerSchema,
   z.strictObject({
     do: z.literal('createRecord'),
     typeId: idSchema,
@@ -110,16 +135,33 @@ export const actionSchema = z.discriminatedUnion('do', [
     id: operandSchema,
     values: operands(idSchema),
   }),
-  z.strictObject({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
-  z.strictObject({
-    do: z.literal('openModal'),
-    pageId: idSchema,
-    params: operands(paramKey).optional(),
-  }),
+  setVariableSchema,
+  openModalSchema,
   z.strictObject({
     do: z.literal('runWorkflow'),
     workflowId: idSchema,
     recordId: operandSchema.optional(),
+  }),
+  // Part 60: the operation is checked for form only; what it names belongs to the code.
+  z.strictObject({
+    do: z.literal('runOperation'),
+    operation: z.string().regex(PART_NAME_PATTERN),
+    args: operationArgs.optional(),
+    ask: z
+      .array(paramKey)
+      .min(1)
+      .max(OPERATION_ARGS_MAX)
+      .refine((names) => new Set(names).size === names.length)
+      .optional(),
+    // biome-ignore lint/suspicious/noThenProperty: `then` is the member of the format that names what follows an operation (part-60 4.4)
+    then: z
+      .discriminatedUnion('do', [
+        openPageSchema,
+        openDrawerSchema,
+        openModalSchema,
+        setVariableSchema,
+      ])
+      .optional(),
   }),
 ]);
 

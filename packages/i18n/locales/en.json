@@ -15030,6 +15030,46 @@
       }
     }
   },
+  "modules": {
+    "run": {
+      "preview": "This is a preview. Nothing was run.",
+      "offline": "This needs a connection. Nothing was sent.",
+      "unavailable": "This is not available.",
+      "unknown": "There is no answer, so nobody knows whether this was done. With “Try again” it is not done twice.",
+      "unknownLook": "There is no answer, so nobody knows whether this was done. Look before you do it again.",
+      "tryAgain": "Try again",
+      "errors": {
+        "forbidden": "You are not allowed to do this.",
+        "notFound": "This is not there any more, or you may not use it.",
+        "validation": "Something in it is not right.",
+        "conflict": "This was changed in the meantime. It is read again now: look at it, then decide anew.",
+        "busy": "There are too many requests at the moment. Wait a little, then try again.",
+        "moving": "The workspace is being moved. Try again in a minute.",
+        "generic": "This could not be done."
+      }
+    },
+    "form": {
+      "sending": "Sending…",
+      "leaveTitle": "Close without sending?",
+      "leaveText": "What you typed is lost.",
+      "keep": "Keep editing",
+      "leave": "Close"
+    },
+    "question": {
+      "text": "This will be done for {{name}}",
+      "plain": "This will be done.",
+      "beside": "{{name}} ({{sure}})",
+      "labelled": "{{label}}: {{value}}",
+      "unread": "{{id}} (this name could not be read)",
+      "blank": "Empty",
+      "waitNames": "One moment: the names are being read.",
+      "waitPreview": "One moment: what will happen is being read.",
+      "previewFailed": "What will happen could not be read, so this cannot be answered yet.",
+      "noPreview": "A preview cannot be shown.",
+      "type": "Type “{{name}}” to go on",
+      "typeFirst": "The button works once the text is typed exactly as it is shown."
+    }
+  },
   "audit": {
     "entries": {
       "label": "Audit log",

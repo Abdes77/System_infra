@@ -93,9 +93,9 @@ function formatIssues(doc: unknown): ConfigIssue[] {
 }
 
 describe('the action runWorkflow (§2.7, §4.3)', () => {
-  it('is the last of ACTION_KINDS', () => {
-    expect(ACTION_KINDS.at(-1)).toBe('runWorkflow');
-    expect(ACTION_KINDS).toHaveLength(7);
+  it('is the seventh of ACTION_KINDS, the last before runOperation (part 60)', () => {
+    expect(ACTION_KINDS.indexOf('runWorkflow')).toBe(6);
+    expect(ACTION_KINDS.slice(7)).toEqual(['runOperation']);
   });
 
   it.each([

@@ -165,6 +165,7 @@ const allowed = {
     T('db', { fromSub: 'server' }),
     T('money'),
     T('workflow'),
+    T('module-registry', { subs: ['names'] }),
   ],
   'packages/print': [
     T('records', { subs: exprModel }),

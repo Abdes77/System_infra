@@ -131,6 +131,43 @@ describe('resolveConfig', () => {
   );
 });
 
+// §2.7, §4.3 (part 60): the operation belongs to the code, so nothing here asks who knows it.
+describe('the action runOperation', () => {
+  it('an operation nobody knows is handed on exactly as stored (§2.7 §5.9)', () => {
+    const c = cases.find((x) => x.doc === 'empty' && x.layers.join() === 'crm1') as Case;
+    const on = {
+      click: {
+        do: 'runOperation',
+        operation: 'nobody.knowsThis',
+        args: { id: { var: 'page.id' }, note: { value: 'x' } },
+        ask: ['note'],
+        // biome-ignore lint/suspicious/noThenProperty: `then` is the member of the format that names what follows an operation (part-60 4.4)
+        then: { do: 'openDrawer', pageId: '0190e000-0000-7000-8000-000000000401' },
+      },
+    };
+    const page = {
+      id: '0190e000-0000-7000-8000-000000000b01',
+      kind: 'page',
+      key: 'x_operation',
+      rev: 1,
+      body: {
+        title: { en: 'Operation' },
+        params: [{ name: 'id', type: 'id' }],
+        vars: [],
+        root: {
+          id: '0190e000-0000-7000-8000-000000000b02',
+          type: 'button',
+          v: 1,
+          settings: {},
+          on,
+        },
+      },
+    };
+    const input = { ...inputOf(c), doc: { schemaVersion: 2, objects: [page] } };
+    expect(pick(run(c, input), 'pages.x_operation.root.on')).toEqual(on);
+  });
+});
+
 describe('resolve-cases.json', () => {
   it('holds at least 30 cases, each with a clause, known documents and its own name', () => {
     expect(cases.length).toBeGreaterThanOrEqual(30);

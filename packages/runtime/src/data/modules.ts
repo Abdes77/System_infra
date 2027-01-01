@@ -22,6 +22,7 @@ import { type OwnCache, ownCache } from './cache.ts';
 import { toDataError } from './errors.ts';
 import { MODULE_NOT_ASKED_KEY, type moduleQueryKey } from './keys.ts';
 import { later } from './live/later.ts';
+import { clientCatalogue, type PersonRights } from './modules-operations.ts';
 
 // The row of the hooks and the row of the contract have the same members, also the optional ones, and
 // of the same types: `pnpm typecheck` fails on a drift. What a column holds the contract leaves open
@@ -43,15 +44,8 @@ interface Loaded {
 }
 
 const layer = later(async (): Promise<Loaded> => {
-  const [views, { default: entries }] = await Promise.all([
-    import('./modules/access.ts'),
-    import('@erp/module-registry/catalogue.json'),
-  ]);
-  // The generator wrote the file from these types; TypeScript reads `kind` in it as `string`.
-  const named = (entries as unknown as CatalogueEntry[]).map(
-    (entry) => [entry.name, entry] as const,
-  );
-  return { views, names: new Map(named) };
+  const [views, entries] = await Promise.all([import('./modules/access.ts'), clientCatalogue()]);
+  return { views, names: new Map(entries.map((entry) => [entry.name, entry] as const)) };
 });
 
 /**
@@ -87,19 +81,11 @@ export function useModuleCatalogue(): ModuleCatalogue {
 
 // ---------- reading ahead ----------
 
-/** What a person is asked for before a view is; `me.grants` where there are none counts as none. */
-export interface Rights {
-  /** The tenant's feature keys. */
-  features: readonly string[];
-  /** `me.grants` */
-  grants?: Readonly<Partial<Record<string, boolean>>> | undefined;
-}
-
 /** `RuntimeApi.call` */
 export type Call = (procedure: string, input: unknown) => Promise<unknown>;
 
 /** For whom and with what views are read. */
-export interface ViewsInput extends Rights {
+export interface ViewsInput extends PersonRights {
   call: Call;
   tenantId: string;
   client: QueryClient;
@@ -198,7 +184,8 @@ export function createModulesAccess(input: ModulesAccessInput): ModulesAccess {
       const there = query && views();
       return there ? there.useOne(query) : useUnreadOne(query === null, catalogue);
     },
-    // TBLK3 fills in the operations, TBLK4 the settings.
+    // `OperationsProvider` lays the operations over these two: a run needs the open page, which is not
+    // known here. TBLK4 fills in the settings.
     operation: () => null,
     run: async () => ({ status: 'unavailable' }),
     settings: () => null,

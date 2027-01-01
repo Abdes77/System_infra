@@ -981,8 +981,9 @@ describe("a link's configuration", () => {
     await expectNoPage({ root: say('Root'), more: { title: en('Of {= owner }') } });
   });
 
-  it('an action to another page, a record or a workflow goes and its block stays', async () => {
+  it('an action to another page, a record, a workflow or an operation goes and its block stays', async () => {
     const [OTHER, WORKFLOW, STEP] = [newId(), newId(), newId()];
+    const then = setTab('b');
     const actions = [
       { do: 'openPage', pageId: OTHER, params: { id: { field: 'id' } } },
       { do: 'openDrawer', pageId: OTHER },
@@ -991,6 +992,9 @@ describe("a link's configuration", () => {
       { do: 'createRecord', typeId: LINE, values: {} },
       { do: 'updateRecord', typeId: QUOTE, id: { var: 'page.quote' }, values: {} },
       { do: 'runWorkflow', workflowId: WORKFLOW },
+      { do: 'runOperation', operation: 'members.invite', ask: ['email'] },
+      // Also when what follows would be allowed by itself.
+      { do: 'runOperation', operation: 'members.remove', then },
     ];
     const blocks = actions.map((rowClick) => list(LINE, [LINE_TEXT], {}, { on: { rowClick } }));
     const both = list(LINE, [LINE_TEXT], {}, { on: { rowClick: actions[0], choose: setTab('b') } });
@@ -1016,7 +1020,7 @@ describe("a link's configuration", () => {
       { ...both, on: { choose: setTab('b') } },
       works,
     ]);
-    for (const id of [OTHER, WORKFLOW]) expect(text).not.toContain(id);
+    for (const id of [OTHER, WORKFLOW, 'members.']) expect(text).not.toContain(id);
   });
 
   it('an id of something the configuration does not hold takes its part with it', async () => {

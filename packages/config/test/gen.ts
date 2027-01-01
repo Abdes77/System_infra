@@ -166,11 +166,21 @@ const expr = (rng: Rng): Obj => ({
   root: { op: 'eq', left: { field: rng.id() }, right: { value: rng.pick(WORDS) } },
 });
 function action(rng: Rng): Obj {
-  switch (rng.int(3)) {
+  switch (rng.int(4)) {
     case 0:
       return { do: 'openPage', pageId: rng.id() };
     case 1:
       return { do: 'openModal', pageId: rng.id(), params: { id: { field: 'id' } } };
+    case 2: {
+      const then = { do: 'openDrawer', pageId: rng.id() };
+      return {
+        do: 'runOperation',
+        operation: `members.${rng.pick(WORDS)}`,
+        ...(rng.chance(0.5) ? { args: { [rng.pick(WORDS)]: { value: word(rng) } } } : {}),
+        ...(rng.chance(0.5) ? { ask: [rng.pick(WORDS)] } : {}),
+        ...(rng.chance(0.5) ? { then } : {}),
+      };
+    }
     default:
       return { do: 'createRecord', typeId: rng.id(), values: { [rng.id()]: { value: word(rng) } } };
   }

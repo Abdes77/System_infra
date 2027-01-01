@@ -1,9 +1,11 @@
 // One open page: its parameters (read from the address by the caller), its variables (component
 // state seeded from their `initial` values), the scope expressions and operands read, and the
-// actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
+// actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read, and the block
+// runtime above with its `modules` bound to this page.
 import {
   type BlockNode,
   type BlockRegistry,
+  BlockRuntimeContext,
   type DataNeed,
   migrateNode,
   type PageScope,
@@ -26,6 +28,8 @@ import { childNodes } from '../print/children.ts';
 import { isVisible } from './BlockTree.tsx';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
+import { useOperationsOfPage } from './OperationsProvider.tsx';
+import { createOnce } from './once.ts';
 import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
 
 /**
@@ -140,11 +144,13 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
   const { userId, tenantId } = useMe();
   const queryClient = useQueryClient();
   const changes = useRecordChanges();
-  const { features } = useBlockRuntime('an open page');
+  const blocks = useBlockRuntime('an open page');
+  const { run, blocks: ownBlocks } = useOperationsOfPage(rt, blocks);
+  const { features } = blocks;
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { t: tw } = useTranslation('workflows');
-  const starting = useRef(false);
+  const [once] = useState(createOnce);
   const [vars, setVars] = useState(() =>
     initialVars(page, {
       now: new Date().toISOString(),
@@ -176,36 +182,39 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
   }, []);
 
   const { api, location, navigate, config } = rt;
+  // What follows an operation runs later than the press: with the variables and the address of then.
+  const now = useRef({ scope, location });
+  now.current = { scope, location };
   const runner = useMemo(() => {
     const env: ActionEnv = {
-      scope: () => ({ ...scope, now: new Date().toISOString() }),
+      scope: () => ({ ...now.current.scope, now: new Date().toISOString() }),
       openPage: (pageId, p) => navigate(pageHref(pageId, p)),
-      openDrawer: (pageId, p) => navigate(drawerHref(location, pageId, p)),
-      openModal: (pageId, p) => navigate(modalHref(location, pageId, p)),
+      openDrawer: (pageId, p) => navigate(drawerHref(now.current.location, pageId, p)),
+      openModal: (pageId, p) => navigate(modalHref(now.current.location, pageId, p)),
       setVariable,
       changes,
+      ...(run ? { runOperation: run } : {}),
       runWorkflow: async (workflowId, recordId) => {
-        if (starting.current) return;
-        starting.current = true;
         // Of whoever pressed: the next person is not told how it ended.
         const own = ownCache(queryClient);
-        try {
-          const { workflows } = api;
-          if (!workflows) throw new Error('no workflows client');
-          await askFor(own)(() =>
-            workflows.start({
-              workflowId,
-              ...(recordId ? { recordId } : {}),
-              commandId: newId(),
-            }),
-          );
-          toast.success(tw('started'));
-        } catch (error) {
-          if (!own.mine()) return;
-          toast.error(tw(`startErrors.${startErrorKey(error)}`));
-        } finally {
-          starting.current = false;
-        }
+        // One at a time on a page, whichever button it is.
+        await once('runWorkflow', async () => {
+          try {
+            const { workflows } = api;
+            if (!workflows) throw new Error('no workflows client');
+            await askFor(own)(() =>
+              workflows.start({
+                workflowId,
+                ...(recordId ? { recordId } : {}),
+                commandId: newId(),
+              }),
+            );
+            toast.success(tw('started'));
+          } catch (error) {
+            if (!own.mine()) return;
+            toast.error(tw(`startErrors.${startErrorKey(error)}`));
+          }
+        });
       },
       currentVersion: async (typeId, id) => {
         let row: RecordRow | null;
@@ -262,9 +271,11 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
     location,
     setVariable,
     changes,
+    run,
     queryClient,
     tenantId,
     api,
+    once,
     features,
     page,
     lang,
@@ -283,5 +294,9 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
     () => ({ page, drawer, scope, pageScope, runner }),
     [page, drawer, scope, pageScope, runner],
   );
-  return <PageCtx.Provider value={value}>{children}</PageCtx.Provider>;
+  return (
+    <PageCtx.Provider value={value}>
+      <BlockRuntimeContext.Provider value={ownBlocks}>{children}</BlockRuntimeContext.Provider>
+    </PageCtx.Provider>
+  );
 }

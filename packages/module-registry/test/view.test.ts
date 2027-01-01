@@ -324,6 +324,11 @@ const refused: [string, object, string][] = [
     `demo.all: helpKey of param "a" ${label}`,
   ],
   [
+    'a param that says what its id names, which only an arg may',
+    { params: { a: param(f.text(), { names: 'person' }) } },
+    'demo.all: param "a" has the unknown member "names".',
+  ],
+  [
     'a required param after an optional one',
     { params: { a: param(optional), b: param(f.text()) } },
     'demo.all: the required param "b" stands after the optional "a".',

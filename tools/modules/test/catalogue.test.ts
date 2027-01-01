@@ -169,6 +169,22 @@ describe('buildCatalogue', () => {
     });
   });
 
+  it('an arg that says what its id names keeps it, and one that does not has no such member', () => {
+    const args = {
+      userId: { field: f.text(), labelKey: text, names: 'person' },
+      note: { field: f.text(), labelKey: text },
+    } as const;
+    const beside = defineModuleParts('tenants', {
+      views: [],
+      operations: [suspendWith({ args })],
+    });
+    const [entry] = buildCatalogue({ parts: [beside], procedures: staffProcedures });
+    expect(JSON.parse(JSON.stringify(entry)).args).toEqual({
+      userId: { field: args.userId.field.description, labelKey: text, names: 'person' },
+      note: { field: args.note.field.description, labelKey: text },
+    });
+  });
+
   it('keeps params, args and columns in the order declared, as JSON too', () => {
     const read = JSON.parse(catalogueText(list)) as CatalogueEntry[];
     expect(read).toEqual(list);

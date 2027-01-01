@@ -203,6 +203,7 @@ function Read({ client, pageId, root, choice, onChoose, onRetry }: ReadProps) {
       location="/"
       navigate={noNavigation}
       fallback={loading}
+      preview
     >
       <Reread seq={drawn.seq} />
       {typeId === undefined ? null : (

@@ -43,6 +43,8 @@ export function newAction(kind: Action['do']): Action {
       return { do: 'setVariable', name: '', value: emptyOperand() };
     case 'runWorkflow':
       return { do: 'runWorkflow', workflowId: '' };
+    case 'runOperation':
+      return { do: 'runOperation', operation: '' };
   }
 }
 

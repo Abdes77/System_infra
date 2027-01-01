@@ -1,5 +1,6 @@
 // A name of the module catalogue as a call (design part 60, 4.3 and 5): the app's own clients over a
-// counting `fetch`, with a catalogue handed in. What it does not name sends nothing at all.
+// counting `fetch`, with a catalogue handed in. What it does not name sends nothing at all, nor does an
+// operation through the client of a preview, nor a call whose person is gone before it could be sent.
 import { contract } from '@erp/api-contract';
 import type { CatalogueEntry } from '@erp/module-registry/catalogue';
 import { RPCLink } from '@orpc/client/fetch';
@@ -36,6 +37,11 @@ entries.list.push(
   operation('members.remove', 'members.remove'),
   operation('members.leave', 'members.leave', { retired: true }),
   operation('schedule.connect', 'schedule.settings.bind'),
+  // Two names for one procedure, and one whose operation is retired.
+  view('views.members.both'),
+  operation('members.both', 'views.members.both'),
+  view('views.members.kept'),
+  operation('members.kept', 'views.members.kept', { retired: true }),
 );
 
 interface Sent {
@@ -49,23 +55,26 @@ let refusal: { code: string; data: object } | undefined;
 
 // Before the import: a link keeps the `fetch` it finds when it is made.
 vi.stubGlobal('__BUILD_ID__', 'build-7');
-vi.stubGlobal('fetch', async (request: Request) => {
+/** What the server says of a path; `{ ok: true }` for any other. */
+const answers = new Map<string, { status: number; json: unknown }>();
+vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
+  const request =
+    typeof input === 'string' ? new Request(new URL(input, location.href), init) : input;
+  const path = new URL(request.url).pathname;
   const text = await request.text();
-  sent.push({
-    path: new URL(request.url).pathname,
-    headers: request.headers,
-    body: text === '' ? undefined : (JSON.parse(text) as { json: unknown }).json,
-  });
-  const json = refusal
-    ? { defined: false, status: 403, message: refusal.code, ...refusal }
-    : { ok: true };
+  const body = text === '' ? undefined : (JSON.parse(text) as { json?: unknown }).json;
+  sent.push({ path, headers: request.headers, body });
+  const { status, json } = refusal
+    ? { status: 403, json: { defined: false, status: 403, message: refusal.code, ...refusal } }
+    : (answers.get(path) ?? { status: 200, json: { ok: true } });
   return new Response(JSON.stringify({ json }), {
-    status: refusal ? 403 : 200,
+    status,
     headers: { 'content-type': 'application/json' },
   });
 });
 beforeEach(() => {
   sent.length = 0;
+  answers.clear();
   refusal = undefined;
 });
 afterAll(() => vi.unstubAllGlobals());
@@ -141,16 +150,44 @@ describe('`call` of the API client', () => {
   });
 });
 
-describe('the clients that have it', () => {
-  it('a preview sends its headers with it', async () => {
-    await previewApi.call('members.remove', {});
-    await previewApiFor({ live: true }).call('members.remove', {});
-    await previewApiFor({ roles: ['r2', 'r1'] }).call('members.remove', {});
-    const of = (name: string) => sent.map(({ headers }) => headers.get(name));
-    expect(of('x-config-preview')).toEqual(['1', 'live', '1']);
-    expect(of('x-config-preview-roles')).toEqual([null, null, 'r1,r2']);
-  });
+describe('the client of a preview', () => {
+  const KINDS = [
+    ['read only', () => previewApi, '1', null],
+    ['"Live actions"', () => previewApiFor({ live: true }), 'live', null],
+    ['"View as"', () => previewApiFor({ roles: ['r2', 'r1'] }), '1', 'r1,r2'],
+    ['both asked for', () => previewApiFor({ live: true, roles: ['r1'] }), 'live', 'r1'],
+  ] as const;
+  for (const [kind, client, mode, roles] of KINDS) {
+    it(`${kind}: sends a view, with its headers`, async () => {
+      await expect(client().call('views.members.all', { limit: 5 })).resolves.toEqual({ ok: true });
+      expect(sent.map(({ path, body }) => ({ path, body }))).toEqual([
+        { path: '/api/rpc/views/members/all', body: { limit: 5 } },
+      ]);
+      expect(sent[0]?.headers.get('x-config-preview')).toBe(mode);
+      expect(sent[0]?.headers.get('x-config-preview-roles')).toBe(roles);
+    });
 
+    it(`${kind}: refuses every operation with NOT_FOUND and sends nothing`, async () => {
+      const operations = (entries.list as CatalogueEntry[]).filter((e) => e.kind === 'operation');
+      expect(operations).toHaveLength(5);
+      for (const { procedure } of operations) {
+        await expect(client().call(procedure, {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      }
+      expect(sent).toEqual([]);
+    });
+  }
+
+  it('the ordinary client sends what a view and an operation both name', async () => {
+    await api.call('views.members.both', {});
+    await api.call('views.members.kept', {});
+    expect(sent.map(({ path }) => path)).toEqual([
+      '/api/rpc/views/members/both',
+      '/api/rpc/views/members/kept',
+    ]);
+  });
+});
+
+describe('the clients that have it', () => {
   it('are the same object each time, with the same `call` of their own', () => {
     for (const client of [() => api, () => previewApiFor({ roles: ['r1'] })]) {
       expect(client()).toBe(client());
@@ -189,7 +226,8 @@ describe('a call by name that is refused for the sign-in', () => {
       expect(heard).toEqual([{ reason: 'fresh' }]);
       await expect(api.members.remove({ userId: 'u2' } as never)).rejects.toMatchObject(failed);
       expect(heard).toEqual([{ reason: 'fresh' }, { reason: 'fresh' }]);
-      await expect(previewApi.call('members.remove', {})).rejects.toMatchObject(failed);
+      // A preview sends no operation, so here it is a view that is refused.
+      await expect(previewApi.call('views.members.all', {})).rejects.toMatchObject(failed);
       expect(heard).toHaveLength(3);
 
       const queue = queueApi();
@@ -202,10 +240,162 @@ describe('a call by name that is refused for the sign-in', () => {
   });
 });
 
-it('takes a catalogue handed in instead of the app’s own', async () => {
+describe('a catalogue handed in', () => {
   const link = new RPCLink({ url: 'http://localhost/api/rpc' });
-  const call = moduleCall(link, async () => [view('views.other.all')]);
-  await call('views.other.all', {});
-  await expect(call('members.remove', {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  expect(sent.map(({ path }) => path)).toEqual(['/api/rpc/views/other/all']);
+  const now = () => () => true;
+
+  it('is taken instead of the app’s own', async () => {
+    const caller = { look: now, preview: false };
+    const call = moduleCall(link, caller, async () => [view('views.other.all')]);
+    await call('views.other.all', {});
+    await expect(call('members.remove', {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(sent.map(({ path }) => path)).toEqual(['/api/rpc/views/other/all']);
+  });
+
+  it('is waited for only after the first look, and the second is the last thing before the send', async () => {
+    const order: string[] = [];
+    const look = () => {
+      order.push('first look');
+      return () => {
+        order.push('second look');
+        // Whatever still waited would come before the request.
+        queueMicrotask(() => order.push('the next step'));
+        return true;
+      };
+    };
+    const watched = {
+      call: async () => {
+        order.push('sent');
+      },
+    };
+    const call = moduleCall(watched, { look, preview: false }, async () => {
+      order.push('catalogue');
+      return [view('views.other.all')];
+    });
+    await call('views.other.all', {});
+    expect(order).toEqual(['first look', 'catalogue', 'second look', 'sent', 'the next step']);
+  });
+
+  it('that fails to load sends nothing, and the next call asks for it again', async () => {
+    const load = vi
+      .fn<() => Promise<CatalogueEntry[]>>()
+      .mockRejectedValueOnce(new Error('no chunk'))
+      .mockResolvedValue([view('views.other.all')]);
+    const call = moduleCall(link, { look: now, preview: false }, load);
+    await expect(call('views.other.all', {})).rejects.toThrow('no chunk');
+    expect(sent).toEqual([]);
+    await call('views.other.all', {});
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('the catalogue answers late', () => {
+  type App = typeof import('../src/api.ts');
+  const meOf = (user: string) => ({
+    user: { id: user, email: `${user}@b.c`, name: user },
+    tenant: { id: 't1', name: 'T', subdomain: 't' },
+    permissionsVersion: 1,
+  });
+  const ME = '/api/rpc/me/get';
+
+  /** The server says from now on that `user` is signed in, and the app reads it. */
+  async function signedIn(app: App, user: string) {
+    answers.set(ME, { status: 200, json: meOf(user) });
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+  }
+
+  /** The app anew, with `u1` signed in and a catalogue that comes when `release` is called. */
+  async function start() {
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    vi.resetModules();
+    vi.doMock('@erp/module-registry/catalogue.json', async () => {
+      await held;
+      return { default: entries.list };
+    });
+    const app = await import('../src/api.ts');
+    await signedIn(app, 'u1');
+    return { app, release };
+  }
+
+  const CALLS = [
+    ['a view', (app: App) => app.api, 'views.members.all'],
+    ['an operation', (app: App) => app.api, 'members.remove'],
+    ['a view in a preview', (app: App) => app.previewApi, 'views.members.all'],
+  ] as const;
+  const signOut = async (app: App) => {
+    await expect(app.signOut()).resolves.toBe(true);
+    expect(sent.map(({ path }) => path)).toContain('/api/auth/sign-out');
+  };
+  /** What happens meanwhile, and who is signed in after it. */
+  const CHANGES = [
+    ['`me` names another person', (app: App) => signedIn(app, 'u2')],
+    ['the person signs out', signOut],
+    [
+      'the session is refused',
+      async (app: App) => {
+        answers.set('/api/rpc/records/list', {
+          status: 401,
+          json: { defined: true, code: 'UNAUTHENTICATED', status: 401, message: 'no' },
+        });
+        const refused = app.api.records.list({ typeId: 't' });
+        await expect(refused).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      },
+    ],
+    [
+      'the person signs out and in again',
+      async (app: App) => {
+        await signOut(app);
+        await signedIn(app, 'u1');
+      },
+    ],
+  ] as const;
+
+  for (const [what, client, procedure] of CALLS) {
+    const path = `/api/rpc/${procedure.replaceAll('.', '/')}`;
+    const bodies = () => sent.filter((s) => s.path === path).map(({ body }) => body);
+
+    for (const [change, happens] of CHANGES) {
+      it(`${what}: ${change}: it is dropped, and a call made after that is sent`, async () => {
+        const { app, release } = await start();
+        const before = client(app).call(procedure, { by: 'before' });
+        // It may reject while the change is still going on.
+        const dropped = expect(before).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        await happens(app);
+        expect(bodies()).toEqual([]);
+        const after = client(app).call(procedure, { by: 'after' });
+        expect(bodies()).toEqual([]);
+        release();
+        await dropped;
+        await expect(after).resolves.toEqual({ ok: true });
+        // Nothing of the first comes later either.
+        await new Promise((done) => setTimeout(done, 20));
+        expect(bodies()).toEqual([{ by: 'after' }]);
+      });
+    }
+
+    it(`${what}: nothing changed meanwhile: it is sent once`, async () => {
+      const { app, release } = await start();
+      const call = client(app).call(procedure, { by: 'u1' });
+      // The same person, read again.
+      await signedIn(app, 'u1');
+      expect(bodies()).toEqual([]);
+      release();
+      await expect(call).resolves.toEqual({ ok: true });
+      expect(bodies()).toEqual([{ by: 'u1' }]);
+    });
+  }
+
+  it('is dropped also when the catalogue was there already', async () => {
+    const { app, release } = await start();
+    release();
+    await app.api.call('views.members.all', { by: 'first' });
+    const call = app.api.call('views.members.all', { by: 'u1' });
+    app.queryClient.setQueryData(['me'], meOf('u2'));
+    await expect(call).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const asked = sent.filter((s) => s.path === '/api/rpc/views/members/all');
+    expect(asked.map(({ body }) => body)).toEqual([{ by: 'first' }]);
+  });
 });

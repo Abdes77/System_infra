@@ -1,12 +1,13 @@
-// The seven actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
-// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable` and `runWorkflow`, which
-// starts the workflow through `workflows.start` (part 8). Operands resolve against the event
-// payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
-// and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
-// console warning.
+// The eight actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
+// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable`, `runWorkflow`, which
+// starts the workflow through `workflows.start` (part 8), and `runOperation`, which runs an operation
+// a module names and then, when it ended well, one of the first three or `setVariable` (part 60).
+// Operands resolve against the event payload (`{ field: name }` reads the payload member `name`), the
+// page parameters, the variables and the user (`{ var: … }`). Nothing else can be bound: any other
+// action is ignored with a console warning.
 
 import type { ActionRunner, EventPayload } from '@erp/blocks';
-import { ACTION_KINDS, type Action, type ActionKind } from '@erp/config';
+import { ACTION_KINDS, type Action, type ActionKind, type ThenAction } from '@erp/config';
 import type { Operand, Scope, ScopeValue } from '@erp/records/expr';
 import type { FieldValue, Values, ValuesPatch } from '@erp/records/model';
 import type { RecordChanges } from './data/index.ts';
@@ -24,17 +25,35 @@ export interface ActionEnv {
   currentVersion(typeId: string, id: string): Promise<number>;
   /** Starts a published button workflow (`workflows.start`) and tells the person the outcome. */
   runWorkflow(workflowId: string, recordId: string | null): Promise<void>;
+  /**
+   * Runs an operation of a module and tells the person the outcome; `after` is called once, after a
+   * run that ended well, with the members of the answer's row. Absent where none can be called.
+   */
+  runOperation?(
+    name: string,
+    args: Record<string, ScopeValue>,
+    press: { event: EventPayload; ask?: readonly string[]; after?(row: EventPayload): unknown },
+  ): Promise<unknown>;
 }
 
 /** The kinds this runtime runs: every action kind of the format. */
 const KINDS: ReadonlySet<string> = new Set<ActionKind>(ACTION_KINDS);
+
+/** The kinds that may follow an operation. */
+const THEN_KINDS: ReadonlySet<unknown> = new Set<ThenAction['do']>([
+  'openPage',
+  'openDrawer',
+  'openModal',
+  'setVariable',
+]);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function fromRecord(source: Readonly<Record<string, ScopeValue>> | undefined, name: string) {
-  const value = source?.[name];
+  // Its own members only: every object has a `constructor`.
+  const value = source && Object.hasOwn(source, name) ? source[name] : null;
   return value === undefined ? null : value;
 }
 
@@ -65,11 +84,13 @@ function resolveAll(
   payload: EventPayload,
   scope: Scope,
 ): Record<string, ScopeValue> {
-  const out: Record<string, ScopeValue> = {};
-  for (const [key, operand] of Object.entries(operands ?? {})) {
-    out[key] = resolveOperand(operand, payload, scope);
-  }
-  return out;
+  // `fromEntries` keeps every name, `__proto__` among them: who reads it has to see and refuse it.
+  return Object.fromEntries(
+    Object.entries(operands ?? {}).map(([key, operand]) => [
+      key,
+      resolveOperand(operand, payload, scope),
+    ]),
+  );
 }
 
 function ignore(action: unknown, why: string): void {
@@ -83,10 +104,7 @@ export async function runAction(
   env: ActionEnv,
 ): Promise<void> {
   if (!isObject(action) || typeof action.do !== 'string' || !KINDS.has(action.do)) {
-    ignore(
-      action,
-      'only openPage, openDrawer, openModal, createRecord, updateRecord and setVariable run',
-    );
+    ignore(action, `only ${ACTION_KINDS.join(', ')} run`);
     return;
   }
   const a = action as Action;
@@ -133,6 +151,22 @@ export async function runAction(
         a.workflowId,
         typeof recordId === 'string' && recordId !== '' ? recordId : null,
       );
+      return;
+    }
+    case 'runOperation': {
+      const { operation, ask, then } = a;
+      const isWhole =
+        typeof operation === 'string' &&
+        (ask === undefined || Array.isArray(ask)) &&
+        (then === undefined || (isObject(then) && THEN_KINDS.has(then.do)));
+      if (!isWhole) return ignore(a, 'it is malformed');
+      if (!env.runOperation) return ignore(a, 'nothing can be called here');
+      await env.runOperation(operation, resolveAll(a.args, payload, scope), {
+        event: payload,
+        ...(ask ? { ask } : {}),
+        // Its operands read the answer and never the event that was pressed.
+        ...(then ? { after: (row: EventPayload) => runAction(then, row, env) } : {}),
+      });
       return;
     }
     case 'setVariable': {

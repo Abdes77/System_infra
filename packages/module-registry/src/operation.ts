@@ -54,7 +54,11 @@ interface OperationBase<A extends PartFields> {
   /** What is read again afterwards: views by name, and `records:<type key>`. */
   readonly refresh: readonly string[];
   readonly doneKey: string;
-  /** Code of an error or of an issue → catalog key. */
+  /**
+   * What a refusal is told with: `CODE`, `CODE:<issue code>` (of a `VALIDATION`) or `CODE:<reason>` (of a
+   * `CONFLICT` and its like) → catalog key, as `problemOf` of `@erp/ui/problem` reads it. The more exact
+   * line wins; without a line the general words are said.
+   */
   readonly errors?: Readonly<Record<string, string>>;
   readonly result?: 'none' | 'secret' | 'redirect' | 'file' | 'row';
   /** For `redirect` only, and needed there: the exact hosts the answer's address may name. */

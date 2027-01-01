@@ -58,6 +58,11 @@ const VIEWS = [
   viewEntry('people.either', { grant: ['customize', 'manageMembers'] }),
   viewEntry('people.nobody', { grant: [] }),
   viewEntry('people.sold', { feature: 'people.extra' }),
+  // One rule with the operations (`mayUse`): no key, a right of the staff, a grant nobody was given.
+  viewEntry('people.keyless', { feature: undefined as never }),
+  viewEntry('people.staffed', { permission: 'tenants.edit' }),
+  viewEntry('people.inherited', { grant: 'constructor' }),
+  viewEntry('people.anyInherited', { grant: ['toString', '__proto__'] }),
   viewEntry('people.old', { retired: true }),
   viewEntry('people.seats', { kind: 'one' }),
 ];
@@ -305,6 +310,10 @@ describe('a view', () => {
     ['retired', 'people.old'],
     ['without its feature', 'people.sold'],
     ['for nobody', 'people.nobody'],
+    ['that names no feature', 'people.keyless'],
+    ['that asks for a right of the staff', 'people.staffed'],
+    ['whose grant is a member every object has', 'people.inherited'],
+    ['whose grants are all such members', 'people.anyInherited'],
   ])('%s is `unavailable` and asks nothing', async (_what, view) => {
     await show([<Rows key="r" query={{ view }} />, <One key="o" query={{ view }} />]);
     expect(modules().view(view)).toBeNull();

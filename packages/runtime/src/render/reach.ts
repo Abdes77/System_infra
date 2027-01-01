@@ -1,6 +1,7 @@
 // Which pages of a resolved configuration open, as a page or in the drawer: those the user's
 // navigation links to, the home page of the user's roles, and those that an `openPage`,
-// `openDrawer` or `openModal` action of a page that itself opens names. Every other page id is "not found", also when the configuration holds the page.
+// `openDrawer` or `openModal` action of a page that itself opens names, also one that follows an
+// operation (`then`). Every other page id is "not found", also when the configuration holds the page.
 import type { BlockNode, ResolvedConfig, ResolvedNavItem } from '@erp/config';
 
 /** Adds the pages the navigation links to, in its order, to `into`. */
@@ -15,9 +16,10 @@ export function linkedPages(items: readonly ResolvedNavItem[], into: string[]): 
 export function actionTargets(root: BlockNode): string[] {
   const out: string[] = [];
   const visit = (node: BlockNode) => {
-    for (const action of Object.values(node.on ?? {})) {
+    for (const bound of Object.values(node.on ?? {})) {
+      const action = bound.do === 'runOperation' ? bound.then : bound;
       const opens =
-        action.do === 'openPage' || action.do === 'openDrawer' || action.do === 'openModal';
+        action?.do === 'openPage' || action?.do === 'openDrawer' || action?.do === 'openModal';
       if (opens && action.pageId) {
         out.push(action.pageId);
       }

@@ -190,9 +190,29 @@ export const pageVariableSchema = z.object({
 
 const operandMap = z.record(z.string(), operandSchema);
 export const actionKindSchema = z.enum(ACTION_KINDS);
+const openPageSchema = z.object({
+  do: z.literal('openPage'),
+  pageId: z.string(),
+  params: operandMap.optional(),
+});
+const openDrawerSchema = z.object({
+  do: z.literal('openDrawer'),
+  pageId: z.string(),
+  params: operandMap.optional(),
+});
+const openModalSchema = z.object({
+  do: z.literal('openModal'),
+  pageId: z.string(),
+  params: operandMap.optional(),
+});
+const setVariableSchema = z.object({
+  do: z.literal('setVariable'),
+  name: z.string(),
+  value: operandSchema,
+});
 export const actionSchema = z.union([
-  z.object({ do: z.literal('openPage'), pageId: z.string(), params: operandMap.optional() }),
-  z.object({ do: z.literal('openDrawer'), pageId: z.string(), params: operandMap.optional() }),
+  openPageSchema,
+  openDrawerSchema,
   z.object({ do: z.literal('createRecord'), typeId: z.string(), values: operandMap }),
   z.object({
     do: z.literal('updateRecord'),
@@ -200,12 +220,22 @@ export const actionSchema = z.union([
     id: operandSchema,
     values: operandMap,
   }),
-  z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
-  z.object({ do: z.literal('openModal'), pageId: z.string(), params: operandMap.optional() }),
+  setVariableSchema,
+  openModalSchema,
   z.object({
     do: z.literal('runWorkflow'),
     workflowId: z.string(),
     recordId: operandSchema.optional(),
+  }),
+  z.object({
+    do: z.literal('runOperation'),
+    operation: z.string(),
+    args: operandMap.optional(),
+    ask: z.array(z.string()).optional(),
+    // biome-ignore lint/suspicious/noThenProperty: `then` is the member of the format that names what follows an operation (part-60 4.4)
+    then: z
+      .union([openPageSchema, openDrawerSchema, openModalSchema, setVariableSchema])
+      .optional(),
   }),
 ]);
 

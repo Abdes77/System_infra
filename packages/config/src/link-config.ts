@@ -117,6 +117,7 @@ export const LINK_ACTIONS = {
   createRecord: 'left out',
   updateRecord: 'left out',
   runWorkflow: 'left out',
+  runOperation: 'left out',
   setVariable: { do: 'kept', name: 'kept', value: 'kept' } satisfies PartsOf<
     Extract<Action, { do: 'setVariable' }>
   >,

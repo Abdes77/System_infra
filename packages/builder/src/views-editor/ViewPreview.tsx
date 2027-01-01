@@ -59,9 +59,9 @@ function previewClient() {
  * The page runtime with a cache of its own, which goes with it: what was read under an earlier
  * published configuration, or for a person who has signed out since, is not drawn again.
  */
-function PreviewRuntime(props: Omit<AppRuntimeProps, 'queryClient'>) {
+function PreviewRuntime(props: Omit<AppRuntimeProps, 'queryClient' | 'preview'>) {
   const [client] = useState(previewClient);
-  return <AppRuntime {...props} queryClient={client} />;
+  return <AppRuntime {...props} queryClient={client} preview />;
 }
 
 /** `value` once it has not changed for a pause while `ready`; before that the last one that was. */

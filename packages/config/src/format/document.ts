@@ -89,9 +89,13 @@ function checkNode(node: unknown, vars: Set<string>, ids: Set<string>, add: Add)
     else {
       for (const [event, action] of Object.entries(node.on)) {
         const parsed = actionSchema.safeParse(action);
-        if (!eventNameSchema.safeParse(event).success || !parsed.success) add('invalid_shape');
-        else if (parsed.data.do === 'setVariable' && !vars.has(parsed.data.name))
+        if (!eventNameSchema.safeParse(event).success || !parsed.success) {
           add('invalid_shape');
+          continue;
+        }
+        // The action itself, or the one that follows an operation (§2.7).
+        const last = parsed.data.do === 'runOperation' ? parsed.data.then : parsed.data;
+        if (last?.do === 'setVariable' && !vars.has(last.name)) add('invalid_shape');
       }
     }
   }

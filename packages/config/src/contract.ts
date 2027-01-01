@@ -194,9 +194,12 @@ export const ACTION_KINDS = [
   'setVariable',
   'openModal',
   'runWorkflow',
+  'runOperation',
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
-/** What an event of a block does (R40): one of seven, never code. */
+/** The most members `args` and the most names `ask` of a `runOperation` action may hold. */
+export const OPERATION_ARGS_MAX = 40;
+/** What an event of a block does (R40): one of eight, never code. */
 export type Action =
   | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
   | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
@@ -206,7 +209,24 @@ export type Action =
   /** Format 2: a page shown as a modal; the members of `openDrawer`. */
   | { do: 'openModal'; pageId: string; params?: Record<string, Operand> }
   /** Part 8: starts a workflow (the engine, track T08E, runs it); an older client ignores it. */
-  | { do: 'runWorkflow'; workflowId: string; recordId?: Operand };
+  | { do: 'runWorkflow'; workflowId: string; recordId?: Operand }
+  /** Part 60: runs an operation a module names; an older client ignores it. */
+  | {
+      do: 'runOperation';
+      /** `<module>.<name>` (`PART_NAME_PATTERN`): checked for form only, against no registry. */
+      operation: string;
+      /** Arg name to value. */
+      args?: Record<string, Operand>;
+      /** The args the person is asked for; one that stands in `args` too starts with that value. */
+      ask?: string[];
+      /** What follows a run that ended well. */
+      then?: ThenAction;
+    };
+/** The one action that may follow an operation; never another operation. */
+export type ThenAction = Extract<
+  Action,
+  { do: 'openPage' | 'openDrawer' | 'openModal' | 'setVariable' }
+>;
 
 export interface BlockNode {
   /** Unique within the page. */
