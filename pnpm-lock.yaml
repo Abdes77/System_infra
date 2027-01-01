@@ -2197,6 +2197,15 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/ads-wire-meta':
+        specifier: workspace:*
+        version: link:../ads-wire-meta
+      '@erp/ads-wire-tiktok':
+        specifier: workspace:*
+        version: link:../ads-wire-tiktok
+      '@erp/ai-evals':
+        specifier: workspace:*
+        version: link:../ai-evals
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client

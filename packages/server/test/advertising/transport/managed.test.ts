@@ -640,6 +640,59 @@ describe('with a row of our manager', () => {
       expect(Number(taken[0]?.n)).toBe(2);
     }, 60_000);
 
+    it('bills a new account to the one of our manager’s row, and to nobody else', async () => {
+      for (const [platform, billingId, paid, other] of [
+        [
+          'meta',
+          'group:8001',
+          { invoice: true, invoice_group_id: '8001' },
+          { invoice: true, invoice_group_id: '8002' },
+        ],
+        [
+          'tiktok',
+          '7500000000000000001',
+          { payment_info: { payment_portfolio_id: '7500000000000000001' } },
+          { payment_info: { payment_portfolio_id: '7500000000000000002' } },
+        ],
+      ] as const) {
+        const s = CALLS.find(
+          (c) => c.platform === platform && c.operation === 'createAccount',
+        ) as Sample;
+        const naming = (members: object) => {
+          const body = JSON.stringify({ ...JSON.parse(String(s.request.body)), ...members });
+          return inputOf(s, { request: { ...s.request, body } });
+        };
+        await putManager(platform, { billingId });
+        world.reset();
+        for (const [what, members] of Object.entries({ other, nobody: {} }))
+          await wrongAccount(a, platform, () => sendManager(naming(members)), what);
+        setPaceScopeForTests(`${newId()}:`);
+        expect((await sendManager(naming(paid))).kind).toBe('answered');
+        expect(world.api).toHaveLength(1);
+        // Staff took the payer away: the same request is refused.
+        await putManager(platform);
+        world.reset();
+        await wrongAccount(a, platform, () => sendManager(naming(paid)), 'nobody configured');
+      }
+    }, 60_000);
+
+    it('sends nothing more once staff changed who pays, also after a refused token', async () => {
+      const s = CALLS.find((c) => labelOf(c) === 'meta createAccount') as Sample;
+      const body = JSON.stringify({
+        ...JSON.parse(String(s.request.body)),
+        ...{ invoice: true, invoice_group_id: '8001' },
+      });
+      await putManager('meta', { billingId: 'group:8001' });
+      world.reset();
+      world.onApi = async () => {
+        await putManager('meta', { billingId: 'group:8002' });
+        return reply(401, {});
+      };
+      const answer = await sendManager(inputOf(s, { request: { ...s.request, body } }));
+      expect(answer).toMatchObject({ kind: 'not_sent', reason: 'paced' });
+      expect(world.api).toHaveLength(1);
+    }, 30_000);
+
     it('refuses a target that is missing, another one, not owned or that throws', async () => {
       const named = CALLS.filter((s) => targetOf(s) !== undefined);
       expect(named.map(labelOf)).toEqual([
@@ -1113,7 +1166,7 @@ describe('with a row of our manager', () => {
       expect(await managerOf('meta')).toEqual(made);
       setFakeWire(null);
       expect(await managerOf('meta')).toBeNull();
-      await putManager('meta');
+      await putManager('meta', { billingId: 'billing-1' });
       const ready = { externalId: MANAGERS.meta, billingId: 'billing-1' };
       expect(await managerOf('meta')).toEqual(ready);
       setFakeWire(fake);

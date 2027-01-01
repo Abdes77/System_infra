@@ -175,6 +175,7 @@ describe('workflowStarterStep', () => {
       ...base,
       type: 'email',
       to: [],
+      sendToUnconfirmed: false,
       subject: STEP_INPUT.subject,
       body: STEP_INPUT.body,
     });
