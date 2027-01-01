@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:30:48Z",
   "runner": "01LiNex3ARMrAVw49bsmMtTQ",
   "lean": true,
-  "current": {
-    "id": "TS7ES02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "dfaccfdbebb691265c5e7ab6503f5f4271d50826",
-    "issued": false,
-    "issued_at": "2027-01-01T01:59:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7ES01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TS7ES02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T02:58:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7ES02c": {
       "status": "todo",
@@ -183,5 +178,6 @@
   ],
   "watchdog": "trig_01NZdxK1san2QUtE4KH9KEMX",
   "runner_started_at": "2026-12-25T01:30:52Z",
-  "taken_over_at": "2026-12-31T21:22:06Z"
+  "taken_over_at": "2026-12-31T21:22:06Z",
+  "reason": "parked by chain E's chain session on 1 January 2027 (board order 1343); work goes on from 5 or 7 January, see autobuild/handoff/TS7E/HANDOVER.md"
 }
