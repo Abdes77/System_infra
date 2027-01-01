@@ -1,8 +1,8 @@
 // The archive of a workspace goes to the customer, whose admin does not get the rows about what a
 // colleague made of the app for themselves (autobuild/SPEC.md Q47.14; TUP5S09): the archive holds
-// neither the table that says who has a personal layer, nor the audit rows the log hides
-// (`hiddenFromTenant`), nor the events `personal.*`, in the plain and in the dated log tables. What
-// the log shows of the part (an admin's reset, a row without a procedure, the setting) stays. A
+// neither the table that says who has a personal layer, nor a page somebody made (TUP3S02), nor the
+// audit rows the log hides (`hiddenFromTenant`), nor the events `personal.*`, in the plain and in
+// the dated log tables. What the log shows of the part (an admin's reset, a row without a procedure, the setting) stays. A
 // restore's row and its event are in the archive as the log shows the row: without what they count
 // of the members' own things.
 import { mkdtempSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { newId } from '@erp/db/id';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { writeLayout } from '../../../server/src/personal/layouts.ts';
+import { removeOwnPage } from '../../../server/src/personal/pages.ts';
 import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
@@ -274,4 +275,71 @@ it("holds a restore's row and its event cut as the log shows the row, and any ot
       expect(manifest.replaced).toContainEqual({ table: `tenant.${table}`, column });
     }
   }
+}, 120_000);
+
+it('holds no page a member made for themselves, and says the same of it for every workspace', async () => {
+  const exported = async () => {
+    const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+    const archive = untar(await exportFile(operation.id));
+    const { leftOut, counts } = JSON.parse(
+      (archive.get('manifest.json') as Buffer).toString('utf8'),
+    ) as { leftOut: { table: string; column: string | null }[]; counts: Record<string, number> };
+    return { archive, leftOut, counts };
+  };
+  const without = await exported();
+  const [pageId, commandId, owner] = [newId(), newId(), newId()];
+  const sentinel = `own-${newId()}`;
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, 0, $6::uuid)`,
+    [
+      ws.tenantId,
+      pageId,
+      owner,
+      `${sentinel} title`,
+      JSON.stringify({ text: `${sentinel} text` }),
+      commandId,
+    ],
+  );
+  const { archive, leftOut, counts } = await exported();
+
+  // Named as left out, whole, once; and exactly so before there was a page.
+  expect(leftOut.filter(({ table }) => table === 'tenant.personal_pages')).toEqual([
+    { table: 'tenant.personal_pages', column: null },
+  ]);
+  expect(leftOut).toEqual(without.leftOut);
+  expect(Object.keys(counts)).toEqual(Object.keys(without.counts));
+  expect([...archive.keys()].filter((name) => name.includes('personal_pages'))).toEqual([]);
+  const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+  for (const word of [sentinel, pageId, commandId, owner]) expect(text, word).not.toContain(word);
+}, 120_000);
+
+it("holds nothing of a member's own change: not its audit row, its event or its row of the change feed", async () => {
+  const [pageId, owner, setting] = [newId(), newId(), newId()];
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
+     values ($1::uuid, $2::uuid, $3::uuid, 'own', '{}', 0, $4::uuid)`,
+    [ws.tenantId, pageId, owner, newId()],
+  );
+  await removeOwnPage(
+    getTenantDb(ws.tenantId),
+    { userId: owner, staffId: null, requestId: 'export-tests' },
+    personalUser(ws.tenantId, owner),
+    pageId,
+  );
+  // The control: the workspace's own setting of the part tells every member, and names nobody.
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.change_log (tenant_id, id, subject, kind)
+     values ($1::uuid, $2::uuid, 'personal', 'subject')`,
+    [ws.tenantId, setting],
+  );
+  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+  const archive = untar(await exportFile(operation.id));
+  const own = tableLines(archive, 'change_log').filter((r) => r.subject === 'personal');
+  expect(own.map((r) => [r.id, r.user_id])).toEqual([[setting, null]]);
+  const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+  for (const word of [owner, pageId]) expect(text, word).not.toContain(word);
 }, 120_000);

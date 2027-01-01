@@ -40,6 +40,7 @@ export const REMOVALS: Readonly<Record<string, string>> = {
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
   personal_layouts: 'personal.changed',
+  personal_pages: 'personal.changed',
   tax_registrations: 'finance.tax.registration.remove',
 };
 

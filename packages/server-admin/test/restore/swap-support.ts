@@ -378,6 +378,7 @@ export const VERSIONED = [
   'module_settings',
   'org_units',
   'personal_layouts',
+  'personal_pages',
   'records',
   'records_v2',
   'rt_sample',

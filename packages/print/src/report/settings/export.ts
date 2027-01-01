@@ -1,7 +1,7 @@
 // Settings of `report.export` (design part 10, 4.3, feature `reports.export`): the formats the
 // page offers and the paper of its PDF. The block prints nothing.
 import { z } from 'zod';
-import { labeller, type PrintSettingsDef, parseWith } from '../../blocks/settings/common.ts';
+import { firstVersion, labeller } from '../../blocks/settings/common.ts';
 
 const label = labeller('report.export');
 
@@ -25,10 +25,8 @@ export const exportSettings = z.object({
 });
 export type ExportSettings = z.output<typeof exportSettings>;
 
-export const exportSettingsDef = {
-  type: 'report.export',
-  version: 1,
-  feature: REPORT_EXPORT_FEATURE,
-  settings: exportSettings,
-  migrate: parseWith(exportSettings),
-} satisfies PrintSettingsDef<ExportSettings>;
+export const exportSettingsDef = firstVersion(
+  'report.export',
+  REPORT_EXPORT_FEATURE,
+  exportSettings,
+);

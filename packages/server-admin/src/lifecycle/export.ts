@@ -47,10 +47,12 @@
 // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
 // to the customer, whose admin does not get these rows in the log either. Left out are the audit
 // rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
-// name a member; the tables that say who has such a layer and how they arranged the app are out
+// name a member; the tables that say who has such a layer, how they arranged the app and which pages
+// they made are out
 // whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
-// A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+// A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
+// serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //

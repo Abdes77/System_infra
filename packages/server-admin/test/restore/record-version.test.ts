@@ -17,7 +17,8 @@
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
-//   of the playbook, a website source, a member's own layout), which leave no version in their table: they come back above it too.
+//   of the playbook, a website source, a member's own layout, a page somebody made for themselves),
+//   which leave no version in their table: they come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
@@ -47,6 +48,7 @@ import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
 import { dropLayouts, writeLayout } from '../../../server/src/personal/layouts.ts';
+import { removeOwnPage } from '../../../server/src/personal/pages.ts';
 import {
   readScheduleSettings,
   ScheduleSettingsConflictError,
@@ -246,6 +248,7 @@ let s: RestoreTestTenant;
 const oldSource = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
 const projectId = newId();
+const pageId = newId();
 /** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
@@ -260,6 +263,8 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.knowledge_sources where tenant_id = $1::uuid
        union all select 'personal_layouts', version::int, layout -> 'root' -> 'order' ->> 0
          from tenant.personal_layouts where tenant_id = $1::uuid
+       union all select 'personal_pages', version::int, title
+         from tenant.personal_pages where tenant_id = $1::uuid
        union all select 'tax_registrations', version::int, vat_number
          from tenant.tax_registrations where tenant_id = $1::uuid
        order by 1`,
@@ -307,8 +312,8 @@ async function seedRemovable(): Promise<void> {
       [g.tenantId, sourceId],
     );
     await q(
-      `insert into tenant.personal_users (tenant_id, user_id, has_layout)
-       values ($1::uuid, $2::uuid, true)`,
+      `insert into tenant.personal_users (tenant_id, user_id, has_layout, has_pages)
+       values ($1::uuid, $2::uuid, true, true)`,
       [g.tenantId, g.ownerId],
     );
     await q(
@@ -326,6 +331,11 @@ async function seedRemovable(): Promise<void> {
          (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
        values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', 'SE556000000001', '2026-01-01')`,
       [g.tenantId, registrationId, entityOfG],
+    );
+    await q(
+      `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
+       values ($1::uuid, $2::uuid, $3::uuid, 'at the point', '{}', 0, $4::uuid)`,
+      [g.tenantId, pageId, g.ownerId, newId()],
     );
     // Deleted below by nobody's change: only the snapshot knows its version.
     await q(
@@ -358,6 +368,7 @@ async function changeAndRemove(): Promise<void> {
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },
   );
+  await removeOwnPage(db, actor, personalUser(g.tenantId, g.ownerId), pageId);
   const owner = personalUser(g.tenantId, g.ownerId);
   for (const text of ['changed', 'changed twice']) {
     await ownLayout((tx) => writeLayout(tx, owner, 'navigation', menuFrom(text)));

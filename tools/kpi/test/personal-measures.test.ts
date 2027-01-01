@@ -16,6 +16,14 @@ import {
 } from '../personal/kup7.mjs';
 import { BROWSER_CASES, kup8Reading, WAYS } from '../personal/kup8.mjs';
 import {
+  FULL_CALLS,
+  kup10Reading,
+  LEAST_HIDDEN,
+  P95_MAX_MS,
+  PAGES,
+  ROUND_COUNT,
+} from '../personal/kup10.mjs';
+import {
   FULL,
   kup13Reading,
   PLACES,
@@ -377,6 +385,66 @@ describe('KUP8, the way off', () => {
     const never = tries();
     delete (never[8] as Try).seen.caller;
     expect(() => kup8Reading({ tries: never, cases: cases() })).toThrow('caller never saw');
+  });
+});
+
+describe('KUP10, own pages after a right was taken away', () => {
+  const rounds = () =>
+    Object.fromEntries(Array.from({ length: ROUND_COUNT }, (_, i) => [`round ${i}`, 60]));
+  const found = (over: object = {}) => ({
+    answers: PAGES * 2,
+    hidden: LEAST_HIDDEN,
+    empty: 50,
+    leaks: 0,
+    hiddenSorts: 0,
+    missing: 0,
+    failures: [] as string[],
+    rounds: rounds(),
+    ms: { pages: steady(PAGES, 20), full: steady(FULL_CALLS, 40) },
+    ...over,
+  });
+  const timed = (pages: number[], full: number[]) => found({ ms: { pages, full } });
+
+  it('measure KUP10: passes with nothing wrong and up to 150 ms, each count and more time miss', () => {
+    expect(P95_MAX_MS).toBe(150);
+    expect(kup10Reading(found())).toMatchObject({ value: 40, pass: true });
+    for (const over of [
+      { leaks: 1 },
+      { hiddenSorts: 1 },
+      { missing: 1 },
+      { failures: ['the full page'] },
+    ]) {
+      expect(kup10Reading(found(over)).pass, JSON.stringify(over)).toBe(false);
+    }
+    const fast = steady(PAGES, 20);
+    expect(kup10Reading(timed(fast, steady(FULL_CALLS, 150))).pass).toBe(true);
+    expect(kup10Reading(timed(fast, steady(FULL_CALLS, 150.1))).pass).toBe(false);
+    expect(kup10Reading(timed(steady(PAGES, 150.1), steady(FULL_CALLS, 20))).pass).toBe(false);
+  });
+
+  it('measure KUP10: the full page has a p95 of its own, its 95th value of 100', () => {
+    // Six slow calls of the full page: in no p95 over all 600, but in that of its hundred.
+    const six = [...steady(94, 20), ...steady(6, 900)];
+    expect(kup10Reading(timed(steady(PAGES, 20), six))).toMatchObject({ value: 900, pass: false });
+    const five = [...steady(95, 20), ...steady(5, 900)];
+    expect(kup10Reading(timed(steady(PAGES, 20), five))).toMatchObject({ value: 20, pass: true });
+    const many = [...steady(474, 20), ...steady(26, 900)];
+    expect(kup10Reading(timed(many, steady(FULL_CALLS, 20))).pass).toBe(false);
+  });
+
+  it('measure KUP10: too little looked at is no reading', () => {
+    expect(() => kup10Reading(found({ answers: PAGES - 1 }))).toThrow('499 answers');
+    expect(() => kup10Reading(found({ hidden: LEAST_HIDDEN - 1 }))).toThrow('299 pages');
+    const blind = { ...rounds(), 'round 3': 0 };
+    expect(() => kup10Reading(found({ rounds: blind }))).toThrow('hidden: round 3');
+    const { 'round 0': _, ...six } = rounds();
+    expect(() => kup10Reading(found({ rounds: six }))).toThrow('6 rounds of 7');
+    expect(() => kup10Reading(timed(steady(PAGES - 1, 1), steady(FULL_CALLS, 1)))).toThrow(
+      '499 and 100 timed calls',
+    );
+    expect(() => kup10Reading(timed(steady(PAGES, 1), steady(FULL_CALLS - 1, 1)))).toThrow(
+      '500 and 99 timed calls',
+    );
   });
 });
 

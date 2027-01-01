@@ -47,6 +47,7 @@ export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
+export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
 export {
   loadPersonalCode,
   type PersonalLayer,

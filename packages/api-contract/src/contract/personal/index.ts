@@ -4,5 +4,6 @@
 // exist. A file for each part of the layer.
 import { admin } from './admin.ts';
 import { layout } from './layout.ts';
+import { pages } from './pages.ts';
 
-export const personal = { admin, layout };
+export const personal = { admin, layout, pages };

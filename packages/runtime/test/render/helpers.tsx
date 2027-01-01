@@ -16,6 +16,7 @@ import type {
   ResolvedPage,
 } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -189,6 +190,8 @@ export interface MountedApp {
   go(href: string): Promise<void>;
   /** Gives the app what the user has made for themselves by now. */
   arrange(personal: PersonalLayer): Promise<void>;
+  /** Another configuration while the app is open, as after a publish. */
+  configure(next: ResolvedConfig): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -210,6 +213,7 @@ export async function mountApp(
     registry?: BlockRegistry;
     /** What the user made of the app for themselves. */
     personal?: PersonalLayer;
+    queryClient?: QueryClient;
     /** Draws something around the whole runtime, its drawer and window included. */
     around?: (app: ReactNode) => ReactNode;
   } = {},
@@ -224,7 +228,10 @@ export async function mountApp(
   let setHref: (href: string) => void = () => {};
   let setPersonal: (personal: PersonalLayer) => void = () => {};
 
+  let setConfig: (next: ResolvedConfig) => void = () => {};
   function Harness() {
+    const [shown, setShown] = useState(cfg);
+    setConfig = setShown;
     const [location, setLocation] = useState(href);
     const [personal, setLayer] = useState(options.personal);
     setHref = setLocation;
@@ -236,13 +243,14 @@ export async function mountApp(
     }, []);
     const app = (
       <AppRuntime
-        config={cfg}
+        config={shown}
         registry={registry}
         api={api}
         location={location}
         navigate={go}
         fallback={<p>loading</p>}
         {...(personal ? { personal } : {})}
+        {...(options.queryClient ? { queryClient: options.queryClient } : {})}
       >
         {options.children}
       </AppRuntime>
@@ -264,6 +272,10 @@ export async function mountApp(
     },
     async arrange(to) {
       await act(async () => setPersonal(to));
+      await settle();
+    },
+    async configure(next) {
+      await act(async () => setConfig(next));
       await settle();
     },
     async unmount() {

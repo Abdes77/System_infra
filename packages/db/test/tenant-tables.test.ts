@@ -152,6 +152,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
   // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   // TUP1S05 adds `personal_layouts` as `restore`: how a user arranged the app, with that row.
+  // TUP3S02 adds `personal_pages` as `restore`: the pages users made for themselves.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -166,10 +167,11 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(81);
   });
 
-  it('has 69 restore, 76 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(69);
+  it('has 70 restore, 76 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(70);
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     expect(TENANT_TABLES.personal_layouts).toEqual({ restore: 'restore' });
+    expect(TENANT_TABLES.personal_pages).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(76);

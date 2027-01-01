@@ -27,7 +27,7 @@ export function pictureFolder(track: string): string {
 }
 
 /** Waits until nothing moves: the fonts are there and every transition has ended. */
-async function still(page: Page): Promise<void> {
+export async function still(page: Page): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
     const ending = document

@@ -3,5 +3,6 @@
 // only an admin's reset (admin.ts) goes on to another member's.
 import { admin } from './admin.ts';
 import { layout } from './layout.ts';
+import { pages } from './pages.ts';
 
-export const personal = { admin, layout };
+export const personal = { admin, layout, pages };
