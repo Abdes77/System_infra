@@ -382,6 +382,25 @@ export const consultancy: SiteDoc = {
           },
         },
         {
+          id: 'contact-form',
+          part: 'form',
+          variant: 'simple',
+          facts: [],
+          content: {
+            title: { en: 'Or write to us here', sv: 'Eller skriv till oss här' },
+            intro: {
+              en: 'What kind of building is it, how large, and what makes you think of it now?',
+              sv: 'Vad är det för byggnad, hur stor är den och varför tänker du på den just nu?',
+            },
+            message: true,
+            button: { en: 'Send to the office', sv: 'Skicka till kontoret' },
+            thanks: {
+              en: 'Thank you. Your message has reached the office, and one of the four of us will read it.',
+              sv: 'Tack. Ditt meddelande har kommit fram till kontoret och läses av en av oss fyra.',
+            },
+          },
+        },
+        {
           id: 'contact-area',
           part: 'area',
           variant: 'tags',
