@@ -7,7 +7,7 @@ No code changes in this step.
 
 ## Read
 
-- autobuild/SPEC.md (Q40.527); autobuild/steps/DIFFERENCES.md; the reports of all steps before in autobuild/reports/ (TIMPCS01 to TIMPCS08, with 04a, 06a, 07a) and their reviews
+- autobuild/SPEC.md (Q40.527); autobuild/steps/DIFFERENCES.md; the reports of all steps before in autobuild/reports/ (TIMPCS01 to TIMPCS08, with 04a, 06a, 07a, 07b) and their reviews, and the independent review autobuild/reports/TIMPC.fable-review.md
 - packages/server/src/intake/{setup,setup-wishes,setup-settle,template-setup}.ts; packages/api-contract/src/contract/intake/setup.ts
 - docs/ARCHITECTURE.md: "Set-up proposals of an import (track TIMPCB)"; docs/BUILD_REPORT.md: the last section (the model); docs/KPI_LOG.md: the last five rows
 
@@ -33,7 +33,7 @@ Then the documents:
 
 - **docs/ARCHITECTURE.md**, a new last section `## The set-up of an import project (track TIMPC)`, 50 to 80 lines: the way of a client call by call, with what it does at each refusal and after a cut; the table and why its lock is `revision`; what the person sees and what `setupOps` sees; the order in `ops`;
   settling, the versions and `undo`; what a restore does to it; the hints of a template; the limits; what is left to TIMPS (reads `leaveOut`), TIMPVW (fills source info), TIMPCW (`no_setting_yet`).
-- **docs/BUILD_REPORT.md**, a new last section `## Final build, track TIMPC`: one paragraph; steps; commands with results you read yourself; measures (K1, K2, KIMP44; the others "not run", with the reason); what is not verified, with **the load with `leaveOut`** by name (Q40.521: TIMPS proves it); findings of TIMPCS08 and their state.
+- **docs/BUILD_REPORT.md**, a new last section `## Final build, track TIMPC`: one paragraph; steps; commands with results you read yourself; measures (K1, K2, KIMP44; the others "not run", with the reason); what is not verified, with **the load with `leaveOut`** by name (Q40.521: TIMPS proves it); findings of the independent review and of TIMPCS08 and their state (the client of the way back sends `expectedVersion` since TIMPCS08).
   Of the whole verify say that GitHub's run on the commit of this step is read by the gate of its review. The first cell of a row is never a bare suite, KPI or
   requirement id (`node tools/checks/report.mjs` reads such rows): write "`pnpm verify`", "KIMP44 the whole way".
 - **docs/KPI_LOG.md**: rows for K1, K2 and KIMP44 with date, `TIMPCS09`, the printed reading and the command.

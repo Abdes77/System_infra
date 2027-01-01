@@ -1,10 +1,10 @@
-# TIMPC: where it stands (31 December 2026, 20:00 UTC, chain F)
+# TIMPC: where it stands (1 January 2027, 02:15 UTC, chain F)
 
 - Built on `claude/final-build-timpc-f`, draft pull request 338, which takes the place of 290. Never merged by us; chain F's chain session merges.
-- 11 of 13 steps are closed (S01 to S07b). Open: S08 (repairs and proofs after the independent review), S09 (acceptance, documents), then the closing (`autobuild/CHAIN.md`, step 6).
+- 12 of 13 steps are closed (S01 to S08). Open: S09 (acceptance, documents), then the closing (`autobuild/CHAIN.md`, step 6).
 - S07b's whole run was local (6,840 s, exit 0). `apps/client/test/shared-sign-in.test.tsx` was red once in it and green when repeated; it is not of this track and was reported to the chain session.
 - The required review on Fable is done: `autobuild/reports/TIMPC.fable-review.md` (high 0, medium 0, low 3). No second one is owed.
-- After S07b main ebb138158a is merged (with `expectedVersion` of `builder.rollback`); static, focused tests and K1 follow with S08.
+- After S08 main 07ecfa14fa (bundle 22) is merged; static and 1,179 focused tests are green. S08's whole run was local (exit 0); `restore/swap.test.ts` was red once in it (the order of two stored rows its test needs) and green when repeated, and `lifecycle/archive.test.ts` was red at the turn of the month (repaired in bundle 22).
 - No hourly check-in exists: the permission control refused it, and it was not set another way.
 - Clashes with TIMPS, TIMPS2, TIMPSC and TIMPVW stand in the review; a merge by hand of `savePlan` is expected with TIMPSC.
 - Go on with: `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:migrate`, `node autobuild/ab.mjs takeover`, `node autobuild/ab.mjs start`; then the printed agent with the printed prompt.
