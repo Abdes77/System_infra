@@ -401,7 +401,11 @@ export interface ExportSource {
     | { more: Record<string, unknown> }
   >;
   /** The tenant database the rows are read from (read only). */
-  tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
+  tenantDb(
+    tenantId: string,
+    state: Record<string, unknown>,
+    operationId: string,
+  ): Pick<TenantDb, 'read'>;
   /**
    * Removes what `open` made; idempotent, also for a state of a source never opened.
    * `operationId` lets a source find what an `open` made whose state was never kept (a cancel
@@ -642,7 +646,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       await save();
     };
     const mtime = () => Math.floor(Date.parse(c.exportedAt as string) / 1000);
-    const db = () => source.tenantDb(tenantId, c.source);
+    const db = () => source.tenantDb(tenantId, c.source, operation.id);
     const shapes = new Map<string, TableShape>();
     // The lines of the entry being made; its memory serves every entry of the slice.
     const entry = new LineBuffer();

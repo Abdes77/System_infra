@@ -17,10 +17,15 @@
 // (`endDeletions`): the automatic one that waits for its day, and one that staff asked for. Its notice
 // to the customer is not taken back here (docs/RUNBOOK.md); a later closing makes a new one with a new
 // notice. The retention row and an export under way stay as they are.
+//
+// The closing set the subscriptions to end with their paid period. That is taken back after the commit
+// (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
+// and what Stripe does not do at once the hourly part does. The answer says what became of them.
 import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { NOT_CLOSED } from '../lifecycle/auto.ts';
+import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
 import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
@@ -208,6 +213,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
     const endedDeletion = await endDeletions(tx, input.tenantId);
     if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
+    await askForTakingBack(tx, input.tenantId, context.staff.staffId);
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {
@@ -221,11 +227,16 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     return tenant;
   });
   await sendWaitingEvents(input.tenantId);
+  const subscription = await subscriptionAfterOpening(
+    input.tenantId.toLowerCase(),
+    context.staff.staffId,
+  );
   return {
     id: input.tenantId.toLowerCase(),
     name: opened.name,
     subdomain: opened.subdomain,
     status: 'active' as const,
     planKey: opened.plan_key,
+    ...(subscription ? { subscription } : {}),
   };
 });

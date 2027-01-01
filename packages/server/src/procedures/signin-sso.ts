@@ -32,10 +32,18 @@
 // the groups, and every role anybody of the workspace holds, since whoever holds the token can take
 // each of them (it deactivates its holder, or names them as a user of the directory while the map
 // decides roles). So a lesser admin strips and removes nobody greater through a token of their own,
-// as `members.remove` refuses it.
+// as `members.remove` refuses it. A map that gives units or groups, and a token while it does, are
+// asked what `org.membershipSet` is asked for one member (permissions.md §2.15), for the roles anybody
+// holds or the map gives: `exceeds_own_rights` at `entries` and at `roleIds`.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
-import { type Coverage, type Delegation, withCoverage } from '../delegation.ts';
+import {
+  type Coverage,
+  type Delegation,
+  MOVED_BY_TARGET,
+  rolesOfAnybody,
+  withCoverage,
+} from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   listDirectoryGroups,
@@ -171,15 +179,38 @@ function checkRoleTargets(
 /** Throws `exceeds_own_rights` for each role given or taken that is not covered. */
 function assertCovers(
   { uncovered }: Coverage,
-  { given = [], taken = [] }: { given?: readonly string[]; taken?: readonly string[] },
+  {
+    given = [],
+    taken = [],
+    mapped = [],
+  }: { given?: readonly string[]; taken?: readonly string[]; mapped?: readonly string[] },
+  places?: Coverage['joining'],
 ): void {
+  // One person may get all that the map gives, and what it gave before.
+  const beside = [...given, ...taken, ...mapped];
   // Asked one by one: a role moved from one group to another is given and taken.
   const issues = [
-    ...uncovered({ before: [], after: given }),
-    ...uncovered({ before: taken, after: [] }),
+    ...uncovered({ before: [], after: given }, places, beside),
+    ...uncovered({ before: taken, after: [] }, places, beside),
   ];
   const byPath = new Map(issues.map((issue) => [issue.path, issue]));
   if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
+}
+
+/**
+ * Throws `exceeds_own_rights` at `path` unless the caller may put whoever holds the roles `held`, all
+ * of them, into any unit or group of `kinds` and out of it (permissions.md §2.15). Whom the directory
+ * names is not known here: it can be anybody, so every role somebody holds is asked for.
+ */
+function assertMayMove(
+  coverage: Coverage,
+  kinds: Iterable<MapEntry['targetKind']>,
+  held: readonly string[],
+  path: string,
+): void {
+  const changes = new Set([...kinds].flatMap((kind) => MOVED_BY_TARGET[kind]));
+  if (changes.size === 0 || coverage.mayMove(held, changes)) return;
+  throw new ValidationError([{ path, code: 'exceeds_own_rights' }]);
 }
 
 export const signinCompany = {
@@ -249,7 +280,7 @@ export const signinCompany = {
         saveSsoConnection(t.db, t.actor, input, async (ids, tx) => {
           const coverage = tx ? await inside(tx) : before;
           const given = checkRoles(t, coverage.delegation, ids, errors);
-          assertCovers(coverage, { given });
+          assertCovers(coverage, { given }, coverage.joining);
           return given;
         }),
       );
@@ -293,12 +324,16 @@ export const signinCompany = {
           // What the token's holder can give (the map) and take (whatever anybody holds).
           const map = await readMap(tx);
           const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
+          const held = await rolesHeld(tx);
           assertCovers(coverage, {
             // A map may name a role that is gone, or whose id is a portal role by now, which gives
             // nothing (`recomputeMembers`). Asked of the version held, not of the request's own.
             given: [...new Set(given)].filter((id) => coverage.delegation.memberRoles.has(id)),
-            taken: await rolesHeld(tx),
+            taken: held,
           });
+          // Whoever holds the token says who is in which directory group, so in which unit too.
+          const kinds = map.map((e) => e.targetKind);
+          assertMayMove(coverage, kinds, await rolesOfAnybody(tx), 'roleIds');
         }),
       );
     }),
@@ -329,7 +364,12 @@ export const signinCompany = {
           t.actor,
           input.entries,
           (wanted) => checkRoleTargets(t, delegation, wanted, errors),
-          async (change, tx) => assertCovers(await inside(tx), change),
+          async (change, tx) => {
+            const coverage = await inside(tx);
+            assertCovers(coverage, change);
+            const held = [...(await rolesOfAnybody(tx)), ...change.mapped];
+            assertMayMove(coverage, change.kinds, held, 'entries');
+          },
         ),
       );
       await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });

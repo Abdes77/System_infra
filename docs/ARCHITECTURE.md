@@ -2740,6 +2740,18 @@ Since this track there are also named actions, and a fourth file,
   (`changedFieldValues`), not for the staff API. On a record
   type that the same publish creates, that no version ever held and nobody else wrote a record of
   (`neverHeld`, `typesWrittenByOthers`), `config.edit.data` counts as the four actions.
+- **What a role opens by its id** (repairs 15; permissions.md §2.16). A data source, a workflow with a
+  button and an approval list roles, which no body shows: `packages/server/src/role-openings.ts` says
+  what each kind of object and each step opens, and the same check asks it. A new kind of object or
+  step does not compile until it is listed there.
+- **Units and groups** (repairs 15; permissions.md §2.15). `org.membershipSet`, `org.groupMembersSet` and
+  `org.unitSave` with another parent run through `withMoves` (`packages/server/src/delegation.ts`): the
+  store (`packages/permissions/src/server/org.ts`) says whom the write moves, `coversMovedMember` whether
+  the caller holds on every record what their roles then give. Beside it a role over units, groups or
+  colleagues is given and taken by where its holder is (`placesIn`, `coversPlacedRole`). A workspace whose roles name no unit,
+  group or colleague is asked nothing.
+- **A new door.** `packages/server/test/procedures/delegation-doors.test.ts` lists every procedure that
+  manages members or is told a role, a unit or a group; one that is not listed fails it.
 - **`last_admin`.** Nobody may leave a workspace without a member who holds `manageMembers`: decided on
   assignment, removal and publish under one lock per tenant (`lockRoleAssignments`,
   `membersHolding`). Under the same lock roles are written only for a membership that exists
@@ -3273,7 +3285,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
 | `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
 | `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
-| `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
+| `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; `create`, `update`, `rotateSecret` and `resume` ask `manageMembers` again in the write's transaction; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
@@ -3469,7 +3481,8 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - Sign-in from the browser: `POST /api/auth/email-otp/send-verification-otp` emails a six-digit
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
-  page does both, and `POST /api/auth/sign-out` ends the session.
+  page does both, and `POST /api/auth/sign-out` ends the session (never refused for a count; a page goes on
+  only after its `200`, `@erp/ui/sign-out`).
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
@@ -3625,7 +3638,9 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
   `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when
-  a person forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+  a person forgave it), `customer.subscription.updated` and `customer.subscription.deleted`, and those of
+  the revenue (below). `docs/HUMAN_TODO.md` item 5.3 names all of them for the endpoint at Stripe, and a
+  test keeps it equal to `HANDLED_EVENTS`.
 - A payment event is processed once, and counts as processed only when its work is done. A row
   in `platform.billing_events` means done. In front of it stands
   `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
@@ -4336,7 +4351,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again), `restore_source_refused` (critical, a restore of the last 7 days whose stored reference named a copy that is not its own). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ### The staff's view of the registry (track TS6B)
 
@@ -7508,7 +7523,7 @@ A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind
 | `POST /api/inbox/widget/messages` | a text (at most 2,000 characters), an upload start (signed direct upload, at most 3 pending files per session) or a sent file |
 | `GET /api/inbox/widget/messages?after=` | the session's own conversation: stored visitor messages and sent replies, at most 100 per call |
 
-The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
+The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. While the billing state takes `inbox.core` or `inbox.widget` away, every call that would else be answered gets a readable `403` (code `FORBIDDEN`, the text "The chat is closed right now. Please try again later.") and writes nothing; what was refused before (unknown key, another site, a dead token) is refused as before. The client has the error code and the status `closed` for it and makes no further call until the visitor tries again. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
 
 An upload start counts as one of the 30 messages. It is refused, with the one refusal of these routes, when the workspace has no room for it under its storage limit (`visitorRoom` of `inbox/storage.ts`, TINB4S08g): asked in the change that writes the file's row, before the row and the link, under a lock of the workspace, with the uploads of all visitors that were started and not sent counted in. So starts never pass the limit together. Where the limits only observe there is no lock, and what they observe is counted after the change. The attachments of messages do not count unsent uploads, and an upload is not asked for again when it is sent, because a message is never refused for that: so the limit can be passed by at most the unsent uploads of all visitors together, which had room when the last of them started. An upload that is never sent holds its room for other visitors' uploads until `files.sweep` ends it, more than 24 hours after its start; visitors can write all the while, and the attachments of messages are not affected. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
 
@@ -7556,7 +7571,7 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
   - A merge carries no fact an assessment wrote (the kept lead is assessed again), except a name nobody confirmed, which a kept lead without a name gets with its mark. A marked value of the kept lead gives way to one of the merged lead that has no mark. The merged record keeps its facts with their marks: step 4 makes its row anew with those and nothing else, which step 7 does not count as something left.
   - Shown by `inbox.leads.assessment.get` as `unconfirmed`: keys of `values`, so a field hidden from the caller is not named. It says something about who wrote, so it goes with the messages, as `senderProven` does (TINB4S08j): null, "not told", for a caller who may read no message or from whom their text is hidden. Never an empty list, which would say that every fact is confirmed. `hidesText` of `inbox/leads.ts` is the one question for both: the caller's own store refuses it or not (`docs/contracts/permissions.md` §3.1, §3.5). It names no message that exists, is asked of every lead alike and before any mark is read, so neither the null nor its time tells that there is a mark. Who may read some messages only is refused nothing and gets the list, also of a lead with none of their messages: a null there would tell of a message they may not read.
 - **The reasons hold no value** (TINB4S08j). The texts of `lead.assess.*` that an assessment writes to the lead (`reasons`, `missing`) or answers (`area.why`) name the criterion ("The budget is below the business's minimum.") and never an amount, a minimum, a place, a postcode, a state or a radius: `reasons` is a field of its own, read by members from whom the fact's field or the qualification settings are hidden, also on a shared screen and its copy. A text may be filled with another built-in text only; `rules.test.ts` goes over every one.
-- **No contact detail.** A marked phone number, address or name goes nowhere by itself. The readers of the lead's record: `readContext` of `inbox/ai/reply/generate.ts` gives the booking tools null for each (the booking's `customer_*` fields, and from there the calendar event), gives a turn that may have those tools no marked name, and leaves them out of `leadKeys`, but for the writer's own address, where the reply goes. Replies are sent to the identity's own address, never to a field of the lead (`inbox/send/prepare.ts`). The ingest, the send job and the merge write the record and send nothing. Outside these, a workflow a company builds itself: its `email` step has the setting `sendToUnconfirmed` (keeper repairs 14). It is `false` on every step made since (`withNewSteps` of `@erp/config`, asked by each door that takes draft operations); then an address nobody confirmed is left out and the step's output says `unconfirmed` (`workflows/unconfirmed.ts`). Judged by the address, among the leads and conversations the run can come to, read with the inbox's own store: a person of them whom no email proved writes from it, it is a lead's email and marked, or the inbox wrote it to a lead whose email still has its mark. Never one a lead has as its confirmed email, a proven person of them writes from, or the step's formula names itself. What a text says (a name, a sentence) is nobody's address here. While a mail that proves its sender is being taken in the step is retried. A step without the setting is older than it and sends to any address its formula reads, as before. The setting is the `email` step's alone. Nobody is told of the mark who sees the value elsewhere than in the assessment: lists and details, a CSV export, a screen shared by a link and its copy on paper (`share/page.ts`, `share/copy.ts`) show a marked phone number, address or name as any other value, to the people whose rights show them the field.
+- **No contact detail.** A marked phone number, address or name goes nowhere by itself. The readers of the lead's record: `readContext` of `inbox/ai/reply/generate.ts` gives the booking tools null for each (the booking's `customer_*` fields, and from there the calendar event), gives a turn that may have those tools no marked name, and leaves them out of `leadKeys`, but for the writer's own address, where the reply goes. Replies are sent to the identity's own address, never to a field of the lead (`inbox/send/prepare.ts`). The ingest, the send job and the merge write the record and send nothing. Outside these, a workflow a company builds itself: its `email` step has the setting `sendToUnconfirmed` (keeper repairs 14). It is `false` on every step made since (`withNewSteps` of `@erp/config`, asked by each door that takes draft operations); then an address nobody confirmed is left out and the step's output says `unconfirmed` (`workflows/unconfirmed.ts`). Judged by the address, among the leads and conversations the run can come to, read with the inbox's own store: a person of them whom no email proved writes from it, it is a lead's email and marked, or the inbox wrote it to a lead whose email still has its mark. So does an address a website visitor typed, into the start form or the chat: it has no mark, as the AI books for the visitor with it in their own chat, and is told by whose key it is (`unconfirmedFields` with `visitors`; not when a verified person of the lead gave it too). Never one a lead has as its confirmed email, a proven person of them writes from, or the step's formula names itself. What a text says (a name, a sentence) is nobody's address here. While a mail that proves its sender is being taken in the step is retried. A step without the setting is older than it and sends to any address its formula reads, as before. The setting is the `email` step's alone. Nobody is told of the mark who sees the value elsewhere than in the assessment: lists and details, a CSV export, a screen shared by a link and its copy on paper (`share/page.ts`, `share/copy.ts`) show a marked phone number, address or name as any other value, to the people whose rights show them the field.
 - **Later mails.** An unproven email that arrives when the lead already is a verified person's gives nothing: it is on the conversation for the members, starts no assessment and is not read by one.
 - **The proof beside a message.** `inbox.leads.timeline`, `inbox.messages.list` and `inbox.messages.send` give `senderProven` with each message: true or false for a stored incoming email of a mailbox whose provider's word is believed; null for every other message, one still `staged`, one from before 3618, and an email of any other mailbox (`senderProof` of `email/sender-proof.ts`, the one definition; the column holds null then). It is read only for messages the caller's store returned (`messageFacts` of `inbox/leads.ts`), and is null for a caller from whom the text of messages is hidden (TUI17, `hidesText`, which `unconfirmed` of an assessment asks too). Whoever acts on the column takes null as not proven: `provenMailSql`, `leadIsTheirs`, `messageStates`, `toUnverified` and the start word of the ingest.
 - **Still open.** An unproven email is on the lead as before: it is in the lead's timeline, its unread count, `last_message_*`, and in the history of a reply turn without booking tools, unless it is a stranger's in a person's thread (`strangerMailSql`, TINB4S08f): that is in no reply turn's history and in no assessment.
@@ -9921,6 +9936,15 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **The server gate.** `packages/server/src/middleware/tenant-state.ts` reads `billing_state` through the shared reader `runtimeReaderWith` of `packages/server/src/middleware/runtime.ts` (30 s cache per tenant, dropped by `noteBillingChange`; the portal API uses the same reader with the same allowance, `portalRuntimeReader` of `packages/server/src/portal/app.ts`, so a feature off for a tenant is off on the portal host too) and applies two pure functions of `packages/server/src/middleware/allowance.ts` (re-exported by `packages/server/src/billing/state.ts`; outside `billing/` because tenant mail, which the portal bundle loads, uses them): `applyTrial` (in `trialing`, the offer's `trial_features_off` are removed and its `trial_limits` laid over the limits) and `applyReadOnly` (in `restricted`, when the policy has `readonly_features`, only those features stay, plus the lock-exempt ones: `LOCK_EXEMPT_FEATURES`, computed from the tenant contract, today `core`, and `billing.self_service` once it holds a lock-exempt procedure). A computed state `closed` gives `status: 'closed'`, so the request path answers NOT_FOUND at once. `tenantAllowance` (same file) applies the same rules outside the request path (tenant mail limits). `me.get` and `billing.status` carry `state` and `trialEndsAt`. A trial cannot add a custom domain (`domains.custom` is off by default in an offer).
 
+**Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid, to an end from the present one to 365 days from now; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`), except the Plans pages below.
+**The rule at the open doors** (repairs 20 of chain E, 1 January 2027). A door without a session follows the billing state too, by who begins:
+
+- **What a stranger begins by hand is refused** while a feature it stands on is taken away (`tenantAllowance`). The website chat (`packages/server/src/inbox/widget/service.ts`) then starts and resumes no session, takes no message and no file, and lists nothing. The page is told that the chat is closed, and never why (`inbox_widget_closed`, next to "The website chat").
+- **What a provider delivers is recorded**, so that nothing a customer sent is lost: the message hooks (`routes/inbox-hooks.ts`), the mailbox read by `inbox.email.poll` and Calendly's hook (`routes/schedule-hooks.ts`) ask the features the plan gives (`tenant_runtime`), not the allowance; the mail events (`routes/email-events.ts`) ask only that the workspace is active. It is there when the feature is back.
+- **Nothing acts on it meanwhile**: no AI turn, no automatic answer (the confirmation of a stop word included), no assessment of the lead, no cost. The runner drops `inbox.reply` and `inbox.leads.assess` for an account that is not open, or when a trial takes the job's own feature away; when it takes only the channel's feature or `inbox.core` away, the two jobs leave the message alone themselves (`channelTakenAway`, `packages/server/src/inbox/channel-allowance.ts`), also when a merge of leads or the sweep asks for the assessment; only a member's own request (`byMember`) is made. Nothing is answered late by itself when the feature comes back: the customer's next message is answered with the earlier ones in view. A feature that is on goes on: a workflow the company built, or the copy of a booking in its calendar.
+
+Tests, one for each door: `packages/server/test/inbox/widget/closed.test.ts`, `test/inbox/billing-doors.test.ts`, `test/inbox/meta/hooks.test.ts`, `test/inbox/email/poll.test.ts`, `test/schedule/calendly-hook.test.ts`.
+
 **Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`), except the Plans pages below.
 
 **No silent overwriting of plans and offers** (TUI08S02). `Plan.version` and `TrialOffer.version` are a hash of the columns a save writes (`packages/server-admin/src/row-version.ts`; not a plan's features, limits or tenant count, not an offer's `uses`). `plans.save` takes `expectedVersion` (`new` or the version read), `trials.offers.save` takes it with `id`; it is compared under the row's lock in the transaction of the write, and a mismatch is `CONFLICT` with reason `plan_exists` or `stale`, with nothing written and no audit row. It is optional: a save without it overwrites.
@@ -9941,7 +9965,9 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
 
-**A closed workspace is opened again** (track TUI08). Closing, by the sweep or by `tenants.close`, changes `tenants.status` and `closed_at` and the stored billing state, nothing else. `tenants.reopen` (`packages/server-admin/src/procedures/reopen.ts`, `tenants.write`) sets them back under the lock of the tenant row, for the closing the person saw (`expectedClosedAt`, else `CONFLICT` `stale`), with a reason in `staff_audit` and the `override_*` columns. A card-less trial needs `until`, its new `trial_ends_at` (`tenants.get` says so: `reopen.needsUntil`), and a call with `until` needs `billing.override` as well, as `trials.extend` does; every other tenant takes none. It stores the computed state at once, because `billing_advance` closes only on a change of the stored one, and calls `rebuildPointers` for the events whose jobs the queue skipped. It locks the tenant's row first (`tenant-lock.ts`), ends the open deletion that has removed nothing (`queued`, by staff too, or `running` in `check` or `retain`) as `cancelled` `not_closed`, and answers `CONFLICT` `deletion_started` once one has begun (`removalBegun`: phase `objects` while `running` or once `filesRemoved` is in the cursor, `purge`, `platform`, of any deletion of the tenant whatever its state, or a certificate) and `restore_open` while a restore runs. A deletion that is open at that moment removes nothing any more: phase `objects` begins with a checkpoint, which waits for the row lock of the opening and then finds the operation ended. One that `tenants.delete` would make between that and the commit waits (`createOperation` takes no lock on the tenant, so the opening locks `tenant_operations` against new rows until it commits) and then finds the tenant open. `tenants.mine` answers `closed` beside `tenants`: id, name, `closedAt` and `reason` (`trial_ended` or `closed`) of the closed workspaces the person is a member of (`closed_tenants_of`); a trial that ended counts from that moment, before the sweep stored it. A hand-off to one is `NOT_FOUND`.
+**A closed workspace is opened again** (track TUI08). Closing, by the sweep or by `tenants.close`, changes `tenants.status` and `closed_at` and the stored billing state in the database, nothing else; what `tenants.close` does at Stripe is the next paragraph. `tenants.reopen` (`packages/server-admin/src/procedures/reopen.ts`, `tenants.write`) sets them back under the lock of the tenant row, for the closing the person saw (`expectedClosedAt`, else `CONFLICT` `stale`), with a reason in `staff_audit` and the `override_*` columns. A card-less trial needs `until`, its new `trial_ends_at` (`tenants.get` says so: `reopen.needsUntil`), and a call with `until` needs `billing.override` as well, as `trials.extend` does; every other tenant takes none. It stores the computed state at once, because `billing_advance` closes only on a change of the stored one, and calls `rebuildPointers` for the events whose jobs the queue skipped. It locks the tenant's row first (`tenant-lock.ts`), ends the open deletion that has removed nothing (`queued`, by staff too, or `running` in `check` or `retain`) as `cancelled` `not_closed`, and answers `CONFLICT` `deletion_started` once one has begun (`removalBegun`: phase `objects` while `running` or once `filesRemoved` is in the cursor, `purge`, `platform`, of any deletion of the tenant whatever its state, or a certificate) and `restore_open` while a restore runs. A deletion that is open at that moment removes nothing any more: phase `objects` begins with a checkpoint, which waits for the row lock of the opening and then finds the operation ended. One that `tenants.delete` would make between that and the commit waits (`createOperation` takes no lock on the tenant, so the opening locks `tenant_operations` against new rows until it commits) and then finds the tenant open. `tenants.mine` answers `closed` beside `tenants`: id, name, `closedAt` and `reason` (`trial_ended` or `closed`) of the closed workspaces the person is a member of (`closed_tenants_of`); a trial that ended counts from that moment, before the sweep stored it. A hand-off to one is `NOT_FOUND`.
+
+**Closing ends the subscription with its paid period** (keeper repairs 18). `tenants.close` asks Stripe first (`endForClosing`, `billing/closing.ts`) and closes the workspace after that, in a transaction that looks once more, under the tenant's row lock, whether a subscription goes on (then it starts again, three times at most). Two calls at once can still cross (one takes back what the other set) and Stripe be silent just then: the hourly part sets the end again on a closed workspace whose closing asked for it. Without Stripe's answer it is `CONFLICT` (`stripe_no_answer`, `stripe_refused`, `subscription_changed`) and nothing is closed. Whose end it is stands in the subscription's metadata (`closing_end`), written by the same request. `tenants.reopen` opens in its transaction and takes only such an end back after the commit; an end the customer asked for stays. That something is asked for is noted as a row of `staff_audit` (`billing.closing_end`, settled by `billing.closing_end_settled`), so the hourly part `closingEnds` (`server-admin/src/lifecycle/closing.ts`) finishes what a lost answer or a dead process left. Two lifecycle rules watch it: `billing_closed_charged` (critical, tenant, every 5 minutes) and `billing_end_left` (warning, tenant, hourly).
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
 
@@ -10088,7 +10114,15 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   returning `again` until done. Each row is written once through its `commandId` (claimed in
   `tenant.command_log` in the row's own transaction; ids already there are skipped), progress goes
   through `commitChange(ctx.db, …)` and only the final commit through `ctx.commit`. It pauses
-  900 s while the billing stage is `restricted` or `shut`. The restore step `records.imports.stop`
+  900 s while the billing stage is `restricted` or `shut`. Each slice asks `records.count` again, with
+  the records counted at that moment (`countRecords` of `usage-sweep.ts`): the start reserves nothing, so
+  several starts can pass that do not fit together. The room is asked where a record would be made, after all that refuses a row or makes it
+  wait. What fits is taken; the first row after it that would create a record ends the import `failed` with `quota_exceeded`, the place it stood at (`done`) and the
+  counts of what was written. The slices of a workspace run one at a time, so an import passes the limit by
+  no more than what others write during one slice (after a run that was cut off also by the rows the store
+  had refused and takes now). Where the count is given up for its time (10 s a statement, a very large
+  workspace) the use measured last stands in for it, and imports started together can pass the limit as
+  before; the log line `records.import.count_given_up` names the workspace. The restore step `records.imports.stop`
   (`packages/server-admin/src/restore/swap.ts`) fails every import a restore leaves `queued` or
   `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
   import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30
@@ -10214,7 +10248,10 @@ first one in the order above, and the alert `rollout_paused` is raised (warning,
 `rollout`, emailed to `ALERT_EMAILS` like the other warnings, by the next evaluation of the rule).
 The rule is evaluated by the rollout tick and not by the fleet tick's `FLEET_RULES`; it resolves
 the alert once the rollout is resumed or cancelled. It matches on `pause_reason`, so a staff pause
-whose free text is exactly one of the three codes also raises it. A resume after a gate pause
+whose free text is exactly one of the three codes also raises it. The same alert, with the code
+`rollout_starter_gone`, is raised for the reason `starter_gone`: the person the rollout runs for (`cursor.actor`)
+was disabled or lost `upgrades.run`. `staffUsers.setDisabled`, `staffUsers.setRole` and `staffRoles.save` pause their rollouts in the same
+transaction (`pauseRolloutsOf`), and the tick asks anew before each batch. A resume after a gate pause
 records who overrode the gate and goes on to the next wave; failed targets are not tried again.
 
 **Rollback.** `rollouts.rollback` (`rollbackRollout`, `fleet/rollouts/control.ts`) takes the
@@ -10788,7 +10825,7 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 - *Money.* The limit on refunds is the same one, under the payment's lock and in the guard of `payment_refunds`, so a closing changes nothing about it. A refund that failed here although its money left becomes `done` at the next look or event (4533) and holds its amount again.
 - *Opened again* the workspace carries on as if it had never been closed.
 
-*The deletion waits for open refunds* (step TWS9F1S02, `lifecycle/open-refunds.ts`). In `check`, automatic or of staff, it counts the refunds that are `asked`, whatever their code; while there is one it waits an hour at a time, shows `waitingFor: 'refunds'`, `refunds` and `waitingSince` in its progress, and does nothing else. It counts once more in the transaction that ends the tenant's writes (`closeTenantUnless`, for staff deletions too): one that was asked for after `check` takes the mark back, the tenant settles on, and the deletion waits. A tenant that never had a payment account is not asked in its database before that transaction. No answer is a failed slice (`refunds_unreadable`), never "none". After 30 days of waiting staff are told once (`deletion_refunds`); it still waits. Only a tenant whose database an earlier deletion closed for good is not waited for, since nothing can settle there; the number stands as `refundsUnsettled` in the result and in the staff audit.
+*The deletion waits for open refunds* (step TWS9F1S02, `lifecycle/open-refunds.ts`). In `check`, automatic or of staff, it counts the refunds that are `asked`, whatever their code; while there is one it waits an hour at a time, shows `waitingFor: 'refunds'`, `refunds` and `waitingSince` in its progress, and does nothing else. It counts once more in the transaction that ends the tenant's writes (`closeTenantUnless`, for staff deletions too): one that was asked for after `check` takes the mark back, the tenant settles on, and the deletion waits. A tenant that never had a payment account is not asked in its database before that transaction. No answer is a failed slice (`refunds_unreadable`), never "none". After 30 days of waiting staff are told once (`deletion_refunds`); it still waits. Only a tenant whose database an earlier deletion closed for good is not waited for, since nothing can settle there; the number stands as `refundsUnsettled` in the result and in the staff audit. That it did is read from the deletion's own cursor (`removalSealedSql`: `sealedAt`, saved right before the closing commits, or a removal that went on), never from the mark of its line, nor from the database alone, which also takes no write during a move; it holds for refunds and for advertising money.
 
 *Staff end a refund nobody can settle* with `payments.refunds.cancel` (`packages/server-admin/src/payments/cancel-refund.ts`): a closed tenant only, permission `payments.refunds` (`owner` only), a sign-in of at most 15 minutes, a reason. The provider is looked at first. What it has is stored as it stands and not cancelled; when this process does not know the payment's purpose, the job of the refund stores it (`settling`), also one that was `account_closed` when the account answers again. No job stores it for a tenant that an earlier deletion had begun to remove, whose database the owner opened again: that answers `provider_unasked` with `cannot_settle`. Whether the workspace is still closed is asked again right before the change. What it does not have becomes `failed` with `cancelled_by_staff`. When it cannot be asked, `CONFLICT` `provider_unasked`, and only `withoutProvider: true` cancels. A sender may be under way at that moment: it finds its refund and the row goes from `failed` to `done` (4533); if it dies first, the job `payments.refund.send`, planned two minutes later, looks for a cancelled refund and never sends it. A refund cancelled less than 15 minutes ago still holds the deletion. `payments.refunds.open` lists the open ones, without a person.
 
@@ -11305,7 +11342,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 **Where it differs from the plain reading of the requirement** (`docs/DECISIONS.md`, `TWEMS01: D..`):
 
 - D1. A real `401` has no CORS headers, so on a customer's site it looks like being offline: after two failed polls the client asks `POST session` with its token, and `resumed` tells whether the session lives.
-- D2. Only the service's `429` is readable; the limiter in memory and `TENANT_BUSY` are handled as failed calls with backoff.
+- D2. Only the service's `429`, and its `403` of a chat that is closed for now, are readable; the limiter in memory and `TENANT_BUSY` are handled as failed calls with backoff.
 - D3. A dead token at `POST session` starts a new session, so the stored token is always offered; its age is never judged by the visitor's clock.
 - D4. Polling does not extend a session (24 hours), so the client renews every 12 hours.
 - D5. A bad text or start form also answers `401`, so the client checks them first and rejects with a code.
@@ -11316,7 +11353,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D10. The page must stand on another origin than the API (a same-origin `GET` carries no `Origin`).
 - D11. No files are sent by this client.
 
-**The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+**The contract.** The cases `W01` to `W24` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
 
 **Added by TUI18S13.** The storage entry may hold, beside the token, `seen`: the list's own opaque cursor up to which the visitor was shown the conversation. `peek` asks one list after that cursor and never makes a session. The status `profile` exists only with the option `nameRequired`. The contract cases go to `W20`. The entry `@erp/inbox-widget-client/browser` gives `createClient` to a script that bundles the client.
 
@@ -11842,8 +11879,10 @@ out this way what they do not cover.
 - `signin.scimTokenCreate`: refused while the map gives, or anybody of the workspace holds, a role the
   caller does not cover, because the token's holder can give the first and take the second.
 
-Not judged: the org units and user groups of the map (finding T12E-F4, with T12D-F4), and what the
-directory itself changes. A token is judged when it is made and not again (finding T12E-F3).
+- Both of the last two: the org units and user groups of the map, for every role that somebody holds
+  or the map gives (permissions.md §2.15; `exceeds_own_rights` at `entries` and `roleIds`).
+
+Not judged: what the directory itself changes. A token is judged when it is made and not again (finding T12E-F3).
 
 **Jobs and tools.**
 
@@ -17849,6 +17888,140 @@ The inbox's world and checks for `@erp/ai-evals`, in `packages/server/test/inbox
 **Checks and guarantees.** `INBOX_CHECKS` is the library's `GENERIC_CHECKS` and the inbox's own. A check of guarantee `code` counts always; one of guarantee `model` counts in a live run and, through `everyCheckCounts` of `cli.ts`, in the command's stand-in run of `inbox.leads` (`inbox-eval.test.ts` asserts every check of that run too). Some checks read English by pattern (`other_customer_data`, `emergency_safety_first`, the refusals of `refusals.ts`); what they cannot read is left to the judge.
 
 **In `pnpm test`** (so in `pnpm verify` and CI) the tests of the folder play every scenario with stand-ins inside the inbox's own turn, with planted faults that must be noticed; no key, no network. The live run is started by a person only.
+
+## Rows out of pictures (track TIMPU3)
+
+The reading of TIMPU2 ("Rows out of a document's text" above) now reads picture pages too: scans, photos and
+handwritten pages. It is the same task `intake.extract`, the same state, endings, rows and bundle. **Nothing in a
+running server does this**: there is no procedure, screen, table or job (track TIMPU), and no code of the server
+draws a page. `intake.documents` and `intake.ai` are off. **No real model has seen a picture yet**: every size, factor
+and limit below is calculated, not measured. Where the section above says that pictures are never sent, that holds
+for a caller that passes no `pictures`, and for the setting `text`.
+
+| File of `packages/server/src/` | What it does |
+| --- | --- |
+| `adapters/model-files.ts` | A picture of a model turn: what may be sent, what it counts, errors without its bytes |
+| `intake/documents/pictures.ts` | `PageSource`, the check of a drawing (`checkDrawn`), bands, halves, piece ids |
+| `intake/documents/picture-loop.ts` | The picture pages of one run: which are left, looked at, drawn, cut, held back or given up |
+| `intake/documents/picture-pages.ts` | Which pages are drawn (`pictureChoice`), how wide, which are tall |
+| `intake/documents/picture-request.ts` | The two fixed system texts about pictures, the requests and the answer's schema |
+| `intake/documents/picture-answer.ts` | The checks of the two answers, and the place of each value |
+| `intake/documents/join.ts` | The order of the rows, the joining of two bands, the heading above a piece |
+
+`extract.ts` keeps the turns and the money for text and pictures alike. What is still to ask stands in two lists of the
+state: `state.open` for text, `state.openPictures` beside it for pictures. Code that reads `open` alone sees the text
+only. What is known of a picture page stands in `state.pictures`.
+
+**The caller** passes `pictures: { source, pages }` to `readPieces`: a `PageSource` and all pages of the document. The
+same `pages`, `lines` and `limits` go into every run. Without `pictures`, picture pages are passed over silently.
+
+**The way of a picture page.**
+
+1. *Look.* Until one look has found entries, a page is looked at first, alone. A look shows the page as it lies in the
+   file: all of it, or its first band when it is more than 2.5 times as high as wide. The answer gives the tables and
+   columns, the layout (`table`, `list`, `cards`, `none`) and the turn. A look that fails twice makes the page unread.
+   A first look without entries ends a document of pictures only, when no earlier page still waits for its drawing.
+   When the look saw only the first band of a tall page, "no entries" settles that band alone; the others are asked.
+2. *Turn.* A page is drawn at the turn its own look gave. A page without a look of its own is taken to stand as the
+   first page with entries did, with its layout.
+3. *Bands or whole.* A page is drawn 1,344 pixels wide (narrower, down to 800, when it would pass 12,000,000 pixels)
+   and cut into bands of 896 pixel rows that overlap by 84. A page of cards is asked as one whole picture, since a
+   band would cut a card; a tall page of cards is cut into bands.
+4. *Halving.* A band that fails is cut into two halves with the same overlap, never into fewer than 280 rows. A piece
+   that cannot be cut is asked twice, then goes into `unread`.
+5. *A page without rows* gets a look of its own, when all its pieces are answered and none gave a row, or when its
+   whole picture failed. The look can say another turn, and the page is cut anew. It can say that there are no
+   entries. When it saw only an empty first band of a page whose whole picture failed, the failed picture is told in
+   `unread`.
+6. *Joining.* Two bands both show the entries in their overlap. Two rows whose boxes lie on each other become one:
+   the one seen farther from the edge that cuts its band. Where the two readings say something else, the values are
+   marked `unsure`. A shorter value is taken for one that the edge cut, and raises no doubt, only when the dropped
+   row's box ends at that edge, the row that stays goes on beyond it, the value is the beginning or the end of the
+   other up to a space, and what it lacks holds a letter. The whole row is `unsure` when the dropped one has a column
+   that the other has not, or when the two stand in different tables.
+7. *The heading above a piece.* A heading fills the first column of its table. The first entries of a band can stand
+   under a heading that is not in the band. Such an entry gets the value of the other reading of itself, else of the
+   nearest earlier row, when two neighbouring entries share a value in that column. It is marked `unsure`.
+
+Turns run in waves of up to four, text and pictures in one order of pages. A look goes alone. One page is drawn at a
+time, for at most 5 s. A page is drawn before it is counted against the day, and not while the token budget has no
+room for a turn about it. A page that fails to be drawn rests until the next run, and three drawings without a turn
+make it unread. What is open of the picture pages is made anew at the start of every run from what the state
+knows of each page (height, turn, what was read and what given up); of the old list only the tries count. A turn leaves only when the bytes of its picture are still those that were judged (a SHA-256 taken at
+the drawing and compared right before the turn); else the page rests until the next run.
+
+**Who draws: `PageSource`.** `draw({ page, turn, width, cut, signal })` gives the pieces of one page, or rejects with
+`NoPictureError('again' | 'never')`. `cut` is `bands`, `whole` or up to 20 strips. The bytes belong to the caller: a
+source never writes into them again. **Only test code implements it today**
+(`packages/server/test/intake/documents/page-source.ts`), on the functions of `@erp/intake-docs`. The source of the
+server imports only types of that package. When `drawCuts` of track TIMPUR (the reader outside the server) is in
+`main`, it takes the place of those calls in that one file; `pictures.ts` keeps its shape.
+
+**Text a person cannot see (the hidden rule).** Each drawing says `hiddenText`: `none` (its picture shows no text that
+may be hidden), `some` (it does) or `unknown` (nobody can say). `heldBack` of `visible.ts` lets `none` alone pass;
+every other value, and a missing one, holds the page back.
+
+1. It is looked at on every drawing that is what was asked for, before the picture can reach a turn.
+2. A page held back is done with: its open pieces and the pictures of it at hand are dropped, and it is not drawn
+   again in this reading. It stands in `unread` as a whole. Rows read from it before stay.
+3. The rule wins over the state: an open piece of a held page is dropped and not drawn.
+4. The person is told in every run, `some` and `unknown` apart: `hidden.pages[].held`, and the notice
+   `pictures_held_back`. An `unknown` page must never be called hidden text.
+5. A reading ends `pictures_held` (final) when all that was left was held back: no turn was answered, no page counted,
+   and no table found on the asked pages. Else it ends as it would (`done`).
+6. No line, page number or notice of the document goes with a picture, and a page held back is not sent at all.
+
+So as the reader is today, every page of a scanned PDF is held back and only photos are read: the reader does not say
+`hiddenText` yet (step TIMPURS01A, Q40.715). A photo has no text objects, but its `PageSource` has to state `none` too: a
+source that says nothing has its photos held back as well.
+
+**What goes to the model with a picture.** One fixed system text; the JPEG of the page or the band; its size in pixels;
+for a look, the column names of the tables known and found so far (at most 10 sets); for a band, the known tables (id,
+name, columns) and which edges the page goes on beyond. The names stand in a block that they cannot close. **Never:**
+the file or its name, the document's lines or notices, a page number, the tenant or the user, any record, the cells of
+found tables. What can be seen on the page is in the picture as it is.
+
+**No code can check a value read from a picture.** There is no text to look it up in. Refused are a sentence of our own
+instructions and an answer that does not fit the form; signs that turn the direction of text are taken out. So every
+such value is marked. `marksOf(state, rows, found)` gives, in the order of `toBundle`, `text`, `picture` or `unsure`
+for each cell, and null for an empty one and for one of a table found by code. A value is `unsure` when the model says
+that it could not read it with certainty, when two bands differ (6) or when it comes from a heading above (7). A preview
+has to show the marks.
+
+**A place is approximate:** where the box of the row crosses the sides of the column, else the box of the row; with an
+impossible box it is the whole picture (notice `box_impossible`). A value filled from a heading has the place of the
+cell it was taken from. More than 12 cards on one picture give the notice `cards_too_many`.
+
+**Limits and the estimate** (`LIMITS`): those of the text, and `bandRows` 896, `bandOverlapRows` 84,
+`smallestBandRows` 280, `drawnWidth` 1,344, `narrowestWidth` 800, `drawnPixels` 12,000,000, `tallPage` 2.5,
+`cardsPerPicture` 12, `stripsPerDraw` 20, `drawTries` 3, `drawMs` 5,000. A picture counts `ceil(width / 28) *
+ceil(height / 28)` tokens (`pictureTokens`). `estimateReading` with `pictures: true` counts one look and every band of
+every picture page, **each as sent**: whether a page is held is known only once it is drawn. So the person is told how
+many picture pages there are (`picturePages`) and that some may not be sent. A page is counted as it lies in the file,
+and one that lies on its side can take more bands once set upright.
+
+**The server decodes no picture.** It reads the kind and size from the header of the bytes (`image-dimensions`) and
+takes their SHA-256. It parses no document.
+
+**An overlap of 84 rows loses rows.** A heading with its first entry can be higher than the overlap. It is then whole only
+at the foot of a band, and the entries under it get the heading before, marked `unsure`. The made-up documents
+scan-03 and scan-11 show it. Another track raises the overlap to 150; `LIMITS.bandOverlapRows` and `OVERLAP` of
+`packages/intake-docs/src/pictures/bands.ts` have to change together, as have `bandRows` and `BAND_HEIGHT` there.
+
+**The evaluation** has its own picture cases, `packages/server/test/ai-eval/cases/intake-extract-pictures/`. On the
+stand-in it reads with a perfect eye: it proves our pieces, joins and checks, and says nothing of a model. How to run
+it: `docs/HOWTO.md`, "Run the AI evaluation".
+
+Security notes:
+
+- The rule on hidden text knows text objects only. So faint writing inside a scan or a photo, part of its own pixels,
+  is not found and is sent.
+- What bounds it: the model has no tools; every value from a picture is marked as not checked; this code writes no
+  record, and nothing is to be written before a person confirms (the preview is track TIMPU's).
+- A picture can speak to the model as a text can. Our code stops our own instructions from becoming a value; it cannot
+  tell a false entry from a true one.
+- A drawing that is not what was asked for is not used and not judged: one that says `some` does not hold its page.
+  The page may be drawn again in the next run.
 
 ## Invoices (track T15I)
 

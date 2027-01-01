@@ -6,10 +6,9 @@ import { describeError, publishIssueText } from '../../src/store.ts';
 
 const texts = en.builder.publishIssue;
 const t = (key: string, values: Record<string, string> = {}) =>
-  texts[key.replace('publishIssue.', '') as keyof typeof texts].replace(
-    '{{field}}',
-    values.field ?? '',
-  );
+  texts[key.replace('publishIssue.', '') as keyof typeof texts]
+    .replace('{{field}}', values.field ?? '')
+    .replace('{{role}}', values.role ?? '');
 const said = (codes: string[]) =>
   describeError(
     {
@@ -50,5 +49,7 @@ describe('the text of a refused publish', () => {
     expect(at('objects.7', 'field_hidden')).toContain('The field “Total” is hidden from you');
     expect(at('objects.7', 'field_returning')).toContain('The field “Total” was removed earlier');
     expect(at('objects.8')).toContain('in the field “8”');
+    expect(at('objects.7', 'field_cascades')).toContain('through the field “Total”');
+    expect(at('objects.7', 'role_still_held')).toContain('The role “Total” was removed earlier');
   });
 });

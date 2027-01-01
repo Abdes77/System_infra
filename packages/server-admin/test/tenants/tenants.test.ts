@@ -184,6 +184,32 @@ describe('tenants', () => {
     expect(plans.map((p) => p.key)).toContain('standard');
   });
 
+  it('puts no new tenant on a retired plan, and marks such a plan in the list', async () => {
+    const key = unique('old');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(`insert into platform.plans (key, name, status) values ($1, 'Old', 'retired')`, [
+        key,
+      ]),
+    );
+    try {
+      const { data } = await app.call('tenants.plans', undefined, support.cookie);
+      const { plans } = data as { plans: { key: string; retired?: true }[] };
+      expect(plans.find((p) => p.key === key)?.retired).toBe(true);
+      expect(plans.find((p) => p.key === 'standard')).not.toHaveProperty('retired');
+      const subdomain = unique('re');
+      const input = { name: 'X', subdomain, ownerEmail: `${subdomain}@example.test`, planKey: key };
+      const res = await app.call('tenants.create', input, owner.cookie);
+      expect(res.status).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: 'planKey', code: 'plan_retired' }] },
+      });
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.plans where key = $1', [key]),
+      );
+    }
+  });
+
   it('answers 404 for an unknown tenant and 422 for an id that is none', async () => {
     expect(
       (await app.call('tenants.get', { tenantId: crypto.randomUUID() }, owner.cookie)).status,

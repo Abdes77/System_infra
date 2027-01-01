@@ -12,6 +12,7 @@ import {
   toast,
   useIsMobile,
 } from '@erp/ui';
+import { SignOutGuard } from '@erp/ui/sign-out';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -113,7 +114,7 @@ async function fileMissing(): Promise<void> {
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
+  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common', 'auth']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const phone = useIsMobile();
@@ -193,12 +194,21 @@ export function Root() {
     [t],
   );
 
+  // Signed out after all: to the sign-in, but for the pages that have one of their own.
+  function leftAtLast() {
+    const { pathname } = router.state.location;
+    if (appHost && SIGN_IN_THERE.includes(pathname)) return;
+    return router.navigate({ to: '/login' });
+  }
+
   if (awaited.isPending && !brandingSettled) return null;
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
       <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
-      <Outlet />
+      <SignOutGuard text={(key) => t(`auth:left.${key}`)} onLeft={leftAtLast}>
+        <Outlet />
+      </SignOutGuard>
     </ThemeProvider>
   );
 }

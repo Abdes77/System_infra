@@ -38,6 +38,29 @@ export const ROLE_VARIABLES: readonly RoleVariable[] = Object.freeze(
   ).map((v): RoleVariable => Object.freeze({ ...v })),
 );
 
+/**
+ * What a write may change of a member's place in the organisation: the units they are in, whether the
+ * units below count, which one is the primary, their groups, or only who their colleagues are.
+ */
+export type OrgChange = 'units' | 'below' | 'primary' | 'groups' | 'colleagues';
+
+/** By which changes a variable comes to stand for something else. */
+const MOVED_BY: Readonly<Record<keyof RoleAttributes, readonly OrgChange[]>> = {
+  orgUnits: ['units'],
+  orgUnitsBelow: ['units', 'below'],
+  primaryOrgUnit: ['primary'],
+  groups: ['groups'],
+  colleagues: ['units', 'below', 'groups', 'colleagues'],
+  // Not a member's: the record of a portal user.
+  portalRecord: [],
+};
+
+/** The names of the role variables that `changes` give another value. */
+export const variablesMoved = (changes: ReadonlySet<OrgChange>): string[] =>
+  ROLE_VARIABLES.filter((v) => MOVED_BY[v.attribute].some((c) => changes.has(c))).map(
+    (v) => v.name,
+  );
+
 /** The most ids one condition may receive from role variables, all variables together. */
 export const ROLE_VARS_MAX_IDS = ORG_ATTRIBUTES_CAP;
 

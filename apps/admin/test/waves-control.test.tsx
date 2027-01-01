@@ -265,6 +265,13 @@ describe('phasesOfRollout', () => {
       tx('wavesRun.status.pausedWhy', { reason: 'Call the customer first' }),
     ],
     [
+      'stopped because its person is no longer staff',
+      paused({ pauseReason: 'starter_gone' }),
+      ['planning done', 'ready done', 'wave-1 stopped', 'wave-2 waiting', 'done waiting'],
+      'waiting',
+      tx('wavesRun.status.starterGone'),
+    ],
+    [
       'done',
       ended(),
       ['planning done', 'ready done', 'wave-1 done', 'wave-2 done', 'done done'],
