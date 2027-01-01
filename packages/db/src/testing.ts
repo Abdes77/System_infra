@@ -451,6 +451,11 @@ export async function purgeTenant(tenantId: string): Promise<void> {
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** How long a test waits for the open transactions of other files: some of them take half a minute. */
+export const HORIZON_MS = 60_000;
+/** The limit of a case or hook that waits for the horizon: that wait, and its own work. */
+export const HORIZON_CASE_MS = 90_000;
+
 /**
  * Resolves once the horizon of the change feed in one tenant database (the lowest transaction
  * still running there) is above `txid`, so a poll returns what that transaction wrote. The
@@ -461,7 +466,7 @@ const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export async function waitForHorizonPast(
   databaseId: string,
   txid: bigint | string,
-  timeoutMs = 10_000,
+  timeoutMs = HORIZON_MS,
 ): Promise<void> {
   const wanted = BigInt(txid);
   const db = tenantDatabases().find((d) => d.id === databaseId.toLowerCase());

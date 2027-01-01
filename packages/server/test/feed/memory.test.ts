@@ -12,6 +12,7 @@ import type { DbRole, TenantDb, TenantReadTx } from '@erp/db';
 import { bumpFeedEpoch } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  HORIZON_CASE_MS as CASE_MS,
   closeConnections,
   createTestTenant,
   pollUntil,
@@ -122,7 +123,6 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 // ---------- the workspace and the calls ----------
 
-const CASE_MS = 15_000;
 const KPI_MS = 18_000;
 const POLLS = 1_000;
 const PARALLEL = 10;
