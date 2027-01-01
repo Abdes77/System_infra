@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T14:10:12.618Z",
+   "beat": "2027-01-01T14:21:00.649Z",
    "slots": 27,
-   "read": 1492
+   "read": 1493
   }
  },
  "homes": {
@@ -12455,6 +12455,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 84 % at 14:09 UTC (Fable 47 %). CHAIN F: six sessions at work: TUI26 (S08, 6005), TWS1 (S13a closing, then S13b), TUI02 (its one run, 53147685588), TWS8 (S02m), T12I (plan), keeper (6004, ended-cost). Ours after bundle 7: one landing with keeper-64 (6003), TWS1's S13, TUI26 and TUI02's closing, as far as they are ready this evening; if TWS12 is ready first, it goes first. TWS1's closing documents leave TWS12's two sentences of THREAT_MODEL.md alone (1491). Waiting for T12H's reviewed base (1474)."
+  },
+  {
+   "n": 1493,
+   "at": "2027-01-01T14:21:00.649Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (T12I, erasing one person; nothing waits, the first choice of each is built): 1. Logs older than 13 months lie in files for seven years. Somebody asks to be erased: (a) their name stays in those old files until they expire, and we tell them so, or (b) the files are rewritten and are no proof any more? 2. Messages with an erased customer: (a) empty the texts, keep only the dates, or (b) keep the texts without name and address? 3. Comments of a colleague who left and is erased: (a) keep the text, author 'Erased person', or (b) empty the text too? 4. Notes and tasks about an erased customer: (a) ask the admin each time, or (b) always empty them? 5. Checks of a VAT number with a sole trader's name: (a) keep them as proof for the tax office, or (b) erase them? 6. The longest time a company may choose to keep things: (a) 10 years for a closed workspace and 30 for the log, more only by asking us, or (b) another limit? Keeping longer costs us storage."
   }
  ],
  "parts": {
