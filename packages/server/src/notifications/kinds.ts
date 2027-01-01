@@ -465,3 +465,25 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
   bodyKey: 'screens.share.not_sent.body',
   link: sharedLink,
 });
+
+// How a load or an undo of the intake ended (docs/design/part-40-core.md 4.4): one notice a run to
+// the person whose project it is (`loadNotice` of `intake/report.ts`). They hold ids only. No link:
+// the page of an import is still to come (track TIMPSB).
+
+/** A load or an undo came to its end. */
+export const INTAKE_FINISHED = defineNotificationKind({
+  key: 'intake.finished',
+  feature: 'intake.core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'intake.finished.title',
+  bodyKey: 'intake.finished.body',
+});
+
+/** A load or an undo ended before it was through; what it did until then stays. */
+export const INTAKE_FAILED = defineNotificationKind({
+  key: 'intake.failed',
+  feature: 'intake.core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'intake.failed.title',
+  bodyKey: 'intake.failed.body',
+});

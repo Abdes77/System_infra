@@ -878,5 +878,64 @@
     "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
     "pass": true,
     "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KWS6": {
+    "value": {
+      "late": 0,
+      "lastSeconds": {
+        "feature": 77.4,
+        "pause": 67,
+        "stop": 67,
+        "shut": 76.4,
+        "all": 66.9
+      }
+    },
+    "target": "0 pages, pictures or style sheets seen later than 90 s after one tenant, one site or all websites were switched off, behind a stand-in of the hosting network",
+    "pass": true,
+    "detail": "the feature of a tenant: last seen after 77.4 s; a site paused: last seen after 67 s; a site stopped by staff: last seen after 67 s; a tenant that is shut: last seen after 76.4 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 66.9 s; run 1: 200 sites, answers 200 119949, 404 61096, from the stand-in HIT 179245, MISS 1800; run 2: 200 sites, answers 200 108200, 404 72589, from the stand-in HIT 168259, MISS 1800, STALE 10730; 389 s"
+  },
+  "KWS4": {
+    "value": {
+      "histories": 10000,
+      "served": 31833,
+      "unagreed": 0
+    },
+    "target": "10,000 random histories: 0 pages served without a yes for exactly their content, of at least 10,000 pages served",
+    "pass": true,
+    "detail": "10000 histories from seed 3132253265, 62490 times asked: 200 31833, 404 30657; 404 on a site that is live: 0; steps done: back 540, clear 2161, feedback 2121, flag 2179, go_live 16788, pause 1379, resume 1825, save 20852, stop 541, test 2576, withdraw 2381; a yes repeated that wrote nothing: 5642; of them changed nothing: pause 74, resume 1504, withdraw 2169; refused: site_changed 816, site_no_previous 1276, site_no_version 2761, site_not_a_person 561, site_other_content 232, site_stopped 824, site_version_live 1388, site_waits_for_staff 3673; 303 s"
+  },
+  "KWS5": {
+    "value": {
+      "knownP95Ms": 3.5,
+      "newP95Ms": 14.3,
+      "errors": 0,
+      "connections": 4
+    },
+    "target": "p95 at most 50 ms for a page from memory and 250 ms for a new one, 0 errors, at 500 requests a second over 10,000 websites of 5,000 companies",
+    "pass": true,
+    "detail": "known pages p95 3.5 ms (middle 1, slowest 147.7, 142500 pages); new ones p95 14.3 ms (middle 9.6, slowest 218.5, 7500 pages). 150000 requests in 300 s, each timed from when it was due, sent at most 38 ms late. at most 4 connections; memory of the app 590 MB at the end, 590 MB at most. 5051 companies, 10101 websites, 101010 pages, 503 MB. core 3 the app, 2 the visitors, the database free; busy 7/5/14/41 %, load of the machine before 1.28, cores kept awake. no target: a page that waits for the company's data p95 77.9 ms (middle 5.5, slowest 154.6, 250 pages); a picture p95 7.1 ms (middle 3.1, slowest 16.3, 250 pages); a style sheet p95 5.7 ms (middle 3, slowest 9.6, 250 pages). no target: one tenant database of 5 does not answer, 50 requests a second for 15 s: websites of the other four p95 17.6 ms (middle 1.7, slowest 37.3, 600 pages), before p95 19.4 ms (middle 1.6, slowest 30.4, 600 pages); websites on it p95 2.9 ms (middle 1.8, slowest 6.9, 40 pages), errors: 110 x 503, before p95 20.8 ms (middle 1.5, slowest 34.4, 150 pages). no target: the door waits for 10 s at rows somebody holds and asks for both platform connections (14 tries, each given up after 1499 to 1502 ms): known pages p95 3.3 ms (middle 1.3, slowest 8.7, 475 pages); new ones p95 14 ms (middle 11.2, slowest 19.8, 25 pages)"
+  },
+  "KWS7": {
+    "value": {
+      "listRatio": 1.204,
+      "listControl": 1.073,
+      "homeRatio": 1.029,
+      "homeControl": 0.979,
+      "quietRatio": 0.947,
+      "moreBytes": 17,
+      "differWithoutKeys": 0
+    },
+    "target": "p95 of records.list and of the home page's calls at most 1.05 times while the websites are read; without the track's own feature keys every file of the client app as at the merge base, and nothing of packages/site in it",
+    "pass": false,
+    "detail": "missed: records.list 1.204 times, at most 1.05. the control load, which does nothing of ours, misses the target too. reading 1: records.list 1.522 with the websites (95 % interval 1.251 to 2.038) and 1.143 with the control load (p95 26.8 ms alone, 40.79, 30.65; at least 1296 each); the home page 1.355 with the websites (95 % interval 1.121 to 1.626) and 1.151 with the control load (p95 79.01 ms alone, 107.03, 90.92; at least 324 each); quietRatio 0.792. reading 2: records.list 1.156 with the websites (95 % interval 0.780 to 1.554) and 0.918 with the control load (p95 32.94 ms alone, 38.09, 30.25; at least 1296 each); the home page 0.803 with the websites (95 % interval 0.659 to 1.252) and 0.709 with the control load (p95 116.2 ms alone, 93.27, 82.36; at least 324 each); quietRatio 0.960. reading 3, which counts: records.list 1.204 with the websites (95 % interval 0.921 to 1.438) and 1.073 with the control load (p95 28.91 ms alone, 34.82, 31.03; at least 1296 each); the home page 1.029 with the websites (95 % interval 0.861 to 1.198) and 0.979 with the control load (p95 87.98 ms alone, 90.57, 86.16; at least 324 each); quietRatio 0.947. 12 turns of 10 s for each state in an order that is drawn, 90 s before and after; 12 lists and 3 pages a second, 500 requests a second for websites. 1.14 statements for one request of a website, 1.15 for one of the control. the home page: rpc/me/get + rpc/branding/get + branding/colors, then rpc/config/resolved, then rpc/records/totals + rpc/records/list + rpc/records/totals + rpc/records/list. core 0 the client API, 1 its people, 2 the visitors and the way to the database, 3 the website server or the control, the database free; busy in percent: before 30/6/8/8, control 32/12/13/11, load 35/17/22/33, quiet 30/9/6/7, after 28/6/8/8; load of the machine before 5.02, cores kept awake. 5051 companies, 10101 websites, 503 MB. first load of the client app 342599 bytes, 342582 at 2efc83bb8f; without the 3 feature keys registered since (sites.core, sites.domains, sites.edit) 342582, and 0 of its 181 files have another text than there; 0 of its 4737 inputs are of packages/site"
+  },
+  "KIMP5": {
+    "value": {
+      "loadMinutes": 19.26,
+      "previewMinutes": 0.21
+    },
+    "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
+    "pass": true,
+    "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
   }
 }

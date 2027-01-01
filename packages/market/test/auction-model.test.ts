@@ -429,12 +429,12 @@ function run(seed: number, seen: Seen): string | null {
 
 describe('the code and the model', () => {
   const AUCTIONS = 10_000;
-  const BLOCK = 500;
+  const BLOCK = 100;
   const seen = nothingSeen();
   let compared = 0;
 
   it.each(Array.from({ length: AUCTIONS / BLOCK }, (_, i) => i * BLOCK))(
-    'run alike through the 500 auctions from %i',
+    'run alike through the 100 auctions from %i',
     (from) => {
       const different: string[] = [];
       for (let seed = from; seed < from + BLOCK; seed += 1) {

@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-23T21:21:44Z",
+  "runner": "016RdqYkBn17q7hWDxqyay77",
+  "lean": false,
+  "current": null,
+  "steps": {
+    "TUI02S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:23:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:31:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S02b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T03:15:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T05:42:18Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S04a": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TUI02S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:44:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:22:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T14:16:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S07a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T23:51:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:13:28Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied",
+      "review_changed_protected": [
+        "apps/client/src/views/settings/members.tsx",
+        "apps/client/test/members-refusals.test.tsx",
+        "autobuild/SPEC.md",
+        "autobuild/steps/TUI02-DESIGN.md",
+        "autobuild/steps/TUI02S07b.md",
+        "autobuild/steps/TUI02S08a.md",
+        "autobuild/steps/TUI02S08b.md",
+        "autobuild/steps/TUI02S09.md",
+        "autobuild/steps/TUI02S10.md",
+        "autobuild/steps/TUI02S11.md",
+        "autobuild/steps/TUI02S12a.md",
+        "autobuild/steps/TUI02S12b.md",
+        "autobuild/steps/TUI02S13.md",
+        "autobuild/steps/TUI02S14.md",
+        "autobuild/steps/TUI02S15.md",
+        "autobuild/steps/TUI02S15a.md",
+        "autobuild/steps/TUI02S16.md",
+        "autobuild/steps/TUI02S17.md",
+        "autobuild/steps/TUI02S18.md",
+        "autobuild/steps/TUI02S19.md",
+        "autobuild/steps/tui02-checks.mjs",
+        "autobuild/steps/tui02-checks.test.mjs",
+        "packages/blocks/package.json",
+        "packages/blocks/src/blocks/list/Component.tsx",
+        "packages/blocks/src/blocks/list/CsvTools.tsx",
+        "packages/blocks/src/blocks/list/FilterEditor.tsx",
+        "packages/blocks/src/fields/FieldValue.tsx",
+        "packages/blocks/src/fields/units.ts",
+        "packages/blocks/test/list/csv.test.tsx",
+        "packages/runtime/src/data/org-units.ts",
+        "packages/runtime/src/render/OpenPageProvider.tsx",
+        "packages/runtime/test/data/org-units.test.tsx",
+        "packages/runtime/test/print-refused.test.tsx",
+        "packages/server/src/testing.ts",
+        "tools/contract-frozen.json"
+      ]
+    },
+    "TUI02S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:36:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:31:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:32:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tui02-checks.mjs"
+      ]
+    },
+    "TUI02S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T17:49:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S04aa": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T07:08:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S13a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:04:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S13b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:22:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI02S13c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T06:56:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tui02-checks.mjs"
+      ]
+    },
+    "TUI02S13d": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict"
+      ],
+      "done_at": "2027-01-01T15:10:44Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI02S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S12c": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TUI02S01",
+    "TUI02S02a",
+    "TUI02S02b",
+    "TUI02S03",
+    "TUI02S04aa",
+    "TUI02S04b",
+    "TUI02S05",
+    "TUI02S06",
+    "TUI02S07a",
+    "TUI02S07b",
+    "TUI02S08a",
+    "TUI02S08b",
+    "TUI02S09",
+    "TUI02S10",
+    "TUI02S13a",
+    "TUI02S13b",
+    "TUI02S13c",
+    "TUI02S13d",
+    "TUI02S11a",
+    "TUI02S12c",
+    "TUI02S16",
+    "TUI02S17",
+    "TUI02S18",
+    "TUI02S19"
+  ],
+  "watchdog": "trig_015dVT2TTLDwed2whXfXsZWj",
+  "runner_started_at": "2026-12-23T21:21:52Z",
+  "taken_over_at": "2027-01-01T06:56:37Z",
+  "push_failures": 0,
+  "reason": "The first part closes after S13d's last gate; the second part was built by chain E and is in main (note LANDING)"
+}

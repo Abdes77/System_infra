@@ -11107,13 +11107,13 @@ new variable.
 A first reading of K6 navigation (p95 180.4 ms, f5172ef4ba) does not count: other checks ran on the machine beside it.
 On the quiet machine, on c4d9233538: p95 97 ms, and 88.2 ms in this step's own run.
 
-**Open, low** (`autobuild/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
+**Open, low** (`autobuild/archive/TUI02A/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
 after a change of language makes it readable one way; the question before a tag is taken off a field does not name
 calculated fields that read it.
 
 **Not verified:** no real screen reader was used; nothing was deployed.
 
-**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
+**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/archive/TUI02A/reports/TUI02S13c.review.md`): no screen and no
 procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
 and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
 `TUI02mergea2562ec47.review.md` in the same folder), and the join with bundle 23 as well
@@ -11132,7 +11132,7 @@ load is 327.82 kB (three builds).
 with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
 at the role. The workflow editor keeps its formula field.
 
-**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI02-screens/`.
+**Pictures** (each state at 1440 and 390 px): `autobuild/archive/TUI02A/reports/TUI02-screens/`.
 
 **Screens that are code, and why** (rule 17):
 
@@ -11297,3 +11297,24 @@ code and the money and access review of the whole track were still to come when 
 
 Deploy: migrations 5990 to 5999, 6002 and 6005 first and in one go, then the servers; the release list before and after. No new
 environment variable. `lifecycle.auto_delete` stays off.
+
+## Final build, track TIMPS
+
+Built: preview, load and report of an import, on the core of TIMPS1: the procedures `intake.preview.start` and `get`, `intake.load.start`, `intake.report.get` and `skipped`, the jobs `intake.preview` and `intake.load`, and `webhooks.fanout` asking the import mark. A person can import files of many record types with references, see the result before anything is written, and get the skipped rows back. No migration, table, feature key, package or screen. Nothing changes while `intake.core` is off. Undo is not part of it (TIMPS2). Described in `docs/ARCHITECTURE.md`, "Import: preview, load and report (track TIMPS)", and `docs/HOWTO.md`, "Load many records from the server".
+
+Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row step), S07a (silence), S06 (hand-over), S07 (settling), S04 and S05 (preview), S08b, S08a, S09, S08 (load and its ends), S09b (load and report from outside), S10b (file to report in one test), S10 (exactly once, speed), S12a (independent review), a small repair after it (a load waits for room), S13a (this section), S13 (acceptance). S11 (with undo) went to TIMPS2's closing.
+
+| Measure | Reading | Where from |
+| --- | --- | --- |
+| KIMP1b every row ends | every fixture file, sums agree | `report.test.ts`, run again by S13a |
+| KIMP4 exactly once | 0 twice, 0 lost in three seeds of 100 stops | S13a, on the final code of the load; S10 read the same |
+| KIMP5 speed | load of 100,000 records 19.3 min (86.5 a second), preview 12.6 s, on PostgreSQL with `fsync` off; target met | S13a, on the final code of the load (4 CPUs at 2.1 GHz); S10, before S12a's repairs and at 2.3 GHz, read 15.9 min and 10.4 s |
+| KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
+| K1, K2 | 0 leaks in 5,476 cases; 28,434 of 28,434 | measured on the final code at the close of S13, 1 January 2027 |
+| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code has no whole green run yet: GitHub's run 53125293797 had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:"); the run of bundle 7 is to be it |
+
+**Independent review:** S12a, by an agent that did not see the work, with a second one on Fable; the repairs were reviewed again. No MUST is open. Open findings are in `autobuild/FINDINGS.md`.
+
+**Not verified:** a whole green run on the final code (the three browser jobs of GitHub's run were green); speed with `fsync` on, with a database across a network, beside other workspaces, and of an import that updates records; two workers on one load; any screen (there is none); K6 (no client code).
+
+**Screens owed** (no row in `autobuild/UI_DEFERRED.md`): the import page of TIMPSB (preview, confirm, progress, report); and, which TIMPSC builds, "start a new import", Files, Mapping (with the sentences on a column that waits for the person, `column_not_used`, and on `replaced`, in both locales), "What the AI may see", and Undo.

@@ -10,6 +10,7 @@ import { type JobResult, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+import { cancelImport } from '../../src/imports/start.ts';
 import { registerIntakeJobs } from '../../src/intake/jobs.ts';
 import {
   createProject,
@@ -31,6 +32,7 @@ import {
 import { contextOf } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { DEAL, type Workspace } from '../procedures/support.ts';
+import { handedLoad, oldEnd, whatIsLeft, writeSome } from './load-support.ts';
 import { addRun, call, inChange, intakeWorkspace, logOf, sql } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -84,7 +86,8 @@ const errors: string[] = [];
 beforeAll(async () => {
   useLocalStore();
   vi.spyOn(console, 'error').mockImplementation((...args) => void errors.push(args.join(' ')));
-  ws = await intakeWorkspace();
+  // With the import of records: without it no import is at work for long, see load.test.ts.
+  ws = await intakeWorkspace(['records.csv']);
   db = getTenantDb(ws.tenantId);
   await withConn('migrator', 'platform', (c) =>
     c.query(
@@ -289,6 +292,8 @@ async function hand(
     [runId, importId, DEAL, state, rows],
   );
   if (state !== 'written') return;
+  // A load that is over and settled was closed by whoever ended it (`closeLoad`).
+  await set('runs', runId, `counts = '{"objects": {}}'`);
   await sql(
     ws,
     `insert into tenant.intake_links
@@ -408,23 +413,18 @@ describe('runs that stand still', () => {
   });
 
   it('while their import is at work are left; once it has ended or is gone they get their event', async () => {
-    RUN_JOBS.load = 'intake.load';
-    try {
-      const importId = await addImport('running');
-      const id = await run(await project(), 'running', 'load');
-      await set('runs', id, 'batch_import_id = $3::uuid', [importId]);
-      await idle(6);
-      await idle(9);
-      await sql(ws, `update tenant.imports set status = 'failed' where tenant_id = $1::uuid`);
-      await sweep(9);
-      expect(await sent(id)).toBe(1);
-      const gone = await run(await project(), 'running', 'load');
-      await set('runs', gone, 'batch_import_id = $3::uuid', [newId()]);
-      await sweep(2 * HOURS);
-      expect(await sent(gone)).toBe(1);
-    } finally {
-      delete RUN_JOBS.load;
-    }
+    const importId = await addImport('running');
+    const id = await run(await project(), 'running', 'load');
+    await set('runs', id, 'batch_import_id = $3::uuid', [importId]);
+    await idle(6);
+    await idle(9);
+    await sql(ws, `update tenant.imports set status = 'failed' where tenant_id = $1::uuid`);
+    await sweep(9);
+    expect(await sent(id)).toBe(1);
+    const gone = await run(await project(), 'running', 'load');
+    await set('runs', gone, 'batch_import_id = $3::uuid', [newId()]);
+    await sweep(2 * HOURS);
+    expect(await sent(gone)).toBe(1);
   });
 });
 
@@ -452,6 +452,46 @@ describe('paused runs', () => {
     expect(left).toEqual({ progress: {}, counts: { replaced } });
     expect(await runOf(kept)).toMatchObject({ state: 'paused', ended: false });
   });
+
+  // TIMPS1-F7: settling reads the staged rows, so they stay as long as the import may write.
+  it('a paused load is left while its import is at work, then settled, ended and cleared', async () => {
+    const load = await handedLoad(ws, ['Acme', 'Bolt', 'Coil']);
+    await writeSome(ws, load.importId, 1);
+    await set('runs', load.runId, `state = 'paused'`);
+    const before = await rowsOf(load.projectId);
+    expect(before).toMatchObject({ rows: 3, objects: 1, writes: 3 });
+    await idle(31);
+    expect(await rowsOf(load.projectId)).toEqual(before);
+    expect(await whatIsLeft(ws, load)).toMatchObject({ run: ['paused', null], import: 'running' });
+
+    // Cancelled a moment ago, the import may still write: the load is not ended yet.
+    await inChange(ws, (tx) => cancelImport(tx, load.importId));
+    expect((await sweep(31)).last).toEqual({ again: { afterSeconds: IMPORT_SETTLES_SECONDS } });
+    expect(await rowsOf(load.projectId)).toEqual(before);
+    await oldEnd(ws, load.importId);
+    expect((await sweep(31)).last).toBeUndefined();
+    expect(await whatIsLeft(ws, load)).toEqual({
+      ...{ run: ['cancelled', null], import: 'cancelled' },
+      ...{ rows: ['written', 'refused', 'refused'], links: ['i:1'] },
+    });
+    expect(await rowsOf(load.projectId)).toEqual({ projects: 1, runs: 1, links: 1, writes: 3 });
+  });
+
+  it('nor goes the staging of a load that ended while its import is at work', async () => {
+    const load = await handedLoad(ws, ['Acme', 'Bolt']);
+    await writeSome(ws, load.importId, 1);
+    await set('runs', load.runId, `state = 'failed', finished_at = now() + interval '20 days'`);
+    const before = await rowsOf(load.projectId);
+    await idle(31);
+    expect(await rowsOf(load.projectId)).toEqual(before);
+    await inChange(ws, (tx) => cancelImport(tx, load.importId));
+    await oldEnd(ws, load.importId);
+    expect((await sweep(31)).last).toBeUndefined();
+    expect(await whatIsLeft(ws, load)).toMatchObject({
+      ...{ rows: ['written', 'refused'], links: ['i:1'] },
+    });
+    expect(await rowsOf(load.projectId)).toEqual({ projects: 1, runs: 1, links: 1, writes: 2 });
+  });
 });
 
 describe('what ended runs wrote', () => {
@@ -469,16 +509,18 @@ describe('what ended runs wrote', () => {
     // Its import is at work: nobody waits for that.
     const { last, runs } = await sweep(1 * HOURS, 0);
     expect(last).toBeUndefined();
-    // A commit of 1 row, and two of the 1,001.
-    expect(runs).toBe(3);
+    // A commit of 1 row, two of the 1,001, and one that closes that load.
+    expect(runs).toBe(4);
     expect(await ledgerStates(none)).toEqual(['refused']);
     expect(new Set(await ledgerStates(many))).toEqual(new Set(['refused']));
     expect(await ledgerStates(load)).toEqual(['handed', 'handed', 'handed']);
 
-    // `records.import.sweep` ended it as expired a moment ago: a slice may still write.
+    // `records.import.sweep` ended it as expired a moment ago: a slice may still write. Long enough
+    // ago for `settleRun`, whose clock is the database's and not the one of the sweep.
     await sql(
       ws,
-      `update tenant.imports set status = 'failed', finished_at = now() where tenant_id = $1::uuid`,
+      `update tenant.imports set status = 'failed', finished_at = now() - interval '50 seconds'
+        where tenant_id = $1::uuid`,
     );
     expect((await sweep(4 / 1440)).last).toEqual(wait);
     expect(await ledgerStates(load)).toEqual(['handed', 'handed', 'handed']);
