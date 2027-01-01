@@ -38,6 +38,7 @@ export function ReopenTenant({
 }) {
   const { t } = useTranslation('admin');
   const when = useMoment();
+  const keep = tenant.billing.keep;
   /** The workspace as it was when the dialog opened; the number draws each opening anew. */
   const [asked, setAsked] = useState<{ id: number; open: boolean; seen: Opened } | null>(null);
   const reopen = tenant.reopen;
@@ -64,6 +65,14 @@ export function ReopenTenant({
               when: when(tenant.closedAt),
             })}
           </p>
+          {reopen.deletionStarted || !keep ? null : (
+            <p className="m-0 text-sm" data-slot="reopen-data">
+              {keep.until
+                ? t('reopen.keptUntil', { date: when(keep.until) })
+                : t('reopen.keptDays', { count: keep.days })}
+              {keep.until && keep.autoDelete ? ` ${t('reopen.byItself')}` : ''}
+            </p>
+          )}
           {reopen.deletionStarted ? null : reopen.needsUntil && !canSetTrialEnd ? (
             <p className="m-0 text-sm" data-slot="reopen-no-right">
               {t('reopen.needsRight')}
@@ -115,8 +124,12 @@ function ReopenDialog({
   const until = typed === '' || Number.isNaN(at.getTime()) ? null : at.toISOString();
   const refresh = () => client.invalidateQueries({ queryKey: ['tenants'] });
 
+  /** The last paid day of a subscription that is over: it may stay shut when it is open again. */
+  const endedAt = seen.subscription?.ended ? seen.subscription.at : null;
+
   const send = async (reason: string) => {
     let opened: Answer | undefined;
+    let shut = false;
     try {
       await sameStaff();
       opened = await api.tenants.reopen({
@@ -125,6 +138,7 @@ function ReopenDialog({
         expectedClosedAt: seen.closedAt,
         ...(seen.needsUntil && until ? { until } : {}),
       });
+      shut = opened.shut === true;
     } catch (error) {
       if (REFUSALS.has(errorCode(error) ?? '')) {
         const issue = issueText(NS, error, seen.needsUntil ? ['until'] : []);
@@ -140,9 +154,10 @@ function ReopenDialog({
       if (now?.status !== 'active') {
         return setProblem(t(now ? 'pageParts.issue.unknown' : 'reopen.issue.unchecked'));
       }
+      shut = now.billing.locked && now.billing.subscription?.ended === true;
     }
     await refresh();
-    onSaved(opened?.subscription, opened?.shut === true);
+    onSaved(opened?.subscription, shut);
   };
   const confirm = (reason: string) => {
     setBusy(true);
@@ -155,7 +170,12 @@ function ReopenDialog({
     <ConfirmDialog
       open={open}
       title={t('reopen.title', { name: seen.name })}
-      text={t(seen.overdue ? 'reopen.textOverdue' : 'reopen.text')}
+      text={
+        // First: a debt from after the end shuts nothing.
+        endedAt
+          ? t('reopen.textEnded', { date: when(endedAt) })
+          : t(seen.overdue ? 'reopen.textOverdue' : 'reopen.text')
+      }
       confirm={t('reopen.open')}
       reason={t('reopen.reason')}
       busy={busy}
@@ -164,7 +184,7 @@ function ReopenDialog({
       onConfirm={confirm}
       onClose={onClose}
     >
-      {seen.subscription ? (
+      {seen.subscription && !endedAt ? (
         <p className="m-0 text-sm" data-slot="reopen-payment">
           {/* (Without a day it is over too, and a debt decides.) */}
           {seen.subscription.ended || !seen.subscription.at
