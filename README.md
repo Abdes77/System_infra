@@ -1533,7 +1533,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1448; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1448; 14 places
 - e: last heard from 2027-01-01T10:15Z, orders read 1448 of 1448; 11 places
-- f: last heard from 2027-01-01T10:10Z, orders read 1447 of 1448; 27 places
+- f: last heard from 2027-01-01T10:15Z, orders read 1448 of 1448; 27 places
 
 ## Held by the owner
 
