@@ -339,6 +339,9 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_method: at('CF-10'),
   signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
+  signin_handoff_from: at('CF-10'),
+  signin_sign_out: at('CF-10'),
+  signin_browser_join: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
   // Gives a known user their first name, over the empty one it names (migration 5940).
@@ -366,6 +369,13 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the brake of the test engine, track TAB3 (migration 4321; pg_temp last): the stored
+  // modes and limits of a kind, platform data of no tenant, and the refusal counts of one test by
+  // the tenant id the server passes; and the report of a refused act (migration 4323), which counts
+  // it for the tenant id the server passes, or takes a version of a platform test out of use.
+  experiment_policy: at('CF-8'),
+  experiment_touch_counts: at('CF-8'),
+  experiment_touch: at('CF-8'),
   // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
   // data of no tenant, read by plan key; no tenant id, no write.
   ads_fee_of: at('CF-8'),
@@ -396,6 +406,9 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // ... and who held a name last (migration 2090; pg_temp last), by a keyed hash.
+  hostname_hold: at('CF-8'),
+  hostname_held_by_other: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),

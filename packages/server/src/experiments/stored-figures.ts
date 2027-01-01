@@ -156,6 +156,9 @@ class FigureRefused extends ExperimentError {
     super('invalid', { message: refusal.message, issues: [{ path, code: 'figure' }] });
   }
 }
+/** Whether the rules refused a figure: they will at every try, until other totals are there. */
+export const isFigureRefused = (error: unknown): boolean => error instanceof FigureRefused;
+
 /** How the package refuses: the function that was asked, then the path. */
 const REFUSAL = /^(?:verdictOf(?:Rates)?|forecast): (.+)$/;
 
@@ -173,9 +176,16 @@ function judged<T>(test: TestRow, work: () => T): T {
   }
 }
 
-/** The report. A figure the rules refuse is an `ExperimentError` `invalid` whose issue names its path. */
-export const storedReport = ({ input }: StoredFigures): TestReport =>
-  judged(input.test, () => reportFrom(input));
+/**
+ * The report. A figure the rules refuse is an `ExperimentError` `invalid` whose issue names its path. `added`:
+ * the split counts of `countsToKeep`, for a caller who decides by it: until they are kept no other report
+ * knows of a split that broke since.
+ */
+export const storedReport = (
+  { input }: StoredFigures,
+  added: readonly SplitCounts[] = [],
+): TestReport =>
+  judged(input.test, () => reportFrom({ ...input, counts: [...input.counts, ...added] }));
 
 /** The report with the totals it was worked out from: both of one reading, so they hold the same units. */
 export function toldFigures(stored: StoredFigures): ToldFigures {

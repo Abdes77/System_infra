@@ -158,6 +158,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {

@@ -93,6 +93,18 @@ export function originStage(exempt: ReadonlySet<string> = new Set()): Middleware
 }
 
 /**
+ * A procedure is called with `POST` and nothing else, its reads too: every other method is no address.
+ * `originStage` lets the safe methods pass, and a browser sends no `origin` with them, so a procedure
+ * that answered one could change something for a page of another site. Before any procedure and
+ * the session. On `/api/rpc/*` of the client and the staff API; the portal
+ * asks the same in front of its procedures (../portal/rpc.ts).
+ */
+export function procedureMethodStage(): MiddlewareHandler<AppEnv> {
+  return async (c, next) =>
+    c.req.method === 'POST' ? next() : errorResponse('NOT_FOUND', undefined, c.get('requestId'));
+}
+
+/**
  * No body of more than `maxSizeOf(method, path)` bytes is read (F-09); a longer one is answered
  * by `answer` (default `tooLarge`). One limiter is made per size.
  */

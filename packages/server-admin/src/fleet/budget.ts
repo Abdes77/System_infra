@@ -24,9 +24,11 @@ export function fleetErrorCode(error: unknown): string {
 /** A tenant's database that gave no answer after this long does not answer. */
 const ANSWER_MS = 5_000;
 
-/** The database of a tenant did not answer in time. */
+/** The code of what `answerOf` waited for in vain. */
+export const NO_ANSWER = 'no_answer';
+/** Something, most of all the database of a tenant, did not answer in time. */
 export class NoAnswer extends Error {
-  readonly code = 'no_answer';
+  readonly code = NO_ANSWER;
 }
 
 /** What `read` answers, or `NoAnswer`: a database that hangs must not hold up the whole tick. */

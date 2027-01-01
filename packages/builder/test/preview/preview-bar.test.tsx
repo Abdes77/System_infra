@@ -1,10 +1,15 @@
 // The bar of the preview (T04S03): a read-only mark always; the switch "Live actions" only for a
 // holder of `config.publish` with a client for live actions, off at first; switched on, the
 // preview draws again from the live client.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import {
+  type AnyBlockDefinition,
+  createRegistry,
+  loadBlock,
+  registerStandardBlocks,
+} from '@erp/blocks';
 import { AppShell, MainAction, PageHeader } from '@erp/ui';
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Preview, type PreviewApi, type PreviewApiFor } from '../../src/index.tsx';
 import { type Mounted, mount } from '../forms/helpers.tsx';
@@ -62,6 +67,8 @@ const client = () =>
 
 const registry = createRegistry();
 registerStandardBlocks(registry);
+// A block is loaded when it is first drawn, which takes the machine's time: it is here before.
+beforeAll(() => loadBlock(registry.get('text') as AnyBlockDefinition));
 
 let mounted: Mounted | undefined;
 afterEach(() => {

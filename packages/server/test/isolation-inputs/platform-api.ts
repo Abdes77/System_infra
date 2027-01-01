@@ -889,6 +889,23 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Who held a name last (migration 2090): the tenant id is the server's, the hash is one no
+  // workspace of the world has. As `usage_add`, the note trusts the caller with the tenant id, and
+  // an id of another kind names no tenant: nothing is written. The question answers yes or no and never whose the name was.
+  hostname_hold: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => sha256(newId()) },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  hostname_held_by_other: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => sha256(newId()) },
+    ],
+    trusted: ['tenantId'],
+  },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
   // serves the key it is given, by contract ("what remains possible": a user by an email or id
   // the caller knows, a session by its token, a code row by its id or identifier), so B's own key
@@ -1683,6 +1700,23 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => false },
     ],
   },
+  // Ids of another kind name no hand-off; the token is the caller's own.
+  signin_handoff_from: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+    ],
+  },
+  signin_sign_out: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  // Ids of another kind name no sign-in of the caller's.
+  signin_browser_join: {
+    args: [
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // An id of another kind, A's or B's, names no hand-off and answers nothing.
   signin_handoff_proof: {
     args: [
@@ -1859,6 +1893,45 @@ export const functions: PlatformInputs = {
       },
     ],
     trusted: ['tenantId'],
+  },
+  // The brake of the test engine (TAB3S02a). The policy of a kind is platform data of no tenant.
+  // An entry with an argument must swap an id, so the kind is `k1-<tenant id>`, as the preset name
+  // above; no kind can have such a name (its check allows no `-`), so each call answers the family
+  // rows only, which name no tenant.
+  experiment_policy: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The refusals of a tenant's test (TAB3S02a): the world plants for each tenant one row, its test
+  // the id of the tenant's record. B's tenant id with A's test and A's tenant id with B's test
+  // answer no row; only the pair that belongs together answers.
+  experiment_touch_counts: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', 'tenantId'] },
+      { type: 'date', value: () => '2000-01-01' },
+    ],
+  },
+  // A refused act of a tenant's test (TAB3S02c, migration 4323). The staff index holds each tenant's
+  // test, its id the tenant's record: B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN, and so is A's with B's tenant id as the test; an id of B that names no tenant is
+  // TENANT_NOT_FOUND, one that names no test is counted as A's own. With a tenant the call moves no
+  // test, so `never` changes nothing of B's.
+  experiment_touch: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'b' },
+      { type: 'text', value: () => 'floor' },
+      { type: 'boolean', value: () => true },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
   },
   // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
   // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
