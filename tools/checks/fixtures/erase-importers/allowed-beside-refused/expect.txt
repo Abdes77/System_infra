@@ -1,0 +1,2 @@
+erase-importers check failed:
+  packages/server-admin/src/restore/swap.ts:1: imports @erp/records/erase, which empties a record without asking for a permission (allowed: tools/checks/erase-importers.json)
