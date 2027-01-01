@@ -1418,4 +1418,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // A page a user made for themselves (TUP3, migration 4730).
+  personal_pages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      title: 'My page',
+      screen: { blocks: [] },
+      position: 0,
+      command_id: newId(),
+    },
+  }),
 };

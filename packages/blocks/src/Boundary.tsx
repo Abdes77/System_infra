@@ -192,6 +192,8 @@ export interface BlockBoundaryProps {
   node: BlockNode;
   /** Fires an event of the node; the runtime runs the action bound to it in `on`. */
   emit?: (event: string, payload?: EventPayload) => void;
+  /** Whether an action is bound to this event of the node; absent means yes (`BlockProps.leads`). */
+  leads?: (event: string) => boolean;
   /** The rendered child blocks (`slots: 'children'`). */
   children?: ReactNode;
   /** The rendered blocks of each named slot. */
@@ -247,6 +249,7 @@ function KnownBlock({
   def,
   node,
   emit = noEmit,
+  leads,
   children,
   slots,
   loading,
@@ -272,7 +275,13 @@ function KnownBlock({
       <Suspense
         fallback={loading ?? <div data-slot="block-loading" aria-busy="true" className="min-h-8" />}
       >
-        <Block id={node.id} settings={migrated.node.settings} emit={emit} slots={slots}>
+        <Block
+          id={node.id}
+          settings={migrated.node.settings}
+          emit={emit}
+          {...(leads ? { leads } : {})}
+          slots={slots}
+        >
           {children}
         </Block>
       </Suspense>

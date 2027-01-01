@@ -6,10 +6,11 @@
 // TS6C the list is `queueDatabases`, the environment and the registry together, asked for again
 // while the worker runs. The file has databases of its own (`twoRegions`), with no other worker in
 // them.
+import { randomBytes } from 'node:crypto';
 import { DbEnvError, queueDatabases } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
-import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
+import { credentialAad, loadRoleKeys, sealSecret } from '../../db/src/seal.ts';
 import { closeConnections, pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
@@ -20,6 +21,7 @@ import {
 import {
   type DrainOptions,
   drainOnce,
+  parseServesNote,
   type StartWorkerOptions,
   startWorker,
 } from '../src/index.ts';
@@ -66,8 +68,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The ring of the sealed `dispatch` credentials, which the workers hold (TS6BS14d). */
+const QUEUE_RING = {
+  DATABASE_DISPATCH_SECRET_KEYS: `k1:${randomBytes(32).toString('base64')}`,
+};
+/** A deployment without any key: it has no database of the registry yet. */
+const NO_RINGS = { DATABASE_SECRET_KEYS: undefined, DATABASE_DISPATCH_SECRET_KEYS: undefined };
+
 function deploy(region: 'eu' | 'na', more: Record<string, string | undefined> = {}): void {
-  for (const [name, value] of Object.entries({ ...db.stubWithHelpers(region), ...more })) {
+  for (const [name, value] of Object.entries({
+    ...db.stubWithHelpers(region),
+    ...QUEUE_RING,
+    ...more,
+  })) {
     vi.stubEnv(name, value);
   }
 }
@@ -163,7 +176,6 @@ describe('the worker', () => {
         queues: ['bulk'],
         dispatch: false,
         stopGraceMs: 1000,
-        refreshMs: 20,
         reopenMs: 20,
       });
     const failures = () =>
@@ -198,9 +210,102 @@ describe('the worker', () => {
   });
 
   it('without a database yet starts and waits', async () => {
-    deployWithoutQueue('na', { DATABASE_SECRET_KEYS: undefined });
+    deployWithoutQueue('na', NO_RINGS);
+    resetRegistryCaches();
     expect(await lanes()).toEqual([]);
     expect(problems()).toEqual([]);
+    // With the key ring it asks the registry.
+    deployWithoutQueue('na');
+    resetRegistryCaches();
+    expect(await lanes()).toEqual([]);
+    // The databases of its region are registered, and neither has a credential of the dispatcher.
+    expect(problems()).toEqual(
+      ['ca1', 'na1'].map(
+        (id) =>
+          `db.credential_unusable ${JSON.stringify({ id, role: 'dispatch', code: 'NO_CREDENTIAL' })}`,
+      ),
+    );
+  });
+
+  it('says once which sealed databases it leaves out without the ring of the queue, and serves its own', async () => {
+    const url = String(db.stubWithHelpers('na').DISPATCH_TENANT_DATABASE_URL_NA1);
+    const ring = loadRoleKeys('dispatch', QUEUE_RING);
+    await db.sql(
+      'platform',
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ('na1', 'dispatch', $1, 'k1')`,
+      [sealSecret(url, credentialAad('na1', 'dispatch'), ring)],
+    );
+    try {
+      const staff = { role: 'admin', kind: 'staff', queues: ['staff'] } as const;
+      for (const [region, options, own] of [
+        ['na', {}, []],
+        ['eu', staff, ['main']],
+      ] as const) {
+        for (const [value, code] of [
+          [undefined, 'NO_KEY_RING'],
+          ['k1:broken', 'BAD_KEY_RING'],
+        ] as const) {
+          deployWithoutQueue(region, {}, region === 'eu' ? 'main' : undefined);
+          vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', value);
+          resetRegistryCaches();
+          lines.length = 0;
+          expect(await lanes(options), `${region} ${code}`).toEqual(own);
+          expect(await lanes(options)).toEqual(own);
+          const told = problems().filter((l) => l.includes(code));
+          expect(told, `${region} ${code}`).toHaveLength(1);
+          expect(told[0]).toMatch(
+            /^db\.credential_unusable \{"ids":\["na1"\],"role":"dispatch",.*DATABASE_DISPATCH_SECRET_KEYS/,
+          );
+          expect(
+            problems().filter((l) => !l.includes(code) && !l.includes('NO_CREDENTIAL')),
+          ).toEqual([]);
+        }
+      }
+    } finally {
+      await db.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'na1' and role = 'dispatch'`,
+      );
+      resetRegistryCaches();
+    }
+  });
+
+  it('opens a database only the registry holds a dispatch credential of in its own region alone', async () => {
+    const vars = db.stubWithHelpers('na');
+    const url = Object.entries(vars).find(([k]) => /^DISPATCH_.*_NA1$/.test(k))?.[1] as string;
+    const ring = loadRoleKeys('dispatch', QUEUE_RING);
+    await db.sql(
+      'platform',
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ('na1', 'dispatch', $1, $2)`,
+      [sealSecret(url, credentialAad('na1', 'dispatch'), ring), ring[0]?.kid],
+    );
+    try {
+      for (const [region, role, all] of [
+        ['na', 'client', ['na1']],
+        ['eu', 'client', ['main']],
+        ['eu', 'admin', ['main', 'na1']],
+      ] as const) {
+        deployWithoutQueue(region);
+        // The control plane's own; nothing of the environment names `na1`.
+        if (region === 'eu') {
+          const own = Object.entries(db.stubWithHelpers('eu')).filter(([k]) =>
+            /^DISPATCH_.*_URL$/.test(k),
+          );
+          for (const [name, value] of own) vi.stubEnv(name, value);
+        }
+        resetRegistryCaches();
+        const staff = { role, kind: 'staff', queues: ['staff'] } as const;
+        expect(await lanes(role === 'admin' ? staff : {}), `${region} ${role}`).toEqual(all);
+      }
+    } finally {
+      await db.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'na1' and role = 'dispatch'`,
+      );
+      resetRegistryCaches();
+    }
   });
 
   it('says which databases it serves under a cursor of its region (finding TS6C-L2-4)', async () => {
@@ -230,7 +335,7 @@ describe('the worker', () => {
 
 describe('the databases only the registry knows, by their sealed dispatch credentials', () => {
   beforeAll(async () => {
-    const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: db.env('eu').DATABASE_SECRET_KEYS });
+    const keys = loadRoleKeys('dispatch', QUEUE_RING);
     const vars = db.stubWithHelpers('na');
     for (const id of ['na1', 'ca1']) {
       const url = String(vars[`DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}`]);
@@ -335,8 +440,49 @@ describe('the drain', () => {
     expect(problems()).toEqual([]);
   });
 
+  it('leaves alone what a worker of its own region serves; the note of the other region changes nothing', async () => {
+    const [eu, na] = ['jobs.serves:worker', 'jobs.serves:worker.na'];
+    const setNote = (name: string, value: string) =>
+      db.sql('platform', 'select platform_api.job_cursor_set($1, $2)', [name, value]);
+    const noteOf = async (name: string) => {
+      const [row] = await db.sql<{ c: string | null }>(
+        'platform',
+        'select platform_api.job_cursor_get($1) as c',
+        [name],
+      );
+      return parseServesNote(row?.c ?? null);
+    };
+    for (const name of [eu, na]) await setNote(name, '');
+
+    deploy('eu');
+    await lanes();
+    const ofEu = await noteOf(eu);
+    expect(ofEu?.serves).toEqual(['main']);
+    expect(await noteOf(na)).toBeNull();
+
+    // A worker of the other region writes its own note and leaves the first one as it was.
+    deploy('na');
+    await lanes();
+    const ofNa = await noteOf(na);
+    expect([...(ofNa?.serves ?? [])].sort()).toEqual(['ca1', 'na1']);
+    expect(await noteOf(eu)).toEqual(ofEu);
+
+    // At the time of its region's note a pass opens nothing: each region's worker is believed.
+    const at = (note: typeof ofEu) => ({ now: new Date(note?.at ?? Number.NaN) });
+    expect(await drained(at(ofNa))).toEqual({ ran: false, opened: [] });
+    deploy('eu');
+    expect(await drained(at(ofEu))).toEqual({ ran: false, opened: [] });
+
+    // Without a note of its own it looks at its database, whatever the other region's worker says,
+    // even that it serves `main`.
+    await setNote(eu, '');
+    await setNote(na, JSON.stringify({ ...ofNa, serves: ['ca1', 'main', 'na1'] }));
+    expect((await drained(at(ofNa))).opened).toEqual(['main']);
+    for (const name of [eu, na]) await setNote(name, '');
+  });
+
   it('without a database yet does not run; the EU without its dispatch URL is refused as before', async () => {
-    deployWithoutQueue('na', { DATABASE_SECRET_KEYS: undefined });
+    deployWithoutQueue('na', NO_RINGS);
     expect(await drained()).toEqual({ ran: false, opened: [] });
     deployWithoutQueue('eu');
     await expect(drained()).rejects.toBeInstanceOf(DbEnvError);

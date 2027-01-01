@@ -1,7 +1,13 @@
 // `pnpm signin:rules` (J-3): names the workspaces whose saved sign-in rule the deployment cannot meet,
 // and those whose saved rules hold although the plan does not include the key; it changes nothing.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Env } from '../../../packages/db/src/env.ts';
 import { createTestTenant, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type TwoRegions,
+  twoRegions,
+} from '../../../packages/db/test/regions/two-regions.ts';
 import { methodsOf, runRules } from '../rules.ts';
 
 type Tenant = Awaited<ReturnType<typeof createTestTenant>>;
@@ -77,5 +83,45 @@ describe('signin:rules', () => {
     expect(methodsOf(['--methods', 'google'])).toEqual(['google']);
     expect(() => methodsOf(['--methods'])).toThrow(/usage/);
     expect(() => methodsOf(['--methods', 'sms'])).toThrow(/sms/);
+  });
+});
+
+describe('signin:rules over every database in use', () => {
+  let regions: TwoRegions | undefined;
+  beforeAll(async () => {
+    regions = await twoRegions();
+  }, SCRATCH_TIMEOUT_MS);
+  afterAll(async () => {
+    await regions?.drop();
+  }, SCRATCH_TIMEOUT_MS);
+
+  it('a database without a credential is not left out: its workspace counts as not read, exit 1', async () => {
+    if (!regions) throw new Error('the scratch databases are not ready');
+    const read = await regions.createTenant('eu');
+    const unread = await regions.createTenant('eu');
+    const env: Env = regions.env('eu');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state, accepts_new)
+       values ('away', 'eu', 'shared', 'local', 'active', false)`,
+    );
+    await regions.sql(
+      'platform',
+      `update platform.tenants set database_id = 'away' where id = $1::uuid`,
+      [unread.tenantId],
+    );
+    const lines: string[] = [];
+    expect(await runRules([], env, (line) => lines.push(line))).toBe(1);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(
+      new RegExp(
+        `^${unread.subdomain} \\(${unread.tenantId}\\): could not be read( \\([A-Z0-9_]+\\))?$`,
+      ),
+    );
+    expect(lines[1]).toBe(
+      'signin:rules (methods: none): 2 workspaces, methods 0, second-factor 0, no-method 0, ' +
+        'policy-without-key 0, network-without-key 0, sso-without-key 0, not read 1',
+    );
+    expect(lines.join()).not.toContain(read.tenantId);
   });
 });

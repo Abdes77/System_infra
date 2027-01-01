@@ -4,7 +4,7 @@
 // `zod` and `@erp/config` (packages/print/test/report/settings-entry.test.ts).
 import { NAME_PATTERN } from '@erp/config';
 import { z } from 'zod';
-import type { labeller } from '../../blocks/settings/common.ts';
+import { type labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 
 /** Every report block names this feature key, except `report.export` (`reports.export`). */
 export const REPORT_FEATURE = 'reports.pages';
@@ -45,6 +45,23 @@ export const reportFilter = () =>
     'not an expression',
   );
 
+/** The first two settings of a report block: the record type and the block's own filter. */
+export const recordsOf = (label: Label) => ({
+  typeId: uuid().meta(label('typeId', 'Record type', { 'x-widget': 'recordType' })),
+  filter: reportFilter()
+    .optional()
+    .meta(label('filter', 'Filter', { 'x-widget': 'expression' })),
+});
+
+/** The optional heading of a report block, its last or nearly last setting. */
+export const titleOf = (label: Label) => localizedText().optional().meta(label('title', 'Title'));
+
+/** The two page variables that hold the dates of a period, under `prefix` in the catalog. */
+export const periodVars = (label: Label, prefix = '') => ({
+  fromVar: varName().meta(label(`${prefix}fromVar`, 'From variable', { 'x-widget': 'variable' })),
+  toVar: varName().meta(label(`${prefix}toVar`, 'To variable', { 'x-widget': 'variable' })),
+});
+
 /** A grouping: a field, and a period for a date or date-time field. */
 export const groupSchema = (label: Label, key: string) =>
   z.object({
@@ -63,10 +80,15 @@ export type ReportGroup = z.output<ReturnType<typeof groupSchema>>;
 export const rangeSchema = (label: Label) =>
   z.object({
     fieldId: fieldRef().meta(label('range.fieldId', 'Date field', { 'x-widget': 'field' })),
-    fromVar: varName().meta(label('range.fromVar', 'From variable', { 'x-widget': 'variable' })),
-    toVar: varName().meta(label('range.toVar', 'To variable', { 'x-widget': 'variable' })),
+    ...periodVars(label, 'range.'),
   });
 export type ReportRange = z.output<ReturnType<typeof rangeSchema>>;
+
+/** `recordsOf` and the optional range, for the blocks that name their variables in `range`. */
+export const rangedOf = (label: Label) => ({
+  ...recordsOf(label),
+  range: rangeSchema(label).optional().meta(label('range', 'Date range')),
+});
 
 export const MEASURE_FNS = ['count', 'sum', 'avg'] as const;
 

@@ -22,7 +22,8 @@
       "moreGroups": "There may be more groups than the chart shows"
     },
     "other": "Other",
-    "total": "Total",
+    "grandTotal": "Total",
+    "notAvailable": "Not available",
     "asOf": "Figures as of {time}",
     "dataAsOf": "Data as of",
     "calculatedInvalid": "{count} calculated columns could not be computed and are left empty",
@@ -59,9 +60,11 @@
       "list": "List"
     },
     "firstRows": "First {count} rows",
+    "firstRows_one": "First row",
     "chart": {
       "alt": "{measure} by {group}",
-      "altSeries": "{measure} by {group} and {series}"
+      "altSeries": "{measure} by {group} and {series}",
+      "pieSeries": "{series}: {name}"
     },
     "compare": {
       "earlier": "Earlier value",

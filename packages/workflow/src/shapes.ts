@@ -17,6 +17,11 @@ import type { Formula, LocalizedText, Recipients, Step } from './types.ts';
 export const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `saveAs`, input and output names, connector input keys and operations. */
 export const VAR_NAME_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/**
+ * A key of a `callConnector.input`: the connector's own name of the input (`recipientId`), which no
+ * formula reads, so it may hold capitals.
+ */
+export const INPUT_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 /** Language tags of a `LocalizedText`. */
 export const LANGUAGE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 /** A JSON pointer (RFC 6901). */
@@ -97,7 +102,7 @@ export const valuesSchema = z
 
 /** Input key to formula or template: what a connector call sends. */
 export const connectorInputSchema = z
-  .record(varNameSchema, z.union([formulaSchema, templateSchema]))
+  .record(z.string().regex(INPUT_KEY_PATTERN), z.union([formulaSchema, templateSchema]))
   .refine((v) => Object.keys(v).length <= CONNECTOR_INPUT_KEYS_MAX, {
     message: `At most ${CONNECTOR_INPUT_KEYS_MAX} keys.`,
     params: TOO_LARGE,
