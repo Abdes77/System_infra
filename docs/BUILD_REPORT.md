@@ -11258,7 +11258,7 @@ Deploy: nothing beyond the normal release. To show the two to customers a plan n
 ## Final build, track TOF2
 
 Prices as lines of our own (second part of part 42): the price shown is the price charged, and who holds a price keeps
-it. Requirements Q42.201 to Q42.213 of `autobuild/SPEC.md`; S01 went into `main` by its own pull request, S02 to S10 go
+it. Requirements Q42.201 to Q42.213 of `autobuild/archive/TOF2/SPEC.md`; S01 went into `main` by its own pull request, S02 to S10 go
 as one. Nobody puts a second price of a plan in use before that pull request is released.
 
 | Step | What it built |
@@ -11272,7 +11272,7 @@ as one. Nobody puts a second price of a plan in use before that pull request is 
 | TOF2S08, S09 | The price a company holds, in the API and on `/billing` |
 | TOF2S10 | Acceptance, documents, measurements |
 
-Reports and reviews: `autobuild/reports/TOF2S*.md`.
+Reports and reviews: `autobuild/archive/TOF2/reports/TOF2S*.md`.
 
 **Measurements** (on this branch with main 5a021f0f7d, 1 January 2027):
 

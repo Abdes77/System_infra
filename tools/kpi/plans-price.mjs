@@ -1,4 +1,4 @@
-// TOF2-KOF3, a KPI of part 42 (autobuild/specs/TOF2/SPEC.md; docs/design/part-42.md): started by
+// TOF2-KOF3, a KPI of part 42 (autobuild/archive/TOF2/SPEC.md; docs/design/part-42.md): started by
 // `node tools/kpi/plans.mjs --only TOF2-KOF3`. On the pattern of tools/kpi/billing.mjs: a
 // database of its own, the product's own procedures and the Stripe stand-in; nothing is asked of Stripe.
 //

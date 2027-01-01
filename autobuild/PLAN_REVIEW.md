@@ -1,29 +1,54 @@
-# TOF2, second part (S02 to S05) and third part (S06 to S10): review of the plan
+# Plan review of track TWS1 (23 December 2026)
 
-One independent review by an agent that did not write the plan; it read the plan against the code and ran no tests. The chain session decided on each finding. The third part is checked once more against the merged code before it starts.
+Three read-only critics (Opus, high): A completeness and architecture (14 findings), B step design (15),
+C model, effort and cost (15). Every finding below is accepted unless it says otherwise.
 
-| # | Finding | Decision |
-| --- | --- | --- |
-| A | A price that was only made would stop the sale of a plan | Applied: only a line that was ever in use replaces today's price (S02, S03a, S03b, S04, S05, Q42.211) |
-| 1 MUST | A trial begun before the first line would not keep the price it was shown | Applied: taking over gives the line to those signups in its own transaction; no other price can be used before the takeover; S06 asks once more after the signup is written; tests in S03b and S06 |
-| 2 MUST | (part of 1) A takeover between comparison and storing | Applied with 1: stored at equal terms, else `terms_changed` |
-| 3 MUST | The start of a signup could compare one read of the price and store another | Applied: one read gives both, used for all three purposes; a test with a hook |
-| 4 MUST | A change of the tax alone was not noticed | Applied: optional `tax` in `seen`; TOF1 is asked to build it, else S06 does |
-| 5 MUST | Which plan a held price is of was asked in two ways | Applied: our line, then the lookup key, then `tenant_own_plan`; `planOfPrice` moves to S03a |
-| 6 MUST | "Finish" after a takeover could look on the wrong product | Applied: it looks on the products of all the plan's lines first; two tests |
-| 7 MUST | A payment without a stored price was compared without our lines | Applied in S07, with a test |
-| 8 MUST | The changes to the stand-in were not named | Applied: named one by one in S03a |
-| 9 MUST | S06 to S10 cannot be checked against code that is not there yet | Applied: this plan holds S02 to S05; the others wait in a plan of their own |
-| 10 SHOULD | The sale currency could name one without a price in use | Applied: one rule for use and stop, and `salePrice` has a second choice |
-| 11 SHOULD | A trial without a card depended on the payment service although the line is known | Applied: the line answers |
-| 12 SHOULD | A refused start could leave a count or a used offer | Applied: the price is stored before both |
-| 13 SHOULD | An amount could stand beside a button that refuses, or slow the page | Applied: only what would be sold; one second at most |
-| 14 SHOULD | Who may read what a company pays on a locked module's page | Applied: the billing user; null for others |
-| 15 SHOULD | The measurement of KOF3 could pass without meeting a change | Applied: 20 changes are placed between terms and start |
-| 16 SHOULD | When a making is written to the log | Applied: once per request that ends well; a repeat says so; the names of the actions go into `docs/DECISIONS.md` |
-| 17 SHOULD | Gates ran suites a step cannot affect | Applied where the step changes no source of the package; users of a changed package stay in (board order 1263) |
-| 18 SHOULD | S03's reviews could be done by Opus | Not applied: the reviews of the specification stay |
-| 19 SHOULD | The acceptance did not run two groups its steps change, and the review comes after the builder's verify | Applied: both groups in the gate; GitHub's run on the head after the review is the proof |
-| 20 SHOULD | The search for a named seller read no catalogue | Applied |
+## Round 1
 
-Warnings of `validate`: no `harden` step, because the review of S10 on the strongest tier reads the whole diff; the last step of the second plan is not of kind `accept` and M2 has no `integrate` step, because GitHub's run closes it and the acceptance is S10.
+### Whole plan
+- C1 MUST: `models` in plan.json without `fable` (the ladder and the third review would reach it).
+- B14 SHOULD: steps that share a file run one after another; the runner builds one step at a time in any case. State it in the plan; add no dependency that is not real.
+- C5 MUST: S12 depends on S10 only, S11b on S10 only (a missed speed target must not drop the attack review); the order in the list stays.
+
+### S01
+- B4 MUST: own and change `packages/api-contract/test/contract.test.ts` (201-264 pins the ordered key list), `packages/server/src/testing.ts` and `packages/server/test/billing/support.ts` (exclusion lists: add `!key.startsWith('sites.')`); the contract test in the gate and in Done when.
+- B7: gate adds `packages/db/test/platform`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/reserved-subdomains.test.ts`, `packages/server/test/custom-domains-safety.test.ts`, `packages/server/test/domains`, `packages/server/test/signup/founder.test.ts`.
+- B8: own `packages/server/test/isolation/world.ts`: `platform.site_domains` in `fingerprint` (2013) and a seeded website name of tenant B.
+- C12: `git grep -l portal_domain -- packages tools docs/contracts` instead of the printing search.
+
+### S02
+- A1/B1 MUST: BEFORE ROW triggers run before the row-security check, so `packages/db/test/contract/sql-isolation.test.ts` (125, 128) and `packages/server/test/isolation/tables.test.ts` (117) must still see exactly 42501. Settled: EVERY refusal is raised with `errcode = '42501'` and a stable word as its message (as `4531_payments.sql` of TWS9 does); S07 maps by message, not by SQLSTATE. Name the two cases; the frozen test is not touched.
+- A2/B2 MUST: `set search_path = pg_catalog, pg_temp`, every type qualified (`pg_catalog.uuid`), no backslash; the pattern is `0255_records_guard_qualified_types.sql`, not 0250; `packages/db/test/security` in the gate and in Done when.
+- A3/B3 MUST: under the site lock the approvals trigger refuses `withdrawn` for the version `live_approval_id` points to (own word `SITE_VERSION_LIVE`; S07 maps it to `site_version_live`). The race case reworded: withdrawal against yes: exactly one succeeds. Flag first: the pointer is refused. Pointer first: the flag is taken and the site stays online (TWS12, Q45.1204).
+- A9: name the foreign keys: versions, approvals, flags to `sites`; approvals and flags `(tenant_id, version_id)` to `site_versions`; none cascades; none for `based_on` and `site_previews`. Race case: deletion of a version against a yes.
+- A10: under the site lock `at` is the greater of `clock_timestamp()` and the site's latest `at` of approvals and flags plus one microsecond; case with a planted future row.
+- A12 (second half), accepted: the approvals trigger refuses a `yes` when `current_user` is `erp_admin` (staff never say yes).
+
+### S03
+- B5 MUST: item 6 (connections cap, statement limit in `@erp/db`) becomes its own step TWS1S03b with its own review, depends on nothing of the resolver, needed by S08b. It keeps the default behaviour of every other app unchanged. A11: the cap counts open connections, idle ones too; idle pools are ended to make room; a nested transaction neither waits for a second place nor deadlocks (`placeHolder`), with a case. B6: its gate adds `packages/db/test/security/F-10-statement-timeout.test.ts`, `ping-cancel`, `held-conn`, `tenant-work`, `packages/db/test/hosting`.
+- A4 MUST: the nesting rules of `sitesDomainProblem()` apply only where `refusalApplies()` (as `portal/domain.ts`); "missing" and "no hostname" always; `resolveSiteHost` does not refuse names under `appDomain()`; a case with `APP_DOMAIN=localhost:3000`, `SITES_DOMAIN=sites.localhost:3103`.
+- A5 MUST: a host of kind `custom` without `sites.domains` is `off` (`why: 'feature'`), as `portal/state.ts`; `mainHost` falls back to the free address; gate cases for both. S04's recheck job must not leave such a name unchecked and holding the name for ever: say what it does.
+- A6 MUST: feature and stage are kept at most 20 s in this gate, by an optional TTL argument of `runtimeReaderWith` (default unchanged; the file in Owns); DECISIONS line. Host 30 s, switch 10 s, pointer 10 s as in the spec, but the whole path must fit 90 s with the network's 60: check the host's 30 s too.
+- A14: the gate calls `setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(...))` right after the runtime is read and before the first transaction, as `portalStateStage`; a case.
+- B13: the `SiteRef` type proof is in S06, not S08.
+
+### S04
+- C13: `suggestSubdomain` in `apps/client/src/views/signup/rules.ts:10` is the pattern, not an import; marks (`\p{M}`) are removed before the hyphen rule ("Müller" is not `mu-ller`).
+- B9: own `packages/server/test/domains/hosting.test.ts`. B10: `audit` of `custom-domains.ts` is exported and used; the job gets the surface by registration, no import cycle, no second `audit`.
+
+### S05
+- B11: TypeScript signatures for every seam the spec does not type (`cutLanding`, `onConsentBack`, `eraseSitePerson`, `onSitePersonErased`, `fakeVisitors`). B12: gate adds `packages/server/test/jobs/registry.test.ts`, `packages/server/test/record-jobs/links-apply.test.ts`.
+
+### S06 to S13
+- C11 (S06): the merge check is the orchestrator's action between S05 and S06; the table shrinks to what S06 uses, the other names go to the briefs that use them.
+- A12 (S07): `approveVersion` itself refuses `staffId !== null` and `userId === null`, proven in `yes.test.ts`. A8 (S07): `goBack` keeps the old live approval as previous only if it may still be used, else null; case with a flagged live version.
+- B15 (S08a): split: `app/serve/pages/headers` and keeping; then `routes/assets/search` and previews; S08b depends on the second. A7 MUST: `/_s/i/` and `/_s/style/` get `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; an hour only for the shared script and fonts; a picture and a style address in KWS6. A13: previews neither read nor write the page memory; case. B13: `SiteSectionRef` type proof in Done when.
+- C9 (S09): opus, high. It also says that `siteImages.add` decodes pictures in the client app (memory setting: goes to the Deploy line and `docs/HUMAN_TODO.md`).
+- C10: ARCHITECTURE section written once, in the documents step.
+- C7 (S11a): 3 to 10 steps a history, floor of 10,000 answers with 200 kept, the kinds of "off" side by side on different sites. C4 MUST (S11b): `taskset`, a quiet ratio and a control load as in TWS18S13; tune only when the control shows the code is the cause. C14: the vitest file tests judges, cache stand-in and arguments only, 20 s cap. C15: name `tools/bundle/report.mjs` and `tools/kpi/k3-compare.mjs`; the base build once per base commit.
+- C8 (S12): KWS4 and KWS6 out of its gate; run by the builder only when a repair touched serving, store or a trigger. K2 stays.
+- C2, C3, C6 MUST (S13): split into the suites, once (sonnet, no review, `skip_verify`, verify taken from the report line of one full run as TWS7S13a does, `pnpm accept:run --only test:e2e --strict`), then the documents (sonnet, opus review, light checks).
+
+## Result
+
+All of round 1 is applied (18 steps, no validation error). Narrower than written: "exactly one succeeds" (A3/B3) holds for a withdrawal against the pointer to that same yes; a new yes after a withdrawal is a new decision. A second round was not needed: every finding was settled in one way, checked against the code by the planning agent.

@@ -1,6 +1,6 @@
 # Part 42: plans, prices and offers (trials, the free version)
 
-Design of 31 December 2026 (chain F), short on purpose: the product goes live soon and customers sign up by themselves. What the owner wants is `docs/REQUIREMENTS.md` (sections 1, 9 and 17) and the board's orders 974 to 979, 1264 and 1270 to 1272; they win over this page. Facts about code are of `main` at `833fdb67bb` and of `claude/final-build-tui26-f` at `a73bc6e856`. Tracks: `autobuild/tracks/part-42.json`. Specs: `autobuild/specs/TOF1/SPEC.md`, `autobuild/specs/TOF2/SPEC.md`. Requirement ids `Q42.<n>`, KPI ids `KOF<n>`, migrations 4200 to 4299 and platform `5998`. Independent review: `docs/design/part-42-review.md`; its corrections are in this text.
+Design of 31 December 2026 (chain F), short on purpose: the product goes live soon and customers sign up by themselves. What the owner wants is `docs/REQUIREMENTS.md` (sections 1, 9 and 17) and the board's orders 974 to 979, 1264 and 1270 to 1272; they win over this page. Facts about code are of `main` at `833fdb67bb` and of `claude/final-build-tui26-f` at `a73bc6e856`. Tracks: `autobuild/tracks/part-42.json`. Specs: `autobuild/specs/TOF1/SPEC.md`, `autobuild/archive/TOF2/SPEC.md`. Requirement ids `Q42.<n>`, KPI ids `KOF<n>`, migrations 4200 to 4299 and platform `5998`. Independent review: `docs/design/part-42-review.md`; its corrections are in this text.
 
 ## Summary in plain language
 
