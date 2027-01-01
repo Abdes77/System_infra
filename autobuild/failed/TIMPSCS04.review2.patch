@@ -1,0 +1,220 @@
+diff --git a/apps/client/src/views/settings/data-imports/List.tsx b/apps/client/src/views/settings/data-imports/List.tsx
+index 74de53aa44..8fd76f3e56 100644
+--- a/apps/client/src/views/settings/data-imports/List.tsx
++++ b/apps/client/src/views/settings/data-imports/List.tsx
+@@ -300,13 +300,17 @@ function NewImport({
+     {
+       mutationFn: () =>
+         work.api.intake.projects.create({ name: name.trim(), options: chosen(values) }),
+-      onSuccess: ({ projectId }) => {
++      onSuccess: () => {
+         void work.cache.invalidateQueries({ queryKey: LIST_KEY });
+-        void navigate({ to: PAGE, search: { project: projectId, step: 'files' } as never });
+       },
+     },
+     queryClient,
+   );
++  // Given with the call, so it is dropped when the person has left the list before the answer came.
++  const opens = ({ projectId }: { projectId: string }) => {
++    void navigate({ to: PAGE, search: { project: projectId, step: 'files' } as never });
++  };
++  const zoneFrom = start.hasCompany ? 'settings.fromCompany' : 'settings.fromBrowser';
+   const isFull = issuesOf(create.error)[0]?.code === 'too_many_projects';
+   const isOther = errorCode(create.error) === 'UNAUTHENTICATED';
+   return (
+@@ -320,14 +324,14 @@ function NewImport({
+       problem={create.error && !isOther ? said(refusalFrom(create.error), t) : undefined}
+       onSubmit={() => {
+         setIsWrong(!isName(name));
+-        if (isName(name)) create.mutate();
++        if (isName(name)) create.mutate(undefined, { onSuccess: opens });
+       }}
+       onClose={onClose}
+     >
+       <NameField value={name} isWrong={isWrong} onChange={setName} />
+       <OptionFields
+         values={values}
+-        zoneHint={t(start.hasCompany ? 'settings.fromCompany' : 'settings.fromBrowser')}
++        zoneHint={t(values.zone === start.values.zone ? zoneFrom : 'settings.zoneHint')}
+         onChange={(field: OptionField, value) => setTouched((v) => ({ ...v, [field]: value }))}
+       />
+       {isFull ? <OpenOnes work={work} onAsk={onAsk} /> : null}
+diff --git a/apps/client/src/views/settings/data-imports/Options.tsx b/apps/client/src/views/settings/data-imports/Options.tsx
+index 143d2e3340..d4ab00206e 100644
+--- a/apps/client/src/views/settings/data-imports/Options.tsx
++++ b/apps/client/src/views/settings/data-imports/Options.tsx
+@@ -6,7 +6,7 @@ import { CURRENCY_CODES } from '@erp/money';
+ import { Label } from '@erp/ui';
+ import { useMutation, useQuery } from '@tanstack/react-query';
+ import { useId, useState } from 'react';
+-import { queryClient } from '../../../api';
++import { errorCode, queryClient } from '../../../api';
+ import type { OwnWork } from '../../../own-api';
+ import { contextQuery } from '../currencies/queries';
+ import { SELECT_CLASS } from '../parts/controls';
+@@ -153,6 +153,7 @@ export function OptionsDrawer({
+     },
+     queryClient,
+   );
++  const isOther = errorCode(save.error) === 'UNAUTHENTICATED';
+   return (
+     <FormDrawer
+       open={open}
+@@ -162,7 +163,7 @@ export function OptionsDrawer({
+       saving={save.isPending}
+       canSave={lockedText === null}
+       {...(lockedText === null ? {} : { cannotSaveReason: lockedText })}
+-      problem={save.error ? said(refusalFrom(save.error), t) : undefined}
++      problem={save.error && !isOther ? said(refusalFrom(save.error), t) : undefined}
+       onSubmit={() => (dirty ? save.mutate() : onClose())}
+       onClose={onClose}
+     >
+diff --git a/apps/client/src/views/settings/data-imports/active-run.ts b/apps/client/src/views/settings/data-imports/active-run.ts
+index 80dc48dd52..00aa2cac0c 100644
+--- a/apps/client/src/views/settings/data-imports/active-run.ts
++++ b/apps/client/src/views/settings/data-imports/active-run.ts
+@@ -174,6 +174,20 @@ export function useActiveRun(
+     };
+   }, [runId, projectId, work, clock]);
+ 
++  // One that began and ended between two readings of the import was never at work here, so nobody has
++  // followed it: what it made is read now, and it is told as any other that has ended.
++  const newest = known && (known[0] ?? null);
++  const before = useRef<string | null>(undefined);
++  useEffect(() => {
++    if (newest === undefined) return;
++    const last = before.current;
++    before.current = newest?.id ?? null;
++    if (last === undefined || newest === null || newest.id === last || isAtWork(newest)) return;
++    void work.cache
++      .invalidateQueries({ queryKey: planKey(projectId), exact: true })
++      .then(() => setEnded(newest));
++  }, [newest, projectId, work]);
++
+   // The import was read for another reason, and its run has ended: that is asked for at once.
+   const hasEnded = known?.some((r) => r.id === runId && !isAtWork(r)) === true;
+   useEffect(() => {
+diff --git a/apps/client/test/data-imports-run.test.tsx b/apps/client/test/data-imports-run.test.tsx
+index 949f74d97b..e6e2229dcb 100644
+--- a/apps/client/test/data-imports-run.test.tsx
++++ b/apps/client/test/data-imports-run.test.tsx
+@@ -238,6 +238,29 @@ describe('its end', () => {
+     expect(readOfBoth()).toEqual([3, 2]);
+   });
+ 
++  it('is told, and the plan read, for one that ended before it was ever seen at work', async () => {
++    fake.projects = [projectOf(1, { runs: [runOf(9)] })];
++    const { queryClient } = await open();
++    const readAnew = async () => {
++      await act(async () =>
++        queryClient.invalidateQueries({ queryKey: ['intake', 'project', idOf(1)], exact: true }),
++      );
++      await settle();
++    };
++    await readAnew();
++    // The same newest one: nothing has ended since.
++    expect(readOfBoth()).toEqual([2, 1]);
++    expect(host.querySelector('[data-slot="run-ended"]')).toBeNull();
++    fake.projects[0]?.runs.unshift(runOf(10, { kind: 'propose' }));
++    await readAnew();
++    expect(readOfBoth()).toEqual([3, 2]);
++    expect(host.querySelector('[data-slot="run-ended"]')?.textContent).toBe(
++      said(words.frame.ended, { what: words.kind.propose, state: words.doing.done }),
++    );
++    expect(body()).toBe('body of files, free');
++    expect(asked()).toBe(0);
++  });
++
+   it('leads to the not-found page when the import is gone', async () => {
+     await open();
+     fake.projects = [];
+@@ -276,6 +299,24 @@ describe('cancel, pause and go on', () => {
+     expect(readOfBoth()).toEqual([2, 2]);
+   });
+ 
++  it('takes a late answer about one that has ended for no word about the next one', async () => {
++    await open();
++    const release = hold('intake.runs.cancel');
++    await click(button(words.frame.cancel));
++    // It ends by itself while the answer is on its way, and another one begins.
++    runNow().state = 'done';
++    fake.projects[0]?.runs.unshift(runOf(10, { kind: 'propose', state: 'running' }));
++    await hand.pass(2_000);
++    const matching = said(words.locked.run_active.running, { what: words.kind.propose });
++    expect(lock()?.textContent).toContain(matching);
++    release();
++    await settle();
++    expect(lock()?.textContent).toContain(matching);
++    expect(body()).toBe('body of files, run_active');
++    await hand.pass(2_000);
++    expect(made('intake.runs.get').at(-1)?.runId).toBe(idOf(10));
++  });
++
+   it('sees a pause, and goes on as the same run', async () => {
+     await open();
+     expect(findButton(words.frame.resume)).toBeUndefined();
+diff --git a/apps/client/test/data-imports.test.tsx b/apps/client/test/data-imports.test.tsx
+index 1f9a92a9f4..be11ce8b07 100644
+--- a/apps/client/test/data-imports.test.tsx
++++ b/apps/client/test/data-imports.test.tsx
+@@ -331,6 +331,11 @@ describe('a new import', () => {
+     await type(nameField(), 'Old system');
+     await type(select('defaultCountry'), 'NO');
+     await type(select('defaultCurrency'), 'NOK');
++    // One the person chose is not said to be the company's.
++    await type(select('zone'), 'Europe/Oslo');
++    expect(dialog()?.textContent).not.toContain(words.settings.fromCompany);
++    await type(select('zone'), 'Asia/Tokyo');
++    expect(dialog()?.textContent).toContain(words.settings.fromCompany);
+     await submit();
+     expect(made('intake.projects.create')).toEqual([
+       {
+@@ -357,6 +362,22 @@ describe('a new import', () => {
+     expect(search().step).toBe('files');
+   });
+ 
++  it('does not call the person back who has left before the answer came', async () => {
++    fake.projects = [projectOf(1)];
++    const { router } = await mount();
++    await start();
++    await type(nameField(), 'Slow one');
++    const release = hold('intake.projects.create');
++    await submit();
++    await act(async () => router.navigate({ to: PATH, search: { project: idOf(1) } } as never));
++    await settle();
++    release();
++    await settle();
++    expect(fake.projects).toHaveLength(2);
++    expect(search()).toEqual({ project: idOf(1) });
++    expect(host.querySelector('h1')?.textContent).toBe('Import 1');
++  });
++
+   it('asks before something typed is lost', async () => {
+     await mount();
+     await start();
+@@ -730,6 +751,11 @@ describe('the options of an import', () => {
+     await click(button(en.common.save, dialog()));
+     expect(dialog()?.textContent).toContain(words.code.project_removing);
+     expect(select('defaultCountry')?.value).toBe('SE');
++    // Nobody is signed in any more: the app says that, and the drawer nothing of its own.
++    fake.refusals['intake.projects.update'] = failure('UNAUTHENTICATED');
++    await click(button(en.common.save, dialog()));
++    expect(made('intake.projects.update')).toHaveLength(2);
++    expect(dialog()?.textContent).not.toContain(words.error.general);
+   });
+ });
+ 
+diff --git a/packages/server/src/assistant/rules/intake.ts b/packages/server/src/assistant/rules/intake.ts
+index d1dda4eb05..2623a0e73a 100644
+--- a/packages/server/src/assistant/rules/intake.ts
++++ b/packages/server/src/assistant/rules/intake.ts
+@@ -1,7 +1,7 @@
+ // The rows of `intake` (packages/api-contract/src/contract/intake/). The assistant uses none of it:
+ // a project, its tables and its plan belong to one person, not even an administrator reads them, and
+-// they hold the rows and values of the customer's old system. The import has no screen yet, so no
+-// row names a `page`; the track that draws one adds it.
++// they hold the rows and values of the customer's old system. Each row names the page "Bring in
++// data", where the person does it.
+ import { defineRules } from './registry.ts';
+ 
+ const WRITES =

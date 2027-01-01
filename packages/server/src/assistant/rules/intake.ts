@@ -1,7 +1,7 @@
 // The rows of `intake` (packages/api-contract/src/contract/intake/). The assistant uses none of it:
 // a project, its tables and its plan belong to one person, not even an administrator reads them, and
-// they hold the rows and values of the customer's old system. The import has no screen yet, so no
-// row names a `page`; the track that draws one adds it.
+// they hold the rows and values of the customer's old system. Each row names the page "Bring in
+// data", where the person does it.
 import { defineRules } from './registry.ts';
 
 const WRITES =

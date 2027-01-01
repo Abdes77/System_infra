@@ -300,13 +300,17 @@ function NewImport({
     {
       mutationFn: () =>
         work.api.intake.projects.create({ name: name.trim(), options: chosen(values) }),
-      onSuccess: ({ projectId }) => {
+      onSuccess: () => {
         void work.cache.invalidateQueries({ queryKey: LIST_KEY });
-        void navigate({ to: PAGE, search: { project: projectId, step: 'files' } as never });
       },
     },
     queryClient,
   );
+  // Given with the call, so it is dropped when the person has left the list before the answer came.
+  const opens = ({ projectId }: { projectId: string }) => {
+    void navigate({ to: PAGE, search: { project: projectId, step: 'files' } as never });
+  };
+  const zoneFrom = start.hasCompany ? 'settings.fromCompany' : 'settings.fromBrowser';
   const isFull = issuesOf(create.error)[0]?.code === 'too_many_projects';
   const isOther = errorCode(create.error) === 'UNAUTHENTICATED';
   return (
@@ -320,14 +324,14 @@ function NewImport({
       problem={create.error && !isOther ? said(refusalFrom(create.error), t) : undefined}
       onSubmit={() => {
         setIsWrong(!isName(name));
-        if (isName(name)) create.mutate();
+        if (isName(name)) create.mutate(undefined, { onSuccess: opens });
       }}
       onClose={onClose}
     >
       <NameField value={name} isWrong={isWrong} onChange={setName} />
       <OptionFields
         values={values}
-        zoneHint={t(start.hasCompany ? 'settings.fromCompany' : 'settings.fromBrowser')}
+        zoneHint={t(values.zone === start.values.zone ? zoneFrom : 'settings.zoneHint')}
         onChange={(field: OptionField, value) => setTouched((v) => ({ ...v, [field]: value }))}
       />
       {isFull ? <OpenOnes work={work} onAsk={onAsk} /> : null}

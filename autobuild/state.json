@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01LiNex3PPTn2e8ALapL5EPs",
   "lean": true,
-  "current": {
-    "id": "TIMPSCS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bfe818067eadae3cec667bfbdb4fed1cb6e3de19",
-    "issued": false,
-    "issued_at": "2026-12-30T21:17:51Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "d9ace4c865fa5e19d59081d04b15f0869d18c512"
-  },
+  "current": null,
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -42,8 +32,12 @@
       "review": "applied"
     },
     "TIMPSCS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T02:28:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPSCS05": {
       "status": "todo",
@@ -87,8 +81,7 @@
     "TIMPSCS09",
     "TIMPSCS10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01MKAKAArJomwF9JFQYmTkXg",
   "runner_started_at": "2026-12-29T23:12:45Z",
-  "reason": "usage limit of the week: rest until 5 January 2027, 21:03 UTC; then the review of S04, and only after it the newer main",
   "taken_over_at": "2026-12-31T21:40:23Z"
 }

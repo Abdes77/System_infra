@@ -6,7 +6,7 @@ import { CURRENCY_CODES } from '@erp/money';
 import { Label } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { queryClient } from '../../../api';
+import { errorCode, queryClient } from '../../../api';
 import type { OwnWork } from '../../../own-api';
 import { contextQuery } from '../currencies/queries';
 import { SELECT_CLASS } from '../parts/controls';
@@ -153,6 +153,7 @@ export function OptionsDrawer({
     },
     queryClient,
   );
+  const isOther = errorCode(save.error) === 'UNAUTHENTICATED';
   return (
     <FormDrawer
       open={open}
@@ -162,7 +163,7 @@ export function OptionsDrawer({
       saving={save.isPending}
       canSave={lockedText === null}
       {...(lockedText === null ? {} : { cannotSaveReason: lockedText })}
-      problem={save.error ? said(refusalFrom(save.error), t) : undefined}
+      problem={save.error && !isOther ? said(refusalFrom(save.error), t) : undefined}
       onSubmit={() => (dirty ? save.mutate() : onClose())}
       onClose={onClose}
     >

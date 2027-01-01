@@ -53,6 +53,7 @@ NOT FROM BLOCKS: the frame of an import: the same, and no block draws steps that
 Rule 14: no search on the registry; nothing here is a format, a protocol or a known algorithm. Reused: `PageFrame`, `PageStateView`, `FormDrawer`, `return-focus`, `controls`, `countries`, `contextQuery` of the currencies page, `ownWork`, `pageChunk`, `loadFresh`, `StepNav`, `Table`, `Badge`, `Dialog`, `Alert`. No package added, no file copied.
 
 Outside Owns: packages/i18n/test/i18n.test.ts, it holds the exact list of `NAMESPACES`, and the brief adds a word to that list; one line added, nothing loosened
+Outside Owns: apps/client/test/billing-change.test.tsx, a known fault of that test (board order 1229) made the second full run red; taken over from main, commit 1d33df79e8, in the review: after typing it waits for what the typing clears, no assertion changed
 
 Deviations:
 - `&run=` wins over `&step=` when a step has the run's kind; SPEC does not say which. The step an import opens at by itself stays the same while it is open.
@@ -74,5 +75,5 @@ For S10:
 - `docs/HOWTO.md`: "Add a step to an import", from the three lines above.
 - `tools/test/count-baseline.json`: 94 new tests in three client files, and the new cases of `packages/server/test/shell/entries.test.ts`.
 - `docs/DECISIONS.md` has eight lines `TIMPSCS04:`.
-Tenants: 228 -> 155
-Verify: exit 0 in 5866 s, 173550 tests
+Tenants: 146 -> 146
+Verify: exit 0 in 3556 s, 173555 tests

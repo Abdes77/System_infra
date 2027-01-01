@@ -238,6 +238,53 @@ describe('its end', () => {
     expect(readOfBoth()).toEqual([3, 2]);
   });
 
+  it('is told, and the plan read, for one that ended before it was ever seen at work', async () => {
+    fake.projects = [projectOf(1, { runs: [runOf(9)] })];
+    const { queryClient } = await open();
+    const readAnew = async () => {
+      await act(async () =>
+        queryClient.invalidateQueries({ queryKey: ['intake', 'project', idOf(1)], exact: true }),
+      );
+      await settle();
+    };
+    await readAnew();
+    // The same newest one: nothing has ended since.
+    expect(readOfBoth()).toEqual([2, 1]);
+    expect(host.querySelector('[data-slot="run-ended"]')).toBeNull();
+    fake.projects[0]?.runs.unshift(runOf(10, { kind: 'propose' }));
+    await readAnew();
+    expect(readOfBoth()).toEqual([3, 2]);
+    expect(host.querySelector('[data-slot="run-ended"]')?.textContent).toBe(
+      said(words.frame.ended, { what: words.kind.propose, state: words.doing.done }),
+    );
+    expect(body()).toBe('body of files, free');
+    expect(asked()).toBe(0);
+  });
+
+  it('is not told of one that was never seen at work while the next one is', async () => {
+    fake.projects = [projectOf(1)];
+    const { queryClient } = await open();
+    const readAnew = () =>
+      act(async () => {
+        void queryClient.invalidateQueries({
+          queryKey: ['intake', 'project', idOf(1)],
+          exact: true,
+        });
+      });
+    fake.projects[0]?.runs.unshift(runOf(9));
+    const release = hold('intake.plan.get');
+    await readAnew();
+    await settle();
+    fake.projects[0]?.runs.unshift(runOf(10, { kind: 'propose', state: 'running' }));
+    await readAnew();
+    await settle();
+    expect(body()).toBe('body of files, run_active');
+    release();
+    await settle();
+    expect(body()).toBe('body of files, run_active');
+    expect(host.querySelector('[data-slot="run-ended"]')).toBeNull();
+  });
+
   it('leads to the not-found page when the import is gone', async () => {
     await open();
     fake.projects = [];
@@ -276,6 +323,24 @@ describe('cancel, pause and go on', () => {
     expect(readOfBoth()).toEqual([2, 2]);
   });
 
+  it('takes a late answer about one that has ended for no word about the next one', async () => {
+    await open();
+    const release = hold('intake.runs.cancel');
+    await click(button(words.frame.cancel));
+    // It ends by itself while the answer is on its way, and another one begins.
+    runNow().state = 'done';
+    fake.projects[0]?.runs.unshift(runOf(10, { kind: 'propose', state: 'running' }));
+    await hand.pass(2_000);
+    const matching = said(words.locked.run_active.running, { what: words.kind.propose });
+    expect(lock()?.textContent).toContain(matching);
+    release();
+    await settle();
+    expect(lock()?.textContent).toContain(matching);
+    expect(body()).toBe('body of files, run_active');
+    await hand.pass(2_000);
+    expect(made('intake.runs.get').at(-1)?.runId).toBe(idOf(10));
+  });
+
   it('sees a pause, and goes on as the same run', async () => {
     await open();
     expect(findButton(words.frame.resume)).toBeUndefined();
@@ -289,6 +354,20 @@ describe('cancel, pause and go on', () => {
       said(words.locked.run_active.queued, { what: words.kind.collect }),
     );
     expect(made('intake.runs.get').every((c) => c.runId === RUN)).toBe(true);
+  });
+
+  it('asks again at once when the answer on its way is older than "Go on"', async () => {
+    runNow().state = 'paused';
+    await open();
+    const release = hold('intake.runs.get');
+    await hand.pass(2_000);
+    await click(button(words.frame.resume));
+    expect(asked()).toBe(1);
+    release();
+    await settle();
+    expect(asked()).toBe(2);
+    expect(findButton(words.frame.resume)).toBeUndefined();
+    expect(made('intake.collect.start')).toHaveLength(1);
   });
 
   it('says a refusal in our words and offers it again', async () => {

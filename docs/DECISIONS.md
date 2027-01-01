@@ -19161,3 +19161,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPSCS04: the currency of a new import is `baseCurrency` of `money.context` only when there is a default company; else it is empty and not the `USD` the server answers.
 - TIMPSCS04: `packages/i18n/test/i18n.test.ts`, outside the brief's list, gets the word `dataImports`: it holds the exact list of `NAMESPACES`, which the brief changes.
 - TIMPSCS04: the report is followed by one command, the detached `run-verify` of the gate, as in TIMPSCS02.
+- TIMPSCS04 review: a run that began and ended between two readings of the import was never followed, so the plan stayed old and nothing was said. `useActiveRun` now reads the plan anew and gives it as `ended`, as it does for one it followed.

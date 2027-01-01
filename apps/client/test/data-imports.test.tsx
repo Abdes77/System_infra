@@ -331,6 +331,11 @@ describe('a new import', () => {
     await type(nameField(), 'Old system');
     await type(select('defaultCountry'), 'NO');
     await type(select('defaultCurrency'), 'NOK');
+    // One the person chose is not said to be the company's.
+    await type(select('zone'), 'Europe/Oslo');
+    expect(dialog()?.textContent).not.toContain(words.settings.fromCompany);
+    await type(select('zone'), 'Asia/Tokyo');
+    expect(dialog()?.textContent).toContain(words.settings.fromCompany);
     await submit();
     expect(made('intake.projects.create')).toEqual([
       {
@@ -355,6 +360,22 @@ describe('a new import', () => {
     await submit();
     expect(made('intake.projects.create')).toHaveLength(2);
     expect(search().step).toBe('files');
+  });
+
+  it('does not call the person back who has left before the answer came', async () => {
+    fake.projects = [projectOf(1)];
+    const { router } = await mount();
+    await start();
+    await type(nameField(), 'Slow one');
+    const release = hold('intake.projects.create');
+    await submit();
+    await act(async () => router.navigate({ to: PATH, search: { project: idOf(1) } } as never));
+    await settle();
+    release();
+    await settle();
+    expect(fake.projects).toHaveLength(2);
+    expect(search()).toEqual({ project: idOf(1) });
+    expect(host.querySelector('h1')?.textContent).toBe('Import 1');
   });
 
   it('asks before something typed is lost', async () => {
@@ -730,6 +751,11 @@ describe('the options of an import', () => {
     await click(button(en.common.save, dialog()));
     expect(dialog()?.textContent).toContain(words.code.project_removing);
     expect(select('defaultCountry')?.value).toBe('SE');
+    // Nobody is signed in any more: the app says that, and the drawer nothing of its own.
+    fake.refusals['intake.projects.update'] = failure('UNAUTHENTICATED');
+    await click(button(en.common.save, dialog()));
+    expect(made('intake.projects.update')).toHaveLength(2);
+    expect(dialog()?.textContent).not.toContain(words.error.general);
   });
 });
 

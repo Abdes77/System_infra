@@ -40,7 +40,7 @@ const SLOW_MS = 10_000;
 const QUICK_FOR_MS = 60_000;
 
 interface Follower {
-  /** Asks at once, or not at all once it has ended. */
+  /** Asks at once, or as soon as the answer on its way is there; not at all once it has ended. */
   ask(): void;
   /** An answer that came another way (`runs.cancel`). */
   take(run: Run): void;
@@ -62,6 +62,7 @@ export function followRun(
   let state: Run['state'] | undefined;
   let takeBack: (() => void) | undefined;
   let isAsking = false;
+  let isOld = false;
   let hasEnded = false;
 
   const wait = () => {
@@ -87,7 +88,10 @@ export function followRun(
     told.onAnswer(run);
   };
   function ask(): void {
-    if (hasEnded || isAsking) return;
+    if (hasEnded) return;
+    // The answer on its way may be older than what made somebody ask.
+    isOld = isAsking;
+    if (isAsking) return;
     isAsking = true;
     void read()
       .then(take, (error: unknown) => {
@@ -103,7 +107,8 @@ export function followRun(
       })
       .finally(() => {
         isAsking = false;
-        wait();
+        if (isOld && clock.seen()) ask();
+        else wait();
       });
   }
   const unseen = clock.onSeen(() => (clock.seen() ? ask() : wait()));
@@ -173,6 +178,21 @@ export function useActiveRun(
       follower.current = null;
     };
   }, [runId, projectId, work, clock]);
+
+  // One that began and ended between two readings of the import was never at work here, so nobody has
+  // followed it: what it made is read now, and it is told as any other that has ended.
+  const newest = known && (known[0] ?? null);
+  const before = useRef<string | null>(undefined);
+  useEffect(() => {
+    if (newest === undefined) return;
+    const last = before.current;
+    before.current = newest?.id ?? null;
+    if (last === undefined || newest === null || newest.id === last || isAtWork(newest)) return;
+    void work.cache.invalidateQueries({ queryKey: planKey(projectId), exact: true }).then(() => {
+      // Unless another one has begun meanwhile: then that one is at work.
+      if (before.current === newest.id) setEnded(newest);
+    });
+  }, [newest, projectId, work]);
 
   // The import was read for another reason, and its run has ended: that is asked for at once.
   const hasEnded = known?.some((r) => r.id === runId && !isAtWork(r)) === true;
