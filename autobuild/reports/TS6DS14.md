@@ -158,4 +158,4 @@ Both parts with their repairs, and main up to 76bcacd23a (reports `TS6D-merge-ma
 | KDB7 | 0 failed of 39,106 requests of the others; inside the window median 14 ms, slowest 302 ms of 1,652 answers; moving tenant 0 of 13,688 reads and 0 of 5,866 writes failed |
 | red without its guard | take-over of a deletion at its line (2 rows), a late row handed on twice, the second question of the drop of a month: each exit 1, as wanted |
 
-GitHub's run 53061867617 on 1bc44a173a: 11 of 13 test, static and browser jobs green, two red by the time limit of three cases. Cause, and what was done: `autobuild/FINDINGS.md`, TS6D-F4.
+GitHub's run 53061867617 on 1bc44a173a: 12 of 14 test, static and browser jobs green, two red by the time limit of three cases. Cause, and what was done: `autobuild/FINDINGS.md`, TS6D-F4.
