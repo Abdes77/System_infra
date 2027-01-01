@@ -686,6 +686,29 @@ describe('what is left at Stripe, once the data is gone', () => {
     await expectCertified(w, left);
   });
 
+  it('Stripe ended it and the answer is lost before it is saved: the next try finds it ended and goes on', async () => {
+    const { w, left } = await withLeft('unpaid');
+    // As a process that dies between Stripe's answer and the save leaves it: ended there, and not noted here.
+    watch = (method, path) => {
+      if (method !== 'DELETE' || !path.startsWith(`/v1/subscriptions/${left}`)) return undefined;
+      Object.assign(mock.state.subscriptions.get(left), {
+        status: 'canceled',
+        ended_at: Math.floor(Date.now() / 1000),
+      });
+      return 'down';
+    };
+    await go(w, {}, 2);
+    await expectHolds(w, { phase: 'platform', stripeSubscriptionId: left });
+    expect((await row(w)).cursor).not.toHaveProperty('stripeEnded');
+    expect(stateOf(left)).toBe('canceled');
+    // Asked once more, Stripe refuses what is ended already: that is no refusal to the deletion.
+    watch = () => undefined;
+    await go(w);
+    expect(cancels(left)).toBe(1);
+    await expectCertified(w, left);
+    expect((await row(w)).progress).not.toHaveProperty('stripeSince');
+  });
+
   it('Stripe is silent: it holds however often, the names go on leaving, staff hear of it, and it ends', async () => {
     const { w, left } = await withLeft('unpaid');
     const gone = await named(w);
