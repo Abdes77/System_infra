@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T16:04:24.314Z",
+   "beat": "2027-01-01T16:04:53.724Z",
    "slots": 27,
    "read": 1520
   }
@@ -502,6 +502,14 @@
    "chain": "f",
    "deploy": "platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60",
    "at": "2027-01-01T11:43:51.972Z"
+  },
+  {
+   "pr": 389,
+   "track": "TUI26",
+   "branch": "claude/final-build-tui26-f",
+   "chain": "f",
+   "deploy": "platform 6002 and 6005 before the servers; at the release 5990-5999, 6002 and 6005 online in one go, no job that sends mail in between; lifecycle.auto_delete stays off",
+   "at": "2027-01-01T16:04:53.724Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
