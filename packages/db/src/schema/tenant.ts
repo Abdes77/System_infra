@@ -4532,6 +4532,76 @@ export const documentRenders = tenantSchema.table(
   ],
 );
 
+// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
+// 1521_invoicing_settings). An entity without a row has the defaults.
+export const invoicingSettings = tenantSchema.table(
+  'invoicing_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
+    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
+    ocr: boolean('ocr').notNull().default(false),
+    peppolId: text('peppol_id').notNull().default(''),
+    printPageId: uuid('print_page_id'),
+    emailPageId: uuid('email_page_id'),
+    senderId: text('sender_id').notNull().default(''),
+    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
+    check(
+      'invoicing_settings_accounts_check',
+      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
+    ),
+    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
+    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
+    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
+    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+// Payments of invoices (part 15, design 3.3, migration 1520_invoicing_payments). Triggers allow one
+// update of a row, its void, and no write on a day of a locked period; the app roles hold no DELETE.
+export const invoicingPayments = tenantSchema.table(
+  'invoicing_payments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paidOn: date('paid_on').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    method: text('method').notNull(),
+    reference: text('reference').notNull().default(''),
+    note: text('note').notNull().default(''),
+    voidedAt: at('voided_at'),
+    voidedBy: uuid('voided_by'),
+    voidReason: text('void_reason').notNull().default(''),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('invoicing_payments_amount_check', sql`${t.amount} <> 0`),
+    check('invoicing_payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('invoicing_payments_method_check', sql`${t.method} in ('bank', 'card', 'cash', 'other')`),
+    check('invoicing_payments_reference_length', sql`char_length(${t.reference}) <= 500`),
+    check('invoicing_payments_note_length', sql`char_length(${t.note}) <= 500`),
+    check('invoicing_payments_void_reason_length', sql`char_length(${t.voidReason}) <= 500`),
+    check(
+      'invoicing_payments_void_check',
+      sql`(${t.voidedAt} is null) = (${t.voidReason} = '') and (${t.voidedBy} is null or ${t.voidedAt} is not null)`,
+    ),
+    index('invoicing_payments_document_idx').on(t.tenantId, t.documentId),
+  ],
+);
+
 /**
  * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
  * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days

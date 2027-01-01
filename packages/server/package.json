@@ -103,6 +103,7 @@
     "@better-auth/utils": "catalog:",
     "@erp/ai-evals": "workspace:*",
     "@erp/inbox-widget-client": "workspace:*",
+    "@erp/ledger": "workspace:*",
     "@hono/node-server": "catalog:",
     "@simplewebauthn/server": "catalog:",
     "@types/react": "catalog:",

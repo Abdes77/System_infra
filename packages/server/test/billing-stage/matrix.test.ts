@@ -177,6 +177,7 @@ describe('the classification of the contract', () => {
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list
+      invoicing.documents.calculate invoicing.payments.list invoicing.settings.get
       voice.recordingList
       payments.account.get
       screens.sharedGet screens.sharedList

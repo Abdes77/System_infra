@@ -20,8 +20,8 @@
 //    not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
 //    greater value of each named column, the stage is deleted. The function takes only the tables
 //    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
-//    `guard` table `storage_state` or a document table (3815): it compares the staged rows with the
-//    live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
+//    `guard` table `storage_state`, a document table or the payments (3815, 3816): it compares the
+//    staged rows with the live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
 //    check phase's guard could not see a change made after it). The record layout (design part-02 2.15) is also
 //    checked around it, under the shared tenant lock every write holds, so the copy engine cannot
 //    begin or flip meanwhile: refused `records_copying` when the tenant's records are being moved,

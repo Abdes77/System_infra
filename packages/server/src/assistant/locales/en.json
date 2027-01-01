@@ -259,6 +259,22 @@
           "history": "Show the checks of a VAT number"
         }
       },
+      "invoicing": {
+        "documents": {
+          "calculate": "Work out what an invoice comes to",
+          "post": "Post an invoice",
+          "credit": "Draft a credit note of an invoice"
+        },
+        "payments": {
+          "list": "List the payments of an invoice",
+          "record": "Record a payment of an invoice",
+          "void": "Void a payment of an invoice"
+        },
+        "settings": {
+          "get": "Show the invoicing settings",
+          "set": "Change the invoicing settings"
+        }
+      },
       "notifications": {
         "defaultsGet": "Show the notification defaults",
         "list": "List my notifications",
@@ -676,6 +692,26 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "invoice": "Invoice",
+      "expectedTotal": "Total",
+      "payment": "Payment",
+      "paysBack": "This is money paid back to the buyer",
+      "paidOn": "Day of the payment",
+      "method": "Method",
+      "reference": "Reference",
+      "amount": "Amount",
+      "currency": "Currency",
+      "exchangeRate": "Exchange rate",
+      "paymentTermsDays": "Days to pay",
+      "accounts": "Accounts on the invoice",
+      "account": "Account number",
+      "bic": "BIC",
+      "ocr": "OCR payment references",
+      "peppolId": "Peppol ID",
+      "printPageId": "Page of the printed invoice",
+      "emailPageId": "Page of the email",
+      "footer": "Text at the foot",
+      "builtInPage": "the built-in page",
       "ownPage": "Your own page",
       "map": "Fields"
     },
