@@ -3,7 +3,7 @@
 
 import type { FieldBody } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { text, useTranslation } from '@erp/i18n';
+import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { useFormulaTools } from '../formulas/tools.tsx';
 import { PortalNote, portalRolesIn } from '../portal-notes.tsx';
-import { rolesSeeing } from '../roles-editor/effective.ts';
+import { alsoSeen, rolesSeeing } from '../roles-editor/effective.ts';
 import { PORTAL_FEATURE } from '../roles-editor/portal-model.ts';
 import {
   ComputedReadOnly,
@@ -137,6 +137,24 @@ export function FieldForm({
   }, [refused, store.saving, tooManyTags]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
+  /** Only a tag taken off opens anything: what is calculated from this field opens with it. */
+  const takenOff = tagsOn && (initial?.tags ?? []).some((tag) => !draft.tags.includes(tag));
+  const also = useMemo(
+    () => (takenOff && fieldId ? alsoSeen(store.objects, fieldId, draft.tags) : []),
+    [takenOff, fieldId, store.objects, draft.tags],
+  );
+  const nameOfField = (at: { typeId: string; fieldId: string }) => {
+    const named = (id: string) => {
+      const o = store.objects.find((x) => x.id === id);
+      return o && 'name' in o.body
+        ? text(o.body.name as LocalizedText, i18n.language) || o.key
+        : '';
+    };
+    const field = named(at.fieldId);
+    return at.typeId === typeId
+      ? field
+      : t('roles.tags.fieldOf', { field, type: named(at.typeId) });
+  };
   /** The rows of stored options; a second row with such an id is a new one, still being typed. */
   const storedRows = draft.options.map(
     (o, i) => existing.has(o.id) && draft.options.findIndex((x) => x.id === o.id) === i,
@@ -437,6 +455,11 @@ export function FieldForm({
               )
             : []
         }
+        also={also.map((x) => ({
+          roleId: x.roleId,
+          name: x.name,
+          fields: new Intl.ListFormat(i18n.language).format(x.fields.map(nameOfField)),
+        }))}
         onChange={(tags) => set({ tags })}
       />
 

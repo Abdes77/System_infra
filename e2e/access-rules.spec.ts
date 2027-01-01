@@ -578,7 +578,7 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
     'roleIds.0190f200-0000-7000-8000-000000002001',
   );
   await expect(box).toHaveAccessibleDescription(
-    'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.',
+    'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far.',
   );
   await expect(box).toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Save roles' })).toBeFocused();

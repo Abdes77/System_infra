@@ -377,6 +377,42 @@ describe('what a tag touches', () => {
     expect(said(again)).toEqual(['Sales will see this field again.']);
   });
 
+  it('names the calculated fields that open with it, and none that stay as they were', async () => {
+    const calculated = (fieldId: string, key: string, formula: string, extra = {}): DraftOp => ({
+      op: 'add',
+      object: {
+        id: fieldId,
+        kind: 'field',
+        key,
+        body: {
+          typeId: COMPANY,
+          type: 'text',
+          name: { en: key },
+          order: 30,
+          computed: { formula },
+          ...extra,
+        },
+      },
+    });
+    const source = await withPhone({ type: 'text', tags: ['personal'] }, [
+      calculated(id(601), 'x_line', 'x_phone & "!"'),
+      // Reads nothing of it, and one with a tag of its own that the role may not see either.
+      calculated(id(602), 'x_other', '"x"'),
+      calculated(id(603), 'x_kept', 'x_phone & "?"', { tags: ['financial'] }),
+      roleOp(SALES, 'Sales', { tagRules: { personal: 'hidden', financial: 'hidden' } }),
+      roleOp(ADMIN, 'Admin', {}),
+    ]);
+    const form = await open(source);
+    expect(said(form)).toEqual([]);
+    await click(check(form, 'Personal data'));
+    expect(said(form)).toEqual([
+      'Sales will see this field again.',
+      'Sales will also see these fields again, which are calculated from it: x_line.',
+    ]);
+    await click(check(form, 'Personal data'));
+    expect(said(form)).toEqual([]);
+  });
+
   it('follows the tag rule of the record type', async () => {
     const source = await withPhone({}, [
       roleOp(SALES, 'Sales', {

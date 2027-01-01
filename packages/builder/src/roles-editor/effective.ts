@@ -282,20 +282,20 @@ export interface Opened {
 /**
  * What the role sees or writes with `after` and not with `before`, in every record type. A field it
  * only may write again is named for a type it may create or change records of; where it does not read
- * the type, that is also a field that was hidden, since nobody writes a hidden one.
+ * the type, that is also a field that was hidden, since nobody writes a hidden one. `schemaAfter` is
+ * the schema that goes with `after`, where that changes too.
  */
 export function openedBy(
   schema: SchemaView,
   roleId: string,
   before: RoleBody,
   after: RoleBody,
+  schemaAfter: SchemaView = schema,
 ): Opened {
-  const at = (body: RoleBody) =>
-    effectivePolicy(
-      rolePolicy(expandedRules(schema, roleId, body), schema, isPortalRole(body)),
-      schema,
-    ).types;
-  const [was, is] = [at(before), at(after)];
+  const at = (body: RoleBody, in_: SchemaView) =>
+    effectivePolicy(rolePolicy(expandedRules(in_, roleId, body), in_, isPortalRole(body)), in_)
+      .types;
+  const [was, is] = [at(before, schema), at(after, schemaAfter)];
   const out: Opened = { seen: [], writable: [] };
   for (const type of schema.types) {
     const [a, b] = [own(was, type.id), own(is, type.id)];
@@ -321,6 +321,37 @@ export function openedBy(
     }
   }
   return out;
+}
+
+/** A role that sees other fields again with a field whose tags change, and which ones. */
+export interface AlsoSeen {
+  roleId: string;
+  name: RoleBody['name'];
+  fields: { typeId: string; fieldId: string }[];
+}
+
+/**
+ * The fields that open together with a field once it has only these `tags`: what is calculated from
+ * it, in every record type. Empty where the schema cannot be read.
+ */
+export function alsoSeen(
+  objects: readonly LiveObject[],
+  fieldId: string,
+  tags: readonly string[],
+): AlsoSeen[] {
+  const before = schemaOf(objects);
+  const after = schemaOf(
+    objects.map((o) =>
+      o.id === fieldId && o.kind === 'field' ? { ...o, body: { ...o.body, tags: [...tags] } } : o,
+    ),
+  );
+  if (!before || !after) return [];
+  return objects.flatMap((role) => {
+    if (role.kind !== 'role') return [];
+    const { seen } = openedBy(before, role.id, role.body, role.body, after);
+    const fields = seen.filter((f) => f.fieldId !== fieldId);
+    return fields.length > 0 ? [{ roleId: role.id, name: role.body.name, fields }] : [];
+  });
 }
 
 /** The tag rules of the whole role, or of one record type. */

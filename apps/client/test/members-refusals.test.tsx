@@ -83,9 +83,9 @@ const i18n = await initI18n({
 });
 
 const ROLE =
-  'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.';
+  'You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far.';
 const OTHER =
-  'This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too.';
+  'This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far.';
 const LAST = 'Nobody would be left who can manage members.';
 const MANY = 'This person would hold more roles than this workspace allows.';
 

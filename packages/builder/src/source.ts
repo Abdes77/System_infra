@@ -124,7 +124,7 @@ export interface DraftSource {
   /** The published versions, newest first. Absent for a document without versions (a template). */
   versions?(): Promise<VersionEntry[]>;
   /** Writes a new version that copies `toVersion`; an open draft is rebased onto it. */
-  rollback?(toVersion: number, note?: string): Promise<void>;
+  rollback?(toVersion: number, expectedVersion: number, note?: string): Promise<void>;
   /**
    * Proposes operations for the state's draft; applies nothing (applying is `apply`). Absent when
    * the source does not offer it (the workspace lacks `ai.builder`).
@@ -227,8 +227,8 @@ export function tenantSource(
         author: v.createdBy ? (names.get(v.createdBy) ?? null) : null,
       }));
     },
-    async rollback(toVersion, note) {
-      await api.builder.rollback({ toVersion, ...(note ? { note } : {}) });
+    async rollback(toVersion, expectedVersion, note) {
+      await api.builder.rollback({ toVersion, expectedVersion, ...(note ? { note } : {}) });
     },
     ...(proposes
       ? {

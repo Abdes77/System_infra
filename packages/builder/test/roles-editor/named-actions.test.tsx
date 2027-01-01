@@ -241,9 +241,9 @@ describe('every other key', () => {
 
   it('keeps the row of a key that only this role had, to be set back', async () => {
     const { host, source } = await open({ ...READ, actions: { post: { allow: true } } });
-    await setValue(select(host, 'post: Deals'), 'none');
+    await setValue(select(host, 'Issue invoices and credit notes: Deals'), 'none');
     await settle();
     expect(ruleRoleIn(source).rules[TYPE_ID]).toStrictEqual(READ);
-    expect(select(host, 'post: Deals').value).toBe('none');
+    expect(select(host, 'Issue invoices and credit notes: Deals').value).toBe('none');
   });
 });

@@ -5,7 +5,7 @@
 - Branch `claude/final-build-tui02-b-e`. Merged in: 4176d09a5d, the first part's head for bundle 23 (S13d is in it). Draft pull request of this branch for the whole runs: base `claude/final-build-tui02-f`, set to `main` once bundle 23 is there.
 - Without the gates of `ab.mjs` (chain session, 05:10 UTC): each step's checks run by hand, then an independent review; one whole run on GitHub for S11a with S12c, for S16 with S17, for S18 with S19. Each report names its run. `state.json` is not kept here.
 - **S11a and S12c: done**, each reviewed and repaired; their whole run is the first of the pull request.
-- **S16: next.** Ahead of it: `S16-ahead.patch` beside this file (on 205459ab1, not reviewed): the change of `rollback.md`, and point 2 of `left-for-S16.md` (L2). Owed there too: the other points of `left-for-S16.md`, and the `Review items:` of the reviews of S11a and S12c.
+- **S16: in the tree as wip**: `expectedVersion` of the rollback, points 2, 3, 4, 6, 8 and 9 of `left-for-S16.md`, `access-closed.spec.ts` extended. To do: its suites (the nine files twice), the comparison of the pages, report, review.
 - S17: review on Fable at high when the week's usage is under 70 % (53 % at 04:27 UTC; the chain session sends it again), else Opus and a line in `autobuild/FABLE_OWED.md`.
 - Owed after bundle 23 is in main: main's first load into `MEASURED` of `tui02-checks.mjs`; `pnpm test:pwa` here (no job on GitHub runs it).
 

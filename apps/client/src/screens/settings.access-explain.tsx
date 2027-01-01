@@ -304,6 +304,7 @@ function Answer({
           caption={t('explain.caption', { type: typeName })}
         />
         <Refusals refusals={onlyTogether} together />
+        <p className="text-sm text-muted-foreground">{t('explain.notAll')}</p>
         {/* A role's card says what that role hides; another role may show it. */}
         {roles.length > 1 && total.hidden.length > 0 ? (
           <div className="text-sm">
