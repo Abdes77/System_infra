@@ -20,6 +20,7 @@ export type WidgetKind =
   | 'view'
   | 'expression'
   | 'operand'
+  | 'operandMap'
   | 'action'
   | 'object'
   | 'list'
@@ -59,6 +60,17 @@ export function operandBranches(schema: Schema): { kind: string; schema: Schema 
   return out;
 }
 
+/** The operand every value of a map by name is (the params of a module): its schema. */
+export function operandMapOf(schema: Schema): Schema | undefined {
+  const values = schema.additionalProperties;
+  return typeOf(schema) === 'object' &&
+    !isSchema(schema.properties) &&
+    isSchema(values) &&
+    operandBranches(values)
+    ? values
+    : undefined;
+}
+
 export function itemsOf(schema: Schema): Schema | undefined {
   return isSchema(schema.items) ? schema.items : undefined;
 }
@@ -93,6 +105,7 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (type === 'boolean') return 'switch';
   if (isLanguageMap(schema)) return 'localizedText';
   if (type === 'object' && isSchema(schema.properties)) return 'object';
+  if (operandMapOf(schema)) return 'operandMap';
   if (type === 'array' && items) {
     if (items['x-widget'] === 'field' && typeOf(items) === 'string') return 'fieldList';
     if (items['x-widget'] === 'recordPanel' && typeOf(items) === 'string') return 'recordPanelList';
@@ -132,6 +145,7 @@ export function defaultValueOf(schema: Schema): unknown {
       return [];
     case 'localizedText':
     case 'markdown':
+    case 'operandMap':
       return {};
     case 'number':
       return typeof schema.minimum === 'number' ? schema.minimum : 0;

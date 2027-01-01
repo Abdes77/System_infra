@@ -805,6 +805,11 @@ export interface BlockRuntime {
   usePageScope(): PageScope;
   /** Opens a record at the page that shows it, on an open page or not. */
   useRecordOpener?(): RecordOpener;
+  /**
+   * Opens an address of the app (`/settings/navigation`) without loading the app again, on an open
+   * page or not; absent where the browser follows the link.
+   */
+  useAddressOpener?(): (href: string) => void;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
@@ -906,6 +911,11 @@ export function useRecordTypes(): readonly ResolvedRecordType[] {
 export function useRecordOpener(): RecordOpener | null {
   const runtime = useBlockRuntime('useRecordOpener');
   return runtime.useRecordOpener ? runtime.useRecordOpener() : null;
+}
+/** Opens an address of the app, for a link of a block; `null` when the browser follows it. */
+export function useAddressOpener(): ((href: string) => void) | null {
+  const runtime = useBlockRuntime('useAddressOpener');
+  return runtime.useAddressOpener ? runtime.useAddressOpener() : null;
 }
 /** A data source of the user's configuration by its id; null when the runtime has none. */
 export function useDataSource(dataSourceId: string): ResolvedDataSource | null {

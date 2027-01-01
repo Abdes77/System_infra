@@ -13,6 +13,7 @@ import { inboxLeadsBlock } from './blocks/inboxLeads/definition.ts';
 import { listBlock } from './blocks/list/definition.ts';
 import { meetingsBlock } from './blocks/meetings/definition.ts';
 import { modulePanelsBlock } from './blocks/module_panels/definition.ts';
+import { settingsBlock } from './blocks/settings/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
 import { timelineBlock } from './blocks/timeline/definition.ts';
@@ -37,4 +38,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(inboxConversationBlock);
   registry.register(meetingsBlock);
   registry.register(modulePanelsBlock);
+  registry.register(settingsBlock);
 }

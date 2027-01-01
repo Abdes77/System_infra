@@ -60,6 +60,7 @@ describe('catalogs', () => {
       'channels',
       'portal',
       'portalSettings',
+      'modules',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {

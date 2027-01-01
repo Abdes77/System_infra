@@ -20,6 +20,7 @@ const STANDARD = [
   'list',
   'meetings',
   'module_panels',
+  'settings',
   'tabs',
   'text',
   'timeline',

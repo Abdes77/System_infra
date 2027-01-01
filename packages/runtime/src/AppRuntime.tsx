@@ -139,6 +139,7 @@ const extension: RuntimeExtension = {
     return useContext(PageCtx)?.pageScope.scope ?? null;
   },
   useRecordOpener,
+  useAddressOpener: () => useRuntime('useAddressOpener').navigate,
 };
 
 /**

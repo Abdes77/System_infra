@@ -1423,6 +1423,142 @@
     }
   },
   {
+    "type": "settings",
+    "feature": "blocks.general",
+    "version": 1,
+    "title": "Settings of a module",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "module": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "title": "Name of the module",
+                  "x-label": "modules:settings.settings.moduleName"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "modules:settings.settings.moduleVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Module",
+          "x-label": "modules:settings.settings.module",
+          "x-widget": "settingsModule"
+        },
+        "params": {
+          "title": "What the settings belong to",
+          "x-label": "modules:settings.settings.params",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "title": "Value",
+                    "x-label": "datasources:table.settings.paramValue",
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "var": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "title": "Page variable",
+                    "x-label": "datasources:table.settings.paramVar"
+                  }
+                },
+                "required": [
+                  "var"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "keys": {
+          "title": "Settings shown",
+          "x-label": "modules:settings.settings.keys",
+          "x-widget": "settingKeys",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "title": "Setting",
+            "x-label": "modules:settings.settings.key"
+          }
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "modules:settings.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "sources": {
+          "default": true,
+          "title": "Show where a value comes from",
+          "x-label": "modules:settings.settings.sources",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "module"
+      ]
+    }
+  },
+  {
     "type": "tabs",
     "feature": "core",
     "version": 1,

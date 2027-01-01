@@ -1817,7 +1817,8 @@
         "module_panels": "Record panels",
         "datasource.table": "Table of outside data",
         "staffws.note": "Team note",
-        "timeline": "Timeline"
+        "timeline": "Timeline",
+        "settings": "Settings of a module"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -12067,6 +12068,26 @@
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again."
       }
+    }
+  },
+  "modules": {
+    "settings": {
+      "settings": {
+        "module": "Module",
+        "moduleName": "Name of the module",
+        "moduleVar": "Page variable",
+        "params": "What the settings belong to",
+        "keys": "Settings shown",
+        "key": "Setting",
+        "title": "Title",
+        "sources": "Show where a value comes from"
+      },
+      "ownPage": "These settings have a page of their own.",
+      "openPage": "Open that page",
+      "askAdmin": "You can see these settings but not change them. Ask an admin.",
+      "undo": "Undo",
+      "undoFor": "Undo: {{name}}",
+      "conflict": "Not saved: someone else changed these settings. What you typed is kept."
     }
   }
 }

@@ -326,6 +326,8 @@ export interface RuntimeExtension {
   useScope?(): Scope | null;
   /** Opens a record at the page that shows it; a runtime without it offers none. */
   useRecordOpener?(): RecordOpener;
+  /** Opens an address of the app; without it the browser follows the links of blocks. */
+  useAddressOpener?(): (href: string) => void;
 }
 
 export interface RecordChanges {
@@ -1834,6 +1836,9 @@ function MeGate({
               return notProvided('usePageScope');
             },
             ...(extension?.useRecordOpener ? { useRecordOpener: extension.useRecordOpener } : {}),
+            ...(extension?.useAddressOpener
+              ? { useAddressOpener: extension.useAddressOpener }
+              : {}),
           }
         : null,
     [
