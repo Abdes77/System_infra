@@ -1551,9 +1551,8 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 346, TUI26, chain f. Deploy: platform 5999 before the servers; lifecycle.auto_delete stays off
-3. Pull request 359, TWS1, chain f. Deploy: platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60
-4. Pull request 389, TUI26, chain f. Deploy: platform 6002 and 6005 before the servers; at the release 5990-5999, 6002 and 6005 online in one go, no job that sends mail in between; lifecycle.auto_delete stays off
+2. Pull request 359, TWS1, chain f. Deploy: platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60
+3. Pull request 389, TUI26, chain f. Deploy: platform 6002 and 6005 before the servers; at the release 5990-5999, 6002 and 6005 online in one go, no job that sends mail in between; lifecycle.auto_delete stays off
 
 ## Who builds what
 
