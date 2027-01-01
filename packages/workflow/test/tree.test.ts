@@ -345,7 +345,7 @@ describe("'invalid_name'", () => {
         type: 'callConnector',
         connectionId: CONN,
         operation: 'Post',
-        input: { Channel: f('1'), ok: f('2') },
+        input: { 'bad channel': f('1'), ok: f('2') },
         outputs: [{ name: 'x'.repeat(41), pointer: '/a', type: 'text' }],
       },
     ];
@@ -354,7 +354,7 @@ describe("'invalid_name'", () => {
       issue(`steps.${S.a}.saveAs`, 'invalid_name'),
       issue(`steps.${S.b}.target.name`, 'invalid_name'),
       issue(`steps.${S.c}.record.var`, 'invalid_name'),
-      issue(`steps.${S.d}.input.Channel`, 'invalid_name'),
+      issue(`steps.${S.d}.input.bad channel`, 'invalid_name'),
       issue(`steps.${S.d}.operation`, 'invalid_name'),
       issue(`steps.${S.d}.outputs.0.name`, 'invalid_name'),
       issue('trigger.inputs.0.name', 'invalid_name'),

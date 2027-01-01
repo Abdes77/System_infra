@@ -1,25 +1,23 @@
 // The hourly pass that queues `automations.results` (TSI1S07): which tenants, how many a minute,
 // that none is queued twice within the hour and none is missed. The clock is the test's; every case
 // has its own cursor and tenants, and a stand-in for the queue.
+import { getTenantDb, markEventDone, TenantMovingError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { QueueJobData, SendJobOptions } from '@erp/db/queue';
 import { createTestTenant, scratchQueue, withConn } from '@erp/db/testing';
+import { dispatchOnce } from '@erp/jobs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { registerAutomationsResultsJob } from '../../../server/src/automations/results-job.ts';
 import { automationsPart } from '../../src/automations/part.ts';
 import { type QueueResultsDeps, queueResults } from '../../src/automations/queue-results.ts';
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { build, newKey } from './support.ts';
 
-const configured = vi.hoisted(() => ({ dispatch: true }));
-vi.mock('@erp/db/queue', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db/queue')>();
-  return { ...real, dispatchConfigured: () => configured.dispatch };
-});
 afterEach(() => {
-  configured.dispatch = true;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
+type TestTenant = Awaited<ReturnType<typeof createTestTenant>>;
 const ZERO = '00000000-0000-0000-0000-000000000000';
 const TRIAL = newId();
 const T0 = Date.parse('2026-12-24T08:00:00.000Z');
@@ -92,20 +90,17 @@ const unpaid = (tenantIds: string[], days: number | null) =>
 
 /** Passes of one cursor for these tenants, and what was sent. */
 function pass(tenantIds: string[], deps: QueueResultsDeps = {}) {
-  const sent: { queue: string; data: QueueJobData }[] = [];
+  const sent: string[] = [];
   const cursorPrefix = newPrefix();
-  const queueOf: QueueResultsDeps['queueOf'] = async () => ({
-    send: async (queue: string, data: QueueJobData, _options?: SendJobOptions) => {
-      sent.push({ queue, data });
-      return newId();
-    },
-  });
+  const queue = async (tenantId: string) => {
+    sent.push(tenantId);
+    return true;
+  };
   return {
-    sent,
-    ids: () => sent.map((s) => s.data.tenantId),
+    ids: () => [...sent],
     tick: (seconds: number, left: () => number = PLENTY, over: QueueResultsDeps = {}) =>
       queueResults({ now: at(seconds), cursorPrefix, tenantIds }, left, {
-        queueOf,
+        queue,
         ...deps,
         ...over,
       }),
@@ -134,14 +129,9 @@ describe('the hourly pass', () => {
     await addTotals([open], { due: 60 });
     await addTotals([finished], { due: null });
     await addTotals([later], { due: HOUR - 1 });
-    const { sent, ids, tick } = pass([...tenants, closed]);
+    const { ids, tick } = pass([...tenants, closed]);
     expect(await tick(0)).toEqual({ queued: 1, failed: 0 });
-    expect(sent).toEqual([
-      {
-        queue: 'bulk',
-        data: { v: 1, job: 'automations.results', tenantId: due, ref: null, n: 0 },
-      },
-    ]);
+    expect(ids()).toEqual([due]);
     // The next pass, an hour later: also those that are due by then.
     expect(await tick(HOUR - 1)).toEqual({ queued: 0, failed: 0 });
     expect(await tick(HOUR)).toEqual({ queued: 3, failed: 0 });
@@ -248,100 +238,132 @@ describe('the hourly pass', () => {
     expect((await tick(60)).queued).toBe(1);
   });
 
-  it('passes over a tenant whose queue cannot be reached, and says so by a code', async () => {
+  it('passes over a tenant whose database cannot be reached, and says so by a code', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const tenants = [(await createTestTenant()).tenantId, (await createTestTenant()).tenantId];
     await addTotals(tenants);
     const { ids, tick } = pass(tenants);
-    const queueOf = vi.fn(async () => {
+    const queue = vi.fn(async () => {
       throw Object.assign(new Error('a text'), { code: 'ECONNREFUSED' });
     });
-    expect(await tick(0, PLENTY, { queueOf })).toEqual({ queued: 0, failed: 2 });
-    expect(queueOf).toHaveBeenCalledTimes(1);
+    expect(await tick(0, PLENTY, { queue })).toEqual({ queued: 0, failed: 2 });
+    expect(queue).toHaveBeenCalledTimes(1);
     expect(error.mock.calls).toEqual([['automations.results: not queued ECONNREFUSED']]);
     expect((await tick(60)).queued).toBe(0);
     expect((await tick(HOUR)).queued).toBe(2);
     expect(ids()).toHaveLength(2);
   });
 
-  it('touches each database that got a job once, so that a sleeping one wakes, and no other', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const tenants = [];
-    for (let i = 0; i < 4; i++) tenants.push((await createTestTenant()).tenantId);
-    const [one, two, refused] = tenants as [string, string, string, string];
-    const [awake, broken] = [`d${newId()}`, `d${newId()}`];
-    // Which database a tenant has is read from the platform; here two of the four are moved.
-    const db: QueueResultsDeps['db'] = {
-      query: async (text, params) => {
-        const rows = await withConn('admin', 'platform', (c) => c.query(text, params));
-        const of: Record<string, string> = { [one]: awake, [two]: awake, [refused]: broken };
-        return rows.map((r) =>
-          'database_id' in r ? { ...r, database_id: of[String(r.id)] ?? r.database_id } : r,
-        ) as never;
-      },
+  it('waits 5 seconds for a database that hangs, not longer, and once for all its tenants', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tenants = [(await createTestTenant()).tenantId, (await createTestTenant()).tenantId];
+    await addTotals(tenants);
+    const { tick } = pass(tenants);
+    const asked: string[] = [];
+    const queue = (id: string) => {
+      asked.push(id);
+      return new Promise<boolean>(() => {});
     };
-    await addTotals([one, two, refused]);
-    const events: string[] = [];
+    const started = performance.now();
+    expect(await tick(0, PLENTY, { queue })).toEqual({ queued: 0, failed: 2 });
+    expect(performance.now() - started).toBeGreaterThan(4_900);
+    expect(asked).toHaveLength(1);
+    expect(error.mock.calls).toEqual([['automations.results: not queued no_answer']]);
+  }, 20_000);
+
+  it('goes on with the others of the database when one tenant is gone or being moved', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tenants = [(await createTestTenant()).tenantId, (await createTestTenant()).tenantId];
+    tenants.sort();
+    const [gone, other] = tenants as [string, string];
+    await addTotals(tenants);
+    const queued: string[] = [];
     const { tick } = pass(tenants, {
-      db,
-      queueOf: async (id) => ({
-        send: async () => {
-          if (id === broken) throw Object.assign(new Error('a text'), { code: 'ECONNREFUSED' });
-          events.push(`sent ${id}`);
-          return newId();
-        },
-      }),
-      touch: async (id) => {
-        events.push(`touched ${id}`);
+      queue: async (id) => {
+        if (id === gone) throw new TenantMovingError(id, 'main');
+        queued.push(id);
+        return true;
       },
     });
-    expect(await tick(0)).toEqual({ queued: 2, failed: 1 });
-    expect(events).toEqual([`sent ${awake}`, `sent ${awake}`, `touched ${awake}`]);
-  });
-
-  it('does nothing without the dispatch URL', async () => {
-    const { tenantId } = await createTestTenant();
-    await addTotals([tenantId]);
-    const { tick } = pass([tenantId]);
-    configured.dispatch = false;
-    expect(await tick(0)).toEqual({ queued: 0, failed: 0 });
-    configured.dispatch = true;
-    expect((await tick(1)).queued).toBe(1);
+    expect(await tick(0)).toEqual({ queued: 1, failed: 1 });
+    expect(queued).toEqual([other]);
+    expect(error.mock.calls).toEqual([['automations.results: not queued TENANT_MOVING']]);
   });
 });
 
 describe('in the fleet tick', () => {
-  it('the part `automations` puts the job in the queue of the tenant once, however often it is sent', async () => {
-    const { tenantId } = await createTestTenant();
-    await addTotals([tenantId]);
-    const scratch = await scratchQueue();
-    try {
-      const tick = (seconds: number) =>
-        runFleetTick({
+  /** The events of the job in the tenant's outbox. */
+  const eventsOf = ({ tenantId, target }: TestTenant) =>
+    withConn('migrator', target, async (c) => {
+      await c.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
+      return c.query(
+        `select o.id::text as id, o.payload, o.processed_at is not null as processed
+           from (select id, tenant_id, topic, payload, processed_at from tenant.outbox_v2
+                 union all
+                 select id, tenant_id, topic, payload, processed_at from tenant.outbox) o
+          where o.tenant_id = $1::uuid and o.topic = 'job.automations.results' order by o.id`,
+        [tenantId],
+      );
+    });
+  /** Ticks of the part alone, for one tenant. */
+  const ticker = (tenantId: string) => {
+    const cursorPrefix = newPrefix();
+    const definitions = [build(newKey(), 'A')];
+    return async (seconds: number) =>
+      (
+        await runFleetTick({
           budgetMs: 20_000,
           now: at(seconds),
           cursorPrefix,
           tenantIds: [tenantId],
-          parts: [
-            automationsPart({
-              definitions: [build(newKey(), 'A')],
-              queueOf: async () => scratch.queue,
-            }),
-          ],
-        });
-      const cursorPrefix = newPrefix();
-      expect((await tick(0)).parts.automations).toEqual({
-        ran: true,
-        units: 2,
-        detail: { added: 1, moved: 0, queued: 1 },
-      });
-      await tick(HOUR);
+          parts: [automationsPart({ definitions })],
+        })
+      ).parts.automations;
+  };
+
+  it('the part `automations` queues the job without the login of the queue, once while it waits', async () => {
+    const tenant = await createTestTenant();
+    const { tenantId } = tenant;
+    await addTotals([tenantId]);
+    // As on a host: the staff side has no address and no key of `erp_dispatch`.
+    for (const name of Object.keys(process.env)) {
+      if (name.includes('DISPATCH')) vi.stubEnv(name, undefined);
+    }
+    const tick = ticker(tenantId);
+    expect(await tick(0)).toEqual({
+      ran: true,
+      units: 2,
+      detail: { added: 1, moved: 0, queued: 1 },
+    });
+    expect(await eventsOf(tenant)).toEqual([
+      { id: expect.any(String), payload: {}, processed: false },
+    ]);
+    // No worker took it: the next pass writes no second one.
+    expect(await tick(HOUR)).toEqual({ ran: true, units: 0, detail: { added: 0, moved: 0 } });
+    expect(await eventsOf(tenant)).toHaveLength(1);
+  });
+
+  it('a dispatcher makes the job of the event, and the next pass queues again once it has ended', async () => {
+    const tenant = await createTestTenant();
+    const { tenantId } = tenant;
+    await addTotals([tenantId]);
+    registerAutomationsResultsJob();
+    const tick = ticker(tenantId);
+    await tick(0);
+    const [event] = await eventsOf(tenant);
+    const scratch = await scratchQueue();
+    try {
+      await dispatchOnce(scratch.queue, { tenantIds: [tenantId], workerIds: [] });
       const jobs = await scratch.queue.fetch('bulk', { batchSize: 10 });
       expect(jobs.map((j) => j.data)).toEqual([
-        { v: 1, job: 'automations.results', tenantId, ref: null, n: 0 },
+        { v: 1, job: 'automations.results', tenantId, ref: event?.id, n: 0 },
       ]);
     } finally {
       await scratch.drop();
     }
+    const job = 'automations.results';
+    await markEventDone(getTenantDb(tenantId, 'admin'), String(event?.id), job, [job]);
+    expect((await tick(HOUR))?.detail).toMatchObject({ queued: 1 });
+    expect((await eventsOf(tenant)).map((e) => e.processed)).toEqual([true, false]);
   });
 });

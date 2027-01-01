@@ -130,7 +130,12 @@ function starterMembers(
     case 'email':
       return input.subject === undefined || input.body === undefined
         ? null
-        : { to: [], subject: copy(input.subject), body: copy(input.body) };
+        : {
+            to: [],
+            sendToUnconfirmed: false,
+            subject: copy(input.subject),
+            body: copy(input.body),
+          };
     case 'notify':
       return input.title === undefined ? null : { to: {}, title: copy(input.title) };
     case 'approval':

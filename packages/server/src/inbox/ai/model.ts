@@ -3,6 +3,12 @@
 // turn's tools and at most `INBOX_MAX_STEPS` steps. Nothing here loops over model calls (owner,
 // 14 December 2026: no own AI harness).
 //
+// First the stage of the account is asked, as every background caller of a model asks it
+// (`stageRefusal` with `effect: 'spend'`): in `restricted` and `shut` the turn throws
+// `InboxAiPausedError`, nothing is counted and the model is not asked. The runner of the jobs drops
+// their runs for such an account before that; this is for one whose stage changes while a job runs,
+// and for every other caller.
+//
 // Before the model is asked, the tenant's AI allowance is (`refuseAiCall`, the one question of every
 // job that asks a model): the tokens of the month (the quota `ai.tokens_month`), then the requests of
 // the day, `limits.aiRequests` (default 200) of the platform runtime, on the same counter as `ai.ask`
@@ -35,6 +41,7 @@ import {
 import { dailyRequestsOf, refuseAiCall, writeAiUsage } from '../../ai/allowance.ts';
 import { routeOf } from '../../ai/route.ts';
 import { AI_TURNS_UNMETERED, cutOff } from '../../ai/usage.ts';
+import { stageRefusal } from '../../middleware/stage.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../../usage.ts';
 import type { ChannelKind } from '../channels/contract.ts';
@@ -61,6 +68,15 @@ export class InboxAiLimitError extends Error {
         ? `inbox ai: the month's limit of ${limit} AI tokens is used up`
         : `inbox ai: the daily limit of ${limit} AI requests is used up`,
     );
+  }
+}
+
+/** The account does not pay (stage `restricted` or `shut`); the model was not asked and nothing was counted. */
+export class InboxAiPausedError extends Error {
+  readonly code = 'account_paused';
+  override readonly name = 'InboxAiPausedError';
+  constructor(readonly tenantId: string) {
+    super('inbox ai: the account is read-only or shut');
   }
 }
 
@@ -116,6 +132,9 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
   const at = inboxModelHooks.now();
   const tenant = await tenantAi(input.tenantId);
   const { limits, billing } = tenant;
+  if (billing && stageRefusal({ effect: 'spend' }, billing.stage) !== null) {
+    throw new InboxAiPausedError(input.tenantId);
+  }
   const route = input.route ?? tenant.route;
   const counters = new UsageCounters();
   const refused = await refuseAiCall({

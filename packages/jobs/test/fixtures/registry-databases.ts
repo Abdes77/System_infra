@@ -1,7 +1,7 @@
 // The two databases of packages/jobs/test/registry-databases.test.ts (TS6CS08), copies of the run's
 // scratch template: the first holds the platform and the tenant database `main`, the second is the
 // tenant database `y`. The process gets variables for the first only; `y` is reached through the
-// registry, with credentials sealed under a key made here. A `trap` is a server that counts the
+// registry, with credentials sealed under keys made here. A `trap` is a server that counts the
 // connections it is asked for and answers none: a registry database behind one tells exactly
 // whether anything connected to it. A `counter` stands before the real server instead and passes
 // everything on: it counts the connections and bytes of the database registered through it.
@@ -93,10 +93,12 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
   }
   const ring = `k1:${randomBytes(32).toString('base64')}`;
   vi.stubEnv('DATABASE_SECRET_KEYS', ring);
+  // The queue's credentials have a ring of their own, which this process holds as a worker does.
+  vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', `k1:${randomBytes(32).toString('base64')}`);
 
   const { psql } = await import('../../../db/test/dated/scratch.ts');
   const testing = await import('@erp/db/testing');
-  const { credentialAad, loadSecretKeys, sealSecret } = await import('../../../db/src/seal.ts');
+  const { credentialAad, loadRoleKeys, sealSecret } = await import('../../../db/src/seal.ts');
   const like = `${prefix}%`.replaceAll('_', '\\_');
   const stale = psql(`select datname from pg_database where datname like '${like}'`);
   for (const name of [...stale.split('\n').filter(Boolean), names.main, names.y]) {
@@ -108,7 +110,7 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
   // The template says it is `main`; a transaction routed to `y` is refused there until it says so.
   psql(`update hosting.settings set value = '${Y}' where key = 'database_id'`, names.y);
 
-  const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: ring });
+  const rings = { ...process.env };
   const urlOf = (role: Role, through?: Counter): string => {
     const url = new URL(String(process.env[urlKey(role)]));
     url.pathname = `/${names.y}`;
@@ -123,6 +125,14 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
     });
   const right = (verb: string) =>
     onPlatform([[verb.replace('$', 'execute on function platform_api.databases_list()'), []]]);
+  /** Sets the state as the superuser, with no trigger. */
+  const setState = (id: string, state: string): void => {
+    psql(
+      `set session_replication_role = replica;
+       update platform.databases set state = '${state}' where id = '${id}'`,
+      names.main,
+    );
+  };
   const traps: Trap[] = [];
   const closers: (() => Promise<void>)[] = [];
 
@@ -149,26 +159,32 @@ export async function createRegistryDatabases(prefix = PREFIX): Promise<Registry
           `insert into platform.database_credentials (database_id, role, sealed, key_id)
            values ($1, $2, $3, 'k1')
            on conflict (database_id, role) do update set sealed = excluded.sealed`,
-          [id, role, sealSecret(url ?? urlOf(role, through), credentialAad(id, role), keys)],
+          [
+            id,
+            role,
+            sealSecret(
+              url ?? urlOf(role, through),
+              credentialAad(id, role),
+              loadRoleKeys(role, rings),
+            ),
+          ],
         ]),
       ]),
     async setState(id, state) {
-      psql(
-        `set session_replication_role = replica;
-         update platform.databases set state = '${state}' where id = '${id}'`,
-        names.main,
-      );
+      setState(id, state);
     },
-    forget: (id) =>
-      onPlatform([
+    async forget(id) {
+      // Out of service first, past the guard that refuses it while a tenant is there (3012).
+      setState(id, 'preparing');
+      await onPlatform([
         ['delete from platform.database_credentials where database_id = $1', [id]],
-        [`update platform.databases set state = 'preparing' where id = $1`, [id]],
         [
           `delete from platform.databases d where id = $1
              and not exists (select 1 from platform.tenants t where t.database_id = d.id)`,
           [id],
         ],
-      ]),
+      ]);
+    },
     nameInEnvironment(id, to) {
       const url = to === null || typeof to === 'string' ? to : urlOf('dispatch', to);
       vi.stubEnv(urlKey('dispatch', id), url ?? undefined);

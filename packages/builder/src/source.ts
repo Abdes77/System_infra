@@ -22,7 +22,12 @@ type TenantApi = ContractRouterClient<TenantContract>;
  * the person sees; without it (the staff app) nothing is hidden from them.
  */
 export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
-  Partial<Pick<TenantApi, 'config' | 'members' | 'aiBuilder' | 'formulas' | 'connections'>>;
+  Partial<
+    Pick<
+      TenantApi,
+      'config' | 'members' | 'aiBuilder' | 'formulas' | 'workflows' | 'people' | 'connections'
+    >
+  >;
 
 type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
 

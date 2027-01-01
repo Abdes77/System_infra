@@ -10,12 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { commandEnv, loadReportingUrls, targetFromArgs } from '../../packages/db/src/env.ts';
 import { reportingState } from '../../packages/db/src/reporting.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const USAGE = 'usage: pnpm db:reporting status [--target <t>]';
 export const NONE_CONFIGURED = 'no reporting copy is configured';
 
 /** Reads the command line: `{ command, target }`. Throws with the reason on anything else. */
 export function parseReportingArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const { positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' } },

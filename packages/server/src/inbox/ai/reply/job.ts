@@ -567,6 +567,7 @@ const toldWhyUnanswered = (db: TenantDb, conversationId: string): Promise<boolea
   db.read(
     async (tx) =>
       (await staffTold(tx, conversationId, 'limit')) ||
+      (await staffTold(tx, conversationId, 'account')) ||
       (await staffTold(tx, conversationId, 'unreachable')),
   );
 
