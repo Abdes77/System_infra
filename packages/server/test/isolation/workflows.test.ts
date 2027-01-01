@@ -29,6 +29,9 @@
 // with A's secret is `202` and starts one run in A only. A replayed call within 10 minutes starts
 // no second run, also with the header's parts re-formatted, and a call signed 301 seconds ago is
 // refused.
+//
+// Case 9: `workflowHooks.rotate` of A's address by B is `NOT_FOUND` and changes nothing; each tenant
+// renews its own.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -130,7 +133,12 @@ async function publishHook(t: Tenant, w: World): Promise<void> {
     ],
   });
   await publish(t.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
-  const hook = await createHook(t.db, seedActor, { id: newId(), workflowId: HOOK_WORKFLOW_ID });
+  const hook = await createHook(
+    t.db,
+    seedActor,
+    { id: newId(), workflowId: HOOK_WORKFLOW_ID },
+    async () => {},
+  );
   endpoints.set(t.ids.tenantId, { id: hook.id, secret: hook.secret });
 }
 
@@ -339,6 +347,7 @@ describe('K1 case 5: B reads A’s runs, step runs, approvals, hooks or usage th
     // workflowHooks.*: A's workflow lists no endpoint in B; A's hook is not B's.
     expect(await fromB('workflowHooks.list', { workflowId: a.ids.workflowId }, 200)).toEqual({
       items: [],
+      mayIssue: false,
     });
     await fromB('workflowHooks.create', { id: newId(), workflowId: a.ids.workflowId }, 404);
     await fromB('workflowHooks.rotate', { id: a.ids.hookId }, 404);
@@ -528,5 +537,29 @@ describe('K1 case 8: a signed call is accepted once and only while fresh', () =>
     expect(await webhookRuns(a)).toEqual(runs);
     expect(changed(beforeA, await fingerprint(a))).toEqual([]);
     expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+  }, 60_000);
+});
+
+describe('K1 case 9: nobody renews the secret of an address of another tenant', () => {
+  it('B gets NOT_FOUND for A’s address and changes nothing; each renews their own', async () => {
+    const { a, b } = w;
+    const on = (t: Tenant) => ({ host: t.ids.host, cookie: t.owner.cookie });
+    const before = { a: await fingerprint(a), b: await fingerprint(b) };
+    const input = { id: endpointOf(a).id };
+    const refused = await callAs(app, on(b), 'workflowHooks.rotate', input);
+    expect(refused.status, JSON.stringify(refused.data)).toBe(404);
+    expect(leaksOf(refused.data, a, sentIds(input))).toEqual([]);
+    expect(changed(before.a, await fingerprint(a))).toEqual([]);
+    expect(changed(before.b, await fingerprint(b))).toEqual([]);
+    // The same call is answered to whom the address belongs: the refusal was the boundary's.
+    const body = JSON.stringify({ note: `${a.sentinel} renewed` });
+    for (const t of [a, b]) {
+      const { id } = endpointOf(t);
+      const res = await callAs(app, on(t), 'workflowHooks.rotate', { id });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { secret } = res.data as { secret: string };
+      const signed = signWebhookBody(secret, body, new Date());
+      expect((await postHook(t.ids.host, id, body, signed)).status).toBe(202);
+    }
   }, 60_000);
 });

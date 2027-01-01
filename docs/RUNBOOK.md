@@ -2302,6 +2302,16 @@ Use this when a workflow's run does not finish, or a person says "nothing happen
    Correction to this item: `workflows.retry` takes a `failed` run only and starts the step it
    failed at as a new step run with a new command id; what the failed attempt already committed is
    not undone, so check the step's record before you retry.
+   Correction (repairs 22 of chain E): the new step run goes on under the keys of what the failed ones
+   had begun. A record they wrote is not written again (for 14 days, as long as `command_log` keeps a
+   command), a message they sent is not sent again, and a call carries their `idempotency-key`. A
+   system that knows no such key can still do a call twice, unless the first call is known to have been
+   taken and the step keeps no answer (`saveAs`): look there before you retry. A call whose fate is
+   unknown keeps its key at every retry; when the other system goes on refusing that key, look whether
+   the first call arrived there, and if not start the workflow anew.
+   A new run does every step again, also the mails, records and calls before the stuck step, and only a
+   workflow with a button can be started by hand: a record, a schedule or an incoming call has to
+   trigger the others.
 4. Dead letters: a `workflows.step`, `workflows.trigger`, `workflows.fire`, `workflows.arm` or
    `workflows.escalate` job that failed its last attempt is in the jobs list of the admin app
    (Operations) with its error text; fix the cause (for example a feature key or a connection),
@@ -2713,6 +2723,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
 - **A browser cookie from before the release** (30 days) is not set again now that renewal is off
   and ends 30 days after the library last set it; the session rows are kept. Say so if someone
   asks why they were asked to sign in after a month.
+- **Cookies named `__Host-…`** (keeper repairs 16): the release that brings them signs everybody out once
+  (members, staff, portal visitors), and so does a rollback to a build from before. Say so beforehand.
 - **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every

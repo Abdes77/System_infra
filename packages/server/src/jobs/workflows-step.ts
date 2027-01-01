@@ -18,7 +18,8 @@
 // transient: the job throws and is retried (5 attempts on `automation`), and on the last attempt
 // the step and the run fail with `retries_exhausted`, the error's code as the detail (never its
 // text, which may hold a record value). The last attempt gives the runner 15 seconds, so a step
-// that always runs too long still fails within the job's 20 (detail `timeout`).
+// that always runs too long still fails within the job's 20 (detail `timeout`). The runner's signal
+// ends then, and the runner looks at it before each effect: a step recorded as failed does no more.
 import { type Change, commitChange, type JsonObject, type TenantDb } from '@erp/db';
 import {
   defineJob,
@@ -41,6 +42,8 @@ import { bindEvaluator, stepEvaluator } from '../workflows/plans.ts';
 import { principalFor } from '../workflows/principal.ts';
 import {
   ACCOUNT_WAITED_VAR,
+  type EarlierTry,
+  earlierTries,
   RUN_COLUMNS,
   RUN_ENDED,
   type RunRow,
@@ -69,10 +72,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
 
 /**
- * The named test seam of this job: `runtime`, when set, is the reader of the tenant's state in
- * place of the shared one (30 s cache). Set only by `../workflows/testing.ts`; null outside tests.
+ * The named test seams of this job: `runtime`, when set, is the reader of the tenant's state in
+ * place of the shared one (30 s cache), and `lastAttemptMs` the time of the last attempt in place of
+ * `LAST_ATTEMPT_RUNNER_MS`. Set only by `../workflows/testing.ts`; null outside tests.
  */
-export const stepJobHooks: { runtime: RuntimeReader | null } = { runtime: null };
+export const stepJobHooks: { runtime: RuntimeReader | null; lastAttemptMs: number | null } = {
+  runtime: null,
+  lastAttemptMs: null,
+};
 
 const sharedRuntime = runtimeReader();
 
@@ -80,6 +87,7 @@ interface Loaded {
   run: RunRow;
   stepRun: StepRunRow;
   body: WorkflowBody | null;
+  earlier: EarlierTry[];
 }
 
 function payloadOf(ctx: Pick<JobContext, 'event'>): { runId: string; stepRunId: string } | null {
@@ -110,7 +118,9 @@ function load(db: TenantDb, runId: string, stepRunId: string): Promise<Loaded | 
         where tenant_id = $1::uuid and workflow_id = $2::uuid and hash = $3`,
       [tx.tenantId, run.workflowId, run.defHash],
     );
-    return { run, stepRun: stepRunRowOf(stepRow), body: (def?.body as WorkflowBody) ?? null };
+    const stepRun = stepRunRowOf(stepRow);
+    const earlier = await earlierTries(tx, stepRun);
+    return { run, stepRun, body: (def?.body as WorkflowBody) ?? null, earlier };
   });
 }
 
@@ -255,12 +265,24 @@ class StepTimeout extends Error {
   }
 }
 
-/** `running`, or a `StepTimeout` once `LAST_ATTEMPT_RUNNER_MS` passed. */
-async function withinLastAttempt<T>(running: Promise<T>): Promise<T> {
+/**
+ * What `run` answers, or a `StepTimeout` once `LAST_ATTEMPT_RUNNER_MS` passed. The signal `run` gets
+ * ends with the job's or at that time, before the timeout is thrown: what runs on sees it.
+ */
+async function withinLastAttempt<T>(
+  job: AbortSignal,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new AbortController();
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new StepTimeout()), LAST_ATTEMPT_RUNNER_MS);
+    timer = setTimeout(() => {
+      const timeout = new StepTimeout();
+      late.abort(timeout);
+      reject(timeout);
+    }, stepJobHooks.lastAttemptMs ?? LAST_ATTEMPT_RUNNER_MS);
   });
+  const running = run(AbortSignal.any([job, late.signal]));
   running.catch(() => {});
   try {
     return await Promise.race([running, limit]);
@@ -274,7 +296,7 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
   if (!payload) return;
   const loaded = await load(ctx.db, payload.runId, payload.stepRunId);
   if (!loaded) return;
-  const { run, stepRun, body } = loaded;
+  const { run, stepRun, body, earlier } = loaded;
   if (RUN_ENDED.includes(run.status) || !STEP_RUN_OPEN.includes(stepRun.status)) return;
   const fail = (code: RunErrorCode, detail?: string) =>
     record(
@@ -326,21 +348,27 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     const runner = runnerOf(step.type);
     if (!runner) return fail('step_unknown');
     const evaluator = stepEvaluator({ db: ctx.db, run, body, stepId: step.id, principal });
-    const stepCtx: StepContext = {
-      job: ctx,
-      run,
-      stepRun,
-      step,
-      body,
-      principal,
-      evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
-      features: state.features,
-      limits: state.limits,
-      billing: state.billing,
+    const runWith = (signal: AbortSignal): Promise<StepOutcome> => {
+      const stepCtx: StepContext = {
+        job: { ...ctx, signal },
+        run,
+        stepRun,
+        step,
+        body,
+        earlier,
+        principal,
+        evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
+        features: state.features,
+        limits: state.limits,
+        billing: state.billing,
+      };
+      bindEvaluator(stepCtx, evaluator);
+      return runner(stepCtx);
     };
-    bindEvaluator(stepCtx, evaluator);
     const startedAt = new Date();
-    const outcome = await (ctx.lastAttempt ? withinLastAttempt(runner(stepCtx)) : runner(stepCtx));
+    const outcome = await (ctx.lastAttempt
+      ? withinLastAttempt(ctx.signal, runWith)
+      : runWith(ctx.signal));
     if (ctx.signal.aborted) throw new StepTimeout();
     if (!outcome || !['done', 'wait', 'hold', 'fail'].includes(outcome.kind)) {
       throw new TypeError(`workflows.step: the runner of ${step.type} answered no outcome`);

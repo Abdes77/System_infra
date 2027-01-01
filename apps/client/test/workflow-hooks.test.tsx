@@ -89,6 +89,8 @@ const server = {
   items: [] as ReturnType<typeof workflow>[],
   hooks: [] as Hook[],
   secrets: [] as string[],
+  /** Whether the person may make an address or renew a secret. */
+  mayIssue: true,
 };
 
 const newSecret = () => {
@@ -128,7 +130,7 @@ function serve(): void {
         limits: { runsPerMonth: 2000, callsPerMonth: 5000, emailsPerDay: 200, active: 50 },
       },
     }),
-    'workflowHooks.list': () => ({ items: server.hooks }),
+    'workflowHooks.list': () => ({ items: server.hooks, mayIssue: server.mayIssue }),
     'workflowHooks.create': ({ id }: { id: string }) => {
       server.hooks.push(hook(id));
       return { id, url: urlOf(id), secret: newSecret() };
@@ -159,6 +161,7 @@ beforeEach(() => {
   server.items = [workflow('w1', 'Orders in', 'webhook'), workflow('w2', 'Nightly', 'schedule')];
   server.hooks = [];
   server.secrets = [];
+  server.mayIssue = true;
   fake.me = meOf();
   fake.held = {};
   fake.calls = [];
@@ -370,6 +373,56 @@ describe('the drawer', () => {
     expect(stateOf()).toBe('empty');
     expect(drawer()?.textContent).toContain(text.none);
     expect(drawer()?.textContent).toContain(text.once);
+  });
+
+  it('offers no secret to who may not have one, and says why', async () => {
+    server.mayIssue = false;
+    server.hooks = [hook('h1')];
+    await mountApp();
+    await appears(() => card('h1'), 'no card');
+    const actions = [...(drawer()?.querySelectorAll('button[data-action]') ?? [])];
+    expect(actions.map((b) => b.getAttribute('data-action'))).toEqual(['remove']);
+    expect(drawer()?.textContent).toContain(text.notYours);
+    expect(drawer()?.textContent).not.toContain(text.once);
+  });
+
+  it('keeps the focus at its place when the right to a secret goes', async () => {
+    server.hooks = [hook('h1')];
+    await opened();
+    await appears(() => inCard('h1', 'rotate'), 'no button');
+    await act(async () => inCard('h1', 'rotate')?.focus());
+    server.mayIssue = false;
+    // As Chromium does when it takes away what has the focus.
+    const gone = new FocusEvent('focusout', { bubbles: true, relatedTarget: null });
+    await act(async () => inCard('h1', 'rotate')?.dispatchEvent(gone));
+    await seenAgain();
+    await appears(() => !inCard('h1', 'rotate'), 'still there');
+    await settle();
+    expect(document.activeElement).toBe(card('h1'));
+    // Pressed just before it went: refused in words, which have the focus then.
+    server.mayIssue = true;
+    await seenAgain();
+    await appears(newButton, 'no button');
+    fake.answers['workflowHooks.create'] = () => {
+      server.mayIssue = false;
+      throw refusal('FORBIDDEN');
+    };
+    await click(newButton());
+    await appears(() => !newButton() && problem(), 'not refused');
+    await settle();
+    expect(document.activeElement).toBe(problem());
+    // A question that is open then closes, and nothing is sent.
+    server.mayIssue = true;
+    await seenAgain();
+    await appears(() => inCard('h1', 'rotate'), 'no button');
+    await click(inCard('h1', 'rotate'));
+    await appears(question, 'no question');
+    server.mayIssue = false;
+    await seenAgain();
+    await appears(() => !question(), 'still asked');
+    await settle();
+    expect(document.activeElement).toBe(card('h1'));
+    expect(made('workflowHooks.rotate')).toEqual([]);
   });
 
   it('lists several, left to right, a removed one last, marked and without buttons', async () => {

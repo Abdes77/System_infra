@@ -121,6 +121,7 @@ async function escalationPeople(
     stepRun,
     step,
     body,
+    earlier: [],
     principal,
     evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
     features: state.features,
