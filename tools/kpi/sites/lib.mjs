@@ -280,6 +280,12 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
   };
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://127.0.0.1');
+    if (pathname === '/_s/where') {
+      // What the script of every page with the question asks first: a reading is no visit.
+      response.writeHead(200, { ...HEADERS, 'content-type': 'application/json' });
+      response.end('{"do":"nothing"}');
+      return;
+    }
     const file = request.method === 'GET' ? answer(pathname) : undefined;
     if (file === undefined) {
       // The browser asks for an icon by itself; a site has none, and that is no broken page.

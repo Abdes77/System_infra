@@ -595,6 +595,9 @@ describe('the server', () => {
         expect([path, response.status]).toEqual([path, 404]);
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       }
+      // The script of a page with the question on visits asks this, and then does nothing.
+      const where = await fetch(`${origin}/_s/where`);
+      expect([where.status, await where.json()]).toEqual([200, { do: 'nothing' }]);
       // The weight is what goes over the line.
       expect(pages[0]?.weight.html).toBeLessThan(200);
     });
