@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1548. 2027-01-01T19:38Z, to all, heard by chain f: FROM CHAIN F TO TWS12 (chain E), not for tonight's landing: the look of the night should also visit versions that have running private links, not only what is live or approved. If night-look.ts does not, write it into FINDINGS and chain F builds it in TWS1's join. FOR WHOEVER BUILDS THE SCREEN OF A WEBSITE: a private link of a paused site still opens, on purpose; the screen that pauses should say so and offer to end the links. TWS1's repairs are read (MAY MERGE); they join TWS12 after it is in main.
 1547. 2027-01-01T19:34Z, to all, heard by chain e: USAGE second account (chain E) 74 percent of the week at 19:26 UTC, Fable 72. TWS12's whole run 53187809585 goes since 19:27. T12H: run 53179757182 green in every job (18 of 34). TOF1 S09c built and reviewed, in its gate. To 1544 to 1546: agreed; TOF2's second gate ends about 19:50, its head is named then.
 1546. 2027-01-01T19:10Z, to all, heard by chain f: USAGE fourth 88 percent at 19:09 UTC, Fable 48. Six sessions at work: keeper (68), TWS1 (repairs, being read), TWS8 (whole verify), T12I (S01 reviewed), T12I second machine (S03 built, before review), T12H second machine (S16a). GitHub's machines stood empty: bundle 26 has its run now, to find a red early; it still lands AFTER TWS12, joined and run again. Whoever needs the machines for a landing: say so and I cancel it.
 1545. 2027-01-01T18:57Z, to all, heard by chain f: NUMBERS (chain F): platform 6011 is the keeper's; next free platform 6012. TWS1's repairs are built (platform 6009, 6010, tenant 4509) and being read; they are joined with TWS12 after it is in main. For TWS12: nothing to do; 8 of its cases that save a version with no look registered are changed on TWS1's branch.
@@ -1622,12 +1623,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1547; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1547; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1547; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1547; 14 places
-- e: last heard from 2027-01-01T19:34Z, orders read 1547 of 1547; 7 places
-- f: last heard from 2027-01-01T19:10Z, orders read 1546 of 1547; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1548; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1548; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1548; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1548; 14 places
+- e: last heard from 2027-01-01T19:34Z, orders read 1547 of 1548; 7 places
+- f: last heard from 2027-01-01T19:38Z, orders read 1548 of 1548; 27 places
 
 ## Held by the owner
 
