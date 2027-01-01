@@ -33,7 +33,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - `rollbackUpgrade` undoes the whole version, several layers together; it meets `layer_has_data` through the store, and that is not empty: an upgrade takes no pin away, but its undo **lowers** pins, and data in what the newer version brought refuses it (TIP8S07).
 - Rights stay `upgrades.run`; no wider one. The audit row names all targets.
 - Costs: 100 companies with 10 targets must not load a layer twice; count the statements in a test.
-- `planTenantUpgrade` also answers `workflowIssues` and `fieldIssues` (`workflowUpgradeIssues`, `reusedFieldIssues`). With several targets both judge the whole new stack once.
+- `planTenantUpgrade` also answers `workflowIssues` and `fieldIssues` (`workflowUpgradeIssues`, `reusedFieldIssues`). With several targets both judge the whole new stack once. Since main 07ecfa14fa it answers `notices` too (`roleConditionNotices`, contract 10.7, "Beside the outcome"): made once from the same two whole stacks, for a list as for one target, and never for a write that is refused; one case of `several:` has one. The functions stand in `packages/server/src/workflows/upgrade-check.ts`, and `@erp/server-admin/config` exports them again.
 - The rule rows of the assistant (`tools/checks/assistant-actions.mjs`) cover `packages/api-contract` only; staff procedures need none.
 - For the page of TIP8S15: each entry of `config.pins` of `tenants.get` (`tenantDetailSchema`, line 73) also has `kind`, `name`, `active` (the active pack) and `latestVersion`, in the order they lie.
 

@@ -34,6 +34,7 @@ export {
   proposeDraftOps,
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
+export { type ActingAsRole, actingAsRoles } from './api-keys/acting.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
 export { AUTOMATIONS_RESULTS_JOB } from './automations/results-job.ts';
@@ -190,8 +191,10 @@ export {
   workflowLimitsOf,
 } from './workflows/limits.ts';
 export {
+  conditionFields,
   conditionIssues,
   entryIds,
+  fieldsOf as exprFieldsOf,
   hiddenFor,
   hiddenNameIssues,
   hiddenNames,
@@ -199,6 +202,7 @@ export {
   readsEveryRecord,
   roleDefOf,
   roleDiffers,
+  rolePersonReads,
   type TriggerReadIssue,
   type TriggerWriteIssue,
   triggerReadIssues,
@@ -212,7 +216,15 @@ export {
   workflowsActiveOf,
   workflowWrites,
 } from './workflows/publish-check.ts';
-export { type WorkflowUpgradeInput, workflowUpgradeIssues } from './workflows/upgrade-check.ts';
+export {
+  changedRoleConditions,
+  ROLE_CONDITION_HIDDEN,
+  type RoleConditionFound,
+  type RoleConditionNotice,
+  roleConditionNotices,
+  type WorkflowUpgradeInput,
+  workflowUpgradeIssues,
+} from './workflows/upgrade-check.ts';
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;

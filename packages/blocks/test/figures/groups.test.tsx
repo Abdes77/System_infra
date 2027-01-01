@@ -248,7 +248,7 @@ describe('a total on a field being calculated', () => {
       const rt = listRuntime();
       rt.runtime.useTotals = () => {
         const [, again] = useState(0);
-        const refetch = () => {
+        const refetch = async () => {
           asked++;
           again(asked);
         };

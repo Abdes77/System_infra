@@ -1428,4 +1428,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       asked: { add: [], roles: [] },
     },
   }),
+  // A page a user made for themselves (TUP3, migration 4730).
+  personal_pages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      title: 'My page',
+      screen: { blocks: [] },
+      position: 0,
+      command_id: newId(),
+    },
+  }),
 };

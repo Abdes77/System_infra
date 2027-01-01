@@ -31,6 +31,8 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - Blocks first (`autobuild/RULES.md`, rule 17): `packages/blocks-staff` holds no block yet, staff screens are T19S's; so these are coded from `@erp/ui`, and the report has one line per screen `NOT FROM BLOCKS: <screen>: staff screen, no staff block exists before T19S`. If a block that does it is in the tree by then, use it.
 - No browser test of their own: the budget of the track is used by `e2e/admin/layers.spec.ts`. So the component tests cover every state and action.
 
+- Since main 07ecfa14fa `rollback.tsx` and `review.tsx` show notices and refused workflows (`upgrade-notices.tsx`, `workflow-refusal.ts`, props `canEdit`): keep them, also for several layers; the sentence of `layer_has_data` stands as the text of the failed notice.
+
 ## Tests, by title
 
 The titles are the text of the `it`, not of its `describe`; the counts are minimums the gate counts. A test file stays at most at 1.5 s per test alone.

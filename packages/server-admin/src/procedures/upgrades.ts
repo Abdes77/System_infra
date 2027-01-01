@@ -5,9 +5,10 @@
 // the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15), checked
 // under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-21: the restored workflows run as
 // no more than they did in the upgraded version); the rule is `rollbackUpgrade` of
-// `config/upgrade.ts`, shared with the rollback of a rollout. All need `upgrades.run`; `apply` and
-// `rollback` are
-// audited by the app (target `tenants:<ids>`/`tenant:<id>`).
+// `config/upgrade.ts`, shared with the rollback of a rollout. Each answers `notices` when the write
+// makes a role's own condition pick records by a value hidden from the role, for each workflow, API
+// key and outgoing webhook that acts as it (TUI04S01e, TUI04S01f, `roleConditionNotices`): nothing is
+// refused for it. All need `upgrades.run`; `apply` and `rollback` are audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {
   ConfigConflictError,
   ConfigFormatError,
@@ -24,6 +25,7 @@ import {
   rollbackUpgrade,
   type TenantOpener,
   UPGRADE_TENANTS_MAX,
+  withNotices,
 } from '../config/index.ts';
 import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -105,7 +107,7 @@ async function checkCall(
  * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
 async function planOne(tenantId: string, target: Pin, open: TenantOpener) {
-  const { plan, hasDraft, fieldIssues } = await planTenantUpgrade(tenantId, target, {
+  const { plan, hasDraft, fieldIssues, notices } = await planTenantUpgrade(tenantId, target, {
     open,
   });
   return {
@@ -117,6 +119,7 @@ async function planOne(tenantId: string, target: Pin, open: TenantOpener) {
     issues: [...plan.issues, ...fieldIssues],
     hasDraft,
     draftIssues: plan.draftIssues,
+    ...withNotices(notices),
   };
 }
 
@@ -154,6 +157,7 @@ export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context
               from: o.plan.from,
               to: o.plan.to,
               items: o.plan.items,
+              ...withNotices(o.notices ?? []),
             }
           : (o as Failure),
       ),
@@ -170,7 +174,12 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
       const info = await rollbackUpgrade(input.tenantId, actorOf(context), {
         open: upgradeOpener(context),
       });
-      return { tenantId: input.tenantId, version: info.version, pins: info.pins };
+      return {
+        tenantId: input.tenantId,
+        version: info.version,
+        pins: info.pins,
+        ...withNotices(info.notices ?? []),
+      };
     } catch (error) {
       return raised(errors, error);
     }

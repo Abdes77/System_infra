@@ -19,7 +19,7 @@ afterEach(endCase);
 /** What the page says after the undo was confirmed and `answer` came. */
 async function undone(answer: () => Promise<unknown>) {
   link.answer = answer;
-  const { host, unmount } = await mount(<RollbackUpgrade tenantId="t1" />);
+  const { host, unmount } = await mount(<RollbackUpgrade tenantId="t1" canEdit={false} />);
   await click(button(host, tx('rollback.open')));
   await click(button(dialog(), tx('rollback.confirm')));
   const notice = host.querySelector('[data-slot="rollback-notice"]');
@@ -52,7 +52,8 @@ it('shows every sentence, and the general text for any other refusal', async () 
   );
   const failed = alert(tx('rollback.failed'));
   expect(await refusedWith('VALIDATION', { issues: [issue()] })).toEqual(failed);
-  const other = { path: 'objects', code: 'too_many_active', message: 'a detail' };
+  // What the workflows refuse has a list of its own: rollback-refusal.test.tsx.
+  const other = { path: 'note', code: 'too_long', message: 'a detail' };
   expect(await refusedWith('VALIDATION', { issues: [other] })).toEqual(failed);
   expect(await refusedWith('CONFLICT', { reason: 'not_upgraded' })).toEqual(
     alert(tx('rollback.nothing')),

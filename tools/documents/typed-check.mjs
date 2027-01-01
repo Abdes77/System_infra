@@ -17,7 +17,8 @@
 import { pathToFileURL } from 'node:url';
 import { stackIssues } from '../../packages/config/src/index.ts';
 import { getPublished, layersOf } from '../../packages/config/src/server/index.ts';
-import { commandEnv, isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
+import { isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
+import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 
@@ -80,7 +81,7 @@ export async function runCheck(
   { target, least, tenant },
   { log = console.log, tenants = activeTenants } = {},
 ) {
-  const env = commandEnv(target);
+  const env = registryEnv(target);
   const api = platformApi('migrator', env);
   const totals = { read: 0, refused: 0, unread: 0 };
   for await (const tenantId of tenant === undefined ? tenants(api) : [tenant]) {

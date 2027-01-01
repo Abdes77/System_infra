@@ -36,13 +36,15 @@ const CHANGED_MS = 1_000;
 const PARENT_IS_OURS: ReadonlySet<BuiltAdsPlatform> = new Set(['google', 'meta', 'tiktok']);
 
 /**
- * The id of our manager account, for the checks; its credential is not opened. Null when there is
- * no row, or when this process holds no key for one, as on the staff side.
+ * Our manager account and who pays below it, for the checks; its credential is not opened. Null when
+ * there is no row, or when this process holds no key for one, as on the staff side.
  */
-async function managerId(platform: BuiltAdsPlatform): Promise<string | null> {
-  if (fakeManager(platform) !== null) return (await managerOf(platform))?.externalId ?? null;
+async function ourManager(
+  platform: BuiltAdsPlatform,
+): Promise<{ externalId: string; billingId: string | null } | null> {
+  if (fakeManager(platform) !== null) return managerOf(platform);
   if ((await managerKeys(managerContext())) === null) return null;
-  return (await platformApi().ads_manager_get(platform))?.externalId ?? null;
+  return platformApi().ads_manager_get(platform);
 }
 
 /**
@@ -53,7 +55,7 @@ export async function managedSource(
   platform: BuiltAdsPlatform,
   row: Pick<AccountRef, 'externalId' | 'parentExternalId'>,
 ): Promise<TokenSource | NotSent> {
-  const id = await managerId(platform);
+  const id = (await ourManager(platform))?.externalId ?? null;
   if (id === null) return notSent('not_available');
   const { externalId, parentExternalId: parent } = row;
   if (externalId === id) return notSent('wrong_account');
@@ -62,8 +64,15 @@ export async function managedSource(
   return managerSource(platform, id);
 }
 
-/** The credential of our manager account `id`. */
-function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
+/**
+ * The credential of our manager account `id`. With `billingId` only while the row still names it as who
+ * pays: the request was checked for that one.
+ */
+function managerSource(
+  platform: BuiltAdsPlatform,
+  id: string,
+  billingId?: string | null,
+): TokenSource {
   let endless = false;
   const ask = async (not?: string): Promise<Token | NotSent> => {
     const madeFrom = new Set<string>();
@@ -76,8 +85,10 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
       if (reason === 'paced') return notSent('paced', retryAfterMs ?? LATER_MS);
       return notSent(reason === 'no_manager' ? 'not_available' : reason);
     }
-    // Staff put in the credential of another manager account: what was checked holds no longer.
-    if (access.externalId !== id) return notSent('paced', CHANGED_MS);
+    // Staff put in the credential of another manager account, or another one pays: what was checked
+    // holds no longer.
+    const samePayer = billingId === undefined || access.billingId === billingId;
+    if (access.externalId !== id || !samePayer) return notSent('paced', CHANGED_MS);
     endless = access.expiresAt === null;
     return { value: access.accessToken, madeFrom: [...madeFrom, ...appSecretsOf(platform)] };
   };
@@ -162,26 +173,31 @@ async function sendForManager(input: ManagerInput): Promise<SendAnswer> {
     throw error;
   }
 
-  const id = await managerId(platform);
-  if (id === null) return notSent('not_available');
-  if (!(await isManagerCall(input, platform, id))) return notSent('wrong_account');
+  const ours = await ourManager(platform);
+  if (ours === null) return notSent('not_available');
+  const id = ours.externalId;
+  if (!(await isManagerCall(input, platform, ours))) return notSent('wrong_account');
   return sendThrough(
     { tenantId, platform, paceKey: id, hosts, request },
-    managerSource(platform, id),
+    managerSource(platform, id, ours.billingId),
   );
 }
 
-/** The table of `accounts.ts`, and what it leaves to its caller: `accountOf` and the target. */
+/**
+ * The table of `accounts.ts`, and what it leaves to its caller: `accountOf` and the target. Who pays
+ * for a new account is held against our manager's row, which staff alone write.
+ */
 async function isManagerCall(
   input: ManagerInput,
   platform: BuiltAdsPlatform,
-  manager: string,
+  { externalId: manager, billingId }: { externalId: string; billingId: string | null },
 ): Promise<boolean> {
   const { request, target } = input;
   try {
     const accountOf = input.accountOf(copyOf(request));
     if (accountOf !== null && typeof accountOf !== 'string') return false;
-    const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
+    const asked = { door: 'manager', platform, request, manager, accountOf, billingId } as const;
+    const answer = checkAccount(asked);
     if (!answer.ok) return false;
     const { open, needsTarget } = answer;
 

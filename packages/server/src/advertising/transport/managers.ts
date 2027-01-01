@@ -83,6 +83,8 @@ export type ManagerAccess =
   | {
       ok: true;
       externalId: string;
+      /** Who pays below it, as the same row has it. */
+      billingId: string | null;
       accessToken: string;
       /** Null: the token has no end (Meta, TikTok). */
       expiresAt: Date | null;
@@ -317,17 +319,17 @@ function heldAccess(
   if (row.state !== 'ready' || row.box === null) return null;
   const values = openBox(row);
   if (values === null || !shapeOk(row.platform, values.credential)) return null;
-  const { externalId } = row;
+  const { externalId, billingId } = row;
   if (!REFRESHABLE.has(row.platform)) {
     // The platform refused the only token there is, and none can be made from it.
     if (values.credential === not) return refusal('sign_in_again');
-    return { ok: true, externalId, accessToken: values.credential, expiresAt: null };
+    return { ok: true, externalId, billingId, accessToken: values.credential, expiresAt: null };
   }
   const { accessToken } = values;
   if (accessToken === undefined || accessToken === not || row.expiresAt === null) return null;
   if (row.expiresAt.getTime() - now <= MANAGER_REFRESH_WITHIN_MS) return null;
   for (const value of [values.credential, values.madeWith]) if (value) madeFrom?.add(value);
-  return { ok: true, externalId, accessToken, expiresAt: row.expiresAt };
+  return { ok: true, externalId, billingId, accessToken, expiresAt: row.expiresAt };
 }
 
 // ---- what a row needs ----
@@ -441,11 +443,11 @@ function storeUnusable(work: Work, error: AdsManagerError): Promise<Outcome> {
 function storeSealed(work: Work, values: Values): Promise<Outcome> {
   const { row } = work;
   const refused = row.state === 'failed' && row.lastError === 'sign_in_again' && !waiting(row);
-  const { platform, externalId, expiresAt } = row;
+  const { platform, externalId, billingId, expiresAt } = row;
   const answer: ManagerAccess =
     refused || REFRESHABLE.has(platform)
       ? refusal(refused ? 'sign_in_again' : 'paced', refused ? null : BUSY_RETRY_MS)
-      : { ok: true, externalId, accessToken: values.credential, expiresAt: null };
+      : { ok: true, externalId, billingId, accessToken: values.credential, expiresAt: null };
   return store(
     work,
     {
@@ -556,7 +558,7 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
         lastError: null,
         verified: true,
       },
-      { ok: true, externalId: row.externalId, accessToken, expiresAt },
+      { ok: true, externalId: row.externalId, billingId: row.billingId, accessToken, expiresAt },
     );
   } catch (error) {
     // A database that refuses the answer must not make every caller ask the platform again.

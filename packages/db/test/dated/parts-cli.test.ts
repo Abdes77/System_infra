@@ -147,8 +147,8 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
        values ($1::uuid, $2::uuid, 'delete', 'queued', now() + interval '10 years')`,
       [newId(), tenant],
     );
-    // The command without this file's database id (as a database only the registry names) leaves
-    // the runs alone and says so, one line per run.
+    // The command without this file's database id (which no registry row names either) leaves the
+    // runs alone and says so, one line per run.
     const others: string[] = [];
     await main([], { out: (l: string) => others.push(l), err: (l: string) => others.push(l) });
     expect(others.filter((l) => l.includes(label))).toEqual(
@@ -185,7 +185,17 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
       [label, waiting],
     );
     const second = await run([]);
-    expect(second.code).toBe(0);
+    // Nothing of this file's database or of `main` is an error now. Other tests leave rows in the
+    // registry of the shared test database without a credential that opens (TS6A-F6); since
+    // TS6BS09 each of those is an error line: only such lines may be there, and only they make
+    // the command exit 1.
+    const unreached =
+      /^db:parts: database (\S+): (it has no migrator credential in the registry|its migrator credential does not open with DATABASE_SECRET_KEYS)$/;
+    const failing = second.err.map((l) => unreached.exec(l)?.[1] ?? l);
+    expect(failing.filter((id) => id === 'main' || id.includes(label) || id.includes(' '))).toEqual(
+      [],
+    );
+    expect(second.code).toBe(second.err.length > 0 ? 1 : 0);
     expect(mine(second.out).at(-1)).toBe(
       `database ${label}: archive ${waiting}: waits for another run`,
     );

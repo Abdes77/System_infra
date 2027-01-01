@@ -709,28 +709,79 @@ importers:
 
   apps/portal:
     dependencies:
+      '@erp/api-contract':
+        specifier: workspace:*
+        version: link:../../packages/api-contract
+      '@erp/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
+      '@erp/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@erp/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@erp/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@erp/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@erp/server':
         specifier: workspace:*
         version: link:../../packages/server
+      '@erp/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@orpc/contract':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      '@tanstack/react-router':
+        specifier: 'catalog:'
+        version: 1.171.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.7
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.3.1(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1)
 
   apps/worker:
     dependencies:
@@ -1061,6 +1112,9 @@ importers:
       '@erp/money':
         specifier: workspace:*
         version: link:../money
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1092,6 +1146,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -1144,6 +1201,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1165,6 +1225,12 @@ importers:
       '@puckeditor/core':
         specifier: 'catalog:'
         version: 0.24.2(@floating-ui/dom@1.8.0)(@types/node@26.6.11)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1851,6 +1917,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -2125,6 +2194,15 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/ads-wire-meta':
+        specifier: workspace:*
+        version: link:../ads-wire-meta
+      '@erp/ads-wire-tiktok':
+        specifier: workspace:*
+        version: link:../ads-wire-tiktok
+      '@erp/ai-evals':
+        specifier: workspace:*
+        version: link:../ai-evals
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client

@@ -1,16 +1,15 @@
 // `BlockRuntime.print` (docs/design/part-10.md 4.2 "Client"): print templates, the preview of a
-// document, the PDF a job makes and its download link, and the e-mail preview, from `print.*` of
-// the tenant API. Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the
-// i18n language and `timeZone` from the browser. Errors reach blocks as `BlockDataError`.
+// document and the PDF a job makes; `BlockRuntime.outputs`: the state of a made file and its
+// download link; `BlockRuntime.emails`: the e-mail preview. This file is in the shell of the app and
+// says which members there are; what they do is `print/access.ts`, loaded when something first uses
+// one (`live/later.ts`).
 import type { TenantContract } from '@erp/api-contract';
-import type { PrintOutputInfo, PrintRuntime } from '@erp/blocks';
+import type { EmailTemplatesRuntime, OutputsRuntime, PrintRuntime } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { ContractRouterClient } from '@orpc/contract';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type MutableRefObject, useEffect, useState } from 'react';
-import { pollEvery } from './cache.ts';
-import { RuntimeDataError, toDataError } from './errors.ts';
-import { printEmailKey, printOutputKey, printPreviewKey, printTemplatesKey } from './keys.ts';
+import { type MutableRefObject, useEffect } from 'react';
+import { RuntimeDataError } from './errors.ts';
+import { later } from './live/later.ts';
 
 /** The part of `print.*` the runtime calls. */
 export type PrintApi = Pick<
@@ -23,11 +22,6 @@ export const PRINT_POLL_MS = 1_000;
 /** How long a file is waited for before `print_timeout`. */
 export const PRINT_WAIT_MS = 120_000;
 
-const mapStatus = (s: 'pending' | 'success' | 'error') => s;
-
-const isWorking = (output: PrintOutputInfo | undefined): boolean =>
-  output?.state === 'queued' || output?.state === 'running';
-
 /** The browser's IANA time zone, or nothing when it does not say. */
 export function browserTimeZone(): string | undefined {
   try {
@@ -38,17 +32,8 @@ export function browserTimeZone(): string | undefined {
   }
 }
 
-/** The document inputs every build sends: the language, when known, and the time zone. */
-function docOptions(lang: string | null): { lang?: string; timeZone?: string } {
-  const timeZone = browserTimeZone();
-  return {
-    ...(lang ? { lang } : {}),
-    ...(timeZone ? { timeZone } : {}),
-  };
-}
-
 /** The i18n language of the surrounding tree, or null outside an i18n provider. */
-function useLanguage(): string | null {
+export function useLanguage(): string | null {
   const { i18n } = useTranslation();
   const lang = (i18n as { language?: unknown } | undefined)?.language;
   return typeof lang === 'string' && lang !== '' ? lang : null;
@@ -63,109 +48,66 @@ export function PrintLanguage({ into }: { into: MutableRefObject<string | null> 
   return null;
 }
 
-export interface PrintRuntimeOptions {
+const layer = later(() => import('./print/access.ts'));
+
+export interface OutputsRuntimeOptions {
   /** The tenant of the provider (a hook). */
   useTenantId(): string;
+  /** False once somebody else is signed in (`OwnCache.mine`): what a press asks for is for its user alone. */
+  mine(): boolean;
+}
+
+/** `call`, refused before anything else once somebody else is signed in than who was given it. */
+const own =
+  <A extends unknown[], T>(mine: () => boolean, call: (...args: A) => Promise<T>) =>
+  async (...args: A): Promise<T> => {
+    if (!mine()) throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+    return call(...args);
+  };
+
+/** `BlockRuntime.outputs`: the user's made files. */
+export function createOutputsRuntime(
+  print: Pick<PrintApi, 'outputGet' | 'outputDownload'>,
+  options: OutputsRuntimeOptions,
+): OutputsRuntime {
+  const { mine } = options;
+  const { hook, call } = layer((module) => module.createOutputMembers(print, options), mine);
+  return { useOutput: hook('useOutput'), download: own(mine, call('download')) };
+}
+
+/** `BlockRuntime.emails`: the previews of e-mail templates. */
+export function createEmailTemplatesRuntime(
+  print: Pick<PrintApi, 'emailPreview'>,
+  options: OutputsRuntimeOptions,
+): EmailTemplatesRuntime {
+  const { hook } = layer((module) => module.createEmailMembers(print, options), options.mine);
+  return { useEmailPreview: hook('useEmailPreview') };
+}
+
+export interface PrintRuntimeOptions extends OutputsRuntimeOptions {
   /** The i18n language last seen, for `render`. */
   language(): string | null;
-  /** Whether the tenant has `print.emails` and the client `print.emailPreview`. */
-  withEmail: boolean;
+  /** The files (`createOutputsRuntime`), whose two members `print` has too. */
+  outputs: OutputsRuntime;
+  /** The e-mail previews; absent without `print.emails`. */
+  emails?: EmailTemplatesRuntime | undefined;
 }
 
 export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
-  const { useTenantId, language, withEmail } = options;
-  const runtime: PrintRuntime = {
-    useTemplates(typeId) {
-      const tenantId = useTenantId();
-      const q = useQuery({
-        queryKey: printTemplatesKey(tenantId, typeId),
-        queryFn: () => print.templates({ typeId }),
-      });
-      return { status: mapStatus(q.status), templates: q.data?.templates ?? [] };
-    },
-    usePreview({ pageId, recordId }) {
-      const tenantId = useTenantId();
-      const lang = useLanguage();
-      const timeZone = browserTimeZone() ?? 'UTC';
-      const q = useQuery({
-        queryKey: printPreviewKey(tenantId, { pageId, recordId: recordId ?? '', lang, timeZone }),
-        queryFn: () => print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
-        enabled: recordId !== null,
-      });
-      if (recordId === null) return { status: 'success', doc: null, error: null };
-      return {
-        status: mapStatus(q.status),
-        doc: q.data ?? null,
-        error: q.error ? toDataError(q.error) : null,
-      };
-    },
-    async render({ pageId, recordId }) {
-      try {
-        const answer = await print.render({ pageId, recordId, ...docOptions(language()) });
-        return { outputId: answer.outputId };
-      } catch (error) {
-        throw toDataError(error);
-      }
-    },
-    useOutput(outputId) {
-      const client = useQueryClient();
-      const tenantId = useTenantId();
-      // The wait of the id shown now: each time an id is shown its two minutes start again, so
-      // an id that timed out before and is shown again is polled anew.
-      const [wait, setWait] = useState<{ id: string; over: boolean } | null>(null);
-      useEffect(() => {
-        if (outputId === null) return;
-        setWait({ id: outputId, over: false });
-        const timer = setTimeout(() => setWait({ id: outputId, over: true }), PRINT_WAIT_MS);
-        return () => clearTimeout(timer);
-      }, [outputId]);
-      const timedOut = outputId !== null && wait?.id === outputId && wait.over;
-      const q = useQuery({
-        queryKey: printOutputKey(tenantId, outputId ?? ''),
-        queryFn: () => print.outputGet({ outputId: outputId as string }),
-        enabled: outputId !== null,
-        refetchOnWindowFocus: false,
-        refetchInterval: (query) =>
-          !timedOut && query.state.status === 'success' && isWorking(query.state.data)
-            ? pollEvery(client, PRINT_POLL_MS)
-            : false,
-      });
-      if (outputId === null) return { status: 'success', output: null, error: null };
-      const output = q.data ?? null;
-      if (timedOut && (output === null || isWorking(output)) && !q.error) {
-        return {
-          status: 'error',
-          output,
-          error: new RuntimeDataError('print_timeout', 'The file was not ready in two minutes'),
-        };
-      }
-      return {
-        status: mapStatus(q.status),
-        output,
-        error: q.error ? toDataError(q.error) : null,
-      };
-    },
-    async download(outputId) {
-      let url: string;
-      try {
-        ({ url } = await print.outputDownload({ outputId }));
-      } catch (error) {
-        throw toDataError(error);
-      }
-      window.location.assign(url);
-    },
+  const { mine, outputs, emails } = options;
+  const { hook, call } = layer((module) => module.createPrintMembers(print, options), mine);
+  return {
+    useTemplates: hook('useTemplates'),
+    usePreview: hook('usePreview'),
+    render: own(mine, call('render')),
+    // The same functions as `BlockRuntime.outputs`.
+    useOutput: outputs.useOutput,
+    download: outputs.download,
+    ...(emails && {
+      useEmailPreview({ pageId, recordId }) {
+        const { status, email } = emails.useEmailPreview({ pageId, recordId });
+        return { status, email };
+      },
+    }),
   };
-  if (withEmail) {
-    runtime.useEmailPreview = ({ pageId, recordId }) => {
-      const tenantId = useTenantId();
-      const q = useQuery({
-        queryKey: printEmailKey(tenantId, { pageId, recordId }),
-        queryFn: () => print.emailPreview({ pageId, recordId: recordId as string }),
-        enabled: recordId !== null,
-      });
-      if (recordId === null) return { status: 'success', email: null };
-      return { status: mapStatus(q.status), email: q.data ?? null };
-    };
-  }
-  return runtime;
 }

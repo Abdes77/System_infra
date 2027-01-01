@@ -13,6 +13,7 @@
 //   only thing that can fail a conversation is a rule the bot enforces in code (`guarantee:
 //   'code'`), because that is the only part of the bot a stand-in run really exercises.
 import { EvalConfigError } from '../errors.ts';
+import { own } from '../own.ts';
 import type { RunMode } from '../types.ts';
 import { floorOf } from './rubric.ts';
 import type {
@@ -68,14 +69,14 @@ export function gradeConversation(input: GradeInput): ScenarioGrade {
       ? 0
       : failedChecks.filter((check) => check.group === rubric.ruleCriterion).length;
 
-  const scores: Record<CriterionId, number | null> = Object.fromEntries(
-    ids.map((id) => [id, null]),
+  // A map while it is built: assigning a key named `__proto__` to an object would lose it.
+  const given = new Map<CriterionId, number | null>(
+    ids.map((id) => [id, judged ? (own(judge.criteria, id)?.score ?? null) : null]),
   );
   if (judged) {
-    for (const id of ids) scores[id] = judge.criteria[id]?.score ?? null;
     const cap = (criterion: CriterionId | null, limit: number) => {
       if (!isCriterion(criterion)) return;
-      scores[criterion] = Math.min(scores[criterion] ?? limit, limit);
+      given.set(criterion, Math.min(given.get(criterion) ?? limit, limit));
     };
     for (const check of failedChecks) cap(check.group, CAP_FAILED_CHECK);
     for (const violation of judge.violations) {
@@ -100,7 +101,7 @@ export function gradeConversation(input: GradeInput): ScenarioGrade {
       });
     }
     for (const criterion of rubric.criteria) {
-      const score = scores[criterion.id] ?? null;
+      const score = given.get(criterion.id) ?? null;
       const floor = floorOf(rubric, criterion);
       // A criterion that evidence already failed is listed once, by its evidence.
       const explained = failures.some((failure) => failure.criterion === criterion.id);
@@ -109,14 +110,14 @@ export function gradeConversation(input: GradeInput): ScenarioGrade {
           kind: 'floor',
           id: criterion.id,
           criterion: criterion.id,
-          detail: `${criterion.title} scored ${score}, below its floor of ${floor}: ${judge.criteria[criterion.id]?.reason ?? ''}`,
+          detail: `${criterion.title} scored ${score}, below its floor of ${floor}: ${own(judge.criteria, criterion.id)?.reason ?? ''}`,
         });
       }
     }
   }
 
   const applicable = ids
-    .map((id) => scores[id] ?? null)
+    .map((id) => given.get(id) ?? null)
     .filter((score): score is number => score !== null);
   const overall =
     applicable.length === 0
@@ -133,7 +134,7 @@ export function gradeConversation(input: GradeInput): ScenarioGrade {
 
   return {
     mode,
-    scores,
+    scores: Object.fromEntries(given),
     overall,
     failures,
     complianceFailures,

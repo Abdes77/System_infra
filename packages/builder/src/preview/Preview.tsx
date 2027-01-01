@@ -10,7 +10,7 @@
 // `x-config-preview-roles`, and the server answers with what those roles see within what the
 // user may see, always read-only, so "Live actions" is off and disabled meanwhile.
 import type { BlockRegistry } from '@erp/blocks';
-import type { LocalizedText, ResolvedConfig } from '@erp/config';
+import type { LocalizedText, ResolvedConfig, RoleAudience } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, openablePages, type RuntimeApi } from '@erp/runtime';
 import { InlineActions, Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
@@ -33,6 +33,8 @@ export interface PreviewRole {
   id: string;
   key: string;
   name: LocalizedText;
+  /** A role for customers of the portal is marked in the picker. */
+  audience?: RoleAudience | undefined;
 }
 /** The most roles "View as" shows the app as at once. */
 export const VIEW_AS_MAX = 50;
@@ -213,6 +215,7 @@ export function Preview({
               api={client}
               location={href === '/' ? home : href}
               navigate={setHref}
+              building={viewing.length === 0}
             />
           </InlineActions>
         </div>

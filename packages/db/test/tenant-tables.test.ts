@@ -153,6 +153,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   // TIP8S09 adds `industry_changes` as `keep`: which commands changed the layers of a workspace; a
   // restore must not let one run again.
+  // TUP3S02 adds `personal_pages` as `restore`: the pages users made for themselves.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -167,9 +168,10 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(82);
   });
 
-  it('has 68 restore, 77 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(68);
+  it('has 69 restore, 77 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(69);
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
+    expect(TENANT_TABLES.personal_pages).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(77);

@@ -61,6 +61,10 @@ function row(id: string, kind: string, state: string, database?: string): void {
   );
 }
 
+/** The check of migration 3115 as it stands there. */
+const ID_CHECK = `alter table platform.databases drop constraint if exists databases_id_check,
+  add constraint databases_id_check check (id ~ '^[a-z][a-z0-9_]{0,30}$') not valid`;
+
 const drop = (id: string) =>
   psql(`delete from platform.databases where id = ${literal(id)}`, { db: platform });
 
@@ -157,14 +161,17 @@ describe('the registry form of the copy tools', () => {
     const found = await backupSources(env());
     expect(found.databases.map((d) => d.name)).toEqual(['platform', 'ded-1', 'main']);
     // An id whose copies would share a name with the platform's, or with another id, is an error.
-    row('platform', 'shared', 'active');
-    row('ded-1', 'shared', 'active');
     try {
+      row('platform', 'shared', 'active');
+      // Only a row from before migration 3115 can hold such an id: its check is `not valid`.
+      psql('alter table platform.databases drop constraint databases_id_check', { db: platform });
+      row('ded-1', 'shared', 'active');
       const odd = (await backupSources(env())).databases.filter((d) => d.error !== undefined);
       expect(odd.map((d) => d.name).sort()).toEqual(['database "ded-1"', 'database "platform"']);
     } finally {
       drop('platform');
       drop('ded-1');
+      psql(ID_CHECK, { db: platform });
     }
   });
 

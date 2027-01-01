@@ -1,0 +1,132 @@
+diff --git a/apps/client/src/views/workflows/run-words.tsx b/apps/client/src/views/workflows/run-words.tsx
+index 8138df522..2b25da4b1 100644
+--- a/apps/client/src/views/workflows/run-words.tsx
++++ b/apps/client/src/views/workflows/run-words.tsx
+@@ -77,6 +77,7 @@ export function stepWords({ type, status, output }: Pick<Step, 'type' | 'status'
+     case 'email':
+       if (output.email === 'sent') out.push(words('emailSent'));
+       else if (output.email === 'none') out.push(words('emailNobody'));
++      else if (output.email === 'unconfirmed') out.push(words('emailUnconfirmed'));
+       // The status of a refused address, also when the others got it.
+       else if (typeof output.email === 'string') out.push(words('emailNotSent'));
+       break;
+diff --git a/apps/client/test/workflow-runs.test.tsx b/apps/client/test/workflow-runs.test.tsx
+index 75f205551..d50fda442 100644
+--- a/apps/client/test/workflow-runs.test.tsx
++++ b/apps/client/test/workflow-runs.test.tsx
+@@ -721,6 +721,7 @@ describe('one run', () => {
+       ['email', { email: 'sent' }, [out.emailSent]],
+       ['email', { email: 'none' }, [out.emailNobody]],
+       ['email', { email: 'suppressed' }, [out.emailNotSent]],
++      ['email', { email: 'unconfirmed' }, [out.emailUnconfirmed]],
+       ['callConnector', { status: 204 }, [out.http.replace('{{status}}', '204')]],
+       // A wait that its time woke ends without an output (jobs/workflows-step.ts).
+       ['wait', {}, [out.waited]],
+diff --git a/packages/builder/src/workflow-editor/steps/Email.tsx b/packages/builder/src/workflow-editor/steps/Email.tsx
+index 9152cb03e..8a90cdc2d 100644
+--- a/packages/builder/src/workflow-editor/steps/Email.tsx
++++ b/packages/builder/src/workflow-editor/steps/Email.tsx
+@@ -1,8 +1,8 @@
+ // "Send an e-mail": the addresses as formulas, the subject and the text.
+ import { useTranslation } from '@erp/i18n';
+-import { Button } from '@erp/ui';
++import { Button, Label, Switch } from '@erp/ui';
+ import { type Formula, type Step, WORKFLOW_LIMITS } from '@erp/workflow';
+-import { useEffect, useRef, useState } from 'react';
++import { useEffect, useId, useRef, useState } from 'react';
+ import { ErrorList } from '../../forms/parts.tsx';
+ import { TemplateInput } from '../inputs/TemplateInput.tsx';
+ import { issueText } from '../issue-text.ts';
+@@ -15,6 +15,7 @@ type EmailStep = Extract<Step, { type: 'email' }>;
+ 
+ export default function Email({ step, onChange, body }: StepFormProps<EmailStep>) {
+   const { t } = useTranslation('workflowEditor');
++  const id = useId();
+   const whole = useIssues(`steps.${step.id}.to`);
+   const root = useRef<HTMLFieldSetElement>(null);
+   const nextKey = useRef(step.to.length);
+@@ -104,6 +105,27 @@ export default function Email({ step, onChange, body }: StepFormProps<EmailStep>
+         <p data-slot="email-note" className="m-0 text-sm text-muted-foreground">
+           {t('steps.email.note')}
+         </p>
++        <div className="flex items-center gap-2">
++          <Switch
++            id={`${id}-unconfirmed`}
++            // A step made before the setting sends to them, so it is shown as on.
++            checked={step.sendToUnconfirmed !== false}
++            aria-describedby={`${id}-unconfirmed-note`}
++            onCheckedChange={(on) => onChange({ ...step, sendToUnconfirmed: on })}
++          />
++          <Label htmlFor={`${id}-unconfirmed`}>{t('steps.email.unconfirmed')}</Label>
++        </div>
++        <p
++          id={`${id}-unconfirmed-note`}
++          data-slot="email-unconfirmed-note"
++          className="m-0 text-sm text-muted-foreground"
++        >
++          {t(
++            step.sendToUnconfirmed === undefined
++              ? 'steps.email.unconfirmedBefore'
++              : 'steps.email.unconfirmedNote',
++          )}
++        </p>
+       </fieldset>
+       <TemplateInput
+         label={t('steps.email.subject')}
+diff --git a/packages/builder/test/workflow-editor/steps-messages.test.tsx b/packages/builder/test/workflow-editor/steps-messages.test.tsx
+index 7e46aa058..ee732163e 100644
+--- a/packages/builder/test/workflow-editor/steps-messages.test.tsx
++++ b/packages/builder/test/workflow-editor/steps-messages.test.tsx
+@@ -94,6 +94,30 @@ describe('Send an email', () => {
+     );
+   });
+ 
++  it('says whether it sends to unconfirmed addresses, and that a step from before does', async () => {
++    const sends = (host: ParentNode) => {
++      const at = host.querySelector<HTMLElement>('[role="switch"]') as HTMLElement;
++      const said = host.querySelector(`[id="${at.getAttribute('aria-describedby')}"]`);
++      return { at, on: at.getAttribute('aria-checked') === 'true', said: said?.textContent };
++    };
++    const older = await open(Email, email);
++    expect(sends(older.host).on).toBe(true);
++    expect(sends(older.host).said).toMatch(/^This step was made before this setting/);
++    expect(older.changes).toEqual([]);
++    await click(sends(older.host).at);
++    expect(older.now()).toEqual({ ...email, sendToUnconfirmed: false });
++    expect(sends(older.host)).toMatchObject({ on: false });
++    expect(sends(older.host).said).toMatch(/such an address gets nothing and the run says so/);
++    await click(sends(older.host).at);
++    expect(older.now()).toEqual({ ...email, sendToUnconfirmed: true });
++    older.view.unmount();
++    document.body.innerHTML = '';
++
++    const fresh = await open(Email, { ...email, sendToUnconfirmed: false } as Step);
++    expect(sends(fresh.host).on).toBe(false);
++    expect(slot(fresh.host, 'email-to')?.contains(sends(fresh.host).at)).toBe(true);
++  });
++
+   it('shows a loaded step unchanged, keeps unknown members and removes an address', async () => {
+     const stored = extra({
+       ...email,
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 41bd97e04..999965630 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -7944,6 +7944,7 @@
+         "emailSent": "The email was sent.",
+         "emailNobody": "There was nobody to send it to, so no email was sent.",
+         "emailNotSent": "The email did not go to every address.",
++        "emailUnconfirmed": "At least one address was left out: it came from a sender nobody has confirmed, and the step does not send to unconfirmed addresses.",
+         "http": "The connected system answered with HTTP status {{status}}.",
+         "waited": "Waited.",
+         "notWaited": "Did not need to wait.",
+@@ -10812,6 +10813,9 @@
+         "none": "Add at least one address.",
+         "full": "An email goes to at most {{max}} addresses.",
+         "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of emails.",
++        "unconfirmed": "Also send to unconfirmed addresses",
++        "unconfirmedNote": "An address of a lead is unconfirmed when it came from a sender nobody has confirmed. When this is off, such an address gets nothing and the run says so.",
++        "unconfirmedBefore": "This step was made before this setting, so it also sends to addresses of leads that came from a sender nobody has confirmed. Switch it off to leave them out.",
+         "subject": "Subject",
+         "body": "Text"
+       },
