@@ -600,6 +600,10 @@ describe('is refused, and nothing is changed', () => {
        update platform.databases set state = 'disabled' where id = 'b'`,
     );
     expect(await refused(moveId, 'b')).toBe('route_differs');
+    // By the look, which says what is the matter: the statement after it would refuse it without a reason.
+    await expect(endLost(moveId, 'b', ANYWAY)).rejects.toThrow(
+      'the workspace is sent to b, not to main',
+    );
     expect((await hosted(tenantId))[0]).toBe('read_only');
   });
 
@@ -664,6 +668,11 @@ describe('is refused, and nothing is changed', () => {
     [
       'the move is switched',
       `update platform.tenant_moves set state = 'switched' where tenant_id = '$'`,
+    ],
+    [
+      'the move is given up and ended',
+      `update platform.tenant_moves set state = 'aborted', cursor = cursor || '{"abort_requested": true}'
+        where tenant_id = '$'`,
     ],
   ])('when %s in the last moment', async (_, text) => {
     const { moveId, tenantId } = await plantKilled('route');

@@ -104,7 +104,10 @@ const answer = (going: Promise<unknown>): Promise<string> =>
     () => 'accepted',
     (error: Error) => error.message,
   );
-/** Until a statement with `text` waits for a lock on the platform database. */
+/**
+ * Until a statement with `text` waits for a lock on the platform database. It gives up before its case
+ * does, so that the transaction the case holds ends before the next `setB` waits for it.
+ */
 const waiting = (text: string): Promise<boolean> =>
   pollUntil(
     async () =>
@@ -113,6 +116,7 @@ const waiting = (text: string): Promise<boolean> =>
                          where datname = current_database() and wait_event_type = 'Lock'
                            and pid <> pg_backend_pid() and query like '%${text}%')`,
       ) === 't',
+    2_500,
   );
 
 // ---------- a move fills only a database that is in service ----------
@@ -296,6 +300,8 @@ describe('a run whose target is closed after its checks', () => {
       setB(`state = 'disabled'`);
       // Long enough for two beats.
       await new Promise((done) => setTimeout(done, 400));
+      // In service again before the run reads anything else: only a beat can have seen it.
+      setB(IN_SERVICE);
     };
     const run = await turn(moveId, { wait: true, sleep }, { beatMs: 100 });
     expect(run).toMatchObject({ state: 'ready', next: 'round', error, ended: null });
