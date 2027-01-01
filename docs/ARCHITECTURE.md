@@ -2838,7 +2838,7 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
   `me.get` lists the feature `builder` and one of the five `config.*` grants
-  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`), else `/builder` is "Page not
+  (`canOpenBuilder`, `apps/client/src/page-data.ts`), else `/builder` is "Page not
   found". The server checks the feature and the grant of each `builder` procedure from its
   `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
   every operation against the grant of the kind it touches (`grantOfKind`, run by the store
@@ -6290,7 +6290,7 @@ the code does; where it differs from the design, the code is described and the l
   the kind is the one of the stored entry, and an entry over a live object of another kind asks
   for both grants. One operation without its grant refuses the whole call with `FORBIDDEN`.
 - The client opens the builder with the feature `builder` and one of the five grants
-  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`); each section of
+  (`canOpenBuilder`, `apps/client/src/page-data.ts`); each section of
   `packages/builder/src/sections.ts` names its grant (and the theme section the feature
   `builder.theme`). Tested by `packages/server/test/permissions/builder-grants.test.ts`.
 

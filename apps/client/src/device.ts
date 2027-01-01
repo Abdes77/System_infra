@@ -398,6 +398,8 @@ export async function preloadStartScreen(
   pathname = location.pathname,
   definitions?: Promise<unknown>,
 ): Promise<void> {
+  // Whoever asked for them shows the failure.
+  definitions?.catch(() => {});
   const boot = current;
   if (!boot || boot.config === null) return;
   const code = definitions

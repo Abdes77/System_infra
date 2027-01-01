@@ -11,6 +11,7 @@ import { type AppKind, setAppKind } from './app-kind';
 import { currentDeviceBoot, preloadStartScreen, startDevice } from './device';
 import { isAppHost, learnHostKind } from './host';
 import { registerServiceWorker, watchChunkErrors } from './pwa';
+import { isChunkLoadError } from './pwa/chunk-errors';
 import { router } from './router';
 import { loadBlocks, registry } from './views/shell';
 
@@ -40,7 +41,11 @@ export async function mountClientApp(options: MountClientAppOptions): Promise<vo
   called = true;
   const { root, register, kind = 'client' } = options;
   setAppKind(kind);
-  if (register) await loadBlocks(register).catch(() => {});
+  if (register) {
+    await loadBlocks(register).catch((error: unknown) => {
+      if (!isChunkLoadError(error)) throw error;
+    });
+  }
 
   // The catalogs are fetched at run time, one file per language. Beside them the start from the
   // device copy seeds `me`, the configuration and the branding (never longer than its deadline), so

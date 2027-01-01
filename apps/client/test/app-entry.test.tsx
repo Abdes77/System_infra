@@ -367,6 +367,20 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     expect(registry.get(TYPE)?.type).toBe(TYPE);
   });
 
+  it('refuses to start with an own block that cannot be registered, and says why', async () => {
+    fake.signedOut = true;
+    const { mountClientApp } = await load('/login');
+    const register = () => {
+      throw new Error('the block is registered twice');
+    };
+    await expect(mountClientApp({ root, register, kind: 'workspace' })).rejects.toThrow(
+      'the block is registered twice',
+    );
+    // A later call tells the same, not that the standard blocks are there already.
+    const { loadBlocks } = await import('../src/views/shell.tsx');
+    await expect(loadBlocks()).rejects.toThrow('the block is registered twice');
+  });
+
   it('says so when the standard blocks cannot be loaded, and loads them at the next try', async () => {
     let tries = 0;
     fake.blocks = async () => {

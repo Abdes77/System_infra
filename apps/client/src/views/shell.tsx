@@ -57,7 +57,7 @@ let ownBlocks: ((registry: BlockRegistry) => void) | undefined;
  * (K6: nothing outside a workspace's pages needs them, the sign-in page least of all). The start of the
  * app asks for it beside its first answers, and the signed-in area waits for it before it shows, so
  * whatever draws a block finds the registry full. `own` adds an app's own block types after them,
- * whichever call it is that succeeds. A failure raises the refresh prompt, and the next call asks
+ * whichever call it is that succeeds. A chunk that does not come raises the refresh prompt, and the next call asks
  * again; a browser that keeps a failed import needs the reload the prompt offers.
  */
 export function loadBlocks(own?: (registry: BlockRegistry) => void): Promise<void> {
@@ -66,8 +66,11 @@ export function loadBlocks(own?: (registry: BlockRegistry) => void): Promise<voi
     .then((m) => m.registerStandardBlocks(registry))
     .then(() => ownBlocks?.(registry))
     .catch((error: unknown) => {
-      blocks = undefined;
-      if (isChunkLoadError(error)) emitAppEvent('refresh-required');
+      // Anything else is a fault in the blocks themselves, which a second try would only hide.
+      if (isChunkLoadError(error)) {
+        blocks = undefined;
+        emitAppEvent('refresh-required');
+      }
       throw error;
     });
   return blocks;
