@@ -308,5 +308,12 @@
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
-  "EXECUTE on platform_api.personal_switch"
+  "EXECUTE on platform_api.personal_switch",
+  "EXECUTE on platform_api.plan_prices_in_use",
+  "EXECUTE on platform_api.plan_price_get",
+  "EXECUTE on platform_api.plan_price_by_stripe",
+  "EXECUTE on platform_api.signup_set_price",
+  "EXECUTE on platform_api.tenant_held_price",
+  "EXECUTE on platform_api.tenant_price_note",
+  "EXECUTE on platform_api.billing_price_differs"
 ]
