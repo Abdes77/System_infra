@@ -283,6 +283,12 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     reason: 'the server’s own note beside a closing by staff; the press itself is in the audit log',
   },
   {
+    table: 'tenant_billing',
+    column: 'left_subscriptions',
+    reason:
+      'the server’s own note of which subscriptions were over when an offer was taken after them (migration 6190); the offer itself is in the audit log',
+  },
+  {
     table: 'tenant_overrides',
     column: 'gone_floor',
     reason: 'the server’s own note, so that a corrected date never brings the deletion forward',

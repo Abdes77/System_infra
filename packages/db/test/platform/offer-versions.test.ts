@@ -840,19 +840,20 @@ describe('tenant_take_offer', () => {
   });
 
   it.each([
-    ['active', true],
-    ['trialing', true],
-    ['past_due', true],
-    ['canceled', true],
-    ['unpaid', true],
-    ['incomplete', false],
-    ['incomplete_expired', false],
-    ['paused', false],
-  ])('a subscription that is %s: had one %s', async (status, had) => {
+    ['active', 'HAS_SUBSCRIPTION'],
+    ['trialing', 'HAS_SUBSCRIPTION'],
+    ['past_due', 'HAS_SUBSCRIPTION'],
+    // Over, and no day is known: refused by another name since migration 6190 (offer-after-plan.test.ts).
+    ['canceled', 'NOT_ENDED'],
+    ['unpaid', 'NOT_ENDED'],
+    ['incomplete', null],
+    ['incomplete_expired', null],
+    ['paused', null],
+  ])('a subscription that is %s: refused %s', async (status, code) => {
     const { now, after } = await pair();
     const tenantId = await company(now);
     await subscribe(tenantId, status);
-    if (had) expect(await refused(tenantId, after)).toBe('HAS_SUBSCRIPTION');
+    if (code) expect(await refused(tenantId, after)).toBe(code);
     else expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
   });
 

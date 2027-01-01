@@ -61,6 +61,10 @@ const CODE_OF: Partial<Record<PlatformErrorCode, Code>> = {
   OFFER_NEEDS_CARD: 'no_offer',
   OFFER_CHANGED: 'offer_changed',
   ALREADY_USED: 'already_used',
+  // Of a company that had a plan (migration 6190), which is told what it was before; TOF3S10 names them.
+  NOT_ENDED: 'has_subscription',
+  HAS_DEBT: 'has_subscription',
+  DELETION_STARTED: 'has_subscription',
 };
 
 /** Goes on with version `offerId`; `beforePlan`: the plan the company had until then. */

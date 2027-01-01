@@ -730,6 +730,11 @@ export interface PlatformApi {
    * the one it would give from that day on. It takes no lock. `TENANT_NOT_FOUND`.
    */
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /**
+   * Whether that subscription of the tenant was over by our row when it went on with the offer after its plan that it is
+   * on now (migration 6190). False for another tenant's.
+   */
+  subscription_left_behind(tenantId: string, stripeSubscriptionId: string): Promise<boolean>;
   /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
   tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
   /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */

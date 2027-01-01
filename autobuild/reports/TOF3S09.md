@@ -15,9 +15,12 @@ Built by the second machine of track TOF1, beside the track's own session, on `c
   - `workspace_end`: nothing of it is over while it is not closed.
   - `tenant_take_offer` and `tenant_next_offer`: the offer its plan names, by the same rules; refused `HAS_SUBSCRIPTION`, `DELETION_STARTED`, `NOT_OPEN`, `HAS_DEBT`, `NOT_ENDED` by name.
   - `meter_note` and `tenant_held_line`: its use is free as on any offer without an end, and it holds the price the version names.
+  - `platform_api.subscription_left_behind`: whether a subscription is one the company left behind, for the webhook (`dayStands` in `packages/server/src/billing/events.ts`, `packages/server/test/billing/left-behind.test.ts`).
+- `take-offer.ts` of the server answers the three new refusals as `has_subscription` until S10 gives them names of their own.
+- Staff's export leaves the list out by name (`packages/server-admin/src/lifecycle/export.ts`), as it holds Stripe's ids.
 - The three names of refusals and `from` in `packages/db/src`; the two rows of `docs/contracts/tenancy.md`; a row of the threat model.
 
-Red first: packages/db/test/platform/offer-after-plan.test.ts: 22 of 22, `HAS_SUBSCRIPTION` where the offer should be taken or refused by another name, and `function platform.workspace_end_by_plan(uuid) does not exist`. Three cases were added beside the code. `lifecycle/offer-after-plan.test.ts` was written after the migration.
+Red first: packages/db/test/platform/offer-after-plan.test.ts: 22 of 22, `HAS_SUBSCRIPTION` where the offer should be taken or refused by another name, and `function platform.workspace_end_by_plan(uuid) does not exist`. Three cases were added beside the code, and more after the review. `lifecycle/offer-after-plan.test.ts` was written after the migration. `left-behind.test.ts`: 2 of its 7 cases are red without the change in `events.ts`; the other 5 hold what must stay as it was.
 
 ## Where the brief was silent, or the code differs
 
@@ -30,18 +33,18 @@ Red first: packages/db/test/platform/offer-after-plan.test.ts: 22 of 22, `HAS_SU
 
 ## Tests of before that changed, and why
 
-- `packages/db/test/platform/next-offer.test.ts`: a company with a subscription that is `canceled` or `unpaid` is refused `NOT_ENDED` and no longer `HAS_SUBSCRIPTION`, as the brief has it.
+- `packages/db/test/platform/next-offer.test.ts` and `offer-versions.test.ts`: a company with a subscription that is `canceled` or `unpaid` is refused `NOT_ENDED` and no longer `HAS_SUBSCRIPTION`, as the brief has it.
 
 ## Done when
 
 RUNS_TABLE
 
-Deploy: `pnpm db:migrate` before the servers: `4247` and `6190`. Nothing changes for anybody until staff name an offer for a plan, which S10 makes possible. A server of before works on it: it gets the same columns.
+Deploy: **`6009` (chain F) before `6190` on every database.** `pnpm db:migrate` before the servers: `4247` and `6190`. The new servers need `6190`: the webhook asks a function of it. Nothing changes for anybody until staff name an offer for a plan, which S10 makes possible. A server of before works on it: it gets the same columns.
 
 Not verified: Stripe itself (the stand-in only). The servers and the mails: S10.
 
 ## Closing block
 
-- New: `platform.offer_after_plan`, `platform.left_subscriptions_over`, `platform.workspace_end_by_plan`, `platform.company_email_hash`; `NextOffer.from`; codes `NOT_ENDED`, `HAS_DEBT`, `DELETION_STARTED`.
-- For S10: `tenant_take_offer` answers the three new codes, which `packages/server/src/billing/take-offer.ts` does not know yet; no company can meet them before a plan names an offer, except one that is over and asks for an offer all the same, which was refused before too. `tenant_next_offer` may say `from`: then it cannot be taken yet.
+- New: `platform.offer_after_plan`, `platform_api.subscription_left_behind`, `platform_api.left_subscriptions_over` (a trigger's, nobody may run it), `platform.workspace_end_by_plan`, `platform.company_email_hash`; `NextOffer.from`; codes `NOT_ENDED`, `HAS_DEBT`, `DELETION_STARTED`.
+- For S10: `tenant_take_offer` answers the three new codes, which `packages/server/src/billing/take-offer.ts` still gives as `has_subscription`. `tenant_next_offer` may say `from`: then it cannot be taken yet.
 - For the last reviewer: the trigger beside the meter first, then the end of `billing_state`, then `tenant_take_offer`.

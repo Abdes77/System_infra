@@ -16,7 +16,9 @@
 -- The bodies replaced, each from its newest version: `billing_state` and `meter_note` (5998), `tenant_take_offer`
 -- (4242), `tenant_next_offer` (4248), `tenant_held_line` (4245). `workspace_end` is not copied but asked: whatever body stands when this
 -- file runs goes on answering as `platform.workspace_end_by_plan`, so nothing that was repaired in it is lost.
--- WHOEVER CHANGES IT LATER replaces `platform.workspace_end_by_plan`, not `platform_api.workspace_end`.
+-- WHOEVER CHANGES IT LATER, or brings an older file to a database that has this one, replaces
+-- `platform.workspace_end_by_plan` and not `platform_api.workspace_end`: that would take this file's case away, and a
+-- company on such an offer would count as gone. 6009 replaces the second and has to come first, everywhere.
 --
 -- Locks, as in 5990: the row of `tenants`, those of `auth.subscription`, that of `tenant_billing`, and the lock of
 -- the token meter last; `tenant_take_offer` takes the offer's own after them (the header of 4201).
@@ -43,11 +45,34 @@ revoke all on function platform.offer_after_plan(pg_catalog.uuid) from public;
 -- Staff's page asks `tenant_held_line` with its own rights, and that one asks this.
 grant execute on function platform.offer_after_plan(pg_catalog.uuid) to erp_admin;
 
--- A subscription that runs ends the offer for good. Security definer: the client's role writes that table and not
--- this one. Before the write it only takes the row, so that it comes before the lock of the token meter
+-- Whether a subscription was left behind for the offer the company is on now: it is in the list, and then it is over by
+-- our row, by the rule above. Asked by the webhook before an event about it is saved. Another tenant's: false.
+create function platform_api.subscription_left_behind(
+  p_tenant_id pg_catalog.uuid,
+  p_stripe_subscription_id pg_catalog.text
+) returns pg_catalog.bool
+language sql
+stable
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+  select platform.offer_after_plan(p_tenant_id) and exists (
+    select 1 from platform.tenant_billing b
+      join auth.subscription s on s.reference_id = b.tenant_id
+     where b.tenant_id = p_tenant_id
+       and s.stripe_subscription_id = p_stripe_subscription_id
+       and s.id::pg_catalog.text = any (b.left_subscriptions))
+$fn$;
+
+revoke all on function platform_api.subscription_left_behind(pg_catalog.uuid, pg_catalog.text) from public;
+grant execute on function platform_api.subscription_left_behind(pg_catalog.uuid, pg_catalog.text)
+  to erp_client, erp_admin;
+
+-- A subscription that runs ends the offer for good. Security definer, and so in `platform_api`, where nobody may
+-- call it: the client's role writes that table and not this one. Before the write it only takes the row, so that it comes before the lock of the token meter
 -- (`meter_note_before`, by the order of their names); after it the list goes, so that the use until then is noted by
 -- the rule of before.
-create function platform.left_subscriptions_over() returns pg_catalog.trigger
+create function platform_api.left_subscriptions_over() returns pg_catalog.trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
@@ -64,14 +89,14 @@ begin
 end;
 $fn$;
 
-revoke all on function platform.left_subscriptions_over() from public;
+revoke all on function platform_api.left_subscriptions_over() from public, erp_client, erp_admin;
 
 create trigger left_subscriptions_before before insert or update of status on auth.subscription
   for each row when (new.status in ('active', 'trialing', 'past_due'))
-  execute function platform.left_subscriptions_over();
+  execute function platform_api.left_subscriptions_over();
 create trigger left_subscriptions_over after insert or update of status on auth.subscription
   for each row when (new.status in ('active', 'trialing', 'past_due'))
-  execute function platform.left_subscriptions_over();
+  execute function platform_api.left_subscriptions_over();
 
 -- The state (body of 5998, the rules 1 to 5 of 5990). Two changes, both only for a company on an offer after its plan:
 -- the rule of the end does not fit, so any clock decides as a debt; and the last block gives it what the offer
@@ -253,6 +278,8 @@ $$;
 -- is what the body says. A closed company is answered as any closed one.)
 alter function platform_api.workspace_end(pg_catalog.uuid) set schema platform;
 alter function platform.workspace_end(pg_catalog.uuid) rename to workspace_end_by_plan;
+-- (With the rights of its one caller below, as every function of `platform`.)
+alter function platform.workspace_end_by_plan(pg_catalog.uuid) security invoker;
 revoke all on function platform.workspace_end_by_plan(pg_catalog.uuid)
   from public, erp_client, erp_admin;
 comment on function platform.workspace_end_by_plan(pg_catalog.uuid) is
@@ -333,8 +360,9 @@ begin
                               where s.reference_id = t.id and s.status = 'trialing')
                 then (select b.state = 'trialing' from platform_api.billing_state(t.id) b)
                 -- An offer without an end, by the rule at the top of 5998.
+                -- (A debt of the old plan makes nothing billable of who is on an offer after it.)
                 when tb.trial_offer_id is not null and tb.trial_ends_at is null
-                     and tb.past_due_since is null
+                     and (tb.past_due_since is null or tb.left_subscriptions is not null)
                 then exists (select 1 from platform.trial_offers f
                               where f.id = tb.trial_offer_id and f.days is null)
                      and (not exists (select 1 from auth.subscription s
@@ -526,6 +554,7 @@ declare
   v_ends_at pg_catalog.timestamptz;
   v_after_plan pg_catalog.bool;
   v_family pg_catalog.uuid;
+  v_counted pg_catalog.bool;
 begin
   perform pg_advisory_xact_lock(
     hashtextextended('auth.subscription:attach:' || p_tenant_id::pg_catalog.text, 0));
@@ -608,9 +637,15 @@ begin
      or v_next.plan_key <> v_plan_key
      or not v_next.offered
      or v_next.status <> 'active'
-     or (v_next.valid_until is not null and v_next.valid_until <= now())
-     or (v_next.max_uses is not null
-         and platform.offer_places_left(v_next.family, null, null) <= 0) then
+     or (v_next.valid_until is not null and v_next.valid_until <= now()) then
+    raise exception 'OFFER_CHANGED';
+  end if;
+  -- One company counts once per family, over its versions: who had it before needs no free place and takes none.
+  v_counted := exists (
+    select 1 from platform.trial_uses u join platform.trial_offers o on o.id = u.offer_id
+     where u.tenant_id = p_tenant_id and o.family = v_family);
+  if v_next.max_uses is not null and not v_counted
+     and platform.offer_places_left(v_next.family, null, null) <= 0 then
     raise exception 'OFFER_CHANGED';
   end if;
   if v_next.card_required then
@@ -641,7 +676,9 @@ begin
   insert into platform.trial_uses
     (id, offer_id, email_hash, ip_hash, card_required, tenant_id, no_end)
   values (gen_random_uuid(), v_next.id, v_email_hash, null, false, p_tenant_id, v_next.days is null);
-  update platform.trial_offers o set uses = o.uses + 1 where o.id = v_next.id;
+  if not v_counted then
+    update platform.trial_offers o set uses = o.uses + 1 where o.id = v_next.id;
+  end if;
   if v_after_plan then
     -- What it used until now is noted by the rule of the plan that ended, and stays owed where it is. (Every row
     -- this function writes from here on is locked already, so the meter's lock is still the last one.)
@@ -662,6 +699,10 @@ begin
   update platform.tenants t set plan_key = v_next.plan_key
    where t.id = p_tenant_id and t.plan_key <> v_next.plan_key;
   update platform.tenant_billing b set trial_ends_at = v_ends_at where b.tenant_id = p_tenant_id;
+  if v_after_plan then
+    -- Free from now on, also where neither of the two changed anything and the hour that notes it is to come.
+    perform platform.meter_note(array[p_tenant_id]);
+  end if;
   return jsonb_build_object('taken', true, 'planKey', v_next.plan_key, 'offerId', v_next.id);
 end;
 $fn$;
@@ -745,7 +786,11 @@ begin
      and (v_after_plan or o.id <> v_present.id) and not o.card_required
      and not (v_after_plan and o.days is not null)
      and (o.valid_until is null or o.valid_until > now())
-     and (o.max_uses is null or platform.offer_places_left(o.family, null, null) > 0)
+     -- (One company counts once per family, as there.)
+     and (o.max_uses is null
+          or exists (select 1 from platform.trial_uses u join platform.trial_offers f on f.id = u.offer_id
+                      where u.tenant_id = p_tenant_id and f.family = o.family)
+          or platform.offer_places_left(o.family, null, null) > 0)
      and exists (select 1 from platform.plans p where p.key = o.plan_key and p.status = 'active');
   if not found then
     return null;

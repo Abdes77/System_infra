@@ -8,7 +8,7 @@
 // same time is stored.
 import { describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
-import { newTenantId as uuid } from '../../src/testing.ts';
+import { newTenantId as uuid, withConn } from '../../src/testing.ts';
 import {
   asClient,
   clock,
@@ -293,9 +293,17 @@ describe('a company whose plan ended', () => {
       await c.query('select platform_api.meter_open()');
       for (const w of [went, stayed]) await uses(w, 300);
       expect(await take(c, went, version)).toMatchObject({ taken: true });
-      await uses(went, 5000);
+      // At once, and not with the next hour: a month that turns in between counts nothing of the offer.
+      expect(await owes(went)).toEqual({ allowance: null, owed: 200 });
+      await uses(went, 3000);
       await c.query('select platform_api.meter_open()');
       expect(await owes(went)).toMatchObject({ allowance: null });
+      // Nor does a debt of the old plan make its use on the offer billable.
+      await clock(c, [[went, days(-3)]]);
+      await uses(went, 2000);
+      await c.query('select platform_api.meter_open()');
+      expect(await owes(went)).toMatchObject({ allowance: null });
+      await clock(c, [[went, null]]);
       // Both buy in the same month: the one that took the offer owes what the other does, 200 over its 100.
       for (const w of [went, stayed]) {
         await save(c, [[w, sub('active', { periodEnd: days(30) })]]);
@@ -666,6 +674,127 @@ describe('tenant_take_offer and tenant_next_offer', () => {
     });
   });
 
+  describe('one company counts once per family', () => {
+    const usesOf = async (c: SqlRunner, ...ids: string[]) => {
+      const rows = await c.query(
+        `select f.uses from unnest($1::uuid[]) with ordinality t(id, n)
+           join platform.trial_offers f on f.id = t.id order by t.n`,
+        [ids],
+      );
+      return rows.map((r) => r.uses);
+    };
+    const withPlaces = (c: SqlRunner, id: string, places: number) =>
+      c.query('update platform.trial_offers set max_uses = $2 where id = $1::uuid', [id, places]);
+    /** Two offers without an end that name each other, and a company that came by the first. */
+    async function pair(c: SqlRunner) {
+      const [one, two] = [uuid(), uuid()];
+      for (const [id, other] of [
+        [one, two],
+        [two, one],
+      ]) {
+        await c.query(
+          `insert into platform.trial_offers
+             (id, scope, code, plan_key, days, card_required, limits, next_family, uses, created_by)
+           values ($1::uuid, 'campaign', $2, $3, null, false, '{}', $4::uuid, $5, $1::uuid)`,
+          [id, `state-${String(id).slice(-12)}`, PLAN, other, id === one ? 1 : 0],
+        );
+      }
+      const w = await company(c, []);
+      await c.query(
+        'update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = $1::uuid',
+        [w.id, one],
+      );
+      await c.query(
+        `insert into platform.trial_uses
+           (id, offer_id, email_hash, card_required, tenant_id, no_end, created_at)
+         values (gen_random_uuid(), $2::uuid, $1::text, false, $1::uuid, true, now() - interval '5 days')`,
+        [w.id, one],
+      );
+      return { w, one, two };
+    }
+
+    it('back and forth between two offers: one use each, and no free place is needed to come back', async () => {
+      await rolledBack(async (c) => {
+        await ground(c);
+        const { w, one, two } = await pair(c);
+        await withPlaces(c, one, 1);
+        await withPlaces(c, two, 1);
+        for (const to of [two, one, two, one]) {
+          expect(await next(c, w)).toMatchObject({ id: to });
+          expect(await take(c, w, to)).toMatchObject({ taken: true });
+        }
+        expect(await usesOf(c, one, two)).toEqual([1, 1]);
+        // The last place of each is taken: not for anybody else.
+        const other = await company(c, []);
+        await c.query(
+          'update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = $1::uuid',
+          [other.id, one],
+        );
+        await c.query(
+          `insert into platform.trial_uses (id, offer_id, email_hash, card_required, tenant_id, no_end)
+           values (gen_random_uuid(), $2::uuid, $1::text, false, $1::uuid, true)`,
+          [other.id, one],
+        );
+        await neither(c, other, two, 'OFFER_CHANGED');
+      });
+    });
+
+    it('a former customer who takes the same offer again, also in a later version: once', async () => {
+      await rolledBack(async (c) => {
+        await ground(c);
+        const version = await named(c);
+        await withPlaces(c, version, 1);
+        const w = await company(c, [ended()]);
+        const late = await company(c, [ended()]);
+        expect(await take(c, w, version)).toMatchObject({ taken: true });
+        await neither(c, late, version, 'OFFER_CHANGED');
+        /** It buys the plan again, and that one is over too. */
+        const again = async () => {
+          const bought = sub('active', { periodEnd: days(30) });
+          await save(c, [[w, bought]]);
+          await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+            w.id,
+            LEFT_PLAN,
+          ]);
+          await save(c, [
+            [
+              w,
+              {
+                ...bought,
+                status: 'canceled',
+                periodEnd: days(-1),
+                ended: days(-1),
+                atPeriodEnd: true,
+              },
+            ],
+          ]);
+          expect(await about(c, w)).toMatchObject({ state: 'shut' });
+        };
+        await again();
+        expect(await take(c, w, version)).toMatchObject({ taken: true });
+        expect(await usesOf(c, version)).toEqual([1]);
+        // Staff change the offer: a new version of the family, which has the count of the one before.
+        const newer = uuid();
+        await c.query('update platform.trial_offers set offered = false where id = $1::uuid', [
+          version,
+        ]);
+        await c.query(
+          `insert into platform.trial_offers
+             (id, family, scope, code, plan_key, days, card_required, limits, max_uses, uses, created_by)
+           select $1::uuid, family, scope, code, plan_key, days, card_required, limits, max_uses, uses, $1::uuid
+             from platform.trial_offers where id = $2::uuid`,
+          [newer, version],
+        );
+        await again();
+        expect(await take(c, w, version)).toBe('OFFER_CHANGED');
+        expect(await next(c, w)).toMatchObject({ id: newer });
+        expect(await take(c, w, newer)).toMatchObject({ taken: true });
+        expect(await usesOf(c, newer)).toEqual([1]);
+        await neither(c, late, newer, 'OFFER_CHANGED');
+      });
+    });
+  });
+
   it('never disagree: what is shown without a day is taken, and what is taken was shown', async () => {
     const SUBS: (() => Sub[])[] = [
       () => [],
@@ -844,6 +973,28 @@ describe('at the same time, on two connections', () => {
   });
 });
 
+describe('once every migration ran', () => {
+  // A file that replaces `platform_api.workspace_end` takes this case away: a company on such an offer would count
+  // as gone and be deleted. Here on a database made from nothing, and on the shared one, which was upgraded.
+  it.each([
+    ['a new database', onDatabase],
+    [
+      'the one that was upgraded',
+      <T>(fn: (c: SqlRunner) => Promise<T>) => withConn('migrator', 'platform', fn),
+    ],
+  ])('`workspace_end` still asks the rule of this file: %s', async (_name, on) => {
+    const [row] = await on((c) =>
+      c.query(
+        `select pg_get_functiondef('platform_api.workspace_end(uuid)'::regprocedure) as body`,
+      ),
+    );
+    expect(String(row?.body), 'replace platform.workspace_end_by_plan instead').toContain(
+      'platform.workspace_end_by_plan',
+    );
+    expect(String(row?.body)).toContain('platform.offer_after_plan');
+  });
+});
+
 describe('who may run what', () => {
   it('the rule is staff’s alone to ask, the rest nobody’s; the client’s role writes a subscription and the list goes', async () => {
     await onDatabase(async (c) => {
@@ -851,12 +1002,17 @@ describe('who may run what', () => {
         `select p.proname as name, r.rolname as role
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            cross join (select rolname, oid from pg_roles where rolname in ('erp_client', 'erp_admin')) r
-          where n.nspname = 'platform'
+          where n.nspname in ('platform', 'platform_api')
             and p.proname in ('offer_after_plan', 'left_subscriptions_over', 'workspace_end_by_plan',
-                              'company_email_hash')
-            and has_function_privilege(r.oid, p.oid, 'execute')`,
+                              'company_email_hash', 'subscription_left_behind')
+            and has_function_privilege(r.oid, p.oid, 'execute')
+          order by 1, 2`,
       );
-      expect(rows).toEqual([{ name: 'offer_after_plan', role: 'erp_admin' }]);
+      expect(rows).toEqual([
+        { name: 'offer_after_plan', role: 'erp_admin' },
+        { name: 'subscription_left_behind', role: 'erp_admin' },
+        { name: 'subscription_left_behind', role: 'erp_client' },
+      ]);
     });
     await stored(async (w, version) => {
       await asClient(async (c) => {
