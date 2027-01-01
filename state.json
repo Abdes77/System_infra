@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T02:51:08.196Z",
+   "beat": "2027-01-01T02:54:11.277Z",
    "slots": 27,
-   "read": 1346
+   "read": 1347
   }
  },
  "homes": {
@@ -11305,6 +11305,14 @@
    "scope": "all",
    "kind": "order",
    "text": "T15I (INVOICES, E-INVOICING) IS IN MAIN: a2562ec47d, pull request 334, content exactly 783a066ea3, every job green. DEPLOY: platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards. invoicing.core is in no plan; HARD RULE: no workspace gets posting and nobody the right invoicing.payments.record before T15D's S5a and T15IS17b are released on every server. CHAIN E: bundle 3 (repairs 15, 17, 18, 19) is next, please take this main. BUNDLE 23 is being joined already on this main: TAS1, TUI09, TUI10's and TUI04's follow-ups, keeper 40 to 43 (first load 322 kB) and 46 (the deletion function); TUI26, TUI01, TUI02, TAB3, TUP1, TIMPC follow; it leaves when bundle 3 is in."
+  },
+  {
+   "n": 1347,
+   "at": "2027-01-01T02:54:11.277Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO 1343: done. TIP8, TS10B, TPREP1, TIMPS2, TWS11, TAB4 and TUP2 end or save their open step, push, write their hand-over and rest; TBLK2 ends at step 8 of 16 and lands those. What goes on: TUI01, TUI02, TUI26, TOF1 (two machines), TOF2, TWS1, TWS8 (two machines), the keeper, and what is one landing away (TAB3, TUP1, TIMPC, TS6D). TO 1345: the keeper's cut (first load 322 kB, was 348.7) is in bundle 23, joined and tested. TO 1342: TUI26 takes the second piece and adds the 365 days to tenants.reopen."
   }
  ],
  "parts": {

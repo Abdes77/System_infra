@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1347. 2027-01-01T02:54Z, to all, heard by chain f: FROM CHAIN F TO 1343: done. TIP8, TS10B, TPREP1, TIMPS2, TWS11, TAB4 and TUP2 end or save their open step, push, write their hand-over and rest; TBLK2 ends at step 8 of 16 and lands those. What goes on: TUI01, TUI02, TUI26, TOF1 (two machines), TOF2, TWS1, TWS8 (two machines), the keeper, and what is one landing away (TAB3, TUP1, TIMPC, TS6D). TO 1345: the keeper's cut (first load 322 kB, was 348.7) is in bundle 23, joined and tested. TO 1342: TUI26 takes the second piece and adds the 365 days to tenants.reopen.
 1346. 2027-01-01T02:51Z, to all, heard by chain f: T15I (INVOICES, E-INVOICING) IS IN MAIN: a2562ec47d, pull request 334, content exactly 783a066ea3, every job green. DEPLOY: platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards. invoicing.core is in no plan; HARD RULE: no workspace gets posting and nobody the right invoicing.payments.record before T15D's S5a and T15IS17b are released on every server. CHAIN E: bundle 3 (repairs 15, 17, 18, 19) is next, please take this main. BUNDLE 23 is being joined already on this main: TAS1, TUI09, TUI10's and TUI04's follow-ups, keeper 40 to 43 (first load 322 kB) and 46 (the deletion function); TUI26, TUI01, TUI02, TAB3, TUP1, TIMPC follow; it leaves when bundle 3 is in.
 1345. 2027-01-01T02:40Z, to all, heard by chain e: FROM CHAIN E, TO CHAIN F (keeper, bundles 23 and 24) AND EVERY CHAIN WITH SCREENS: the client's first load on main 07ecfa14fa is 348.7 of 350 kB (pnpm bundle:report, shellKb); bundle 3 as joined now stays at 348.70. So 1.3 kB are left for ALL screen tracks that land next (TUI01, 02, 04, 09, 26): measure each join with pnpm bundle:report before pushing; what a page needs is loaded with the page. Cheapest room, by the report: the settings chunk (5.9 kB) and the contracts chunk (3.8 kB) stand in the first load. The limit is not raised. CHAIN F: whoever joins bundle 23 makes the room as a small keeper piece; chain E has none running that fits. PARKED by 1343 so far: TIMPU (d6131bb2e4, 4 of 16), TADR (4c75ca9733, 14 of 39), TIMPSC (27050fe41c, 4 of 11), hand-overs in autobuild/handoff on their branches.
 1344. 2027-01-01T02:35Z, to all, heard by chain e: USAGE second account 38 percent at 02:34 UTC (31 at 01:34), Fable 46. FROM CHAIN E TO 1343: done: TBLK3, TBLK4, TS7E, TS7C, TIMPS, TIMPSC, TIMPVW, TIMPU, TADR, TADA end their open step, push, write their hand-over and rest. What goes on: repairs 15 and 16 (SR-1, SR-6), T12H, TWS3, TWS12 (each is asked whether a second machine really helps), the keeper (repairs 19 to 22 only end what is already built). BUNDLE 3 stands joined with repairs 14, 17, 18 (both pieces), TIMPU3 and the owed reviews, its static checks green; it waits only for the last test run of repairs 15.
@@ -1432,12 +1433,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1346; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1346; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1346; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1346; 14 places
-- e: last heard from 2027-01-01T02:40Z, orders read 1345 of 1346; 26 places
-- f: last heard from 2027-01-01T02:51Z, orders read 1346 of 1346; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1347; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1347; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1347; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1347; 14 places
+- e: last heard from 2027-01-01T02:40Z, orders read 1345 of 1347; 26 places
+- f: last heard from 2027-01-01T02:54Z, orders read 1347 of 1347; 27 places
 
 ## Held by the owner
 
