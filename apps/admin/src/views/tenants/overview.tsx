@@ -20,9 +20,16 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
 import { conflictReason, REFUSALS } from '../page-parts';
+import { TOUCH } from '../touch';
 import { endWords, keptLines } from './billing-facts';
 import { OpenRefunds } from './refunds';
 import { ReopenTenant } from './reopen';
+
+/**
+ * As the dialogs of `page-parts.tsx`: controls a finger can use on a phone, and it scrolls in itself. The small
+ * cross of the shared part is left out; "Cancel" and Escape close it.
+ */
+const DIALOG = `max-h-[calc(100dvh-2rem)] overflow-y-auto ${TOUCH}`;
 
 /** How often the link of a running export is asked for, and for how long at most. */
 const EXPORT_POLL_MS = 2_000;
@@ -342,7 +349,7 @@ export function OverviewTab({
               {t('close.open')}
             </Button>
           </DialogTrigger>
-          <DialogContent closeLabel={t('common:close')}>
+          <DialogContent showCloseButton={false} className={DIALOG}>
             <DialogHeader>
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
@@ -409,7 +416,7 @@ export function OverviewTab({
               <DialogTrigger asChild>
                 <Button variant="destructive">{t('delete.open')}</Button>
               </DialogTrigger>
-              <DialogContent closeLabel={t('common:close')}>
+              <DialogContent showCloseButton={false} className={DIALOG}>
                 <DialogHeader>
                   <DialogTitle>{t('delete.title', { name: tenant.name })}</DialogTitle>
                   {/* The day belongs to what a screen reader says when the dialog opens. */}

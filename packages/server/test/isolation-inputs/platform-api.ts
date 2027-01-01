@@ -1049,6 +1049,34 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // Leases a name a deletion waits for, and ends it under that lease (migration 6003).
+  hostname_release_begin: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'site' },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+      { type: 'uuid', value: () => newId() },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  hostname_release_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'site' },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
   site_domain_due: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

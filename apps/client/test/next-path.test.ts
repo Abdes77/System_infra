@@ -15,6 +15,7 @@ import {
   type SigninSearch,
   safeNext,
   secondFactorTo,
+  sharedNext,
   signinSearch,
   takeLongNext,
   wantedPath,
@@ -248,5 +249,59 @@ describe('a wanted path that was too long for a link', () => {
     });
     expect(takeLongNext()).toBeUndefined();
     read.mockRestore();
+  });
+});
+
+describe('the pages that are kept for their person (`sharedNext`)', () => {
+  it('the payment page, exactly, and never on the platform address', () => {
+    expect(sharedNext('/billing')).toBe('/billing');
+    expect(safeNext(sharedNext('/billing'))).toBe('/billing');
+    kind.app = true;
+    expect(sharedNext('/billing')).toBeUndefined();
+  });
+
+  it.each([
+    '//billing',
+    '///billing',
+    '/\\billing',
+    '\\billing',
+    '/billing/',
+    '/billing//evil.example',
+    '/billing/x',
+    '/billing/../x',
+    '/x/../billing',
+    '/./billing',
+    '/billing/..//evil.example',
+    '/billing?next=//evil.example',
+    '/billing#x',
+    '/billing;x',
+    '/billing@evil.example',
+    '/billing.evil.example',
+    '/billing\n',
+    '\n/billing',
+    ' /billing',
+    '/billing ',
+    '/billing\u0000',
+    '/BILLING',
+    '/Billing',
+    '/%62illing',
+    '/billin%67',
+    '%2Fbilling',
+    '/%2Fbilling',
+    '/%2F%2Fevil.example/billing',
+    '/billing%2F..%2Fx',
+    '/b\u0456lling',
+    'billing',
+    'evil.example/billing',
+    '//evil.example/billing',
+    'https://evil.example/billing',
+    'https://evil.example//billing',
+    'http://localhost:3000/billing',
+    'javascript:/billing',
+    '/shared/billing',
+    '/settings/billing',
+    '',
+  ])('not %j, which only looks like it', (pathname) => {
+    expect(sharedNext(pathname)).toBeUndefined();
   });
 });

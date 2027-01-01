@@ -60,8 +60,7 @@ export const tenantSummarySchema = z.object({
 
 /**
  * A workspace's subscription that is over or set to end, as the database says it (`workspace_end`,
- * migration 5990). Absent in an answer: it goes on, there never was one, or a debt decides and nobody asked
- * for an end. The billing state says `active` until access ends, then `shut`.
+ * migration 5990). Absent in an answer: it goes on, or there never was one. The billing state says `active` until access ends, then `shut`.
  */
 export const subscriptionEndSchema = z.object({
   /** It is over. False while a debt decides, also when every subscription is over by then. */
@@ -79,6 +78,12 @@ export const subscriptionEndSchema = z.object({
   ownUntil: z.string().optional(),
   /** True: it stays open until the customer was told of the end. Absent otherwise. */
   held: z.boolean().optional(),
+  /**
+   * Of an open workspace whose subscription is set to end (`at`). True: staff closed it, and what that closing set
+   * is not taken back yet, so this end may be no cancellation. False: it is none of a closing. Absent: over, closed,
+   * or an older server.
+   */
+  closing: z.boolean().optional(),
 });
 export type SubscriptionEnd = z.infer<typeof subscriptionEndSchema>;
 
@@ -91,7 +96,7 @@ export const keptDataSchema = z.object({
   days: z.number().int(),
   /**
    * The day the data is kept until, of a closed one never before `days` after its last paid day; null while it
-   * is not known or access has no end yet.
+   * is not known, access has no end yet, or a deletion failed that had removed some of it.
    */
   until: z.string().nullable(),
   /**

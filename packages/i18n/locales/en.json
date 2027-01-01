@@ -3628,6 +3628,8 @@
       "pastDue": "Payment overdue since {{since}}",
       "paid": "No payment is overdue",
       "cancelled": "Cancelled, open until {{date}}; no further period is charged after that",
+      "over": "Subscription over, open until {{date}}",
+      "closing": "Set to end on {{date}}. If the closing set that end, it is taken back as soon as Stripe answers, and the customer is charged again from that day",
       "ended": "Ended on {{date}}",
       "endedClosed": "The subscription is over, paid until {{date}}",
       "endedNoDate": "Ended, day not known",
@@ -4006,6 +4008,8 @@
         "shut": "Shut",
         "closed": "Closed",
         "cancelled": "Cancelled, open until {{date}}",
+        "over": "Subscription over, open until {{date}}",
+        "closing": "Set to end on {{date}}; taken back as soon as Stripe answers, if the closing set that end",
         "ended": "Ended on {{date}}",
         "endedNoDate": "Ended, day not known",
         "held": "Ended on {{date}}, stays open until the customer was told"
@@ -4038,6 +4042,7 @@
       "thisCustomer": "This customer",
       "cardCharged": "The card is charged on {{date}}. A trial with a card cannot be extended.",
       "cardNotCharged": "The trial is cancelled: it ends on {{date}} and the card is not charged. A trial with a card cannot be extended.",
+      "cardClosing": "The trial is set to end on {{date}}. If the closing set that end, it is taken back as soon as Stripe answers, and the card is charged then. A trial with a card cannot be extended.",
       "change": "Change the rules",
       "view": "View the rules",
       "formTitle": "Rules of {{name}}",
@@ -4084,6 +4089,7 @@
         "too_far": "Nothing was saved: a trial can be extended to at most 365 days from now.",
         "not_future": "Choose a time in the future.",
         "invalid_date": "This is not a date and time.",
+        "deletion_started": "Nothing was saved: the deletion of this customer has begun, so a later end would change nothing.",
         "no_trial": "Nothing was saved: this customer has no trial without a card to extend.",
         "tenantId": {
           "no_trial": "Nothing was saved: this customer has no trial without a card to extend."
@@ -6527,7 +6533,7 @@
         "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
         "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",
         "ended": "Its subscription is over: a new plan must be bought. Tell the customer.",
-        "pending": "Stripe did not answer, so its subscription is still set to end. The system tries again every hour; if it does not succeed, you get an alert."
+        "pending": "Stripe has not answered yet: if the closing set its subscription to end, that end still stands. The system tries again every hour; if it does not succeed, you get an alert."
       },
       "issue": {
         "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
