@@ -17,6 +17,7 @@ import {
   type TenantReadTx,
 } from '../../src/contract.ts';
 import { type Env, loadDbEnv } from '../../src/env.ts';
+import { platformApi } from '../../src/platform-api.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
@@ -201,6 +202,22 @@ describe('a tenant that moved from main to b', () => {
       }
     }
     expect(calls).toEqual({ read: 0, change: 0 });
+  });
+
+  it('whoever just read the state of a tenant opens its database without asking again', async () => {
+    for (const role of ['client', 'admin'] as const) {
+      const t = await createMultiTenant(env, 'main');
+      lookups.n = 0;
+      expect((await platformApi(role, env).tenant_runtime(t.tenantId))?.databaseId).toBe('main');
+      expect(await handle(t, role).read(seen)).toEqual({ database: NAMES.main, requests: [] });
+      expect(lookups.n).toBe(1);
+
+      // What it read is refused once the tenant moved, and then asked for anew like any other.
+      await setState('main', t, 'moved', 'b');
+      await route(t, 'b');
+      expect(await handle(t, role).read(seen)).toEqual({ database: NAMES.b, requests: [] });
+      expect(lookups.n).toBe(2);
+    }
   });
 
   it('a tenant not hosted on main is found on b once its route changed', async () => {

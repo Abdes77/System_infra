@@ -6,6 +6,7 @@
 // editable, invalid value, stale version) already live in the ported store and reader of
 // ../settings-module, so no code is copied here; the agency and client-portal rules do not apply.
 import { ForbiddenError, type Json, ValidationError } from '@erp/db';
+import { hashValue, type ModuleSettings, type SettingDeclaration } from '@erp/settings-registry';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   moduleSettingsFor,
@@ -96,19 +97,32 @@ function refuseStaffOnRecordings(t: TenantContext, module: string, key: string):
 const asJson = (value: unknown): Record<string, Json> =>
   JSON.parse(JSON.stringify(value)) as Record<string, Json>;
 
-/** What `settings.module.get` answers for one module of the request's tenant. */
+/**
+ * The settings of a module a tenant may know of: what only staff know of (`staffOnly`) is left out.
+ * Null for a module of nothing else, which is an unknown one to every tenant.
+ */
+function shownTo(declared: ModuleSettings): readonly SettingDeclaration[] | null {
+  const shown = declared.settings.filter((declaration) => !declaration.staffOnly);
+  return shown.length === 0 && declared.settings.length > 0 ? null : shown;
+}
+
+/**
+ * What `settings.module.get` answers for one module of the request's tenant. What a tenant may not
+ * know of (`shownTo`) is also left out of the issues and of the hash, from which a choice of three
+ * would be guessed at once.
+ */
 async function viewOf(t: TenantContext, module: string) {
-  const reader = moduleSettingsFor(t);
   // An unknown module is `SettingNotFoundError` here, before anything is read.
-  const view = await reader.view(module);
-  const resolved = await reader.resolve(module);
   const declared = moduleSettingsRegistry().module(module);
   if (declared === undefined) throw new SettingNotFoundError();
+  const shown = shownTo(declared);
+  if (shown === null) throw new SettingNotFoundError();
+  const view = await moduleSettingsFor(t).view(module);
   const entries = new Map(view.entries.map((entry) => [entry.key, entry]));
   return {
     module: declared.module,
-    hash: resolved.hash,
-    settings: declared.settings.map((declaration) => {
+    hash: hashValue(Object.fromEntries(shown.map(({ key }) => [key, entries.get(key)?.value]))),
+    settings: shown.map((declaration) => {
       const entry = entries.get(declaration.key);
       if (entry === undefined) throw new Error('module view without a declared setting');
       return {
@@ -126,31 +140,37 @@ async function viewOf(t: TenantContext, module: string) {
         tenantVersion: entry.tenantVersion,
       };
     }),
-    issues: view.issues.map((issue) => ({
-      layer: issue.layer,
-      key: issue.key,
-      reason: issue.reason,
-      codes: issue.problems.map((problem) => problem.code),
-    })),
+    issues: view.issues
+      .filter((issue) => declared.find(issue.key)?.staffOnly !== true)
+      .map((issue) => ({
+        layer: issue.layer,
+        key: issue.key,
+        reason: issue.reason,
+        codes: issue.problems.map((problem) => problem.code),
+      })),
   };
 }
 
 export const settings = {
   module: {
-    // Every registered module: a declaration names no feature key and no right of its own, so the
-    // feature and the grant checked on the request path are the whole rule here, as they are for
-    // `get`. Declarations only; no tenant row is read.
+    // Every registered module `get` answers for (`shownTo`): a declaration names no feature key and
+    // no right of its own, so the feature and the grant checked on the request path are the rest of
+    // the rule here, as they are for `get`. Declarations only; no tenant row is read.
     list: impl.settings.module.list.handler(async ({ context }) => {
       // Refuses a context without a workspace and a member, as `get`, `set` and `reset` do.
       tenantContext(context);
       return {
         modules: moduleSettingsRegistry()
           .modules()
-          .map(({ module, settings }) => ({
-            module,
-            settings: settings.length,
-            editable: settings.filter((setting) => setting.tenantEditable).length,
-          })),
+          .flatMap((declared) => {
+            const shown = shownTo(declared);
+            if (shown === null) return [];
+            return {
+              module: declared.module,
+              settings: shown.length,
+              editable: shown.filter((setting) => setting.tenantEditable).length,
+            };
+          }),
       };
     }),
 

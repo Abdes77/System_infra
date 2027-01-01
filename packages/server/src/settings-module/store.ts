@@ -61,10 +61,13 @@ export async function readTenantValues(db: TenantDb, module: string): Promise<St
   }));
 }
 
-/** The declaration a tenant may change: unknown → not found; not `tenantEditable` → not editable. */
+/**
+ * The declaration a tenant may change: unknown, or known to staff only → not found; not
+ * `tenantEditable` → not editable.
+ */
 function editableDeclaration(module: string, key: string): SettingDeclaration {
   const declaration = moduleSettingsRegistry().find(module, key);
-  if (declaration === undefined) throw new SettingNotFoundError();
+  if (declaration === undefined || declaration.staffOnly) throw new SettingNotFoundError();
   if (!declaration.tenantEditable) throw new SettingNotEditableError();
   return declaration;
 }

@@ -27,10 +27,22 @@ function workspaceDependencies(dir: string): string[] {
     .map((name) => folderOf(name.slice('@erp/'.length)));
 }
 
-/** Every workspace package `dir` reaches through its dependencies, also through another package. */
+/**
+ * The packages that run on the server. An app depends on them for its API, and draws nothing with
+ * them or with what only they reach: `@erp/server` reaches `@erp/ui` through `@erp/site`, the pages
+ * of the tenants' websites, which have a style sheet of their own.
+ */
+const SERVER_ONLY: ReadonlySet<string> = new Set(
+  ['server', 'server-admin'].map((name) => join(packagesDir, name)),
+);
+
+/**
+ * Every workspace package `dir` reaches through its dependencies, also through another package, but
+ * never through one of the server.
+ */
 function reached(dir: string, found = new Set<string>()): Set<string> {
   for (const next of workspaceDependencies(dir)) {
-    if (found.has(next)) continue;
+    if (found.has(next) || SERVER_ONLY.has(next)) continue;
     found.add(next);
     reached(next, found);
   }
@@ -40,7 +52,7 @@ function reached(dir: string, found = new Set<string>()): Set<string> {
 /**
  * The source folders the stylesheet of an app is compiled against: the app, `@erp/ui`, and every
  * package the app reaches that itself reaches `@erp/ui`. The classes belong to the stylesheet of
- * `@erp/ui`, so a package that draws with them depends on it; the server packages do not.
+ * `@erp/ui`, so a package that draws with them depends on it.
  */
 export function styleSources(appDir: string): string[] {
   const drawing = [...reached(appDir)].filter((dir) => dir === uiDir || reached(dir).has(uiDir));

@@ -16,7 +16,7 @@ import { createHmac, hkdfSync } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import type { DnsRecord } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
-import { authSecret } from './auth/instance.ts';
+import { authSecret } from './auth-secret.ts';
 import { dnsTxtResolver } from './email/dmarc.ts';
 
 /** The label the record stands at, before the name. */

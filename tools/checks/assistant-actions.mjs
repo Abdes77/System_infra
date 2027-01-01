@@ -73,6 +73,8 @@ const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
 const NEVER_REACTS = {
   // Writes the links of a deleted record; a deletion is never saved without asking.
   'packages/server/src/jobs/record-jobs.ts': ['record.deleted'],
+  // Empties a deleted record out of the outcomes of the websites (TWS1); as above.
+  'packages/server/src/sites/jobs.ts': ['record.deleted'],
   // Write computed values and totals, which nobody is told of, without a version or a record event.
   'packages/server/src/jobs/formula-recompute.ts': ['formula.values.changed', 'record.*'],
   'packages/server/src/jobs/totals-check.ts': [],

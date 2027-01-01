@@ -1,0 +1,5 @@
+pnpm test tools
+on bd565b8c34c947794adcdfd4691fd3e236bcddb7 and the working tree, 2026-12-31, 23:22 to 23:27 UTC; erp_test built anew before
+exit code: 0, seconds: 280, code unchanged while it ran: yes
+ Test Files  270 passed (270)
+      Tests  5951 passed (5951)

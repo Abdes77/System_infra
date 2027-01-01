@@ -1,0 +1,8 @@
+Full pnpm verify of S08a2 with its review's change (wip.patch), written by a script, 25 December 2026, 05:13 to 06:07 UTC
+exit code: 0, seconds: 3260
+code unchanged while it ran: NO
+erp_test rebuilt before (0 test tenants); page-data-settings alone:       Tests  12 passed (12)
+ Test Files  2499 passed | 34 skipped (2533)
+      Tests  107068 passed | 63 skipped (107131)
+verify: pnpm test ok in 3260.0 s
+verify: ok in 3260.2 s

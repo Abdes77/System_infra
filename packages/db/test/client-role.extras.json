@@ -339,5 +339,21 @@
   "EXECUTE on platform_api.personal_switch",
   "EXECUTE on platform_api.hostname_hold",
   "EXECUTE on platform_api.hostname_held_by_other",
-  "EXECUTE on platform_api.hostnames_leaving"
+  "EXECUTE on platform_api.hostnames_leaving",
+  "EXECUTE on platform_api.hostnames_connected",
+  "EXECUTE on platform_api.site_domain_list",
+  "EXECUTE on platform_api.site_domain_request",
+  "EXECUTE on platform_api.site_domain_activate",
+  "EXECUTE on platform_api.site_domain_check_record",
+  "EXECUTE on platform_api.site_domain_deactivate",
+  "EXECUTE on platform_api.site_domain_due",
+  "EXECUTE on platform_api.site_host",
+  "EXECUTE on platform_api.site_switch",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sites",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_versions",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_approvals",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_previews",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_outcomes",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_images",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_flags"
 ]
