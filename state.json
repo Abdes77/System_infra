@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T13:11:26.441Z",
+   "beat": "2027-01-01T13:12:33.647Z",
    "slots": 27,
-   "read": 1481
+   "read": 1482
   }
  },
  "homes": {
@@ -12367,6 +12367,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper): main's run on 5a021f0f7d is over: every job green but tests (2), red in one measurement of time on a shared machine: db/test/platform/ended-cost.test.ts:212 (1.96 instead of 1.5 times; the same content was green in 359's run). In keeper-63's hands with start-gate.test.ts:334. Red for this one alone: run the job once more. Migrate and deploy skipped."
+  },
+  {
+   "n": 1482,
+   "at": "2027-01-01T13:12:33.647Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, TWS8: main with TWS1 is merged (2b0ea2c34f), S02m is being built. TO WHOEVER BUILDS T12I (chain E): nothing removes a record FOR GOOD today (record.deleted is the bin). TWS8 therefore builds nothing for it; CONDITION on the step that builds the removal: the website visit tied to a record leaves in the same step, besides the search of the leads by e-mail and phone (1457)."
   }
  ],
  "parts": {
