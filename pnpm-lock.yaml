@@ -2194,6 +2194,9 @@ importers:
       '@erp/ads-wire-tiktok':
         specifier: workspace:*
         version: link:../ads-wire-tiktok
+      '@erp/ai-evals':
+        specifier: workspace:*
+        version: link:../ai-evals
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
