@@ -1,0 +1,49 @@
+diff --git a/autobuild/reports/TBLK3S06b.review.md b/autobuild/reports/TBLK3S06b.review.md
+new file mode 100644
+index 0000000000..eb0511569b
+--- /dev/null
++++ b/autobuild/reports/TBLK3S06b.review.md
+@@ -0,0 +1,43 @@
++No changes needed.
++
++Reviewed: `git diff 0564cd05b7 aefabc40f0`, without having seen the work. No file but this report was written.
++
++## The frozen contract
++
++Changed frozen file, reviewed here as its independent reviewer:
++
++- `docs/contracts/configuration.md`, clause 5.6
++
++The word diff shows one addition and nothing else, in this clause or in any other: "an action `runOperation` whose `then` names such a page loses only its `then`: the action, its event and its node stay;". It stands where the brief asks for it, and it says what the code does:
++
++- "such a page" is a page that is not left, the same test as for a plain action; `wayOf` reads both through one path.
++- The sentence "Both are repeated until nothing changes" still covers it: a page that goes later takes the `then`s that lead to it.
++- The new part says that the node stays, and the code does not count the page as having lost one. So the rule "a page that lost a node … is dropped" does not apply because of it.
++
++The record line in `docs/DECISIONS.md` has the clause, the reason and this review. Its hash is that of the file and of `tools/contract-frozen.json`. `node tools/checks/frozen.mjs`: `frozen ok: 54 frozen files match the manifest`.
++
++## What the brief asks the reviewer
++
++**Is a person still told of a page they do not get?** Not by an action. `closePages` reads each action and each `then`, and both callers (`resolve`, `resolveProposed`) use it for all the pages they give. An id written as a plain value in `args` or in the settings of a block is opaque to the configuration, as before, and no way to a page.
++
++**Does a person lose an operation, a button or a page because of this step?** No. Before it, such a `then` was left in. Now only the `then` goes, and neither `lost` nor `content` of the page changes. A `setVariable`, a `then` to a page that is left and an operation without `then` are not touched.
++
++One older rule is near it and is not of this step: by 5.9 a node whose `on` names a field hidden from the person is removed whole, also when the name stands only in the `then` of an operation. That is what the contract says.
++
++**Does the slow model decide by itself?** Yes. It goes over all pages again until nothing changes, works on shapes and not on nodes, and imports nothing of `page-rest.ts`. It compares a `then` only as there or not there, and never makes an action on a layout block; the named cases cover both.
++
++## What was checked
++
++- **A second model**, written for this review outside the repository: whole passes over copies of the pages, with plain actions and operations on three events of every node, layout blocks too, pages that had lost a node before, and a `printable` of its own. It takes only `isLayout` from the code. Compared with `closePages` on 333,650 random stacks: no difference, no argument changed; 408,506 `then`s and 91,973 pages went in them.
++- **Each rule broken alone** in `page-rest.ts`, then put back byte for byte. `resolve-emptied-pages.test.ts` went red each time: the `then` left in; the whole action taken, with the button and without it; the button taken; the page counted as having lost a node (1 case); and, beyond the brief, a `setVariable` taken (2 cases).
++- **The tests ask no less than before.** The list of reasons was moved and is the same. The bounds, the seed and the 400 runs of the random test are unchanged. The third print button in the draw keeps an old bound and lowers none.
++- **The "Done when" cases** are there, each with an assertion that can fail.
++- **Linear work:** one entry for each action, each page closed once. The chain of 20,000 pages with 20,000 such buttons passes in both orders.
++- **The paths not to be changed** have no difference: `packages/config/src/resolve.ts`, `packages/config/test/contract`, `packages/blocks`, `packages/runtime`, `autobuild/steps`.
++- No stub, no copied file, no new dependency, no secret.
++
++## Runs
++
++- `pnpm test` of `resolve-emptied-pages.test.ts`, `resolve-proposed.test.ts`, `packages/config/test/contract` and `packages/blocks/test/page-rest.test.ts`: `Test Files 8 passed (8)`, `Tests 536 passed (536)`.
++- Not run again: `tblk3.sh static`, `tests` and `shell`. The brief asks for them only after a change, and nothing changed; the results in the builder's report are of the same code.
++- Not run: `pnpm verify`, which the brief forbids in this step, and `tblk3.sh whole TBLK3S06b`, which belongs to the orchestrator after this review.
