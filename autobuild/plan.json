@@ -35,7 +35,8 @@
     "Security: the repository is public. No brief, report, commit, finding or pull request describes how a fault that main still has can be used; it goes to the orchestrator in the agent's last message and from there to the owner's conversation.",
     "Closing (autobuild/CHAIN.md, step 6; CHAIN_C.md, difference 9): `Deploy: nothing` (no migration, no variable, no start-up check). `git fetch origin main`, merge, `pnpm install`, `pnpm contract:record`, `node tools/checks/blocks-first.mjs`, `node tools/checks/module-catalogue.mjs`, `tblk3.sh late <the commit before the merge>`: what the merge brought into the files that decide about a run is read on Fable; the whole run on the head that lands. Main now holds another track's run (TUI26) at autobuild/plan.json, autobuild/state.json, autobuild/SPEC.md and autobuild/PLAN_REVIEW.md. So, once our own four are moved to autobuild/archive/TBLK3/, main's versions of these paths are put back (`git checkout origin/main -- <path>` for each that `git ls-tree -r --name-only origin/main autobuild` names then; one that main no longer has stays away), and only our own files go from autobuild/steps (TBLK3S*.md, tblk3.sh, tblk3-main-shell) and autobuild/reports (TBLK3S*): the files of TUI02, TUI26 and others there are main's and stay. Then `git diff --name-status --diff-filter=D origin/main -- autobuild` is empty: our pull request deletes nothing of another track. On 1 January 2027 these four were the only paths both sides have. The clone holds the whole history; a new container first runs `git fetch --unshallow origin`.",
     "TBLK3-F1 (configuration format, low) is repaired in TBLK3S08, by order of the chain session. The orchestrator adds what it is to the prompt of the builder and of the reviewer of S08, and nowhere else: the repository is public.",
-    "Rules of the board since 1 January 2027, for every step. (1) Required reviews: Fable under 70 %, else Opus with a row in autobuild/FABLE_OWED.md (note \"Required reviews\"). (2) No test holds a transaction open longer than about 5 seconds (order 1414): the change feed waits for the oldest open transaction of every database of the server, so a long one makes other tests red. (3) A red chance test: the failed job runs once more, not the whole run (order 1420). (4) The track may be told to rest after any step (orders 1343, 1420: at 70 % of the account's week): so the orchestrator brings autobuild/handoff/TBLK3/HANDOVER.md up to date after every step, before `next` (where the steps and the whole runs stand, what the next builder does first, what is open)."
+    "Rules of the board since 1 January 2027, for every step. (1) Required reviews: Fable under 70 %, else Opus with a row in autobuild/FABLE_OWED.md (note \"Required reviews\"). (2) No test holds a transaction open longer than about 5 seconds (order 1414): the change feed waits for the oldest open transaction of every database of the server, so a long one makes other tests red. (3) A red chance test: the failed job runs once more, not the whole run (order 1420). (4) The track may be told to rest after any step (orders 1343, 1420: at 70 % of the account's week): so the orchestrator brings autobuild/handoff/TBLK3/HANDOVER.md up to date after every step, before `next` (where the steps and the whole runs stand, what the next builder does first, what is open).",
+    "1 January 2027, 09:35 UTC: the account stands at 68 percent of Fable, so the reviews of TBLK3S04, S09, S08 and S10 are set to Opus, high, by an agent that did not see the work (autobuild/COORDINATION.md section 13; board order 1420). After each, the orchestrator writes its row into autobuild/FABLE_OWED.md (step, what Fable is to read, the commits). The same holds for what `tblk3.sh late` asks for. After the reset of 7 January, 21:00 UTC, those still to come go back to Fable."
   ],
   "requirements": {
     "Q60.40": "The action runOperation in the type, the schema, the references and the resolver; format stays 2; documents of today parse to the same bytes; an unknown operation is valid and only says 'not available'",
@@ -332,7 +333,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -495,7 +496,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -636,7 +637,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
@@ -702,7 +703,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
