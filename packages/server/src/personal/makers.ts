@@ -13,7 +13,7 @@
 // | `forgetUser`      | a person who left, or is erased, is deleted whole           | forget.ts        |
 // | `sharedPageOwner` | a shared page is its owner's: read once the share was found | nobody yet, TUP4 |
 // | `resetUser`       | an admin sets a member's layout back, and reads nothing     | nobody yet, TUP1 |
-// | `exportUser`      | the staff side's export of what the workspace holds         | nobody yet, TUP2 |
+// | `exportUser`      | a member asks what is stored about them: staff give it      | export.ts        |
 //
 // The first two judge by themselves, with the rules of caller.ts, and take nothing but the request's
 // context: the user is the one of its session, never one a request names. Of the other five the
@@ -173,7 +173,11 @@ export function resetUser(ctx: TenantContext, userId: string): PersonalUser {
   return personalUser(ctx.tenant.id, userId);
 }
 
-/** A user whose own things the staff side exports with the rest of the tenant. */
+/**
+ * The member whose own things staff export because they asked. Beside `resetUser` the one maker whose
+ * user a request names: staff with the right of the full export do, and the workspace's log is told
+ * before anything is read (`personalData.export`).
+ */
 export function exportUser(tenantId: string, userId: string): PersonalUser {
   return personalUser(tenantId, userId);
 }

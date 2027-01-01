@@ -148,6 +148,7 @@ export {
   packRegistry,
   requirePack,
 } from './packs/index.ts';
+export { exportPersonal, type PersonalExport } from './personal/export.ts';
 export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
 export { procedures } from './procedures/index.ts';
 export {

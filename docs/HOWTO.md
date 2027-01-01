@@ -4734,6 +4734,9 @@ separated from a colleague's by your code alone.
 - `sweep(input)` cleans up what the user can no longer reach. It writes only through `input.commit` with
   `personalBatch`, at most 500 rows each, starts no batch after `input.until`, and answers `{ again: true }` only
   when it wrote something and has more.
+- `export(tx, who, { cursor, rows, bytes })` gives what the user has in the part as it is stored, for the staff's export
+  of one person (`PersonalPartEntry` in `parts.ts` says the rules of a page; `parts/fields.ts` is the example). A part
+  with a table and without it makes `packages/server/test/personal/person.test.ts` fail.
 - A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
   table at the head of `makers.ts`, and an independent review.
 

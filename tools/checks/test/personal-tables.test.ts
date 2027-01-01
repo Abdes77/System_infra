@@ -380,6 +380,7 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
       [`${FOLDER}/sweep.ts`]: "import { sweepPage, sweepUser } from './makers.ts';\n",
       [`${FOLDER}/forget.ts`]: "import { forgetUser } from './makers.ts';\n",
       [`${FOLDER}/load.ts`]: "import { personalReader } from './makers.ts';\n",
+      [`${FOLDER}/export.ts`]: "import { exportUser } from './makers.ts';\n",
       'packages/server/src/procedures/own.ts':
         "import { personalCaller } from '../personal/makers.ts';\n",
       'packages/server/test/a.ts':
@@ -398,6 +399,52 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
       [`${FOLDER}/parts/share.ts`]: "import { forgetUser } from '../makers.ts';\n",
     });
     expect(files()).toEqual(cases);
+  });
+
+  it('personal tables: a function that goes by a record is used by the files of its list alone', () => {
+    const person = 'packages/records/src/personal/person.ts';
+    const reader = 'packages/server-admin/src/procedures/personal-data.ts';
+    const index = 'packages/records/src/index.ts';
+    put(person, 'export async function personalOnRecord() {}\n');
+    put(
+      index,
+      "export { erasePersonalOnRecord, erasePersonalOnRecordIn, personalOnRecord } from './personal/person.ts';\n",
+    );
+    put(
+      reader,
+      "import { personalOnRecord } from '@erp/records';\nexport const r = () => personalOnRecord();\n",
+    );
+    each({
+      'packages/server/src/type.ts': "import type { personalOnRecord } from '@erp/records';\n",
+      'packages/server/test/a.ts': "import { erasePersonalOnRecord } from '@erp/records';\n",
+      'packages/server/src/page.ts': "import { PERSONAL_PAGE_ROWS } from '@erp/records';\n",
+    });
+    passes();
+    const cases = each({
+      'packages/server/src/a.ts': "import { personalOnRecord } from '@erp/records';\n",
+      'packages/server/src/b.ts': "import { personalOnRecord as harmless } from '@erp/records';\n",
+      'packages/server/src/c.ts':
+        "import * as records from '@erp/records';\nrecords.erasePersonalOnRecord('a', 'b', 'c');\n",
+      'packages/server/src/d.ts':
+        "const { erasePersonalOnRecordIn } = await import('@erp/records');\n",
+      'packages/server/src/e.ts': "export { personalOnRecord } from '@erp/records';\n",
+      'packages/records/src/personal/other.ts':
+        "import { erasePersonalOnRecord } from './person.ts';\n",
+      'packages/records/src/f.ts': "export * from './personal/person.ts';\n",
+      'packages/records/src/g.ts': "import * as person from './personal/person.ts';\n",
+      'packages/server-admin/src/procedures/h.ts':
+        "import { erasePersonalOnRecord } from '@erp/records';\n",
+    });
+    expect(files()).toEqual(cases);
+    for (const rel of cases) rmSync(join(root, rel));
+    passes();
+    // The reader does not pass its function on, and the index gives none another name.
+    put(
+      reader,
+      "import { personalOnRecord } from '@erp/records';\nexport { personalOnRecord as rows };\n",
+    );
+    put(index, "export { personalOnRecord as rows } from './personal/person.ts';\n");
+    expect(places()).toEqual([`${index}:1`, `${reader}:2`]);
   });
 
   it('personal tables: the one importer does not pass its maker on', () => {
@@ -629,10 +676,14 @@ describe('personal tables check: its own lists', () => {
       'access-folder',
       'access-import',
       'drizzle-name',
+      'export-import',
       'list-differs',
       'maker-import',
       'naming-statement',
       'other-table',
+      'person-erase',
+      'person-erase-in',
+      'person-read',
       'personal-user-import',
       'sql-file',
       'sql-name',

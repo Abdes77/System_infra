@@ -11,6 +11,7 @@ import {
   contractToJson,
   overridesSchema,
   permissionProblems,
+  personalDataSchema,
   procedurePaths,
   ROLE_VOCABULARY,
   STAFF_PERMISSIONS,
@@ -21,8 +22,48 @@ const inputOf = (procedure: unknown): z.ZodType =>
   (procedure as { '~orpc': { inputSchema: z.ZodType } })['~orpc'].inputSchema;
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
+describe('personalData.export', () => {
+  const input = (v: unknown) => inputOf(adminContract.personalData.export).safeParse(v).success;
+  const record = { tenantId: 't', typeId: 'y', recordId: 'r' };
+  const member = { tenantId: 't', userId: 'u' };
+
+  it('takes a record or a member, never both, and nothing else', () => {
+    for (const good of [record, member, { ...record, cursor: 'c' }, { ...member, cursor: 'c' }]) {
+      expect(input(good), JSON.stringify(good)).toBe(true);
+    }
+    for (const bad of [
+      { ...record, ...member },
+      { tenantId: 't' },
+      { tenantId: 't', typeId: 'y' },
+      { ...member, limit: 1 },
+      { ...member, cursor: null },
+      { userId: 'u' },
+    ]) {
+      expect(input(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('answers a page of one of the two kinds, with the values as they are stored', () => {
+    const value = {
+      userId: 'u',
+      fieldId: 'f',
+      label: null,
+      type: null,
+      options: [{ id: 'o', label: 'O', more: 1 }],
+      value: { amount: 1, currency: 'EUR' },
+      removed: true,
+    };
+    const page = { kind: 'record', values: [value], next: 'u' };
+    expect(personalDataSchema.parse(page)).toEqual(page);
+    const own = { kind: 'member', layout: null, fields: { a: 1 }, pages: null, share: null };
+    expect(personalDataSchema.parse({ ...own, next: null })).toEqual({ ...own, next: null });
+    expect(personalDataSchema.safeParse({ ...page, kind: 'member' }).success).toBe(false);
+    expect(personalDataSchema.safeParse(own).success).toBe(false);
+  });
+});
+
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, personalData, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingFunds',
@@ -46,6 +87,7 @@ describe('staff contract', () => {
         'limits',
         'overrides',
         'payments',
+        'personalData',
         'personalSwitch',
         'plans',
         'recordStorage',

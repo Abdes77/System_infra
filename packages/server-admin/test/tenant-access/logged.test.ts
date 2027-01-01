@@ -3,7 +3,7 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the seven moved files name none of
+//   below, each a file and the exact expression with its reason; the eight moved files name none of
 //   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
@@ -453,6 +453,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/personal-data.ts',
 ];
 
 /**
@@ -692,7 +693,21 @@ describe('the source guard', () => {
     }
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('personalData.export reads the own values after the log row, in one place', () => {
+    const text = files.find((f) => f.rel === 'procedures/personal-data.ts')?.text ?? '';
+    const handler = text.slice(text.indexOf('.handler('));
+    const logged = handler.indexOf('await staffTenantDb(');
+    expect(logged).toBeGreaterThan(0);
+    // The two readings stand in `read`, which is called once, with what the row opened.
+    expect(handler.match(/\bread\(/g)).toEqual(['read(']);
+    expect(handler.indexOf('read(db)')).toBeGreaterThan(logged);
+    const readers = files.filter((f) =>
+      /\b(exportPersonal|personalOnRecord)\(/.test(withoutImports(f.text)),
+    );
+    expect(readers.map((f) => f.rel)).toEqual(['procedures/personal-data.ts']);
+  });
+
+  it('the eight moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -1020,6 +1035,12 @@ const CASES: Case[] = [
     access: 'export',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'personalData.export',
+    access: 'export',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, userId: newId() }),
   },
   {
     procedure: 'lifecycle.exportLink',

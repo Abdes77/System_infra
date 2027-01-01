@@ -246,6 +246,7 @@ describe('the gate', () => {
       'overrides.setStage',
       'payments.refunds.cancel',
       'payments.refunds.open',
+      'personalData.export',
       'personalSwitch.get',
       'personalSwitch.set',
       'plans.get',

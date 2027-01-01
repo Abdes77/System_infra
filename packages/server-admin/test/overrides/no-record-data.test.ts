@@ -8,7 +8,10 @@
 // the sentinel would be seen. The tenant is closed and deleted last. The second exception is a
 // retained file of the audit log: the deletion writes one with the sentinel, `lifecycle.archives`
 // and `lifecycle.certificate` name it without a value and `lifecycle.archiveLink` answers a link to
-// it. Every call that changed something left its `platform.staff_audit` row, and no read left one.
+// it. The third exception is the answer of `personalData.export` (TUP2, autobuild/SPEC.md Q47.210):
+// what members wrote for themselves, which the tenant's admins cannot see, for a person who asks. A
+// second sentinel stands in an own value: it is in the answers of that procedure and in no other.
+// Every call that changed something left its `platform.staff_audit` row, and no read left one.
 // `templates.versions` and `upgrades.candidates` see this file's own tenant alone among the active
 // ones of the shared test database (`../own-tenants.ts`).
 import { gunzipSync } from 'node:zlib';
@@ -38,6 +41,10 @@ vi.mock('@erp/db', async (importOriginal) =>
 );
 
 const SENTINEL = 'zq9sentinel7x4k';
+/** What a member wrote for themselves on the record, and the label of the field it stands in. */
+const OWN_SENTINEL = 'zq9ownnote3w8p';
+/** Answers own values by design (TUP2S06), and no record: it must hold the second sentinel. */
+const PERSONAL = 'personalData.export';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
 const EXPORT = 'tenants.export';
 /** Answers the link to that archive: called with the export's operation, after the others. */
@@ -56,6 +63,9 @@ const PRICED_PLAYBOOK = {
 const staff = staffApp();
 let ws: Workspace;
 let owner: StaffTestSession;
+/** The record with the sentinel, and the member who has a note of their own on it. */
+let recordId: string;
+const noteOf = newId();
 /** `isolation.run` succeeds here through the seam, never with the real probe. */
 const isolation = fakeIsolationSeam('nrd');
 
@@ -81,6 +91,36 @@ beforeAll(async () => {
       },
     });
   expect(created.status, JSON.stringify(created.data)).toBe(200);
+  recordId = (created.data as { id: string }).id;
+  const fieldId = newId();
+  await commitChange(getTenantDb(ws.tenantId), {
+    actor: { userId: null, staffId: null, requestId: 'sentinel-own' },
+    action: 'sentinel.own',
+    object: { kind: 'sentinel', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.personal_fields
+           (tenant_id, id, user_id, type_id, label, field_type, position, command_id)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'text', 0, $6::uuid)`,
+        [ws.tenantId, fieldId, noteOf, COMPANY, `Label ${OWN_SENTINEL}`, newId()],
+      );
+      await tx.query(
+        `insert into tenant.personal_values (tenant_id, type_id, record_id, user_id, data)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::jsonb)`,
+        [
+          ws.tenantId,
+          COMPANY,
+          recordId,
+          noteOf,
+          JSON.stringify({ [fieldId]: `Note ${OWN_SENTINEL}` }),
+        ],
+      );
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'sentinel.own', payload: {} }],
+  });
   // A sentinel written straight into the audit log, under keys of every kind.
   await commitChange(getTenantDb(ws.tenantId), {
     actor: { userId: null, staffId: null, requestId: 'sentinel-audit' },
@@ -120,7 +160,7 @@ describe('no record data in a staff answer', () => {
 
   // About sixty staff calls one after another, some of which create, upgrade or delete a
   // tenant: under the full parallel run they need more than the default 5 seconds.
-  it('every staff procedure but the export answers without the sentinel', async () => {
+  it('every staff procedure but the exports answers without the sentinels', async () => {
     const tenantId = ws.tenantId;
     const crm = (await staff.call('templates.list', {}, owner.cookie)).data as {
       templates: { id: string; key: string; latestVersion: number }[];
@@ -432,7 +472,7 @@ describe('no record data in a staff answer', () => {
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
-      (p) => ![EXPORT, LINK, ARCHIVE_LINK].includes(p),
+      (p) => ![EXPORT, LINK, ARCHIVE_LINK, PERSONAL].includes(p),
     );
     expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
 
@@ -443,7 +483,9 @@ describe('no record data in a staff answer', () => {
       answers.set(name, res);
       expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBeLessThan(500);
       expect(res.status, name).not.toBe(501);
-      expect(JSON.stringify(res.data).toLowerCase(), name).not.toContain(SENTINEL);
+      const text = JSON.stringify(res.data).toLowerCase();
+      expect(text, name).not.toContain(SENTINEL);
+      expect(text, name).not.toContain(OWN_SENTINEL);
       if (res.status === 200) succeeded.push(name);
     };
     for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
@@ -603,11 +645,27 @@ describe('no record data in a staff answer', () => {
     });
     expect(refusal('staff.playbooks.publish')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
+    // What members wrote for themselves is in the one answer that is made for it, asked for by the
+    // record and by the member, and nothing of the record itself is there.
+    for (const input of [
+      { tenantId, typeId: COMPANY, recordId },
+      { tenantId, userId: noteOf },
+    ]) {
+      const own = await staff.call(PERSONAL, input, owner.cookie);
+      expect(own.status, JSON.stringify(own.data)).toBe(200);
+      const text = JSON.stringify(own.data).toLowerCase();
+      expect(text).toContain(`note ${OWN_SENTINEL}`);
+      expect(text).toContain(`label ${OWN_SENTINEL}`);
+      expect(text).not.toContain(SENTINEL);
+    }
+    succeeded.push(PERSONAL);
+
     // The export is the one way to record data: its answer and its link carry none, the archive
     // behind the link holds the sentinel.
     const exported = await staff.call(EXPORT, { tenantId }, owner.cookie);
     expect(exported.status, JSON.stringify(exported.data)).toBe(200);
     expect(JSON.stringify(exported.data).toLowerCase()).not.toContain(SENTINEL);
+    expect(JSON.stringify(exported.data).toLowerCase()).not.toContain(OWN_SENTINEL);
     const { operationId } = exported.data as { operationId: string };
     let state: string | null = null;
     for (let i = 0; i < 20 && state !== 'done'; i++)
@@ -617,6 +675,7 @@ describe('no record data in a staff answer', () => {
     const link = await staff.call(LINK, { operationId }, owner.cookie);
     expect(link.status, JSON.stringify(link.data)).toBe(200);
     expect(JSON.stringify(link.data).toLowerCase()).not.toContain(SENTINEL);
+    expect(JSON.stringify(link.data).toLowerCase()).not.toContain(OWN_SENTINEL);
     succeeded.push(LINK);
     const file = await staff.fetch(
       new Request(`https://${ADMIN_TEST_HOST}${(link.data as { url: string }).url}`),
@@ -656,6 +715,7 @@ describe('no record data in a staff answer', () => {
       expect(res.status, JSON.stringify(res.data)).toBe(200);
       expect(Object.keys(res.data as object).sort()).toEqual(['expiresAt', 'url']);
       expect(JSON.stringify(res.data).toLowerCase()).not.toContain(SENTINEL);
+      expect(JSON.stringify(res.data).toLowerCase()).not.toContain(OWN_SENTINEL);
       const got = await staff.fetch(
         new Request(`https://${ADMIN_TEST_HOST}${(res.data as { url: string }).url}`),
       );

@@ -23,6 +23,18 @@ export {
   patternPeriod,
 } from './model/pattern.ts';
 export {
+  erasePersonalOnRecord,
+  erasePersonalOnRecordIn,
+  invalidPersonalCursor,
+  PERSONAL_PAGE_BYTES,
+  PERSONAL_PAGE_FRAME,
+  PERSONAL_PAGE_ROWS,
+  type PersonalOnRecordValue,
+  personalJsonBytes,
+  personalOnRecord,
+  personalRowsThatFit,
+} from './personal/person.ts';
+export {
   changeOwnFields,
   createPersonalValues,
   NothingWritten,

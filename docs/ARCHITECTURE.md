@@ -3864,6 +3864,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `personalData.export` (every member's own values on one record, or everything one member made for themselves, in pages of at most 500 rows of a table and 1 MB; "What one person is given" in the chapter on the personal layer; track TUP2) | `tenants.write` |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -3961,13 +3962,15 @@ The builder works on exactly one configuration document at a time, given to `Bui
 admin app a template draft through a source of its own (keys without the `x_` prefix; without
 `versions` and `rollback` the version history says it has none; without `previewApi` there is no
 preview). The admin preview shows no tenant records, and no staff procedure except
-`tenants.export` returns record data.
+`tenants.export` returns record data. `personalData.export` (track TUP2) returns what members wrote for
+themselves about a record or altogether, and nothing of a record itself.
 
 The boundary is proved by: `check:imports` (`apps/client` reaches no staff package),
 `check:markers` (no staff marker in `apps/client/dist` or `apps/workspace/dist`), `server-admin/test/coverage.test.ts`
 (every procedure has a handler; `support` is refused each procedure outside its permissions),
 `server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
-whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
+whose record holds a sentinel; only the export archive contains it, and the sentinel of an own value is
+in the answer of `personalData.export` alone) and `e2e/admin/`.
 
 **Scheduled call of the admin API (track T02A).** `GET` or `POST /api/internal/cron` on the admin
 API (`packages/server-admin/src/app.ts`, mounted before staff sign-in and the gate) is opened by
@@ -4184,7 +4187,7 @@ The runners open the tenant themselves (`getTenantDb`).
 
 | Access | Procedures |
 | --- | --- |
-| `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
+| `export` | `tenants.export`; `personalData.export`, on every page; `lifecycle.exportLink`, each time a link is made |
 | `audit_read` | `audit.list` (staff); `lifecycle.archiveLink`, each time a link is made |
 | `config_read` | `tenantConfig.draftGet`, `versions`; `advertisingFunds.funds.get`, `list`, `compare` |
 | `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback`; `advertisingFunds.fees.setTenant`, `advertisingFunds.funds.adjust`, `refund` |
@@ -16650,11 +16653,31 @@ The database separates tenants, not the users of one tenant. Between two colleag
 | `forgetUser` | a person who left or is erased | `forget.ts` |
 | `sharedPageOwner` | a shared page is its owner's | nobody yet (TUP4) |
 | `resetUser` | an admin sets a member's layout back | nobody yet (TUP1) |
-| `exportUser` | the staff side's export | nobody yet (TUP2) |
+| `exportUser` | a member asks what is stored about them: staff give it | `export.ts` |
 
 Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
 (`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
-person, the test that a shared page exists).
+person, the test that a shared page exists). Those that go by a record stand in
+`packages/records/src/personal/person.ts`; the check `personal-tables` holds each of its three functions to the
+files of a list.
+
+### A person who is a record, and what one person is given
+
+- **The erasure** (`erasePersonalOnRecord(tenantId, typeId, recordId)`, and `erasePersonalOnRecordIn` inside a
+  caller's transaction) deletes every member's own values on one record, in batches of 500, asking nobody's access. Each
+  batch takes the lock of the record first, exclusive; `personal.values.set` takes it shared. So only a note whose
+  writing began after the erasure had committed can stand. It answers nothing. Nobody calls it yet: T12I does. A
+  caller that erases several things in one transaction takes first every `forgetPersonalIn`, by user id, then every
+  `erasePersonalOnRecordIn`, by type and record id.
+- **The reading** is staff's: `personalData.export` (`packages/server-admin/src/procedures/personal-data.ts`) answers
+  every member's values on a record (`personalOnRecord`) or everything of one member (`exportPersonal`,
+  `packages/server/src/personal/export.ts`, which asks each part for its `export`), as stored, also what was taken
+  away. A page ends at 500 rows of a table or 1,000,000 bytes of JSON, whichever is first, and has one row at least;
+  its `next` holds ids alone.
+- **The logs.** The workspace's own row `staff_access.export` is written before anything is read, on every page. It
+  names the procedure and the staff member, the staff log also the ids asked for. Neither says whether there was
+  anything, how much, or which page it was (`UNKEPT_INPUT` of `packages/server-admin/src/audit.ts` leaves the cursor
+  out).
 
 ### The table and its marks
 

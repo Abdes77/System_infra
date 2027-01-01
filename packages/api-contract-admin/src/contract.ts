@@ -3,6 +3,8 @@
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data; the ways to it are the download links of `lifecycle.exportLink` (the archive of
 // `tenants.export`) and `lifecycle.archiveLink` (a retained file: the audit log, or books kept by law), both audited.
+// One answers what members wrote for themselves, because nobody else can give it to a person who asks:
+// `personalData.export`, audited on both sides.
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
@@ -1912,6 +1914,67 @@ const personalSwitch = {
   set: adminProcedure('jobs.manage').input(personalSwitchInputSchema).output(personalSwitchSchema),
 };
 
+/** One own value a member wrote on a record, as it is stored (track TUP2, Q47.210). */
+export const personalOnRecordValueSchema = z.object({
+  userId: z.string(),
+  fieldId: z.string(),
+  /** In the member's own words; null, as `type` is, when the field has no row any more. */
+  label: z.string().nullable(),
+  type: z.string().nullable(),
+  /** The field's choices of now: a value may name one that was taken away. */
+  options: z.array(z.unknown()),
+  value: z.unknown(),
+  /** The member took the field away. */
+  removed: z.boolean(),
+});
+
+/** One record, or one member, and never both; `cursor` is the `next` of the page before. */
+export const personalDataInputSchema = z.union([
+  z.strictObject({
+    tenantId: z.string(),
+    typeId: z.string(),
+    recordId: z.string(),
+    cursor: z.string().optional(),
+  }),
+  z.strictObject({ tenantId: z.string(), userId: z.string(), cursor: z.string().optional() }),
+]);
+export type PersonalDataInput = z.infer<typeof personalDataInputSchema>;
+
+/** A page of at most 1 MB; `next` is null at the end. */
+export const personalDataSchema = z.discriminatedUnion('kind', [
+  /** What every member wrote on the record, by user, then the position of the field. */
+  z.object({
+    kind: z.literal('record'),
+    values: z.array(personalOnRecordValueSchema),
+    next: z.string().nullable(),
+  }),
+  /**
+   * What the member made for themselves, by part; null without anything of it on this page.
+   * `fields` is `{ fields, values }`.
+   */
+  z.object({
+    kind: z.literal('member'),
+    layout: z.unknown(),
+    fields: z.unknown(),
+    pages: z.unknown(),
+    share: z.unknown(),
+    next: z.string().nullable(),
+  }),
+]);
+export type PersonalData = z.infer<typeof personalDataSchema>;
+
+// What members wrote for themselves, for a person who asks what is stored about them (track TUP2).
+const personalData = {
+  /**
+   * The one staff procedure whose answer itself holds what people of a workspace entered. The
+   * workspace's log gets a row on every call, before anything is read, which tells neither whom it
+   * was about nor whether there was anything. An unknown record or member is an empty answer, no
+   * error. `VALIDATION`: `invalid_id`, or `cursor` `invalid`. `CONFLICT` as `tenants.export`:
+   * `other_region`, `deletion_running`, `restore_open`.
+   */
+  export: adminProcedure('tenants.write').input(personalDataInputSchema).output(personalDataSchema),
+};
+
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
 // files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
 // 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
@@ -2700,6 +2763,7 @@ export const adminContract = {
   advertisingFunds,
   assistantSwitch,
   personalSwitch,
+  personalData,
   lifecycle,
   rollouts,
   changeSets,

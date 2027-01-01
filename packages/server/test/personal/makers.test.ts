@@ -1,5 +1,6 @@
 // The makers of a `PersonalUser` (docs/design/part-47.md section 4): each gives the user of what
 // its caller holds, and a wrong id is refused without being named.
+import { readFileSync } from 'node:fs';
 import { ownRows, type PersonalUser } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { describe, expect, it } from 'vitest';
@@ -41,6 +42,20 @@ describe('the makers', () => {
         new TypeError('personalUser: the user id must be a UUID'),
       );
     }
+  });
+
+  it('maker exportUser: the head of makers.ts and the check name its one importer', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const line = read('../../src/personal/makers.ts')
+      .split('\n')
+      .find((text) => text.startsWith('// | `exportUser`'));
+    expect(line?.split('|').at(-2)?.trim()).toBe('export.ts');
+    expect(read('../../../../tools/checks/personal-tables.mjs')).toContain(
+      "  exportUser: ['packages/server/src/personal/export.ts'],\n",
+    );
+    expect(read('../../src/personal/export.ts')).toContain(
+      "import { exportUser } from './makers.ts';",
+    );
   });
 
   it('maker resetUser: the user named, in the tenant of the context, not the signed-in admin', () => {

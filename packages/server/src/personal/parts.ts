@@ -2,7 +2,7 @@
 // own under `parts/`, which its track replaces; this list and load.ts, the sweep and the forgetting
 // that walk it stay as they are. A part takes a `PersonalUser` and never makes one.
 import type { FeatureKey, PersonalOwn } from '@erp/config';
-import type { PersonalUser, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import type { Json, PersonalUser, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
 import type { TenantContext } from '../middleware/context.ts';
 import type { Recipient } from '../notifications/recipient.ts';
@@ -65,6 +65,26 @@ export interface PersonalPartEntry {
    * throws and is reported. It may run twice for a user, and may be cut off between two batches.
    */
   sweep?(input: PersonalSweepInput): Promise<PersonalSweepResult>;
+  /**
+   * What the user has in the part as it is stored, a page at a time, for the staff's export of one
+   * person (export.ts): at most `rows` rows of each table, by the table's own key, and `bytes` bytes
+   * of JSON, but always one row when one is left, however large; export.ts leaves it to the next page
+   * when it does not fit. `data` is null without a row here. `cursor` is the part's own place, ids
+   * alone, null at its beginning; `next` is the place to go on from, null at the end. A cursor of
+   * another form is `invalidPersonalCursor()`. Every part that has a table has this.
+   */
+  export?(
+    tx: TenantReadTx,
+    who: PersonalUser,
+    page: PersonalExportPage,
+  ): Promise<{ data: Json | null; next: string | null }>;
+}
+
+/** What is left of a page of the export when a part is asked. */
+export interface PersonalExportPage {
+  cursor: string | null;
+  rows: number;
+  bytes: number;
 }
 
 /** Every part, `fields` and `pages` before `layout`, which is given what the two answered. */

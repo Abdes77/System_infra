@@ -218,18 +218,32 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * Top-level input fields an audit row does not even record as set, per procedure: a later page of
+ * `personalData.export` exists only when there was something, which no log may say.
+ */
+export const UNKEPT_INPUT: Readonly<Record<string, readonly string[]>> = {
+  'personalData.export': ['cursor'],
+};
+
+const fieldsOf = (
+  map: Readonly<Record<string, readonly string[]>>,
+  procedure: string | undefined,
+): readonly string[] =>
+  procedure !== undefined && Object.hasOwn(map, procedure) ? (map[procedure] ?? []) : [];
+
+/**
  * The input as the audit row keeps it: top-level fields, long texts cut, long or nested lists and
- * objects replaced by their size, and the fields `REDACTED_INPUT` names for `procedure` replaced
- * by `"[redacted]"`. Record data never travels in a staff procedure's input.
+ * objects replaced by their size, the fields `REDACTED_INPUT` names for `procedure` replaced by
+ * `"[redacted]"` and those of `UNKEPT_INPUT` left out. Record data never travels in a staff
+ * procedure's input.
  */
 export function summarizeInput(input: unknown, procedure?: string): Record<string, unknown> | null {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
-  const redacted =
-    procedure !== undefined && Object.hasOwn(REDACTED_INPUT, procedure)
-      ? (REDACTED_INPUT[procedure] ?? [])
-      : [];
+  const redacted = fieldsOf(REDACTED_INPUT, procedure);
+  const unkept = fieldsOf(UNKEPT_INPUT, procedure);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (unkept.includes(key)) continue;
     if (redacted.includes(key)) out[key] = REDACTED;
     else if (value !== undefined) out[key] = summarizeValue(value);
   }

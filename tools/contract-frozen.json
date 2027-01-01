@@ -4,7 +4,7 @@
   "files": {
     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
     "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
-    "docs/contracts/records.md": "a5b462daead59dc6d021529df6db600208e60b678717e8597643c591c1d98450",
+    "docs/contracts/records.md": "9e72ed758f3b7945467a4305ab83e77fdae12d193a67430f3c2e7ee411d9c239",
     "docs/contracts/tenancy.md": "057e429eb8f69e8983ccf55cb464960f6c3675c7ac0c6555f949e3a47a238df3",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
