@@ -557,6 +557,110 @@ describe('refunds nobody knows the end of', () => {
     expect(audit?.detail).toMatchObject({ refundsUnsettled: 1 });
   }, 60_000);
 
+  /** A deletion that failed, as its cursor says it stood. */
+  async function failedDeletion(tenantId: string, cursor: Record<string, unknown>) {
+    await setStatus(tenantId, 'closed');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: staffId });
+    await sql(
+      `update platform.tenant_operations
+          set state = 'failed', error_code = 'PostgresError', cursor = $2::text::jsonb
+        where id = $1::uuid`,
+      [
+        id,
+        JSON.stringify({ phase: 'objects', removalStartedAt: new Date().toISOString(), ...cursor }),
+      ],
+    );
+  }
+  const setHosted = (t: PayingTenant, state: string) =>
+    inTenant(t.tenantId, (q) => q('select hosting.set_state($1, $2, null)', [t.tenantId, state]));
+  /** As `expectWaits`, in a database that takes no write for another reason than a deletion. */
+  async function expectWaitsClosed(w: World, refunds: number) {
+    const { state, error_code, progress, cursor } = await row(w);
+    expect({ state, error_code }).toEqual({ state: 'queued', error_code: null });
+    expect(progress).toMatchObject({ waitingFor: 'refunds', refunds });
+    expect(cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
+    expect(cursor).not.toHaveProperty('sealedAt');
+    expect(await payments(w)).toBe(1);
+  }
+
+  it('a database closed by no deletion holds it, also when an earlier one came to its line', async () => {
+    const { t, refundId } = await withRefund();
+    await failedDeletion(t.tenantId, {});
+    await setHosted(t, 'read_only');
+    const w = await deletionOf(t, 'staff');
+    await go(w);
+    await expectWaitsClosed(w, 1);
+    await setHosted(t, 'active');
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w);
+    await expectGone(w);
+    expect((await row(w)).result).not.toHaveProperty('refundsUnsettled');
+  }, 60_000);
+
+  it('the same at the line, and for a deletion that stopped right after its own mark', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    await failedDeletion(t.tenantId, {});
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    await go(w, {
+      afterLine: async () => {
+        if (refundId) return;
+        refundId = await askRefund(p);
+        await setHosted(t, 'read_only');
+        throw new Error('the process stopped');
+      },
+    });
+    await expectWaitsClosed(w, 1);
+    await setHosted(t, 'active');
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w);
+    await expectGone(w);
+  }, 60_000);
+
+  it('one that closed the database and came no further is known by it: nothing waits for ever', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const refundId = await askRefund(p);
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    const first = await deletionOf(t, 'staff');
+    // The closing is committed, then the tenant's database gives no answer any more.
+    await go(first, { afterLine: async () => void seams.down.add(t.tenantId) });
+    expect(await row(first)).toMatchObject({ state: 'failed' });
+    expect((await row(first)).cursor).toMatchObject({
+      filesRemoved: null,
+      sealedAt: expect.any(String),
+    });
+    expect(await hosted(first)).toBe('read_only');
+    seams.down.clear();
+    await setRefund(t, refundId, `state = 'asked'`);
+    const w = await deletionOf(t, 'staff');
+    await go(w);
+    await expectGone(w);
+    expect((await row(w)).result).toMatchObject({ refundsUnsettled: 1 });
+  }, 60_000);
+
+  it('a closing that was undone is not taken for one', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    await go(w, {
+      afterLine: async () => {
+        refundId = await askRefund(p);
+      },
+    });
+    await expectWaits(w, 1);
+    expect((await row(w)).cursor).not.toHaveProperty('sealedAt');
+    await setHosted(t, 'read_only');
+    await go(w);
+    await expectWaitsClosed(w, 1);
+    await setHosted(t, 'active');
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w);
+    await expectGone(w);
+  }, 60_000);
+
   it('a tenant without a payment account is asked nothing in its own database before the line', async () => {
     const t = await plannedTenant(rig);
     await sql('delete from platform.payment_accounts where tenant_id = $1::uuid', [t.tenantId]);

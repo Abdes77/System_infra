@@ -398,6 +398,17 @@ export const removalBegunSql = (alias: string): string =>
          or ${alias}.cursor->>'phase' in ('purge', 'platform')
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
+/**
+ * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that closed the
+ * tenant's database itself: its cursor says so (`sealedAt`), or it went on to remove, which only comes
+ * after the closing. The mark of the line alone is no proof: the closing comes after it, and may fail.
+ */
+export const removalSealedSql = (alias: string): string =>
+  `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
+    and (${alias}.cursor->>'sealedAt' is not null
+         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${alias}.cursor->>'filesRemoved' is not null), false)`;
+
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {
   const [row] = await db.query<{ ms: number | string }>(
