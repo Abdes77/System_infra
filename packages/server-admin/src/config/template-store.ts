@@ -10,6 +10,7 @@ import {
   KEY_PATTERN,
   parseConfigDoc,
   stackIssues,
+  withNewSteps,
 } from '@erp/config';
 import type { Actor, SqlRunner } from '@erp/db';
 import { ValidationError } from '@erp/db';
@@ -231,7 +232,7 @@ export async function saveTemplateDraft(
     try {
       doc = applyOps(
         { owner: 'template', layers: [], base: state.base, doc: parseConfigDoc(state.draft) },
-        ops,
+        withNewSteps(ops, parseConfigDoc(state.draft).objects, state.base.objects),
       );
     } catch (error) {
       if (error instanceof ConfigFormatError) throw new ValidationError(error.issues);
