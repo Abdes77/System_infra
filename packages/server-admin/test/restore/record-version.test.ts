@@ -42,6 +42,11 @@ import { removeRegistration } from '../../../server/src/finance/registrations.ts
 import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { removeProject } from '../../../server/src/intake/store.ts';
+import { InvoicingConflict } from '../../../server/src/invoicing/errors.ts';
+import {
+  invoicingSettingsOf,
+  setInvoicingSettings,
+} from '../../../server/src/invoicing/settings.ts';
 import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
 import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
@@ -248,6 +253,8 @@ let w: Case;
 let g: RestoreTestTenant;
 let s: RestoreTestTenant;
 const oldSource = newId();
+/** A legal entity S has at the point. */
+const entityOfS = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
 const projectId = newId();
 const pageId = newId();
@@ -437,6 +444,13 @@ beforeAll(async () => {
   s = others.pop() as RestoreTestTenant;
   g = others.pop() as RestoreTestTenant;
   await seedRemovable();
+  await onTenant(s.tenantId, (q) =>
+    q(
+      `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
+       values ($1::uuid, $2::uuid, 'ESINV', 'SEK', false)`,
+      [s.tenantId, entityOfS],
+    ),
+  );
   await sourceEntry(
     'knowledge.source.add',
     `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status)
@@ -774,7 +788,22 @@ describe('a save with a version read before a tenant restore', () => {
           { expectedVersion },
         );
       expect((await profile('made after the point', null)).version).toBe(1);
+      const invoicing = (paymentTermsDays: number, expectedVersion: number) =>
+        setInvoicingSettings(
+          { db, actor: settingsActor(), tenant: { id: s.tenantId, name: 'S' }, limits: {} },
+          { legalEntityId: entityOfS, expectedVersion, patch: { paymentTermsDays } },
+        );
+      const { updatedAt: _, ...unsaved } = await invoicingSettingsOf(db, entityOfS);
+      expect(unsaved.version).toBe(0);
+      const heldInvoicing = await invoicing(45, 0);
+      expect(heldInvoicing.version).toBe(1);
       const given = await restoreTo(s, point);
+      // The defaults again, at a version above the one held.
+      expect(await invoicingSettingsOf(db, entityOfS)).toMatchObject({ ...unsaved, version: 2 });
+      expect(given.invoicing_settings).toBe(2);
+      expect((await invoicing(60, 2)).version).toBe(3);
+      await expect(invoicing(10, heldInvoicing.version)).rejects.toBeInstanceOf(InvoicingConflict);
+      expect((await invoicingSettingsOf(db, entityOfS)).paymentTermsDays).toBe(60);
       // The profile says nothing, above the version held; neither that one nor "none" saves.
       expect(await readProfile(db)).toEqual({ version: 2, profile: {} });
       expect(given.knowledge_profile).toBe(2);

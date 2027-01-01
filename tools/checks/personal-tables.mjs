@@ -104,7 +104,7 @@ const ACCESS_CODE = [
   // nine since TUP5S09, `finance` and `intake` since the merge of main 5067f0a71 (stored document
   // files, staged rows), `activity`, `middleware` (it builds the context every access decision reads)
   // and `notifications` (record text in mails) since the review of TUP5S09: none of them imported
-  // personal code, and none has a reason to.
+  // personal code, and none has a reason to. `invoicing` since track T15I (invoices and payments).
   ...[
     'activity',
     'ai',
@@ -118,6 +118,7 @@ const ACCESS_CODE = [
     'import-schedules',
     'imports',
     'intake',
+    'invoicing',
     'jobs',
     'knowledge',
     'middleware',

@@ -295,6 +295,8 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
 
+A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
+
 Also, when the type holds money or other data a role must not see:
 
 - Copy the role rules of the closest existing type for every role, and prove the answers in
@@ -3909,10 +3911,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`, and the payments of invoices, `invoicing_payments`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for our own bookkeeping: its years then count from the end of the year after, like those of a posted document.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4172`) and yours (additive; never edit `1130`, `1517` or `4172`).
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change; a column that is null until the one change a row can have is enough, as `voided_at` of the payments): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for our own bookkeeping: its years then count from the end of the year after, like those of a posted document.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4175`, or a later one) and yours (additive; never edit `1130`, `1517`, `4172` or `4175`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export
