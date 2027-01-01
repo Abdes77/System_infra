@@ -193,12 +193,13 @@ function expected(w: World): Answer {
 
 /**
  * Whether an end was asked for on the subscription that was over last; of several, on each (D13). Of one
- * that was over before anything was noted nobody knows: it is enough then that no debt decides.
+ * that was over before anything was noted nobody knows: it is enough then that no debt decides. One whose last
+ * period nobody paid is placed by the end of that period, before and after it was ended (migration 6009).
  */
 function leftLast(w: World, debt: boolean): boolean {
   const over = w.subs.filter((s) => ['canceled', ...LEFT_BEHIND].includes(s.status));
   const day = (s: Sub): Time =>
-    s.status === 'canceled' ? (s.ended ?? s.cancelAt ?? s.periodEnd) : s.periodEnd;
+    s.status === 'canceled' && !s.unpaid ? (s.ended ?? s.cancelAt ?? s.periodEnd) : s.periodEnd;
   const last = latest(...over.map(day));
   return over
     .filter((s) => day(s) === last)

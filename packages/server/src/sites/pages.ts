@@ -18,6 +18,7 @@ import {
   siteCss,
 } from '@erp/site';
 import type { Context } from 'hono';
+import { onceAtATime } from '../middleware/cache.ts';
 import { contentHash, findPage, pagePath, siteBase, siteOrigin } from './addresses.ts';
 import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './headers.ts';
 import type { SiteRef } from './host.ts';
@@ -87,18 +88,6 @@ export function byteMemory<V>(max: number, now: () => number = Date.now): ByteMe
       }
     },
     bytes: () => total,
-  };
-}
-
-/** Whoever asks for a key while it is being made waits for the same one. */
-function onceAtATime<V>(): (key: string, make: () => Promise<V>) => Promise<V> {
-  const making = new Map<string, Promise<V>>();
-  return (key, make) => {
-    const running = making.get(key);
-    if (running !== undefined) return running;
-    const made = make().finally(() => making.delete(key));
-    making.set(key, made);
-    return made;
   };
 }
 

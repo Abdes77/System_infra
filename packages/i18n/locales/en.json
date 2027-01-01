@@ -63,7 +63,8 @@
       "leave": "Leave without saving"
     },
     "websites": {
-      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform."
+      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform.",
+      "rate_limited": "This website was saved or checked very often in a short time, so nothing was saved and nothing went online now. This says nothing about your website. Try again in a few minutes; it can take up to an hour."
     }
   },
   "auth": {
@@ -10743,6 +10744,7 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
@@ -10751,7 +10753,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {

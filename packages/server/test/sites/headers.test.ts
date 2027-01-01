@@ -24,7 +24,7 @@ import {
   plainAnswer,
   sealAnswer,
 } from '../../src/sites/headers.ts';
-import { flagVersion } from '../../src/sites/index.ts';
+import { flagVersion, passEveryLook, setRiskCheck } from '../../src/sites/index.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import type { SiteRoute } from '../../src/sites/serve.ts';
@@ -74,6 +74,9 @@ const route = (
 let site: Online;
 /** A site with a domain of its own. */
 let moved: Online & { own: string };
+// A private link is made after the look.
+beforeAll(passEveryLook);
+afterAll(() => setRiskCheck(null));
 beforeAll(async () => {
   vi.stubEnv('SITES_DOMAIN', SITES);
   site = await onlineSite(example('consultancy'));
@@ -146,11 +149,15 @@ describe('every kind of answer, word for word', () => {
 
   it('the plain 404, of a site and of nobody', async () => {
     const app = newApp();
-    for (const url of [`https://${site.host}/nothing`, `https://nobody.${SITES}/`]) {
+    for (const url of [
+      `https://${site.host}/nothing`,
+      `https://nobody.${SITES}/`,
+      `https://${SITES}/`,
+    ]) {
       expect(headersOf(await ask(app, url)), url).toEqual({ ...ALWAYS, ...PLAIN, ...MINUTE });
     }
-    const without = { ...ALWAYS, 'strict-transport-security': 'max-age=31536000' };
-    for (const host of ['stranger.example.test', SITES, `x${SITES}`]) {
+    const without = { ...ALWAYS, 'strict-transport-security': 'max-age=2592000' };
+    for (const host of ['stranger.example.test', `x${SITES}`]) {
       const answer = await ask(app, `https://${host}/`);
       expect(headersOf(answer), host).toEqual({ ...without, ...PLAIN, ...MINUTE });
     }
@@ -168,9 +175,9 @@ describe('every kind of answer, word for word', () => {
       302,
       { ...ALWAYS, ...MINUTE, location: `https://${moved.own}/legal` },
     ]);
-    // What else lies under the tenant's domain is not ours to decide.
+    // What else lies under the tenant's domain is not ours to decide, nor for how long: 30 days.
     const own = await ask(app, `https://${moved.own}/legal`);
-    expect(own.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    expect(own.headers.get('strict-transport-security')).toBe('max-age=2592000');
   });
 
   it('a route: no-store when it says nothing, else its own words; a kept one sets no cookie', async () => {
@@ -496,7 +503,7 @@ describe('the pieces', () => {
     vi.stubEnv('SITES_DOMAIN', '');
     try {
       const sealed = sealAnswer(new Response('x'), { hostname: site.host, secretAddress: false });
-      expect(sealed.headers.get('strict-transport-security')).toBe('max-age=31536000');
+      expect(sealed.headers.get('strict-transport-security')).toBe('max-age=2592000');
     } finally {
       vi.stubEnv('SITES_DOMAIN', SITES);
     }

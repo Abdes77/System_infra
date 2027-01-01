@@ -138,9 +138,13 @@ export function sealAnswer(
   headers.set('Permissions-Policy', NO_DEVICES);
   headers.set('Referrer-Policy', secretAddress ? 'no-referrer' : 'strict-origin-when-cross-origin');
   const sites = sitesDomain();
-  const ours = sites !== '' && domainOf(hostname).endsWith(`.${sites}`);
-  // What else lies under a tenant's own domain is not ours to decide.
-  headers.set('Strict-Transport-Security', `max-age=31536000${ours ? '; includeSubDomains' : ''}`);
+  const ours = sites !== '' && `.${domainOf(hostname)}`.endsWith(`.${sites}`);
+  // A year for our own names. What else lies under a tenant's own domain is not ours to decide, and
+  // the tenant may take it elsewhere: 30 days there, for that name alone.
+  headers.set(
+    'Strict-Transport-Security',
+    ours ? 'max-age=31536000; includeSubDomains' : 'max-age=2592000',
+  );
   if (secretAddress) {
     headers.delete(NETWORK_CACHE);
     headers.set('Cache-Control', 'no-store');

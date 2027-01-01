@@ -10,6 +10,9 @@ export const COMPANIES = 5_000;
 export const WEBSITES = 10_000;
 export const ADDRESSES = 13_000;
 const AGENCY = 'Example Agency';
+const OWN_ADDRESSES = ADDRESSES - WEBSITES;
+/** Each own address takes a lock until its statement ends (6007), and the locks have little room. */
+const OWN_BATCH = 500;
 
 export const LIST_SQL = [
   `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
@@ -37,12 +40,16 @@ export const LIST_SQL = [
      (hostname, tenant_id, site_id, kind, status, requested_at, verified_at)
    select 'site-' || n || '.sites.kws23.example.test', tenant_id, site_id, 'subdomain', 'active',
           changed_at, changed_at from made`,
-  `insert into platform.site_domains
+  ...Array.from(
+    { length: OWN_ADDRESSES / OWN_BATCH },
+    (_, batch) => `insert into platform.site_domains
      (hostname, tenant_id, site_id, kind, status, requested_at, verified_at)
    select 'www.own-' || n || '.example.test', tenant_id, site_id, 'custom',
           case when n % 100 = 7 or n % 100 = 31 or n % 100 = 64 then 'pending' else 'active' end,
           changed_at, case when n % 100 in (7, 31, 64) then null else changed_at end
-     from made where n % 10 in (1, 4, 7)`,
+     from made where n % 10 in (1, 4, 7)
+      and (n / 10 * 3 + n % 10 / 3) / ${OWN_BATCH} = ${batch}`,
+  ),
   'analyze platform.tenants',
   'analyze platform.site_states',
   'analyze platform.site_domains',

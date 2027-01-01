@@ -8,17 +8,20 @@
 // another site, is `NOT_FOUND`, as one that does not exist. The refusals of a site's state are
 // `CONFLICT` with the reason: `site_changed` (somebody else was faster), `site_other_content`,
 // `site_stopped`, `site_waits_for_staff`, `site_check_missing` (nobody looks at suspicious websites in
-// this process, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
-// `saveVersion` and `approve` also answer `VALIDATION` `rate_limited` and `look_unfinished` (the look
-// failed twice: nothing was saved, nothing is online and nothing is held against the website; say
-// `common:websites.look_unfinished` and let the person try again). `rate_limited` is one code for more
-// than one wait: the website was looked at 60 times within the hour, or, for `saveVersion`, saved 30 times
-// within the minute. Nothing says which of the two, so what a person reads has to be true for both.
+// this process, so nothing is saved, linked to or goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
+// `saveVersion`, `previewLink` and `approve` also answer `VALIDATION` `rate_limited` and
+// `look_unfinished` (the look failed twice: nothing was saved, no link was made, nothing is online and
+// nothing is held against the website; say `common:websites.look_unfinished` and let the person try
+// again). `rate_limited` is one code for more than one wait: 60 looks within the hour at what is not
+// saved yet, 60 at saved versions (`previewLink` and `approve` share these), or, for `saveVersion`, 30
+// saves within the minute. Nothing says which, so what a person reads has to be true for each:
+// `common:websites.rate_limited`.
 // `approve` and `withdraw` answer it on the path `siteId` above 30 of each within the hour.
 //
-// `get`, `pause` and `withdraw` are lock-exempt: they only show or end something. `approve`, `back`
-// and `resume` put something online and `previewLink` makes an address that outlives the session: the
-// four are `FORBIDDEN` in a support session and in a preview.
+// `get`, `pause`, `withdraw` and `endPreviewLinks` are lock-exempt: they only show or end something.
+// `approve`, `back` and `resume` put something online, `previewLink` makes an address that outlives the
+// session and `feedback` is a person's word: the five are `FORBIDDEN` in a support session and in a
+// preview.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -114,11 +117,17 @@ export const sites = {
     .output(siteSchema),
   /**
    * A private link to a version, for seven days. It works by itself, so the address is in this
-   * answer and nowhere else.
+   * answer and nowhere else. The version is looked at once more before: `VALIDATION` with the empty
+   * path and `rate_limited` (the places an hour are those of `approve`) or `look_unfinished`. Path
+   * `versionId`, code `too_many`, while 20 links of the site run.
    */
   previewLink: procedure({ ...manage, effect: 'change' })
     .input(versionInput)
     .output(z.object({ url: z.string(), expiresAt: z.string() })),
+  /** Ends every private link to a version at once; `ended` says how many ran. Without one nothing is written. */
+  endPreviewLinks: procedure({ ...manage, lockExempt: true, effect: 'change' })
+    .input(versionInput)
+    .output(z.object({ ended: z.number().int() })),
   /**
    * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online; `test`
    * only allows showing it in a test. `VALIDATION` path `siteId`, code `rate_limited`, above 30 for
@@ -134,7 +143,7 @@ export const sites = {
     )
     .output(siteSchema),
   /**
-   * Takes the yes to a version back; not for the live one (`site_version_live`: pause instead).
+   * Takes the yes to a version back and ends its private links; not for the live one (`site_version_live`: pause instead).
    * `rate_limited` as for `approve`, counted apart. Without a yes to take back it writes nothing.
    */
   withdraw: procedure({ ...manage, lockExempt: true, effect: 'change' })
