@@ -18886,7 +18886,7 @@ The corrections of the payment events after their required review (R14c), decide
 ## Final build, track TAB3: merge of main 79c123d8e (30 December 2026)
 
 - The resolutions, file by file: autobuild/archive/TAB3/reports/TAB3-merge-main.md. The merge line of tenancy.md of the merge before (b43a77e1) is a change record now: main names one parent of it in a merge line of its own.
-- CONTRACT 2026-12-30 | file: `docs/contracts/tenancy.md` | sha256: ee336cf5d19f2bc9c402f4c54b6d564c537704f450f3555f3a510e4bb6efa01e | merge of: 24da8a91bafaccd8c0fb5784c2d822fc80bb12466d65b5e2b80e320268a988da, 142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0
+- CONTRACT 2026-12-30 | file: `docs/contracts/tenancy.md` | sha256: ee336cf5d19f2bc9c402f4c54b6d564c537704f450f3555f3a510e4bb6efa01e | clause: §3, this track's rows of the table of platform functions as they stand in 24da8a91bafaccd8c0fb5784c2d822fc80bb12466d65b5e2b80e320268a988da, no other line | reason: the track's rows unchanged on top of `main`'s file 142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0 (30 December 2026); written first as a merge line of those two hashes, made a change record at the merge of main 20ffb91152, because a merge line of `main` also names 14235770 as a parent and a hash can be a merge parent once (docs/HOWTO.md, "How to change a frozen contract", 3) | review: autobuild/reports/TAB3S14d.review.md
 
 ## Final build, track TIMPVG
 
