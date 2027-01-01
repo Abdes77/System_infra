@@ -11298,6 +11298,7 @@ code and the money and access review of the whole track were still to come when 
 
 Deploy: migrations 5990 to 5999, 6002 and 6005 first and in one go, then the servers; the release list before and after. No new
 environment variable. `lifecycle.auto_delete` stays off.
+A database that has 5999 already and not 6002: the RUNBOOK says what to do, in the same part.
 
 ## Final build, track TIMPS
 
