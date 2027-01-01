@@ -2,13 +2,18 @@
 // tests change, a timeline and a history served from memory page by page (`loadMore` and `refetch`
 // recorded, their state set by the test), and a people lookup that records what it is asked.
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+import type { RecordRow } from '@erp/records/model';
 import { useState } from 'react';
 import { vi } from 'vitest';
 import type {
   BlockDataError,
   BlockRuntime,
   HistoryEntry,
+  MoneyState,
   PageScope,
+  Person,
+  RecordsQuery,
+  TimelineAccess,
   TimelineEntry,
 } from '../../src';
 import type { CommentEntry } from '../../src/blocks/timeline/entries.ts';
@@ -158,7 +163,15 @@ function useFeed<E>(f: FakeFeed<E>) {
   };
 }
 
+/** The records of one related source as the test sets them, `page` more by each `loadMore`. */
+export interface FakeRecords extends FakeFeed<RecordRow> {}
+export const recordsFeed = (rows: RecordRow[], page = 25): FakeRecords => feed(rows, page);
+
 export interface TimelineRuntime {
+  /** The related records by the reference field the query filters on. */
+  records: Record<string, FakeRecords>;
+  /** Every query `useRecords` was asked, one entry per call. */
+  askedRecords: RecordsQuery[];
   /** The runtime as it is now: a member switched off is absent. */
   runtime(options?: { history?: boolean }): BlockRuntime;
   comments: FakeFeed<TimelineEntry>;
@@ -168,6 +181,15 @@ export interface TimelineRuntime {
   askedHistory: [string, string | null][];
   /** The ids of every names lookup of the block (not those of a `user` field). */
   askedNames: (readonly string[])[];
+  /** What `useTimeline` posts with; a test makes it refuse, wait or call a client. */
+  post: ReturnType<typeof vi.fn<TimelineAccess['post']>>;
+  /** What `useTimeline` edits and removes with; they change nothing unless a test makes them. */
+  edit: ReturnType<typeof vi.fn<TimelineAccess['edit']>>;
+  remove: ReturnType<typeof vi.fn<TimelineAccess['remove']>>;
+  /** The members the lookup knows; a word of a name starting with the search finds them. */
+  members: Person[];
+  /** How the lookup stands. */
+  lookup: 'pending' | 'success';
   scope: PageScope;
 }
 
@@ -178,7 +200,10 @@ export function timelineRuntime(
     /** Entries of a page of the timeline and of the history. */
     pages?: [number, number];
     types?: ResolvedRecordType[];
+    records?: Record<string, FakeRecords>;
     page?: PageScope['scope']['page'];
+    /** False: the runtime has no people lookup. */
+    lookup?: false;
   } = {},
 ): TimelineRuntime {
   const unused = (): never => {
@@ -188,9 +213,19 @@ export function timelineRuntime(
   const out: TimelineRuntime = {
     comments: feed(options.comments ?? [], ofComments),
     history: feed(options.changes ?? [], ofChanges),
+    records: options.records ?? {},
+    askedRecords: [],
     asked: [],
     askedHistory: [],
     askedNames: [],
+    post: vi.fn<TimelineAccess['post']>(async (input) => comment('posted', 0, input)),
+    edit: vi.fn<TimelineAccess['edit']>(async (id, body) => comment(id, 0, { body, mine: true })),
+    remove: vi.fn<TimelineAccess['remove']>(async () => {}),
+    members: [
+      { id: SARA, name: 'Sara K.' },
+      { id: BEN, name: 'Ben Okafor' },
+    ],
+    lookup: 'success',
     scope: {
       pageId: '0190a2c4-0000-7000-8000-0000000000aa',
       scope: {
@@ -204,29 +239,58 @@ export function timelineRuntime(
     },
     runtime: ({ history = true } = {}) => ({
       features: ['core', 'records.comments', ...(history ? ['records.history'] : [])],
-      useRecords: unused,
+      useRecords: (query) => {
+        const asked = query as RecordsQuery;
+        out.askedRecords.push(asked);
+        const first = asked.filter?.root;
+        const eq = first?.op === 'and' ? first.args[0] : undefined;
+        const field = eq?.op === 'eq' && 'field' in eq.left ? eq.left.field : '';
+        const source = out.records[field] ?? recordsFeed([]);
+        const state = useFeed(source);
+        const { loading, error, entries } = source;
+        const status = loading ? 'pending' : error ? 'error' : 'success';
+        return { ...state, status, error, rows: error ? entries : state.entries };
+      },
       useRecord: unused,
       useTotals: unused,
       useLabels: (_typeId, ids) => ({
         status: 'success',
-        labels: Object.fromEntries(ids.filter((i) => i === ACME).map((i) => [i, 'Acme Ltd'])),
+        labels: Object.fromEntries(
+          ids.flatMap((i) =>
+            i === ACME ? [[i, 'Acme Ltd']] : i.startsWith('rec-') ? [[i, `Label ${i}`]] : [],
+          ),
+        ),
       }),
       useAction: unused,
       usePageScope: () => out.scope,
-      people: {
-        usePeople: unused,
-        useNames: (ids) => {
-          out.askedNames.push(ids);
-          const known: Record<string, string> = {
-            [SARA]: 'Sara K.',
-            [BEN]: 'Ben Okafor',
-            [NAMELESS]: '',
-          };
-          return Object.fromEntries(
-            ids.flatMap((i) => (known[i] === undefined ? [] : [[i, known[i]]])),
-          );
-        },
-      },
+      ...(options.lookup === false
+        ? {}
+        : {
+            people: {
+              usePeople: (query) => {
+                const q = query.toLowerCase();
+                const found = out.members.filter((p) =>
+                  p.name
+                    .toLowerCase()
+                    .split(/\s+/)
+                    .some((w) => w.startsWith(q)),
+                );
+                return {
+                  status: out.lookup,
+                  people: q && out.lookup === 'success' ? found.slice(0, 10) : [],
+                };
+              },
+              useNames: (ids) => {
+                out.askedNames.push(ids);
+                return Object.fromEntries(
+                  // One member has no name yet; the lookup of people never finds them.
+                  [...out.members, { id: NAMELESS, name: '' }].flatMap((p) =>
+                    ids.includes(p.id) ? [[p.id, p.name]] : [],
+                  ),
+                );
+              },
+            },
+          }),
       timeline: {
         useTimeline: (typeId, recordId, opts) => {
           out.asked.push([typeId, recordId, opts?.limit]);
@@ -239,9 +303,9 @@ export function timelineRuntime(
           // With an error the entries stay, as they do in the runtime after most failures.
           return { ...state, status, error, entries: error ? entries : state.entries };
         },
-        post: unused,
-        edit: unused,
-        remove: unused,
+        post: (input) => out.post(input),
+        edit: (id, body) => out.edit(id, body),
+        remove: (id) => out.remove(id),
       },
       ...(history
         ? {
@@ -264,4 +328,24 @@ export function timelineRuntime(
     }),
   };
   return out;
+}
+
+/** The same runtime in a workspace whose base currency is SEK, with a rate for EUR. */
+export function withRates(runtime: BlockRuntime) {
+  const useMoney = vi.fn(
+    (): MoneyState => ({
+      status: 'ready',
+      context: {
+        entities: [],
+        defaultEntityId: RECORD,
+        baseCurrency: 'SEK',
+        currencies: ['SEK', 'EUR'],
+      },
+      rates: { base: 'SEK', day: '2026-12-15', rates: { EUR: { rate: '11', stale: false } } },
+    }),
+  );
+  return {
+    runtime: { ...runtime, hasMoneyRates: true, useMoney } satisfies BlockRuntime,
+    useMoney,
+  };
 }

@@ -410,7 +410,7 @@
     "type": "datasource.table",
     "feature": "datasources.core",
     "version": 1,
-    "title": "datasource.table",
+    "title": "Table of outside data",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -3664,7 +3664,7 @@
   {
     "type": "timeline",
     "feature": "records.comments",
-    "version": 1,
+    "version": 2,
     "title": "Timeline",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3762,6 +3762,97 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 50
+        },
+        "related": {
+          "title": "Related records",
+          "x-label": "records:timeline.settings.related",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type",
+                "x-label": "records:timeline.settings.relatedTypeId",
+                "x-widget": "recordType"
+              },
+              "fieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Field that points at the record",
+                "x-label": "records:timeline.settings.relatedFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "reference"
+                ]
+              },
+              "dateFieldId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Date (date or date-time field)",
+                "x-label": "records:timeline.settings.relatedDateFieldId",
+                "x-widget": "field",
+                "x-field-types": [
+                  "date",
+                  "dateTime"
+                ]
+              },
+              "titleFieldId": {
+                "title": "Title",
+                "x-label": "records:timeline.settings.relatedTitleFieldId",
+                "x-widget": "field",
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            },
+            "required": [
+              "typeId",
+              "fieldId",
+              "dateFieldId"
+            ]
+          }
+        },
+        "add": {
+          "title": "Add buttons",
+          "x-label": "records:timeline.settings.add",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "title": "Button label",
+                "x-label": "records:timeline.settings.addLabel"
+              },
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type",
+                "x-label": "records:timeline.settings.addTypeId",
+                "x-widget": "recordType"
+              },
+              "value": {
+                "title": "Value given to the action",
+                "x-label": "records:timeline.settings.addValue",
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "label",
+              "typeId"
+            ]
+          }
         }
       },
       "required": [

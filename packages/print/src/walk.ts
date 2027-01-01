@@ -315,6 +315,20 @@ export function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, B
 
 export { throughNodes };
 
+/**
+ * `throughNodes` without the tabs a block `tabs` does not offer: a tab may name a feature
+ * (`settings.tabs[].feature`), and the screen leaves it out where the tenant lacks that key.
+ */
+export function offeredNodes(node: BlockNode, features: readonly string[]): BlockNode[] {
+  const tabs = (node.settings as { tabs?: unknown } | undefined)?.tabs;
+  if (node.type !== 'tabs' || !node.slots || !Array.isArray(tabs)) return throughNodes(node);
+  const off = (tabs as ({ id?: unknown; feature?: string } | null)[])
+    .filter((tab) => tab?.feature && !features.includes(tab.feature))
+    .map((tab) => tab?.id);
+  const slots = Object.entries(node.slots).filter(([name]) => !off.includes(name));
+  return throughNodes({ ...node, slots: Object.fromEntries(slots) });
+}
+
 /** The needs of every printed node of the tree, once each. */
 export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
   const out = new Map<string, PrintNeed>();
@@ -322,7 +336,7 @@ export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const def = walk.registry.get(node.type);
     if (!def) {
-      for (const child of throughNodes(node)) visit(child);
+      for (const child of offeredNodes(node, walk.features)) visit(child);
       return;
     }
     if (!featureOn(def, walk)) return;
@@ -353,7 +367,7 @@ export function buildTree(
   const visit = (node: BlockNode): DocNode[] => {
     if (!shows(node.visibleWhen, walk.scope)) return [];
     const def = walk.registry.get(node.type);
-    if (!def) return throughNodes(node).flatMap(visit);
+    if (!def) return offeredNodes(node, walk.features).flatMap(visit);
     if (!featureOn(def, walk)) return [];
     const m = migrated(def, node);
     if (!m) {

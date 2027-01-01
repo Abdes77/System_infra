@@ -10689,3 +10689,67 @@ Readings of TAS1S14 (31 December 2026 and 1 January 2027, `docs/KPI_LOG.md`):
 | K5 signup, provisioning | 60 s, 5 s | 7.16 s, 1.49 s (start: 7.17, 1.27) | met; provisioning above the start |
 | K6 navigation, shell | 150 ms, 350 kB | 98.5 ms, 342.28 kB (start: 139.4, 319.4) | met; shell above the start |
 
+## Final build, track TUI09
+
+Everyday work on customers (part 59). No server procedure, migration, feature key, environment variable or frozen
+contract file is new. How it works: `docs/ARCHITECTURE.md`, "Timeline, print button and CRM pages on screen (track
+TUI09)"; how to use it: `docs/BLOCKS.md` ("Timeline", "Print button", "Calendar") and `docs/HOWTO.md`, "Add a
+record type to the CRM template"; operating it: `docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09" and
+"A quote's total stays old".
+
+**What people get.** A sales person opens a deal, a contact or a company and sees what happened: comments, calls,
+meetings, e-mails and field changes in one timeline. They write a comment, mention a colleague, log a call in a
+drawer, make a quote with lines and a total, print it as a PDF, and see their tasks and meetings in a calendar.
+The keys `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox` are in
+no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
+
+| Requirement (`autobuild/archive/TUI09/SPEC.md`) | What | State |
+| --- | --- | --- |
+| QU09.1 to QU09.8 | history hook; the block `timeline` with its states, writing, mentions, reply, edit, delete, related records and "Log …" buttons; gallery page and browser suite | met |
+| QU09.9 to QU09.12, QU09.25, QU09.26 | the look of `form`, `detail`, `calendar` and `list`; `copyFrom`, `showDelete`, a tab's `feature`, `createLabel`; the block `print.button` | met; a report export still reads a tab whose feature is off |
+| QU09.13 to QU09.19 | CRM pages: interactions, timeline on company, contact and deal, quotes and lines, "New quote" on a deal, calendar, template upgrade | met; the calendar entry's page is `tasks_meetings_entry` |
+| QU09.20 to QU09.22 | phone, keyboard, screen reader, right-to-left; suites of the CRM pages; rights and hostile input | met, with the known faults below |
+| QU09.23 | acceptance: suites, KPIs, pictures | met but for two missed times; readings below |
+| QU09.24 | these documents | met |
+
+**KPIs** (step TUI09S18, on the tree with main `2efc83bb8f`):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,982 cases; alone 335 s, stopped in the suite at its 240 s | met; over its time |
+| K2 permissions | 100 % | 26,541 of 26,541, 99.3 s of 100 (stopped once at 100.1 s, then passed) | met |
+| K6 navigation p95, shell | 150 ms, 350 kB (at most 4 kB above main alone) | 93.6 ms, 343.03 kB; main alone 342.6 kB | met |
+| K7 CRM template | 100 % | 70 of 70 | met |
+| KU9a browser time added by the track; whole `test:e2e` | 60 s; 2,250 s | 54.0 s before the last repairs and merge, 42.8 s on this tree; 2,431 s | journeys met; **whole suite missed** |
+| KU9b `pnpm test:a11y` | 475 s | 500.5 s | **missed** |
+| KU9c log a call from an open deal | three acts, shown without a reload | three acts, shown | met |
+
+**Suites.** `pnpm test:e2e`: 286 passed, 0 failed, run in three parts, not whole in one go. `pnpm test:a11y`: 80
+passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
+
+**At the closing**, on the merge of main `07ecfa14fa`: tests of the touched packages 12,871 passed; `pnpm test:a11y` 85
+passed in 452 s (inside KU9b's 475 s); K6 71.8 ms, shell 348.97 kB of 350 (main's other tracks brought most of the
+growth); the calendar on a phone 1 passed. The whole verify and the whole `test:e2e` of the merge are the run of
+bundle 23 on GitHub.
+
+**Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
+each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
+275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
+
+**Pictures.** 44 in `autobuild/archive/TUI09/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
+in them are staged in the browser: the timeline's error, its empty state and the print progress.
+
+**Known faults** (not repaired; each needs a change outside this track's blocks, or a decision):
+
+- A person without a name is shown by their id in the timeline and in user fields.
+- A report's spreadsheet export still writes a sheet for a tab whose feature is off.
+- The calendar shows the server's own English words for a refused move.
+- The form for a new quote line also opens for a quote that does not exist; the server lets an administrator save it.
+- Outside the timeline, the labels of a record just saved can stay empty for up to 30 s.
+
+**Not verified:** no real screen reader or phone; nothing was deployed; the right-to-left test language is not
+pictured (the browser suites scan it); how an older build takes the new CRM pages; whether the change feed tells an
+open page of a recomputed quote total.
+
+Deploy: nothing beyond the normal release; existing customers get the pages through the template upgrade
+(`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
