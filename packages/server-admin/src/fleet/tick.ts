@@ -42,7 +42,10 @@ export type FleetPartName =
   | 'sweep';
 
 export interface FleetContext {
-  /** Every "is it due" decision uses this clock. */
+  /**
+   * When the part starts. Every "is it due" decision uses this clock, and every lease counts from it:
+   * the parts before it in the tick took time, which must not come off the lease.
+   */
   now: Date;
   /** Milliseconds of the budget still free (from `clock`). */
   left(): number;
@@ -284,22 +287,25 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   const clock = options.clock ?? (() => performance.now());
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
-  const ctx: FleetContext = {
-    now: options.now ?? new Date(),
-    left: () => budget - (clock() - started),
+  const began = (options.now ?? new Date()).getTime();
+  const left = () => budget - (clock() - started);
+  /** What a part gets, made when it starts. */
+  const startPart = (): FleetContext => ({
+    now: new Date(began + (clock() - started)),
+    left,
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
-  };
+  });
   const parts = options.parts ?? defaultFleetParts();
   const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
   for (const part of parts) {
-    if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+    if (left() < FLEET_STOP_MARGIN_MS) {
       summary.parts[part.name] = { ran: false, units: 0, detail: { stopped: STOPPED_FOR_BUDGET } };
       summary.stoppedEarly = true;
       continue;
     }
     try {
-      const report = await part.run(ctx);
+      const report = await part.run(startPart());
       summary.parts[part.name] = report;
       if (report.detail?.stopped === STOPPED_FOR_BUDGET) summary.stoppedEarly = true;
     } catch (error) {
