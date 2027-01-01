@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "016RdqYmGiSjSknDHa4QihG6",
   "lean": true,
-  "current": {
-    "id": "TOF2S02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "d19dba093a23d4329295b7bb94caf6f37a797812",
-    "issued": false,
-    "issued_at": "2026-12-31T22:58:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -37,9 +28,13 @@
       "attempts": 0
     },
     "TOF2S02a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2027-01-01T02:13:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -50,13 +45,5 @@
     "TOF2S05"
   ],
   "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
-  "runner_started_at": "2026-12-31T21:06:39Z",
-  "last_failure": {
-    "id": "TOF2S02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 1/2\" exited with code 1 (twice in a row). Last output:\n…eld = await tick(later(at + 20_000), slice);\n    407|         expect(held.perTick.archiveSlice).toEqual({ ran: false, units:…\n       |                                           ^\n    408|         at += 80_000;\n    409|       } else {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |node-fresh| packages/server-admin/test/lifecycle/archive.test.ts > the archive of old audit months: the copy (T11FS09) > a copy made again overwrites the same files and their rows, whole after one more stop\nError: no file\n ❯ fileText packages/server-admin/test/lifecycle/archive.test.ts:119:21\n    117|   const { gunzipSync } = await import('node:zlib');\n    118|   const bytes = await opsStore()?.read(keyOf(tenantId));\n    119|   if (!bytes) throw new Error('no file');\n       |                     ^\n    120|   return gunzipSync(Buffer.from(bytes)).toString('utf8').split('\\n').s…\n    121| }\n ❯ packages/server-admin/test/lifecycle/archive.test.ts:424:11\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n Test Files  1 failed | 120 passed | 1 skipped (122)\n      Tests  3 failed | 1568 passed | 6 skipped (1577)\n   Start at  22:54:40\n   Duration  226.35s (tests 90%, import 9%, transform 1%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 3 timed, 1789 asked for, writing 339.1 s, flushing 1.8 s; log of changes 84130 MB, writing 24.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.5 s\n ELIFECYCLE  Test failed. See above for more details.",
-    "log": "autobuild/logs/TOF2S02a.build.1.log",
-    "at": "2026-12-31T22:58:27Z"
-  }
+  "runner_started_at": "2026-12-31T21:06:39Z"
 }
