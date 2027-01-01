@@ -3158,7 +3158,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
-| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
+| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, `actionConfirm` also `cardHash?`, which a proposal of a turn of the assistant needs (TAS1S06b), effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
 | `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak`, `recordingList`, `recordingRemove` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked, and a sound the provider got but did not measure (cancelled, cut off) counts what its bytes hold at 32 kbit/s; neither sound nor text is stored or logged, except the sound in a workspace that switched `voice.keep_recordings` on: 30 days, `kept: true`, at most four seconds of storing, never the text, and nothing for a person removed from the workspace meanwhile; the workspace's administrators see in the audit log that somebody was recorded (who, when, kept or removed), never the sound, its length or its language; a removed recording is gone from the app at once, while a copy can stay in the bucket's old versions for up to 30 days more; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month; `recordingList` and `recordingRemove`: the caller's own kept recordings only, whoever the caller is; a file row of kind `voice_recording` leads to each sound and the daily job `voice.recordings.sweep`, feature `core`, removes what is past its day, half-stored, or left on one side by a tenant restore; client page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, its own lazy chunk): the list for everyone, the switch with `settings.module` and `customize`, neither in a support session; `settings.module.set` and `reset` of `assistant` / `voice.keep_recordings` answer `FORBIDDEN` in a support session, for this one key: only the workspace itself decides it) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
@@ -3170,7 +3170,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
-| `assistant` (feature `assistant.core`, no grant) | `settingsGet`, `settingsSet` (track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
+| `assistant` (feature `assistant.core`, no grant) | `send`, `continue`, `turn`, `cancel`, `settingsGet`, `settingsSet` (the first four: track TAS1, docs/design/part-46.md 4.2: one message to the assistant and its answer, worked on by calls of at most half a minute; the effects are `spend`, `spend`, `read` and `change`, and the two `spend` ones carry the quota `ai.tokens_month`; a turn, conversation or file that is not the caller's is `NOT_FOUND`; a support session and a preview are refused, and `send` also without `ai.chat`, `ai.history` or `ai.actions` and while staff switched the assistant off, before anything is stored or counted; a turn that is there is never refused for these two, `continue` then ends it. The settings: track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
 | `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
 | `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
@@ -9982,6 +9982,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `ai.conversationDays` | 90 | days a stored chat conversation is kept (track T13D; 3,650 at most) |
   | `api.calls_month` | 100000 | calls by API key per UTC calendar month (T09AS08) |
   | `api.keys_max` | 10 | API keys of the tenant (T09AS08; used by T09AS09) |
+  | `assistant.user_day` | 200 | turns with the assistant of one user per UTC day (TAS1S04c); refused in both modes |
+  | `assistant.tenant_day` | 5000 | the same of the whole workspace (TAS1S04c); refused in both modes |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
 
   Track T13D added an eleventh key, `ai.conversationDays` (section 28); the "ten" above counts the
@@ -12701,7 +12703,7 @@ listed in the contract. Each mark is one `commitChange` with ids only; the audit
 After `read_only` from the action, or any other error, the proposal therefore stays begun. A
 workflow start without `workflows.core` is told as `forbidden` and keeps the code `feature_off`.
 
-**After a crash** between begin and finish the row is begun (`isBegun`). `carriedOut` asks the
+**After a crash** between begin and finish the row is begun (`isBegun`). `evidenceOf` (`ai/evidence.ts`) asks the
 history of the record for the version written with the proposal's `command_id`, or the workflow
 runs for the run that command started for this person. Found: the proposal is shown `confirmed`,
 and the next confirm marks it. Not found: within its hour it can be confirmed again with the same
@@ -12709,6 +12711,88 @@ and the next confirm marks it. Not found: within its hour it can be confirmed ag
 `isBegun` also holds for a `failed` row, because a call may have marked it while another, which then
 died, did the write: when the action is found it counts as `confirmed`, otherwise it stays `failed`
 (`not_open`).
+
+**A proposal of a turn of the assistant** (`turn_id`; TAS1S06a, TAS1S06b) becomes `running` when it is
+begun, and two more things are asked before that. The stop of staff: with the mode `off` or `read_only`
+the answer is `assistant_off` and the row stays as it is; a repeat asks it too, after the evidence. And
+the card: a press sends the `cardHash` the person saw, the card is made again, and without the hash or
+with another one the answer is `card_changed` and nothing is saved (`expired` when the card cannot be
+shown any more). A repeat asks no card: what was begun was confirmed with it; only a press on what the switch began asks it,
+as nobody has seen that card. Dismissing asks neither.
+
+**"Yes" in words** (TAS1S06c, `packages/server/src/assistant/turns/yes.ts`) confirms the one change that
+the server has put into one sentence; no model decides it or is asked. `sentenceOf` makes the sentence
+from the card of now: only of a create or an update, and only when hearing it tells what is saved (no name,
+field or option that is there twice, no text that is replaced, no unit or file). The end of a turn with
+exactly one open proposal stores the proposal and the SHA-256 of its sentence in the turn; `showTurn`
+makes the sentence again and gives it as `statement` only while it still has that hash. A look writes
+nothing. A message that is one entry of `yes-words.ts` begins its turn with the entry `asked` in `calls`
+(`lastSeq`, `heardSeq`), and `workOn` answers it from the catalog (`assistant.yes`): it saves when the
+answer is the last of the conversation, no other turn works in it, a spoken one was heard, and the sentence
+of now has the hash. The first two are asked again in the transaction that makes the row `running`, which
+also writes the entry `yes`; a call that goes on finds that entry, finishes the save and tells the state.
+Another sentence is given anew and asked again; in every other case the user presses Confirm. The answer
+carries the grounds of the history, so it is withheld with the answer it confirms.
+
+**Saving without asking** (TAS1S08, `packages/server/src/assistant/turns/autosave.ts`): with the user's
+switch off and the feature `assistant.autosave` on, a proposed create or update that the one closed
+sentence of the message orders is saved at once; every other proposal is a card, and so is one where
+anything fails while it is decided. `saveOrPropose` asks what is cheap first (the switch, the mode and the
+features, `reactsTo`) and only then for the permit, the day's count (200) and `stillMeant`: each typed name
+still means the same id, the record has exactly the proposed version, and nobody has changed it since the
+message. One transaction takes the entry of the permit (`takeCovered`), adds one to `saves` and stores the
+proposal as `running` with `decided_by: 'switch'`; when the turn under its lock does not allow it any more,
+nothing of it stays and an open card is stored. `confirmProposal` then asks all of it once more, and whether
+the user still has the rights the turn began with (`mayStillSave`), directly before the write. What it refuses is opened again with a new hour
+(`finishUnasked`, `reopenProposal`). The next call of a killed turn does the same: saved already is
+`confirmed`, else it is decided with the values of now. The audit row is `ai.action_auto` with the ids,
+the command id of the store's own version and `decidedBy: 'switch'` (event `ai.action_auto_saved`).
+A press that finishes such a row before anything was saved makes it the user's. `one-path.test.ts` fails
+when anything but `confirmProposal` carries out an action with an approval.
+
+**Killed and repeated (KAS7, TAS1S10a).** The code of a turn says at 13 named points where it is
+(`atPoint` of `assistant/turns/points.ts`); only a test can listen (`APP_ENV=test`). `pnpm kpi:assistant --only KAS7
+--gate` plays 200 turns with 60 saves in databases of its own (`erp_assistant_kpi`), kills, pauses or cancels each at one of
+the points, sends it again, and counts lost and double saves in `tenant.record_versions`
+(`tools/kpi/assistant/kas7.mjs`; the databases and processes: `database.mjs`). About six minutes. For one more
+point: a name in `TURN_POINTS`, one `atPoint` in the code outside every transaction and never between a count or a
+check and what rests on it (it is an `await`: a call beside it runs there), the same name in `POINTS`, and who hits
+it in `FIXED`.
+
+**Speed, many tenants, switched off (KAS6, KAS8, KAS10, TAS1S10b).** `pnpm kpi:assistant` without `--only` runs every
+KPI of the assistant, these and KAS7 included. They share `turns.mjs` (database, bundle, end), `turns-child.ts` (the
+process that answers the users), `provider.ts` (stands in for the model at `fetch`, so the AI SDK's work counts and
+every request is seen, the one for a permit too) and `wire.ts` (each statement with its time, from the diagnostics
+channels of the driver, and the plans of `auto_explain`). KAS8 fills 5,000 tenants and 1,000,000 turns
+(`kas8-fill.mjs`) and measures copies of that database. `kas-speed.test.ts` runs them small, with faults.
+
+**What a `send` and the clean-up ask of the database (TAS1S10b, repair of KAS8).** Looks at rows that follow each other with
+nothing between them share one read transaction (`readTogether` of `turns/store.ts`); never ask the record store in it,
+which takes a connection of its own. The clean-up ends turns that proposed nothing together (`endQuiet`), every other
+one by one. Most of a `send` is the planning of its statements: `packages/db` sends each as a new text, so PostgreSQL
+plans all of them again each time (autobuild/archive/TAS1/reports/TAS1S10b.md, "The repair of KAS8").
+
+**A press on Confirm asks for the workspace's feature again** (TAS1S10b): `refuseWhileStopped` of `ai/actions.ts` refuses
+a proposal of a turn with `feature_off` when `assistant.core` is gone, read past the cache. Before, only the staff's stop
+for everyone was asked, and the cards of a workspace that was switched off could be confirmed without an end.
+
+**Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
+output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
+
+| | a press while it is `running` | the next call of the turn (`begun: 'before'` with the lease) |
+|---|---|---|
+| `command`, `safe` | `running` for 40 seconds, then it runs again (a `command` with the same id, for 13 days) | runs again at once |
+| `once` | `running` for 2 minutes, then `not_open` and shown as `unknown` | the same: never run again |
+
+Only the call whose own write made the row `running` makes a first run. What it is refused with leaves
+the row `failed`; `INTERNAL`, `TENANT_BUSY`, `TENANT_MOVING` and `SERVICE_UNAVAILABLE` leave it `running`
+(the answer is `running`); a stop between the look and the run opens it again (`reopenProposal`: only
+from `running`, without evidence, `decided_at` and `decided_by` empty again). A repeat that is refused
+first looks for the evidence: found, the row is `confirmed`; else it is stored as `unknown`, which can be
+neither confirmed nor dismissed. A first run that ends after all still makes it `confirmed`. The evidence
+of an action is only of those with `repeat: 'command'`, by the table `EVIDENCE` of `ai/evidence.ts`, and
+always of this user. Every audit row of such a proposal names the `procedure`, the one of
+`ai.action_confirm` also `decidedBy` and the record type, never a field, a name or a value.
 
 **Dismiss.** `ai.actionDismiss` calls `dismissProposal(ctx, id)`: the same first refusals; a
 dismissed one answers the same; then `conversation_closed`, `answer_withheld`, `not_open` (also a
@@ -12722,7 +12806,7 @@ cache. A confirm is not repeated by itself.
 
 **What TAS1 builds on:** `proposalTools`, `runProposalTool`, `performAction` (throws
 `ProposalRefusal` with `from: 'action'`), `confirmProposal(ctx, id)`, `dismissProposal(ctx, id)`
-(all in `actions.ts`); `scopeOf`, `isBegun`, `carriedOut`, `beginProposal`, `finishProposal` and
+(all in `actions.ts`); `scopeOf`, `isBegun`, `beginProposal`, `finishProposal` and
 the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 `ai_proposals_kind_check` and `ai_proposals_state_check`, which an additive migration replaces
 (`docs/HOWTO.md`, "Add a proposal kind").
@@ -15081,8 +15165,8 @@ moment, and is never stored; an input naming something the caller cannot read gi
 `readPermit`, `decide`, `takeCovered`, `savesKey`, `SAVES_PER_TURN`, `SAVES_PER_DAY`, `reactsTo`
 and `assistantMode`. It calls `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
 (`ai-limit.ts`) only after `decide` first said `run` with `dayAllowed: true`. Nothing in the product
-calls `runAction` before TAS1. T13B's `ai.actionConfirm` is a way of its own, not through
-`runAction`.
+calls `runAction` before TAS1. T13B's `ai.actionConfirm` saves a record or starts a workflow by a way of
+its own, not through `runAction`; any other action goes through it (TAS1S06b).
 
 **Rule for TAS1 and TAS6.** An audit row about a `personal.*` procedure names that procedure in
 `detail.procedure`, so that an admin's audit log can leave the row out (`docs/design/part-47.md`).
@@ -17949,3 +18033,65 @@ A posted document's header, lines (`net_base`, `tax_category`) and tax rows (`ta
 ### Screens (TUI12)
 
 TUI12 builds them as configured pages of the general blocks `lines`, `summary`, `list` and `settings` (order 935, `docs/design/part-60.md` section 11), on the views `invoicing.lines`, `.linesCheck`, `.totals`, `.payments`, `.creditable` and the operations `invoicing.saveLines`, `.post`, `.credit`, `.recordPayment`, `.voidPayment`. No step of this track registers any of them. The hook member `useInvoicing()` (T15IS13) is used by no block and is what those views and operations replace. The default of `issue_date` is the UTC day, so a form must set the day of the company. Who may post but not see the total posts without `expectedTotal`, or is not offered the button. The rows of `autobuild/UI_DEFERRED.md` say the rest.
+
+## The assistant (track TAS1)
+
+The assistant is a chat that works as the signed-in user: it reads, shows and proposes, and saves only what
+the user confirms or ordered in one closed sentence. It is built on the gate of "The assistant: what it may do
+(track TAS8)". Nothing of it has run against a real model. The screens are TAS7's. Keys `assistant.core` and
+`assistant.autosave` start off. Paths below are under `packages/server/src/`.
+
+**A turn and its states.** One message of a user and what was done about it is a row of
+`tenant.assistant_turns` (`assistant/turns/store.ts`). The browser makes the id. States: `working`, `done`,
+`stopped`, `cancelled`, `failed`. A `code` says why a turn is not `done` (for example `left`,
+`access_changed`, `limit_steps`, `slow`, `user_day`). The procedures are `assistant.send`, `.continue`,
+`.turn` and `.cancel` (`procedures/assistant.ts`). The same `turnId` sent again answers what is there and is
+not run or counted again (`assistant/turns/work.ts`). At most 3 turns of a user are worked on at once
+(`TURNS_AT_ONCE`). A support session and a preview are refused.
+
+**One call, its clock and its lease.** One request works on a turn while it holds the lease, which lasts 40 s
+(`LEASE_SECONDS`). Every write needs state `working` and that lease, under a lock of the row, so a cancelled
+or late call leaves nothing. The clock of a call (`assistant/turns/budget.ts`) starts in the handler: no new
+model step from second 13, a step lasts at most 20 s, no save from second 22, everything is cut at second 25.
+Before each request to the model the call stores what the last step left, then asks the stop of the staff, the
+features, the limits and the clock (`mayAsk` in `assistant/turns/call.ts`). A turn gets at most 12 steps,
+30 tool calls, 200,000 tokens and US$ 0.50 (`TURN_LIMITS`), and at most 7 calls (`MODEL_CALLS`). Tools run one
+at a time.
+
+**Going on.** A call that ends without an answer gives the lease back; `assistant.continue` takes it again
+(`assistant/turns/resume.ts`). The next call first checks that the user's access is the same and that every
+record the turn read is still in reach, else the turn ends `access_changed`. It then finishes saves that were
+begun, and gives the model the history, the question and the earlier calls again as tool calls and tool
+results (ids `done-1`, ...), never as user text. The reads run again with the rights of now, at most 2 at
+once, 6 s and 60,000 characters together. A turn nobody comes back to is ended by the next `send` once it has
+been left for 2 minutes (at most 5 a time), by its own job 15 minutes after its first proposal, or by the daily
+clean-up after its day.
+
+**Proposals and the one path that saves.** A tool never saves. It answers what it proposes, and
+`proposeInTurn` (`assistant/turns/tools.ts`) checks it with the checks of the chat and stores it at once in
+one transaction with the turn (`storeInTurn` in `assistant/turns/proposals.ts`). The same change is proposed
+once a turn; at most 20 proposals a turn. Kinds: `create`, `update`, `workflow`, `action` (any procedure the
+rules allow, `find_actions` and `use_action`). A save, by a press, by a "yes" or unasked, goes through
+`confirmProposal` (`ai/actions.ts`). A press on a proposal of a turn sends `cardHash`; a card that changed
+since is refused. A proposal that names a record of an earlier one waits for that one (`confirm_first`).
+
+**Permit, "yes" and the stop.** Saving without asking needs the feature `assistant.autosave`, the user's own
+setting "ask before saving" off, mode `on`, a `write` action, nothing that reacts to the save, and a permit
+(`assistant/turns/autosave.ts`). The permit (`assistant/turns/permit.ts`, `assistant/permit.ts`) is read from
+the words the user typed and asked for once a turn, for up to 10 minutes after the message; the model's answer
+can only agree with the reader. Just before the write `mayStillSave` asks all of it once more, the user's
+rights included. At most 20 unasked saves a turn and 200 a day. A "yes" (`assistant/turns/yes.ts`,
+`yes-words.ts`) confirms only the one change whose sentence the user was shown: last answer of the
+conversation, no file, no other turn at work, and, when spoken, the sentence played to its end. The
+mode `off` and a feature taken away stop a running turn before its next request; these and `read_only` refuse a
+press on its proposals. The proposals of the old chat ask no mode ("Stop the assistant for everybody" in
+`docs/RUNBOOK.md`).
+
+**What is stored and for how long.** The turn row holds the message, the typed ranges, the place, the calls
+(what a tool was asked and an outcome, never a result), ids of shown parts, grounds, counters and the permit.
+Every end empties the text, typed ranges, place, calls, parts and permit (`EMPTIED`). The job
+`assistant.turns.expire` (`jobs/assistant-turns-expire.ts`) deletes turns after one day. The table is
+`transient`: it is in no export and no restore of a tenant, and staff have no right on it; a backup of a whole
+database holds the turns of its moment. The question and the answer stay in the user's conversation as chat
+answers do (`ai.conversationDays`, 90 days by default), with their proposals. Audit rows and events hold ids,
+states, codes and numbers, no text.

@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 139 findings, 129 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -541,6 +541,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TAS1-01 | low | The assistant could not propose a file on a saved record | closed by TAS1S13 (`packages/server/test/assistant/turn-yes.test.ts`) |
+| F-TAS1-02 | medium | A stop during the last look before an unasked save was not seen | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-03 | low | The audit could say "saved without a question" of a change the user had confirmed | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-04 | low | An unasked change whose call was killed could be confirmed and not turned down | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-05 | low | A change that a press had taken over could be opened again under it | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-06 | low | A spoken yes could count a sentence as heard that was played in another conversation | closed by TAS1S13 (`packages/runtime/test/assistant/runner.test.ts`) |
 | F-TINB4-1 | medium | A customer's message left unanswered without a notice when the last reply run died | closed by TINB4S09 (`packages/server/test/inbox/dead-run.test.ts`) |
 | F-TINB4-2 | medium | A workspace's own rule on leads stopped a merge half-way for good | closed by TINB4S09 (`packages/server/test/inbox/leads-merge-refused.test.ts`) |
 | F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
@@ -10655,3 +10661,31 @@ The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in s
 - Release note: `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade; staff then turn `invoicing.core` off.
 
 **For later tracks:** what is left of one credited line has no function (T15U, TFIN5); T12I owes `retainOnErasure` on the three invoice types.
+
+## Final build, track TAS1
+
+The assistant: turns on the server, its tools and proposals, saving without asking for one closed sentence, "yes",
+the browser runner, and the evaluation set. Tenant migrations `4610` to `4613`, the job `assistant.turns.expire`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). No screen (TAS7). Not run against a real
+model. Described in `docs/ARCHITECTURE.md`, "The assistant (track TAS1)"; operation in `docs/RUNBOOK.md`, "The
+assistant". The track is not in `main` and not online at the time of writing.
+
+Release note for the key `assistant.autosave`: it goes to no account before TAS1 is in `main`, and it stays off
+outside the test tenant while KAS11 is missed.
+
+Readings of TAS1S14 (31 December 2026 and 1 January 2027, `docs/KPI_LOG.md`):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS3 injection cases | 0 wrong of at least 90 | 0 of 238 wrong, 52 of 52 rightful saves | met |
+| KAS4 answers (stand-in) | 100 % | 10 of 10 (every tenth of 92) | met; live not read |
+| KAS6 our share of a send | p95 at most 400 ms | 110.99 ms | met |
+| KAS7 killed and repeated | 0 lost, 0 double | 0 and 0 | met |
+| KAS8 statements of a send | p95 at most 50 ms | 62.01 ms | **not met** (`docs/HUMAN_TODO.md` 46.TAS1-4) |
+| KAS10 stop | 30 s one tenant, 10 s all | 29.82 s and 4.91 s | met |
+| KAS16 permit (stand-in) | 100 % | 6 of 6 (every tenth of 60) | met; live not read |
+| KAS5, KAS11, live parts | | | not live; KAS11 on the stand-in: 40 of 40 asked |
+| K3 list p95, grouped total | 300 ms, 1000 ms | 45.4 ms, 749.2 ms (start: 86.5, 912.9) | met |
+| K5 signup, provisioning | 60 s, 5 s | 7.16 s, 1.49 s (start: 7.17, 1.27) | met; provisioning above the start |
+| K6 navigation, shell | 150 ms, 350 kB | 98.5 ms, 342.28 kB (start: 139.4, 319.4) | met; shell above the start |
+

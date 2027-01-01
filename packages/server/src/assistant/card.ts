@@ -18,6 +18,7 @@ import {
   isRefusal,
   isUuid,
   type Named,
+  type UnsavedNames,
 } from './names.ts';
 import type { ActionRule, CardRow, CardValue, IdKind, IdMembers } from './rules/index.ts';
 import { offeredAction, outsideAssistant } from './run.ts';
@@ -76,6 +77,20 @@ function namedMembers(schema: unknown, at = '', out = new Set<string>()): Readon
   return out;
 }
 
+interface StandardSchema {
+  '~standard': { validate(value: unknown): unknown };
+}
+
+/** The schema the contract checks the input of `path` by; undefined for a procedure without one. */
+export function inputSchemaOf(path: string): StandardSchema | undefined {
+  const procedure = path
+    .split('.')
+    .reduce<unknown>((node, key) => (node as Members)[key], contract) as {
+    '~orpc': { inputSchema?: StandardSchema };
+  };
+  return procedure['~orpc'].inputSchema;
+}
+
 /**
  * `input` as the action gets it: with the members the contract fills in by itself, which are saved
  * like the others. Null when it has a member that is not one of `members` or that the contract
@@ -87,13 +102,7 @@ async function asTaken(
   members: ReadonlySet<string>,
 ): Promise<{ input: unknown } | null> {
   if (isMembers(input) && Object.keys(input).some((name) => !members.has(name))) return null;
-  const procedure = path
-    .split('.')
-    .reduce<unknown>((node, key) => (node as Members)[key], contract) as {
-    '~orpc': { inputSchema?: { '~standard': { validate(value: unknown): unknown } } };
-  };
-  const schema = procedure['~orpc'].inputSchema;
-  const answer = await schema?.['~standard'].validate(input);
+  const answer = await inputSchemaOf(path)?.['~standard'].validate(input);
   if (!isMembers(answer) || answer.issues) return { input };
   let drops = false;
   const fill = (given: unknown, full: unknown): unknown => {
@@ -288,11 +297,14 @@ const shownRow = (row: CardRow): CardRow => ({
  * What the action `path` with `input` would do, as the user of `ctx` may read it now. `hidden` for
  * an input that names what they cannot read, for an id nobody can judge, and for an action the
  * assistant does not offer. An error that is no refusal (a database that is down) is thrown on.
+ * `unsaved`: the names of records that only an open proposal of the same turn will make, taken from
+ * the cards of those proposals; without it such a record has no name and hides the card.
  */
 export async function cardOf(
   ctx: TenantContext,
   path: string,
   input: unknown,
+  unsaved?: UnsavedNames,
 ): Promise<ActionCard> {
   if (outsideAssistant(ctx)) return HIDDEN;
   const action = offeredAction(path);
@@ -306,7 +318,7 @@ export async function cardOf(
     const filled = taken.input;
     // A row's own card reads members.
     if (card && !isMembers(filled)) return HIDDEN;
-    const reader = await cardReader(ctx, filled);
+    const reader = await cardReader(ctx, filled, unsaved);
     const own = card ? await card(ctx, filled, reader) : { rows: [], used: [] };
     if (own === 'hidden') return HIDDEN;
     const used = new Set(own.used);

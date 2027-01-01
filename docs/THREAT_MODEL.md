@@ -233,6 +233,10 @@ control is missing or unproven.
 | Tax provider: forged or oversized answers (track T15P) | an answer of Stripe, or of anything in its place, that is not JSON, hides fields under `__proto__`, holds amounts that are no safe integers, a negative tax, sums that do not agree, lines of another request, or a list that never ends, becomes the tax of an invoice | parsed values read field by field, never merged; every amount a safe integer, tax and taxable amounts at least 0, line and total sums exact (BigInt), every requested line once; at most 10 pages; else `rejected` (`unreadable_answer`) or `unavailable` (`too_many_pages`); the policy names `api.stripe.com` alone, port 443, no redirect, 10 s | `packages/server/test/adapters/tax-provider-stripe.test.ts` |
 | Tax provider: the fake in production (track T15P) | the fake's invented rates, its switches, `FAKE_TAX_DIR` or the test seam decide a real invoice's tax | unset `TAX_PROVIDER` is `stripe` outside development and test and in every Vercel preview or production; `fake` is refused with `APP_ENV` or `VERCEL_ENV` production at every start (five entries) and in `taxProviderAdapter`; without a key the Stripe driver stays chosen and answers `key_missing`, never the fake; `setTaxProviderForTests` only with `APP_ENV=test` and never with `VERCEL_ENV=production` | `packages/server/test/adapters/tax-provider-config.test.ts` |
 | Tax provider: repeats and accounts (track T15P) | a retry records one invoice's tax twice, or one connected account reaches another's calculation or transaction | the same reference with the same input answers the first id (Stripe: the `Idempotency-Key`; fake: an exclusive claim in its shared store), other input is `rejected` (`reference_reused`); the fake's store is per account, Stripe's per `Stripe-Account` | `packages/server/test/adapters/tax-provider.test.ts` |
+| The assistant's turns (track TAS1) | another user or workspace reads, goes on with or cancels a turn; what a user typed stays in the row of `tenant.assistant_turns` or reaches staff | each call names the caller's own turn; a support session and a preview are refused; forced row security; staff have no right on the table; every end empties the text, and a daily job deletes the row | `packages/server/test/assistant/turn-procedures.test.ts`, `packages/server/test/assistant/turn-store.test.ts`, `packages/db/test/tenant/base-tables.test.ts`, `packages/server/test/assistant/turn-expire.test.ts` |
+| The assistant's permit (track TAS1) | planted text in a record or file, pasted text or an obeying model makes the assistant save something the user did not order | a save without asking needs one closed sentence typed whole, read by code; the model can only agree; one entry of the permit is used once; all is asked again just before the write | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/turn-permit.test.ts`, `packages/server/test/assistant/injection.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| The assistant's switches (track TAS1) | a turn or a press goes on saving after staff, the workspace or the user stopped it | the mode and the features are read again before each request and each save; a press on a proposal of a turn asks both; the user's own setting is read last | `packages/server/test/assistant/turn-stop.test.ts`, `packages/server/test/assistant/action-confirm.test.ts`, `packages/server/test/assistant/mode.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| The clean-up job of turns (track TAS1) | the job acts for a user, shows what they may no longer read, or deletes a save before it is told | it runs no action and asks no model; it ends a turn with the turn's own access, and a turn that still owes its end is not deleted | `packages/server/test/assistant/turn-expire.test.ts` |
 
 ## The client role's function surface and the chain attack (T01AS23)
 
@@ -1732,6 +1736,8 @@ the tests are in `packages/server/test/ai/actions.test.ts` unless another file i
 | AP-8 (T13B) | staff in a support session, or a preview with other roles, confirms in the person's name | both procedures refuse a support session and any request with the preview header, with or without roles, before anything is read | closed | "refuse a support session and a preview request"; "refuses before anything is read" |
 | AP-9 (T13B) | a confirm gets around a read-only workspace or the record quota | the effect of both procedures is `change`, so a workspace that is read-only for payment answers `TENANT_READ_ONLY`; the functions refuse it too. A create asks the quota `records.count` first and leaves the proposal open when it is used up | closed. The quota is asked before the write, as `records.create` does, so creates at the same moment can pass it by a few | case 8; "leaves a create open while the quota of records is used up"; "confirm refuses a create while the quota of records is used up" |
 | AP-10 (T13B) | a workflow is started that the person may not start, or on a record they may not read | `list_workflows` lists only what the person may start. The proposal and the confirm go through the start path of `workflows.start`, with its checks of the roles, the state, the record and the runs of the month. All refusals of a proposal read alike. Without `workflows.core` there is no tool and no start. The part of a stored proposal names its workflow, and shows its record, only while it is an enabled button workflow whose roles the person holds | closed. Before the review of T13BS07 a part named the workflow as published, also one that had become another role's or was switched off since | case 6; "names no workflow of another role, nor one that is switched off"; "says nothing of a type the person may not read"; "refuses when the runs of the month are used up"; "without workflows.core ..."; `packages/server/test/workflows/button-start.test.ts` |
+| AP-11 (TAS1S06b) | a name or an option on the card is changed between showing and confirming, or an action that may run once is run twice, or staff has stopped the assistant meanwhile | a press on a proposal of a turn sends the hash of the card it saw and is refused when the card of now is another one; only the call whose own write began a `once` action runs it; the mode of staff is asked before every start and every repeat | stopped | `packages/server/test/assistant/action-confirm.test.ts` |
+| AP-12 (TAS1S06c) | the model's text names a harmless change, or a name is changed, doubled or read in an older tab, and the user's "yes" saves something else | a "yes" confirms only the change in the server's own sentence, whose hash the turn has stored; the sentence is made again before the save, and that no answer and no other turn came between is asked under the lock of the conversation; there is no sentence when a name in it is not the only one or a text is replaced | stopped | `packages/server/test/assistant/turn-yes.test.ts` |
 
 What remains:
 
@@ -1801,8 +1807,9 @@ other's device: `checkDevices` in `tools/checks/deploy-config.mjs` and `EXPECTED
 ## The assistant acts as the user (track TAS8)
 
 From design part 46, 5.3. Actors: a person who plants an order in a record, message or file that the
-assistant later reads; the user themselves; staff. Nothing in the product calls a model through these
-paths yet: TAS1 brings the turns, and `ai.actionConfirm` (T13B, above) is a way of its own.
+assistant later reads; the user themselves; staff. Since TAS1 the turns call a model through these
+paths. `ai.actionConfirm` (T13B, above) runs an action that a user confirmed through
+`runAction` (TAS1S06b).
 
 | Wall | State | Proof |
 | --- | --- | --- |
@@ -1810,18 +1817,19 @@ paths yet: TAS1 brings the turns, and `ai.actionConfirm` (T13B, above) is a way 
 | `always` and `never` depend on neither a model nor a user's switch | stands | `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/rules.test.ts`, `packages/server/test/assistant/run.test.ts` |
 | The card is the server's: drawn from the input with the caller's rights, never from a model's words | stands | `packages/server/test/assistant/card.test.ts` |
 | Staff can set all tenants to `ask_always`, or stop `runAction`, within 10 seconds, as long as the platform row can be read; else the last value holds for up to 5 minutes, then `off` | stands | `packages/server/test/assistant/mode.test.ts`, `packages/server-admin/test/assistant-switch.test.ts` |
-| Without asking, only a change the message holds literally: one of the closed sentence forms, names and values checked | built; waits for its caller (TAS1) | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/resolve.test.ts` |
-| Nothing is saved unasked where something reacts to the save | built; waits for its caller (TAS1) | `packages/server/test/assistant/reactions.test.ts`, `packages/server/test/assistant/decide.test.ts` |
-| At most 20 unasked saves a turn and 200 a day | the limits and the counter's key are built; counting waits for its caller (TAS1) | `packages/server/test/assistant/decide.test.ts` |
-| Each unasked save stands in the audit log as "by this user, assistant, without asking" | not built (TAS1); today's rows are the procedure's ordinary ones | |
-| "Yes" read by code confirms one change the server itself stated | not built (TAS1) | |
+| Without asking, only a change the message holds literally: one of the closed sentence forms, names and values checked | stands (called since TAS1) | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/resolve.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| Nothing is saved unasked where something reacts to the save | stands (called since TAS1) | `packages/server/test/assistant/reactions.test.ts`, `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| At most 20 unasked saves a turn and 200 a day | stands (counted since TAS1) | `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| Each unasked save stands in the audit log as "by this user, assistant, without asking" | stands since TAS1: a row `ai.action_auto` beside the record's own | `packages/server/test/assistant/turn-autosave.test.ts` |
+| "Yes" read by code confirms one change the server itself stated | stands since TAS1 | `packages/server/test/assistant/turn-yes.test.ts` |
 | One record from a file read without tools | not built (TAS2) | |
 | No tool reaches the internet, and answers load nothing | TAS1 adds the tools and the screens; no tool is added here | |
 
 What is left:
 
-- The staff switch stops only what asks it, which is `runAction`; nothing in the product calls that
-  before TAS1, so today the switch stops nothing a user sees (`docs/RUNBOOK.md`).
+- The staff switch stops only what asks it: `runAction`, the turns of the assistant, a press on a proposal of a
+  turn and `assistantFiles.add` (since TAS1). The old chat does not: in every mode it answers, proposes, and its
+  proposals can be confirmed for 60 minutes each, until `ai.chat` is taken away (`docs/RUNBOOK.md`).
 - `runAction` trusts its caller for the word `approval`: `confirmed` means that this user confirmed
   exactly this stored input, `permit` that `decide` said `run`. Code of TAS1 has to keep both true; a
   caller that says `confirmed` by itself passes the wall of `always`.
@@ -2389,3 +2397,16 @@ What is **not** protected or not tested yet:
 - **A tenant whose template took a column away.** The columns an invoice needs cannot be taken away
   (`invalid_column` at the publish); without the optional place of a service all goes on as before
   (hardening, "is refused when it is published, but for the place of a service, without which all goes on").
+
+## The assistant: what is accepted (track TAS1)
+
+- The browser says which ranges of a message the user typed. The marks protect the user from other people's text
+  inside their own message. They are **no authorisation**: a signed-in user who forges them can do nothing they
+  could not do directly; only the audit word `switch` is then untrue
+  (`packages/runtime/src/assistant/typedParts.ts`).
+- A keyboard that inserts its clipboard as typed text of up to 30 characters (`TYPED_INSERT_MAX`) passes as typed.
+- The mark that a sentence was heard (`spoken.heardSeq`) is of the same kind as the typed marks: the browser says it.
+- The model that answers the permit's request cannot widen an order: the reader of TAS8 must read the same in the
+  sentence itself (`packages/server/src/assistant/permit.ts`).
+- What is left: letters of another alphabet that look the same in two names are not told apart by the reader.
+

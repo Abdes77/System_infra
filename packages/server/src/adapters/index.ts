@@ -92,6 +92,8 @@ export {
   type AskTextInput,
   askModel,
   askText,
+  fallbackModel,
+  isTimeout,
   type MockFixture,
   type MockStep,
   type ModelMessage,

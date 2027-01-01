@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-dune-telefon",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "byt telefon på Dune 3 Industries till 040-661 20 18",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.dune-3-industries}}",
+        "values": {
+          "{{field.company.phone}}": "0406612018"
+        }
+      }
+    ]
+  }
+}

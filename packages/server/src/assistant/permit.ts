@@ -58,6 +58,19 @@ export interface PermitField {
 /** Who or what has a name: nobody, exactly one, or it cannot be said. */
 export type NameResult = { kind: 'none' } | { kind: 'one'; id: string } | { kind: 'unclear' };
 
+/** A name to look up: of a type (its id), of a `person`, an `orgUnit` or a `legalEntity`. */
+export interface WantedName {
+  of: string;
+  name: string;
+  /**
+   * It stands in quotation marks wherever the message has it, so it is meant as it stands. Without
+   * them the user can mean the one that is called so with a word more, and `resolveNames` answers
+   * `unclear` when there is one: who leaves this out is asked more often, never less. A new name does
+   * not say it: no record may have it at all.
+   */
+  quoted?: true;
+}
+
 export interface PermitWords {
   /**
    * The parts of this message the user typed or spoke, made with `typedParts`: a part says itself
@@ -863,7 +876,7 @@ const isShorter = (other: Found, { record }: Found): boolean => {
  * sentence could mean, a linked record or person, and what a new record is called. None when the
  * model's answer is not what one of those ways says, for then there is no permit.
  */
-export function namesIn(answer: unknown, words: PermitWords): { of: string; name: string }[] {
+export function namesIn(answer: unknown, words: PermitWords): WantedName[] {
   const { schema, place } = words;
   const change = changeOf(answer);
   if (!change) return [];
@@ -879,11 +892,13 @@ export function namesIn(answer: unknown, words: PermitWords): { of: string; name
     ),
   );
   if (!answers) return [];
-  const wanted = new Map<string, { of: string; name: string }>();
-  const want = (of: string, names: readonly string[]) => {
+  const wanted = new Map<string, WantedName>();
+  const want = (of: string, names: readonly string[], quoted = false) => {
     for (const name of names) {
       const key = nameKey(of, name);
-      if (!wanted.has(key)) wanted.set(key, { of, name });
+      const known = wanted.get(key);
+      if (!known) wanted.set(key, { of, name, ...(quoted && { quoted }) });
+      else if (!quoted) delete known.quoted;
     }
   };
   for (const found of all) {
@@ -894,9 +909,9 @@ export function namesIn(answer: unknown, words: PermitWords): { of: string; name
     const values = !value ? [] : [value.text, ...(value.other ? [value.other] : [])];
     if (value && !option && isSureValue(value, found)) values.push(...shorterOf(value));
     for (const type of typesFor(found)) {
-      want(type.id, records);
+      want(type.id, records, record?.quoted);
       if (kind === 'create') want(type.id, value ? [value.text] : []);
-      else for (const link of value ? linksOf(found, type) : []) want(link, values);
+      else for (const link of value ? linksOf(found, type) : []) want(link, values, value?.quoted);
       // Too many to ask the store for, and one that is missing would stop the permit anyway.
       if (wanted.size > NAMES_MAX) return [];
     }

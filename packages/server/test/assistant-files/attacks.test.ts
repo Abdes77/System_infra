@@ -71,6 +71,12 @@ afterAll(async () => {
 
 afterAll(removeSupportStaff);
 
+/** The mode staff set for everyone; the stored row is one for all test files. */
+vi.mock('../../src/assistant/mode.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/assistant/mode.ts')>()),
+  assistantMode: async () => 'on',
+}));
+
 /** What was read from the store, and what happens before a read goes on. */
 const probe = vi.hoisted(() => ({
   reads: 0,
