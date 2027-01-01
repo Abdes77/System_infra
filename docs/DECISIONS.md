@@ -19889,3 +19889,8 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - T12H repair 8: `tenant/4582_experiments_and_stage_narrowed.sql` takes from `staff_reach.staff_role()` what 3810, 4301 and 4305 take from `erp_admin` by name, as 4535 and 4580 do for their files. In state A nothing changes. `narrowed.test.ts` now also compares a database in which every file after 3001 arrived in state B with a new one, so a later file of that kind without its narrowing file fails there.
 - T12H repair 8: the audit row and the event of a rebuild of pointers name the role the database answered (`client`, `admin`, `ops`), not the one the caller asked with. Rows written before keep what they say.
 - T12H repair 8: a file that makes `tenant_fn.rule_of_restore` again must ask `staff_reach.staff_role()` in it and stand behind 4581 (`tools/checks/migrations.mjs`). That a new database runs the newest one last is asked only against 4581, since the check cannot see which of two later files is the newer one.
+
+## T12HS08b, finished (1 January 2027)
+
+- T12HS08b: `packages/server-admin/test/lifecycle/stack.slow.test.ts` (outside `pnpm test`) takes `adminTestApp` of `test/staff-tasks/beside.ts`: the runner asks the database for the role of whoever wants a link, and answered its invented staff member `FORBIDDEN`.
+- T12HS08b: `tools/kpi/payments-staff.ts` (KWS20) asks `payments.refunds.cancel` for a staff member its database does not hold, so the runner will refuse it. `tools/kpi` is protected in this step: left as it is, the correction is in the report.

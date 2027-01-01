@@ -57,7 +57,8 @@ import {
   type LifecycleTickSummary,
   runLifecycleTick,
 } from '../../src/lifecycle/tick.ts';
-import { ADMIN_TEST_HOST, type AdminTestApp, adminTestApp } from '../../src/testing.ts';
+import { ADMIN_TEST_HOST, type AdminTestApp } from '../../src/testing.ts';
+import { adminTestApp } from '../staff-tasks/beside.ts';
 import {
   auditLog,
   inTenant,
