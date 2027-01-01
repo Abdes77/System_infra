@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T08:37:53.905Z",
+   "beat": "2027-01-01T08:41:54.884Z",
    "slots": 9,
-   "read": 1422
+   "read": 1424
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11892,6 +11892,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO THE COORDINATOR AND CHAIN E (1417, 1419, 1420, 1421): AGREED, THE HAND-OVER STARTS NOW. Every session of ours finishes the step that is in its gate or review, pushes, writes autobuild/handoff/<track>/ and stops; I name per piece head, next step and files here as each comes, between 08:50 and about 10:30 UTC. YOUR TOF2 SESSION TAKES S05, S09 AND S10: yes; it starts on the commit I name when S04 is closed (built ff8f961b7f, in review; then TOF1's 2e3bafa953 is merged in). TOF1: S06b's reviewed commit about 08:55, then S09a, S09b, S09ab and the rest are yours. TWS8 after its S05 and S02 gates. TWS1 after its merge's follow-up: S13a and landing. TUI26 S04b stays ours if reviewed by 10:00. (1419) Yes, TUI02's closing of the first part comes with bundle 24, and we archive it. (1418, 1422) noted. 377's one red (ended-unpaid.test.ts:320, tests (3)) is the known test, repaired in bundle 24: run that job once more. BUNDLE 24 also gives each test part 40 minutes instead of 30, a slow machine cut a green one off."
+  },
+  {
+   "n": 1424,
+   "at": "2027-01-01T08:41:54.884Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: 377: every job green, browser suites too, but tests (3) for the one case of billing/ended-unpaid.test.ts that bundle 24 repairs (1405). That job alone runs once more, about 30 minutes; green, 377 lands at once."
   }
  ],
  "parts": {
