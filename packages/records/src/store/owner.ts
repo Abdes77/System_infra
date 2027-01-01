@@ -94,8 +94,9 @@ export async function setRecordOwner(
       if (typeof user !== 'string' || maker !== user || owner !== user) throw new ForbiddenError();
     },
     validate: async (tx) => {
-      // A document that is not a draft keeps its owner, and so does a line of one.
-      await step.refuseFixed(tx, 'id');
+      // A document that is not a draft keeps its owner, and so does a line of one; said only of the
+      // stored version, for with any other the version refuses, below.
+      await step.refuseFixed(tx, 'id', input.expectedVersion);
       const issues: ValidationIssue[] = expectedVersionIssues(input.expectedVersion);
       if (typeof input.ownerId !== 'string' || !UUID.test(input.ownerId)) {
         issues.push({ path: 'ownerId', code: 'invalid_id' });

@@ -123,6 +123,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
+  // TUP3: the pages users made for themselves. A restore gives each a version above every one it
+  // had; erasures are run again and the sweep takes away what people who left had, as above.
+  personal_pages: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -282,6 +288,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },
@@ -308,11 +316,14 @@ export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
 /**
  * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
  * layer of their own and of which parts, and whoever gets the file must not learn that of a
- * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
+ * colleague. `personal_pages` holds the pages people made for themselves: whoever gets the file must
+ * not learn of a colleague's pages either, and a page holds a layout and the person's own texts, no
+ * data of the company (docs/OPEN_QUESTIONS.md C47-7, a default). The file's manifest names both
+ * tables as left out, the same for every workspace, which tells of nobody. A later table
  * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
  * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
  */
-export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users', 'personal_pages'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

@@ -117,7 +117,8 @@ describe('the check', () => {
 });
 
 // TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed after the EU's
-// in job deploy, and only when this commit may go live and its secret is set; without that step no rule of a region is broken.
+// in job deploy, before the release is noted as ended, and only when this commit may go live and its
+// secret is set; without that step no rule of a region is broken.
 // `ci-workflow` asks these rules of the live file beside its comparison with the reviewed copy, so a
 // changed file has the line of the comparison and, when a rule is broken, the line of that rule.
 describe('ci-workflow: the North American step of job deploy', () => {
@@ -172,6 +173,10 @@ describe('ci-workflow: the North American step of job deploy', () => {
     'deploy-na-other-region',
     'deploy-na-without-region-check',
     'deploy-eu-without-region-check',
+    'deploy-admin-without-region-check',
+    'deploy-without-gate',
+    'deploy-gate-after-deploy',
+    'deploy-gate-after-build',
   ])('fails on the fixture %s with exactly its one expected rule', (name) => {
     const fixture = join(repo, 'tools/checks/fixtures/ci-workflow', name);
     const broken = brokenBy(readFileSync(join(fixture, live, 'ci.yml'), 'utf8').split('\n'));
@@ -208,11 +213,118 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
+  it('asks it of the client and the staff project also while there is no North American step', () => {
+    const without = own().slice(0, own().indexOf(NAME));
+    const eu = COMPARE.replace('na', 'eu');
+    expect(without.filter((l) => l === eu)).toHaveLength(2);
+    expect(brokenBy(without.filter((l) => l !== eu))).toEqual(
+      ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
+        expect.stringContaining(`that takes ${name} must run "${eu.trim()}"`),
+      ),
+    );
+  });
+
+  // The EU's client app is built in one step and put up in a later one.
+  it('refuses to put up for the EU what the step of another project built last', () => {
+    const lines = own();
+    const [put, admin] = ['Deploy the client app', 'Deploy the admin app'].map((name) =>
+      lines.indexOf(`      - name: ${name}`),
+    ) as [number, number];
+    const end = lines.indexOf(NAME) - 1;
+    const moved = [
+      ...lines.slice(0, put),
+      ...lines.slice(admin, end),
+      ...lines.slice(put, admin),
+      ...lines.slice(end),
+    ];
+    expect(brokenBy(moved)).toEqual([
+      expect.stringContaining('must run "node tools/deploy/region-env.mjs --region eu"'),
+    ]);
+  });
+
+  it('refuses a step that pulls, builds and puts up the EU client in one line', () => {
+    const lines = own();
+    const put = lines.indexOf(
+      '        run: pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"',
+      lines.indexOf('      - name: Deploy the client app'),
+    );
+    expect(put).toBeGreaterThan(0);
+    const all = ['pull --yes --environment=production', 'build --prod', 'deploy --prebuilt --prod']
+      .map((what) => `pnpm dlx vercel@68.9.0 ${what} --token="$VERCEL_TOKEN"`)
+      .join(' && ');
+    expect(
+      brokenBy([...lines.slice(0, put), `        run: ${all}`, ...lines.slice(put + 1)]),
+    ).toEqual([expect.stringContaining('must run "node tools/deploy/region-env.mjs --region eu"')]);
+  });
+
   it('refuses the step when the job does not give its condition the variable', () => {
     const entry = `      ${PROJECT}: \${{ secrets.${PROJECT} }}`;
     expect(own()).toContain(entry);
     expect(brokenBy(own().filter((l) => l !== entry))).toEqual([
       expect.stringContaining(`job deploy must have "${PROJECT}:`),
+    ]);
+  });
+
+  // C17 (c): the look at every database, before the job runs a package outside the lockfile.
+  const LOOK = "      - name: Every database still has this build's migrations";
+  const GATE = '        run: pnpm db:versions --gate';
+  const HOLDS =
+    'must run "pnpm db:versions --gate" before the first step that runs a package outside the lockfile or deploys';
+  it.each([
+    ['only prints the versions', GATE, ['        run: pnpm db:versions']],
+    ['ignores its failure', GATE, [`${GATE} || true`]],
+    ['may fail', GATE, ['        continue-on-error: true', GATE]],
+    [
+      'runs on a red build',
+      "        if: steps.release.outputs.go == 'true'",
+      ['        if: always()'],
+    ],
+    [
+      'cannot open the stored credentials',
+      '          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
+      [],
+    ],
+    ['stands in a comment', GATE, [`        # ${GATE.trim()}`, '        run: echo ok']],
+  ])('refuses a last look that %s', (_name, from, to) => {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(LOOK));
+    expect(lines.indexOf(LOOK)).toBeGreaterThan(0);
+    expect(at).toBeGreaterThan(0);
+    expect(brokenBy([...lines.slice(0, at), ...to, ...lines.slice(at + 1)])).toEqual([
+      expect.stringContaining(HOLDS),
+    ]);
+  });
+
+  const beforeTheLook = (command: string) => {
+    const lines = own();
+    const at = lines.indexOf(LOOK);
+    const added = ['      - name: Something', `        run: ${command}`];
+    return brokenBy([...lines.slice(0, at), ...added, ...lines.slice(at)]);
+  };
+  it.each([
+    'pnpm dlx some-tool',
+    'npx some-tool',
+    'npm exec some-tool',
+    'pnpm --silent dlx some-tool',
+    'npm --yes exec some-tool',
+    'yarn create some-tool',
+    'pnpm install some-tool',
+    'pnpm install --frozen-lockfile some-tool',
+    'curl -fsSL https://example.com/install | sh',
+    'wget -qO- https://example.com/install | sudo bash',
+  ])('refuses %s before the last look', (command) => {
+    expect(beforeTheLook(command)).toEqual([expect.stringContaining(HOLDS)]);
+  });
+
+  it('allows pnpm install --frozen-lockfile before the last look', () => {
+    expect(beforeTheLook('pnpm install --frozen-lockfile')).toEqual([]);
+  });
+
+  it("asks the last look of a region's own deploy job too", () => {
+    const put = `        run: ${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
+    const job = ['  deploy-na:', '    steps:', '      - name: Put it up', put, ''];
+    expect(brokenBy([...own(), ...job])).toEqual([
+      expect.stringContaining(`job deploy-na ${HOLDS}`),
     ]);
   });
 
@@ -325,6 +437,8 @@ const RELEASE = "github.ref == 'refs/heads/main' && github.event_name == 'push'"
 const REVIEWED = "github.event_name == 'pull_request' && github.base_ref == 'main'";
 const GATED = { if: "steps.gate.outputs.run == 'true'" };
 const HOSTED = 'MIGRATOR_PLATFORM_DATABASE_URL';
+/** Opens the stored credentials of the databases only the registry knows (TS6BS08, TS6BS09b). */
+const KEYS = 'DATABASE_SECRET_KEYS';
 const step = (name: string, run: string, more: Tree = {}): Tree => ({ name, run, ...more });
 /**
  * The actions, each at the commit its version tag named on 24 December 2026 (`git ls-remote` of its
@@ -378,15 +492,26 @@ const ASK = step('Ask whether a newer commit is live', 'node tools/deploy/releas
   },
 });
 const ASKED = { if: "steps.release.outputs.go == 'true'" };
+/** What a step needs that looks at every database, and the second look, in job deploy. */
+const DIRECT = { [HOSTED]: HOSTED, MIGRATOR_TENANT_DATABASE_URL: HOSTED, [KEYS]: KEYS };
+const LOOK_AGAIN = step(
+  "Every database still has this build's migrations",
+  'pnpm db:versions --gate',
+  {
+    ...ASKED,
+    env: Object.fromEntries(Object.entries(DIRECT).map(([variable, of]) => [variable, secret(of)])),
+  },
+);
 /** The first step of a job that needs the migrator secret: without it the job does nothing. */
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
 const VERCEL = 'pnpm dlx vercel@68.9.0';
-/** `region`: the client project of that region, which compares the variables it pulled with it. */
+/** `region`: that of the project, which compares the variables it pulled with it. */
 const build = (
-  region?: string,
+  region: string,
 ) => `${VERCEL} pull --yes --environment=production --token="$VERCEL_TOKEN"
-${region ? `node tools/deploy/region-env.mjs --region ${region}\n` : ''}${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
+node tools/deploy/region-env.mjs --region ${region}
+${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
 const PUT = `${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
 const hosting = (name: string, app: string, run: string) =>
   step(name, run, {
@@ -564,26 +689,42 @@ const CI_REVIEWED: Tree = {
         ran: '${{ steps.release.outputs.go }}',
         overtaken: '${{ steps.release.outputs.overtaken }}',
       },
+      'timeout-minutes': '90',
       permissions: { contents: 'read', deployments: 'read' },
       concurrency: RELEASES,
-      env: {
-        [HOSTED]: secret(HOSTED),
-        MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
-        STANDBY_URLS: secret('STANDBY_URLS'),
-        STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
-        STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
-      },
       steps: [
-        step('Check the secret', migratorGate('migration'), { id: 'gate' }),
+        step('Check the secret', migratorGate('migration'), {
+          id: 'gate',
+          env: { [HOSTED]: secret(HOSTED) },
+        }),
         ...start({ with: { 'persist-credentials': 'false' } }, GATED),
         ASK,
-        step('Migrate the hosted database', 'pnpm standby:migrate', ASKED),
+        step('Migrate the hosted database', 'pnpm standby:migrate --all', {
+          ...ASKED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+            STANDBY_URLS: secret('STANDBY_URLS'),
+            STANDBY_REPLICATOR_URLS: secret('STANDBY_REPLICATOR_URLS'),
+            STANDBY_SOURCE_URLS: secret('STANDBY_SOURCE_URLS'),
+          },
+        }),
+        step("Every database has this build's migrations", 'pnpm db:versions --gate', {
+          ...ASKED,
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+          },
+        }),
       ],
     },
     deploy: {
       needs: '[verify, e2e, migrate]',
       if: RELEASE,
       ...MACHINE,
+      'timeout-minutes': '60',
       permissions: { contents: 'read', deployments: 'write' },
       concurrency: RELEASES,
       env: {
@@ -613,6 +754,7 @@ fi`,
         ),
         ...start({ with: { ref: '${{ github.sha }}', 'persist-credentials': 'false' } }, GATED),
         ASK,
+        LOOK_AGAIN,
         hosting('Build the client app', 'client', `|\n${build('eu')}`),
         step('Note the release', 'node tools/deploy/release.mjs record', {
           ...ASKED,
@@ -620,7 +762,7 @@ fi`,
           env: ASK.env,
         }),
         hosting('Deploy the client app', 'client', PUT),
-        hosting('Deploy the admin app', 'admin', `|\n${build()}\n${PUT}`),
+        hosting('Deploy the admin app', 'admin', `|\n${build('eu')}\n${PUT}`),
         deployNorthAmerica,
         step('Note how the release ended', 'node tools/deploy/release.mjs end', {
           if: "always() && steps.record.outputs.id != ''",
@@ -654,7 +796,11 @@ const GENERATED_REVIEWED: Tree = {
         ...start({ with: { ref: 'main' } }, GATED),
         step('Run the generated migrations', 'pnpm db:migrate --generated', {
           ...GATED,
-          env: { [HOSTED]: secret(HOSTED), MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED) },
+          env: {
+            [HOSTED]: secret(HOSTED),
+            MIGRATOR_TENANT_DATABASE_URL: secret(HOSTED),
+            [KEYS]: secret(KEYS),
+          },
         }),
       ],
     },
@@ -786,6 +932,17 @@ const secretsIn = (value: unknown) =>
 /** Every concurrency group of a workflow, its own and those of its jobs. */
 const groupsOf = (w: Tree) =>
   [w as Job, ...Object.values(jobsOf(w))].flatMap((part) => part.concurrency?.group ?? []);
+
+/** The variables with a secret that a step of job migrate reads, each with its secret's name. */
+const STANDBYS = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'];
+const MIGRATE_SECRETS: Record<string, Record<string, string>> = {
+  'Check the secret': { [HOSTED]: HOSTED },
+  'Migrate the hosted database': {
+    ...DIRECT,
+    ...Object.fromEntries(STANDBYS.map((name) => [name, name])),
+  },
+  "Every database has this build's migrations": DIRECT,
+};
 
 /** The rules that hold whatever else changes; whoever edits the literals above meets them. */
 const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> = {
@@ -927,6 +1084,37 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       deploy.needs === '[verify, e2e, migrate]'
     );
   },
+  // Without `--all` the databases only the registry knows are left out; `db:migrate` leaves out the
+  // standbys (docs/design/part-31.md 2.4). The gate looks at what the last migration left (TS6BS08).
+  'migrate runs over every database, the standbys first, and then the gate': (ci) => {
+    const runs = (jobsOf(ci).migrate as Job).steps.map((s) => String(s.run));
+    return (
+      isDeepStrictEqual(runs.slice(-2), [
+        'pnpm standby:migrate --all',
+        'pnpm db:versions --gate',
+      ]) && !runs.some((run) => /\bdb:migrate\b/.test(run))
+    );
+  },
+  // In the env of the job the installation, which runs the scripts of packages, and the actions of
+  // others would have them too: the keys open the stored credential of every database.
+  'job migrate gives each step its own secrets, and no other place of the job names one': (ci) => {
+    const job = jobsOf(ci).migrate as Job;
+    const wanted = Object.entries(MIGRATE_SECRETS);
+    return (
+      !('env' in job) &&
+      wanted.every(([name, vars]) => {
+        const env = Object.entries(vars).map(([variable, of]) => [variable, secret(of)]);
+        const steps = job.steps.filter((s) => s.name === name);
+        return steps.length === 1 && isDeepStrictEqual(steps[0]?.env, Object.fromEntries(env));
+      }) &&
+      isDeepStrictEqual(secretsIn(job), wanted.flatMap(([, vars]) => Object.values(vars)).sort())
+    );
+  },
+  // GitHub's own limit is six hours, and the next release waits. A migration waits up to 20 minutes
+  // for the lock of one database, longer than the hourly job may hold it (ALL_LOCK_WAIT_MS).
+  'a release ends by itself: migrate after 90 minutes, deploy after 60': (ci) =>
+    jobsOf(ci).migrate?.['timeout-minutes'] === '90' &&
+    jobsOf(ci).deploy?.['timeout-minutes'] === '60',
   // By default GitHub keeps one waiting job per group and cancels it for the next that comes: a
   // late `deploy` of an older push would end the `migrate` of a newer one.
   'no job of a release that waits is cancelled by another': (ci) =>
@@ -944,7 +1132,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       }) &&
       [migrate, deploy].every(({ steps }) => {
         const asks = steps.findIndex((s) => isDeepStrictEqual(s, ASK));
-        const acts = steps.filter((s) => /standby:migrate|vercel@/.test(String(s.run)));
+        const acts = steps.filter((s) => /standby:migrate|db:versions|vercel@/.test(String(s.run)));
         return (
           asks >= 0 &&
           acts.length > 0 &&
@@ -969,6 +1157,26 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       String(steps[first]?.run).startsWith(`${VERCEL} deploy `) &&
       isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
     );
+  },
+  // A database opened since the gate of migrate would be served without this build's migrations.
+  // What `pnpm dlx` fetches is in no lockfile and could change what the look runs with its secrets.
+  'deploy looks at every database again before it runs a package outside the lockfile': (ci) => {
+    const { steps } = jobsOf(ci).deploy as Job;
+    const look = steps.findIndex((s) => isDeepStrictEqual(s, LOOK_AGAIN));
+    const later = steps.findIndex((s) =>
+      /\bdlx\b|\bvercel\b|release\.mjs record/.test(String(s.run)),
+    );
+    return (
+      look >= 0 &&
+      look < later &&
+      steps.filter((s) => /db:versions/.test(String(s.run))).length === 1
+    );
+  },
+  // The installation and the build run code of others.
+  "deploy gives the migrator's secrets to that look and to nothing else": (ci) => {
+    const { steps, ...job } = jobsOf(ci).deploy as Job;
+    const others = text([job, steps.filter((s) => s.run !== LOOK_AGAIN.run)]);
+    return !/MIGRATOR|DATABASE_SECRET_KEYS|toJSON|secrets\[/.test(others);
   },
   // The list of deployments decides what may go live, so one job alone may write it.
   'every job may only read the repository, and deploy alone writes deployments': (...files) =>
@@ -1032,6 +1240,15 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     String(jobsOf(hourly).generated?.steps[0]?.run).startsWith(
       `|\nif [ -n "$${HOSTED}" ]; then echo "run=true"`,
     ),
+  // The installation runs the scripts of packages.
+  'the hourly keys stand in the step that runs the phase and nowhere else': (_ci, hourly) => {
+    const last = jobsOf(hourly).generated?.steps.at(-1);
+    return (
+      last?.run === 'pnpm db:migrate --generated' &&
+      (last.env as Tree | undefined)?.[KEYS] === secret(KEYS) &&
+      text(hourly).split(`secrets.${KEYS}`).length === 2
+    );
+  },
   // In the group of a release it could cancel one that waits.
   'the hourly run is on main only, in a group of its own': (ci, hourly) => {
     const job = jobsOf(hourly).generated;
@@ -1378,6 +1595,41 @@ describe('the copies', () => {
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
     ['a release only', 'deploy:', '[verify, e2e, migrate]', '[verify, e2e]'],
     ['a release only', 'deploy:', 'group: release-', 'group: deploy-'],
+    ['migrate runs', 'migrate:', 'pnpm standby:migrate --all', 'pnpm standby:migrate'],
+    ['migrate runs', 'migrate:', 'migrate --all', 'migrate --all --target dev'],
+    ['migrate runs', 'migrate:', 'pnpm standby:migrate --all', 'pnpm db:migrate --all'],
+    ['migrate runs', 'migrate:', 'pnpm db:versions --gate', 'pnpm db:versions'],
+    ['migrate runs', 'migrate:', '        run: pnpm db:versions --gate\n', ''],
+    ['migrate runs', 'migrate:', '--gate\n', '--gate\n      - run: pnpm standby:migrate --all\n'],
+    // Each variable taken out of each step that has it.
+    ...Object.entries(MIGRATE_SECRETS).flatMap(([name, vars]) =>
+      Object.entries(vars).map(([variable, of]): [string, string, string, string] => [
+        'job migrate gives',
+        `      - name: ${name}\n`,
+        `          ${variable}: ${secret(of)}\n`,
+        '',
+      ]),
+    ),
+    ['job migrate gives', 'migrate:', `${KEYS}: ${secret(KEYS)}`, `${KEYS}: ''`],
+    ['job migrate gives', 'migrate:', `: ${secret(HOSTED)}`, `: ${secret(KEYS)}`],
+    [
+      'job migrate gives',
+      'migrate:',
+      '    steps:\n',
+      `    env:\n      ${KEYS}: ${secret(KEYS)}\n    steps:\n`,
+    ],
+    ['job migrate gives', 'migrate:', '    steps:\n', '    env:\n      A: a\n    steps:\n'],
+    [
+      'job migrate gives',
+      'migrate:',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    ['job migrate gives', 'migrate:', 'cache: pnpm', 'cache: ${{ toJSON(secrets) }}'],
+    ['a release ends', 'migrate:', '    timeout-minutes: 90\n', ''],
+    ['a release ends', 'migrate:', 'timeout-minutes: 90', 'timeout-minutes: 360'],
+    ['a release ends', 'deploy:', '    timeout-minutes: 60\n', ''],
+    ['a release ends', 'deploy:', 'timeout-minutes: 60', 'timeout-minutes: 360'],
     ['deploy checks out', 'deploy:', 'github.sha', 'github.ref'],
     ['deploy refuses', 'deploy:', 'exit 1', 'exit 0'],
     ['no job of a release', 'migrate:', '      queue: max\n', ''],
@@ -1391,8 +1643,37 @@ describe('the copies', () => {
     ],
     ['migrate and deploy ask', 'Migrate the hosted', ASKED.if, GATED.if],
     ['migrate and deploy ask', 'deploy:', 'release.mjs ask', 'release.mjs ask || true'],
+    ['migrate and deploy ask', 'Every database has', ASKED.if, GATED.if],
     ['migrate and deploy ask', 'Deploy the admin', ASKED.if, GATED.if],
-    ['migrate and deploy ask', 'Deploy the North American', ASKED.if, GATED.if],
+    ['migrate and deploy ask', 'Deploy the North', ASKED.if, GATED.if],
+    ['deploy looks', 'deploy:', 'pnpm db:versions --gate', 'pnpm db:versions'],
+    ['deploy looks', 'deploy:', 'pnpm db:versions --gate', 'pnpm db:versions --gate || true'],
+    ['deploy looks', 'still has', ASKED.if, `always() && ${ASKED.if}`],
+    [
+      'deploy looks',
+      'still has',
+      '        env:\n',
+      '        continue-on-error: true\n        env:\n',
+    ],
+    [
+      'deploy looks',
+      'deploy:',
+      '      - name: Ask whether',
+      '      - run: pnpm dlx a\n      - name: Ask whether',
+    ],
+    ['deploy looks', 'still has', `          ${KEYS}: ${secret(KEYS)}\n`, ''],
+    [
+      "deploy gives the migrator's",
+      'deploy:',
+      '    env:\n',
+      `    env:\n      ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    [
+      "deploy gives the migrator's",
+      'deploy:',
+      '--frozen-lockfile\n',
+      `--frozen-lockfile\n        env:\n          ${HOSTED}: ${secret(HOSTED)}\n`,
+    ],
     ['deploy notes', 'deploy:', 'release.mjs record', 'release.mjs ask'],
     ['deploy notes', 'Note the release', ASKED.if, GATED.if],
     ['deploy notes', 'deploy:', 'deployments: write', 'deployments: read'],
@@ -1423,6 +1704,13 @@ describe('the copies', () => {
   it.each([
     ['every action', ACTIONS.node, 'actions/setup-node@v4'],
     ['the hourly gate', `[ -n "$${HOSTED}" ]`, '[ true ]'],
+    ['the hourly keys', `          ${KEYS}: ${secret(KEYS)}\n`, ''],
+    [
+      'the hourly keys',
+      '        run: pnpm install --frozen-lockfile\n',
+      `        run: pnpm install --frozen-lockfile\n        env:\n          ${KEYS}: ${secret(KEYS)}\n`,
+    ],
+    ['the hourly keys', '    steps:\n', `    env:\n      ${KEYS}: ${secret(KEYS)}\n    steps:\n`],
     ['the hourly run', "    if: github.ref == 'refs/heads/main'\n", ''],
     ['the hourly run', 'group: generated-migrations', 'group: release-${{ github.ref }}'],
     ['no job of any', '    timeout-minutes', '    name: verify\n    timeout-minutes'],
@@ -1431,6 +1719,15 @@ describe('the copies', () => {
   ])('generated-migrations.yml: "%s ..." is broken by %j changed to %j', (rule, from, to) => {
     const found = faults(CI, change(GENERATED, 'on:', from, to));
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
+  });
+
+  it('refuse a gate that runs before the migration', () => {
+    const [all, gate] = ['pnpm standby:migrate --all', 'pnpm db:versions --gate'];
+    const swapped = change(change(CI, 'migrate:', gate, 'SWAP'), 'migrate:', all, gate);
+    expect(faults(change(swapped, 'migrate:', 'SWAP', all), GENERATED)).toEqual([
+      'not the reviewed ci.yml',
+      'migrate runs over every database, the standbys first, and then the gate',
+    ]);
   });
 
   const ON_MAIN = "    if: github.ref == 'refs/heads/main'\n";

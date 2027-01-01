@@ -50,6 +50,7 @@ import {
   txTime,
 } from './computed.ts';
 import { type LockedRow, lockParents, lockWithParents, stateColumns } from './document-locks.ts';
+import type { DocumentStatus } from './document-state.ts';
 import { defaultEntityIn, type LegalEntity } from './entities.ts';
 import {
   checkEntityValues,
@@ -81,6 +82,7 @@ import {
   forCaller,
   hasTableDefaults,
   parentIn,
+  parentStates,
   refusePosted,
   refuseSystemRows,
   tableDefaults,
@@ -507,10 +509,20 @@ export function locked(
   action: WriteAction,
   moveTo: () => string | null | undefined = () => undefined,
 ) {
-  const state: { raw?: LockedRow; read?: ReadAccess; access?: WriteAccess } = {};
+  const state: {
+    raw?: LockedRow;
+    read?: ReadAccess;
+    access?: WriteAccess;
+    /** The state of the document, or of those a line leaves and enters; set by `refuseFixed`. */
+    documents?: (DocumentStatus | undefined)[];
+  } = {};
   const table = typedTableOf(type);
   /** A stored row as this caller may see it: without hidden fields (§3.4, §4.4). */
   const row = (raw: RawRow): RecordRow => toRow(type, raw, state.read as ReadAccess);
+  /** `document_posted` at `path` unless every document `refuseFixed` found is a draft. */
+  const allDrafts = (path: string): void => {
+    for (const status of state.documents ?? []) refusePosted(status, path);
+  };
   return {
     state,
     row,
@@ -530,16 +542,22 @@ export function locked(
       state.access = access;
     },
     /**
-     * Refuses a document that is not a draft and a line of one (records.md §6.9, §6.10), judged on
-     * the locked rows: after the permission checks of `authorize`, before the version rule.
+     * What is told before the input is judged of a document that is not a draft and of a line of
+     * one (records.md §6.9 to §6.11), on the locked rows and after the permission checks of
+     * `authorize`. `document_parent` whatever the version sent; `document_posted` only to who sent
+     * the stored version. Any other version goes on as on a draft: its refusals are those of a
+     * draft, and `allDrafts` stops the save that would be merged.
      */
-    async refuseFixed(tx: TenantWriteTx, path: string): Promise<void> {
+    async refuseFixed(tx: TenantWriteTx, path: string, sentVersion: unknown): Promise<void> {
       const raw = state.raw as LockedRow;
-      if (table?.document) refusePosted(raw.doc_status, path);
       const to = table?.parent ? moveTo() : undefined;
       const parents = [raw.doc_parent, ...(typeof to === 'string' ? [to] : [])];
-      await checkParents(ctx, tx, type, parents, path);
+      state.documents = table?.document
+        ? [raw.doc_status]
+        : await parentStates(ctx, tx, type, parents);
+      if (sentVersion === Number(raw.version)) allDrafts(path);
     },
+    allDrafts,
     /** The locked fields of the action; known once `authorize` passed. */
     locked(): ReadonlySet<string> {
       return (state.access as WriteAccess).locked;
@@ -604,7 +622,7 @@ export async function update(
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
     validate: async (tx) => {
-      await step.refuseFixed(tx, firstSent(input.values));
+      await step.refuseFixed(tx, firstSent(input.values), input.expectedVersion);
       const issues = expectedVersionIssues(input.expectedVersion);
       const result = validateValues(type, sentWithout(step.locked()), 'update');
       if (issues.length + result.issues.length > 0) {
@@ -631,6 +649,9 @@ export async function update(
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if ('stale' in plan) throw new ConflictError(step.row(before));
       if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
+      // Only now, of a save that would be merged: whatever refused it before said the same of a
+      // draft (records.md §6.9).
+      step.allDrafts(firstSent(input.values));
       // The `save` fields, computed on the row as it is written: the stored row with the patch
       // over it (after a merge, the merged row). Only changed values are written.
       let patch: ValuesPatch = plan.apply;
@@ -752,7 +773,7 @@ export async function remove(
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
     validate: async (tx) => {
-      await step.refuseFixed(tx, 'id');
+      await step.refuseFixed(tx, 'id', input.expectedVersion);
       const issues = expectedVersionIssues(input.expectedVersion);
       if (issues.length > 0) throw new ValidationError(issues);
     },

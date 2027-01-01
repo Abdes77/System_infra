@@ -42,7 +42,8 @@ export function classify(error: unknown, item: QueueItem): SendOutcome {
     ...(e.current ? { current: e.current } : {}),
     ...(e.fields ? { fields: e.fields } : {}),
     ...(e.reason ? { reason: e.reason } : {}),
-    ...(e.issues ? { issues: e.issues } : {}),
+    // What was refused of the change itself; a `QUERY_LIMIT` names an index, nothing of the change.
+    ...(e.issues && code !== 'QUERY_LIMIT' ? { issues: e.issues } : {}),
   };
   if (status === 429 || WAIT_CODES.has(code)) return { kind: 'wait', problem };
   if (code === 'CONFLICT') {

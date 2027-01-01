@@ -440,8 +440,8 @@ const hasTwice = (node: BlockNode): boolean => {
 function listedNode(stored: BlockNode, ground: Ground): BlockNode | null {
   // Only a form asks for a show-when condition, and without it would show the field in every case.
   const hidden = { ids: ground.unconditional, keys: new Set<string>() };
-  const node = stored.type === 'form' ? trimBlocks(stored, NO_ROLES, hidden) : stored;
-  if (node === null) return null;
+  const node = stored.type === 'form' ? trimBlocks(stored, NO_ROLES, hidden)?.root : stored;
+  if (node === undefined) return null;
   const block = entryOf(LINK_BLOCKS, node.type);
   if (block === undefined) return null;
   // A form for a new record. One without `mode` edits, and through a link only shows, its record.
@@ -491,7 +491,8 @@ const idsIn = (value: unknown): Set<string> =>
 /** Whether a value names something of `hidden`, as §5.9 has it for the parts of a node. */
 function names(value: unknown, hidden: Hidden): boolean {
   const settings = { value } as JsonObject;
-  return trimBlocks({ id: '', type: '', v: 1, settings }, NO_ROLES, hidden)?.settings !== settings;
+  const kept = trimBlocks({ id: '', type: '', v: 1, settings }, NO_ROLES, hidden);
+  return kept?.root.settings !== settings;
 }
 
 /** The blocks right under a node. */
@@ -571,8 +572,8 @@ function pageWithout(page: ResolvedPage, hidden: Hidden): ResolvedPage | null {
     return initial === undefined || !names(initial, hidden) ? variable : rest;
   });
   const head = pageHead({ ...page, vars }, hidden);
-  const root = trimBlocks(actionsJudged(page.root, hidden), NO_ROLES, hidden);
-  const kept = root === null ? null : settled(root);
+  const trimmed = trimBlocks(actionsJudged(page.root, hidden), NO_ROLES, hidden);
+  const kept = trimmed === null ? null : settled(trimmed.root);
   return head === null || kept === null
     ? null
     : { id: page.id, key: page.key, ...head, root: kept };

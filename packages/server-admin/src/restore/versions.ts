@@ -35,6 +35,7 @@ export const REMOVALS: Readonly<Record<string, string>> = {
   intake_projects: 'intake.project.remove',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
+  personal_pages: 'personal.changed',
   tax_registrations: 'finance.tax.registration.remove',
 };
 
@@ -59,6 +60,8 @@ export const EMPTY_FORMS: Readonly<
   // Of no country pack (`zz` is never a country), so it says nothing of the entity's own
   // (`rowOfPack`), and a save counts its version on.
   tax_entity_settings: { key: ['legal_entity_id'], empty: { pack_id: "'zz'" } },
+  // The columns' defaults are what an entity without a row reads (`defaults` of the settings).
+  invoicing_settings: { key: ['legal_entity_id'], empty: {} },
 };
 
 /**

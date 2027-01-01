@@ -44,6 +44,8 @@ export interface NamedId {
 
 export interface Named {
   ids: readonly NamedId[];
+  /** The members that say who pays (`PAYERS`), wherever they stand in the query or the body. */
+  payers: readonly string[];
   /** Something stands in the request that a platform might read and we cannot. */
   unreadable: boolean;
   /**
@@ -107,6 +109,24 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
   }),
 };
 
+/**
+ * What says who pays for an account, by its name in lower case without any other sign, since a server
+ * may read `invoice.group.id` as `invoice_group_id`. It is no object of anybody's: at our manager's
+ * door it is held against our configuration (`paysAs`), and no other call with our credential has one.
+ */
+const PAYERS: Readonly<Partial<Record<BuiltAdsPlatform, ReadonlySet<string>>>> = {
+  meta: new Set(
+    words('invoice invoicegroupid invoicingemails fundingid fundingsource io ponumber'),
+  ),
+  microsoft: new Set(
+    words(`paymentmethodid paymentmethodtype billtocustomerid soldtopaymentinstrumentid
+      backuppaymentinstrumentid`),
+  ),
+  tiktok: new Set(
+    words('paymentportfolioid portfolioid billinginfo billinggroupinfo billinggroupid budgetinfo'),
+  ),
+};
+
 /** How a member says that it holds an id: `campaign_id`, `ids`, `AdGroupIds`, but not `bid` or `valid`. */
 const ID_NAME = /(?:^|_)ids?$|(?<=[a-z])Ids?$|^(?:id|ID)s?$/;
 /** The same at Microsoft, which reads a member in any letter case. */
@@ -162,6 +182,7 @@ class Unreadable extends Error {}
 /** One look at one request. Any way in which it cannot be read ends it with `Unreadable`. */
 class Look {
   readonly ids: NamedId[] = [];
+  readonly payers: string[] = [];
   strange = false;
   private readonly platform: BuiltAdsPlatform;
   private place: NamedId['place'] = 'path';
@@ -236,6 +257,7 @@ class Look {
       if (name === null || decoded(rawName).includes('[')) throw new Unreadable();
       const value = decoded(rawValue.replaceAll('+', ' '));
       this.noteName(decoded(rawName).trim(), value, '');
+      this.notePayer(decoded(rawName), value);
       if (this.platform === 'linkedin') checkLists(name, rawValue);
       // A search word may begin like JSON; with a quoted member in it, it is JSON.
       if (/^\s*[[{]/.test(value) && (isJson(value) || value.includes('"')))
@@ -298,10 +320,20 @@ class Look {
     this.readCondition(entries);
     const inside = name === '' ? above : [...above, name];
     for (const [member, inner] of entries) {
+      // As in a query: `promoted_object[page_id]` hides its member in the brackets.
+      if (/\[|%5b/i.test(member)) throw new Unreadable();
       if (this.platform === 'linkedin') this.readMemberName(member, name);
       this.noteName(member, inner, name);
+      this.notePayer(member, inner);
       this.walk(inner, lower(member), inside);
     }
+  }
+
+  private notePayer(name: string, value: unknown): void {
+    const plain = lower(name).replace(/[^a-z0-9]/g, '');
+    // Microsoft's own answers write `PaymentMethodId` as null: nobody.
+    if (value === null && this.platform === 'microsoft') return;
+    if (PAYERS[this.platform]?.has(plain) === true) this.payers.push(name);
   }
 
   private noteName(member: string, value: unknown, parent: string): void {
@@ -536,10 +568,10 @@ export function named(platform: BuiltAdsPlatform, request: WireRequest): Named {
   const look = new Look(platform);
   try {
     look.read(request);
-    return { ids: look.ids, unreadable: false, strange: look.strange };
+    return { ids: look.ids, payers: look.payers, unreadable: false, strange: look.strange };
   } catch {
     // `Unreadable`, or a nesting too deep to walk: both are a request nobody can vouch for.
-    return { ids: look.ids, unreadable: true, strange: true };
+    return { ids: look.ids, payers: look.payers, unreadable: true, strange: true };
   }
 }
 
@@ -615,6 +647,8 @@ interface ManagerCall {
   target: { role: 'account' | 'identity'; always: boolean } | null;
   /** A tenant's own request can have the same method and path. */
   shared?: true;
+  /** It makes an account, for which the payer of our configuration is named. */
+  bills?: true;
 }
 
 const MANAGER_CALLS: readonly ManagerCall[] = [
@@ -636,6 +670,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'POST',
     path: 'graph.facebook.com/v27.0/{manager}/adaccount',
     target: null,
+    bills: true,
   },
   {
     platform: 'meta',
@@ -674,6 +709,7 @@ const MANAGER_CALLS: readonly ManagerCall[] = [
     method: 'POST',
     path: 'business-api.tiktok.com/open_api/v1.3/bc/advertiser/create/',
     target: null,
+    bills: true,
   },
   {
     // All accounts of our Business Center, or the balance of the one that is named.
@@ -887,6 +923,11 @@ export type AccountCheck =
       /** Our manager's own id at the platform. */
       manager: string;
       accountOf: string | null;
+      /**
+       * Who pays for the accounts below our manager, as its row has it; null when nobody is
+       * configured. Left out, a call that makes an account at Meta or TikTok is refused.
+       */
+      billingId?: string | null;
     };
 
 export type AccountRefusal =
@@ -894,6 +935,7 @@ export type AccountRefusal =
   | 'account_of' // `accountOf` says another account
   | 'other_account'
   | 'other_manager'
+  | 'other_billing' // who pays is not the one of our configuration, or is named where nobody is
   | 'other_object' // an object or identity that is not in `objects.ids`, or is not owned
   | 'no_account' // it names no account, and no objects were given
   | 'objects_missing' // it names an identity or a Microsoft child or order, and no objects were given
@@ -927,7 +969,7 @@ export function checkAccount(input: AccountCheck): AccountAnswer {
   const at = addressParts(request.url);
   if (found.unreadable || at === null) return no('unreadable');
   const address = `${at.host}${at.path}`;
-  if (input.door === 'manager') return checkManager(input, found.ids, address);
+  if (input.door === 'manager') return checkManager(input, found, address);
   const { ourCenter } = input;
   const centers = centersAsked(platform, request);
   if (centers.some((id) => ourCenter === undefined || id === ourCenter || !CENTER.test(id)))
@@ -1118,14 +1160,50 @@ function managerIdOf(platform: BuiltAdsPlatform, row: AccountIds): string | null
   return row.parentExternalId;
 }
 
+/**
+ * The members of a new account's body that say who pays, exactly as the wires write our configured
+ * `billingId` (`createAccount` of `@erp/ads-wire-meta` and `@erp/ads-wire-tiktok`; `billing.test.ts`
+ * holds the two together); none when it is null.
+ */
+function payersOf(platform: BuiltAdsPlatform, billingId: string | null): Record<string, unknown> {
+  if (billingId === null) return {};
+  if (platform === 'tiktok') return { payment_info: { payment_portfolio_id: billingId } };
+  if (platform !== 'meta') return {};
+  if (!billingId.startsWith('group:')) return { invoice: true };
+  return { invoice: true, invoice_group_id: billingId.slice('group:'.length) };
+}
+
+/** Whether the body names the payer of our configuration where the platform reads it, and nobody else. */
+function paysAs(
+  request: WireRequest,
+  payers: readonly string[],
+  platform: BuiltAdsPlatform,
+  billingId: string | null,
+): boolean {
+  const expected = Object.entries(payersOf(platform, billingId));
+  if (payers.length !== expected.length) return false;
+  if (expected.length === 0) return true;
+  // One that cannot be read was refused before; a request without a body names nobody in it.
+  if (request.body === undefined) return false;
+  const body = Object(parsed(bodyText(request.body) ?? '')) as Record<string, unknown>;
+  return expected.every(
+    ([name, value]) =>
+      Object.hasOwn(body, name) && JSON.stringify(body[name]) === JSON.stringify(value),
+  );
+}
+
 function checkManager(
   input: Extract<AccountCheck, { door: 'manager' }>,
-  ids: readonly NamedId[],
+  { ids, payers }: Named,
   address: string,
 ): AccountAnswer {
   const { platform, request, manager, accountOf } = input;
   const call = managerCall(platform, request.method, address, manager);
   if (manager === '' || call === undefined) return no('not_listed');
+  const { billingId } = input;
+  if (call.bills && billingId === undefined) return no('other_billing');
+  if (!paysAs(request, payers, platform, call.bills ? (billingId ?? null) : null))
+    return no('other_billing');
   const open = ids.filter(({ id }) => id !== manager);
   for (const { role } of open) {
     if (role === call.target?.role) continue;

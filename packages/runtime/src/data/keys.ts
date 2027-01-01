@@ -101,7 +101,7 @@ export const printPreviewKey = (
 
 export const printEmailKey = (
   tenantId: string,
-  input: { pageId: string; recordId: string | null },
+  input: { pageId: string; recordId: string | null; lang: string | null; timeZone: string },
 ) => [...printKey(tenantId), 'email', input] as const;
 
 export const printOutputKey = (tenantId: string, outputId: string) =>
@@ -130,6 +130,28 @@ export const moneyContextKey = (tenantId: string) => [...moneyKey(tenantId), 'co
 
 export const moneyRatesKey = (tenantId: string) =>
   [...moneyKey(tenantId), 'rates', 'table'] as const;
+
+// Invoices (`invoicing.*`, `finance.tax.codes.list`): `['invoicing', tenantId, ...]`. Not under
+// `records`, so the device copy never stores them; the feed's "everything" reaches them.
+export const invoicingKey = (tenantId: string) => ['invoicing', tenantId] as const;
+
+export const calculationPrefix = (tenantId: string) =>
+  [...invoicingKey(tenantId), 'calculation'] as const;
+
+export const calculationKey = (tenantId: string, documentId: string) =>
+  [...calculationPrefix(tenantId), documentId] as const;
+
+export const paymentsPrefix = (tenantId: string) =>
+  [...invoicingKey(tenantId), 'payments'] as const;
+
+export const paymentsKey = (tenantId: string, documentId: string) =>
+  [...paymentsPrefix(tenantId), documentId] as const;
+
+export const taxCodesKey = (tenantId: string, legalEntityId: string, day: string | null) =>
+  [...invoicingKey(tenantId), 'taxCodes', legalEntityId, day] as const;
+
+export const invoicingSettingsKey = (tenantId: string, legalEntityId: string) =>
+  [...invoicingKey(tenantId), 'settings', legalEntityId] as const;
 
 // A data source's rows (`dataSources.rows`): `['dataSources', tenantId, dataSourceId, params]`,
 // so a tenant switch never reads the previous tenant's rows. Not under `records`: the device copy
@@ -175,16 +197,27 @@ function typeIdOf([root, , a, b]: QueryKey): unknown {
   return root === 'formulas' && a === 'computed' ? b : undefined;
 }
 
+/** The document whose figures or payments a key reads. */
+const documentIdOf = ([root, , kind, id]: QueryKey): unknown =>
+  root === 'invoicing' && (kind === 'calculation' || kind === 'payments') ? id : undefined;
+
 /**
  * Which other keys may hold the same thing as `key`, once the server refused it: every read of the
  * same record type (lists, records, totals, labels, timelines, computed values), the hits of the
- * search, and the printed views of a refused record; the names of people for one read of people.
+ * search, and the printed views, figures and payments of a refused record; the figures and payments
+ * of one document for either of the two; the names of people for one read of people.
  * Null when `key` stands alone.
  */
 export function sameSubject(key: QueryKey): ((other: QueryKey) => boolean) | null {
   const [root, tenantId, , kind, id] = key;
   if (root === SEARCH_KEY) return ([other]) => other === SEARCH_KEY;
   if (root === 'people') return (other) => other[0] === root && other[1] === tenantId;
+  if (root === 'invoicing') {
+    const documentId = documentIdOf(key);
+    return documentId === undefined
+      ? null
+      : (other) => other[1] === tenantId && documentIdOf(other) === documentId;
+  }
   const typeId = typeIdOf(key);
   if (typeId === undefined) return null;
   const recordId = root === 'records' && kind === 'record' ? id : undefined;
@@ -195,6 +228,7 @@ export function sameSubject(key: QueryKey): ((other: QueryKey) => boolean) | nul
       const input = other[3] as { recordId?: unknown } | undefined;
       return recordId !== undefined && input?.recordId === recordId;
     }
+    if (other[0] === 'invoicing') return recordId !== undefined && documentIdOf(other) === recordId;
     return typeIdOf(other) === typeId;
   };
 }

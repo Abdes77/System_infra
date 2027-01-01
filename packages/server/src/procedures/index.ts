@@ -26,6 +26,7 @@ import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { intake } from './intake/index.ts';
+import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -36,6 +37,7 @@ import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
+import { pages as ownPages } from './personal/pages.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalLinks } from './portal-links.ts';
 import { portalSettings } from './portal-settings.ts';
@@ -97,6 +99,7 @@ export const procedures = {
   assistantFiles,
   formulas,
   inbox,
+  invoicing,
   limits,
   schedule,
   knowledge,
@@ -108,6 +111,7 @@ export const procedures = {
   org,
   payments,
   people,
+  personal: { pages: ownPages },
   portalDomains,
   portalLinks,
   portalSettings,
