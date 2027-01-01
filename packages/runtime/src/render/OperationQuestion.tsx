@@ -69,6 +69,14 @@ const shownOf = (value: string): string => {
 const isBlank = (value: string): boolean =>
   /^[\s\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]*$/u.test(value);
 
+/** What is left of a name for the eye: two that are alike in this look the same. */
+const looks = (value: string): string =>
+  value
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 /** Whether a person can type the text from seeing it. */
 const isTypable = (value: string): boolean =>
   Array.from(value).length <= SHOWN && !/\p{C}|[^\S ]/u.test(value);
@@ -233,8 +241,11 @@ const ONCE = {
   networkMode: 'always',
 } as const;
 
-/** Names the ids in the args that say what theirs belong to. `but`: an arg that has a name already. */
-function useKnown({ entry, values }: Asked, own: OwnCache, nth: number, but: string | undefined) {
+/**
+ * Names the ids in the args that say what theirs belong to. `titled`: an arg that has its name from
+ * the title of its row; of a person the address is read all the same.
+ */
+function useKnown({ entry, values }: Asked, own: OwnCache, nth: number, titled?: string) {
   const { config } = useRuntime('OperationQuestion');
   const api = useRuntime('OperationQuestion').api as AskedApi;
   const { i18n } = useTranslation();
@@ -242,11 +253,14 @@ function useKnown({ entry, values }: Asked, own: OwnCache, nth: number, but: str
   const idsOf = (thing: CatalogueField['names']) => [
     ...new Set(
       Object.entries(entry.args).flatMap(([name, { names }]) =>
-        names === thing && name !== but && Object.hasOwn(values, name) ? idsIn(values[name]) : [],
+        names === thing && name !== titled && Object.hasOwn(values, name)
+          ? idsIn(values[name])
+          : [],
       ),
     ),
   ];
   const personIds = idsOf('person');
+  const isPersonTitled = titled !== undefined && entry.args[titled]?.names === 'person';
   const grants = own.getQueryData<PersonRights>(ME_KEY)?.grants;
   const mayList = grants?.manageMembers === true && api.members !== undefined;
 
@@ -268,7 +282,7 @@ function useKnown({ entry, values }: Asked, own: OwnCache, nth: number, but: str
   const members = useQuery({
     ...ONCE,
     queryKey: ['operationQuestion', nth, 'members'],
-    enabled: mayList && (personIds.length > 0 || idsOf('invitation').length > 0),
+    enabled: mayList && (isPersonTitled || personIds.length > 0 || idsOf('invitation').length > 0),
     queryFn: async () => {
       const answer = await ask(async () => api.members?.list());
       if (!answer) throw new Error('this client reads no members');
@@ -279,25 +293,25 @@ function useKnown({ entry, values }: Asked, own: OwnCache, nth: number, but: str
     },
   });
 
-  return (thing: NonNullable<CatalogueField['names']>, id: string): Known => {
+  return (thing: NonNullable<CatalogueField['names']>, id: string, title?: string): Known => {
     const unread: Known = { id, isUnread: true };
     if (thing === 'role') {
       const nameOf = ({ name }: (typeof config.roles)[number]) => pickText(name, i18n.language);
       const role = config.roles.find((one) => one.id === id);
       const name = role && nameOf(role);
       if (!name || isBlank(name)) return unread;
-      // Two roles may bear one name; then the id tells which.
-      const isAlone = config.roles.filter((one) => nameOf(one) === name).length === 1;
+      // Two roles may bear one name, or two that look the same; then the id tells which.
+      const isAlone = config.roles.filter((one) => looks(nameOf(one)) === looks(name)).length === 1;
       return { id, name, sure: isAlone ? undefined : id };
     }
     // Who may not read the members is told no address, and nothing is waited for.
-    if (members.isLoading || (thing === 'person' && people.isLoading)) {
+    if (members.isLoading || (thing === 'person' && title === undefined && people.isLoading)) {
       return { id, isLoading: true };
     }
     const address = members.data?.[thing].get(id);
     const email = address === undefined || isBlank(address) ? undefined : address;
     if (thing === 'invitation') return email === undefined ? unread : { id, name: email };
-    const name = people.data?.get(id);
+    const name = title ?? people.data?.get(id);
     if (name === undefined) return unread;
     return isBlank(name) ? { id, name: email } : { id, name, sure: email ?? id };
   };
@@ -428,6 +442,9 @@ const noRepeat = (event: KeyboardEvent) => {
   if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
 };
 
+/** Nobody reads the question in less: a key pressed before that was meant for the page. */
+const UNREAD_MS = 500;
+
 interface QuestionProps {
   asked: Asked;
   own: OwnCache;
@@ -451,6 +468,8 @@ function OperationQuestion({ asked, own, nth, onAnswer, onCloseAutoFocus }: Ques
   const cancel = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [typed, setTyped] = useState('');
+  /** Since when all of it can be read. */
+  const readableAt = useRef<number | undefined>(undefined);
 
   const idArg = entry.row?.idArg;
   const idOfRow = idArg !== undefined && Object.hasOwn(values, idArg) ? values[idArg] : undefined;
@@ -470,8 +489,8 @@ function OperationQuestion({ asked, own, nth, onAnswer, onCloseAutoFocus }: Ques
     const lines = (one: unknown, field = arg.field) =>
       linesOf(field, one, t, i18n.language).map(({ of, text }) => (
         <Fragment key={text}>
-          {of.map((label) => (
-            <Fragment key={label}>
+          {of.map((label, at) => (
+            <Fragment key={at}>
               <Foreign>{label}</Foreign>
               {': '}
             </Fragment>
@@ -482,7 +501,11 @@ function OperationQuestion({ asked, own, nth, onAnswer, onCloseAutoFocus }: Ques
     let things: Known[] = [];
     let drawn: ReactNode[];
     if (name === idArg && title !== undefined) {
-      things = [{ id: value as string, name: title, sure: value as string }];
+      const id = value as string;
+      // A person chose the name, and a colleague may bear it, too.
+      things = [
+        arg.names === 'person' ? known('person', id, title) : { id, name: title, sure: id },
+      ];
       drawn = things.map((thing) => <KnownThing key={thing.id} known={thing} />);
     } else if (arg.names && value !== null && !(Array.isArray(value) && value.length === 0)) {
       const thing = arg.names;
@@ -501,7 +524,7 @@ function OperationQuestion({ asked, own, nth, onAnswer, onCloseAutoFocus }: Ques
 
   const ofRow = sent.find(({ name }) => name === idArg);
   const named = ofRow?.things.length === 1 ? ofRow.things[0] : undefined;
-  const who = !ofRow ? null : title !== undefined ? (
+  const who = !ofRow ? null : title !== undefined && ofRow.arg.names !== 'person' ? (
     <Foreign>{title}</Foreign>
   ) : named ? (
     <KnownThing known={named} />
@@ -523,9 +546,17 @@ function OperationQuestion({ asked, own, nth, onAnswer, onCloseAutoFocus }: Ques
     : (preview.waits ?? (isTyped ? undefined : 'modules:question.typeFirst'));
 
   const isDanger = confirm?.tone === 'danger';
+  if (isReading || preview.waits !== undefined) readableAt.current = undefined;
+  else readableAt.current ??= performance.now();
   const answer = (event: MouseEvent) => {
-    // The second click of a double click on the page's button is no answer either.
-    if (waits === undefined && event.detail < 2) onAnswer(true);
+    if (waits !== undefined) return;
+    // No answer either: the second click of a double click on the page's button, and a key (a click
+    // without a count) pressed twice in the page, as in a form that runs this once it is saved.
+    const isOfPage =
+      event.detail === 0
+        ? performance.now() - (readableAt.current ?? Number.POSITIVE_INFINITY) < UNREAD_MS
+        : event.detail > 1;
+    if (!isOfPage) onAnswer(true);
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onAnswer(false))}>

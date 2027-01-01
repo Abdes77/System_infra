@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearRuntimeCache } from '../../src/data/cache.ts';
 import { WINDOW_CLASS } from '../../src/render/window-class.ts';
 import { deferred, FakeApiError } from '../data/helpers.tsx';
-import { button, click, i18n, node, settle } from '../render/helpers.tsx';
+import { button, click as clickOn, i18n, node, settle } from '../render/helpers.tsx';
 import {
   blocks,
   type Drawn,
@@ -139,6 +139,8 @@ const ROLES = [
   { id: 'r-view', key: 'view', name: { en: 'Viewer' } },
   { id: 'r-twin1', key: 'twin1', name: { en: 'Twin' } },
   { id: 'r-twin2', key: 'twin2', name: { en: 'Twin' } },
+  { id: 'r-like1', key: 'like1', name: { en: 'Sales team' } },
+  { id: 'r-like2', key: 'like2', name: { en: 'Sales  team\u200b ' } },
 ] as ResolvedRole[];
 const LONG = 'x'.repeat(5000);
 const PEOPLE: Record<string, [name: string, email: string]> = {
@@ -173,6 +175,8 @@ beforeEach(() => {
   shown = messages();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error');
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
 });
 afterEach(async () => {
   await drawn?.app.unmount();
@@ -220,6 +224,14 @@ function runs(entry: CatalogueOperation, args: object, opts?: Parameters<Drawn['
   // In an object, so that the question is not waited for with its outcome.
   return { outcome: (drawn as Drawn).block(entry.name, { ...args }, opts) };
 }
+
+/** How far the clock is ahead: nobody waits in these tests for a person who reads. */
+let ahead = 0;
+/** A click of somebody who has read what stands there. */
+const click = (on: Parameters<typeof clickOn>[0]) => {
+  ahead += 1000;
+  return clickOn(on);
+};
 
 const until = (what: () => void) => vi.waitFor(what);
 const win = () => document.querySelector<HTMLElement>('[data-slot="operation-question"]');
@@ -367,6 +379,12 @@ describe('a button labelled "Open" that removes a member', () => {
     ]);
   });
 
+  it('tells two roles apart whose names only look the same', async () => {
+    await draw(SET_ROLES, { userId: 'u-eve', roleIds: ['r-like1', 'r-like2'] });
+    await press();
+    expect(entries()).toEqual(['Sales team (r-like1)', 'Sales  team\u200b  (r-like2)']);
+  });
+
   it('takes no name from the event, whosever row it carries', async () => {
     const payload = { id: 'u-eve', name: 'Eve', title: 'Eve', userId: 'u-eve' };
     await draw(REMOVE, { userId: 'u-ada' }, { payload });
@@ -492,21 +510,40 @@ describe('who a person is', () => {
 
 describe('the title of the row', () => {
   const ROW: ModuleRow = viewRow('u-ada', { name: 'Ada of the list' });
-  const ask = async (row: ModuleRow, view?: string) => {
-    await draw(REMOVE, {}, { server: viewServer([TEAM]) });
+  const ask = async (
+    row: ModuleRow,
+    view?: string,
+    { entry = REMOVE, mayList = true }: { entry?: CatalogueOperation; mayList?: boolean } = {},
+  ) => {
+    await draw(entry, {}, { server: viewServer([TEAM]), mayList });
     // The catalogue of the views is there, as on a page that shows one.
     await act(async () => void blocks.get('home')?.view('team.all'));
     await until(() => expect(blocks.get('home')?.view('team.all')).not.toBeNull());
-    runs(REMOVE, { userId: 'u-ada' }, { row, ...(view ? { view } : {}) });
+    const idArg = entry.row?.idArg as string;
+    runs(entry, { [idArg]: 'u-ada' }, { row, ...(view ? { view } : {}) });
     await act(async () => {});
     await stands();
   };
 
   it('names it when the block says which view the row came from', async () => {
     await ask(ROW, 'team.all');
-    expect(title()).toBe('Remove Ada of the list?');
-    expect(rows()).toEqual([['Member', 'Ada of the list (u-ada)']]);
+    // A person chose that name, and a colleague may bear it: what nobody chooses stands beside it.
+    expect(title()).toBe('Remove Ada of the list (ada@example.com)?');
+    expect(rows()).toEqual([['Member', 'Ada of the list (ada@example.com)']]);
     expect(people).not.toHaveBeenCalled();
+  });
+
+  it('has the id beside a person whose address this person may not read', async () => {
+    await ask(ROW, 'team.all', { mayList: false });
+    expect(title()).toBe('Remove Ada of the list (u-ada)?');
+    expect(members).not.toHaveBeenCalled();
+  });
+
+  it('names a thing no lookup knows, with its id in the row below', async () => {
+    await ask(ROW, 'team.all', { entry: ARCHIVE });
+    expect(textOf()).toBe('This will be done for Ada of the list');
+    expect(rows()).toEqual([['Thing', 'Ada of the list (u-ada)']]);
+    expect(members).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -655,6 +692,21 @@ describe('what is sent', () => {
     expect(sent()).toEqual([['things.all.procedure', { ...values, typed: 'typed by hand' }]]);
   });
 
+  it('shows each entry of a value whose parts bear one label', async () => {
+    const thing = (field: CatalogueField['field']) =>
+      ({
+        kind: 'object',
+        properties: [{ name: 'a', labelKey: 'confirmt:thing', helpKey: null, field }],
+      }) as const;
+    const entry = asked('nested', {
+      labelKey: 'confirmt:archive',
+      args: { it: { field: thing(thing(list)), labelKey: 'confirmt:note' } },
+    });
+    await draw(entry, { it: { a: { a: ['x', 'x'] } } });
+    await press();
+    expect(entries()).toEqual(['Thing: Thing: x', 'Thing: Thing: x']);
+  });
+
   it('shows a value that does not fit its field as it is', async () => {
     const args = { flag: 'yes, all', price: { amount: 1, currency: 'EUR', more: 2 }, role: 7 };
     const some = Object.keys(args);
@@ -786,6 +838,28 @@ describe('the answer', () => {
     expect(win()).toBeTruthy();
     expect(sent()).toEqual([]);
     await press2(1);
+    await closed();
+    await settle();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('a key pressed twice in the page is no yes, counted from when all of it can be read', async () => {
+    const answer = deferred<{ people: { id: string; name: string }[] }>();
+    people.mockImplementation(() => answer.promise);
+    const sent = await draw(SET_ROLES, { userId: 'u-ada', roleIds: ['r-admin'] });
+    await press();
+    expect(document.activeElement).toBe(inWin('Change roles'));
+    ahead += 1000;
+    await act(async () => answer.resolve({ people: [{ id: 'u-ada', name: 'Ada' }] }));
+    await settle();
+    expect(works('Change roles')).toBe(true);
+    // What the browser makes of Enter on a button: a click without a count.
+    await clickOn(inWin('Change roles'));
+    await settle();
+    expect(win()).toBeTruthy();
+    expect(sent()).toEqual([]);
+    ahead += 1000;
+    await clickOn(inWin('Change roles'));
     await closed();
     await settle();
     expect(sent()).toHaveLength(1);

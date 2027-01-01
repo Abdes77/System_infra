@@ -394,3 +394,9 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
+
+## Track TBLK3: the action runOperation
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TBLK3 | TBLK3S04 (review) | permissions: the question before an operation runs (`OperationQuestion.tsx`, `modules-run.ts`): can a page hide, shorten or skip it, can a name or a value mislead who reads it; reviewed on Opus at high effort by an agent that did not see the work, `autobuild/reports/TBLK3S04.review.md` (after the closing `autobuild/archive/TBLK3/reports/`) | git log --oneline --grep '^TBLK3S04' |
