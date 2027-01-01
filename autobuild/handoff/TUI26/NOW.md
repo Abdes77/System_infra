@@ -7,7 +7,9 @@ branch at 70b5259672 (draft pull request 311, which ours takes the place of). Ch
 - **First pull request (346): complete.** Code S01 to S03b, S04a, S05, with the browser walk (TUI26part1Walk.md), the Fable review (TUI26part1.review.md) and the reading of the joins with bundle 22 (TUI26bundle22.review.md). Main 20ffb91152 is merged (fd791e73ef). It goes into bundle 23 (about 05:30 UTC on 1 January), whose GitHub run is the proof: no run of our own (chain session, 00:49 UTC). Do not change the branch after the head is named, unless the chain session asks.
 - **S06 is built and reviewed** in a worktree and not in the branch: `.tmp/s06.patch` against d92b137a27, and the files in scratchpad/wt-s05. Bring it over when the first pull request is in main and `ab.mjs` issues S06 (only docs/DECISIONS.md joins by hand).
 - **Order of the second pull request:** S06, S04c, S04b, S07, S08. The build is PAUSED until the first is in main.
-- **Chain E's repairs 18** (orders 1308, 1311) touch `billing/events.ts` and `procedures/tenants.ts`: who lands second reads the tests of D15 against its debt clock. S04b keeps to its key `closing_end`.
+- **Chain E's repairs 18 are joined** (0b3d77875e, 2d3c716221; orders 1326, 1342), with main a2562ec47d. What the join broke between the two tracks is repaired (TUI26repairs18.md; migration 5997 in two files, so 5999 alone is free). The first readers' findings, all repaired: TUI26repairs18.review.md, which stays OPEN as written at 561b948cea. The same Opus reader read twice more: f0937c12f4, not yet (six findings repaired); 525aa82635, may land, five low ones, of which the audit row and the second try were repaired after it and read by nobody since. The changed clause of tenancy.md has its own fresh reader (TUI26clause.review.md).
+- Accepted as low: he goes on within the seconds in which the hourly part works, and an end comes back that he can take back; his mail up to an hour late; a cancellation in Stripe's own portal while a closing waits is mailed once that is settled. When the row `billing_notices_claim` changes next: write "is `billing.closing_end`" for "is the first".
+- S04b has only the workspaces closed BEFORE repairs 18 to end at Stripe; those closed since are ended by the closing. S04b's migration must be 5999 or a new number asked of the chain session.
 - T15D's S5b is in main and merged: S04a (`.tmp/s04a-part1.patch`) and S04b meet it in delete.ts, operations.ts, the staff contract and their tests.
 - For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 
@@ -18,7 +20,7 @@ branch at 70b5259672 (draft pull request 311, which ours takes the place of). Ch
 - Agreed by the chain session (17:06 UTC). The one Fable review (high) is started by us the moment the head is ready, no asking; then "ready", and the pull request goes to the head of the lane. Conditions, for the acceptance and for that review: (a) every mail, button and text the first part can reach leads to something that is there; (b) no text promises that data is kept longer: 90 days means at least 90, "after that it can be deleted".
 - Main's run puts nothing online today (its migrate and deploy jobs are skipped); going online belongs to the owner's conversation (993).
 - S05 is BUILT AND REVIEWED beside S03b in a worktree (scratchpad/wt-s05), not pushed: `.tmp/s05-build.patch`, then `.tmp/s05-review.patch`, brought over when `ab.mjs` issues S05 (each before its gate). First load 341.93 kB before it, 342.11 after. Open for the acceptance: axe, phone width, keyboard and focus in the running app.
-- Migration 5998 belongs to part 42. Ours: 5996, 5997, 5999.
+- Migration 5998 belongs to part 42. Ours and free: 5999.
 
 ## Rules that are easy to forget
 

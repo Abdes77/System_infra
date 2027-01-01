@@ -205,8 +205,11 @@ describe('while the end of a refused closing stands', () => {
   });
 
   it('a later day was set before, and he cancels: the day he confirmed stands, and nothing is charged past it', async () => {
-    const { ws } = await laterDay();
+    const { ws, own } = await laterDay();
     await ws.cancel();
+    expect(await ws.audits()).toMatchObject([
+      { before: { endsAt: new Date(own * 1000).toISOString() }, after: { endsAt: ws.day } },
+    ]);
     await ws.hourly();
     expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
     expect((await endOf(ws.tenantId)).endsAt?.toISOString()).toBe(ws.day);
@@ -237,6 +240,24 @@ describe('while the end of a refused closing stands', () => {
     expect(await crossed(ws, ws.cancel)).toMatchObject({ ending: [ws.id], running: [] });
     expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
     expect((await endOf(ws.tenantId)).endsAt?.toISOString()).toBe(ws.day);
+  });
+
+  it('and Stripe is silent when his end is put back: it is asked once more', async () => {
+    const ws = await workspace();
+    await ws.refusedClosing();
+    quiet();
+    let asked = 0;
+    const spy = onStripe('update', async (real) => {
+      asked += 1;
+      // 1: the hourly part, 2: his own press before it arrives, 3 and 4: his end is put back.
+      if (asked === 1) await ws.cancel();
+      return asked === 3 ? Promise.reject(noAnswer()) : real();
+    });
+    const goes = await goOnAfterOpening(ws.tenantId, [ws.id]);
+    spy.mockRestore();
+    expect(asked).toBe(4);
+    expect(goes).toMatchObject({ ending: [ws.id], running: [] });
+    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(true);
   });
 
   it('in that moment he goes on and cancels: his end stands; he cancels and goes on: none is set', async () => {

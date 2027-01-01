@@ -321,9 +321,9 @@ async function goOnOne(work: Work, id: string, done: GoesOn, byHim = false): Pro
   );
   if (!now) return;
   if (!byHim && isCurrent(now) && pressed(now) && pressed(now) !== pressed(seen)) {
-    const his = endsWithPeriod(now)
-      ? now
-      : await change(work, id, 'with_period', '', endsWithPeriod);
+    const put = () => change(work, id, 'with_period', '', endsWithPeriod);
+    // (Asked twice: nothing says afterwards that this end is missing, and he would be charged.)
+    const his = endsWithPeriod(now) ? now : await put().catch(put);
     if (his) done.ending.push(id);
     return;
   }
@@ -336,7 +336,7 @@ async function goOnOne(work: Work, id: string, done: GoesOn, byHim = false): Pro
  * The customer cancels (`end`) or takes that back (`go_on`) while the mark of a closing stands on `seen`, for the
  * undoing of a refused closing failed, say. From then on the end is his: nothing of a closing is left that a
  * later taking back would find. Answers the subscription as it is afterwards (null: it is over), and whether the
- * end it had was that of the closing; null, and no request, when there is no mark.
+ * end it had was that of the closing, with the day set before that one (`before`); null, and no request, when there is no mark.
  *   He cancels one that runs: its end stays and only the mark goes, also where another day had been set before the
  * closing: the day he read and confirmed is that of the closing. An end that is taken back, and that of one which
  * does not run (./cancel.ts sets its end anew), goes as at an opening.
@@ -346,19 +346,20 @@ export async function takeOver(
   seen: Stripe.Subscription,
   wanted: 'end' | 'go_on',
   deps: BillingDeps,
-): Promise<{ sub: Stripe.Subscription | null; wasOurs: boolean } | null> {
+): Promise<{ sub: Stripe.Subscription | null; wasOurs: boolean; before: Date | null } | null> {
   const mark = markOf(seen);
   if (!mark) return null;
   const work = workOf(tenantId, deps);
   const wasOurs = isItsEnd(seen, mark);
+  const before = mark.before === null ? null : new Date(mark.before * 1000);
   if (wanted === 'end' && isCurrent(seen)) {
     const press = { [PRESSED_MARK]: newId() };
     const his = await change(work, seen.id, 'as_it_is', '', (sub) => !markOf(sub), press);
-    return { sub: his, wasOurs };
+    return { sub: his, wasOurs, before };
   }
   const done: GoesOn = { takenBack: [], running: [], ending: [], closed: false };
   await goOnOne(work, seen.id, done, true);
-  return { sub: await look(work, seen.id), wasOurs };
+  return { sub: await look(work, seen.id), wasOurs, before };
 }
 
 /**

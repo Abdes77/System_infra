@@ -402,7 +402,7 @@ async function changeEnds(
   const add = (id: string) => void (set.includes(id) || set.push(id));
   const ended: string[] = [];
   const made = () => set.length + ended.length > 0;
-  /** The day it was cancelled to by him: an end that only a closing had set is none. */
+  /** The day it would have ended without the closing: an end that only a closing had set is none. */
   let was = before;
   /** `subs` without the ends and marks of a closing. */
   const his = async (of: Stripe.Subscription[]): Promise<Stripe.Subscription[]> => {
@@ -413,7 +413,7 @@ async function changeEnds(
       if (now) left.push(now);
       if (!taken?.wasOurs || !isCurrent(sub)) continue;
       add(sub.id);
-      if (day) was = null;
+      if (day) was = taken.before;
     }
     return left;
   };
