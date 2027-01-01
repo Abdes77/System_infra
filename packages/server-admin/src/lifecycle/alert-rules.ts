@@ -31,6 +31,9 @@
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
+//   restore_source_refused critical, tenant 300 s  a restore of the last 7 days whose stored reference
+//                                                 named a copy that is not its own: nothing it named
+//                                                 was read or deleted
 // and `billing_closed_charged` and `billing_end_left` of `closing.ts`, described there.
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
@@ -111,6 +114,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'closed',
   'source_unavailable',
   'source_failed',
+  'source_refused',
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',
@@ -544,6 +548,34 @@ export const DELETION_UNDONE_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** `restore_source_refused`: a run that ended counts this many days. */
+export const RESTORE_REFUSED_DAYS = 7;
+
+export const RESTORE_SOURCE_REFUSED_RULE: AlertRule = defineAlertRule({
+  code: 'restore_source_refused',
+  severity: 'critical',
+  subjectKind: 'tenant',
+  everySeconds: 300,
+  params: { tenantId: 'uuid', runId: 'uuid' },
+  async evaluate(ctx) {
+    const since = new Date(ctx.now.getTime() - RESTORE_REFUSED_DAYS * DAY_MS);
+    const rows = await authDb('admin').query<{ id: string; tenant_id: string }>(
+      `select r.id::text as id, r.tenant_id::text as tenant_id
+         from platform.tenant_restore_runs r
+        where (r.error_code = 'source_refused' or r.report ->> 'sourceRefused' = 'true')
+          and (r.finished_at is null or r.finished_at >= $1::timestamptz)
+          and ($2::uuid[] is null or r.tenant_id = any($2::uuid[]))
+        order by r.id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((row) => ({
+      key: `restore_source_refused:${row.id}`,
+      subjectId: row.tenant_id,
+      params: { tenantId: row.tenant_id, runId: row.id },
+    }));
+  },
+});
+
 /** The rules of the data lifecycle, in the order the part evaluates them. */
 export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   LIFECYCLE_FAILED_RULE,
@@ -557,6 +589,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_ADVERTISING_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
+  RESTORE_SOURCE_REFUSED_RULE,
   BILLING_CLOSED_CHARGED_RULE,
   BILLING_END_LEFT_RULE,
 ]);

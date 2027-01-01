@@ -5367,6 +5367,7 @@
       },
       "why": {
         "copy": "The copy of that moment could not be made.",
+        "source_refused": "The restore named a copy that is not its own, so that copy was not read. Do not start again before the platform's operator has looked at this run.",
         "setup": "Restoring is not set up correctly on the platform.",
         "tenant_absent": "This customer does not exist.",
         "tenant_absent_at": "This customer did not exist at that moment.",
@@ -5377,6 +5378,7 @@
         "no_owner_after": "The workspace would have no owner afterwards. If this was a restore, start it again and tick \"Give removed people their access back\". If it was a preview, choose another moment.",
         "replay_missing": "An erased person could come back, so the restore was refused.",
         "access_review_required": "The restore would change access in a way that its preview did not show. Make a new preview, read it and start again.",
+        "preview_used": "The customer was restored since this preview was made. Make a new preview, read it and start again.",
         "fault": "The restore stopped because of a fault. The platform's operator finds it under this run.",
         "feature_off": "Restoring was switched off for this customer while it ran.",
         "withId": "{{sentence}} ({{id}})",
