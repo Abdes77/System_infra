@@ -2,13 +2,20 @@
 // the numbers a family shares while signups run at once, an offer without an end, and the two functions of
 // a company: the record types of its offer (`tenant_offer_kinds`) and going on with the next one
 // (`tenant_take_offer`). The calls run as `erp_client` through `platformApi()` on connections of their
-// own, so the rows are committed; they are this file's own plans, offers and companies, removed at the end.
+// own, so the rows are committed. The database is this file's own: it holds drafts and offers without an
+// end, which staff's list of offers (`trials.offers.list`) cannot answer yet and would meet in the shared one.
 import { createHash } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
-import { commandEnv, platformUrlOf } from '../../src/env.ts';
+import { platformUrlOf } from '../../src/env.ts';
 import { platformApi } from '../../src/index.ts';
 import { dbUrlEnv, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
+
+const dbs = scratchDatabases('erp_offers_');
+let db: ScratchDb;
+const connected = <T>(role: 'client' | 'migrator', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  withConn(role, 'platform', fn, db.env);
 
 const RUN = uuid().replaceAll('-', '').slice(-10);
 const PLAN = `ofv_${RUN}`;
@@ -20,20 +27,18 @@ const address = (): string => `ofv.${uuid().slice(-12)}@example.test`;
 const network = (): string => sha256(`ofv-${uuid()}`);
 const code = (): string => `ofv-${uuid().slice(-12)}`;
 
-const api = () => platformApi('client');
+const api = () => platformApi('client', db.env);
 const sql = (text: string, params: unknown[] = []) =>
-  withConn('migrator', 'platform', (c) => c.query(text, params));
+  connected('migrator', (c) => c.query(text, params));
 /** The same API over five pools of four connections, so that twenty calls are under way at once. */
-const apis = Array.from({ length: 5 }, (_, n) => {
-  const env = commandEnv(undefined);
-  const url = new URL(platformUrlOf('client', env));
-  url.searchParams.set('application_name', `ofv${n}`);
+const apiOf = (n: number) => {
+  const url = new URL(platformUrlOf('client', db.env));
+  url.searchParams.set('application_name', `ofv${n % 5}`);
   return platformApi('client', {
-    ...env,
+    ...db.env,
     ...dbUrlEnv('platform', { url: url.toString() }, 'client'),
   });
-});
-const apiOf = (n: number) => apis[n % apis.length] as ReturnType<typeof api>;
+};
 
 /** What a call came to: its answer, or the message of its error. */
 const outcome = <T>(call: Promise<T>): Promise<T | string> =>
@@ -229,7 +234,7 @@ async function whileOpen<T>(
   first: (c: SqlRunner) => Promise<unknown>,
   second: () => Promise<T>,
 ): Promise<T | string> {
-  return withConn('migrator', 'platform', async (c) => {
+  return connected('migrator', async (c) => {
     await c.query('begin');
     await first(c);
     const answer = outcome(second());
@@ -240,35 +245,12 @@ async function whileOpen<T>(
 }
 
 beforeAll(async () => {
+  db = await dbs.createMigrated();
   await sql(
     `insert into platform.plans (key, name, public) values ($1, 'OFV', false), ($2, 'OFV next', false)`,
     PLANS,
   );
-});
-afterAll(async () => {
-  await withConn('migrator', 'platform', async (c) => {
-    const ids = (
-      await c.query(
-        'select id::text as id from platform.tenants where plan_key = any($1::text[])',
-        [PLANS],
-      )
-    ).map((r) => r.id);
-    await c.query('delete from auth.subscription where reference_id = any($1::uuid[])', [ids]);
-    await c.query('delete from auth.organization where id = any($1::uuid[])', [ids]);
-    await c.query(
-      `delete from platform.trial_uses where offer_id in
-         (select id from platform.trial_offers where plan_key = any($1::text[]))`,
-      [PLANS],
-    );
-    await c.query('delete from platform.signups where plan_key = any($1::text[])', [PLANS]);
-    for (const table of ['tenant_billing', 'tenant_overrides', 'tenant_domains']) {
-      await c.query(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
-    }
-    await c.query('delete from platform.tenants where id = any($1::uuid[])', [ids]);
-    await c.query('delete from platform.trial_offers where plan_key = any($1::text[])', [PLANS]);
-    await c.query('delete from platform.plans where key = any($1::text[])', [PLANS]);
-  });
-});
+}, SCRATCH_TIMEOUT_MS);
 
 describe('the versions of an offer (4201)', () => {
   it('a row that names no family is the one version of its own, offered, as every offer of before', async () => {
@@ -527,7 +509,7 @@ describe('the numbers of an offer while signups run at once', () => {
   it('an offer with one version is ended by whoever locks its row first, while a signup waits for it', async () => {
     const id = await version();
     const s = await signup(id);
-    const marked = await withConn('migrator', 'platform', async (c) => {
+    const marked = await connected('migrator', async (c) => {
       await c.query('begin');
       await c.query('select 1 from platform.trial_offers where id = $1::uuid for update', [id]);
       const answer = outcome(mark(s));
@@ -539,6 +521,35 @@ describe('the numbers of an offer while signups run at once', () => {
     });
     expect(marked).toBe(false);
     expect(await usesOf(id)).toEqual([0]);
+  });
+
+  it('a use that is not committed yet keeps no foreign key waiting: a payment that names the offer goes on', async () => {
+    // `billing_clock_save` (5981) looks at the company's offer while it holds the lock of the token meter,
+    // for which `tenant_take_offer` waits: the header of 4201, "Out of this order".
+    const next = await twoVersions({ plan: NEXT_PLAN, days: null });
+    const now = await version({ nextFamily: next.old });
+    const tenantId = await company(now);
+    const s = await signup(now);
+    const named = (ids: string[]) =>
+      sqlState(
+        sql('select 1 from platform.trial_offers where id = any($1::uuid[]) for key share nowait', [
+          ids,
+        ]),
+      );
+    await connected('migrator', async (c) => {
+      await c.query('begin');
+      await c.query('select platform_api.signup_mark_trial($1::uuid, $2)', [s.id, network()]);
+      expect(await named([now])).toBe('ok');
+      await c.query('commit');
+      await c.query('begin');
+      await c.query('select platform_api.tenant_take_offer($1::uuid, $2::uuid)', [
+        tenantId,
+        next.now,
+      ]);
+      expect(await named([next.old, next.now])).toBe('ok');
+      await c.query('commit');
+    });
+    expect(await usesOf(now, next.old, next.now)).toEqual([2, 1, 1]);
   });
 
   it('a new version waits for a use that is not committed yet and starts with it', async () => {
@@ -863,6 +874,27 @@ describe('tenant_take_offer', () => {
     expect(await usesOf(next.old, next.now)).toEqual([1, 1]);
   });
 
+  it('OFFER_CHANGED: the plan of the next offer was retired, also while the call waits for it', async () => {
+    const { now, after } = await pair();
+    const tenantId = await company(now);
+    const retire = `update platform.plans set status = 'retired' where key = $1`;
+    try {
+      const answer = await whileOpen(
+        async (c) => {
+          // As `plans.save`, which counts the companies on the plan under this lock.
+          await c.query('select 1 from platform.plans where key = $1 for update', [NEXT_PLAN]);
+          await c.query(retire, [NEXT_PLAN]);
+        },
+        () => api().tenant_take_offer(tenantId, after),
+      );
+      expect(answer).toBe('OFFER_CHANGED');
+      expect(await refused(tenantId, after)).toBe('OFFER_CHANGED');
+    } finally {
+      await sql(`update platform.plans set status = 'active' where key = $1`, [NEXT_PLAN]);
+    }
+    expect(await api().tenant_take_offer(tenantId, after)).toMatchObject({ taken: true });
+  });
+
   it('OFFER_NEEDS_CARD', async () => {
     const { now, after } = await pair({ days: 14, card: true });
     expect(await refused(await company(now), after)).toBe('OFFER_NEEDS_CARD');
@@ -999,9 +1031,7 @@ describe('the functions of 4201', () => {
       'platform_api.trial_offer_resolve(text,text,text)': ofApi,
     });
     for (const table of ['trial_offers', 'trial_uses', 'tenant_billing']) {
-      const call = withConn('client', 'platform', (c) =>
-        c.query(`select 1 from platform.${table} limit 1`),
-      );
+      const call = connected('client', (c) => c.query(`select 1 from platform.${table} limit 1`));
       expect(await sqlState(call), table).toBe('42501');
     }
   });
