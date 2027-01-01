@@ -141,6 +141,7 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  countLeavingAnew,
   markPersonal,
   type OwnParams,
   ownColumns,

@@ -5,8 +5,8 @@
 //   only `packages/server/src/personal/makers.ts` and tests may import that function.
 // - `ownRows` builds the condition of every read, update and delete, `ownColumns` the owner of
 //   every insert. Both take a `PersonalUser` alone, so no statement gets an id from an input.
-// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal` alone sends a
-// statement, in the transaction it is given.
+// They reach no database: their texts go to `tx.query(text, params)`. `markPersonal` and
+// `countLeavingAnew` alone send a statement, in the transaction they are given.
 
 import type { TenantWriteTx } from './contract.ts';
 
@@ -158,4 +158,26 @@ export async function markPersonal(
       where ${ownRows('personal_users', who, 'mine').text}`,
     [...own.params, on],
   );
+}
+
+/**
+ * Takes the note `gone_since` off the row of `userId` in the transaction's tenant, so that their 30
+ * days are counted from when they leave next (TUP5-F6). For the changes that make somebody a member,
+ * and for a restore, which says anew who is one: no run of the sweep need have seen them in between.
+ * Answers whether there was a note.
+ *
+ * It takes a user id and no `PersonalUser`, as those changes hold no more, and it gives nothing of
+ * the user's away: it reads none of their rows, sets no mark, leaves `swept_at`, and makes no row for
+ * somebody who has none. Without a note it changes nothing and waits for nobody; with one it waits
+ * for the lock of that row, which a forgetting holds for its last, short transaction. It takes no
+ * other lock of the personal tables, so the two never wait on each other.
+ */
+export async function countLeavingAnew(tx: TenantWriteTx, userId: string): Promise<boolean> {
+  const own = ownRows('personal_users', personalUser(tx.tenantId, userId));
+  const noted = await tx.query(
+    `update tenant.personal_users set gone_since = null
+      where ${own.text} and gone_since is not null returning 1 as noted`,
+    [...own.params],
+  );
+  return noted.length > 0;
 }

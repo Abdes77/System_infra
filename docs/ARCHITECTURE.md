@@ -16660,6 +16660,10 @@ Statements that do not go by one user stand in `makers.ts` too: the sweep's walk
 (`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
 person, the test that a shared page exists).
 
+`countLeavingAnew(tx, userId)` of `packages/db/src/personal.ts` makes its `PersonalUser` itself, of the transaction's
+tenant: the sign-in code and the restore engine, which call it, do not load `makers.ts` and what hangs on it. It does
+one thing, taking `gone_since` off, and answers nothing of the user's.
+
 ### The table and its marks
 
 `tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something, with
@@ -16749,8 +16753,11 @@ puts `personal_users` and `personal_layouts` back with the tenant's other rows.
 account that does not pay) is started by its schedule only: a job started by an event counts as done at its first commit
 and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most 200 users,
 oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a next run while
-there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; the note goes when a run
-meets them as a member again, or with their own next change (`markPersonal`). For a member each part's `sweep` removes
+there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; the note goes when they
+become a member again (`countLeavingAnew`, in the transaction that records `member.add`), when a run meets them as a
+member, or with their own next change (`markPersonal`). So somebody who leaves a second time has 30 days from then. The
+auth phase of a tenant restore, which writes memberships without the sign-in library, takes the note off for everybody
+whose membership it gives back or takes away. For a member each part's `sweep` removes
 what they can no longer reach. A membership that cannot be read ends the run; a user whose access or part fails is left
 unstamped and the run throws at its end; one that goes on in a next run logs it only.
 

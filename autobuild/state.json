@@ -4,7 +4,16 @@
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP1S11",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ed16f5648654b0fcb277c6079670eb13cd75cfd1",
+    "issued": false,
+    "issued_at": "2027-01-01T00:28:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -96,6 +105,14 @@
       "review_changed_protected": [
         "packages/runtime/test/personal/personal.test.tsx"
       ]
+    },
+    "TUP1S11": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUP1S12": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

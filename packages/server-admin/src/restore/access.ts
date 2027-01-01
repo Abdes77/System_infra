@@ -11,7 +11,14 @@
 // - `authPhase`: the phase between `swapping` and `finishing` of a real run. A failure leaves the
 //   run in `auth` (the engine never ends a run `failed` after its swap) and the next call resumes
 //   it; nothing it needs can be gone by then.
-import { authDb, getTenantDb, type Json, type JsonObject } from '@erp/db';
+import {
+  authDb,
+  commitChange,
+  countLeavingAnew,
+  getTenantDb,
+  type Json,
+  type JsonObject,
+} from '@erp/db';
 import {
   type AccessMember,
   type AccessRoleChange,
@@ -263,6 +270,41 @@ function savedPlan(value: Json | undefined): TenantAccessPlan | null {
   };
 }
 
+/** Nobody the plan names was noted as gone: nothing is written. */
+class NobodyNoted extends Error {}
+
+/**
+ * Counts the 30 days after which the own things of somebody who left are deleted anew for everybody
+ * whose membership the plan gives back or takes away (`countLeavingAnew`). The swap has put back the
+ * note of the restore point, and who came back since then would be forgotten by the leaving before.
+ * In one change that names nobody, as the daily sweep's (`personalBatch` of `@erp/server`), in the
+ * order of the ids, in which the sweep locks the same rows. Before the plan is applied: a run that
+ * stops in between does it again, and no sweep meets somebody taken out with the old note.
+ */
+async function countLeaversAnew(ctx: PhaseContext, plan: TenantAccessPlan): Promise<void> {
+  const users = sorted([
+    ...[...plan.add, ...plan.remove].map((m) => m.userId),
+    ...(plan.ownersKept ?? []),
+  ]);
+  if (users.length === 0) return;
+  await commitChange(getTenantDb(ctx.run.tenantId, 'admin'), {
+    actor: { userId: null, staffId: null, requestId: ctx.run.id },
+    action: 'personal.changed',
+    object: { kind: 'personal', id: 'restore' },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      let noted = false;
+      for (const userId of users) noted = (await countLeavingAnew(tx, userId)) || noted;
+      if (!noted) throw new NobodyNoted();
+    },
+    audit: () => ({ did: 'mark' }),
+    events: () => [{ topic: 'personal.swept', payload: {} }],
+  }).catch((error: unknown) => {
+    if (!(error instanceof NobodyNoted)) throw error;
+  });
+}
+
 /**
  * The `auth` phase of a real run: the plan is made of the sign-in rows as they are and applied in
  * one platform transaction, so somebody who joined after the swap is seen, nobody gets back what
@@ -281,6 +323,7 @@ export const authPhase: RestorePhase = async (ctx) => {
   if (kept === null && earlier !== null) {
     // A run that came here before the rows were kept: its plan is all there is.
     plans = [earlier];
+    await countLeaversAnew(ctx, earlier);
     sessionsEnded = (await applyTenantAccess(db, ctx.run.tenantId, earlier)).sessionsEnded;
   } else {
     const input = {
@@ -291,10 +334,12 @@ export const authPhase: RestorePhase = async (ctx) => {
       excludedUsers: await excludedUsers(ctx),
       giveBack: (await confirmedAccess(ctx.run)).giveBack,
     };
-    if (earlier === null) {
-      const plan = await planFromPoint({ ...input, live: db, keepAnOwner: true });
-      await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(plan) });
+    let planned = earlier;
+    if (planned === null) {
+      planned = await planFromPoint({ ...input, live: db, keepAnOwner: true });
+      await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(planned) });
     }
+    await countLeaversAnew(ctx, planned);
     const { plan, done } = await applyAccessPoint(db, input);
     plans = earlier === null ? [plan] : [earlier, plan];
     sessionsEnded = done.sessionsEnded;
