@@ -741,6 +741,15 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
       const r = await first('select * from platform_api.offer_price($1::uuid)', [offerId]);
       return r ? planPriceOf(r) : null;
     },
+    async signup_offer_price(signupId) {
+      const r = await first(
+        `select g.* from platform_api.signup_get($1::uuid) s
+          cross join lateral platform_api.offer_price(s.trial_offer_id) g
+          where g.id = s.price_id`,
+        [signupId],
+      );
+      return r ? planPriceOf(r) : null;
+    },
     async signup_set_offer_price(signupId, offerId, priceId) {
       const r = await first(
         'select platform_api.signup_set_offer_price($1::uuid, $2::uuid, $3::uuid) as stored',

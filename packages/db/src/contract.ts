@@ -691,6 +691,11 @@ export interface PlatformApi {
    */
   offer_price(offerId: string): Promise<PlanPrice | null>;
   /**
+   * The price a signup stored because the offer it stored names it; null: it has none, or one of the
+   * plan's own. Read from `signup_get` and `offer_price`.
+   */
+  signup_offer_price(signupId: string): Promise<PlanPrice | null>;
+  /**
    * Stores the price an active version of an offer names on a `started` signup that has none. True: the
    * signup has this price, now or since before. False: nothing was written.
    */

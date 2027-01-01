@@ -87,6 +87,22 @@ export async function salePrice(
   return line ? { by: 'line', line, held: false } : null;
 }
 
+/**
+ * The price an offer names (`trial_offers.price_id`, Q42.303), in use or not. Undefined: the version names
+ * none, and the plan's price holds. Null: it names one that cannot be sold here, of another plan or of the
+ * other mode: nothing is sold then, never the plan's price instead.
+ */
+export async function offerPrice(
+  planKey: string,
+  offerId: string,
+  deps: BillingDeps = {},
+): Promise<PriceChoice | null | undefined> {
+  const line = await apiOf(deps).offer_price(offerId);
+  if (!line) return undefined;
+  if (line.planKey !== planKey || billingMode()?.livemode !== line.livemode) return null;
+  return { by: 'line', line, held: false };
+}
+
 /** A line somebody holds, as a choice; `held` when it is not the one of now. */
 async function lineHeld(line: PlanPrice, deps: BillingDeps): Promise<PriceChoice> {
   const now = await salePrice(line.planKey, deps);
