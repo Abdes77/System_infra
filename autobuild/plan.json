@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TADA",
-  "branch": "claude/final-build-tada-d",
+  "branch": "claude/final-build-tada-d-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -19,9 +19,10 @@
     "Before the pause after TADAS00: when its review changed code, run \"node autobuild/steps/tada-checks.mjs save TADAS00\" once more with nothing else running and put its line into the report, commit and push autobuild/reports/TADAS00.verify.json and the report, then pause; no later step covers that code.",
     "Whoever merges origin/main joins the shared lists (contract file, section 4; docs/HOWTO.md, \"After merging main\"), on opus, with pnpm test packages/db; TADAS01 on sonnet joins nothing.",
     "TADAS14b and TADAS18b have no review on purpose: commands prove them; the reviewer of TADAS14c samples the answers of TADAS14b.",
-    "Gates follow autobuild/CHAIN_C.md difference 8: skip_verify is true everywhere, the builder proves one full pnpm verify (tada-checks save, verified)."
+    "Gates follow autobuild/CHAIN_C.md difference 8: skip_verify is true everywhere, the builder proves one full pnpm verify (tada-checks save, verified).",
+    "31 December 2026 (chain E): TADAS04d, TADAS08 and TADAS02c need nothing of TADS, TADM or TADC and are built first, on main 2efc83bb8 merged in. Then the run pauses until TADS is in origin/main: TADAS01 comes before every other step. Gates of the three by order 1263."
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro95zoatiakKpgN4z3La",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2Ard3nLaRTD42h798",
   "requirements": {
     "Q41.1401": "Tenant tables of runs and of what outlives a run, protected, kept by a restore",
     "Q41.1402": "Platform table with the switch for all tenants and the order of platforms, read by one definer function",
@@ -790,6 +791,253 @@
       ]
     },
     {
+      "id": "TADAS04d",
+      "title": "[free since TADK and TADW are in main] The brief and its places",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins six sources of four packages into the one description everything rests on, and decides which places are targeted; a wrong place spends money where nobody asked.",
+      "depends_on": [
+        "TADAS00"
+      ],
+      "covers": [
+        "Q41.1405",
+        "Q41.1406",
+        "Q41.1408"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tadw",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/brief.test.ts packages/server/test/advertising/planner/places.test.ts packages/server/test/advertising/planner/index.test.ts packages/server/test/advertising/planner/knowledge.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS04d 'Rule 14:' 'Provides:' 'Size:' 'Whole run:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=1/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=2/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=3/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=4/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=5/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=6/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server-admin/ apps/admin/ apps/client/ apps/portal/ apps/worker/ apps/workspace/ --shard=1/2",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server-admin/ apps/admin/ apps/client/ apps/portal/ apps/worker/ apps/workspace/ --shard=2/2",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs",
+        "packages/server/test/advertising/planner/cases"
+      ]
+    },
+    {
+      "id": "TADAS08",
+      "title": "[free since TADK and TADW are in main] The AI task",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The instruction and the request decide the quality of every plan and what untrusted website text can do; it also moves shared code of the ad text, so it spans two features.",
+      "depends_on": [
+        "TADAS04d"
+      ],
+      "covers": [
+        "Q41.1414",
+        "Q41.1415",
+        "Q41.1416"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tadw",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/ask.test.ts packages/server/test/ai/ask-once.test.ts packages/server/test/ai/tasks.test.ts packages/server/test/ai/model-callers.test.ts packages/server/test/connectors/ads-connectors.test.ts packages/api-contract/test/contract.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS08 'Rule 14:' 'Provides:' 'Size:' 'Whole run:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=1/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=2/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=3/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=4/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=5/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/ --shard=6/6",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/ai-evals/ packages/api-contract/ packages/api-contract-admin/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/config/ packages/print/ packages/runtime/ packages/server-admin/ packages/site/ packages/ui/ apps/admin/ apps/client/ apps/portal/ apps/worker/ apps/workspace/ --shard=1/3",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/ai-evals/ packages/api-contract/ packages/api-contract-admin/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/config/ packages/print/ packages/runtime/ packages/server-admin/ packages/site/ packages/ui/ apps/admin/ apps/client/ apps/portal/ apps/worker/ apps/workspace/ --shard=2/3",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/ai-evals/ packages/api-contract/ packages/api-contract-admin/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/config/ packages/print/ packages/runtime/ packages/server-admin/ packages/site/ packages/ui/ apps/admin/ apps/client/ apps/portal/ apps/worker/ apps/workspace/ --shard=3/3",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm exec vitest run tools/",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs",
+        "packages/server/test/ai/ads-text"
+      ]
+    },
+    {
+      "id": "TADAS02c",
+      "title": "[free since TADK and TADW are in main] Bad plans first",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sixty faulty plans and ideas written before the code that must refuse them; choosing the faults is the judgment, and later builders may not touch them.",
+      "depends_on": [
+        "TADAS08"
+      ],
+      "covers": [
+        "Q41.1431"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tadw",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/bad.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS02c 'Rule 14:' 'Provides:' 'Size:' 'Never played:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS02c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs",
+        "packages/server/test/advertising/planner/cases/businesses",
+        "packages/server/test/advertising/planner/cases/holes",
+        "packages/server/test/advertising/planner/cases/hostile"
+      ]
+    },
+    {
       "id": "TADAS01",
       "title": "[after TADK, TADS and TADW] Check what was merged",
       "milestone": "M2",
@@ -852,67 +1100,6 @@
       ]
     },
     {
-      "id": "TADAS04d",
-      "title": "[after TADK, TADS and TADW] The brief and its places",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Joins six sources of four packages into the one description everything rests on, and decides which places are targeted; a wrong place spends money where nobody asked.",
-      "depends_on": [
-        "TADAS01"
-      ],
-      "covers": [
-        "Q41.1405",
-        "Q41.1406",
-        "Q41.1408"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/brief.test.ts packages/server/test/advertising/planner/places.test.ts packages/server/test/advertising/planner/index.test.ts packages/server/test/advertising/planner/imports.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS04d 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS04d",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs",
-        "packages/server/test/advertising/planner/cases"
-      ]
-    },
-    {
       "id": "TADAS05",
       "title": "[after TADK, TADS and TADW] What is missing, and the values staff may set",
       "milestone": "M2",
@@ -921,7 +1108,8 @@
       "effort": "medium",
       "why": "A table of codes and a strict shape over a finished store, in one package with the tests named; opus reviews because this is what keeps a plan from starting on a guess.",
       "depends_on": [
-        "TADAS04d"
+        "TADAS04d",
+        "TADAS01"
       ],
       "covers": [
         "Q41.1407",
@@ -974,132 +1162,6 @@
       ]
     },
     {
-      "id": "TADAS08",
-      "title": "[after TADK, TADS and TADW] The AI task",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The instruction and the request decide the quality of every plan and what untrusted website text can do; it also moves shared code of the ad text, so it spans two features.",
-      "depends_on": [
-        "TADAS04d"
-      ],
-      "covers": [
-        "Q41.1414",
-        "Q41.1415",
-        "Q41.1416"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/ask.test.ts packages/server/test/ai/ask-once.test.ts packages/server/test/ai/tasks.test.ts packages/server/test/advertising/planner/imports.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs covered TADAS08 packages/server/test/ai packages/server/test/ai-eval packages/api-contract/test packages/config/test",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS08 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS08",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs",
-        "packages/server/test/ai/ads-text"
-      ]
-    },
-    {
-      "id": "TADAS02c",
-      "title": "[after TADK, TADS and TADW] Bad plans first",
-      "milestone": "M2",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "Sixty faulty plans and ideas written before the code that must refuse them; choosing the faults is the judgment, and later builders may not touch them.",
-      "depends_on": [
-        "TADAS08"
-      ],
-      "covers": [
-        "Q41.1431"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs needs tadk tads tadw",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/bad.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs scope",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS02c 'Rule 14:' 'Provides:' 'Size:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS02c",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps",
-        "autobuild/specs",
-        "packages/server/test/advertising/planner/cases/businesses",
-        "packages/server/test/advertising/planner/cases/holes",
-        "packages/server/test/advertising/planner/cases/hostile"
-      ]
-    },
-    {
       "id": "TADAS09b",
       "title": "[after TADK, TADS and TADW] Media, lead forms and texts",
       "milestone": "M2",
@@ -1109,7 +1171,8 @@
       "why": "Three small finished parts a plan is made of, each a table of rules on finished helpers in one folder; opus reviews because a wrong file would show a customer's picture and an unchecked line would be published.",
       "depends_on": [
         "TADAS05",
-        "TADAS08"
+        "TADAS08",
+        "TADAS01"
       ],
       "covers": [
         "Q41.1418",

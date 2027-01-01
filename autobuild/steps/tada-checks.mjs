@@ -92,10 +92,14 @@ const ALLOWED = [
   /^packages\/server\/test\/advertising\/(planner\/|(pace|refresh-port|category-rules|exports)\.test\.ts$|plans\/|limits\/(budget|split|share)\.test\.ts$|accounts\/|managed\/)/,
   /^packages\/server\/src\/ai\/(tasks|ask-once)\.ts$/, /^packages\/server\/src\/ai\/ads-text\/index\.ts$/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
-  /^packages\/server\/test\/ai\/(tasks|ask-once)\.test\.ts$/,
+  /^packages\/server\/test\/ai\/(tasks|ask-once|model-callers)\.test\.ts$/,
+  // The registers a feature key and a caller of the model stand in, and the edge server -> @erp/ads (main of 31 December 2026).
+  /^packages\/server\/test\/connectors\/ads-connectors\.test\.ts$/, /^packages\/server\/src\/automations\/exceptions\.json$/,
+  /^tools\/checks\/neutral-words-allow\.json$/, /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/,
+  /^\.dependency-cruiser\.cjs$/, /^packages\/server\/package\.json$/, /^pnpm-lock\.yaml$/,
   /^packages\/server\/test\/ai-eval\/(ads-plan\/|ads-plan[a-z-]*\.test\.ts$|cases\/ads\.plan\/|cli\.ts$|args\.ts$)/,
   /^packages\/server\/test\/(isolation|isolation-inputs|isolation-jobs|billing-stage)\//, /^packages\/server\/test\/billing\/support\.ts$/,
-  /^packages\/config\/src\/features\.ts$/, /^packages\/api-contract\/test\/contract\.test\.ts$/,
+  /^packages\/config\/src\/(features|feature-keys)\.ts$/, /^packages\/api-contract\/test\/contract\.test\.ts$/,
   /^packages\/api-contract-admin\/(src\/(advertising\/|contract\.ts$|index\.ts$)|test\/)/,
   /^packages\/server-admin\/(src\/(procedures\/(advertising\/|index\.ts$)|audit\.ts$|restore\/outside\.ts$)|test\/)/,
   /^packages\/db\/migrations\/tenant\/4140_[a-z_]+\.sql$/, /^packages\/db\/migrations\/platform\/414[12]_[a-z_]+\.sql$/,
@@ -105,7 +109,7 @@ const ALLOWED = [
   /^vitest\.config\.ts$/, /^package\.json$/, /^THIRD_PARTY\.md$/,
   /^docs\/(ARCHITECTURE|HOWTO|RUNBOOK|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$/,
   /^docs\/acceptance\/suites\.json$/, /^docs\/ai-eval\//,
-  /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/)/,
+  /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADA\/)/,
 ];
 
 // Names of types only @erp/ads may define (packages/ads/src/index.ts on origin/claude/final-build-tadk).
