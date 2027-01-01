@@ -84,7 +84,8 @@
     },
     "TUI26S04b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TUI26S07": {
       "status": "todo",
@@ -178,5 +179,13 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z"
+  "taken_over_at": "2026-12-31T13:20:12Z",
+  "last_failure": {
+    "id": "TUI26S04b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI26S04b.md) says:\nThe plan contradicts the brief (written by the track session, not by the builder). The brief orders migration 5999, and with it the row of docs/contracts/tenancy.md and its hash; the plan locks packages/db/migrations, docs/contracts and tools/contract-frozen.json for this step, so the gate would take them out again. The step is built and reviewed outside this tree; its plan entry is corrected as in the earlier steps with a migration: each existing migration and each other contract stays locked by name.",
+    "log": null,
+    "at": "2027-01-01T07:56:46Z"
+  }
 }
