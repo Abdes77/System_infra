@@ -5420,6 +5420,11 @@ folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would b
 migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
 follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
 
+**A database that already has 5999 and not 6002** (a release made from `main` between the two landings of 1 January 2027). `select name from meta.schema_migrations where kind = 'platform'` on the platform database
+says which files it has. Do not wait for the next release: (1) switch the cron of the client project off and let a running job end; (2) `pnpm db:migrate`, which brings
+6002 and 6005; (3) run the query of step 4 below and give each workspace it names its days; (4) switch the cron on again. Step 1, the list for before, is not
+needed there: the hold began with 5990.
+
 1. **Before the migration**, run this list and keep its answer. It needs nothing that the release brings. `open_after_release` says what the
    migration will do. No workspace changes its state in that moment.
 

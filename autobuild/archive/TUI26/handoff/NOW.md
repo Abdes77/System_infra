@@ -12,7 +12,7 @@ docs/RUNBOOK.md, "Automatic deletion of closed tenants, and how to hold it". Mig
 
 ## Left open, each with its smallest repair
 
-- autobuild/FINDINGS.md, TUI26-F1 and TUI26-F2 (both need a new migration once 6002 is in main).
+- autobuild/FINDINGS.md, TUI26-F1, F2 and F3 (each needs a new migration since 6002 is in main).
 - Nothing was tried at the real Stripe: whether an `unpaid` subscription takes a `cancel_at`, what it fills into `canceled_at`, and what it answers for a subscription that is `incomplete_expired` or `paused` (docs/HUMAN_TODO.md).
 - `billing_end_next`, `billing_end_asking`, `billing_end_at_once` and `billing_end_pressed` have no row in docs/contracts/tenancy.md.
 - An old invoice can still be paid by a kept link after a deletion: refund by hand.
