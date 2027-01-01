@@ -2738,6 +2738,18 @@ Since this track there are also named actions, and a fourth file,
   (`changedFieldValues`), not for the staff API. On a record
   type that the same publish creates, that no version ever held and nobody else wrote a record of
   (`neverHeld`, `typesWrittenByOthers`), `config.edit.data` counts as the four actions.
+- **What a role opens by its id** (repairs 15; permissions.md §2.16). A data source, a workflow with a
+  button and an approval list roles, which no body shows: `packages/server/src/role-openings.ts` says
+  what each kind of object and each step opens, and the same check asks it. A new kind of object or
+  step does not compile until it is listed there.
+- **Units and groups** (repairs 15; permissions.md §2.15). `org.membershipSet`, `org.groupMembersSet` and
+  `org.unitSave` with another parent run through `withMoves` (`packages/server/src/delegation.ts`): the
+  store (`packages/permissions/src/server/org.ts`) says whom the write moves, `coversMovedMember` whether
+  the caller holds on every record what their roles then give. Beside it a role over units, groups or
+  colleagues is given and taken by where its holder is (`placesIn`, `coversPlacedRole`). A workspace whose roles name no unit,
+  group or colleague is asked nothing.
+- **A new door.** `packages/server/test/procedures/delegation-doors.test.ts` lists every procedure that
+  manages members or is told a role, a unit or a group; one that is not listed fails it.
 - **`last_admin`.** Nobody may leave a workspace without a member who holds `manageMembers`: decided on
   assignment, removal and publish under one lock per tenant (`lockRoleAssignments`,
   `membersHolding`). Under the same lock roles are written only for a membership that exists
@@ -11831,8 +11843,10 @@ out this way what they do not cover.
 - `signin.scimTokenCreate`: refused while the map gives, or anybody of the workspace holds, a role the
   caller does not cover, because the token's holder can give the first and take the second.
 
-Not judged: the org units and user groups of the map (finding T12E-F4, with T12D-F4), and what the
-directory itself changes. A token is judged when it is made and not again (finding T12E-F3).
+- Both of the last two: the org units and user groups of the map, for every role that somebody holds
+  or the map gives (permissions.md §2.15; `exceeds_own_rights` at `entries` and `roleIds`).
+
+Not judged: what the directory itself changes. A token is judged when it is made and not again (finding T12E-F3).
 
 **Jobs and tools.**
 
