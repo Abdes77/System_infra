@@ -34,12 +34,7 @@ import {
   saveSsoConnection,
 } from '../../src/sso/connections.ts';
 import { setSsoTxtResolverForTests } from '../../src/sso/domains.ts';
-import {
-  encodeSsoState,
-  readSsoState,
-  SSO_STATE_COOKIE,
-  type SsoState,
-} from '../../src/sso/state.ts';
+import { encodeSsoState, readSsoState, type SsoState, ssoCookie } from '../../src/sso/state.ts';
 import { testApp } from '../../src/testing.ts';
 import { GROUP, patchOf, USER } from '../scim/support.ts';
 import {
@@ -402,7 +397,7 @@ describe('company sign-on and the directory feed across tenants', () => {
       callback(a.at.host, path, `${cookie}; ${own.cookie}`),
     );
     // Even a state nobody but this server could sign, for A's host and naming B's connection.
-    const sealed = (s: SsoState) => `${SSO_STATE_COOKIE}=${encodeSsoState(s)}`;
+    const sealed = (s: SsoState) => `${ssoCookie('oidc').name}=${encodeSsoState(s)}`;
     const forged = sealed({ ...state, host: a.at.host });
     await refused(who.email, 'sso_connection_changed', () => callback(a.at.host, path, forged));
     expect(await userOf(who.email)).toBeUndefined();

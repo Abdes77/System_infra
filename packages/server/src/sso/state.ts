@@ -8,7 +8,7 @@
 // host, reads as none.
 //
 // - `erp.sso_state` (OpenID Connect): `SameSite=Lax`, for the provider's redirect is a top-level GET;
-//   `Path=/api/sso`.
+//   `Path=/api/sso`, or `/` with the prefix `__Host-` of an https site.
 // - `erp.sso_saml`: `SameSite=None`, for the provider's page posts to us and a `Lax` cookie stays
 //   behind; `Path=/api/sso/saml`. Browsers take `None` only with `Secure`, so a plain-http local stack
 //   names no `SameSite` at all.
@@ -16,7 +16,8 @@ import { normaliseHost } from '@erp/db';
 import type { Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import { secureCookies } from '../auth/instance.ts';
-import { cookieValues, openCookieValue, signCookieValue } from '../auth/signin-step.ts';
+import { openCookieValue, signCookieValue } from '../auth/signin-step.ts';
+import { cookieValues, hostCookie } from '../middleware/host-cookie.ts';
 import type { SsoProtocolName } from './connections.ts';
 import type { SsoFlowState } from './protocol.ts';
 
@@ -31,6 +32,13 @@ export const SSO_PATH = '/api/sso';
 const COOKIES: Record<SsoProtocolName, { name: string; label: string; path: string }> = {
   oidc: { name: SSO_STATE_COOKIE, label: 'erp.sso_state/v1', path: SSO_PATH },
   saml: { name: SSO_SAML_COOKIE, label: 'erp.sso_saml/v1', path: `${SSO_PATH}/saml` },
+};
+
+/** Its name here, and its path, which is `/` where the name has the prefix (../middleware/host-cookie.ts). */
+export const ssoCookie = (protocol: SsoProtocolName): { name: string; path: string } => {
+  const { name, path } = COOKIES[protocol];
+  const secure = secureCookies();
+  return { name: hostCookie(name, secure), path: secure ? '/' : path };
 };
 
 /** What the cookie carries. */
@@ -70,7 +78,8 @@ export function readSsoState(
   host: string,
   protocol: SsoProtocolName = 'oidc',
 ): SsoState | null {
-  const { name, label } = COOKIES[protocol];
+  const { label } = COOKIES[protocol];
+  const { name } = ssoCookie(protocol);
   for (const value of cookieValues(cookieHeader, name)) {
     const state = decode(label, value, host);
     if (state) return state;
@@ -89,7 +98,7 @@ export function writeSsoState(
     host: normaliseHost(input.host),
     exp: Math.floor(Date.now() / 1000) + SSO_STATE_SECONDS,
   };
-  const { name, path } = COOKIES[protocol];
+  const { name, path } = ssoCookie(protocol);
   const secure = secureCookies();
   const crossSite = secure ? ({ sameSite: 'None' } as const) : {};
   setCookie(c, name, encodeSsoState(state, protocol), {
@@ -103,6 +112,6 @@ export function writeSsoState(
 
 /** Expires the cookie on the answer: one answer of the provider is one try. */
 export function clearSsoState(c: Context, protocol: SsoProtocolName): void {
-  const { name, path } = COOKIES[protocol];
+  const { name, path } = ssoCookie(protocol);
   deleteCookie(c, name, { path, secure: secureCookies() });
 }
