@@ -1,5 +1,7 @@
 # T12I: review of the plan (1 January 2027)
 
+**State: two rounds, 52 findings, all accepted and written into the plan. The repairs of the second round were checked by the planner alone; the reader of CONDITIONS.md (after T12H) and the reviews of S04, S05 and S05b read them fresh.**
+
 Two fresh agents (Opus, high) that did not write it read the plan at 1e7f119760 against main and T12H's branch: one for erasure, restore, members and export (E), one for the chain, redaction, retention and the plan's mechanics (C). Nothing was run; the findings follow from the code. 36 findings, all accepted.
 
 | # | Weight | What went wrong | Decided |
@@ -30,3 +32,22 @@ Two fresh agents (Opus, high) that did not write it read the plan at 1e7f119760 
 | C12, C13, C14, C15, C16 | SHOULD | JSON null; the waiting deletion; tests that list exports; rights; the first state row | Corrected |
 | C17 | SHOULD | Shared files of S04 and S12 not named | Named |
 | C18 | SHOULD | S05 too large | S05 and S05b; S08 was split too, into S08 and S08b |
+
+## Second round, on 2024e354b1
+
+The same two agents checked the repairs. Most hold as they are; 16 new points, 10 of them MUST, all accepted:
+
+| What the repairs had brought in | Decided |
+| --- | --- |
+| One row of the list works on an audit row in two walks, and the chain could not record it | `walk_id` in `audit_redactions`, the chain and the hash |
+| A swap between two slices of a walk left the old history with the row `done` | `redactions_reopen` empties `walk_id` |
+| The walk's place could not be one id, and its caller could skip a part | The function keeps its place in `redaction_walks` |
+| A stopped extending job looked healthy | Reason `behind`; `notReady` for 14 days warns |
+| Three cases of false alarm; the archive and the verifier starving each other; texts | Design 10 |
+| Late slices were not seen by the hook's time | Also the last work of an erasure counts |
+| Stored formulas of other records kept a name after a restore | `formula.values.changed` after the swap |
+| The function for the old copy stood where the client role may call nothing; only one direction | A schema it may use; the tables not in use, whichever they are |
+| `writer` did not fit one row for each record | Part of the key; `other` without it |
+| Later looks emptied what the person did after the erasure | Only what was there, plus ten minutes |
+| Two erasures of one person blocked a restore | Only the newest is opened again |
+| Keys replaced or used against another person; removed fields on other records; `merged` against twins; exports | Design 3, 4, 5; S08, S09, S11 |

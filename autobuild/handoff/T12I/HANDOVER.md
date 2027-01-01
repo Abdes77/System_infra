@@ -21,8 +21,8 @@ Hours are working hours of the sessions, from what steps of T12H, TWS1, TWS8 and
 | S03 emptying a record | 4 | A, after both |
 | S04 the chain | 4 | A |
 | S12 retention | 3 | B, beside S04 |
-| S05 the list of redactions | 3.5 | A |
-| S05b a restore brings nobody back | 4 | A |
+| S05 the list of redactions | 4.5 | A |
+| S05b a restore brings nobody back | 5 | A |
 | S06 two operations | 4.5 | A |
 | S07 places | 4.5 | B, beside S06 |
 | S08 erasing a record: the first change | 3.5 | A |
@@ -34,6 +34,6 @@ Hours are working hours of the sessions, from what steps of T12H, TWS1, TWS8 and
 | S14 acceptance | 2.5 | A |
 | Whole verifies (five) | 7 | the machine that is free |
 
-One machine: about 65 hours, of which 10 before T12H (M1). Two machines: about 48 hours, of which 8 before T12H. A third brings nothing: S04, S05, S05b, S08, S08b and S13 stand one behind the other.
+One machine: about 67 hours, of which 10 before T12H (M1). Two machines: about 50 hours, of which 8 before T12H. A third brings nothing: S04, S05, S05b, S08, S08b and S13 stand one behind the other.
 
 Side by side they write different files, but for lists to which each adds lines (TENANT_TABLES, PERSON_TABLES, export-columns.ts, DB/index.ts, DB/platform-api.ts, isolation-inputs/platform-api.ts, jobs/index.ts, catalogs, client-role.extras.json, tenancy.md section 3, DECISIONS.md). S09, S10 and S11 share three files, split like this: the contract and `S/procedures/privacy.ts` are added to by S10 and S11, each its own procedures at the end; `complete.test.ts` gets one block from each. The second machine works on `claude/final-build-t12i-f-b`, never touches `plan.json` or `state.json` here, and its reviewed head is merged before the step that needs it.
