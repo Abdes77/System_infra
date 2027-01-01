@@ -4,9 +4,9 @@ STATUS: DONE
 
 Packages: exit 0 in 2919 s
 
-Run once by the session over the reviewed tree, on a rebuilt test database with 4 CPUs (board order 1263, no whole verify at this step): all tests of `apps/admin apps/client apps/portal apps/worker apps/workspace packages/server packages/server-admin tools/checks tools/tenant-restore`. Test files 1738 passed | 38 skipped (1776); tests 46181 passed | 81 skipped (46262). Typecheck, lint and check run in the gate.
+Run once by the session over the reviewed tree, on a rebuilt test database with 4 CPUs (board order 1263, no whole verify at this step): all tests in the folders `apps/admin apps/client apps/portal apps/worker apps/workspace packages/server packages/server-admin tools/checks tools/tenant-restore`. Test files 1738 passed | 38 skipped (1776); tests 46181 passed | 81 skipped (46262). Typecheck, lint and check run in the gate.
 
-An independent review read the tree before that run and repaired six things: two high, three medium, one low. Two go beyond the brief and were accepted by the session: a page or picture that an earlier restore took away comes back as withdrawn, and a missing bucket is an error of the store (`adapters/object-store.ts`). The counts and lists below are the builder's, from before those repairs.
+An independent review read the tree before that run and made five repairs (two high, three medium) and added one case. It left four low findings open, TWS11-S09c-2 to -5. Two of the repairs go beyond the brief and were accepted by the session: a page or picture that an earlier restore took away comes back as withdrawn, and a missing bucket is an error of the store (`adapters/object-store.ts`). The counts and lists below are the builder's, from before those repairs.
 
 No full verify was run (common file, orders 1007, 1031, 1263). `autobuild/state.json` was changed before this step began; the step did not touch it.
 
@@ -16,7 +16,7 @@ By the ruling of the track session. After a restore the hook `knowledge.ways` ru
 
 - **The change in `givenBy`:** it also reads the rows of the page itself when that is no longer confirmed, and the addresses of public pages that wait for a confirmation again. Those pages hold up no value, but a value that names one of them is not taken for the declined page's.
 - **Questions (S08): yes, they could bring a value back.** Their choices are rewound with the restore, and a chosen one becomes an answer, which no reading replaces. `givenBy` ends with `withoutTakenBack`, so they are cleaned by the same rules. An answer a person gave stays. A question answered after the point is still asked again (DECISIONS).
-- **A page with no live row, or not confirmed live:** its values stay in the profile, as its facts stay; nothing new is read there until the tenant confirms it. One exception inside a list: an entry the declined page gave too goes when no confirmed page gives it.
+- **A page with no live row that was never declined, or one not confirmed live:** its values stay in the profile, as its facts stay; nothing new is read there until the tenant confirms it. One exception inside a list: an entry the declined page gave too goes when no confirmed page gives it.
 - **What the profile then holds:** where another confirmed page gives the field, its value takes the place, as in a live removal. Otherwise the field is empty until the next reading.
 
 ## Open, for the chain session
@@ -25,7 +25,7 @@ TWS11-S09c-2 (a hidden picture whose file the store lost may be shown again by a
 
 ## Done when
 
-**1. `VERIFY-LINE:`** stands above, as the common file says for this step.
+**1. The `Packages:` line** stands above, as the common file says for this step.
 
 **2. The step's test line**, once after the last change of code, on a rebuilt database (`.tmp/session/fresh-db.sh`):
 `pnpm test packages/server-admin/test/restore packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore/test packages/server/test/knowledge`
@@ -86,7 +86,7 @@ Deviations:
 - A picture that waited to be cleared away when the restore ran is cleared away again, and its page asks for it anew.
 - After a clearing, the pages name the picture as `new`: a page that says `stored` is never asked for that address again.
 - The repair also clears the website's text hashes when it archives a declined page's facts, for the reason of item 6.
-- All pages of the website lose their hash, not only some: nothing says on which page a fact was left out. The cost is at most one extraction a page, in the next reading, within that day's allowance. A page whose extraction still waits at that moment keeps its hash (repaired by the review).
+- All pages of the website lose their hash, not only some: nothing says on which page a fact was left out. The cost is at most one extraction a page, in the next reading, within that day's allowance. A page whose extraction still waits at that moment keeps its hash (repaired by the review; the short moment between an extraction's own change and the closing of its event stays).
 - `packages/server/test/knowledge/support.ts` got one helper (`putBackLater`); it is not under "Owns".
 - The title of the case in `cli.test.ts` still names two hooks: the brief lets nothing but the list change.
 

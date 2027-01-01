@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "016RdqYizru3kdeZwgj8SwFE",
   "lean": true,
-  "current": {
-    "id": "TWS11S09c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f5630c76d0b497bc80c052bcc6f58c58ce145906",
-    "issued": false,
-    "issued_at": "2026-12-31T22:44:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -151,8 +142,12 @@
       "attempts": 0
     },
     "TWS11S09c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:07:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS11S10b": {
       "status": "todo",
@@ -250,5 +245,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-31T13:20:23Z"
+  "taken_over_at": "2026-12-31T13:20:23Z",
+  "reason": "between S09c and S09d: one item joins S09d"
 }
