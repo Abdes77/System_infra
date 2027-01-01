@@ -30,6 +30,7 @@ import {
 import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitHelp, limitName } from '../plans/limit-names';
 import { plansListQuery } from '../plans/queries';
+import { VersionFigures } from './figures';
 import {
   Choices,
   EarlierVersions,
@@ -572,6 +573,7 @@ export function OfferForm({
             />
           ),
         )}
+        {ownRow ? <VersionFigures row={ownRow} /> : null}
         {ownRow ? (
           <EarlierVersions
             row={ownRow}

@@ -54,12 +54,13 @@ const fake = vi.hoisted(() => ({
   save: vi.fn(),
   end: vi.fn(),
   plans: vi.fn(),
+  figures: vi.fn(),
 }));
 
 vi.mock('../src/api', async (original) => ({
   ...(await original<typeof import('../src/api')>()),
   api: {
-    trials: { offers: { list: fake.list, save: fake.save, end: fake.end } },
+    trials: { offers: { list: fake.list, save: fake.save, end: fake.end, figures: fake.figures } },
     plans: { list: fake.plans },
   },
   meQuery: () => ({
@@ -189,6 +190,7 @@ beforeEach(() => {
   retired = [];
   fake.permissions = ['tenants.read', 'plans.write'];
   fake.staffId = 's1';
+  fake.figures.mockReset().mockResolvedValue({ offers: [] });
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list
     .mockReset()
@@ -321,9 +323,12 @@ describe('the states of the trials page', () => {
     // Read and copy, nothing that changes or ends.
     expect(actions()).toEqual([
       tx('trialsPage.viewName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.viewName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
     await click(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' })));
     expect(dialog().textContent).toContain(label('readOnly'));
@@ -351,12 +356,56 @@ describe('the list', () => {
     // Only a running campaign has a link to copy.
     expect(actions()).toEqual([
       tx('trialsPage.changeName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.endName', { who: 'spring-24' }),
       tx('trialsPage.changeName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.endName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
+  });
+
+  it('the numbers come after the list, a zero and a place while they are counted; asked for once', async () => {
+    let answer: (value: unknown) => void = () => {};
+    fake.figures.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await draw();
+    const numbers = (id: string) =>
+      [...(row(id)?.querySelectorAll('[data-figure]') ?? [])].map((cell) => cell.textContent);
+    expect(numbers('o1')).toEqual(Array(3).fill(`…${label('figuresLoading')}`));
+    answer({
+      offers: [
+        {
+          family: 'o1',
+          versions: [{ id: 'o1', signups: 1204, workspaces: 9, paying: 0 }],
+          all: { signups: 1204, workspaces: 9, paying: 0 },
+        },
+      ],
+    });
+    await settle();
+    expect(numbers('o1')).toEqual(['1,204', '9', '0']);
+    expect(page.host.textContent).toContain(label('figuresHelp'));
+    expect(fake.figures.mock.calls).toEqual([[{}]]);
+  });
+
+  it('numbers that fail take nothing away: a dash with the reason, and "Try again"', async () => {
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    expect(actions()).toContain(tx('trialsPage.changeName', { who: 'spring-24' }));
+    expect(accessProblems(page.host)).toEqual([]);
+    const all = { signups: 2, workspaces: 1, paying: 1 };
+    fake.figures.mockResolvedValue({ offers: [{ family: 'o1', versions: [], all }] });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
   });
 
   it('expired or used up is shown as that, with no link to copy, also under "Active"', async () => {
@@ -374,6 +423,7 @@ describe('the list', () => {
     expect(actions()).toEqual(
       ['past', 'full'].flatMap((who) => [
         tx('trialsPage.changeName', { who }),
+        tx('trialsPage.runningName', { who }),
         tx('trialsPage.endName', { who }),
       ]),
     );

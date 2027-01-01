@@ -4,7 +4,7 @@
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
 import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import { SWITCH_LANGUAGES } from '@erp/i18n';
-import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 import { changedFields } from '../../views/page-parts';
 import { wholeNumber } from '../plans/queries';
@@ -29,8 +29,20 @@ export function offerState(
   return 'active';
 }
 
-/** The search parameters of `/trials`; empty and unknown values are dropped. */
-export type TrialsSearch = { scope?: Scope; status?: TrialOffer['status']; plan?: string };
+/** What the list of offers is filtered by. */
+export type OffersFilter = { scope?: Scope; status?: TrialOffer['status']; plan?: string };
+/**
+ * The search parameters of `/trials`; empty and unknown values are dropped. `view` absent: the offers.
+ * `offer` (the `family` of one) and `card` filter the running trials.
+ */
+export type TrialsSearch = OffersFilter & { view?: 'running'; offer?: string; card?: 'yes' | 'no' };
+
+/** Of an address what the list of offers is read by. */
+export function offersFilter({ scope, status, plan }: TrialsSearch): OffersFilter {
+  return { ...(scope && { scope }), ...(status && { status }), ...(plan && { plan }) };
+}
+
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch {
   const out: TrialsSearch = {};
@@ -41,13 +53,16 @@ export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch
   // The router reads `?plan=2024` from a hand-written address as the number 2024; keep it as text.
   const plan = typeof raw.plan === 'number' ? String(raw.plan) : raw.plan;
   if (typeof plan === 'string' && plan.trim() !== '') out.plan = plan;
+  if (raw.view === 'running') out.view = 'running';
+  if (typeof raw.offer === 'string' && ID.test(raw.offer)) out.offer = raw.offer.toLowerCase();
+  if (raw.card === 'yes' || raw.card === 'no') out.card = raw.card;
   return out;
 }
 
 const OFFERS = ['trials', 'offers'] as const;
 
 /** Every version of every offer; `rowsOf` makes one row an offer of them. */
-export const offersQuery = (filter: TrialsSearch) =>
+export const offersQuery = (filter: OffersFilter) =>
   queryOptions({
     queryKey: [...OFFERS, filter],
     queryFn: () =>
@@ -58,7 +73,32 @@ export const offersQuery = (filter: TrialsSearch) =>
       }),
   });
 
-const matches = (offer: TrialOffer, filter: TrialsSearch): boolean =>
+const FIGURES = ['trials', 'figures'] as const;
+
+/** What came of every offer and of each of its versions, in one answer. */
+export const figuresQuery = () =>
+  queryOptions({ queryKey: FIGURES, queryFn: () => api.trials.offers.figures({}) });
+
+/** The running trials of an address, the nearest last day first, in pages of the server's size. */
+export const runningQuery = ({ offer, card }: TrialsSearch) =>
+  infiniteQueryOptions({
+    queryKey: ['trials', 'running', { offer, card }],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.trials.running({
+        ...(pageParam ? { cursor: pageParam } : {}),
+        ...(offer ? { offerFamily: offer } : {}),
+        ...(card ? { cardRequired: card === 'yes' } : {}),
+      }),
+    getNextPageParam: (last) => last.next ?? undefined,
+  });
+
+const DAY_MS = 86_400_000;
+/** How many days after today, by the calendar of UTC, in which the last day is shown; below 0: it is past. */
+export const daysLeft = (lastDay: string, now: number): number =>
+  Math.floor(Date.parse(lastDay) / DAY_MS) - Math.floor(now / DAY_MS);
+
+const matches = (offer: TrialOffer, filter: OffersFilter): boolean =>
   (!filter.scope || offer.scope === filter.scope) &&
   (!filter.status || offer.status === filter.status) &&
   (!filter.plan || offer.planKey === filter.plan);
@@ -85,11 +125,13 @@ export function storeOffer(client: QueryClient, offer: TrialOffer): void {
     const family = familyOf(offer);
     const others = data.offers.filter((o) => familyOf(o) !== family);
     const versions = data.offers.filter((o) => familyOf(o) === family && o.id !== offer.id);
-    const offers = matches(offer, key[2] as TrialsSearch)
+    const offers = matches(offer, key[2] as OffersFilter)
       ? [...others, ...versions.map((older) => besides(older, offer)), offer]
       : others;
     client.setQueryData(key, { offers: offers.sort(inOrder) });
   }
+  // A new offer and a new version have no numbers yet in an answer of before.
+  void client.invalidateQueries({ queryKey: FIGURES });
   const late = client.getQueryCache().findAll({ queryKey: OFFERS, fetchStatus: 'fetching' });
   for (const { queryKey, state } of late) {
     const again = () => client.refetchQueries({ queryKey, exact: true });

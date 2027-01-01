@@ -38,7 +38,7 @@ import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
-import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
+import { offersFilter, offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { careRoutes } from './views/care/routes';
@@ -265,7 +265,11 @@ const trialsRoute = createRoute({
     cause === 'stay'
       ? undefined
       : loadAll([
-          loadFresh(offersQuery(validateTrialsSearch(location.search as Record<string, unknown>))),
+          loadFresh(
+            offersQuery(
+              offersFilter(validateTrialsSearch(location.search as Record<string, unknown>)),
+            ),
+          ),
           loadFresh(plansListQuery()),
         ]),
   component: lazyRouteComponent(() => import('./routes/trials/page'), 'TrialsPage'),
