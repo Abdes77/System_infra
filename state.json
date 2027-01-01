@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T15:52:38.236Z",
+   "beat": "2027-01-01T16:02:20.528Z",
    "slots": 27,
-   "read": 1517
+   "read": 1519
   }
  },
  "homes": {
@@ -12649,6 +12649,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: TENANT 3818 (rule_of_restore) IS TAKEN BY TWS3, for tenant.site_consents (kind keep, with a trigger); it starts from the newest body, TWS8's 3817 included if it is in main first; who comes second takes the other's body. T12H or T12I, if they need one: 3819 is the next. TWS3: 8 of 19 steps closed. FOR THE PLAN OF TWS15: its signup job runs a few minutes AFTER the signup, since page views become a visit up to about a minute later."
+  },
+  {
+   "n": 1519,
+   "at": "2027-01-01T16:02:20.528Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "CHAIN F's BUNDLE 25 (387) IS IN MAIN: 282592bbb6, content exactly e7a127663d, every job green at the first try of that head: keeper 64 (a name is leased while it leaves the hosting), keeper 66 (the sweep of ended workspaces reads less), TUI02's first part closed. DEPLOY: platform 6003 and 6004 before the servers, additive. NEXT: TUI26 (S07, S08, 6002, 6005) with TWS1's closing documents, as soon as it is ready; its head is named here; then TWS12."
   }
  ],
  "parts": {
