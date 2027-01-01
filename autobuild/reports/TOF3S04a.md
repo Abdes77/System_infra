@@ -23,7 +23,7 @@ Red first: packages/db/test/platform/offer-price.test.ts was written beside the 
 
 Deploy: one additive migration, `4240_offer_price.sql`, after `4220`, before the new server. A server of before ignores the column. Staff cannot set a price on an offer before part b.
 
-Whole run: owed, shared with S01 and S03a.
+Whole run: GitHub run 53176813684, every job green at cd6b2c4bf8ab2069166489d55a19b5d2814352ac
 
 Not verified: everything at the payment page (part b); `packages/db/test/platform/offer-fixed.test.ts` of TOF1S06b has to name `price_id` once it is in this branch.
 

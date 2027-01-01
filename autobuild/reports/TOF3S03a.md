@@ -32,7 +32,7 @@ Red first: packages/db/test/platform/offer-places.test.ts: 17 of 17 failed witho
 
 Deploy: one additive migration, `4242_offer_places.sql`, **only in the same release as part b**, never before it. A server of before does not know that a place is held: whoever starts again on an offer with a limit and a card is shown the trial and then gets a payment page without it. Between the migration and the new server that can last some minutes; no offer with a card and a limit should be open in them.
 
-Whole run: owed, shared with the next reviewed steps.
+Whole run: GitHub run 53176813684, every job green at cd6b2c4bf8ab2069166489d55a19b5d2814352ac
 
 Not verified: KOF5 and everything that needs the payment page (part b).
 

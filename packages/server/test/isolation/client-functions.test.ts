@@ -169,6 +169,9 @@ const SURFACE: Record<string, Surface> = {
   offer_family_lock: at('CF-7'),
   tenant_offer_kinds: at('CF-7'),
   tenant_take_offer: at('CF-7', 'recommended'),
+  tenant_next_offer: at('CF-7'),
+  tenant_offer_change: at('CF-7'),
+  tenant_present_offer: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),

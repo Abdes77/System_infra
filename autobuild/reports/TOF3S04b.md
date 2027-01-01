@@ -29,7 +29,7 @@ Red first: packages/server/test/signup/offer-price.test.ts was written before it
 
 Deploy: no migration of its own. An older page that sends no `withoutOffer` gets, after a refused trial of an offer with a price, its general text for `terms_changed`; the way on comes with S05.
 
-Whole run: owed, on GitHub.
+Whole run: GitHub run 53176813684, every job green at cd6b2c4bf8ab2069166489d55a19b5d2814352ac
 
 Not verified: staff's save (part c), the pages (S05), and a company that takes an offer by `billing.takeOffer` (TOF1S09b); its price is tested by the function of the database.
 

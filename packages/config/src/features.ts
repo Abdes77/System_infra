@@ -620,6 +620,11 @@ export const FEATURES = [
     key: 'sites.edit',
     description: 'Saving a version of a website by hand; needs sites.core; off unless granted',
   },
+  {
+    key: 'billing.offers',
+    description:
+      'The billing user goes on with the offer named as the next one, while the present offer runs and in the read-only time after it; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

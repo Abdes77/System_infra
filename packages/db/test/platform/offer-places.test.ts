@@ -437,8 +437,11 @@ describe('who is counted', () => {
     const tenantId = await provision(s);
     const holder = await signup();
     expect(await set(holder, withCard)).toBe('held');
+    // What the company is shown (4203, 4248) is what it would be given.
+    expect(await api().tenant_next_offer(tenantId)).toBeNull();
     expect(await outcome(api().tenant_take_offer(tenantId, next))).toBe('OFFER_CHANGED');
     await api().signup_offer_release(holder.id);
+    expect(await api().tenant_next_offer(tenantId)).toMatchObject({ id: next });
     expect(await api().tenant_take_offer(tenantId, next)).toMatchObject({ taken: true });
     expect(await left(withCard)).toBe(0);
   });

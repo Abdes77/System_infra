@@ -9,11 +9,11 @@
 // library's `membershipLimit` (./instance.ts), which every way in passes (an accepted invitation, a
 // single sign-on, the directory), with what the caller asked for beside it (`withSeats`). Both take
 // the number of users in force from `seatsInForce` (../billing), a running trial's included, so
-// whoever could be invited can join. It is read just before the transaction: its holder must never
-// wait for a second connection of the platform pool, which is small and may be full of requests
-// waiting for this very lock.
-//
-// Provisioning makes the owner a member before the tenant has a limit: no rule, no lock.
+// whoever could be invited can join. The number is read by whoever holds the lock: a company that goes
+// on with another offer (`takeNextOffer` of ../billing) changes it under the same lock, so a seat is
+// taken before that, and counted there, or after it, and meets the new number. It is read on the
+// connection that holds the lock: its holder must never wait for a second one of the platform pool,
+// which is small and may be full of requests waiting for this very lock.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SqlRunner } from '@erp/db';
 import { APIError } from 'better-auth/api';
@@ -30,10 +30,13 @@ export interface SeatCounts {
   recent(): Promise<number>;
 }
 
-/** What must hold for the tenant's next row; throws to write none. */
+/** Reads the number of users in force in the transaction that holds the lock; infinity: no limit. */
+export type SeatLimitNow = (tx: SqlRunner) => Promise<number>;
+
+/** What must hold for the tenant's next row; throws to write none. `tx` holds the lock. */
 export interface SeatRule {
   tenantId: string;
-  check(counts: SeatCounts): Promise<void>;
+  check(counts: SeatCounts, tx: SqlRunner): Promise<void>;
   /** Whoever takes the seat: their open invitations are closed with it (`closeInvitations`). */
   joining?: { email: string; closed: ClosedInvitation[] };
 }
@@ -85,28 +88,27 @@ const full = () =>
   });
 
 /**
- * Sets the member limit the library was just told for the membership this call goes on to write.
- * A limit of infinity needs no count.
+ * Sets the member limit for the membership this call goes on to write: `limitNow`, asked when the lock is
+ * held, also where the library was just told that there is none. Infinity needs no count.
  */
-export function limitMembers(tenantId: string, limit: number): void {
+export function limitMembers(tenantId: string, limitNow: SeatLimitNow): void {
   const now = scope.getStore();
   // Every call of an instance runs in a scope (`inSeatScope`): without one the limit would be lost.
   if (!now) throw new Error('auth: a member limit outside a call of the sign-in instance');
   const asked = now.asked;
-  if (limit === Number.POSITIVE_INFINITY && !asked) {
-    delete now.member;
-    return;
-  }
   now.member = {
     tenantId,
     ...(asked?.email ? { joining: { email: asked.email, closed: now.closed ?? [] } } : {}),
-    async check(counts) {
+    async check(counts, tx) {
+      const limit = await limitNow(tx);
+      const most = Math.min(limit, asked?.limit ?? limit);
+      if (most === Number.POSITIVE_INFINITY) return;
       const members = await counts.members();
       if (members >= limit) throw full();
       if (!asked) return;
       const used = members + (await counts.open());
-      if (used < asked.limit) return;
-      if (used > asked.limit || asked.email === null) throw full();
+      if (used < most) return;
+      if (used > most || asked.email === null) throw full();
       if (!(await counts.openFor(asked.email))) throw full();
     },
   };
@@ -144,12 +146,11 @@ export function seatRuleOf(model: string, tenantId: unknown): SeatRule | null {
 }
 
 /**
- * Takes the lock of the tenant's seats for the rest of the transaction `tx`, then asks the rule.
- * Each count is a statement of its own after the lock, so (read committed) it sees what the holder
- * before it committed.
+ * Takes the lock of the tenant's seats for the rest of the transaction `tx`, and answers what may be
+ * counted under it. Each count is a statement of its own after the lock, so (read committed) it sees what
+ * the holder before it committed.
  */
-export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
-  const { tenantId } = rule;
+export async function lockSeats(tx: SqlRunner, tenantId: string): Promise<SeatCounts> {
   await tx.query(`select pg_advisory_xact_lock(hashtextextended('auth.seats:' || $1::text, 0))`, [
     tenantId,
   ]);
@@ -159,7 +160,7 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
     ]);
     return Number(row?.n ?? 0);
   };
-  await rule.check({
+  return {
     members: () => {
       recordAuthCall('member', 'count', 'organization_id');
       return count('auth_member_count');
@@ -179,7 +180,12 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
       recordAuthCall('invitation', 'invitationsInLastDay', 'organization_id');
       return count('auth_invitation_count_recent');
     },
-  });
+  };
+}
+
+/** Takes the lock of the tenant's seats for the rest of the transaction `tx`, then asks the rule. */
+export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
+  await rule.check(await lockSeats(tx, rule.tenantId), tx);
 }
 
 /**

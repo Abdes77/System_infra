@@ -528,6 +528,40 @@ export interface TakenOffer {
   planKey: string;
   offerId: string;
 }
+/**
+ * The offer a company could go on with now (`platform_api.tenant_next_offer`, migration 4203), by the rules
+ * of `tenant_take_offer`; the people of the company are not counted and no payment is asked for.
+ */
+export interface NextOffer {
+  /** The version `tenant_take_offer` is asked for. */
+  id: string;
+  planKey: string;
+  /** Language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** Null: no end. */
+  days: number | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** What it leaves out, and its own limits as they are stored (`storedMap` reads them). */
+  featuresOff: string[];
+  limits: Record<string, number> | null;
+  /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
+  features: string[];
+  planLimits: Record<string, number>;
+}
+/** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
+export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
+/** How a company came to an offer it went on with (`platform_api.tenant_offer_change`, migration 4203). */
+export interface OfferChange {
+  offerId: string;
+  planKey: string;
+  /** When, in the words of the database: the same text in every answer about this change. */
+  at: string;
+  /** The version it was on before, and that version's plan. */
+  beforeOfferId: string | null;
+  beforePlanKey: string | null;
+}
 export interface HandoffTicket {
   id: string;
   /** Shown once; only its SHA-256 is stored. */
@@ -684,6 +718,15 @@ export interface PlatformApi {
    * nothing was written.
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+  /**
+   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248). It takes no lock.
+   * `TENANT_NOT_FOUND`.
+   */
+  tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
+  tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
+  /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
+  tenant_present_offer(tenantId: string): Promise<PresentOffer | null>;
   /**
    * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
    * seller. Whether the plan may be sold at all is not said here.

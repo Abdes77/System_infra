@@ -18,7 +18,7 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S09 to S11 | wait | the second part of TUI26 (S04b) and TOF1's `5998`; the numbers 6190 to 6199 are given |
 | S12 | waits | all |
 
-- **Owed:** one whole green run over S01 to S05 on GitHub, through the one draft pull request of this branch (order 1031). `running.test.ts` once more when `5998` is in the branch.
+- **The whole run over S01 to S05 is green:** GitHub run 53176813684, every job, at `cd6b2c4bf8`. Owed next: one over S06 and its neighbours, with S09b of TOF1 (joined after that run, with migration `4248`).
 - **What S03b builds beyond its brief:** every later payment page takes the place again before it is made; a page for staff of the places held comes with S02 or S05. The chain session has the rest by message.
 - **Local databases:** `4201`, `4240` and `4242` were changed in place: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, `erp_tpl_*` and run `pnpm db:setup` after a pull.
 - **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.
