@@ -60,6 +60,10 @@ const typesMatch: [
 
 // ---------- mounting ----------
 
+// The members of `print` are loaded when something first uses one (`data/print.ts`), which takes the
+// machine's time and not the test's clock: they are here before the first test begins.
+await import('../src/data/print/access.ts');
+
 const i18n = await initI18n({
   lang: 'ar-XB',
   fetcher: async () => ({ ok: true, json: async () => ({}) }),
