@@ -5652,6 +5652,7 @@
         "loading": "Loading the website…",
         "failed": "The website could not be loaded.",
         "notFound": "There is no such website. The address of this page may be wrong, or the website is gone.",
+        "deleting": "The company is being deleted, so its website cannot be shown any more.",
         "head": "State of the website",
         "flagged": "A version looks suspicious and waits for you",
         "stoppedBecause": "Reason the company was told: {{reason}}",
@@ -5728,7 +5729,9 @@
         "failed": "The version could not be loaded.",
         "refused": {
           "not_flagged": "Nothing was found in this version, so its text is not shown.",
-          "not_found": "This version no longer exists."
+          "not_found": "This version no longer exists.",
+          "deletion_running": "The company is being deleted, so its versions cannot be shown any more.",
+          "deletion_begun": "The company is being deleted, so its versions cannot be shown any more."
         },
         "cleared": "This version does not wait for you any more: it was cleared since.",
         "flagged": "What was found when it was flagged",

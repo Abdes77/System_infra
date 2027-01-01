@@ -8,9 +8,9 @@ import { readSite, siteBuilder, WAITS_FOR_STAFF, YES_HOLDS } from '@erp/server/s
 import { addressesOf, mainAndFree } from './list.ts';
 
 /** The days the sums go back. */
-export const SUM_DAYS = 30;
+const SUM_DAYS = 30;
 /** The most versions that wait in one answer. */
-export const WAITING_MOST = 50;
+const WAITING_MOST = 50;
 
 const KINDS = ['lead', 'booking', 'sale'] as const;
 type Kind = (typeof KINDS)[number];
@@ -115,7 +115,7 @@ const outcomesOf = (rows: readonly SumRow[]): StaffSiteDetail['sums']['outcomes'
   });
 
 /** The hours the numbers of a website go back, the one that runs among them. */
-export const MEASURED_HOURS = 24;
+const MEASURED_HOURS = 24;
 
 async function measuresOf(tenantId: string, siteId: string): Promise<StaffSiteDetail['measures']> {
   const rows = await authDb('admin').query<{ kind: string; n: string }>(

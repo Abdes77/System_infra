@@ -146,7 +146,7 @@ export const SITES_LOOK_FAILED_RULE: AlertRule = stateRule(
 );
 
 /** So many reports of different senders within a day raise the alarm. */
-export const REPORTS_ALARM = 3;
+const REPORTS_ALARM = 3;
 
 export const SITES_REPORTED_RULE: AlertRule = defineAlertRule({
   code: 'sites_reported',
@@ -183,11 +183,11 @@ export const SITES_REPORTED_RULE: AlertRule = defineAlertRule({
 });
 
 /** From so many requests in 60 minutes on a share says something. */
-export const FAILING_REQUESTS = 500;
-export const FAILING_ERRORS_PERCENT = 2;
-export const FAILING_SLOW_PERCENT = 10;
-export const REFUSING_MOST = 1_000;
-export const ENTRIES_FAILING_MOST = 20;
+const FAILING_REQUESTS = 500;
+const FAILING_ERRORS_PERCENT = 2;
+const FAILING_SLOW_PERCENT = 10;
+const REFUSING_MOST = 1_000;
+const ENTRIES_FAILING_MOST = 20;
 
 type Measured = Record<SiteMeasureKind, { count: number; sites: number }> & { troubled: number };
 

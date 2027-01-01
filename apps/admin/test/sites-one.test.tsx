@@ -346,7 +346,9 @@ describe('one website', () => {
     await endCase();
 
     await open({ [GET]: refusal('CONFLICT', { reason: 'deletion_running' }) });
-    await until(() => expect(body()).toContain(tx('sites.conflict.deletion_running')));
+    await until(() => expect(body()).toContain(tx('sites.one.deleting')));
+    // Somebody only looked: nothing is said about a change.
+    expect(body()).not.toContain('Nothing was changed');
   });
 });
 
@@ -826,6 +828,16 @@ describe('the drawer', () => {
     await click(button(page.host, tx('sites.look.open')));
     await until(() => expect(drawer().textContent).toContain(tx('sites.look.refused.not_flagged')));
   });
+
+  it.each(['deletion_running', 'deletion_begun'])(
+    'the company is being deleted (%s): said, and nothing of a change',
+    async (reason) => {
+      await withLook({ [LOOK]: refusal('CONFLICT', { reason }) });
+      await click(button(page.host, tx('sites.look.open')));
+      await until(() => expect(drawer().textContent).toContain(tx(`sites.look.refused.${reason}`)));
+      expect(drawer().textContent).not.toContain('Nothing was changed');
+    },
+  );
 
   it('hostile text is text: no link, picture or frame of theirs', async () => {
     const bad =

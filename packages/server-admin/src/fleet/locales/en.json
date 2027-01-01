@@ -90,7 +90,7 @@
     },
     "sites_reported": {
       "title": "Several visitors reported a website",
-      "body": "Tenant {{tenantId}}, website {{siteId}}: {{count}} reports of different senders are open, and at least three of them came within 24 hours. Nothing was taken off, and the company was not told. Open Websites in the staff console and read the reports: stop the website if it deceives or harms people, or mark the reports as done if it does not. This alert ends within minutes after either."
+      "body": "Tenant {{tenantId}}, website {{siteId}}: {{count}} reports of different senders are open, and at least three of them came within 24 hours. Nothing was taken off, and the company was not told. Open Websites in the staff console and read the reports: stop the website if it deceives or harms people, or mark the reports as worked off if it does not. This alert ends within minutes after either."
     },
     "sites_failing": {
       "title": "The websites of the companies fail or are slow",

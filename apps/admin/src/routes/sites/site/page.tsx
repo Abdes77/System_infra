@@ -56,9 +56,7 @@ function OneSite({ name, onNavigate }: { name: SiteName; onNavigate: (href: stri
       ownNotice
       loading={t('sites.one.loading')}
       failed={
-        refused?.code.startsWith('deletion_')
-          ? t(`sites.conflict.${refused.code}`)
-          : t('sites.one.failed')
+        refused?.code.startsWith('deletion_') ? t('sites.one.deleting') : t('sites.one.failed')
       }
     >
       {(data) => (

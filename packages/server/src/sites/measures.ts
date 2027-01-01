@@ -163,7 +163,7 @@ export function siteMeasures(deps: MeasuresDeps = {}): SiteMeasures {
 
 let ofProcess: SiteMeasures | undefined;
 /** The counts of this process, written with those of its site app. */
-export const processSiteMeasures = (): SiteMeasures => {
+const processSiteMeasures = (): SiteMeasures => {
   ofProcess ??= siteMeasures();
   return ofProcess;
 };

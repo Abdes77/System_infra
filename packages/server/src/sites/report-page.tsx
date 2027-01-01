@@ -39,7 +39,7 @@ export const REPORT_REASONS = Object.keys(REASONS) as readonly SiteReportReason[
  * The address of the page; `versionId` for the version behind a private link, never its token. Both
  * are a stranger's words when the site could not be read, so neither adds a field to the address.
  */
-export const reportAddress = (language: string, versionId: string | null): string =>
+const reportAddress = (language: string, versionId: string | null): string =>
   `${REPORT_PATH}?lang=${encodeURIComponent(language)}${versionId === null ? '' : `&version=${encodeURIComponent(versionId)}`}`;
 
 /** The link in the footer of a page that is shown with `base`. */
