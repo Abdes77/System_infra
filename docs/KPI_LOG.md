@@ -3463,7 +3463,3 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
-| 2027-01-01 | TOF1S07b | KOF1 | 0.462: records.list p95 23.83 ms with kinds, 23.368 ms without (p50 19.747 / 19.666), 1000 interleaved calls each; reading the kinds p95 0.69 ms (p50 0.479) over 1000 of 5000 companies | target met; node tools/kpi/plans.mjs |
-| 2027-01-01 | TOF1S07b | KOF2 | 4.007: the count at 5000 records p95 4.007 ms (p50 3.205), 1000 times; 50 creates at once at 499 of 500: 7 made, 43 refused, 506 records (at most 549), the next one refused | target met; node tools/kpi/plans.mjs |
-| 2027-01-01 | TOF1S07b | KOF1 | 0.611: records.list p95 31.726 ms with kinds, 31.115 ms without (p50 26.248 / 26.157), 1000 interleaved calls each; reading the kinds p95 0.897 ms (p50 0.71) over 1000 of 5000 companies | target met; node tools/kpi/plans.mjs |
-| 2027-01-01 | TOF1S07b | KOF2 | 4.834: the count at 5000 records p95 4.834 ms (p50 3.183), 1000 times; 50 creates at once at 499 of 500: 38 made, 12 refused, 537 records (at most 549), the next one refused | target met; node tools/kpi/plans.mjs |

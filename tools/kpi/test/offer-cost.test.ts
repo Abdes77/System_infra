@@ -1,17 +1,9 @@
-// The pure parts of `tools/kpi/plans.mjs`: the verdicts of KOF1 and KOF2 (each fails on one case past
+// The pure parts of `tools/kpi/offer-cost.mjs` and `tools/kpi/plans.mjs`: the verdicts of KOF1 and KOF2 (each fails on one case past
 // its target, and a measurement too small to judge throws), `--only` and `--gate`, the row of the log
 // and the environment of the children. The measurement itself is not run here.
 import { describe, expect, it } from 'vitest';
-import {
-  DATABASE,
-  KOF1_COMPANIES,
-  KPIS,
-  kof1Reading,
-  kof2Reading,
-  logLine,
-  parseArgs,
-  plansEnv,
-} from '../plans.mjs';
+import { KOF1_COMPANIES, kof1Reading, kof2Reading } from '../offer-cost.mjs';
+import { DATABASE, KPIS, logLine, parseArgs, plansEnv } from '../plans.mjs';
 
 const steady = (ms: number, n = 1_000) => Array.from({ length: n }, () => ms);
 
@@ -80,7 +72,7 @@ describe('KOF2', () => {
 it('a row of the log says the reading, its detail and the verdict', () => {
   const row = (entry: object) => logLine('2027-01-01', 'STEP', 'KOF2', entry as never);
   expect(row({ value: 3, pass: true, detail: 'so' })).toBe(
-    '| 2027-01-01 | STEP | KOF2 | 3: so | target met; node tools/kpi/plans.mjs |',
+    '| 2027-01-01 | STEP | TOF1-KOF2 | 3: so | target met; node tools/kpi/plans.mjs |',
   );
   expect(row({ value: 9, pass: false, detail: 'so' })).toContain('target missed');
   expect(row({ value: null, pass: false, detail: 'why' })).toContain('no reading: why');

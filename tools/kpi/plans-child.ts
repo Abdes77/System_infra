@@ -1,6 +1,6 @@
 // TOF1S07b: the child process of `tools/kpi/plans.mjs`: `node --import tsx tools/kpi/plans-child.ts
 // KOF1|KOF2`, with the environment of the tests pointed at the measurement's own database. It prints
-// `KOF_RESULT {json}`, the raw times and numbers; the verdict is taken in plans.mjs. The requests run
+// `KOF_RESULT {json}`, the raw times and numbers; the verdict is taken in offer-cost.mjs. The requests run
 // in this process against the real app, so its caches are those of an API process.
 import { performance } from 'node:perf_hooks';
 import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
@@ -17,7 +17,13 @@ import {
   STAGE,
   type Workspace,
 } from '../../packages/server/test/procedures/support.ts';
-import { KOF1_COMPANIES, KOF2_AT_ONCE, KOF2_LIMIT, KOF2_RECORDS, MIN_SAMPLES } from './plans.mjs';
+import {
+  KOF1_COMPANIES,
+  KOF2_AT_ONCE,
+  KOF2_LIMIT,
+  KOF2_RECORDS,
+  MIN_SAMPLES,
+} from './offer-cost.mjs';
 
 const WARM_UP = 100;
 
