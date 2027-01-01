@@ -36,6 +36,7 @@ import {
   openedWith,
   readValues,
   SCOPES,
+  sameOffer,
   storeOffer,
 } from './queries';
 
@@ -113,7 +114,10 @@ export function OfferForm({
       const answer = await queryClient
         .fetchQuery({ ...offersQuery({}), staleTime: 0 })
         .catch(() => null);
-      const newest = answer?.offers.find((o) => o.id === input.id);
+      // By the offer and not by the version: someone else's change may have made a new one.
+      const newest = answer?.offers.find(
+        (o) => o.id === input.id || (offer !== null && sameOffer(o, offer)),
+      );
       if (!newest) return;
       storeOffer(queryClient, newest);
       const next = openedWith(newest);
