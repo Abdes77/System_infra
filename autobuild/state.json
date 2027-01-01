@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T18:06:51Z",
   "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
   "lean": true,
-  "current": {
-    "id": "TOF1S03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "30f73f70c960e913a1c6ac4af66baaf0b4ac9508",
-    "issued": false,
-    "issued_at": "2026-12-31T22:37:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF1S01": {
       "status": "todo",
@@ -21,8 +12,12 @@
       "rescued": true
     },
     "TOF1S03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2027-01-01T00:55:10Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S03b": {
       "status": "todo",
@@ -59,13 +54,5 @@
     "TOF1S05"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T18:06:55Z",
-  "last_failure": {
-    "id": "TOF1S03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tof1-gate.mjs 3/6\" exited with code 1 (twice in a row). Last output:\n…     const held = await tick(later(at + 20_000), slice);\n    407|         expect(held.perTick.archiveSlice).toEqual({ ran: false, units:…\n       |                                           ^\n    408|         at += 80_000;\n    409|       } else {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |node-fresh| packages/server-admin/test/lifecycle/archive.test.ts > the archive of old audit months: the copy (T11FS09) > a copy made again overwrites the same files and their rows, whole after one more stop\nError: no file\n ❯ fileText packages/server-admin/test/lifecycle/archive.test.ts:119:21\n    117|   const { gunzipSync } = await import('node:zlib');\n    118|   const bytes = await opsStore()?.read(keyOf(tenantId));\n    119|   if (!bytes) throw new Error('no file');\n       |                     ^\n    120|   return gunzipSync(Buffer.from(bytes)).toString('utf8').split('\\n').s…\n    121| }\n ❯ packages/server-admin/test/lifecycle/archive.test.ts:424:11\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n Test Files  1 failed | 293 passed | 6 skipped (300)\n      Tests  3 failed | 8467 passed | 11 skipped (8481)\n   Start at  22:27:38\n   Duration  603.11s (tests 91%, import 9%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 8 timed, 1492 asked for, writing 585.3 s, flushing 1.5 s; log of changes 107779 MB, writing 33.9 s, flushing 0.0 s; in this run the machine stood still for its disk 0.1 s\n ELIFECYCLE  Test failed. See above for more details.",
-    "log": "autobuild/logs/TOF1S03.build.1.log",
-    "at": "2026-12-31T22:37:42Z"
-  }
+  "runner_started_at": "2026-12-31T18:06:55Z"
 }
