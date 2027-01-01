@@ -27,6 +27,20 @@ On `af84464baa`, 1 January 2027, one after another:
 
 **Not run:** a whole `pnpm verify`, the other browser suites.
 
+## After the review
+
+The review (`TOF1S08a.review.md`) asked for changes. Repaired, each with a test in `trials-versions.test.tsx`:
+
+- After somebody else's save a choice (an end or none, all kinds or some) stays together with the fields under it, and the form names the other answer with what stood under it.
+- A draft that somebody published meanwhile: whom it is for, code, address and plan take the published values, the drawer says so, and everything else that was typed stays.
+- A new offer whose save got no answer: the next save changes the one that was stored and makes no second.
+- The earlier versions are read at each opening, and the drawer says when they cannot be.
+- The text for a missing export names both causes.
+
+| Run after the repairs | Result |
+|---|---|
+| `pnpm test apps/admin/ packages/i18n/` | exit 0, 2,043 tests |
+
 Whole run: owed until TOF1S08b
 
 NOT FROM BLOCKS: /trials: it exists as a hand-coded staff page over all companies; this step adds fields and a section, no page.
@@ -46,7 +60,7 @@ No expectation was made weaker.
 
 ## Deviations
 
-- **One source file** (`versions.ts`) was changed once by a script and not with the editor; so was `limits-zero.test.ts` in TOF1S07b.
+- **Source files changed by a script and not with the editor,** against the brief: `versions.ts` once while it was built; after the review small replacements in `offer-form.tsx`, `queries.ts`, `trials-versions.test.tsx` and `en.json`. Each was read and typechecked afterwards. The same happened to `limits-zero.test.ts` in TOF1S07b and to files of TOF1S08b.
 - **A draft can be ended** from the list, as any other offer: the server takes it, and otherwise nobody could put one away.
 - **`FormDrawer` is a shared part:** it lacked a second way to send and a place for the sentence before a save.
 

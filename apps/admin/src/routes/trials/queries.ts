@@ -6,6 +6,7 @@ import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import { SWITCH_LANGUAGES } from '@erp/i18n';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
+import { changedFields } from '../../views/page-parts';
 import { wholeNumber } from '../plans/queries';
 import { differences, familyOf, inOrder } from './versions';
 
@@ -194,6 +195,55 @@ export const openedWith = (offer: TrialOffer | null): Opened => ({
 /** A published offer: whom it is for and its plan are fixed, and other content is a new version. */
 export const isPublished = (offer: TrialOffer | null): boolean =>
   offer !== null && offer.status !== 'draft';
+
+/** What cannot be changed once an offer is published. */
+const FIXED = ['scope', 'code', 'email', 'planKey'] as const satisfies (keyof OfferValues)[];
+
+/** The fields that only mean something under one answer of a choice, by that choice. */
+const UNDER = {
+  noEnd: ['days', 'perPerson', 'cardRequired', 'nextFamily'],
+  allKinds: ['recordTypes', 'newKind'],
+} as const satisfies Partial<Record<keyof OfferValues, (keyof OfferValues)[]>>;
+
+/** The fields under a choice; none for any other field. */
+export const fieldsUnder = (choice: keyof OfferValues): readonly (keyof OfferValues)[] =>
+  choice === 'noEnd' || choice === 'allKinds' ? UNDER[choice] : [];
+
+/** The choice a field stands under, or none. */
+export const choiceOf = (field: keyof OfferValues): keyof typeof UNDER | undefined =>
+  (Object.keys(UNDER) as (keyof typeof UNDER)[]).find((choice) =>
+    (UNDER[choice] as readonly string[]).includes(field as string),
+  );
+
+/**
+ * The values of the form after `stale` (what was typed stays, the rest is the newest), the fields
+ * typed until now,and whether a typed one had to go. A choice and the fields under it stay
+ * together: where the newest has the other answer, all of them stay as they were typed, so that nothing
+ * typed is hidden and then not sent. An offer that is published by now has its fixed fields as they
+ * were published: no save could change them.
+ */
+export function afterStale(
+  typed: OfferValues,
+  opened: OfferValues,
+  newest: TrialOffer,
+  before: (keyof OfferValues)[],
+): { values: OfferValues; mine: (keyof OfferValues)[]; fixed: boolean } {
+  const next = valuesOf(newest);
+  const fixed: readonly (keyof OfferValues)[] = isPublished(newest) ? FIXED : [];
+  const all = [...new Set([...before, ...changedFields(typed, opened)])];
+  const mine = all.filter((field) => !fixed.includes(field));
+  const together = (Object.keys(UNDER) as (keyof typeof UNDER)[])
+    .filter((choice) => typed[choice] !== next[choice])
+    .map((choice): (keyof OfferValues)[] => [choice, ...UNDER[choice]])
+    .filter((group) => group.some((field) => mine.includes(field)))
+    .flat();
+  const kept = [...mine, ...together].map((field) => [field, typed[field]]);
+  return {
+    values: { ...next, ...Object.fromEntries(kept) },
+    mine,
+    fixed: all.some((field) => fixed.includes(field) && typed[field] !== next[field]),
+  };
+}
 
 /** A text by language: a language without one is left out; null: none at all. */
 function wordsOf(values: OfferValues, field: Words): Record<string, string> | null {

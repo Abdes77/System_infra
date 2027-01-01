@@ -24,7 +24,6 @@ import {
   type IssueText,
   issueKeys,
   issueText,
-  mergeNewest,
   ProblemText,
   REFUSALS,
 } from '../../views/page-parts';
@@ -41,6 +40,9 @@ import {
   useWho,
 } from './offer-fields';
 import {
+  afterStale,
+  choiceOf,
+  fieldsUnder,
   isPublished,
   languagesOf,
   limitField,
@@ -92,8 +94,11 @@ export function OfferForm({
   const [theirs, setTheirs] = useState<Name[]>([]);
   /** The fields typed before a `stale`: a second one must not replace them either. */
   const [mine, setMine] = useState<Name[]>([]);
-  /** The last save was `stale` and the newest values were read after it. */
-  const [newestHere, setNewestHere] = useState(false);
+  /**
+   * The last save was `stale` and the newest values were read after it; `published`: by then the draft
+   * was published, and a field that is fixed since took its value in place of what was typed.
+   */
+  const [newestHere, setNewestHere] = useState<'changed' | 'published' | null>(null);
   // Without the plans no offer can be made: a list that failed is asked for again at each opening.
   const plans = useQuery({ ...plansListQuery(), enabled: open, refetchOnMount: false });
   /** A moment that was typed in part: the field's value is then empty, which would clear it. */
@@ -101,7 +106,8 @@ export function OfferForm({
   const planList = plans.data?.plans ?? [];
   const planName = (key: string): string => planList.find((plan) => plan.key === key)?.name || key;
   // Every offer, for the earlier versions of this one and for what can follow it.
-  const offers = useQuery({ ...offersQuery({}), enabled: open, refetchOnMount: false });
+  // Read at each opening: with a filter on, the table behind the drawer reads another list.
+  const offers = useQuery({ ...offersQuery({}), enabled: open, refetchOnMount: 'always' });
   const rows = rowsOf(offers.data?.offers ?? []);
   const ownRow = rows.find((own) => from.offer && familyOf(own.offer) === familyOf(from.offer));
   const nameOfNext = (family: string): string => {
@@ -115,12 +121,20 @@ export function OfferForm({
 
   /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
   const unsure = useRef(false);
+  /** The ids that were there before the first save of a new offer: what it stored is not among them. */
+  const known = useRef<Set<string> | null>(null);
   const sameStaff = useSameStaff(open);
 
   const save = useMutation({
     mutationFn: async (input: TrialOfferSaveInput) => {
       await sameStaff();
-      return api.trials.offers.save(input);
+      if (input.id !== undefined) return api.trials.offers.save(input);
+      if (!unsure.current)
+        known.current = offers.data ? new Set(offers.data.offers.map((o) => o.id)) : null;
+      const made = unsure.current ? await madeBefore(input) : undefined;
+      return api.trials.offers.save(
+        made ? { ...input, id: made.id, expectedVersion: made.version } : input,
+      );
     },
     onMutate: sameSession,
     onSuccess: (saved, input, isMine) => {
@@ -151,20 +165,42 @@ export function OfferForm({
       if (!newest) return;
       storeOffer(queryClient, newest);
       const next = openedWith(newest);
-      setValues((typed) => mergeNewest(typed, from.values, next.values, mine));
-      setMine((last) => [...last, ...changedFields(values, from.values)]);
+      // Nothing is typed while a save runs: these are the values that were sent.
+      const merged = afterStale(values, from.values, newest, mine);
+      setValues(merged.values);
+      setMine(merged.mine);
       setTheirs((last) => [...last, ...changedFields(next.values, from.values)]);
       setFrom(next);
       unsure.current = false;
-      setNewestHere(true);
+      setNewestHere(merged.fixed ? 'published' : 'changed');
     },
   });
+
+  /**
+   * The new offer an earlier save stored without an answer that came back: one for the same person,
+   * code and plan that was not there before. It is changed then, and no second one is made. When the
+   * list cannot be read the save fails as well, and can be tried again.
+   */
+  async function madeBefore(input: TrialOfferSaveInput): Promise<TrialOffer | undefined> {
+    const before = known.current;
+    if (!before) return undefined;
+    const now = await queryClient.fetchQuery({ ...offersQuery({}), staleTime: 0 });
+    return now.offers.find(
+      (o) =>
+        !before.has(o.id) &&
+        o.status !== 'ended' &&
+        o.scope === input.scope &&
+        o.planKey === input.planKey &&
+        (o.code ?? null) === (input.code ?? null) &&
+        (o.email ?? null) === (input.email ?? null),
+    );
+  }
 
   /** A refusal is shown by `onError`; the promise only says when it is over. */
   const send = (input: TrialOfferSaveInput) => save.mutateAsync(input).then(noop, noop);
   /** `status`: kept as a draft or published; absent for an offer that is published already. */
   const submit = (status?: 'draft' | 'active'): Promise<unknown> | undefined => {
-    setNewestHere(false);
+    setNewestHere(null);
     const { input, codes } = readValues(values, from);
     if (until.current?.validity?.badInput) codes.validUntil = 'invalid_date';
     if (Object.keys(codes).length > 0) {
@@ -199,13 +235,20 @@ export function OfferForm({
   };
   /** The newest saved value of a field that both have changed, in words. */
   const newestOf = (field: Name): string | undefined => {
-    if (!theirs.includes(field)) return undefined;
+    if (![field, ...fieldsUnder(field)].some((one) => theirs.includes(one))) return undefined;
+    // Theirs is the other answer of the choice above it: that one says so, with what stands under it.
+    const choice = choiceOf(field);
+    if (choice && values[choice] !== from.values[choice]) return undefined;
     if (JSON.stringify(values[field]) === JSON.stringify(from.values[field])) return undefined;
     return t('pageParts.newest', { value: inWords(field) || t('pageParts.nothing') });
   };
   const inWords = (field: Name): string => {
     const value = from.values[field] ?? '';
-    if (typeof value === 'boolean') return t(`trialsPage.${ANSWERS[field]?.[value ? 0 : 1]}`);
+    if (typeof value === 'boolean') {
+      const answer = t(`trialsPage.${ANSWERS[field]?.[value ? 0 : 1]}`);
+      const below = field === 'noEnd' ? 'days' : field === 'allKinds' ? 'recordTypes' : null;
+      return value || !below ? answer : `${answer}: ${inWords(below)}`;
+    }
     if (Array.isArray(value)) return value.join(', ');
     if (typeof value === 'object') {
       return Object.entries(value)
@@ -297,6 +340,9 @@ export function OfferForm({
               <ProblemText issue={issues} />
               {newestHere && !readOnly ? (
                 <>
+                  {newestHere === 'published' ? (
+                    <p className="m-0">{t('trialsPage.publishedMeanwhile')}</p>
+                  ) : null}
                   <p className="m-0">{t('pageParts.newestHere')}</p>
                   <Button
                     type="button"
@@ -528,6 +574,10 @@ export function OfferForm({
             blocked={dirty}
             onReoffer={readOnly ? undefined : (version) => setAgain({ version, open: true })}
           />
+        ) : offer && offers.isError ? (
+          <p data-slot="versions-failed" className="m-0 text-[13px] text-muted-foreground">
+            {t('trialsPage.versionsFailed')}
+          </p>
         ) : null}
       </FormDrawer>
       <ConfirmDialog

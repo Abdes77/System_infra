@@ -406,6 +406,133 @@ describe('a save that makes a version', () => {
   });
 });
 
+describe('after stale nothing that was typed is hidden and then not sent', () => {
+  const changeAt = (id: string, over: Partial<TrialOffer>) => {
+    const { days: _, ...rest } = stored.find((o) => o.id === id) as TrialOffer;
+    const next = { ...rest, version: 'x1', ...over } as TrialOffer;
+    stored = stored.map((o) => (o.id === id ? next : o));
+  };
+  const helpOf = (id: string) => dialog().querySelector(`#${id}-help`)?.textContent ?? '';
+
+  it('days, while a colleague chose no end: theirs is named, and the days are sent', async () => {
+    await draw();
+    await openOffer('winter-fair');
+    await type(field(dialog(), named('days')), '45');
+    changeAt('c1', {});
+    await saveDraft();
+    expect(radio('offer-length', 'days').checked).toBe(true);
+    expect(field(dialog(), named('days')).value).toBe('45');
+    expect(helpOf('offer-length')).toBe(tx('pageParts.newest', { value: label('noEndShort') }));
+    await saveDraft();
+    expect(lastSaved()).toMatchObject({ id: 'c1', expectedVersion: 'x1', days: 45 });
+  });
+
+  it('no end, while a colleague changed the days: both are said, and no end is sent', async () => {
+    await draw();
+    await openOffer('winter-fair');
+    await click(radio('offer-length', 'none'));
+    changeAt('c1', { days: 60 });
+    await saveDraft();
+    expect(radio('offer-length', 'none').checked).toBe(true);
+    expect(helpOf('offer-length')).toBe(
+      tx('pageParts.newest', { value: `${label('endsAfter')}: 60` }),
+    );
+    await saveDraft();
+    expect(lastSaved()).toMatchObject({ id: 'c1', days: null });
+  });
+
+  it('an added kind, while a colleague chose all kinds; and the other way round', async () => {
+    stored = [{ ...DRAFT, recordTypes: ['person'] }, ...stored.slice(1)];
+    await draw();
+    await openOffer('winter-fair');
+    await addKind('visit');
+    changeAt('c1', { days: 20, recordTypes: null });
+    await saveDraft();
+    expect(radio('offer-kinds', 'some').checked).toBe(true);
+    expect(helpOf('offer-recordTypes')).toBe(tx('pageParts.newest', { value: label('allKinds') }));
+    await saveDraft();
+    expect(lastSaved()).toMatchObject({ recordTypes: ['person', 'visit'] });
+
+    await openOffer('winter-fair');
+    await click(radio('offer-kinds', 'all'));
+    changeAt('c1', { days: 20, recordTypes: ['person', 'plot'], version: 'x2' });
+    await saveDraft();
+    expect(helpOf('offer-recordTypes')).toBe(
+      tx('pageParts.newest', { value: `${label('someKinds')}: person, plot` }),
+    );
+    await saveDraft();
+    expect(lastSaved()).toMatchObject({ expectedVersion: 'x2', recordTypes: null });
+  });
+
+  it('a draft a colleague published: what is fixed since is theirs, which is said, and the rest stays', async () => {
+    await draw();
+    await openOffer('winter-fair');
+    await type(field(dialog(), named('code')), 'snow-fair');
+    await choose(field(dialog(), label('plan')), 'large');
+    await type(field(dialog(), named('days')), '45');
+    changeAt('c1', { days: 20, status: 'active' });
+    await saveDraft();
+    expect(dialog().textContent).toContain(label('publishedMeanwhile'));
+    const code = field(dialog(), named('code'));
+    expect([code.value, code.matches(':disabled')]).toEqual(['winter-fair', true]);
+    expect(field(dialog(), named('days')).value).toBe('45');
+    await save();
+    expect(lastSaved()).toMatchObject({
+      ...{ id: 'c1', expectedVersion: 'x1', scope: 'campaign' },
+      ...{ code: 'winter-fair', planKey: 'small', days: 45 },
+    });
+    expect(said()).toBe(tx('trialsPage.saved', { who: 'winter-fair' }));
+  });
+
+  it('a draft a colleague published, with nothing typed that is fixed: nothing is said of it', async () => {
+    await draw();
+    await openOffer('winter-fair');
+    await type(field(dialog(), named('days')), '45');
+    changeAt('c1', { days: 20, status: 'active' });
+    await saveDraft();
+    expect(dialog().textContent).toContain(tx('pageParts.newestHere'));
+    expect(dialog().textContent).not.toContain(label('publishedMeanwhile'));
+  });
+});
+
+describe('a new offer whose save got no answer', () => {
+  const fillNew = async () => {
+    await openNew();
+    await type(field(dialog(), named('code')), 'spring-fair');
+    await choose(field(dialog(), label('plan')), 'large');
+    await type(field(dialog(), named('days')), '14');
+  };
+  const drafts = () => stored.filter((o) => o.code === 'spring-fair');
+
+  it('and was stored: the next save changes that one and makes no second', async () => {
+    await draw();
+    await fillNew();
+    const store = fake.save.getMockImplementation() as (v: unknown) => Promise<unknown>;
+    fake.save.mockImplementationOnce(async (input: unknown) => {
+      await store(input);
+      throw new TypeError('Failed to fetch');
+    });
+    await saveDraft();
+    expect(dialog().isConnected).toBe(true);
+    expect(drafts()).toHaveLength(1);
+    await type(field(dialog(), named('days')), '15');
+    await saveDraft();
+    expect(drafts()).toMatchObject([{ days: 15, status: 'draft' }]);
+    expect(rowIds().filter((id) => id === drafts()[0]?.id)).toHaveLength(1);
+  });
+
+  it('and was not stored: the next save makes it', async () => {
+    await draw();
+    await fillNew();
+    fake.save.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await saveDraft();
+    expect(drafts()).toHaveLength(0);
+    await saveDraft();
+    expect(lastSaved().id).toBeUndefined();
+    expect(drafts()).toHaveLength(1);
+  });
+});
+
 describe('what is fixed once an offer is published', () => {
   it('for whom, the code and the plan can be read and not typed, with the reason', async () => {
     await draw();
@@ -552,6 +679,35 @@ describe('earlier versions', () => {
     await click(button(dialog(), label('reoffer')));
     expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(issue('not_active'));
     expect(rowIds()).toContain('a3');
+  });
+
+  it('are read at each opening, also while the table shows a filtered list', async () => {
+    await draw('/trials?status=active');
+    await openOffer('autumn-fair');
+    await click(button(dialog(), 'Cancel'));
+    stored = [
+      { ...THIRD, id: 'a4', days: 60, createdAt: '2026-12-08T08:00:00.000Z' },
+      ...stored.map((o) => (o.family === 'a1' ? { ...o, offered: false } : o)),
+    ];
+    await act(async () => {
+      await page.client.invalidateQueries({
+        queryKey: offersQuery({ status: 'active' }).queryKey,
+        exact: true,
+      });
+    });
+    await settle();
+    await openOffer('autumn-fair');
+    expect(versionsShown()).toEqual(['a3', 'a2', 'a1']);
+  });
+
+  it('say so when they could not be read', async () => {
+    await draw('/trials?status=active');
+    fake.list.mockRejectedValue(new Error('away'));
+    await openOffer('autumn-fair');
+    await settle();
+    expect(dialog().querySelector('[data-slot="versions-failed"]')?.textContent).toBe(
+      label('versionsFailed'),
+    );
   });
 
   it('wait while something is typed, which offering one again would drop', async () => {

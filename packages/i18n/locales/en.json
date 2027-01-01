@@ -7222,6 +7222,8 @@
       "noNext": "Read-only, then closed",
       "nextHelp": "What a company gets when this offer ends and it does not pay.",
       "offersFailed": "The other offers could not be loaded.",
+      "versionsFailed": "The earlier versions of this offer could not be loaded.",
+      "publishedMeanwhile": "Someone else published this draft. For whom it is, its code and its plan are now as they were published, in place of what you typed.",
       "unknownOffer": "An offer that can no longer be chosen",
       "titleHelp": "The name a visitor reads. 80 characters at most; it may stay empty.",
       "descriptionHelp": "What a visitor reads about it. 600 characters at most; it may stay empty.",
@@ -7291,7 +7293,7 @@
         "invalid_language": "The app does not know this language.",
         "days": {
           "out_of_range": "Type 1 to 90 days.",
-          "no_export": "The plan has no export, so an offer without an end cannot be made for it.",
+          "no_export": "The plan has no export, or this offer switches it off. An offer without an end needs it.",
           "not_yet": "Offers without an end cannot be saved yet."
         },
         "perPerson": {
