@@ -1483,7 +1483,7 @@ export const siteDomains = platformSchema.table(
     verifiedAt: at('verified_at'),
     checkedAt: at('checked_at'),
     failingSince: at('failing_since'),
-    /** Who takes the name off the hosting, and until when nobody else does (migration 6002). */
+    /** Who takes the name off the hosting, and until when nobody else does (migration 6003). */
     releaseLease: uuid('release_lease'),
     releaseUntil: at('release_until'),
   },

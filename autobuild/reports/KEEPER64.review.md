@@ -2,7 +2,7 @@
 
 An independent reading agent that had not seen the work read the change and looked for orders of events that break it; it ran nothing. This file is the keeper's summary of its report. This repository is public: findings are named by area and severity only.
 
-Contract file changed: `docs/contracts/tenancy.md` (two new rows, `hostname_release_begin` and `hostname_release_end`, migration 6002).
+Contract file changed: `docs/contracts/tenancy.md` (two new rows, `hostname_release_begin` and `hostname_release_end`, migration 6003).
 
 ## Findings and what became of them
 

@@ -4,7 +4,7 @@
 // (`platform_api.hostnames_leaving`, migrations 2091 and 4503; packages/server-admin/src/lifecycle/names.ts).
 //
 // Several processes run it. A run leases the name before it asks the hosting, and only a lease that
-// still stands ends the row (migration 6002): until then nobody else can have the name. A lease is not
+// still stands ends the row (migration 6003): until then nobody else can have the name. A lease is not
 // given back after an error, because what was asked may still be carried out: the next run asks when
 // nobody has waited for a request of this one for minutes, and no sooner is the row gone.
 //

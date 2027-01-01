@@ -1202,7 +1202,7 @@ export interface PlatformApi {
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
-   * Leases such a name for `seconds` to whoever takes it off the hosting (migration 6002); false when
+   * Leases such a name for `seconds` to whoever takes it off the hosting (migration 6003); false when
    * the deletion does not wait for it any more or somebody's lease stands. A lease only ends by
    * `hostname_release_end` or by its time. `INVALID_LEASE`.
    */

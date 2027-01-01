@@ -1001,7 +1001,7 @@ export const functions: PlatformInputs = {
       },
     ],
   },
-  // Leases a name a deletion waits for, and ends it under that lease (migration 6002).
+  // Leases a name a deletion waits for, and ends it under that lease (migration 6003).
   hostname_release_begin: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
