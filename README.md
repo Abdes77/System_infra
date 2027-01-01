@@ -1374,6 +1374,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 372, Chain E's bundle 3: repairs 14, 15, 17, 18, 20 and TIMPU3, chain e. Deploy: no migration of its own; client side (with portal and chat files) and staff side together
 
 ## Who builds what
 
@@ -1437,7 +1438,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1347; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1347; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1347; 14 places
-- e: last heard from 2027-01-01T02:40Z, orders read 1345 of 1347; 26 places
+- e: last heard from 2027-01-01T03:01Z, orders read 1345 of 1347; 26 places
 - f: last heard from 2027-01-01T02:58Z, orders read 1347 of 1347; 27 places
 
 ## Held by the owner
