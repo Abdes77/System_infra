@@ -453,6 +453,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/sites.ts',
 ];
 
 /**
@@ -1082,6 +1083,35 @@ const CASES: Case[] = [
     access: 'payments_write',
     role: 'admin',
     input: async () => ({ tenantId: await closedForNow(), refundId: newId(), reason: 'why' }),
+  },
+  // Refused (the tenant has no such website), after the row.
+  {
+    procedure: 'staff.sites.get',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.stop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      code: 'fraud',
+      reason: 'a logged stop',
+    }),
+  },
+  {
+    procedure: 'staff.sites.endStop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      expectedRev: 1,
+      reason: 'a logged end',
+    }),
   },
   {
     procedure: 'totalsRollups.setEnabled',

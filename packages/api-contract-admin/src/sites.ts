@@ -1,0 +1,185 @@
+// `staff.sites.*` (docs/design/part-45.md section 13; autobuild/SPEC.md Q45.1201 to Q45.1203): the
+// websites of every tenant as staff see them, stopping one and ending the stop, and the switch for all.
+//
+// A website is named by its tenant AND its id: two tenants may have a site of one id. A pair that does
+// not belong together is `NOT_FOUND`, the same as one that does not exist.
+//
+// No answer holds a visitor, an entry, an order, a record or a person of the tenant: what a website
+// brought in is told as sums. The name of a site is the tenant's own text: show it as text, and write
+// it into no log.
+import { z } from 'zod';
+import { adminProcedure } from './meta.ts';
+
+const count = z.number().int();
+
+export const siteStatusSchema = z.enum(['new', 'live', 'paused', 'stopped']);
+export type StaffSiteStatus = z.infer<typeof siteStatusSchema>;
+
+/**
+ * Why staff take a website off the web. The company is shown the code in words (the texts
+ * `site.stopped.reason.<code>` of the server's notification catalog).
+ */
+export const siteStopCodeSchema = z.enum([
+  'false_identity',
+  'asks_for_secrets',
+  'fraud',
+  'illegal',
+  'harmful',
+  'complaint',
+  'other',
+]);
+export type SiteStopCode = z.infer<typeof siteStopCodeSchema>;
+
+/** A website in the list: platform data only. */
+export const staffSiteSchema = z.object({
+  tenantId: z.string(),
+  tenantName: z.string(),
+  siteId: z.string(),
+  /** The active domain of its own that was verified first, else the free address. */
+  mainAddress: z.string().nullable(),
+  /** Its free address under the platform's domain for websites. */
+  freeAddress: z.string().nullable(),
+  status: siteStatusSchema,
+  /** Why staff stopped it; null unless it is stopped. */
+  stoppedCode: z.string().nullable(),
+  /** A version of it waits for staff. */
+  flagged: z.boolean(),
+  /** When a person said yes to the version that is live, or would be after a pause or a stop. */
+  liveAt: z.string().nullable(),
+  changedAt: z.string(),
+});
+export type StaffSite = z.infer<typeof staffSiteSchema>;
+
+const siteAddressSchema = z.object({
+  hostname: z.string(),
+  kind: z.enum(['subdomain', 'custom']),
+  status: z.enum(['pending', 'active']),
+  requestedAt: z.string(),
+  verifiedAt: z.string().nullable(),
+  /** Its DNS entry has been wrong since then. */
+  failingSince: z.string().nullable(),
+});
+
+const versionSchema = z.object({
+  number: count,
+  /** When it was saved. */
+  createdAt: z.string(),
+});
+
+/** A version that is flagged and that staff have not cleared since. */
+const waitingVersionSchema = z.object({
+  versionId: z.string(),
+  number: count,
+  createdAt: z.string(),
+  /** What was found, as codes, in all flags since the last clearing. */
+  codes: z.array(z.string()),
+  /** The newest flag, and when it was written. */
+  flagId: z.string(),
+  flaggedAt: z.string(),
+});
+
+const outcomeSumSchema = z.object({
+  kind: z.enum(['lead', 'booking', 'sale']),
+  count,
+  /** The amounts of these outcomes in minor units, by currency; empty when none has one. */
+  money: z.array(z.object({ currency: z.string(), amountMinor: count })),
+});
+
+/** One website, read in the tenant's database at this moment. */
+export const staffSiteDetailSchema = staffSiteSchema.extend({
+  /** The name the company gave it. */
+  name: z.string(),
+  /** Counts its changes; what `endStop` has to name. */
+  rev: count,
+  /**
+   * When its row last changed, a new name too, or when a version was last flagged. It can differ from
+   * the time in the list, which is that of the list's own copy.
+   */
+  changedAt: z.string(),
+  /** Every address, the oldest first. */
+  addresses: z.array(siteAddressSchema),
+  live: versionSchema.nullable(),
+  previous: versionSchema.nullable(),
+  /** The newest yes, also one taken back since. Who gave it is never told. */
+  lastYes: z.object({ at: z.string(), purpose: z.enum(['go_live', 'test']) }).nullable(),
+  /**
+   * Every version that waits for staff, at most 50: first those somebody agreed to, then the newest.
+   * One that is old and was never shown stands here without `flagged` being true.
+   */
+  waiting: z.array(waitingVersionSchema),
+  /** What it brought in, without what was taken back. */
+  sums: z.object({
+    days: count,
+    /** All three kinds, also with 0. */
+    outcomes: z.array(outcomeSumSchema),
+    /**
+     * Always null: visits are not counted yet (track TWS3), and no figure is guessed. Null is "not
+     * known", never "none".
+     */
+    visits: count.nullable(),
+  }),
+});
+export type StaffSiteDetail = z.infer<typeof staffSiteDetailSchema>;
+
+/** The switch of every website of every company. */
+export const siteSwitchSchema = z.object({
+  /** False: no website is shown. A switch without its row counts as off. */
+  on: z.boolean(),
+  /** Null without a row. */
+  changedAt: z.string().nullable(),
+  /** The staff id; null while nobody changed it. */
+  changedBy: z.string().nullable(),
+});
+export type SiteSwitch = z.infer<typeof siteSwitchSchema>;
+
+const named = { tenantId: z.string(), siteId: z.string() };
+
+// Every `reason` below is staff's own text of 3 to 500 characters for the platform's audit log; the
+// company never sees it. `VALIDATION` `reason` `required`, `too_short` or `too_long`. An id that is no
+// UUID is `VALIDATION` `invalid_id`.
+export const sites = {
+  /**
+   * 50 a page, the newest change first; `nextCursor` is the `cursor` of the page after it, null on the
+   * last. It reads a copy that follows a change within seconds; a website that changes while somebody
+   * pages moves to the top and is found on the first page again. `address` is one whole hostname, also
+   * one that is still pending, and never a part of it: `VALIDATION` `invalid_hostname` for what is
+   * none. `VALIDATION` `invalid_cursor` for a cursor this list did not give.
+   */
+  list: adminProcedure('sites.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        status: siteStatusSchema.optional(),
+        flagged: z.boolean().optional(),
+        address: z.string().optional(),
+        cursor: z.string().optional(),
+      }),
+    )
+    .output(z.object({ sites: z.array(staffSiteSchema), nextCursor: z.string().nullable() })),
+  /** One website. The tenant's own log gets a row that says which staff member looked. */
+  get: adminProcedure('sites.read').input(z.object(named)).output(staffSiteDetailSchema),
+  /**
+   * Takes a website off the web, whatever its state and the company's bill. Its admins are told, with
+   * the code in words, and nobody of the company can put it online again. One that is stopped with the
+   * same code stays as it is and nobody is told again; another code replaces the one it has.
+   */
+  stop: adminProcedure('sites.manage')
+    .input(z.object({ ...named, code: siteStopCodeSchema, reason: z.string() }))
+    .output(staffSiteDetailSchema),
+  /**
+   * Ends the stop: the site is then `paused`, or `new` when it was never live. It is the company that
+   * puts it online again, never staff. `expectedRev` is the `rev` the person saw: `CONFLICT` `stale`
+   * when it is another by now, `not_stopped` when the site is not stopped.
+   */
+  endStop: adminProcedure('sites.manage')
+    .input(z.object({ ...named, expectedRev: count, reason: z.string() }))
+    .output(staffSiteDetailSchema),
+  getSwitch: adminProcedure('sites.read').output(siteSwitchSchema),
+  /**
+   * Shows or hides every website of every company. `expected` is the state the person saw: when it is
+   * another by now nothing is changed and the answer is `CONFLICT` `stale`.
+   */
+  switch: adminProcedure('sites.switch')
+    .input(z.object({ on: z.boolean(), expected: z.boolean(), reason: z.string() }))
+    .output(siteSwitchSchema),
+};

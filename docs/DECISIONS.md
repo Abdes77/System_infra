@@ -19439,3 +19439,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12 replan: up to three steps that stand on each other share one whole verify on the last reviewed code (TWS12S02 and S04; S05, S06a and S07a; S07b, S09 and S10; S11, S13 and S14), in the place of "each step has one run". Each keeps its own independent review and its own checks with typecheck, lint and check green on its own commit before the next begins; until the run is there it is "built and reviewed, run owed", not done (`gate.mjs owed`), and no other stack begins. No stack reaches over the merge of `main`.
 - TWS12 replan: each shared run is a whole verify, not every third one: order 1263 wants a whole run after every third step, and a package run of a stack that touches packages/db or packages/server holds nearly every test anyway.
 - TWS12 replan: the hash of a run covers docs, .github, autobuild/specs and every file of the root as well, because tests read them (only readings, DECISIONS.md and BUILD_REPORT.md are left out). So the documents of TWS12S16 get a whole verify of their own at the closing.
+- TWS12S02: a website is named by its tenant and its id in every staff procedure, where the spec names the id alone: two tenants may have a site of one id.
+- TWS12S02: the last yes is told without the person who gave it.
+- TWS12S02: `visits` is null until TWS3 is in `main`; no figure is guessed.
+- TWS12S02: a stop is ended into `paused` (or `new`), never into `live`: staff may take a website off the web, and only the company puts it online.
+- TWS12S02: `stopSite` of TWS1 writes `site.stopped` beside `site.state.changed` (one member), and the end of a stop `site.stop_ended`: the id of the event is the key of the notice.
+- TWS12S02: the notice of a stop goes as service mail in every stage of the bill, as billing notices do.
+- TWS12S02: the code of a stop is one of seven and is shown to the company in words; staff's own reason stays on the platform's side.
+- TWS12S02: the switch for all stays the row of `platform.site_switch`: the settings registry holds values of a plan or a company, not one value for all.
+- TWS12S02: that a site is stopped with the same code already is asked by a pre-commit check of that one change, under the site's lock: `stopSite` asks nothing, and a look before it would let two staff members at once tell the company twice. The platform's own log still gets a row for the second call, with `changed: false`: somebody did press the button, with a reason.
+- TWS12S02: the sums of a website are the amounts of the outcomes themselves (`amount_minor`); what a lead became worth later (`customer_minor`) is left out, because the sale it came from is counted already.
+- TWS12S02: the detail of `bodyDetail` is also asked for a notification about no record (a stopped website is none), and gets the reader's language.

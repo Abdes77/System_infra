@@ -127,6 +127,8 @@ describe('support is held to its permissions', () => {
       'payments.refunds',
       'plans.write',
       'recordTypeMoves.manage',
+      'sites.manage',
+      'sites.switch',
       'staff.manage',
       'templates.write',
       'tenants.restore',

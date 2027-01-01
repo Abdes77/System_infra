@@ -3846,6 +3846,9 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `staff.sites.list` (every tenant's websites from `platform.site_states`, by tenant, state, flag or one whole address; opens no tenant), `get` (one website, named by tenant and site id: addresses, state, versions, the last yes without the person, what waits, sums of 30 days; writes `staff_access.sites_read`), `getSwitch` (track TWS12) | `sites.read` (owner, support) |
+| `staff.sites.stop` (with one of seven codes; the company's admins are told by the job `sites.tell`), `endStop` (into `paused` or `new`, never `live`) (track TWS12) | `sites.manage` (owner) |
+| `staff.sites.switch` (every website of every company on or off, the one row of `platform.site_switch`, with the state the person saw and a reason; track TWS12) | `sites.switch` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -4180,6 +4183,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `sites_read` | `sites.get` of `staff` |
+| `sites_write` | `sites.stop`, `endStop` of `staff` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:

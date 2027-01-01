@@ -135,6 +135,14 @@ describe('no record data in a staff answer', () => {
 
     const inputs: Record<string, unknown> = {
       'staff.me': undefined,
+      // The websites: this tenant has none of these ids. The switch is refused without a write: it is
+      // on, as every other file of the run needs it.
+      'staff.sites.list': {},
+      'staff.sites.get': { tenantId, siteId: newId() },
+      'staff.sites.stop': { tenantId, siteId: newId(), code: 'other', reason: 'sentinel test' },
+      'staff.sites.endStop': { tenantId, siteId: newId(), expectedRev: 1, reason: 'sentinel test' },
+      'staff.sites.getSwitch': undefined,
+      'staff.sites.switch': { on: false, expected: false, reason: 'sentinel test' },
       // Refused without a write: owner is fixed, and no role has this key.
       'staffRoles.list': undefined,
       'staffRoles.save': { key: 'owner', name: 'Owner', permissions: [] },

@@ -17,8 +17,13 @@
 // `new`: a run that reached them would put that right. A's events name that site, B's and C's own ones
 // and their tenants; A's copy must come right (read in `produced`), a site of B gets no row in A, and
 // B's and C's copies stay wrong (their rows are compared by the suite).
+//
+// `sites.tell` (TWS12S02) tells a tenant's admins of a stop. A, B and C each have a site of the very same
+// id, and B one of its own. `produced`: each of A's admins has one notice for the one event about
+// A's site, and none for the event that names B's own. The mails: ../sites/tell-job.test.ts.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { tenantAdmins } from '../../src/tenant-admins.ts';
 import type { JobCaseIds, JobInputs } from './types.ts';
 
 const DELETED = 'record.deleted';
@@ -116,6 +121,8 @@ async function leftOf(
 const STATE = 'site.state.changed';
 /** One website for each of the two jobs, of the same id in all three tenants, and one of B alone. */
 const listed = { event: newId(), daily: newId(), ofB: newId() };
+/** The same for the job that tells the admins. */
+const told = { shared: newId(), ofB: newId() };
 
 async function seedListed(tenantId: string, siteId: string, status: string): Promise<void> {
   await inTenant(
@@ -153,7 +160,41 @@ async function copiesOf(tenantId: string, siteId: string): Promise<unknown> {
   return rows;
 }
 
+/** The notices of A about a stopped site: one for each admin, about A's site. */
+async function noticesOf(tenantId: string): Promise<unknown> {
+  const rows = await inTenant(
+    tenantId,
+    `select user_id::text as user_id, subject from tenant.notifications
+      where tenant_id = $1::uuid and kind = 'site.stopped' order by user_id`,
+    [tenantId],
+  );
+  const admins = (await tenantAdmins(tenantId)).map((admin) => admin.userId).sort();
+  if (admins.length === 0) throw new Error('A has no admin to tell');
+  const wanted = admins.map((id) => ({
+    user_id: id,
+    subject: { code: 'fraud', siteId: told.shared },
+  }));
+  if (JSON.stringify(rows) !== JSON.stringify(wanted)) {
+    throw new Error(`the notices of A are ${JSON.stringify(rows)}`);
+  }
+  return rows;
+}
+
 export const jobs: JobInputs = {
+  'sites.tell': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      for (const { tenantId } of [b, c]) await seedListed(tenantId, told.shared, 'stopped');
+      await seedListed(b.tenantId, told.ofB, 'stopped');
+    },
+    prepare: ({ a }) => seedListed(a.tenantId, told.shared, 'stopped'),
+    events: ({ b, c }) => [
+      { topic: 'site.stopped', payload: { siteId: told.shared, code: 'fraud' } },
+      { topic: 'site.stopped', payload: { siteId: told.ofB, code: 'fraud', tenantId: b.tenantId } },
+      { topic: 'site.stopped', payload: { siteId: c.tenantId, code: 'fraud' } },
+      { topic: 'site.stop_ended', payload: { siteId: told.ofB, tenantId: b.tenantId } },
+    ],
+    produced: ({ a }) => noticesOf(a.tenantId),
+  },
   'sites.state': {
     setup: async ({ b, c }: JobCaseIds) => {
       await seedWrongCopy(b.tenantId, listed.event);

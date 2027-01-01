@@ -651,8 +651,9 @@ describe('the whole lifecycle group (T11FS10)', () => {
 });
 
 describe('the rollout and change set groups (T11ES04)', () => {
-  const meta = (path: string) =>
-    contractToJson(adminContract).procedures.find((p) => p.path === path)?.meta;
+  // The whole contract as JSON is made once, not once for each of the names below.
+  const { procedures } = contractToJson(adminContract);
+  const meta = (path: string) => procedures.find((p) => p.path === path)?.meta;
   const ROLLOUTS = [
     'cancel',
     'create',

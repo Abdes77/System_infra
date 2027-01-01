@@ -151,6 +151,14 @@ import {
   settingPresetsSet,
 } from './setting-presets.ts';
 import { signinAuthenticatorRemove } from './signin.ts';
+import {
+  sitesEndStop,
+  sitesGet,
+  sitesGetSwitch,
+  sitesList,
+  sitesStop,
+  sitesSwitch,
+} from './sites.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -224,6 +232,14 @@ export const implemented: Tree = {
       get: intakeProfilesGet,
       rename: intakeProfilesRename,
       retire: intakeProfilesRetire,
+    },
+    sites: {
+      list: sitesList,
+      get: sitesGet,
+      stop: sitesStop,
+      endStop: sitesEndStop,
+      getSwitch: sitesGetSwitch,
+      switch: sitesSwitch,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },

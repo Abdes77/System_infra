@@ -21,6 +21,7 @@ import { defineScreensShareSend } from '../share/send.ts';
 import { registerSitesJobs } from '../sites/jobs.ts';
 import { registerSites } from '../sites/register.ts';
 import { registerSiteStateJobs } from '../sites/state-job.ts';
+import { registerSiteTellJob } from '../sites/tell-job.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -140,5 +141,6 @@ export function registerServerJobs(): void {
   registerSites();
   registerSitesJobs();
   registerSiteStateJobs();
+  registerSiteTellJob();
   registerOutboxHandlers(outboxHandlers);
 }

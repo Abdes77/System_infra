@@ -27,6 +27,7 @@ export {
   siteEntry,
   unreadable,
 } from './health.ts';
+export { YES_HOLDS } from './holds.ts';
 export {
   dropSiteHost,
   isOwnSite,
@@ -93,6 +94,7 @@ export { SITES_MODULE, type UnpaidWebsite, unpaidWebsite } from './settings.ts';
 export { passEveryLook } from './stand-in.ts';
 export {
   approveVersion,
+  changeSite,
   createSite,
   DECISIONS_PER_HOUR,
   flagVersion,

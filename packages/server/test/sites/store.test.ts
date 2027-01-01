@@ -553,7 +553,10 @@ describe('a site’s life', () => {
       'site.state.changed',
       'site.renamed',
       'site.state.changed',
+      // What the company's admins are told of (sites/tell-job.ts).
+      'site.stopped',
     ]);
+    expect(events.at(-1)?.payload).toEqual({ siteId, code: 'fake_bank' });
     expect(events.find((e) => e.topic === 'site.feedback.given')?.payload).toEqual({
       siteId,
       approvalId: said.approvalId,

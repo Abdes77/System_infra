@@ -175,16 +175,22 @@ export function renderWithAccess(
   return { title, body, hasRecord: readable };
 }
 
-/** `rendered` with the kind's `bodyDetail`, for a reader who may read the notification's record. */
+/**
+ * `rendered` with the kind's `bodyDetail`: of a notification about no record, and of one whose record
+ * the reader may read.
+ */
 async function withDetail(
   row: RenderRow,
   rendered: RenderedNotification,
   tenantId: string,
   store: RecordStore,
+  locale: string,
 ): Promise<RenderedNotification> {
-  const detail = rendered.hasRecord
-    ? await getKind(row.kind)?.bodyDetail?.(row.subject, tenantId, store)
-    : null;
+  const aboutNone = row.typeId === null && row.recordId === null;
+  const detail =
+    rendered.hasRecord || aboutNone
+      ? await getKind(row.kind)?.bodyDetail?.(row.subject, tenantId, store, locale)
+      : null;
   if (!detail) return rendered;
   return { ...rendered, body: rendered.body === null ? detail : `${rendered.body} ${detail}` };
 }
@@ -236,7 +242,7 @@ export async function renderNotification(
     access = found.get(row.recordId) ?? { readable: false, label: '' };
   }
   const rendered = renderWithAccess(row, access, locale, names);
-  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store);
+  return tenantId === undefined ? rendered : withDetail(row, rendered, tenantId, store, locale);
 }
 
 export interface RenderedItem extends RenderedNotification {
@@ -284,7 +290,7 @@ export async function renderMany(
   });
   const out: RenderedItem[] = [];
   for (const { row, actor, rendered } of items) {
-    out.push({ ...(await withDetail(row, rendered, tenantId, store)), actor });
+    out.push({ ...(await withDetail(row, rendered, tenantId, store, locale)), actor });
   }
   return out;
 }

@@ -5,6 +5,7 @@
 import type { FeatureKey } from '@erp/config';
 import type { RecordStore } from '@erp/records';
 import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
+import { hasNotificationText, notificationText } from './text.ts';
 
 /** The email channel: none, one email per notification, or the daily digest. */
 export type EmailChannel = 'off' | 'instant' | 'digest';
@@ -38,10 +39,16 @@ export interface NotificationKindDef {
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
   /**
-   * A sentence after the body about what the subject names, made when the notification is read,
-   * through the reader's `store`; null for none. Never asked for a record the reader may not read.
+   * A sentence after the body about what the subject names, in `locale`, made when the notification is
+   * read, through the reader's `store`; null for none. Never asked for a record the reader may not
+   * read.
    */
-  bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
+  bodyDetail?: (
+    subject: unknown,
+    tenantId: string,
+    store: RecordStore,
+    locale: string,
+  ) => Promise<string | null>;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -366,4 +373,36 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
   titleKey: 'screens.share.not_sent.title',
   bodyKey: 'screens.share.not_sent.body',
   link: sharedLink,
+});
+
+// The kinds of a website that staff took off the web (autobuild/SPEC.md Q45.1202), raised by the job
+// `sites.tell` (`sites/tell-job.ts`) for the tenant's administrators, once per event. That job sends a
+// service mail of its own in every stage of the bill, so the mail and the push of these two are off.
+// Their feature is `core`: a site whose company lost `sites.core` can be stopped too. The subject
+// holds the site's id and, for a stop, its code.
+
+/** Why staff stopped a website, in words; a code without words is told as another reason. */
+export function siteStopReason(code: unknown, locale: string): string {
+  const key = `site.stopped.reason.${String(code)}`;
+  return notificationText(hasNotificationText(key) ? key : 'site.stopped.reason.other', locale);
+}
+
+/** Staff took a website off the web. */
+export const SITE_STOPPED = defineNotificationKind({
+  key: 'site.stopped',
+  feature: 'core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'site.stopped.title',
+  bodyKey: 'site.stopped.body',
+  bodyDetail: async (subject, _tenantId, _store, locale) =>
+    siteStopReason((subject as { code?: unknown } | null)?.code, locale),
+});
+
+/** Staff ended the stop; the website stays off until the company puts it online. */
+export const SITE_STOP_ENDED = defineNotificationKind({
+  key: 'site.stop_ended',
+  feature: 'core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'site.stop_ended.title',
+  bodyKey: 'site.stop_ended.body',
 });

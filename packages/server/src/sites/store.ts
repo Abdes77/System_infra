@@ -1050,6 +1050,11 @@ export async function stopSite(
       return writeSite(tx, actor, site, { ...site, status: 'stopped', code });
     },
     audit: () => ({ code }),
+    events: (): { topic: string; payload: Json }[] => [
+      { topic: STATE_CHANGED, payload: { siteId } },
+      // For the company's admins, who are told once for each (./tell-job.ts).
+      { topic: 'site.stopped', payload: { siteId, code } },
+    ],
   });
   return stateOf(row);
 }
