@@ -1450,6 +1450,30 @@ export interface PlatformApi {
     limit: number,
     region?: string | null,
   ): Promise<string[]>;
+  /**
+   * What `region` must hold of the tenant as it is now, in the body of this kind: `removed` for a
+   * tenant it does not serve, whatever the kind, which is then sent as kind `removed`; null when
+   * there is nothing to send (`removed` of a tenant it serves again, `databases` of the control
+   * plane). `tenantId` is null or the nil uuid for `databases`, which only the client role may read
+   * (`NOT_ALLOWED`). Members and sessions come in parts of 1,000: pass `next` of a part as `after`
+   * and the `version` of the first one until `last`; or one of them alone with `only`.
+   */
+  region_snapshot<K extends RegionKind>(
+    region: string,
+    tenantId: string | null,
+    kind: K,
+    part?: RegionSnapshotPart,
+  ): Promise<RegionSnapshot<K> | RegionSnapshot<'removed'> | null>;
+  /**
+   * Gives a new workspace's setup to its region, in place of the announcement `provision_tenant`
+   * wrote. The first one wins. `INVALID_SETUP` without an `ownerUserId`, `TENANT_NOT_FOUND`,
+   * `REGION_CLOSED` for a tenant the control plane serves.
+   */
+  region_setup_put(tenantId: string, setup: RegionSetup): Promise<void>;
+  /** `none`: no setup was ever announced (made before track TS7E, or not by a signup, or in the EU). */
+  region_setup_state(tenantId: string): Promise<RegionSetupState>;
+  /** The region has made its part of the workspace: no later body has a `setup`. */
+  region_setup_done(tenantId: string): Promise<void>;
 }
 /** What a region is told of, in the order of the queue (migration 3120). */
 export type RegionKind =
@@ -1480,6 +1504,126 @@ export interface RegionPendingAge {
   untriedChangeS: number;
   /** The rows of the round no delivery of which failed. */
   untriedRound: number;
+}
+/** Which part of `members` or `sessions` `region_snapshot` reads; nothing: the first one. */
+export interface RegionSnapshotPart {
+  /** `next` of the part before. */
+  after?: string | null;
+  /** The `version` of the first part. */
+  version?: number | null;
+  /** This session or user alone. */
+  only?: string | null;
+}
+/**
+ * The bodies of `region_snapshot` (migration 3123), which a region keeps: the one description of
+ * each. A time is text with an offset, to the microsecond; a `version` is the platform's clock in
+ * microseconds just before the rows were read, so the body holds all that was committed before it.
+ */
+export interface RegionBodies {
+  removed: { removed: true; version: number };
+  tenant: RegionTenantBody;
+  members: RegionRowsBody<RegionMember>;
+  sessions: RegionRowsBody<RegionSession>;
+  /** The sessions that ended and whose region has not confirmed it, at most 2,000, oldest first. */
+  revocations: { version: number; ids: string[] };
+  databases: { version: number; rows: RegionDatabase[] };
+}
+/** The body of one kind, or of any. */
+export type RegionSnapshot<K extends RegionKind = RegionKind> = RegionBodies[K];
+/** One part of a set; who sends it adds its number `part`, from 1. */
+export interface RegionPartBody<T> {
+  version: number;
+  rows: T[];
+  last: boolean;
+  /** The `after` of the next part; null on the last one. */
+  next: string | null;
+}
+/** One row read alone, or its id as gone. */
+export interface RegionOnlyBody<T> {
+  version: number;
+  only: true;
+  rows: T[];
+  gone?: string[];
+}
+export type RegionRowsBody<T> = RegionPartBody<T> | RegionOnlyBody<T>;
+export interface RegionMember {
+  userId: string;
+  email: string;
+  name: string;
+}
+/** What the request path reads of a session; nulls as the row has them. */
+export interface RegionSession {
+  id: string;
+  /** SHA-256 of the token's UTF-8 text, lower-case hex: the token itself never travels. */
+  tokenHash: string;
+  userId: string;
+  twoFactorEnabled: boolean;
+  host: string | null;
+  methods: string[] | null;
+  authenticatedAt: string | null;
+  remember: boolean | null;
+  idleSeconds: number | null;
+  absoluteExpiresAt: string | null;
+  pending: string | null;
+  supportStaffId: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+/** The setup of a new workspace: announced with its signup's id alone, then whole. */
+export type RegionSetup = { signupId?: string; ownerUserId?: string } & { [key: string]: Json };
+export type RegionSetupState = 'none' | 'waiting' | 'done';
+export interface RegionTenantBody {
+  version: number;
+  databaseId: string;
+  region: string;
+  status: TenantStatus;
+  name: string;
+  branding: Branding;
+  /** The active hostnames, sorted. */
+  hosts: string[];
+  /** `tenant_runtime`, field by field: a new one travels when it is added here and in the function. */
+  runtime: Pick<
+    TenantRuntime,
+    'status' | 'databaseId' | 'planKey' | 'features' | 'limits' | 'billingUserId' | 'locked'
+  > & { pastDueSince: string | null; graceUntil: string | null };
+  /** When `runtime.locked` turns (or turned) true; null while nothing is overdue. */
+  lockedAt: string | null;
+  /** `billing_state` at the time of `version`; the dates say what it is later. */
+  billing: Pick<
+    BillingState,
+    | 'state'
+    | 'stage'
+    | 'policyKey'
+    | 'reminderDays'
+    | 'readonlyFeatures'
+    | 'trialFeaturesOff'
+    | 'trialLimits'
+  > & {
+    trialEndsAt: string | null;
+    restrictedAt: string | null;
+    shutAt: string | null;
+    closeAt: string | null;
+  };
+  seats: number | null;
+  /** The named preset of module settings staff assigned. */
+  presetName: string | null;
+  usage: RegionUsageDay[];
+  /** Only until the region has made its part of the workspace. */
+  setup?: RegionSetup;
+}
+/** One day of a metric, of the last 35 days and today. */
+export interface RegionUsageDay {
+  metric: string;
+  /** `YYYY-MM-DD`, UTC. */
+  day: string;
+  value: number;
+  /** The last total this region reported of it; null for none. */
+  seen: number | null;
+}
+/** A database a region's deployment opens; `sealed` is the client role's address, still sealed. */
+export interface RegionDatabase
+  extends Pick<DatabaseEntry, 'id' | 'kind' | 'host' | 'region' | 'state'> {
+  sealed: string | null;
 }
 
 /** A counter `door_count_all` counts: `max` is a whole number from 0. */
@@ -2062,7 +2206,10 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'INVALID_KIND'
+  | 'NOT_ALLOWED'
+  | 'INVALID_SETUP';
 
 // ---------- write path (tenancy.md §5) ----------
 

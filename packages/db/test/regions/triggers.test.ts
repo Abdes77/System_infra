@@ -1,6 +1,6 @@
-// A region's copy of a tenant is made from what four functions of the platform answer (track TS7E,
-// Q31.60; the plan's correction C1). This test reads their source from the catalog, follows every
-// function of ours they call, and fails when a table they read, or a column of it, has no trigger
+// A region's copy of a tenant is made from what four functions of the platform answer and from the
+// bodies of `region_snapshot`, which calls three of them (track TS7E, Q31.60; the plan's correction
+// C1). This test reads their source from the catalog, follows every function of ours they call, and fails when a table they read, or a column of it, has no trigger
 // that leaves a mark: then a change would not reach the region before the hourly round. A track
 // that makes one of them read something new adds the trigger, or the column to its `when`, in a
 // migration of its own. The last cases take a trigger and a column away and see the test fail.
@@ -18,15 +18,46 @@ const READ_FOR_A_REGION = [
   'platform_api.tenant_runtime',
   'platform_api.billing_state',
   'platform_api.auth_subscription_seats',
+  // The bodies themselves (3123).
+  'platform_api.region_snapshot',
 ];
 
+const USAGE = 'counted all day: the hourly round and every other change of the tenant carry it';
+const SEEN = 'written only with what the region itself reported, and it knows that';
+const REVOKED =
+  'noted by the trigger of auth.session, which marks `revocations` beside it; deleted once told';
+const REGION =
+  'written by a migration alone, and a region in use keeps the one that serves it (trigger regions_serving_fixed, 3122)';
 /** `<table> <insert|update|delete>` that needs no marking trigger, and why. */
-const NO_TRIGGER: Record<string, string> = {};
+const NO_TRIGGER: Record<string, string> = {
+  'platform.usage_daily insert': USAGE,
+  'platform.usage_daily update': USAGE,
+  'platform.usage_daily delete': USAGE,
+  'platform.region_usage_seen insert': SEEN,
+  'platform.region_usage_seen update': SEEN,
+  'platform.region_usage_seen delete': SEEN,
+  'platform.region_revocations insert': REVOKED,
+  'platform.region_revocations update': REVOKED,
+  'platform.region_revocations delete': REVOKED,
+  'platform.regions insert': REGION,
+  'platform.regions update': REGION,
+  'platform.regions delete': REGION,
+  'platform.region_setups update':
+    '`region_setup_put` marks by itself; a setup that is done is not sent, and a move marks the tenant',
+  'platform.region_setups delete': 'goes with its tenant, or with its move to the control plane',
+  'auth.user insert': 'a new person is no member and has no session yet: those mark',
+  'auth.user delete': 'refused while the person is a member; each session it takes along marks',
+};
 /** `<table>.<column>` that the functions read and no `when` names, and why. */
 const NO_COLUMN: Record<string, string> = {
   'platform.tenants.id': 'the id of a tenant never changes: every other table names it',
   'platform.plans.key': 'the foreign key of the tenants refuses it for a plan a tenant is on',
   'platform.trial_offers.id': 'the foreign key of tenant_billing refuses it for an offer in use',
+  'auth.session.id': 'never changes; a session that ends is noted by it',
+  'auth.session.created_at': 'never changes',
+  'auth.user.id': 'never changes: members and sessions name it',
+  'platform.databases.id': 'never changes (trigger of 3114)',
+  'platform.databases.region': 'never changes (trigger databases_region_fixed, 3111)',
 };
 
 /**

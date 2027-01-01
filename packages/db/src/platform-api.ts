@@ -53,6 +53,9 @@ import type {
   RecordTypeMoveRequests,
   RegionKind,
   RegionPending,
+  RegionSetupState,
+  RegionSnapshot,
+  RegionSnapshotPart,
   RevenueEntry,
   RevenueWorkspace,
   Row,
@@ -122,6 +125,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'INVALID_KIND',
+  'NOT_ALLOWED',
+  'INVALID_SETUP',
 ]);
 
 /**
@@ -2091,6 +2097,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [after, limit, region],
       );
       return list.map((r) => r.id as string);
+    },
+    async region_snapshot<K extends RegionKind>(
+      region: string,
+      tenantId: string | null,
+      kind: K,
+      part: RegionSnapshotPart = {},
+    ) {
+      const r = await first(
+        `select platform_api.region_snapshot(
+           $1::text, $2::uuid, $3::text, $4::uuid, $5::bigint, $6::uuid) as body`,
+        [region, tenantId, kind, part.after ?? null, part.version ?? null, part.only ?? null],
+      );
+      return ((r as Row).body ?? null) as RegionSnapshot<K> | RegionSnapshot<'removed'> | null;
+    },
+    async region_setup_put(tenantId, setup) {
+      await rows('select platform_api.region_setup_put($1::uuid, $2::text::jsonb)', [
+        tenantId,
+        jsonText(setup),
+      ]);
+    },
+    async region_setup_state(tenantId) {
+      const r = await first('select platform_api.region_setup_state($1::uuid) as state', [
+        tenantId,
+      ]);
+      return (r as Row).state as RegionSetupState;
+    },
+    async region_setup_done(tenantId) {
+      await rows('select platform_api.region_setup_done($1::uuid)', [tenantId]);
     },
   };
 }

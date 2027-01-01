@@ -538,6 +538,78 @@ const inTenant = <T>(side: Side, fn: (c: SqlRunner) => Promise<T>): Promise<T> =
     return result;
   });
 
+describe('what a region is told of one tenant', () => {
+  /** A member with a session, and an address of its own, for a tenant; what names them. */
+  async function plant(tenant: { tenantId: string; host: string }): Promise<string[]> {
+    const [userId, sessionId] = [newId(), newId()];
+    const own = `own-${tenant.host}`;
+    const email = `snapshot-${userId}@example.test`;
+    const run = (text: string, params: unknown[]) => regions.sql('platform', text, params);
+    await run(
+      `insert into auth.organization (id, name, slug, created_at)
+       values ($1::uuid, 'Snapshot', $2, now())`,
+      [tenant.tenantId, tenant.host],
+    );
+    await run(`insert into auth."user" (id, name, email) values ($1::uuid, $2, $3)`, [
+      userId,
+      `Name ${userId}`,
+      email,
+    ]);
+    await run(
+      `insert into auth.member (id, organization_id, user_id, created_at)
+       values ($1::uuid, $2::uuid, $3::uuid, now())`,
+      [newId(), tenant.tenantId, userId],
+    );
+    await run(
+      `insert into auth.session (id, token, user_id, tenant_id, host, expires_at, updated_at)
+       values ($1::uuid, $2, $3::uuid, $4::uuid, $5, now() + interval '1 hour', now())`,
+      [sessionId, `token-${sessionId}`, userId, tenant.tenantId, tenant.host],
+    );
+    await run(
+      `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+       values ($1, $2::uuid, 'custom', 'active', now())`,
+      [own, tenant.tenantId],
+    );
+    return [userId, email, sessionId, tenant.host, own];
+  }
+
+  it('regions: region_snapshot of a tenant holds the members, sessions and addresses of that tenant alone, beside another one in its database', async () => {
+    const [a, b] = [await regions.createTenant('na'), await regions.createTenant('na')];
+    expect(a.databaseId).toBe(b.databaseId);
+    const [ofA, ofB] = [await plant(a), await plant(b)];
+    const api = platformApi('client', regions.env('eu'));
+    const kinds = ['tenant', 'members', 'sessions', 'revocations'] as const;
+    for (const [tenant, mine, others] of [
+      [a, ofA, [b.tenantId, b.subdomain, ...ofB]],
+      [b, ofB, [a.tenantId, a.subdomain, ...ofA]],
+    ] as const) {
+      const bodies = [];
+      for (const kind of kinds) bodies.push(await api.region_snapshot('na', tenant.tenantId, kind));
+      const text = JSON.stringify(bodies);
+      for (const value of mine) expect(text).toContain(value);
+      expect(others.filter((value) => text.includes(value))).toEqual([]);
+      // One of the other tenant, asked for by its id under this one.
+      for (const [kind, id] of [
+        ['members', others[2]],
+        ['sessions', others[4]],
+      ] as const) {
+        expect(
+          await api.region_snapshot('na', tenant.tenantId, kind, { only: id as string }),
+        ).toMatchObject({ rows: [], gone: [id] });
+      }
+      // And nothing of either for a region that does not serve them.
+      for (const region of ['eu', 'ca', 'ap']) {
+        for (const kind of kinds) {
+          expect(await api.region_snapshot(region, tenant.tenantId, kind)).toEqual({
+            removed: true,
+            version: expect.any(Number),
+          });
+        }
+      }
+    }
+  });
+});
+
 describe('a request that reaches the deployment of another region', () => {
   const sides = {} as Record<Region, Side>;
 

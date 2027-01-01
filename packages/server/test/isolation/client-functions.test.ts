@@ -36,7 +36,8 @@ type ThreatRow =
   | 'CF-TS6C-1'
   | 'CF-TWS9F1-1'
   | 'CF-TS6C-2'
-  | 'CF-TS6C-3';
+  | 'CF-TS6C-3'
+  | 'CF-TS7E-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -416,6 +417,13 @@ const SURFACE: Record<string, Surface> = {
   region_pending_failed: at('CF-8', 'recommended'),
   region_pending_oldest: at('CF-8'),
   region_reconcile_mark: at('CF-8'),
+  // CF-TS7E-1: what a region must hold of one of its tenants, and the setup of a new one (track
+  // TS7E, migration 3123; pg_temp last). Recommended for narrowing: the body of the sessions names
+  // every session of a regional tenant, and a setup put or settled first keeps the real one out.
+  region_snapshot: at('CF-TS7E-1', 'recommended'),
+  region_setup_put: at('CF-TS7E-1', 'recommended'),
+  region_setup_state: at('CF-TS7E-1'),
+  region_setup_done: at('CF-TS7E-1', 'recommended'),
 };
 
 /**

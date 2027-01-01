@@ -314,5 +314,9 @@
   "EXECUTE on platform_api.region_pending_done",
   "EXECUTE on platform_api.region_pending_failed",
   "EXECUTE on platform_api.region_pending_oldest",
-  "EXECUTE on platform_api.region_reconcile_mark"
+  "EXECUTE on platform_api.region_reconcile_mark",
+  "EXECUTE on platform_api.region_snapshot",
+  "EXECUTE on platform_api.region_setup_put",
+  "EXECUTE on platform_api.region_setup_state",
+  "EXECUTE on platform_api.region_setup_done"
 ]

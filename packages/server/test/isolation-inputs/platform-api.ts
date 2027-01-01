@@ -2197,4 +2197,34 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // What a region must hold of a tenant, and the setup of a new one (migration 3123). All four trust
+  // the tenant id, as the queue above does. The tenants of this world lie in the EU, so a body is
+  // `removed` and a setup is refused (REGION_CLOSED); two tenants in one database of `na` are compared
+  // in regions.test.ts.
+  region_snapshot: {
+    args: [
+      { type: 'text', value: () => 'na' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'members' },
+      { type: 'uuid', value: () => null },
+      { type: 'bigint', value: () => null },
+      { type: 'uuid', value: (t) => t.memberId, id: 'memberId', swap: ['memberId', 'ownerId'] },
+    ],
+  },
+  region_setup_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'jsonb', value: (t) => ({ ownerUserId: t.ownerId }) },
+    ],
+  },
+  region_setup_state: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  region_setup_done: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
 };
