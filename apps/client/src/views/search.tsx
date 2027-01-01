@@ -4,7 +4,7 @@
 // block whose record comes from one of the page's parameters). Every row, and every field in
 // it, is what the API returned: nothing is filtered or added here.
 import { text, useTranslation } from '@erp/i18n';
-import { recordPageOf } from '@erp/runtime';
+import { detailHref } from '@erp/runtime';
 import { Button, HeaderCloseIcon, HeaderSearchIcon, Input, inAppHref, useIsMobile } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -12,23 +12,14 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { api, configQuery, queryClient } from '../api';
 
 type Config = Awaited<ReturnType<typeof api.config.resolved>>['config'];
-type Page = Config['pages'][number];
 type RecordType = Config['recordTypes'][number];
 type Row = Awaited<ReturnType<typeof api.records.search>>['rows'][number];
+
+export { detailHref };
 
 /** How long typing pauses before a search is asked, and the shortest text that is searched. */
 const DEBOUNCE_MS = 250;
 const MIN_CHARS = 2;
-
-/**
- * The address of the page that shows a record of `typeId`: a page with a `detail` block of that
- * type whose `recordId` is a parameter of the page. Null when the workspace has no such page.
- */
-export function detailHref(pages: readonly Page[], typeId: string, id: string): string | null {
-  const page = recordPageOf(pages, typeId);
-  if (!page) return null;
-  return `/p/${encodeURIComponent(page.pageId)}?${encodeURIComponent(page.param)}=${encodeURIComponent(id)}`;
-}
 
 /** What a result is called: the label field of its type, else its first text value, else its id. */
 export function titleOf(type: RecordType | undefined, row: Row): string {

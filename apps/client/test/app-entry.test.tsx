@@ -31,6 +31,8 @@ const fake = vi.hoisted(() => ({
   registries: [] as unknown[],
   /** The registry the builder was given. */
   builderRegistry: null as unknown,
+  /** The answer of `/api/signin/options`; null for none. */
+  options: null as Record<string, unknown> | null,
   serviceWorker: { register: null as unknown as ReturnType<typeof vi.fn> },
 }));
 
@@ -197,6 +199,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = document.getElementById('root') as HTMLElement;
   fake.signedOut = false;
+  fake.options = null;
   fake.steps = [];
   fake.onRender = null;
   fake.blocks = null;
@@ -265,6 +268,9 @@ beforeEach(() => {
       if (url.endsWith('/tenants/mine')) {
         fake.steps.push('learnHostKind');
         return new Response('{}', { status: 404 });
+      }
+      if (fake.options && url.startsWith('/api/signin/options')) {
+        return new Response(JSON.stringify(fake.options), { status: 200 });
       }
       const lang = /\/locales\/([\w-]+)\.json$/.exec(url)?.[1];
       return new Response(JSON.stringify(lang ? catalog(lang) : { colors: {} }), { status: 200 });
@@ -445,8 +451,10 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await mount('/login', { kind: 'workspace' });
     await until(() => expect(signInForm()).not.toBeNull());
     expect(sentence()?.textContent).toBe(SENTENCE);
-    // Below the form, not in it.
-    expect(signInForm()?.nextElementSibling).toBe(sentence());
+    // Directly under the card, not in it or in the form.
+    const card = signInForm()?.closest('[data-slot="card"]');
+    expect(card).toBeTruthy();
+    expect(card?.nextElementSibling).toBe(sentence());
     expect(fake.serviceWorker.register).not.toHaveBeenCalled();
     expect(fake.steps).toEqual(['learnHostKind', 'render', 'watchChunkErrors']);
 
@@ -460,6 +468,37 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await until(() => expect(sentence()?.textContent).toBe(other));
     expect(document.documentElement.dir).toBe('rtl');
   });
+
+  it.each([
+    ['client', 3],
+    ['workspace', 0],
+  ] as const)(
+    'a %s app has %i links to the methods of the platform address',
+    async (kind, links) => {
+      fake.signedOut = true;
+      vi.stubGlobal('PublicKeyCredential', class {});
+      fake.options = {
+        methods: ['email-code', 'password', 'passkey', 'google', 'microsoft'],
+        workspaceMethods: null,
+        secondFactor: 'optional',
+        remember: false,
+        authenticator: true,
+        platformUrl: 'https://app.example.com',
+        platformDomain: 'app.example.com',
+        workspace: { tenantId: 't1', host: 'acme.example.com', name: 'Acme' },
+        session: 'none',
+        sso: [],
+      };
+      await mount('/login', { kind });
+      // What is typed is offered in both: the answer has arrived.
+      const named = (text: string) =>
+        [...root.querySelectorAll('button')].filter((b) => b.textContent === text);
+      await until(() => expect(named('Use a password')).toHaveLength(1));
+      expect(named('Send code')).toHaveLength(1);
+      expect(root.querySelectorAll('a[href^="https://app.example.com/login"]')).toHaveLength(links);
+      expect(root.querySelectorAll('a')).toHaveLength(links);
+    },
+  );
 
   it('refuses a second mount, also while the first is still starting', async () => {
     fake.signedOut = true;

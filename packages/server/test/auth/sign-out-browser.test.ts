@@ -360,6 +360,21 @@ describe('a later sign-in in the same browser', () => {
     }
     expect((await led(first.host, browserLink(id))).headers.getSetCookie()).toHaveLength(1);
   });
+
+  it.each([
+    ['/p/1?a=b c', '/login?next=%2Fp%2F1%3Fa%3Db%20c'],
+    ['//evil.example', '/login'],
+    ['https://evil.example/', '/login'],
+    ['/\\evil.example', '/login'],
+    ['/', '/login'],
+  ])(
+    'the way to the sign-in page keeps the page wanted there, %s, only as a path',
+    async (next, to) => {
+      const query = new URLSearchParams({ from: browserLink(crypto.randomUUID()), next });
+      const res = await app.as(null, first.host).get(`/api/handoff/signin?${query}`);
+      expect([res.status, res.headers.get('location')]).toEqual([302, to]);
+    },
+  );
 });
 
 describe('a sign-out and the sessions made around it', () => {

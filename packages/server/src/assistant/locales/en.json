@@ -317,7 +317,7 @@
         },
         "pages": {
           "list": "List your own pages",
-          "get": "Show a page of your own",
+          "get": "Open a page of your own",
           "create": "Keep a page of your own",
           "update": "Change a page of your own",
           "remove": "Delete a page of your own"
@@ -423,6 +423,19 @@
         "account": {
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
+        }
+      },
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
         }
       }
     },

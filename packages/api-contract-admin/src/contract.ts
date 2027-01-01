@@ -19,6 +19,7 @@ import { intakeProfiles } from './intake-profiles.ts';
 import { ADMIN_ERRORS, adminProcedure } from './meta.ts';
 import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
+import { views } from './views.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
 const opaque = z.record(z.string(), z.unknown());
@@ -3144,5 +3145,6 @@ export const adminContract = {
   advertisingManagers,
   payments,
   automations,
+  views,
 };
 export type AdminContract = typeof adminContract;

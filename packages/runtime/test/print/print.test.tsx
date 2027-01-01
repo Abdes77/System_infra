@@ -4,6 +4,7 @@
 // without `print` is skipped without an error.
 
 import {
+  type BlockDefinition,
   createRegistry,
   type PrintContext,
   type PrintNode,
@@ -11,6 +12,7 @@ import {
 } from '@erp/blocks';
 import type { BlockNode, ResolvedPage } from '@erp/config';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   AT,
   TITLE as CAL_TITLE,
@@ -34,7 +36,7 @@ import {
 } from '../../../blocks/test/list/helpers.tsx';
 import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { renderPdf } from '../../src/print/pdf.tsx';
-import { loadPrintContext, type PrintEnv } from '../../src/print/printPage.ts';
+import { loadPrintContext, type PrintEnv, savePagePdf } from '../../src/print/printPage.ts';
 import { printNeeds, printTree } from '../../src/print/tree.ts';
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
@@ -263,6 +265,68 @@ describe('loadPrintContext', () => {
     expect(ctx.list?.(queries[1] as { typeId: string })).toEqual([]);
   });
 
+  it('prints a block over a view of a module without rows, and the others as ever', async () => {
+    const settings = z.object({ view: z.string() });
+    const printed = vi.fn(
+      (ctx: PrintContext): PrintNode => ({
+        kind: 'table',
+        columns: ['People'],
+        rows: (ctx.list?.({ typeId: 'people.list' }) ?? []).map((r) => [r.id]),
+      }),
+    );
+    const people: BlockDefinition<z.infer<typeof settings>> = {
+      type: 'people',
+      version: 1,
+      feature: 'core',
+      settings,
+      migrate: (s) => settings.parse(s),
+      data: ({ view }) => [
+        { source: 'module', kind: 'list', view, limit: 25 },
+        { source: 'module', kind: 'one', view: 'people.seats' },
+      ],
+      print: (_props, ctx) => printed(ctx),
+      component: async () => ({ default: () => null }),
+    };
+    const both = createRegistry();
+    registerStandardBlocks(both);
+    both.register(people);
+    const root: BlockNode = {
+      id: '0190a2c4-0000-7000-8000-0000000000e3',
+      type: 'people',
+      v: 1,
+      settings: { view: 'people.list' },
+      children: [calendar],
+    };
+    const api = stub(async (q) => ({ rows: rowsOf(q.typeId) }));
+    const alone = await loadPrintContext(env(calendar, api));
+    const asked = api.records.list.mock.calls.map(([q]) => q);
+    api.records.list.mockClear();
+
+    const call = vi.fn(async () => ({}));
+    const e = {
+      ...env(root, api),
+      registry: both,
+      api: { ...api, call } as unknown as PrintEnv['api'],
+    };
+    const ctx = await loadPrintContext(e);
+    expect(api.records.list.mock.calls.map(([q]) => q)).toEqual(asked);
+    expect(api.records.get).not.toHaveBeenCalled();
+    expect(call).not.toHaveBeenCalled();
+    const walk = {
+      registry: both,
+      features: e.features,
+      scope: calendarScope,
+      recordTypes: e.recordTypes,
+    };
+    expect(printTree(root, walk, ctx)).toEqual({
+      kind: 'stack',
+      children: [
+        { kind: 'table', columns: ['People'], rows: [] },
+        ...(printTree(calendar, walk, alone) as Extract<PrintNode, { kind: 'stack' }>).children,
+      ],
+    });
+  });
+
   it('still loads and prints a detail block as before', async () => {
     const api = stub(async () => ({ rows: [] }));
     const root: BlockNode = { ...page, id: '0190a2c4-0000-7000-8000-0000000000e2' };
@@ -273,6 +337,31 @@ describe('loadPrintContext', () => {
     expect(ctx.record(TYPE, record.id)).toEqual(record);
     expect(ctx.list?.({ typeId: TYPE })).toEqual([]);
   });
+
+  it('the page of a record is printed and saved under its own title, not the name in its head', async () => {
+    const api = stub(async () => ({ rows: [] }));
+    const root: BlockNode = { ...page, id: '0190a2c4-0000-7000-8000-0000000000e3' };
+    const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } });
+    let saved: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob;
+      return 'blob:x';
+    });
+    try {
+      const { title: _, ...rest } = env(root, api);
+      const open = { ...rest, page: { ...rest.page, title: { en: 'One item' } } };
+      await savePagePdf(open, () => true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(link.click).toHaveBeenCalledTimes(1);
+    expect(link.download).toBe('One-item.pdf');
+    const lines = pdfText(Buffer.from(await (saved as Blob).arrayBuffer())).split('\n');
+    expect(lines[0]).toBe('One item');
+    // The record is there below, by its name.
+    expect(lines.slice(1).join(' ')).toContain('Item 7');
+  }, 60_000);
 
   it('loads the labels of the records a multiReference field points to', async () => {
     const RELATED = '0190a2c4-0000-7000-8000-000000000016';

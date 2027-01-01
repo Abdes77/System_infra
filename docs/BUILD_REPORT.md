@@ -10974,3 +10974,91 @@ What has to be written by the owner before the AI applies anything for prices, o
 
 **Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4 and R7, TAB3-V1 and V2,
 TAB3-GATE-1 and GATE-2 (GATE-2 is a fault of `main`).
+
+## Final build, track TUI01, part B
+
+Part B built the screens of signing in and of one's own account on the server that was already there:
+no migration, no online step, no new procedure, feature key or variable. How it works:
+`docs/ARCHITECTURE.md`, "Signing in on the screen (track TUI01)".
+
+| Requirement | What was built |
+| --- | --- |
+| QU01.9 two people, one browser | signing in or out in one tab is followed by the other tabs of the address; coming back to a window asks who is signed in |
+| QU01.10 the sign-in page | the methods the workspace accepts, its logo, name and colours, "Stay signed in"; afterwards the wanted page or the workspace, never through somebody else's session unasked |
+| QU01.11 password | sign in, set and reset with an emailed code, also from inside the set-up of an authenticator |
+| QU01.12 authenticator | set up of one's own free will, removed, ten new backup codes shown once |
+| QU01.13 passkeys, Google, Microsoft | from the platform address and back into the workspace; a refusal says why |
+| QU01.14 a sign-in too old or too weak | one window over the page, also for changes waiting offline; what was typed stays |
+| QU01.15 account page | password, authenticator, backup codes, passkeys, linked accounts |
+| QU01.16 where a person is signed in | one or all other sign-ins ended; an administrator signs a member out |
+| QU01.17 sign-in rules | set, with the number of sign-ins a save ends; kept rules can be loosened without the feature |
+| QU01.18 staff | passkey sign-in and passkey page, "Remove authenticator" for a member, the header usable on a phone |
+| QU01.19 notifications | `/inbox`; the email's address opens it with the one that was meant, a push message opens the list |
+| QU01.20 record head, sign-up | a record's page names the record and its status; where signing up is switched off, `/signup` says so in plain words (to a visitor who has signed in there) |
+| QU01.21 | no page tells a stranger whether an address has an account; English and right to left, phone and desktop |
+
+Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterwards, up to 07ecfa14fa
+(`autobuild/handoff/TUI01/MERGE_B7.md`), and then with chain F's bundle 23 (`MERGE_B9.md` there); only the
+lines that say so were read on that code:
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| Full `pnpm verify` | 176,279 passed, 0 failed, 92 pending, in 5,163 s | pass |
+| Tenant leaks (K1) | 0 (4,982 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85) | pass |
+| Permission cases (K2) | 100 % (26,541 of 26,541) | pass |
+| Navigation p95 (K6, at most 150 ms) | 86.4 ms | pass |
+| First load (K6, at most 350 kB gzip; 347.96 before part B) | 343.53 kB | pass |
+| First load with main 07ecfa14fa (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass |
+| First load with bundle 23, which holds the cut of the shell | 324.96 kB | pass |
+| Full `pnpm verify` with main 07ecfa14fa | 181,066 passed, 0 failed, 89 pending, in 5,270 s | pass |
+| Sign-in suite, three runs in a row (at most 420 s each) | 136 passed each time, 343.1 / 350.0 / 344.0 s | pass |
+| Serious or critical accessibility findings on the new screens | 0 in what was scanned (1280 and 390 px, English and right to left); the refusal of a wrong password on the account page was scanned in the light colours only, see "Known and open" | pass, with that exception |
+| Browser suite | 290 passed in 2,232.9 s (at most 2,400) | pass |
+| Accessibility suite | 79 passed in 422.8 s | pass |
+| Installed-app suite (`pnpm test:pwa`) | 19 passed | pass |
+| Tests lost or newly skipped | none | pass |
+
+Left out, with the reason:
+
+| What | Reason |
+| --- | --- |
+| A page for a closed workspace, and its row in the picker | not built by this part. The server names closed workspaces since main was merged (`tenants.mine`); no page shows them yet |
+| Company sign-on buttons, and choosing company sign-on in the rules | TUI03. The rules page keeps the stored value and says that it holds |
+| The page `/settings/network` | TUI02; the rules page links to it once it is registered |
+| Renaming a passkey, unlinking Google or Microsoft | the server blocks these on purpose |
+| The signal between tabs in the staff console | the console asks when a page opens |
+| A notice before the sign-in of sign-up that signing up is off | it is said to signed-in people only; saying it earlier needs a new field in a contract |
+| The last page of a person whose sign-in new rules ended | nobody can tell that the same person signs in next; the question before saving says that unsaved text is lost |
+| One line for each browser in the list of sign-ins | the server's rows carry no mark of the browser |
+| A plain page for a refused hand-off | frozen contract and server code of signing in; reported to the keeper |
+| How many backup codes are left | no answer of the server says it, so nobody is told that they run out |
+
+Two points of the first plan were settled by main meanwhile and are no longer open: the place for a
+note under the sign-in card is used (`SignInNote`, `apps/client/src/app-kind.ts`), and "Shared
+screens" stands in Settings.
+
+Not verified:
+
+- Staff passkeys by hand on a local stack: a passkey is refused at `admin.localhost:3001`
+  (`docs/DECISIONS.md`, TUI01S18). The browser test maps the address; production has no ports.
+- An ended session on `/shared/<id>` in a browser: proven with the real router and client against a
+  fake server (`autobuild/handoff/TUI01/MERGE_B1.md`).
+- The texts for `method_not_allowed` and `NETWORK_NOT_ALLOWED` on the platform address: unit tests only.
+- A real device with a passkey, a real Google or Microsoft account, a real screen reader and Safari:
+  the suites use a virtual authenticator, a stand-in provider and Chromium.
+- Nothing was tried on a hosted system.
+
+Known and open:
+
+- Three low points in the server's handling of the sign-in rules, read again in the code after the
+  last merge and all still there: saved rules are applied a second time a moment later, so somebody
+  between the two steps of a sign-in just then starts again; no save is accepted while the member
+  exempt from company sign-on has left the workspace; the number of sign-ins a save would end counts
+  expired ones too (step report TUI01S17).
+- Design pack `compact-dark-topbar`, unchanged after the last merge: red text has a contrast of 4.15:1
+  on its dark ground and 3.76:1 on a card, below the 4.5 asked for. It concerns every refusal in red
+  in that pack's dark colours and belongs to the design packs.
+- A notification email also links to `/settings/notifications`, which has no page.
+
+Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on
+(`docs/HUMAN_TODO.md`, 12.T05-1).

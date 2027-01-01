@@ -2717,8 +2717,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
   host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
-  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
-  (`autobuild/UI_DEFERRED.md`).
+  person signs in with the emailed code and may enrol again. In the admin app it is
+  "Remove authenticator" at the member, on the members of the workspace.
 
 ## Live updates: after a restore or failover
 

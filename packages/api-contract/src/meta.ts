@@ -1,10 +1,12 @@
 // The `meta` every procedure carries (docs/ARCHITECTURE.md section 4, item 7) and the one builder
 // procedures start from, so none can be written without a feature key and a scope.
 import type { FeatureKey } from '@erp/config';
+import type { ModuleViewSpec } from '@erp/module-registry';
 import type { GrantKey } from '@erp/permissions';
-import { oc } from '@orpc/contract';
+import { ContractProcedure, oc } from '@orpc/contract';
 import { ERRORS } from './errors.ts';
 import type { QuotaKey } from './quota.ts';
+import { viewSchemas } from './schemas/views.ts';
 
 /**
  * What a procedure does (docs/design/part-01.md 2.5): `read` only reads, `change` changes data of
@@ -65,4 +67,29 @@ export interface ProcedureMeta {
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */
 export function procedure(meta: ProcedureMeta) {
   return oc.$meta<ProcedureMeta>(meta).errors(ERRORS);
+}
+
+/** What `viewProcedure` fixes, or what no view may have: a view only reads, for a signed-in member. */
+const NOT_FOR_VIEWS = ['scope', 'effect', 'lockExempt', 'quota', 'publicApi'] as const;
+type NotForViews = (typeof NOT_FOR_VIEWS)[number];
+/** The meta of the procedure a view stands for, without the members of `NOT_FOR_VIEWS`. */
+export type ViewMeta = Omit<ProcedureMeta, NotForViews> & { [K in NotForViews]?: never };
+
+/**
+ * The procedure of a view, `views.<module>.<name>` (design part 60, 4.2): scope `tenant`, effect
+ * `read`, input and output from the spec. A refused input answers `VALIDATION` with `path` and
+ * `code` (packages/server/src/module-views/input.ts). It throws for a member of `NOT_FOR_VIEWS` and
+ * for a spec of another procedure. What it gives is no builder, so that nothing is changed after it.
+ */
+export function viewProcedure<const S extends ModuleViewSpec>(meta: ViewMeta, spec: S) {
+  for (const member of NOT_FOR_VIEWS) {
+    if (Object.hasOwn(meta, member)) {
+      throw new Error(`${spec.procedure}: the meta of a view may not name "${member}"`);
+    }
+  }
+  const { input, output } = viewSchemas(spec);
+  const built = procedure({ ...meta, scope: 'tenant', effect: 'read' })
+    .input(input)
+    .output(output);
+  return new ContractProcedure(built['~orpc']);
 }
