@@ -20,3 +20,12 @@ Round one: **do not ship** (ten points). What became of them:
 | 8 | a refusal says that somebody has both roles | low | kept, written down in §2.17 |
 | 9 | tests of one side and two roles only | low | repaired: three roles, reading and writing, both directions |
 | 10 | texts against the code | low | repaired |
+
+Round two: **ship.** All ten points closed or written down as decided; no issue is lost on the way. Four low ones:
+
+| No | Area | State |
+| --- | --- | --- |
+| 1 | for a field the write brings, the role that shows it is named though it did not change | written down in §2.17 |
+| 2 | a new field is judged as one that comes back | kept: whoever reads every record is never refused |
+| 3 | the test over all mixes excused too much | repaired |
+| 4 | invitations, portal people and the directory's token have no case of their own for this refusal | open, tests only: one function judges all of them |

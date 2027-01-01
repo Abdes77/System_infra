@@ -243,11 +243,13 @@ describe('openedBeyond', () => {
             // Every seventh mix: all of them take minutes.
             if (n % 7 !== 0 || one === given || two === given || one.id >= two.id) continue;
             const mine = may([giver]);
-            // That a role which writes comes to work once another one reads is not judged (§2.17).
+            // That a role which writes comes to work once another one reads is not judged (§2.17); but
+            // it is where a role that writes keeps the field back.
+            const kept = [one, two, given].some((x) => x.rules[T]?.update && x.rules[T]?.fields);
             const opened = openedBeyond([giver])([one, two], [one, two, given], 'anywhere');
             const before = [
               ...may([one, two]),
-              ...(opened.length > 0 ? [] : may([one, two], true)),
+              ...(opened.length > 0 || kept ? [] : may([one, two], true)),
             ];
             const more = may([one, two, given]).filter((x) => ![...before, ...mine].includes(x));
             const mix = JSON.stringify([giver, one, two, given].map((x) => x.rules[T]));
