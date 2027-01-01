@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": {
-    "id": "TBLK2S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e537f659ce4fd8e3fb45bcb45a872e5f4c34624e",
-    "issued": true,
-    "issued_at": "2027-01-01T00:31:58Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "b770dc7d26d4f448ecc1a7dffd96cf2894cab2ed"
-  },
+  "current": null,
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -76,8 +66,12 @@
       "review": "applied"
     },
     "TBLK2S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T03:57:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK2S09": {
       "status": "todo",
@@ -132,14 +126,5 @@
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
   "runner_started_at": "2026-12-31T13:52:07Z",
-  "last_failure": {
-    "id": "TBLK2S08",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 1,
-    "summary": "\"bash autobuild/steps/tblk2.sh verified TBLK2S08\" exited with code 1 (twice in a row). Last output:\nno full verify of the code of TBLK2S08 was run here\nGitHub's run 53058442487 on 59b7f540eb9ec42a9552f962ca111d0aed337299\nrun 53058442487: tests (5) failure, job 164297262443\nrun 53058442487: verify failure, job 164310569625\n\n===== tests (5), job 164297262443\n     × the same plans in the same order, with pages of every length 52ms\nverify: FAILED at \"pnpm test --shard=5/8\"\n##[error]Process completed with exit code 1.\n FAIL   node-isolated  packages/server-admin/test/module-views/views.test.ts > plans.all beside plans.list > the same plans in the same order, with pages of every length\nAssertionError: limit 1: expected [ …(6) ] to deeply equal [ …(6) ]\n\n- Expected\n+ Received\n\n@@ -40,10 +40,24 @@\n        \"status\": \"active\",\n        \"tenantCount\": 11,\n      },\nwhole log: .tmp/tblk2/job-164297262443.log\nTBLK2S08 has no green full verify of its code, neither here nor on GitHub",
-    "log": "autobuild/logs/TBLK2S08.review.1.r1.log",
-    "no_report": false,
-    "at": "2027-01-01T00:31:58Z"
-  }
+  "reason": "Steps 1 to 8 may go into main by themselves after the independent rights review; steps 9 to 16 rest until 5 or 7 January (chain session, order 1343)."
 }
