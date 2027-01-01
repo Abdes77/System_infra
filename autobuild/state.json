@@ -148,8 +148,20 @@
       "review": "applied"
     },
     "TWS12S15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "at": "2027-01-01T19:18:56Z"
+        }
+      },
+      "done_at": "2027-01-01T19:18:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TWS12S16": {
       "status": "todo",
