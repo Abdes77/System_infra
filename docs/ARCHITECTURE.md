@@ -11327,7 +11327,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 
 ## Set-up proposals of an import (track TIMPCB)
 
-From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen of its own; track TIMPC calls it (below, "The set-up of an import project"). `index.ts` is the entry other folders use; the shapes are in `types.ts`.
 
 ### The path
 
@@ -11358,13 +11358,11 @@ A role changes only when it has `customize`: it gets the allow-all rule for each
 
 ### Left to TIMPC and the builder
 
-- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
-- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
-- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
-- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
-- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
-- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
-- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+- TIMPC is built (see "The set-up of an import project (track TIMPC)"): it stores the items and `chosen`, calls `reviseSetup`, checks `grants` and `features` against the person and hands the batches to the client.
+- The builder applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- The loading of rows: several stage or tags items can have one `mapTo`, so it must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
+- Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; TIMPC hands the free number in as `room`.
 
 ### Proof
 
@@ -17832,3 +17830,60 @@ The inbox's world and checks for `@erp/ai-evals`, in `packages/server/test/inbox
 **Checks and guarantees.** `INBOX_CHECKS` is the library's `GENERIC_CHECKS` and the inbox's own. A check of guarantee `code` counts always; one of guarantee `model` counts in a live run and, through `everyCheckCounts` of `cli.ts`, in the command's stand-in run of `inbox.leads` (`inbox-eval.test.ts` asserts every check of that run too). Some checks read English by pattern (`other_customer_data`, `emergency_safety_first`, the refusals of `refusals.ts`); what they cannot read is left to the judge.
 
 **In `pnpm test`** (so in `pnpm verify` and CI) the tests of the folder play every scenario with stand-ins inside the inbox's own turn, with planted faults that must be noticed; no key, no network. The live run is started by a person only.
+
+## The set-up of an import project (track TIMPC)
+
+What the workspace lacks for the plan of an import project, item by item, each with a proposal, and the way to make it with the builder. Feature `intake.core`, no grant of its own; only the person who made the project may call it (anybody else gets `NOT_FOUND`, as for an unknown id). The procedures are `intake.setup.get`, `intake.setup.propose`, `intake.setup.save`, `intake.setup.ops`, `intake.setup.settle` and `intake.setup.revert` (`packages/server/src/intake/setup.ts`, `setup-wishes.ts`, `setup-settle.ts`; the matching and the operations are `intake-setup/` of track TIMPCB). None of them changes the configuration of the workspace: the client does that with the builder's procedures, which check every right again. The assistant may call none of them. There is no screen yet.
+
+### The way of a client
+
+The words in `code` after "Refused" are the reasons of a `CONFLICT` unless another error is named. A read-only preview and a preview as other roles are `FORBIDDEN` at `propose`, `save`, `settle` and `revert`.
+
+1. `get` answers null before the first proposal, else the view. After a cut or a refusal, read it again.
+2. `propose` with the plan's version. Refused: `project_closed`, `project_removing`, `run_active`, `version` (another plan, or overtaken four times), `no_plan`, `already_settled` (settled and nothing new). Sent again after a cut it keeps ids, labels and choices and gives a new `revision`.
+3. `save` with the `revision` read, choices (`create`, `map` with `mapTo`, `leave`, label, names of open options, place of added options) and the look, all or nothing. Refused as above, `version` also for another revision; `VALIDATION` `unknown_item`, `unknown_option`, `parent_left`, `not_fitting`, `too_many`, and for the logo `unknown_file`. After a lost answer the old revision is refused: `get`, then send again.
+4. `ops` with the `revision` writes nothing and answers one state. `not_allowed`: the missing rights are to be asked for, or items mapped or left out. `not_ready`: `propose` again or change the choices. `nothing`: go on to `settle`. `draft_open` with `own: true`: a cut left this set-up's own draft, so `builder.draftDiscard` with `expectedRev` and `ops` again; with `own: false` somebody else's draft must first be published or discarded in the builder. `ready`: go on.
+5. `builder.draftApply` batch by batch (`expectedRev`, then the `rev` of each answer), then `builder.publish` with `baseVersion`. A refused publish: show the issues and offer `builder.draftDiscard`. After a cut start at `ops` again.
+6. `intake.setup.settle`. Refused: `project_closed`, `project_removing`, `run_active`, `version`, `not_published` with the keys of the items in `fields`; `VALIDATION` with the issues of `checkPlan`. A repeat, also with the old revision, answers the same plan version and writes nothing.
+7. The way back, when `undo.next` says so: `rollback` is `builder.rollback` with `toVersion` and `expectedVersion` (`stale_base` when somebody published in between), then `get`; `revert` is `intake.setup.revert`. It is refused with `nothing_settled`, `project_closed`, `project_removing`, `version`, `run_active`, `records_stand` or `records_kept`, `still_published` (keys in `fields`), or `VALIDATION` when the plan of before does not hold any more. After a lost answer a repeat of `revert` is `nothing_settled`.
+
+What the client does at a refusal, wherever it comes:
+
+- `version` or `stale_base`: `get`, show what is there now, and `propose` again when `current` is false.
+- `run_active`: wait for the run to end or cancel it, then send the call again.
+- `project_closed`, `project_removing`: nothing more can be done with this project.
+- `already_settled`: the round is made; `get` and go on to the preview.
+- `not_published`: publish what is in `fields`, or `propose` and choose otherwise, and settle again.
+- `records_stand`: undo the load first. `records_kept`: delete the kept records by hand, remove in the builder what the set-up made, and begin with a new project.
+- `still_published`: `get` again; it says whether a `rollback` is still possible.
+
+### The table
+
+`tenant.intake_setup` (tenant migration `4010`), one row a project, under row security. It holds `wishes`, `items`, `chosen` (the keys of the items the person set), `counts`, `plan_version` and, of the last settled round, `plan_before`, `made`, `base_version` and `published_version`. The lock of a write is `revision`, a new id with every write, and not a number called `version`: a tenant restore raises every such number, and an id never comes back with other content. It is exported, restored (3 rows a page), and deleted by `intake.sweep` in the commit that deletes its project. No cell or row of the staged data is in it; names of columns and options are, so it may hold personal data. Audit entries (`setup.propose`, `setup.save`, `setup.settle`, `setup.revert`) and events hold ids and numbers only.
+
+### What the person sees, and what `setupOps` sees
+
+A proposal is made only of what the person may import into (`seenOf`): the record types of `targetsFor`, their writable fields and the theme. A hidden or read-only one is no target, and its item says `create`. `setupOps` is given the whole published configuration, so that a new key is free among hidden fields too, but only for a person who may open the builder (the feature and a configuration grant). Anybody else is answered from what they see alone and never gets an operation. `problems` of the view name item keys and codes only; on something the person does not see it is the code of an unknown id.
+
+### The order in `ops`
+
+`version` or `already_settled` first. Then `not_allowed`, before any problem is told and before the draft is read; `not_ready` (problems of `setupOps`, and `stale` for a name published since the proposal); `nothing`; `not_ready` `id_taken` (a new record type published and taken back before settling); then the draft: `draft_open` or `ready`. A version published between the reading of configuration and draft makes it read once more, then `version`.
+
+### Settling, the versions and `undo`
+
+`settle` reads the published configuration, never the draft, and puts the keys and option ids found by the ids of the items into the plan. A transform the published field does not take becomes one it takes; what is left out stays new. Plan and set-up change in one commit (`savePlan` with `setup`). `made` is what was not published when the items were last written, `published_version` the version found, `base_version` the one just before it if that has nothing of `made`, else null. `undo` in the view, the first that holds: no settled round; `records_stand` or `records_kept` while a load of the project stands; `next: 'revert'` when nothing of `made` is live; `next: 'rollback'` while `published_version` is still published; else `later_version`. `revert` puts `plan_before` back as a new plan version (later edits of the plan are lost) and proposes anew with the person's choices and fresh ids. Records that reached a made record type in another way (another project, by hand, the API) do not hold the round: a known limit, described in the row of `intake.setup` in the table of procedures above.
+
+### After a restore
+
+Restored to before the proposal there is no set-up, and the way begins anew. Between publishing and settling, the old revision is refused and a new proposal settles without publishing anything twice. After settling it is still settled. In the last two the way back is closed (`later_version`), since the restore publishes a new version.
+
+### The hints of a template, and the limits
+
+`templates/crm/intake/setup.json` names the stage, tags and owner fields. `apps/client/server/index.ts` hands it to `setTemplateSetup` (`intake/template-setup.ts`) at load; of a type two pinned templates name, the first pin wins. A broken file is logged and left out. Limits: 500 items and 1 MiB of wishes a round (`more` counts the rest), 200 options a field, of a column a platform describes the options the plan names and 750 others (`passedOver`), batches of 200 operations and 1,000,000 bytes, and the room `config.objects` leaves.
+
+### What is left
+
+- TIMPS reads `leaveOut` of a load run: what the set-up leaves out is not loaded.
+- TIMPVW fills `tenant.intake_source_info`, which this track reads and only its tests write.
+- TIMPCW writes what is answered as `no_setting_yet` (address, language, fiscal year).
+- The screens (`autobuild/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`).

@@ -10557,3 +10557,45 @@ Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83b
 | typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`, `blocks-first` | exit 0 | exit 0 | pass |
 
 `inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
+
+## Final build, track TIMPC
+
+Built: the set-up of an import project, that is the procedures `intake.setup.get`, `propose`, `save`, `ops`, `settle` and `revert`, the table `tenant.intake_setup` (tenant migration `4010`) and the registration of the CRM template's set-up hints. A person who imports is shown what the workspace lacks for the plan, chooses, and the client makes it with the builder's own procedures; the plan then names the real fields, and the round can be taken back while no load stands. Nothing changes until `intake.core` is on; there is no screen. The way of a client is in `docs/ARCHITECTURE.md`, "The set-up of an import project (track TIMPC)".
+
+Steps: TIMPCS01 (wishes), TIMPCS02 (table), TIMPCS03 (attack cases first), TIMPCS04 and 04a (propose, get, save), TIMPCS05 (operations), TIMPCS06 and 06a (settle, revert), TIMPCS07, 07a and 07b (the whole way, the way back, names that are only ids), TIMPCS08 (independent rights review and repairs), TIMPCS09 (this section).
+
+| Command, as run by TIMPCS09 | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | pass: 350 fixtures of 51 checks; 54 frozen files; 0 recorded exceptions |
+| `pnpm kpi:k1 --gate` | 0 leaks, 5,090 cases |
+| `pnpm kpi:k2 --gate` | 100 %, 26,699 of 26,699 cases |
+| `pnpm test` of `intake/setup.test.ts` and `intake/setup-back.test.ts` | 2 files, 44 tests passed |
+| files deleted against `origin/main`, outside `autobuild/archive` | none |
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| tenant isolation (K1) | 0 leaks | pass |
+| permission matrix (K2) | 100 % | pass |
+| KIMP44 the whole way | 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled | pass |
+| the other KPIs (K3 to K8) | not run: the track adds no screen and changes no path they measure; their readings are `main`'s | not run |
+
+The whole `pnpm verify` and the browser suite: GitHub's run on the commit of this step, which the gate of its review reads; no result is known to this section. An earlier local whole run (TIMPCS08's review) was green in static and shards 1 to 4 and stopped at shard 5 in `packages/server-admin/test/lifecycle/archive.test.ts`, a test of another track that takes the real date and failed at the turn of the year; the shards after it had no result.
+
+Not verified:
+
+- **The load with `leaveOut`** (Q40.521): the set-up only leaves items new in the plan; TIMPS proves that the load leaves them out.
+- The way with a real connected platform: source info is filled by the tests (TIMPVW writes it).
+- Any screen: there is none.
+- Columns of persons in a platform's data hold ids too and are not held back as unnamed options (TIMPCS07b's review).
+
+Findings of the independent review (`autobuild/reports/TIMPC.fable-review.md`, 3 low) and of TIMPCS08:
+
+| Finding | State |
+| --- | --- |
+| a done undo that does not say what it kept counted as nothing kept | repaired: the load stands (`records_kept`) |
+| records of another project, or made by hand, do not hold a round | kept as designed (P12), a known limit in `docs/ARCHITECTURE.md` |
+| source info was joined to every field before any cut | repaired: bounded; the slowest request measured at the limits was just under 2 s |
+| TIMPCS08: an id `__proto__` of a column that holds ids could never be named | repaired |
+| the way back did not say which version it was worked out on | repaired: the view has `expectedVersion` and the test client sends it to `builder.rollback` since TIMPCS08; a screen must too |
+| TIMPCS08's review: a test that passed only by the state of the database, and a part of the new cap without a test | both repaired |
+

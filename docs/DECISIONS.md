@@ -17837,6 +17837,44 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS08: an id `__proto__` (in any case) of a column that holds ids is taken as the name of its option and never as an open one: the records of the contract pass that key over, so nobody could name it and `ops` would answer `names_open` for ever.
 - TIMPCS08: a support session may call all of `intake.setup.*` with the rights of the person it is for, as it may the rest of the import and the builder; nothing in the design refuses it, and each audit entry names the member of staff. A test holds both.
 - TIMPCS08: that records of another project or made by hand do not hold a round (finding 2 of the review) stays as designed (P12, D37), as a known limit in docs/ARCHITECTURE.md. Tried: such records are not deleted, but with a new record type a member cannot publish the version forward again (`exceeds_own_rights`); staff can.
+- TIMPCS09, P2: the client applies the set-up with the builder's own procedures, and `intake.setup.ops` only hands out operations: every check of feature and grant is inherited, and no shared file is edited.
+- TIMPCS09, P3: an open draft is never touched (`draft_open`): publishing would publish the other changes too.
+- TIMPCS09, P4: each item gets its id once, when it is proposed: a repeated apply or settle then makes nothing twice.
+- TIMPCS09, P5: the order is preview, set-up, second preview, load: after settling the plan names real fields, so the load itself does not change.
+- TIMPCS09, P9: which field holds stage and tags is data of the template (`setup.json`): no word of the CRM enters `packages/`.
+- TIMPCS09, P11: without the builder or its grants items can only be mapped or left out: making even a text field is a change of the configuration.
+- TIMPCS09, P12: the set-up is taken back only while its version is still published and no load of the project stands: a rollback takes a type away from under records and other people's changes.
+- TIMPCS09, P24: of the workspace settings only the look is written, the rest is listed as `no_setting_yet`: `main` has no other place that TIMPCW would not have to replace.
+- TIMPCS09, P25: this track reads `fields` and `pipelines` of source info and passes over items of a wrong shape: the platforms need not be asked a second time, and the tracks need not wait for one.
+- TIMPCS09, D2: the row of a set-up has no column `version`; its lock is `revision`, a new id with every write (contract `revision`, `expectedRevision`), so that a tenant restore has nothing to raise.
+- TIMPCS09, D4: besides `items` the row stores `wishes`, `chosen` and `counts`: matching again needs them, and source info is swept after 30 days.
+- TIMPCS09, D5: the row also has `made`, what the settled round made: a second round replaces the items, and `revert` must know it.
+- TIMPCS09, D7: a round takes the first 500 wishes and at most 1 MiB of them, and `more` counts the rest: a plan may name many more than the table holds.
+- TIMPCS09, D10: `not_published` names the items in the existing member `fields` of the conflict; `IntakeConflictError` got an optional second argument and `errors.ts` did not change.
+- TIMPCS09, D11: `savePlan` got an optional member `setup` (action, audit detail, a write in the same transaction): plan and set-up change together or not at all.
+- TIMPCS09, D12: settling keeps `plan_checks`: a new name is no answer to the marks of a column.
+- TIMPCS09, D13: `base_version` is found at settling, not at `ops`, which may store nothing: the version just before the published one, if it has nothing of the round; else there is no undo.
+- TIMPCS09, D14: `undo.possible` compares version numbers before the rollback; `revert` asks whether the objects of `made` are gone, since a rollback publishes under a new number.
+- TIMPCS09, D15: `revert` proposes anew with fresh ids and the person's choices: an id that any version held cannot be published again.
+- TIMPCS09, D16: `draft_open` also says `own` with `expectedRev` when the draft is a first part of these operations, as after a cut: else the person would be stuck with their own draft.
+- TIMPCS09, D17: `ops` has a state `not_ready` with problems and no operations: `stale` and `target_left` need a new proposal, which a read may not store.
+- TIMPCS09, D18: `already_settled` only when the settled plan needs nothing new: a settled plan may later name new things.
+- TIMPCS09, D19: the look is given to `save` as an optional `look`, its logo a file of kind `logo`: the design named no way to give it.
+- TIMPCS09, D21: template hints are registered by template id by the client's API entry (a bundled JSON import): nothing in `packages/server` loads from `templates/`.
+- TIMPCS09, D22: fields of a platform are joined by table and `column`: a plan names no source key.
+- TIMPCS09, D23: the plan's field type stays, and the platform adds options, order and outcomes: a plan's transform must fit its type.
+- TIMPCS09, D24: the stage column is the plan's choice column whose options are the stages: a platform's pipeline names the field of the pipeline, not of the stages.
+- TIMPCS09, D26: settling writes a transform that fits the published field's type: else `checkPlan` would refuse the plan after publishing.
+- TIMPCS09, D27: no row for the screens goes into `autobuild/UI_DEFERRED.md` (`autobuild/CHAIN_D.md`, difference 5): the step report lists them.
+- TIMPCS09, D28, D38: the whole `pnpm verify` of this track's steps is GitHub's run on the step's commit (board order 1031): it no longer fits in a builder's time.
+- TIMPCS09, D29: the table step was built on Opus (`autobuild/COORDINATION.md` section 13: database and several packages).
+- TIMPCS09, D31: a multiple-choice column named `tag` or `tags` gets the tags role: nothing in a plan or a platform says so, and guessing more would pour other lists into the tags.
+- TIMPCS09, D32: `undo` also has `next` (`rollback`, `revert` or null): a client cut off after the rollback would else read `later_version` for ever.
+- TIMPCS09, D33: a hidden or read-only field and a type the person may only read are no target: `checkPlan` would refuse them, and `save` answers them as an unknown id.
+- TIMPCS09, D34: where `setupOps` names no rights (a problem, or too large) they are worked out from the items before any problem is told: a person without them learns nothing from the problems.
+- TIMPCS09, D35: the look changes the published theme, and is settled when `setupOps` has nothing left to do for it: `t.config` has no theme and a look has no id to check.
+- TIMPCS09, D36: the stored wishes keep what the platform said, and every new proposal keeps the look: source info is swept after 30 days.
+- TIMPCS09, D37: whether a load stands is judged by the run's counts and its undo run, never by the ledger, and unknown counts stand: the ledger is swept after 30 days and the records stay.
 
 ## Final build, track T15D
 
