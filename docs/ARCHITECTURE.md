@@ -17984,6 +17984,12 @@ What the client does at a refusal, wherever it comes:
 
 A proposal is made only of what the person may import into (`seenOf`): the record types of `targetsFor`, their writable fields and the theme. A hidden or read-only one is no target, and its item says `create`. `setupOps` is given the whole published configuration, so that a new key is free among hidden fields too, but only for a person who may open the builder (the feature and a configuration grant). Anybody else is answered from what they see alone and never gets an operation. `problems` of the view name item keys and codes only; on something the person does not see it is the code of an unknown id.
 
+### What the template has already
+
+A table that is called like a record type of the template goes into that one: with the CRM template `Products` into `product`, `Invoices` into `invoice`, `Invoice lines` into `invoice_line`. Only the fields and options it lacks are added, no role changes, and the way back takes these away and leaves the record type and its records. A person who may not write `product` (the role `sales`) has it proposed as a new one, as for every target they may not write.
+
+A choice field that stands in a column of a table (`column`: the unit, the supply and the place of an invoice line) never gets an option. The table refuses every record with a value the template did not give (`unknown_option`), so such an option could be published and settled but never loaded. `roomIn` (`intake-setup/fields.ts`) says so for the matching, the operations and the wishes. With all its options there the field is used; a new column with another one gets a field of its own beside it, with the note `too_many_options`; where the plan names the field itself the item is left out with that note, and its options stay new in the plan.
+
 ### The order in `ops`
 
 `version` or `already_settled` first. Then `not_allowed`, before any problem is told and before the draft is read; `not_ready` (problems of `setupOps`, and `stale` for a name published since the proposal); `nothing`; `not_ready` `id_taken` (a new record type published and taken back before settling); then the draft: `draft_open` or `ready`. A version published between the reading of configuration and draft makes it read once more, then `version`.
@@ -17998,11 +18004,11 @@ Restored to before the proposal there is no set-up, and the way begins anew. Bet
 
 ### The hints of a template, and the limits
 
-`templates/crm/intake/setup.json` names the stage, tags and owner fields. `apps/client/server/index.ts` hands it to `setTemplateSetup` (`intake/template-setup.ts`) at load; of a type two pinned templates name, the first pin wins. A broken file is logged and left out. Limits: 500 items and 1 MiB of wishes a round (`more` counts the rest), 200 options a field, of a column a platform describes the options the plan names and 750 others (`passedOver`), batches of 200 operations and 1,000,000 bytes, and the room `config.objects` leaves.
+`templates/crm/intake/setup.json` names the stage, tags and owner fields. `apps/client/server/index.ts` hands it to `setTemplateSetup` (`intake/template-setup.ts`) at load; of a type two pinned templates name, the first pin wins. A broken file is logged and left out. Limits: 500 items and 1 MiB of wishes a round (`more` counts the rest), 200 options a field (none more in a column of a table), of a column a platform describes the options the plan names and 750 others (`passedOver`), batches of 200 operations and 1,000,000 bytes, and the room `config.objects` leaves.
 
 ### What is left
 
 - TIMPS reads `leaveOut` of a load run: what the set-up leaves out is not loaded.
 - TIMPVW fills `tenant.intake_source_info`, which this track reads and only its tests write.
 - TIMPCW writes what is answered as `no_setting_yet` (address, language, fiscal year).
-- The screens (`autobuild/archive/TIMPC/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`).
+- The screens (`autobuild/archive/TIMPC/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`; with record types the template has, `setup-existing.test.ts`).

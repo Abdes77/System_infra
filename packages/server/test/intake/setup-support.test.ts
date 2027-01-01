@@ -75,7 +75,7 @@ describe('a support session', () => {
         expect([person, by]).toEqual([owner.userId, first?.staff]);
       }
       // Who it was stands in the entry's own columns; of the customer's file it says no more than ever.
-      expect(JSON.stringify(entries)).not.toMatch(/harbour|product|quote|signed|x_/i);
+      expect(JSON.stringify(entries)).not.toMatch(/harbour|boiler|product|quote|signed|x_/i);
 
       // The control: the person's own change names nobody else.
       const { planVersion } = await validCall<View>(place, owner, 'intake.setup.get', {

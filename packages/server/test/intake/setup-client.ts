@@ -373,14 +373,14 @@ export const STAGE_IDS = PIPELINES.flatMap(({ id, stages }) =>
 );
 
 /**
- * An old system with products, jobs and properties, which the template knows nothing of, and deals in two
+ * An old system with boilers, jobs and properties, which the template knows nothing of, and deals in two
  * pipelines. The rows hold a stage by its id; its name and outcome are known from the words alone.
  */
 export const OLD_SYSTEM: OldSystem = {
   tables: {
-    products: {
-      Id: ['p1', 'p2', 'p3'],
-      Name: ['Boiler', 'Valve', 'Filter'],
+    boilers: {
+      Id: ['b1', 'b2', 'b3'],
+      Name: ['Combi 24', 'Combi 30', 'Cellar 90'],
       Price: ['1200', '35.5', '9'],
       Category: ['Heating', 'Parts', 'Supplies'],
     },
@@ -413,7 +413,7 @@ export const OLD_SYSTEM: OldSystem = {
         ],
       },
       {
-        object: 'products',
+        object: 'boilers',
         items: [
           said('Category', 'choice', {
             options: ['Heating', 'Parts', 'Supplies'].map((label) => ({ value: label, label })),
@@ -442,8 +442,8 @@ export const OLD_SYSTEM: OldSystem = {
   plan: planOf(
     {
       ...table(
-        'products',
-        newType('x_products', 'Product'),
+        'boilers',
+        newType('x_boilers', 'Boiler'),
         fresh('Name', 'text'),
         fresh('Price', 'number', number),
         fresh('Category', 'choice', each('Heating', 'Parts', 'Supplies')),

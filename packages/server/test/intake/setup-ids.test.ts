@@ -453,11 +453,12 @@ describe('an id is no name', () => {
 
 // ---------- the same name ----------
 
-const PRODUCT = { newType: { key: 'x_products', label: 'Product' } };
-const PRODUCTS = {
-  tables: { products: { Name: ['Boiler'], Size: ['4'] } },
+/** A record type the template has not. */
+const BOILER = { newType: { key: 'x_boilers', label: 'Boiler' } };
+const BOILERS = {
+  tables: { boilers: { Name: ['Combi 24'], Size: ['4'] } },
   words: { fields: [], pipelines: [] },
-  plan: planOf(table('products', PRODUCT, fills('Name', newField('x_name', 'Name')))) as IntakePlan,
+  plan: planOf(table('boilers', BOILER, fills('Name', newField('x_name', 'Name')))) as IntakePlan,
 };
 const COLOUR = {
   tables: { deals: { Colour: ['Red'] } },
@@ -505,11 +506,11 @@ describe('what somebody published meanwhile', () => {
     'same name: a record type a colleague published since is not made twice; the next proposal uses it',
     async () => {
       const place = await crmPlace();
-      const first = await begin(place, PRODUCTS);
+      const first = await begin(place, BOILERS);
       const { key } = typeIn(first);
       expect((await ops(first)).state).toBe('ready');
       // Compared as a proposal compares it: case and signs do not count.
-      const id = await theirs(place, { type: 'PRODUCT' });
+      const id = await theirs(place, { type: 'BOILER' });
       expect(await ops(first)).toEqual({ state: 'not_ready', problems: [{ key, code: 'stale' }] });
       const again: Walk = { ...first, view: await propose(first) };
       expect(typeIn(again)).toMatchObject({ choice: 'map', mapTo: id });
@@ -517,10 +518,10 @@ describe('what somebody published meanwhile', () => {
 
       // The client finds its way by itself.
       const end = await setUp(wireOf(place, first.owner).send, first.projectId, {
-        plan: () => PRODUCTS.plan,
+        plan: () => BOILERS.plan,
       });
       expect(end.state).toBe('settled');
-      expect(await calledIn(place, 'record_type', 'Product')).toEqual([]);
+      expect(await calledIn(place, 'record_type', 'Boiler')).toEqual([]);
     },
     TEST_MS,
   );
@@ -546,11 +547,11 @@ describe('what somebody published meanwhile', () => {
     'same name: what the person chose and named is compared by that name; shown theirs, they may still make their own',
     async () => {
       const place = await crmPlace();
-      const first = await begin(place, PRODUCTS);
+      const first = await begin(place, BOILERS);
       const { key } = typeIn(first);
       const named = await save(first, made(key, { label: 'Goods' }));
       // Not the name it will have.
-      await theirs(place, { type: 'Product' });
+      await theirs(place, { type: 'Boiler' });
       expect((await ops(named)).state).toBe('ready');
       const id = await theirs(place, { type: 'Goods' });
       expect(await ops(named)).toEqual({ state: 'not_ready', problems: [{ key, code: 'stale' }] });
@@ -601,8 +602,8 @@ describe('what somebody published meanwhile', () => {
     'same name: a field of a record type of their own is not compared with those of another one of that name',
     async () => {
       const place = await crmPlace();
-      const on = await theirs(place, { type: 'Product' });
-      const first = await begin(place, PRODUCTS);
+      const on = await theirs(place, { type: 'Boiler' });
+      const first = await begin(place, BOILERS);
       expect(typeIn(first)).toMatchObject({ choice: 'map', mapTo: on });
       // Shown theirs, the person has a second one made, with this field.
       const own = await save(first, made(typeIn(first).key), made(pipelineOf(first).key));
@@ -619,10 +620,10 @@ describe('what somebody published meanwhile', () => {
     'same name: of a record type the person does not see nothing is told, as in a proposal',
     async () => {
       const place = await crmPlace();
-      const first = await begin(place, PRODUCTS);
+      const first = await begin(place, BOILERS);
       const before = await ops(first);
       // Without a rule in any role nobody sees it.
-      const { rev: _, ...object } = recordType(newId(), 'x_hidden', 'Product');
+      const { rev: _, ...object } = recordType(newId(), 'x_hidden', 'Boiler');
       await draft(place, place.people.colleague, [{ op: 'add', object } as unknown as DraftOp]);
       await publishDraft(place, place.people.colleague);
       const { state, batches } = await ops(first);

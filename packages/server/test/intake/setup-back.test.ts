@@ -197,7 +197,7 @@ describe('the way back', () => {
       const now = await publishedIn(place);
       const named = (objects: Published) => objects.map(({ kind, key }) => `${kind} ${key}`).sort();
       expect(named(now)).toEqual(named(live));
-      for (const key of ['x_product', 'x_property', 'x_job']) {
+      for (const key of ['x_boiler', 'x_property', 'x_job']) {
         expect(idOf(now, key), key).toEqual(expect.any(String));
         expect(idOf(now, key), key).not.toBe(idOf(live, key));
       }
@@ -407,16 +407,16 @@ describe('a round that changed nothing but the look', () => {
 // ---------- a load ----------
 
 describe('records of a load', () => {
-  /** A settled set-up and a load that made one product: the record, and the run as a load leaves it. */
+  /** A settled set-up and a load that made one boiler: the record, and the run as a load leaves it. */
   async function loaded() {
     const at = await settled();
     const { place, owner, projectId, live } = at;
     const tenant = { tenantId: place.home.tenantId };
-    const typeId = idOf(live, 'x_product') as string;
+    const typeId = idOf(live, 'x_boiler') as string;
     const name = live.find(
       (o) => o.kind === 'field' && o.body.typeId === typeId && o.key === 'x_name',
     );
-    const values = { [name?.id as string]: 'Boiler' };
+    const values = { [name?.id as string]: 'Combi 24' };
     const { id } = await validCall<{ id: string }>(place, owner, 'records.create', {
       typeId,
       values,
@@ -425,7 +425,7 @@ describe('records of a load', () => {
     const objects = Object.fromEntries(
       Object.keys(OLD_SYSTEM.tables).map((key) => [
         key,
-        key === 'products' ? { ...none, rows: 1, created: 1 } : none,
+        key === 'boilers' ? { ...none, rows: 1, created: 1 } : none,
       ]),
     );
     const counts = { objects } as unknown as RunCounts;
@@ -451,7 +451,7 @@ describe('records of a load', () => {
         tenant,
         `insert into tenant.intake_writes (tenant_id, command_id, run_id, seq, line, object_no, row_no,
                 type_id, record_id, source_object, source_key, state)
-         values ($1::uuid, $2::uuid, $3::uuid, 1, 1, 1, 1, $4::uuid, $5::uuid, 'products', 'i:p1',
+         values ($1::uuid, $2::uuid, $3::uuid, 1, 1, 1, 1, $4::uuid, $5::uuid, 'boilers', 'i:b1',
                  'written')`,
         [newId(), runId, record.typeId, record.id],
       );

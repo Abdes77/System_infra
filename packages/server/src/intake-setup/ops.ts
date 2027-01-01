@@ -19,8 +19,8 @@ import {
 } from '@erp/config';
 import type { FieldTypeKey } from '@erp/records/model';
 import {
-  OPTIONS_MAX,
   optionLabels,
+  roomIn,
   type WantedField,
   type WantedOption,
   wantedOptions,
@@ -497,7 +497,7 @@ class Setup {
       options,
       added: [],
       ids: new Set(options.map((o) => o.id)),
-      labels: optionLabels(options).labels,
+      labels: optionLabels(live.body).labels,
       fresh: new Map(),
       first: false,
     };
@@ -536,8 +536,8 @@ class Setup {
     // What is left belongs to no wish: such an option has no label to be added with.
     for (const id of ids.values()) stale ||= !place.ids.has(id) && !added.has(id);
 
-    const count = place.options.length + place.added.length;
-    const full = missing > 0 && count + missing > OPTIONS_MAX;
+    const { body, options, added: others } = place;
+    const full = missing > 0 && missing > roomIn({ ...body, options: [...options, ...others] });
     // An item that found no room when it was matched has no ids for what it lacks.
     if (full || (unnamed && !stale && item.notes.includes('too_many_options'))) {
       this.fail(item, 'too_many_options');

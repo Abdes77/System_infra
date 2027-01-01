@@ -11,6 +11,7 @@ import type { SourceField, SourcePipeline } from '../../src/intake/sources/defin
 import {
   labelKey,
   proposeSetup,
+  type SetupItem,
   setupOps,
   type Wishes,
   type WishField,
@@ -572,6 +573,35 @@ describe('platform:', () => {
     expect(passedOver).toBe(300 - (199 - options.length));
     const items = proposeSetup(wishes, [...LIVE], hintsOf(CRM), ids());
     expect(items.map(({ choice }) => choice)).toEqual(['create']);
+  });
+
+  it('adds nothing to a field in a column of a table, whoever asks for it', () => {
+    const to = planned({ fieldKey: 'unit' }, 'Unit', one({ Hour: { optionId: 'HUR' } }));
+    const page = fieldsPage('lines', said('Unit', { type: 'choice', options: labelled('Pallet') }));
+    const given = wish(planOf(table('lines', { typeKey: 'invoice_line' }, to)), [page]);
+    expect([given.wishes.options, given.passedOver]).toEqual([[], 1]);
+
+    const { typeId, fieldId } = live('invoice_line', 'unit');
+    const options = ['Hour', 'Pallet'].map((label, order) => ({ key: label, label, order }));
+    const wishes: Wishes = {
+      language: 'en',
+      types: [],
+      fields: [],
+      options: [{ key: 'unit', typeId, fieldId, options }],
+    };
+    const [item] = proposeSetup(wishes, [...LIVE], hintsOf(CRM), ids());
+    expect(item).toMatchObject({ choice: 'leave', notes: ['too_many_options'] });
+    // A person who wants the option there all the same, and has an id for it.
+    const asked = { ...item, choice: 'create', order: 'last', notes: [] } as unknown as SetupItem;
+    const optionIds = { Hour: 'HUR', Pallet: ids(9)() };
+    expect(setupOps([{ ...asked, optionIds }], wishes, [...LIVE])).toMatchObject({
+      batches: [],
+      problems: [{ code: 'too_many_options' }],
+    });
+    // Without it the field is used as it is.
+    const used = { ...asked, choice: 'map', mapTo: fieldId, order: undefined } as SetupItem;
+    const out = setupOps([{ ...used, optionIds: { Hour: 'HUR' } }], wishes, [...LIVE]);
+    expect([out.batches, out.problems]).toEqual([[], []]);
   });
 
   it('still shows a new field with too many options as one with too many', () => {

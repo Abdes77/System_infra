@@ -13,6 +13,7 @@ import type { IntakePlan, OptionRef, PlanField } from '@erp/intake';
 import { z } from 'zod';
 import {
   labelKey,
+  roomIn,
   type Wishes,
   type WishField,
   type WishOption,
@@ -384,8 +385,8 @@ interface Draft {
   uses: Use[];
   /** The new options of the plan: their labels by key. */
   options: Map<string, string>;
-  /** The options that exist, by every label. */
-  live: { count: number; labels: Set<string> };
+  /** How many more options the field takes, and those that exist, by every label. */
+  live: { room: number; labels: Set<string> };
 }
 
 const isChoice = ({ type, fieldId }: Draft): boolean =>
@@ -448,7 +449,7 @@ function readPlan(plan: IntakePlan, targets: readonly LiveObject[]) {
         uses: [],
         options: new Map(),
         live: {
-          count: options.length,
+          room: there === undefined ? OPTIONS_MAX : roomIn(there.body),
           labels: new Set(options.flatMap(({ label }) => Object.values(label).map(labelKey))),
         },
         ...(there && { fieldId: there.id }),
@@ -560,7 +561,7 @@ function joinOptions(
     if (said.open) open.add(at);
     else if (label !== '') open.delete(at);
   }
-  const room = draft.fieldId === undefined ? OPTIONS_MAX + 1 : OPTIONS_MAX - live.count;
+  const room = draft.fieldId === undefined ? OPTIONS_MAX + 1 : live.room;
   const names = new Map([...labels].map(([key, label]) => [key, labelKey(label)]));
   const named = new Set([...names.values()].filter((one) => !live.labels.has(one)));
   const options: WishOption[] = [];

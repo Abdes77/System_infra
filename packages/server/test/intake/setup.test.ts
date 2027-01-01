@@ -220,9 +220,9 @@ describe('the whole way', () => {
         ]);
         return [en(body.name), ...fields];
       };
-      const product = ['Product', ['Name', 'text'], ['Price', 'number']];
-      expect(fieldsIn('x_product')).toEqual([
-        ...product,
+      const boiler = ['Boiler', ['Name', 'text'], ['Price', 'number']];
+      expect(fieldsIn('x_boiler')).toEqual([
+        ...boiler,
         ['Category', 'choice', 'Heating', 'Parts', 'Supplies'],
       ]);
       expect(fieldsIn('x_property')).toEqual([
@@ -309,7 +309,7 @@ describe('the whole way', () => {
     'KIMP44: a role changes by the rules of the new record types alone, and only one that may customize',
     async () => {
       const { before, after, plan } = await whole();
-      const newTypes = ['x_product', 'x_property', 'x_job'].map((key) => typeOf(after, key).id);
+      const newTypes = ['x_boiler', 'x_property', 'x_job'].map((key) => typeOf(after, key).id);
       const rolesIn = ({ live }: Published) =>
         new Map(live.flatMap((o) => (o.kind === 'role' ? [[o.id, o.body]] : [])));
       const [was, now] = [rolesIn(before), rolesIn(after)];
@@ -323,7 +323,7 @@ describe('the whole way', () => {
       }
 
       const targets = new Map(plan.targets.map((target) => [target.key, target.fields]));
-      for (const key of ['x_product', 'x_property', 'x_job']) {
+      for (const key of ['x_boiler', 'x_property', 'x_job']) {
         expect(targets.get(key)?.map(({ writable }) => writable)).toEqual([true, true, true]);
       }
       expect(targets.get('x_job')?.at(-1)).toMatchObject({ referenceTo: 'x_property' });
@@ -361,7 +361,7 @@ describe('the whole way', () => {
         expect(labels).toEqual({ [id]: Object.values(given)[0] });
         return id;
       };
-      await write('x_product', { Name: 'Boiler', Price: 1200, Category: 'Heating' });
+      await write('x_boiler', { Name: 'Combi 24', Price: 1200, Category: 'Heating' });
       const property = await write('x_property', { Address: '1 Pier', Rooms: 4, Use: 'Home' });
       await write('x_job', { Title: 'Fit it', Starts: '2026-03-01', Property: property });
     },
@@ -661,7 +661,7 @@ describe('a colleague in the builder', () => {
         const uncut = await whole();
         expect(await endOf(place, projectId)).toEqual(uncut.end);
         const now = await publishedIn(place);
-        for (const key of ['x_product', 'x_property', 'x_job']) {
+        for (const key of ['x_boiler', 'x_property', 'x_job']) {
           expect(typeOf(now, key).id).not.toBe(typeOf(taken as Published, key).id);
         }
       },

@@ -747,7 +747,7 @@ class Matching {
 
   /** The options of a field with those that are added so far. */
   private labels(id: string): OptionLabels {
-    return getOr(this.have, id, () => optionLabels(this.bodyOf(id)?.options ?? []));
+    return getOr(this.have, id, () => optionLabels(this.bodyOf(id) ?? {}));
   }
 
   private add(id: string, options: readonly WantedOption[]): void {
@@ -757,7 +757,7 @@ class Matching {
       const key = labelKey(option.label);
       if (have.labels.has(key)) continue;
       have.labels.add(key);
-      have.count++;
+      have.room--;
     }
   }
 
@@ -795,7 +795,7 @@ function narrowness({ wanted }: FieldSlot): number {
 /** The wished options a field does not have. */
 function lacking(wished: readonly WantedOption[], existing: readonly FieldOption[]) {
   if (wished.length === 0) return [];
-  const { labels } = optionLabels(existing);
+  const { labels } = optionLabels({ options: [...existing] });
   return wished.filter((o) => !labels.has(labelKey(o.label)));
 }
 

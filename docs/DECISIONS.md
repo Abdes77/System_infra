@@ -17875,6 +17875,8 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS09, D35: the look changes the published theme, and is settled when `setupOps` has nothing left to do for it: `t.config` has no theme and a look has no id to check.
 - TIMPCS09, D36: the stored wishes keep what the platform said, and every new proposal keeps the look: source info is swept after 30 days.
 - TIMPCS09, D37: whether a load stands is judged by the run's counts and its undo run, never by the ledger, and unknown counts stand: the ledger is swept after 30 days and the records stay.
+- TIMPC merge (main a2562ec47d, T15I): the tests' example of a record type the workspace lacks is "Boiler" (`x_boilers`), not "Product", which the CRM template has now; every check is as strict as before, and the use of the template's `product` has tests of its own (`setup-existing.test.ts`).
+- TIMPC merge: a set-up adds no option to a choice field that stands in a column of a table (`column` of the field): the table refuses each record with it (`unknown_option`), so it could be published and never loaded. It is told with the code there is, `too_many_options`, so the contract of the API stays as it is. KIMP40's own rule of what would have fitted says the same now, and it checks besides that the options of such a field never change.
 
 ## Final build, track T15D
 
