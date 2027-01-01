@@ -1538,8 +1538,8 @@ describe('attack 30, the restore and the deletion of A', () => {
     const ofPlatform = await platformTest();
     const own = Object.keys(TENANT_TABLES).filter((name) => name.startsWith('experiment'));
     expect(own.sort()).toEqual([
-      ...['experiment_applies', 'experiment_events', 'experiment_totals', 'experiment_units'],
-      'experiments',
+      ...['experiment_applies', 'experiment_events', 'experiment_proposals'],
+      ...['experiment_totals', 'experiment_units', 'experiments'],
     ]);
     // Every table a restore replaces, as the engine picks them; the moment is now.
     const goes = Object.entries(TENANT_TABLES)

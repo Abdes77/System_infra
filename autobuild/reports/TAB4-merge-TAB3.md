@@ -41,6 +41,9 @@ Looked for in the 41 files outside autobuild that both sides changed. For each, 
 - packages/server-admin/test/experiments/propose/first-test.test.ts (ours alone) used `passGatesForTests` and tick-context.ts, which TAB3 took away: there is no way round a gate any more. Its kinds pass the real gate (a limit for each act, version `a` is what is in use). It is changed as TAB3 changed whole-path.test.ts and baseline.test.ts: `jobContext`, the figures step alone, and `forecastAhead` before the start of a platform test. No assertion changed.
 - `lookInto` has a fourth argument with `tests_read` as its default: our two calls are reads and stay as they are.
 
+- packages/server/test/isolation/experiments-guard.test.ts (theirs alone), attack 30, names every `experiment*` table a restore keeps: `experiment_proposals` of ours was missing. Found by the tests, see the repairs.
+- packages/server/src/automations/exceptions.json (theirs alone) lists every file that asks a model: ours, propose/ask.ts, was missing. Found by the check `automations-registered`, see the repairs.
+
 No collision in packages/server-admin/src/lifecycle/export-columns.ts, packages/db/src/tenant-tables.ts, packages/db/test/{client-role.extras.json,tenant-rows.ts,experiments-tables.test.ts}, packages/server/test/export/export-secrets.test.ts, packages/server-admin/src/fleet/locales/en.json, the feature keys and the names of the fleet's parts. In kinds.ts `Proposer` is ours and the rest theirs.
 
 Merged by hand:
@@ -70,3 +73,32 @@ Merged by git, of isolation, permission or guard code, and read afterwards:
 - packages/server/src/experiments/kinds.ts
 - packages/server/src/experiments/tenant-store.ts (`mustBeAllowed`)
 - packages/server/test/export/export-secrets.test.ts
+
+## After the merge commit
+
+Repairs, all in lists both tracks share or made for new files to join; no assertion is weaker:
+
+- packages/server/src/automations/exceptions.json: a line with its reason for packages/server/src/experiments/propose/ask.ts, which asks a model. It is an exception and not a registered automation: what it writes is a version for a test, and the test engine judges each one. A reviewer should read this reason.
+- packages/server/test/isolation/experiments-guard.test.ts (isolation, changed by hand): `experiment_proposals` in the exact list of attack 30, so the case also proves that a restore leaves that table out (`keep`).
+
+Results on the merge commit ace4942e0c with these two repairs, except where a line says before:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm db:migrate`, `--target test`, `--target split` | 0, 0, 0 | 503 files applied on the first run, 0 on the second |
+| `node tools/verify.mjs --only typecheck` | 0 | |
+| `node tools/verify.mjs --only lint` | 0 | |
+| `node tools/verify.mjs --only check` | 0 | before the repair 1: `automations-registered` alone |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 54 files |
+| `pnpm test packages/db packages/experiment-rules packages/api-contract-admin tools/checks` | 0 | 282 files, 6959 tests |
+| `pnpm test packages/server/test/{experiments,isolation,export}` | 1 | before the repair: 119 of 120 files, 5973 of 5974 tests; attack 30 red |
+| `pnpm test packages/server/test/isolation/experiments-guard.test.ts` | 0 | after the repair: 40 tests |
+| `pnpm test packages/server/test/{ai,ai-eval,automations}` | 0 | 49 files, 1628 tests |
+| `pnpm test packages/server-admin/test/{experiments,fleet}` | 0 | 73 files, 1977 tests |
+| `pnpm test packages/server-admin/test` without those two folders | 1 | 275 files passed, 1 failed, 3 skipped; 4986 tests passed, 3 failed, 8 skipped. The 3 are lifecycle/archive.test.ts, red everywhere from 22:00 to 24:00 UTC (the clock in the test) |
+| `pnpm test packages/server-admin/test/lifecycle/archive.test.ts` after 00:00 UTC | 0 | 1 file, 18 tests (00:01 UTC, 1 January 2027) |
+| `pnpm test packages/blocks-staff packages/i18n packages/experiments apps/admin packages/server-admin/test/experiments/propose` | 0 | 86 files, 2521 tests |
+
+Not run: the other packages' tests, the browser suites, the live tests.
+
+Findings: none in TAB3 or `main`.

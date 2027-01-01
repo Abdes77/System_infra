@@ -57,6 +57,10 @@
     {
       "file": "packages/server-admin/src/playbooks/generate.ts",
       "reason": "the staff's research: a person reads, edits and publishes every draft"
+    },
+    {
+      "file": "packages/server/src/experiments/propose/ask.ts",
+      "reason": "the AI writes a version for a test: it decides nothing, and the test engine's own gate, limits and figures judge every version it writes"
     }
   ],
   "schedules": [
