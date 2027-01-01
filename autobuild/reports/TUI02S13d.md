@@ -152,3 +152,5 @@ Every number above is of c4d9233538. Since then:
   `docs/KPI_LOG.md`, `autobuild/kpi.json` and `docs/acceptance/suites.json` is later than every number above.
 
 Red before green: 53109306669 tests (6): cut off by GitHub at the job's limit of 30 minutes, twice (attempts 1 and 2), no test red. Both times 540 of the 541 test files had passed; the last one, `packages/server/test/images/memory.test.ts`, always runs alone at the end and was not reached. The files took about 1.5 times as long as in bundle 23's run on the same code (median of the files over 3 s), where the job needed 20 minutes.
+
+What the last whole run holds: GitHub runs a pull request as joined with `main` at the time of the push. The run after 1 January 2027, 10:20 UTC therefore tests this step's code together with bundle 24 (954aa3f539), which holds the second part as well. The gate's own checks run on this branch alone.

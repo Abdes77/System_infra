@@ -1,10 +1,12 @@
 # Hand-over of track TUI02
 
-## Now (chain F, 1 January 2027, 09:40 UTC; wins over everything below)
+## Now (chain F, 1 January 2027, 10:25 UTC; wins over everything below)
 
-- **The first part** (S01 to S10, S13a to S13d) is in `main` since a41261b5da (bundle 23). S13c is closed; S13d is built and reviewed, its last gate waits for the whole green run of bundle 24. Then its session moves the first part's briefs and reports to `autobuild/archive/TUI02A/` and is finished.
-- The closing, step by step: `main` with bundle 24 merged in, S13d's last gate unchanged, then `archive-first-part.sh` beside this file (tried on 1 January: 78 files move, all repository checks green), `frozen.mjs --reviewed`, one commit, push.
-- **When `main` with that archive is merged into the second part's branch**, keep that branch's own `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`. Briefs and reports of the first part then lie in the archive. `TUI02-DESIGN.md`, `TUI02-CONDITION.md`, `tui02-checks.mjs`, the briefs of S11 to S12c and S16 to S19, `reports/TUI02-screens` and this folder stay where they are, for the second part to archive.
+- **Both parts are in `main`**: the first since a41261b5da (bundle 23), S13d's documents and chain E's second part since 954aa3f539 (bundle 24; the second part's run is in `autobuild/archive/TUI02`).
+- **Open: the closing of the first part.** In this order, because S13d's gate asks that nothing of the second part is in the code (`absent`), which is no longer so once `main` is merged:
+  1. GitHub's run of this branch, without `main` merged in, is green. GitHub runs a pull request as joined with `main`, so its jobs have the 40 minutes and hold the second part too.
+  2. S13d's last gate, unchanged, on this branch.
+  3. Merge `main`, then `archive-first-part.sh` beside this file, `frozen.mjs --reviewed`, one commit, push; the head goes to the chain session.
 - **The second part** (S11a, S12c, S16 to S19) goes to one session of chain E (order 1367), on a branch of its own, from the head of the first part that the chain session names. Nothing of it is in `main`; a test holds that ("the screens of the second part are not there", `e2e/access-closed.spec.ts`): S11a deletes it.
 - To begin: `ab.mjs takeover`, set `branch` and the commit trailer in `plan.json`, `validate`, `resume`, `next`. If `state.json` does not yet show S13c and S13d as closed on that head, merge `origin/claude/final-build-tui02-f` first.
 - **S11a is built, not reviewed:** `S11a.patch` beside this file, made on 990729b4eb, before main's bundles 21 and 22, T15I and bundle 23. Carry it over, read every conflict, run its tests again.
