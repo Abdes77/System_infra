@@ -1103,7 +1103,9 @@ nothing: a `commitChange` that ends itself in `validate`. It is asked before a s
 back and whose record the tenant's database would then refuse: a change of members or invitations by the sign-in
 library (accepting, leaving, `members.invite`, `members.revokeInvitation`, `addMembership`), a person the directory
 feed makes, the provider's answer of a single sign-on, the outside call of `dataSources.rows` (rows in memory are
-answered), the model of `ai.converse`. What is refused was not called, counted or stored. `ai.conversationGet`,
+answered), the model of `ai.converse`. An `email` step asks it too while the mail that proves an address is being
+taken in (`workflows/unconfirmed.ts`): nothing is taken in during a window, so the step waits without using an
+attempt, and its last attempt leaves nobody out meanwhile. What is refused was not called, counted or stored. `ai.conversationGet`,
 `ai.conversationList` and `ai.ask` answer in `read_only`; both exports refuse, for an export that is not recorded is not
 given. On a tenant's host the auth router reads the policy and, with `signin.network`, the network list before a
 code, a password or a second factor reaches the library, so a refusal there spends nothing and is the same for every

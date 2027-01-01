@@ -133,6 +133,45 @@ Isolation entries of the new procedures, jobs and the table come from main. No n
 
 "Red without" is by reading; to be tried when the machine is free. No older test was changed in the second or third commit.
 
+## Main 07ecfa14fa
+
+Merged after TS6DS14L, in two commits: `fe7b5a9f46` the merge alone, then what it needs beside a move. Nothing has run.
+
+**Conflicts (5 files).** FINDINGS, DECISIONS and KPI_LOG: main's lines first, this track's last, no line lost on either side.
+`lifecycle/alert-rules.test.ts`: 31 fleet rules (28 before; main adds `staff_not_enrolled`, this track its two). `inbox/ai/cannot-answer.test.ts`:
+61 writers (56 before; main adds 4, this track 1). The 20 other files both sides changed were joined by git; each holds main's change unaltered on top of ours.
+
+**Main's news beside a move.**
+
+| News | Rule |
+| --- | --- |
+| `workflows/unconfirmed.ts`, the sender of an `email` step | **repaired**, see below |
+| the rest of the `email` step | unchanged order: the claim is a write before the first mail, so in a window nothing is sent; a step cut off by one sends with the same keys |
+| `InboxAiPausedError` in the reply job and the lead job | both begin with a write (the lease, the claim), so a window refuses them before the account is asked. `waitsForDatabase` and the new cause `account` stand side by side: a refusal is never told as `account` |
+| sign-in of staff (`enrol_until`, migration `1290`), `staffUsers.openEnrolment`, the alert `staff_not_enrolled` | platform rows only: no move copies, closes or refuses them, and no new entry in the policies |
+| `settlingTwoFactor`, for staff and for members | writes the person and their authenticator in the sign-in store, never in a tenant; neither model is one `assertRecorded` watches, and no change of a tenant is open on these routes. A session hook that is refused after the mark was written is now settled too |
+| the advertising manager's payer (`billingId`) | checks before a call; no new call and no new writer. `sendManager` has no caller outside tests yet: whoever adds one asks `assertTenantWritable` first |
+| `withNewSteps` in the builder, the builder help and the templates | reads before the write that is refused as before |
+| `ai:eval:inbox`, `packages/server/test/inbox-eval` | the local test database only; opens no tenant as the migrator, so no entry in `migrator-writers.test.ts` |
+| new jobs, new tenant tables | none |
+
+**The repair.** With `sendToUnconfirmed: false` a step waits while the mail that proves an address is being taken in, and its last attempt leaves the address out. In a window no mail is taken in, but the step only reads up to there, so it
+was not refused: it used its attempts, and the last one could leave the address out for good. Now it asks `assertTenantWritable` first, and the runner lets it wait without an attempt.
+Still open: a step that had already come to its last attempt before the window can run again right after it, before the mail is taken in, and then leaves the address out, as it does without a move.
+
+**New test.** "in the window of a move a mail that is being taken in is waited for, on the last attempt too" (`packages/server/test/workflows/email-unconfirmed.test.ts`). Red without the question (by reading): `SenderPendingError` and `done`
+instead of two `TenantMovingError`.
+
+**To run in addition** (not run yet):
+
+- `vitest run packages/server/test/workflows/email-unconfirmed.test.ts packages/server/test/inbox/ai/cannot-answer.test.ts packages/server/test/inbox/leads/job.test.ts packages/server/test/auth packages/server/test/hosting`
+- `vitest run packages/server-admin/test/{auth,fleet,lifecycle,staff-roles,databases}`
+- `vitest run packages/server/test/inbox-eval packages/server/test/advertising/transport packages/ai-evals packages/config packages/workflow tools/staff`
+- `playwright test e2e/admin/signin.spec.ts`
+- red, the line with `assertTenantWritable` taken out of `unconfirmed.ts`: the new case
+- `pnpm install` first: `packages/server` has three new workspace packages (dev)
+- a scratch template or a database made before this merge lacks `1290`: `pnpm db:migrate` or make it anew
+
 ## Commands
 
 None has run yet. To run, in this order:

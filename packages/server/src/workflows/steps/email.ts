@@ -8,7 +8,8 @@
 //      from a sender nobody confirmed is left out (`../unconfirmed.ts`), and the step's output says
 //      `email: 'unconfirmed'`, also when the other addresses got the message; with nobody left it is
 //      done without a claim. While the email that proves an address is being taken in the step is
-//      retried (`SenderPendingError`); its last attempt takes the address as not confirmed. A step without the setting is older than it and sends as it always did.
+//      retried (`SenderPendingError`); its last attempt takes the address as not confirmed. While the
+//      workspace moves nothing is taken in, so the step waits for the end of it instead. A step without the setting is older than it and sends as it always did.
 //   2. The claim (a step run whose `email_state` is `sent` is done without sending), one commit
 //      that locks the step run and today's usage row (T08E merge-check L1): today's `emails` + the
 //      addresses against `workflows.emailsPerDay` (over: `limit_emails`, nothing claimed), then the

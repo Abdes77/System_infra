@@ -18,6 +18,7 @@
 // the company could confirm one, or keep the mail from its own people.
 import type { RecordRow, RecordStore } from '@erp/records';
 import { HISTORY_LIMIT_MAX, NotFoundError } from '@erp/records';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { readBinding } from '../inbox/binding.ts';
 import { readLeadBinding } from '../inbox/leads/binding.ts';
 import { markedSql, unconfirmedFields } from '../inbox/leads/unconfirmed.ts';
@@ -108,7 +109,13 @@ export async function unconfirmedAddresses(
     }
   }
   const pending = people.some((p) => p.pending && !p.confirmed && !confirmed.has(p.value));
-  if (pending && !ctx.job.lastAttempt) throw new SenderPendingError();
+  if (pending) {
+    // While the workspace moves no mail is taken in, and a window could use up the attempts of the step.
+    // The refusal lets it wait without using one, and its last attempt judges nobody meanwhile.
+    const requestId = `wf:${ctx.run.id}:${ctx.stepRun.id}`;
+    await assertTenantWritable(db, { userId: null, staffId: null, requestId });
+    if (!ctx.job.lastAttempt) throw new SenderPendingError();
+  }
   return new Set(
     [...asked].flatMap(([key, address]) =>
       suspect.has(key) && !confirmed.has(key) ? [address] : [],
