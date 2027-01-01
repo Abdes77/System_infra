@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T15:09:48.326Z",
+   "beat": "2027-01-01T15:10:10.855Z",
    "slots": 27,
-   "read": 1506
+   "read": 1507
   }
  },
  "homes": {
@@ -12561,6 +12561,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: AT REST WITH HAND-OVER, free to take from 5 January: TBLK3 fb2f603687 (4 of 15 closed; S04 built and reviewed, S06 and S06b as reviewed patches; a whole run for S02a to S04 owed; main 5a021f0f7d in it) and TBLK4 b4c3bc83e3 (6 of 16 closed; S04 built and reviewed, its whole run owed; main a068347301 merged, no check run on it yet; next S07). autobuild/handoff/TBLK3 and TBLK4."
+  },
+  {
+   "n": 1507,
+   "at": "2027-01-01T15:10:10.855Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 85 % at 14:37 UTC (Fable 47 %). Main's run on a068347301: EVERY job green; migrate and deploy only looked for their secrets and skipped every step, nothing went online. Chain F: 387 (keeper 64 and 66) gets one more repair of a test and a new run, in main about 16:40 UTC; if TWS12 is READY before its run starts, TWS12 goes first. Then TUI26 alone (S07, S08, 6002, 6005) with the closing documents of TUI02 and TWS1. TWS1's S13a is closed (3a9d3daaa8), S13b follows. TWS8: S02m in work. T12I: S01."
   }
  ],
  "parts": {
