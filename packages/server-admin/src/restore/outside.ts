@@ -45,6 +45,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
   'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.hostname_holds': { treatment: 'keep', reason: 'who held a name last is an outside fact, as DNS is; the row outlives its tenant on purpose, without the tenant id' },
+  'platform.hosting_calls': { treatment: 'keep', reason: 'calls to the hosting that are under way: an outside fact that runs out in minutes' },
   'platform.site_domains': { treatment: 'keep', reason: 'website names: DNS, certificates and the hosting project are outside facts' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },

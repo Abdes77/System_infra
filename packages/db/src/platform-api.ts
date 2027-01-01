@@ -2463,6 +2463,16 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
       );
       return (r as Row).held === true;
     },
+    async hosting_call_begin(tenantId, hostname, call, seconds) {
+      const r = await first(
+        'select platform_api.hosting_call_begin($1::uuid, $2::text, $3::uuid, $4::integer) as noted',
+        [tenantId, hostname, call, seconds],
+      );
+      return (r as Row).noted === true;
+    },
+    async hosting_call_end(tenantId, call) {
+      await rows('select platform_api.hosting_call_end($1::uuid, $2::uuid)', [tenantId, call]);
+    },
     async hostnames_leaving(region, limit) {
       const found = await rows(
         'select * from platform_api.hostnames_leaving($1::text, $2::integer)',

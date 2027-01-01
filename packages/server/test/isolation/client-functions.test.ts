@@ -429,6 +429,9 @@ const SURFACE: Record<string, Surface> = {
   // ... and the lease of such a name and its end under it (migration 6003), for the same job.
   hostname_release_begin: at('CF-8'),
   hostname_release_end: at('CF-8'),
+  // ... and the calls to the hosting about a name that are under way (migration 6006).
+  hosting_call_begin: at('CF-8'),
+  hosting_call_end: at('CF-8'),
   // ... and which names are connected (migration 6001): by region, for the job alone.
   hostnames_connected: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every

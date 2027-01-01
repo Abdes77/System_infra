@@ -9485,6 +9485,9 @@ last holder and the time, through `platform_api.hostname_hold` and `hostname_hel
 `requestDomainOn` refuses another workspace with `DomainProofError` (`CONFLICT` `hostname_proof` and the TXT
 `record`) until the record stands, and `verifyDomainOn` asks again. A request that fails takes the name off the
 hosting before its row; a pending row whose name the hosting does not give up stays for the job.
+Each call that adds a name to the hosting or takes it off is noted first (`packages/server/src/domain-calls.ts`,
+`platform.hosting_calls`, migration `6006`) and the note goes once the hosting answered, or after 5 minutes. A
+trigger on the three tables of names refuses a name with such a note to every other workspace (`HOSTNAME_TAKEN`).
 The job `domain-notes` (`packages/server/src/domain-notes.ts`, a job of the deployment in the scheduled route)
 walks the connected names of every workspace its region serves, closed ones too (`platform_api.hostnames_connected`,
 migration `6001`), a page of 50 workspaces at a time with a cursor in `platform.job_cursors`, and notes each; a walk

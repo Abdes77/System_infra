@@ -433,6 +433,22 @@ describe('a deletion and the names the workspace connected', () => {
     await expect(platformApi('admin').hostname_release_end(any, newId())).rejects.toThrow();
   });
 
+  it('takes the notes of calls to the hosting that ran out with it, and a standing one loses its id', async () => {
+    const { tenantId } = await newTenant('names');
+    const at = `${unique('note')}.example.test`;
+    await rows(
+      `insert into platform.hosting_calls (id, tenant_id, hostname, until)
+       select gen_random_uuid(), $1::uuid, $2, clock_timestamp() + make_interval(secs => x)
+         from unnest('{-1,300}'::int[]) x`,
+      [tenantId, at],
+    );
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    expect(await look(id)).toBe('done');
+    const left = 'select tenant_id from platform.hosting_calls where hostname = $1';
+    expect(await rows(left, [at])).toEqual([{ tenant_id: null }]);
+    await rows('delete from platform.hosting_calls where hostname = $1', [at]);
+  });
+
   it('cannot be cancelled, taken over or opened again while it holds', async () => {
     const { tenantId } = await newTenant('names');
     await connect(tenantId, 'portal');

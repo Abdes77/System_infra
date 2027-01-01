@@ -910,6 +910,27 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => later(0) },
     ],
   },
+  // The calls to the hosting about a name that are under way (migration 6006): as `hostname_hold`, the
+  // note trusts the caller with the tenant id. B's name with A's id is refused and nothing is noted.
+  hosting_call_begin: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+      { type: 'uuid', value: () => newId() },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  hosting_call_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
   hostnames_leaving: {
     args: [
       { type: 'text', value: () => 'eu' },

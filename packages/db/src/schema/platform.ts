@@ -333,6 +333,25 @@ export const hostnameHolds = platformSchema.table(
   ],
 );
 
+/**
+ * The calls to the hosting about a customer's name that are under way (migration 6006); written through
+ * `platform_api.hosting_call_begin` and `hosting_call_end` only. A standing one keeps the name from
+ * every other tenant (a trigger on the three tables of names).
+ */
+export const hostingCalls = platformSchema.table(
+  'hosting_calls',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    hostname: text('hostname').notNull(),
+    until: at('until').notNull(),
+  },
+  (t) => [
+    index('hosting_calls_hostname_idx').on(t.hostname),
+    index('hosting_calls_tenant_idx').on(t.tenantId),
+  ],
+);
+
 export const funnelEvents = platformSchema.table(
   'funnel_events',
   {

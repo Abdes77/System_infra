@@ -20,8 +20,8 @@ import { newId } from '@erp/db/id';
 import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
-import { IN_FLIGHT_MS } from './custom-domains.ts';
 import { refusalApplies } from './domain.ts';
+import { ASK_WITHIN_MS, IN_FLIGHT_MS, stopwatch } from './domain-calls.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -37,13 +37,7 @@ export const DOMAIN_RELEASE_ERRORS = 1;
  * for it any more.
  */
 export const DOMAIN_RELEASE_LEASE_SECONDS = IN_FLIGHT_MS / 1000;
-export const DOMAIN_RELEASE_ASK_MS = 20_000;
-
-/** Milliseconds since this call, by the clock that counts more: one of them may stand still or be set. */
-function stopwatch(): () => number {
-  const [steady, wall] = [performance.now(), Date.now()];
-  return () => Math.max(performance.now() - steady, Date.now() - wall);
-}
+export const DOMAIN_RELEASE_ASK_MS = ASK_WITHIN_MS;
 
 export type DomainReleaseHosting = (hostname: string, project: HostingProject) => Promise<void>;
 
