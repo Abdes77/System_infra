@@ -49,7 +49,8 @@ const WITHOUT: Record<string, string> = {
   'report.table':
     'Its `measures` and `calculated` are computed columns with keys of their own, not ids of fields.',
   text: 'One text for each language: no list.',
-  timeline: 'Switches for what is shown; the entries are data, not settings.',
+  timeline:
+    'Its `related` are sources of records and its `add` are buttons, neither fields nor tabs, and both without an id; the entries are data, not settings.',
 };
 
 const uuid = (n: number) => `0190a2c4-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;

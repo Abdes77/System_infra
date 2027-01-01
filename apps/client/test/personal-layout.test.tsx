@@ -118,6 +118,16 @@ const configReads = () => fake.api.config.resolved.mock.calls.length;
 const listed = () =>
   fake.api.records.list.mock.calls.map(([input]) => (input as { typeId: string }).typeId);
 
+/**
+ * The registry of the blocks, filled. They are a chunk of their own that the signed-in area waits for:
+ * with an empty registry a page reads nothing, and what must not be read would prove nothing.
+ */
+async function filledRegistry() {
+  const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+  await loadBlocks();
+  return registry;
+}
+
 /** The app's modules, loaded afresh, rendered at `href`. */
 async function mountApp(href = `/p/${LIST}`) {
   window.history.replaceState(null, '', href);
@@ -127,7 +137,7 @@ async function mountApp(href = `/p/${LIST}`) {
   const { createRoot } = await import('react-dom/client');
   const { queryClient } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
-  const { registry } = await import('../src/views/shell.tsx');
+  const registry = await filledRegistry();
   const { loadPersonalCode } = await import('@erp/runtime');
   // The code of the layer and of the blocks drawn here, and of the route of a page.
   await loadPersonalCode();
@@ -370,7 +380,7 @@ describe('the personal layer in the client', () => {
     expect(heads()).toEqual(OWN_HEADS);
     // The group the page is in: `Companies` first, without `Contacts`.
     const group = '[data-slot="sidebar"] [data-slot="sidebar-menu-sub"] > li';
-    expect(texts(group)).toEqual(['Companies', 'Deals']);
+    expect(texts(group)).toEqual(['Companies', 'Deals', 'Quotes']);
     const drawer = '[data-slot="drawer-page"]';
     expect(texts(`${drawer} [role="tab"]`)).toEqual(['Deals', 'Details', 'Contacts']);
     // The fields of the detail in its two sections.
@@ -459,7 +469,7 @@ describe('the personal layer in the client', () => {
       const { queryClient } = await import('../src/api.ts');
       const pages = await import('../src/page-data.ts');
       const { heldRuntimeClient, loadRuntimePage, runtimeClient } = pages;
-      const { registry } = await import('../src/views/shell.tsx');
+      const registry = await filledRegistry();
       const [first, second] = [meWith(LAYER), meWith(LAYER, 'u2')];
       queryClient.setQueryData(['me'], first as never);
       queryClient.setQueryData(['config'], stored() as never);
@@ -512,7 +522,7 @@ describe('the personal layer in the client', () => {
       try {
         const { queryClient } = await import('../src/api.ts');
         const { heldRuntimeClient, loadRuntimePage } = await import('../src/page-data.ts');
-        const { registry } = await import('../src/views/shell.tsx');
+        const registry = await filledRegistry();
         const [first, answer] = [meWith(LAYER), stored()];
         queryClient.setQueryData(['me'], first as never);
         queryClient.setQueryData(['config'], answer as never);
@@ -544,7 +554,7 @@ describe('the personal layer in the client', () => {
   it('client 14: a page the user hid from the menu is loaded before it opens like any other', async () => {
     const { queryClient } = await import('../src/api.ts');
     const { loadRuntimePage } = await import('../src/page-data.ts');
-    const { registry } = await import('../src/views/shell.tsx');
+    const registry = await filledRegistry();
     const answer = stored();
     // The group that holds the only entry of the page.
     answer.personal.layouts.navigation?.root?.hidden.push(idOf('4002'));

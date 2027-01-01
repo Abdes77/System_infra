@@ -17017,6 +17017,11 @@ one thing, taking `gone_since` off, and answers nothing of the user's.
 off and is the first write of every change that writes a row of a part: it takes the lock of the user's row that an
 erasure waits on. `share` has no mark: a shared page is one of the user's pages.
 
+A member who said "Later" when asked for their own name has a row too, with `name_later` (migration 5941) and no mark
+when they made nothing: it is no part of the layer, and the loader finds nothing to read. `markNameLater` sets it and
+leaves `gone_since` alone, which went when they became a member. The sweep, the 30 days, forgetting, the archive and a
+restore treat the row as any other; undo and both resets leave `name_later` as it is.
+
 ### Who may use what
 
 `personalCaller(ctx, kind, part)` is the first line of a handler; `personalReader(ctx)` is the loader's and never
@@ -17088,10 +17093,11 @@ row of what it counts of members' own things.
 
 **The workspace's archive** (beside the paragraph "A member's own layer in the export" above): it holds no
 `personal_users`, no `personal_layouts` and no `personal_pages`, no audit row that `hiddenFromTenant` names, no event
-`personal.*` and no row of `tenant.change_log` with the subject `personal` and a user, and it cuts a restore's row and
-its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone restore's row also leaves out
-`outbox.reopened` for the tenant. What a member's own fields add to the archive (`docs/REQUIREMENTS.md` section 21,
-C47-4) is TUP2's to build. A restore puts all three tables back with the tenant's other rows.
+`personal.*`, no row of `tenant.change_log` with the subject `personal` and a user, and no proposal of the assistant
+for a procedure `personal.*` (`ai_proposals`), and it cuts a restore's row and its event as the log does (`restoreCut`,
+`lifecycle/export-columns.ts`). An undone restore's row also leaves out `outbox.reopened` for the tenant. What a
+member's own fields add to the archive (`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts
+all three tables back with the tenant's other rows.
 
 ### The sweep and forgetting
 

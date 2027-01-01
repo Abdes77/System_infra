@@ -405,6 +405,7 @@ export async function preloadStartScreen(
   definitions?.catch(() => {});
   const boot = current;
   if (!boot || boot.config === null) return;
+  askForOwnOrder(boot);
   const code = definitions
     ? definitions.then(
         () => loadStartCode(boot, registry, pathname),
@@ -412,6 +413,18 @@ export async function preloadStartScreen(
       )
     : loadStartCode(boot, registry, pathname);
   await within(code, START_BLOCKS_WAIT_MS, undefined);
+}
+
+/**
+ * Asks for the code that lays the user's own order (only for who has one), beside the definitions of
+ * the blocks and not behind them: the first drawing waits for both, whatever page it is.
+ */
+function askForOwnOrder(boot: DeviceBoot): void {
+  try {
+    if (personalLayer(boot.config as ResolvedAnswer, boot.me.features)) void loadPersonalCode();
+  } catch {
+    // The copy is an optimisation: the shell asks for it as it draws.
+  }
 }
 
 /** Loads the code of the blocks of the page at `pathname`; never rejects. */

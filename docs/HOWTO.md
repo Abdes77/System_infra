@@ -2568,7 +2568,9 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`. `command` also needs a line in `EVIDENCE` of
+     twice gives the same state, else `once`. `once` too, with its reason in `ONCE` of
+     `packages/server/test/assistant/rules.test.ts`, when the same command can do its work a second
+     time (`personal.pages.create`, once its page is removed). `command` also needs a line in `EVIDENCE` of
      `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
      (`inCommandLog` when the write claims it with `claimCommand`).
      `test/assistant/action-confirm.test.ts` runs every such row and fails without it.

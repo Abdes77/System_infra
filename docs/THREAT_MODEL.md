@@ -2368,10 +2368,10 @@ What remains:
   none, 17.8 ms with 1 target, 17.9 ms with 20 and 19.0 ms with the 200 a member may have, while nine readings of ten
   lie below 22 to 23 ms in every group. An admin gets one reading, because the reset deletes what it would measure
   again, so nobody can tell the groups apart over a network (finding TUP1-F6, kept).
-- **The assistant and own pages.** No proposal of the assistant holds a `personal.pages.*` call today. Once a track
-  lets it store one, the title and tree would lie in `ai_proposals`, which the workspace's archive holds, against the
-  default of C47-7; what a user writes to the assistant about a page is in their conversation there already. For that
-  track.
+- **The assistant and a member's own things.** Since track TAS1 (1 January 2027) a proposal of the assistant can hold a
+  `personal.*` call, so a page's title and tree, or what a member wanted to hide, lie in `ai_proposals`. The
+  workspace's archive leaves those rows out (`ROWS_KEPT_OUT`, `packages/server-admin/src/lifecycle/export.ts`), as
+  C47-7 asks; what a user writes to the assistant about it is in their conversation there.
 - **Two staff members in one browser**: a tab that has not read `me` since the other signed in in another tab sends
   with the other's cookie. The server's audit row names the session, not the tab.
 

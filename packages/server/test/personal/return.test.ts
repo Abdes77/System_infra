@@ -8,6 +8,7 @@ import {
   countLeavingAnew,
   getTenantDb,
   type JsonObject,
+  markNameLater,
   OUTBOX_SOURCE,
   personalUser,
   registerPreCommitCheck,
@@ -29,7 +30,7 @@ import {
   provisionOrganization,
   removeOrganizationMember,
 } from '../../src/auth/index.ts';
-import { NAVIGATION, readLayouts, writeLayout } from '../../src/personal/layouts.ts';
+import { dropLayouts, NAVIGATION, readLayouts, writeLayout } from '../../src/personal/layouts.ts';
 import { createOwnPage, listOwnPages } from '../../src/personal/pages.ts';
 import { layoutPart } from '../../src/personal/parts/layout.ts';
 import { pagesPart } from '../../src/personal/parts/pages.ts';
@@ -312,6 +313,45 @@ describe('back, and gone again', () => {
     expect(await run(31)).toEqual({ goneSince: noted(31), ...both });
     expect(await run(60)).toEqual({ goneSince: noted(31), ...both });
     expect(await run(61)).toEqual({ goneSince: undefined, pages: [], layouts: [] });
+  });
+
+  it('return 5: somebody who made nothing and only said "Later" when asked for their name: the same, and no reset takes that back', async () => {
+    const t = await sweepTenant();
+    const { id } = await somebody();
+    const who = personalUser(t.tenantId, id);
+    await addOrganizationMember(t.tenantId, id);
+    await ownChange(t.db, id, (tx) => markNameLater(tx, who));
+    const row = async () => {
+      const [one] = (await wholeRows(t.tenantId)).filter(({ user_id }) => user_id === id);
+      if (one === undefined) return null;
+      const { has_layout, has_fields, has_pages, name_later } = one;
+      const goneSince = (await stateOf(t))[id]?.goneSince;
+      return { marks: [has_layout, has_fields, has_pages], later: name_later, goneSince };
+    };
+    const said = { marks: [false, false, false], later: true };
+    const run = async (days: number) => {
+      const now = after(days);
+      expect((await runSweep(t, { parts: [pagesPart, layoutPart], now })).outcome).toBe('done');
+      return row();
+    };
+    const noted = (days: number) => after(days).toISOString();
+
+    expect(await run(-1)).toEqual({ ...said, goneSince: null });
+    // What the member's own reset and the admin's do.
+    await ownChange(t.db, id, (tx) =>
+      writeLayout(tx, who, NAVIGATION, { root: { order: ['a'], hidden: [] } }),
+    );
+    await ownChange(t.db, id, (tx) => dropLayouts(tx, who, null));
+    expect(await row()).toEqual({ ...said, goneSince: null });
+
+    await removeOrganizationMember(t.tenantId, id);
+    expect(await run(0)).toEqual({ ...said, goneSince: noted(0) });
+    await addOrganizationMember(t.tenantId, id);
+    expect(await row()).toEqual({ ...said, goneSince: null });
+    await removeOrganizationMember(t.tenantId, id);
+    expect(await run(31)).toEqual({ ...said, goneSince: noted(31) });
+    expect(await run(60)).toEqual({ ...said, goneSince: noted(31) });
+    expect(await run(61)).toBeNull();
   });
 });
 

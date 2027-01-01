@@ -92,13 +92,13 @@ const PAGE_OPS = [
   hide(`${PEOPLE.id}#columns`, contactField('email')),
 ];
 const COMPANY_MENU =
-  'nav_today nav_dashboard nav_sales(nav_deals(nav_deals_board nav_deals_list) nav_companies nav_contacts) nav_tasks nav_notes nav_settings(nav_workspace)';
+  'nav_today nav_dashboard nav_sales(nav_deals(nav_deals_board nav_deals_list) nav_companies nav_contacts nav_quotes) nav_tasks nav_notes nav_settings(nav_workspace)';
 const OWN_MENU =
-  'nav_tasks nav_today nav_sales(nav_companies nav_deals(nav_deals_board nav_deals_list)) nav_notes nav_settings(nav_workspace)';
+  'nav_tasks nav_today nav_sales(nav_companies nav_deals(nav_deals_board nav_deals_list) nav_quotes) nav_notes nav_settings(nav_workspace)';
 /** What the page draws, by the keys of the fields, and what the company has there. */
 const COMPANY_PAGE = {
-  tabs: ['details', 'contacts', 'deals', 'notes'],
-  details: ['detail', 'module_panels'],
+  tabs: ['details', 'activity', 'contacts', 'deals', 'notes'],
+  details: ['detail', 'module_panels', 'timeline'],
   sections: [
     ['Main', 'name', 'website', 'phone', 'email'],
     ['Details', 'industry', 'size', 'address', 'owner'],
@@ -106,8 +106,8 @@ const COMPANY_PAGE = {
   people: ['first_name', 'last_name', 'email', 'job_title'],
 };
 const OWN_PAGE = {
-  tabs: ['deals', 'details', 'contacts'],
-  details: ['module_panels', 'detail'],
+  tabs: ['deals', 'details', 'activity', 'contacts'],
+  details: ['module_panels', 'detail', 'timeline'],
   sections: [
     ['Main', 'website', 'name', 'email'],
     ['Details', 'industry', 'owner', 'size', 'address'],

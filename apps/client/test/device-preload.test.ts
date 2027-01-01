@@ -228,6 +228,29 @@ describe('preloadStartScreen', () => {
     vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
   });
 
+  it('asks for the code of the user’s own order beside the definitions of the blocks, not behind them', async () => {
+    const laying = vi.fn(() => ({}));
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', laying);
+    const device = await started(
+      {
+        ...RESOLVED,
+        personal: {
+          can: { layout: true, fields: false, pages: false, share: 'off' },
+          layouts: { navigation: { root: { order: [], hidden: ['n9'] } } },
+          keep: [],
+          fields: [],
+          pages: [],
+        },
+      },
+      { ...ME, features: [...ME.features, 'personal.layout'] },
+    );
+    const { reg } = registry();
+    // The definitions never come: the first drawing waits for both, so neither waits for the other.
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, new Promise(() => {}));
+    expect(laying).toHaveBeenCalledTimes(1);
+    vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+  });
+
   it('passes over a locked page at `/`, as the way from `/` does', async () => {
     const me = {
       ...ME,
