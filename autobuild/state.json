@@ -4,23 +4,18 @@
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": {
-    "id": "TWS8S01a",
-    "phase": "review",
-    "attempt": 3,
-    "base": "569abe3a6b639685ffba9187b91c066f027333f2",
-    "issued": false,
-    "issued_at": "2027-01-01T00:01:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS8S01a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 3,
       "flaky_checks": [
         "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/config packages/server packages/api-contract packages/permissions packages/records packages/jobs packages/regions packages/blocks packages/builder packages/runtime packages/print packages/site packages/ui apps/ tools/ --shard 4/10"
-      ]
+      ],
+      "done_at": "2027-01-01T03:33:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS8S01b": {
       "status": "todo",
@@ -67,13 +62,5 @@
     "TWS8S08"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T21:37:22Z",
-  "last_failure": {
-    "id": "TWS8S01a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"head -n 1 autobuild/reports/TWS8S01a.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S01a.md || exit 1; done\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TWS8S01a.build.2.log",
-    "at": "2027-01-01T00:01:22Z"
-  }
+  "runner_started_at": "2026-12-31T21:37:22Z"
 }

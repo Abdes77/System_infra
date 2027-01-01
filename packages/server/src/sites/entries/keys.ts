@@ -28,7 +28,9 @@ export function phoneForms(typed: string): PhoneForms | null {
   if (/\p{L}/u.test(typed)) return null;
   const kept = normalizeValue(PHONE, typed);
   const asKept = kept.ok && typeof kept.value === 'string' ? kept.value : null;
-  const e164 = normalizePhoneKey(typed);
+  // Also as it is kept: `(0046) 70 …` shows its country code only without the bracket, and the number
+  // read back from a record must have the key it had as typed.
+  const e164 = normalizePhoneKey(typed) ?? (asKept === null ? null : normalizePhoneKey(asKept));
   if (e164 === null) {
     return asKept === null ? null : { key: asKept, write: asKept, search: [asKept] };
   }

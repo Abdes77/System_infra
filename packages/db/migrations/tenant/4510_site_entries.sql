@@ -51,6 +51,12 @@ create table tenant.site_entries (
     answers is not null or cardinality(person_keys) = 0),
   constraint site_entries_landing_len check (char_length(landing) <= 2000),
   constraint site_entries_consent_check check (consent in ('granted', 'denied', 'unknown')),
+  -- Denied: a path and `utm_` values alone, as `cutLanding` makes it
+  -- (packages/server/src/sites/visitor.ts).
+  constraint site_entries_denied_landing check (
+    consent <> 'denied' or landing ~ ('^/([^/?#[:space:]][^?#[:space:]]*)?'
+      '([?][Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*'
+      '(&[Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*)*)?$')),
   constraint site_entries_lead check ((type_id is null) = (record_id is null)),
   constraint site_entries_held_outcome check (outcome_id is null or state <> 'held'),
   constraint site_entries_error_code_check check (error_code ~ '^[a-z][a-z0-9_]{0,39}$'),
@@ -69,8 +75,16 @@ create index site_entries_received_idx on tenant.site_entries (tenant_id, state,
 select tenant_fn.protect('tenant.site_entries');
 
 -- The rules all the triggers of the websites share stand in 4502. The app's roles may add an entry,
--- delete it and move it on; what was sent is emptied, never rewritten, a withdrawn consent stays
--- withdrawn, and an entry that has ended stays ended. The checks above hold for everybody.
+-- delete it and move it on. This refuses them, for a row that is stored:
+-- * another value in what names the sending, and anything but null or none in `answers` and
+--   `person_keys`;
+-- * `consent` away from `denied`, or to `granted`;
+-- * a `visitor_id` that is not the one of the row, also where the row has none;
+-- * in a row that is or becomes `denied`, a `landing` where there was none; and where it was `denied`
+--   before, another one that is not a beginning of the old one (cutting twice can take its end off);
+-- * the state `held` again, and of an entry that is `done` or `failed` another state and other ids
+--   of a lead than null.
+-- The checks above hold for everybody.
 create function tenant_fn.site_entries_guard() returns trigger
 language plpgsql
 security invoker
@@ -87,7 +101,12 @@ begin
       old.reference, old.command_id, old.created_at)
      or (new.answers is not null and new.answers is distinct from old.answers)
      or (cardinality(new.person_keys) <> 0 and new.person_keys is distinct from old.person_keys)
-     or (new.consent = 'granted' and old.consent <> 'granted')
+     or (new.consent <> old.consent and (old.consent = 'denied' or new.consent = 'granted'))
+     or (new.visitor_id is not null and new.visitor_id is distinct from old.visitor_id)
+     or (new.consent = 'denied' and new.landing is not null
+         and new.landing is distinct from old.landing and (
+           old.landing is null
+           or (old.consent = 'denied' and not starts_with(old.landing, new.landing))))
      or (new.state = 'held' and old.state <> 'held')
      or (old.state in ('done', 'failed') and (
           new.state <> old.state

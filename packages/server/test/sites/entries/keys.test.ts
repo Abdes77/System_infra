@@ -12,6 +12,8 @@ describe('phoneForms', () => {
       ['0046701234567', []],
       ['0046 (70) 123-4567', []],
       [' +46.70.123.45.67 ', []],
+      ['(+46) 70 123 45 67', []],
+      ['(0046) 70-123 45 67', []],
       // The record store keeps the zero in brackets.
       ['+46 (0)70 123 45 67', ['+460701234567']],
     ];
@@ -35,6 +37,26 @@ describe('phoneForms', () => {
       write: '+999123456',
       search: ['+999123456'],
     });
+  });
+
+  it('a number read back from a record has the key it had as typed', () => {
+    for (const text of [
+      '(0046) 70 123 45 67',
+      '(+46) 70 123 45 67',
+      '+46 (0)70 123 45 67',
+      '0046 070-123 45 67',
+      '+44 (0)20 7946 0958',
+      '+39 (0)6 1234 5678',
+      '+1 (212) 555-0100',
+      '070-123 45 67',
+      '+999 123 456',
+    ]) {
+      const forms = phoneForms(text);
+      expect(forms, text).not.toBeNull();
+      for (const kept of [forms?.write ?? '', ...(forms?.search ?? [])]) {
+        expect(phoneForms(kept)?.key, `${text}, kept as ${kept}`).toBe(forms?.key);
+      }
+    }
   });
 
   it('what is no number has none', () => {

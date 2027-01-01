@@ -4767,6 +4767,12 @@ export const siteEntries = tenantSchema.table(
     ),
     check('site_entries_landing_len', sql`char_length(${t.landing}) <= 2000`),
     check('site_entries_consent_check', sql`${t.consent} in ('granted', 'denied', 'unknown')`),
+    check(
+      'site_entries_denied_landing',
+      sql`${t.consent} <> 'denied' or ${t.landing} ~ ('^/([^/?#[:space:]][^?#[:space:]]*)?'
+        '([?][Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*'
+        '(&[Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*)*)?$')`,
+    ),
     check('site_entries_lead', sql`(${t.typeId} is null) = (${t.recordId} is null)`),
     check('site_entries_held_outcome', sql`${t.outcomeId} is null or ${t.state} <> 'held'`),
     check('site_entries_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,39}$'`),
