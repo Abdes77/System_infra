@@ -341,11 +341,18 @@ describe('withInitialPeriods', () => {
     expect(vars.from).toBeNull();
   });
 
-  it('counts a missing variable as null', () => {
-    expect(withInitialPeriods(page(params([period('thisYear')])), {}, '2026-05-15')).toEqual({
-      from: '2026-01-01',
-      to: '2026-12-31',
-    });
+  it('passes over a period one of whose variables the page does not declare', () => {
+    const root = page(params([period('thisYear'), period('lastYear', 'a', 'b')]));
+    const lastYear = { a: '2025-01-01', b: '2025-12-31' };
+    expect(withInitialPeriods(root, {}, '2026-05-15')).toEqual({});
+    const ones: Record<string, null>[] = [{ from: null }, { to: null }];
+    for (const one of ones) {
+      const vars = { ...one, a: null, b: null };
+      expect(withInitialPeriods(root, vars, '2026-05-15')).toEqual({ ...one, ...lastYear });
+    }
+    // Not declared either when another object up the chain has the name.
+    const inherited = Object.create({ from: null, to: null });
+    expect(Object.keys(withInitialPeriods(root, inherited, '2026-05-15'))).toEqual([]);
   });
 
   it('keeps the variables when either is set', () => {
@@ -358,6 +365,34 @@ describe('withInitialPeriods', () => {
       from: null,
       to: '2020-01-01',
     });
+  });
+
+  it('leaves a period alone when the request sent one of its variables, empty ones too', () => {
+    const root = page(params([period('thisMonth'), period('lastYear', 'a', 'b')]));
+    const vars = { from: null, to: null, a: null, b: null };
+    const lastYear = { a: '2025-01-01', b: '2025-12-31' };
+    // "All time": both sent as empty. The other period, of which nothing was sent, starts as set.
+    expect(withInitialPeriods(root, vars, '2026-05-15', ['from', 'to'])).toEqual({
+      from: null,
+      to: null,
+      ...lastYear,
+    });
+    // One of the two, empty or a date: both stay as they are.
+    for (const sent of [['from'], ['to']]) {
+      expect(withInitialPeriods(root, vars, '2026-05-15', sent)).toMatchObject({
+        from: null,
+        to: null,
+      });
+    }
+    expect(
+      withInitialPeriods(root, { ...vars, to: '2020-12-31' }, '2026-05-15', ['to']),
+    ).toMatchObject({ from: null, to: '2020-12-31' });
+    // Nothing sent, or other names only: as without the argument.
+    const started = withInitialPeriods(root, vars, '2026-05-15');
+    expect(started).toEqual({ from: '2026-05-01', to: '2026-05-31', ...lastYear });
+    for (const sent of [[], ['owner']]) {
+      expect(withInitialPeriods(root, vars, '2026-05-15', sent)).toEqual(started);
+    }
   });
 
   it('passes over none, other items, other blocks and names a page cannot declare', () => {

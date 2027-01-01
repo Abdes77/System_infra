@@ -444,6 +444,7 @@ describe('an upload', () => {
         ids: [{ role: 'object', id: mine, place: 'path' }],
         unreadable: false,
         strange: false,
+        payers: [],
       });
       expect(read(one, one.request.url), one.name).toBe(mine);
       expect(vouched(one.request), one.name).toEqual([mine]);

@@ -100,7 +100,10 @@ function memoryNow(): number {
 /** The start is measured after a full collection, so that old garbage does not hide growth. */
 function memoryAtStart(): number {
   setFlagsFromString('--expose-gc');
-  (runInNewContext('gc') as () => void)();
+  const collect = runInNewContext('gc') as () => void;
+  // The flag is the whole process's: a later file of this worker would run with it too.
+  setFlagsFromString('--no-expose-gc');
+  collect();
   return memoryNow();
 }
 

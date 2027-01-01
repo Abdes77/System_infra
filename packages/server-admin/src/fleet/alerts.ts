@@ -27,7 +27,7 @@
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
@@ -62,7 +62,12 @@ export interface AlertRuleContext {
   workerIds?: readonly string[];
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
+  /**
+   * For a rule of subject kind `database` that could not ask this database: its conditions of the
+   * other databases count, and the open alerts of this one are left as they are.
+   */
+  notReached?: (databaseId: string) => void;
 }
 
 export interface AlertRule {
@@ -110,7 +115,7 @@ export interface EvaluateRulesOptions {
   rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   deps?: AlertDeps;
 }
 
@@ -761,7 +766,8 @@ function scopeOf(
  * Evaluates `rules` and reconciles their alerts (design 2.21): each condition returned is opened
  * or updated, and the open alerts of the rule (within the restriction) whose key it did not return
  * are resolved. A rule that throws, or returns a condition that does not fit it, writes nothing and
- * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
+ * resolves nothing; one that names a database it could not ask (`notReached`) resolves nothing of
+ * that database. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
  * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
  * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
  * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
@@ -783,8 +789,12 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     const { runs, subjects } = scopeOf(rule, opts);
     if (!runs) continue;
     let checked: CheckedCondition[];
+    const notReached = new Set<string>();
     try {
-      const conditions = await rule.evaluate(ctx);
+      const conditions = await rule.evaluate({
+        ...ctx,
+        notReached: (databaseId) => void notReached.add(databaseId),
+      });
       if (!Array.isArray(conditions)) throw new TypeError('alerts: a rule returns an array');
       const byKey = new Map<string, CheckedCondition>();
       for (const condition of conditions) {
@@ -812,6 +822,10 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
       if (subjects !== null) {
         params.push([...subjects]);
         scope = 'and subject_id = any($4::text[])';
+      }
+      if (notReached.size > 0) {
+        params.push([...notReached]);
+        scope += ` and not (coalesce(subject_id, '') = any($${params.length}::text[]))`;
       }
       const resolved = await db().query(
         `update platform.alerts set resolved_at = $3::timestamptz

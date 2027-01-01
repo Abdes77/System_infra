@@ -154,6 +154,8 @@ const peakMb = (): number =>
   Number(/VmHWM:\s+(\d+)/.exec(readFileSync('/proc/self/status', 'utf8'))?.[1]) / 1024;
 setFlagsFromString('--expose_gc');
 const collectGarbage = runInNewContext('gc') as () => void;
+// The flag is the whole process's: a later file of this worker would run with it too.
+setFlagsFromString('--no-expose-gc');
 /**
  * Lets the peak begin again at what the process holds now. The files were made in this process too:
  * what making them left is given back first, and what cannot be is told as `before`.

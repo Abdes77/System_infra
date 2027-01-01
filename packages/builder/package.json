@@ -17,6 +17,7 @@
     "@erp/blocks": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
@@ -24,6 +25,8 @@
     "@erp/workflow": "workspace:*",
     "@orpc/contract": "catalog:",
     "@puckeditor/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "zod": "catalog:"
