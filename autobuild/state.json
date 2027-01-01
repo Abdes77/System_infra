@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": {
-    "id": "T12IS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6db644e7c6bae97a3a0ed5ddc1a79a47ca68f93e",
-    "issued": false,
-    "issued_at": "2027-01-01T19:00:34Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12IS01": {
       "status": "done",
@@ -41,15 +32,25 @@
       "review": "applied"
     },
     "T12IS02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "e5e61e0fa11636c3607cf76a13e8033d38a68ec2",
           "at": "2027-01-01T21:59:51Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/DECISIONS.md (M), packages/db/src/person-tables.ts (M), packages/db/test/person-tables.test.ts (M)",
+          "at": "2027-01-01T23:43:40Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T23:43:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12IS03": {
       "status": "todo",
@@ -132,5 +133,6 @@
     "T12IS14"
   ],
   "watchdog": null,
-  "runner_started_at": "2027-01-01T14:27:21Z"
+  "runner_started_at": "2027-01-01T14:27:21Z",
+  "reason": "main, S03 and S03b are joined after S02"
 }

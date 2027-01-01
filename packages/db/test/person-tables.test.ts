@@ -17,12 +17,14 @@ import {
 import { TENANT_TABLES } from '../src/tenant-tables.ts';
 import { tenantDatabases } from '../src/testing.ts';
 
-// A column can hold text when its type is a text, JSON, bytes, or a list of texts.
+// A column can hold text unless its type is one of these: a type nobody thought of (`inet`, `citext`,
+// an own domain) then asks for a reason instead of passing in silence.
 const TABLES = `
   select c.relname::text as name,
          coalesce(array_agg(a.attname::text order by a.attnum) filter (
-           where a.atttypid = any (array['text', 'varchar', 'bpchar', 'json', 'jsonb', 'bytea',
-                                         'text[]', 'varchar[]', 'jsonb[]', 'tsvector']::regtype[])),
+           where a.atttypid <> all (array['uuid', 'uuid[]', 'bool', 'int2', 'int4', 'int8', 'int4[]',
+                                          'int8[]', 'numeric', 'float4', 'float8', 'date', 'time',
+                                          'timestamp', 'timestamptz', 'interval']::regtype[])),
            '{}') as "textColumns"
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
@@ -44,6 +46,18 @@ describe('PERSON_TABLES matches the catalog', () => {
       expect(issues, `${db.id}:\n${issues.join('\n')}`).toEqual([]);
     });
   }
+});
+
+describe('the address of a member in a connected account', () => {
+  // Both look like settings of the workspace, and both can be somebody's own address: the calendar
+  // id of Google (server/src/schedule/calendars/provider.ts) and the account an import reads
+  // (`account` of server/src/intake/sources/microsoft_contacts.ts).
+  it.each([
+    ['schedule_calendars', 'place:calendar'],
+    ['intake_projects', 'place:imports'],
+  ])('%s is emptied by %s', (table, rule) => {
+    expect(PERSON_TABLES[table]?.member).toBe(rule);
+  });
 });
 
 describe('PERSON_ELSEWHERE', () => {
@@ -177,6 +191,7 @@ describe('the keys that must be served', () => {
       'module:members',
       'module:personal',
       'place:assistant',
+      'place:calendar',
       'place:devices',
       'place:experiments',
       'place:imports',
