@@ -143,3 +143,5 @@ None.
 - **Three captures at once are one too many for a default PostgreSQL** (above, `main`'s own). The smallest repair: `captureFakeSnapshot` takes a lock of the test server around its copy, as `TEST_LOCKS` of `tools/db/lib.mjs` has others, so that no more than two run at once.
 - **The main domain can leave the hosting in two other ways**, as designed in S04 and not changed: an administrator of the owner's company removes the name in the workspace, or the hourly check gives it up after its DNS was wrong for too long. Both call the hosting, as for any own name.
 - The browser suites: `staff-care.spec.ts` took 54.5 s when S11 measured it and 57.6 and 58.6 s now. What the two whole suites take is seen in GitHub's run; no limit was changed.
+
+Browser jobs: green, GitHub run 53174001342 on 9b9ad219ab93eca4827d2c06fe9371a07c13f0e7: browser (1), browser (2), browser (3), second-factor and portal (added by the orchestrator after the run).
