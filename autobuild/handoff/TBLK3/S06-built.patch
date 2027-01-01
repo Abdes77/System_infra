@@ -1,0 +1,2031 @@
+diff --git a/autobuild/reports/TBLK3S06.md b/autobuild/reports/TBLK3S06.md
+new file mode 100644
+index 0000000000..23dccfec1d
+--- /dev/null
++++ b/autobuild/reports/TBLK3S06.md
+@@ -0,0 +1,48 @@
++STATUS: DONE
++
++# TBLK3S06 · Buttons a block offers
++
++Rule 14: no search. The menu is the `DropdownMenu` of `@erp/ui`, the phone `usePhone` of `@erp/ui/page-parts`, the condition `evaluate` of `@erp/records/expr`; no measuring of widths, no overflow library, no new dependency.
++
++Blocks first: one more behaviour for the block `button`, and general parts with settings. No hand-coded page.
++
++## What is there
++
++- `packages/blocks/src/contract.ts`: `BlockDefinition.eventsOf?`, `BlockProps.can?`; `Boundary.tsx` hands `can` on and does not ask it; `registry.ts`: `blockEvents(def, settings)`.
++- `packages/blocks/src/actions/`: `settings.ts` (`blockActions`, `actionEvents`), `ActionBar.tsx`, `index.ts`; icons in `src/icons.ts`.
++- `packages/runtime/src/render/BlockTree.tsx`: `can`, on the same `actionOf` as `leads`.
++- `blocks/button/Component.tsx`: draws nothing when `can` says no for `click`.
++- Texts `records.actions.settings.*`, and the names of the choices in `builder.forms.option.*` (en, ar-XB). "More" is `common:more`, which was there.
++
++## Done when
++
++1. `pnpm test packages/blocks` with the new folder: part of run 5. The step's own files together with `contract`, `leads`, `can`, `cost` and the form test: `Test Files 11 passed (11)`, `Tests 258 passed (258)`.
++   - schema, good and bad lists, `blockEvents`, editors and texts of the form: `packages/blocks/test/actions/settings.test.ts`. The form drawn and filled in: `packages/builder/test/forms/block-actions.test.tsx` (see Deviations).
++   - bar: 0, 1, 2, 3, 4 and 20 wide; 0, 1, 2, 3 and 20 on a phone; `when` with a row, without one and broken; hidden buttons make room; menu by keyboard; names; `ar-XB`: `packages/blocks/test/actions/bar.test.tsx`.
++2. `packages/runtime/test/modules/can.test.tsx` passes: each reason for `false` through a real page; the button gone and back when grant, feature or key change; no `call` (as the portal) draws no button bound to an operation. Every openable page of `templates/crm` and the gallery is drawn twice, once with blocks that are not told of `can`: the same controls both times, every `button` node there, no catalogue loaded.
++3. `cost.test.tsx`, `render/leads.test.tsx` and `packages/blocks/test/leads.test.tsx` pass; `git diff` shows no change in them.
++4. `node tools/checks/frozen.mjs`: `frozen ok: 54 frozen files match the manifest`. `git diff --stat -- docs/contracts`: empty.
++5. On the final code:
++   - `tblk3.sh static`: `pnpm typecheck: exit 0`, `pnpm lint: exit 0`, `pnpm check: exit 0`.
++   - `tblk3.sh tests` with the paths of the brief: `Test Files 819 passed (819)`, `Tests 20780 passed (20780)`, `RUN-END exit 0 in 839 s`.
++   - `tblk3.sh shell`: `shell 330.02 kB, at most 330.17 (main 328.17 + 2, never over 350)`. 0.15 kB are left for the track. `ActionBar` is in no file of the build.
++   - `pnpm test:e2e e2e/blocks-actions.spec.ts`: `4 passed (34.4s)`.
++
++Not run, as the brief says: `pnpm verify`.
++
++An earlier whole run of `tests` failed in one case (1 of 20780): `packages/runtime/test/modules/form.test.tsx`, "by Escape with nothing typed ends the run as cancelled", found the message "Sent" of the case before it. Run alone the file passed three times. I read it as a race between the two cases, not as a fault of this step, but did not reproduce it: the message is shown after the window has gone, and the earlier case did not wait for it. That case now does (one line added, nothing asked less), and the next whole run was green.
++
++## For the reviewer
++
++- Nobody has seen `ActionBar` in a real browser: no block uses it yet, so layout, wrapping and the phone width are tested in the simulated browser only. TBLK5 is the first that can look.
++- `BlockTree` now reads the block runtime itself, so it is drawn again when that changes; `BlockBoundary` under it was already.
++- In a list whose rows open on a click, a press on a button of the bar also reaches the row, as any press in a cell does: TBLK5 stops it at the cell.
++- `blockActions` refuses a name twice in one list. A block with several lists has to refuse a name that stands in two of them.
++
++Deviations:
++- `ActionBar` has two optional props more than the brief: `columns` (name and type, as `useRows` gives them), without which a condition on a field cannot be evaluated, and `labelledBy`, so that the buttons of a row are told apart by a screen reader.
++- The drawn form is tested in `packages/builder/test/forms/`, because `packages/blocks` cannot typecheck the builder's entry; the blocks folder tests which editor each part gets.
++- Outside "Owns": `packages/blocks/src/icons.ts` (sixteen pictures), `builder.forms.option.*` in the catalogs (where the form looks for the names of choices), and the line in `form.test.tsx` above.
++- Each choice of behaviour is a line in `docs/DECISIONS.md`.
++
++Skipped: none
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index ab64637a4a..8a22e1bb59 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -22710,3 +22710,14 @@ that track follow word for word; where they stand twice after TS10B merged `main
+ - TBLK3S04: a `preview` that answers no row is said like one that is unavailable ("A preview cannot be shown"), and the question can be answered.
+ - TBLK3S04, review: where the title of a row names a person (an arg with `names: 'person'`), the address from `members.list`, else the id, stands beside it in the question, too: a person chooses that name and may take a colleague's. Roles whose names only look the same (spaces, characters without a picture) are shown with their ids like two of one name.
+ - TBLK3S04, review: a key on the button of the question counts only half a second after all of it can be read. A form of a page can run an operation once it is saved (`saved`), and a second Enter would otherwise say yes to a question nobody has seen. A click of the mouse is not held back: its second one is known by its count. A browser test that answers with the keyboard waits that long.
++- TBLK3S06: `ActionBar` takes two optional props more than design 4.5 names. `columns` (name and type, as `useRows` gives them): a condition on a field is compared by the field's type, which a row does not say. `labelledBy`: in a list twenty buttons "Remove" are told apart only by their row.
++- TBLK3S06: `values` of `ActionBar` stand in place of the values of the row, for the condition and for the event; the id and the version are always those of the row, also where a column is called `id`.
++- TBLK3S06: the event of a button carries texts, numbers and yes/no of the row, as `rowClick` and `saved` do; money and lists are left out.
++- TBLK3S06: a menu that would hold one entry is a button, so three buttons stand beside each other on a wide screen and two on a phone; from the fourth (the third) on there is a menu.
++- TBLK3S06: a condition that cannot be evaluated hides its button and is warned of once, not for every row and drawing.
++- TBLK3S06: a button without a label shows the name of its event, so that no button is without a name; a new button is `secondary`.
++- TBLK3S06: the icon of a button is one of sixteen Lucide names (`ACTION_ICONS`), chosen from a list. The icons of the menu (`NAV_ICON_NAMES`) name places and hold neither a bin nor a pencil. The form shows the choices by texts in `builder.forms.option`, where it looks for those of every choice.
++- TBLK3S06: an event that is in neither list of a block counts as drawn (`can` is true), as an unbound one of the fixed list does: only a name the settings give can be refused for having no action.
++- CONTRACT 2027-01-01 | file: `packages/blocks/test/contract/boundary.test.tsx` | sha256: 6e5877a75b3e11310ec860f260fd2771a48c5be4e49772a11243082bd3723b4f | clause: optional member `can` of `BlockProps` (design part 60, 4.5 and 6) | reason: the runtime tells a block whether the button of an event is drawn for this person, so that an operation they may not run has no button; two cases are added (absent, handed on and not asked by the boundary), those of today are unchanged, and a block that is told nothing draws as it did | review: autobuild/reports/TBLK3S06.review.md
++- CONTRACT 2027-01-01 | file: `packages/blocks/test/contract/define.test.ts` | sha256: 4b3127f80e566e9a356a80f5238cf0f84ef6fe337d15d18208e698df1a8092ce | clause: optional member `eventsOf` of `BlockDefinition` (design part 60, 4.5 and 6) | reason: a block may offer buttons whose events its settings name; three cases are added (absent, a function, no function), those of today are unchanged, and a definition without it means what it meant | review: autobuild/reports/TBLK3S06.review.md
++- TBLK3S06: `packages/runtime/test/modules/form.test.tsx`, the case "a second press before anything answered sends once" also waits for its message "Sent", which comes after the window has gone. On a busy machine it came into the next case, which then failed; nothing of what either case asks is less.
+diff --git a/packages/blocks/src/Boundary.tsx b/packages/blocks/src/Boundary.tsx
+index 10efebe9e6..10f7f6e97d 100644
+--- a/packages/blocks/src/Boundary.tsx
++++ b/packages/blocks/src/Boundary.tsx
+@@ -194,6 +194,8 @@ export interface BlockBoundaryProps {
+   emit?: (event: string, payload?: EventPayload) => void;
+   /** Whether an action is bound to this event of the node; absent means yes (`BlockProps.leads`). */
+   leads?: (event: string) => boolean;
++  /** Whether the button of this event is drawn; absent means yes (`BlockProps.can`). */
++  can?: NonNullable<BlockProps<unknown>['can']>;
+   /** The rendered child blocks (`slots: 'children'`). */
+   children?: ReactNode;
+   /** The rendered blocks of each named slot. */
+@@ -250,6 +252,7 @@ function KnownBlock({
+   node,
+   emit = noEmit,
+   leads,
++  can,
+   children,
+   slots,
+   loading,
+@@ -280,6 +283,7 @@ function KnownBlock({
+           settings={migrated.node.settings}
+           emit={emit}
+           {...(leads ? { leads } : {})}
++          {...(can ? { can } : {})}
+           slots={slots}
+         >
+           {children}
+diff --git a/packages/blocks/src/actions/ActionBar.tsx b/packages/blocks/src/actions/ActionBar.tsx
+new file mode 100644
+index 0000000000..d6b1fe524a
+--- /dev/null
++++ b/packages/blocks/src/actions/ActionBar.tsx
+@@ -0,0 +1,230 @@
++// Draws the buttons of a block's setting `blockActions`: those this person is offered and whose
++// condition holds, two beside each other and the others in a menu, on a phone one. Only a block that
++// uses it loads it.
++import { text as pickText, useTranslation } from '@erp/i18n';
++import { evaluate } from '@erp/records/expr';
++import type { FieldTypeKey, Values } from '@erp/records/model';
++import {
++  Button,
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuItem,
++  DropdownMenuPortal,
++  DropdownMenuTrigger,
++} from '@erp/ui';
++import { usePhone } from '@erp/ui/page-parts';
++import { useId, useRef } from 'react';
++import type { BlockProps, Scope, ScopeValue } from '../contract.ts';
++import {
++  AddIcon,
++  AddPersonIcon,
++  ArchiveIcon,
++  ChosenIcon,
++  CloseIcon,
++  CopyIcon,
++  DownloadIcon,
++  EditIcon,
++  type LucideIcon,
++  MailIcon,
++  PrintIcon,
++  RefreshIcon,
++  RemoveIcon,
++  SendIcon,
++  UndoIcon,
++  UploadIcon,
++  ViewIcon,
++} from '../icons.ts';
++import type { ModuleRow } from '../modules.ts';
++import type { ActionIcon, BlockAction } from './settings.ts';
++
++const PICTURES: Readonly<Record<ActionIcon, LucideIcon>> = {
++  plus: AddIcon,
++  pencil: EditIcon,
++  trash: RemoveIcon,
++  check: ChosenIcon,
++  x: CloseIcon,
++  send: SendIcon,
++  mail: MailIcon,
++  'user-plus': AddPersonIcon,
++  copy: CopyIcon,
++  download: DownloadIcon,
++  upload: UploadIcon,
++  printer: PrintIcon,
++  'refresh-cw': RefreshIcon,
++  undo: UndoIcon,
++  archive: ArchiveIcon,
++  eye: ViewIcon,
++};
++
++const VARIANT = { primary: 'default', secondary: 'secondary', danger: 'destructive' } as const;
++
++/** A long text wraps in its button: it never makes the page scroll sideways. */
++const WRAPS =
++  'h-auto min-h-9 max-w-full min-w-0 py-[7px] wrap-anywhere whitespace-normal max-sm:min-h-11';
++
++export interface ActionBarProps {
++  actions: readonly BlockAction[];
++  /** `can` and `emit` of the block's props; a block that runs something itself gives its own `emit`. */
++  can: BlockProps<unknown>['can'];
++  emit: BlockProps<unknown>['emit'];
++  /** The row the buttons stand on: of a view, or a record. */
++  row?: ModuleRow | undefined;
++  /** Values that count instead of those of the row, as what is being typed; or those of no row. */
++  values?: ModuleRow['values'] | undefined;
++  /**
++   * The columns of the values (`useRows`), by which a condition compares them. A condition that names
++   * a field which is not among them cannot be evaluated.
++   */
++  columns?: readonly { readonly name: string; readonly type: FieldTypeKey }[] | undefined;
++  scope: Scope;
++  /** The id of the element that names the row: a screen reader says it after the button's own text. */
++  labelledBy?: string | undefined;
++}
++
++/** Conditions that were warned of: a list draws the same one on every row. */
++const warned = new WeakSet<object>();
++
++/** Whether the condition of a button holds; one that cannot be evaluated hides it, with a warning. */
++function holds(
++  { name, when }: BlockAction,
++  { row, values = row?.values, columns = [], scope }: ActionBarProps,
++): boolean {
++  if (!when) return true;
++  const fields = columns.map(({ name: id, type }) => ({ id, key: id, type }));
++  const record = values && {
++    type: { id: '', key: '', storage: 'json' as const, fields },
++    // A column may bear the name of a system field (`createdAt`), which is read beside `values`.
++    row: { ...row, ...values, values: values as Values },
++  };
++  try {
++    return evaluate(when, record ?? null, scope);
++  } catch (error) {
++    if (!warned.has(when)) {
++      warned.add(when);
++      console.warn(
++        `the condition of "${name}" could not be evaluated; its button is hidden`,
++        error,
++      );
++    }
++    return false;
++  }
++}
++
++/** What the event carries: the plain values, and the id and version of the row before any value. */
++function payloadOf({ row, values = row?.values }: ActionBarProps): Record<string, ScopeValue> {
++  const plain = Object.entries(values ?? {}).filter((entry): entry is [string, ScopeValue] =>
++    ['string', 'number', 'boolean'].includes(typeof entry[1]),
++  );
++  return {
++    ...Object.fromEntries(plain),
++    ...(row && { id: row.id }),
++    ...(row?.version !== undefined && { version: row.version }),
++  };
++}
++
++export function ActionBar(props: ActionBarProps) {
++  const { actions, can, emit, row, labelledBy } = props;
++  const { t, i18n } = useTranslation(['records', 'common']);
++  const phone = usePhone();
++  const own = useId();
++  const trigger = useRef<HTMLButtonElement>(null);
++  const chosen = useRef(false);
++
++  const shown = actions.filter(
++    (action) => can?.(action.name, row) !== false && holds(action, props),
++  );
++  if (shown.length === 0) return null;
++  const room = phone ? 1 : 2;
++  // A menu with one entry would only hide it.
++  const inMenu = shown.length > room + 1 ? shown.slice(room) : [];
++  const buttons = shown.slice(0, shown.length - inMenu.length);
++
++  const faceOf = ({ name, label, icon }: BlockAction) => {
++    const Picture = icon && PICTURES[icon];
++    return (
++      <>
++        {Picture ? <Picture aria-hidden="true" /> : null}
++        {pickText(label, i18n.language) || name}
++      </>
++    );
++  };
++  const press = ({ name }: BlockAction) => emit(name, payloadOf(props));
++  /** A button's own text, then what it belongs to. */
++  const named = (id: string) => (labelledBy ? { 'aria-labelledby': `${id} ${labelledBy}` } : {});
++  const menuId = `${own}-menu`;
++
++  return (
++    <div data-slot="action-bar" className="flex max-w-full flex-wrap items-center gap-2">
++      {buttons.map((action) => (
++        <Button
++          key={action.name}
++          type="button"
++          id={`${own}-${action.name}`}
++          data-action={action.name}
++          variant={VARIANT[action.style]}
++          className={WRAPS}
++          {...named(`${own}-${action.name}`)}
++          onClick={() => press(action)}
++        >
++          {faceOf(action)}
++        </Button>
++      ))}
++      {inMenu.length > 0 ? (
++        // Not modal, with a layer over the page that takes the press outside, as the menu of a comment
++        // (`CommentActions.tsx`): it then presses nothing underneath, nor closes a drawer.
++        <DropdownMenu modal={false}>
++          <DropdownMenuTrigger asChild>
++            <Button
++              ref={trigger}
++              type="button"
++              variant="outline"
++              id={menuId}
++              data-slot="action-bar-more"
++              className={WRAPS}
++              {...named(menuId)}
++            >
++              {t('common:more')}
++            </Button>
++          </DropdownMenuTrigger>
++          <DropdownMenuPortal>
++            <div
++              data-slot="action-bar-shield"
++              aria-hidden="true"
++              className="pointer-events-auto fixed inset-0 z-50 touch-none"
++            />
++          </DropdownMenuPortal>
++          <DropdownMenuContent
++            align="end"
++            className="max-w-[min(20rem,calc(100vw-2rem))]"
++            // The button has an id of its own; Radix points at the one it would have given.
++            aria-labelledby={labelledBy ? `${menuId} ${labelledBy}` : menuId}
++            onCloseAutoFocus={(event) => {
++              event.preventDefault();
++              // What was chosen may have opened a window, which has the focus by now.
++              if (!chosen.current) trigger.current?.focus();
++              chosen.current = false;
++            }}
++          >
++            {inMenu.map((action) => (
++              <DropdownMenuItem
++                key={action.name}
++                data-action={action.name}
++                variant={action.style === 'danger' ? 'destructive' : 'default'}
++                className="min-h-9 wrap-anywhere max-sm:min-h-11"
++                onSelect={() => {
++                  chosen.current = true;
++                  // First: a window gives the focus back to what had it when it opened, and the
++                  // entry is gone by then.
++                  trigger.current?.focus();
++                  press(action);
++                }}
++              >
++                {faceOf(action)}
++              </DropdownMenuItem>
++            ))}
++          </DropdownMenuContent>
++        </DropdownMenu>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/actions/index.ts b/packages/blocks/src/actions/index.ts
+new file mode 100644
+index 0000000000..560c9bf42a
+--- /dev/null
++++ b/packages/blocks/src/actions/index.ts
+@@ -0,0 +1,12 @@
++// The buttons a block offers (docs/design/part-60.md 4.5): the setting and what draws it.
++export { ActionBar, type ActionBarProps } from './ActionBar.tsx';
++export {
++  ACTION_ICONS,
++  ACTION_STYLES,
++  ACTIONS_MAX,
++  type ActionIcon,
++  actionEvents,
++  type BlockAction,
++  blockAction,
++  blockActions,
++} from './settings.ts';
+diff --git a/packages/blocks/src/actions/settings.ts b/packages/blocks/src/actions/settings.ts
+new file mode 100644
+index 0000000000..b052ec18b9
+--- /dev/null
++++ b/packages/blocks/src/actions/settings.ts
+@@ -0,0 +1,60 @@
++// The buttons a block offers, as one of its settings (docs/design/part-60.md 4.5). The setting names
++// a button and says how it looks and when it shows; what it does is bound in the node's `on` under
++// that name, so that every action stays where the configuration reads it. A block takes them so:
++//
++//   settings: z.object({ actions: blockActions.optional().meta({ title, 'x-label': … }) })
++//   eventsOf: (settings) => actionEvents(settings.actions)
++//
++// Part of a block's definition and so of the first load: what draws the buttons is in ActionBar.tsx.
++import { z } from 'zod';
++import { expr, textMap } from '../blocks/figure/settings.ts';
++import { labelOf } from '../blocks/form/settings.ts';
++import { EVENT_NAME_PATTERN } from '../contract.ts';
++
++const label = labelOf('actions');
++
++/** The most buttons of one list. */
++export const ACTIONS_MAX = 20;
++export const ACTION_STYLES = ['primary', 'secondary', 'danger'] as const;
++/** Lucide's names, as those of a menu entry; the pictures are in ActionBar.tsx. */
++export const ACTION_ICONS = [
++  'plus',
++  'pencil',
++  'trash',
++  'check',
++  'x',
++  'send',
++  'mail',
++  'user-plus',
++  'copy',
++  'download',
++  'upload',
++  'printer',
++  'refresh-cw',
++  'undo',
++  'archive',
++  'eye',
++] as const;
++export type ActionIcon = (typeof ACTION_ICONS)[number];
++
++export const blockAction = z.object({
++  name: z.string().regex(EVENT_NAME_PATTERN).meta(label('name', 'Name of the event')),
++  label: textMap.meta(label('label', 'Label')),
++  style: z.enum(ACTION_STYLES).default('secondary').meta(label('style', 'Style')),
++  icon: z.enum(ACTION_ICONS).optional().meta(label('icon', 'Icon')),
++  when: expr.optional().meta(label('when', 'Show the button when', { 'x-widget': 'expression' })),
++});
++export type BlockAction = z.infer<typeof blockAction>;
++
++/** A list of buttons. A block with several lists sees to it that no name stands in two of them. */
++export const blockActions = z
++  .array(blockAction)
++  .max(ACTIONS_MAX)
++  .refine((actions) => new Set(actions.map((a) => a.name)).size === actions.length, {
++    message: 'two buttons have the same name',
++  })
++  .meta(label('actions', 'Buttons'));
++
++/** The events of the buttons, for `BlockDefinition.eventsOf`. */
++export const actionEvents = (actions: readonly BlockAction[] | undefined): readonly string[] =>
++  actions?.map(({ name }) => name) ?? [];
+diff --git a/packages/blocks/src/blocks/button/Component.tsx b/packages/blocks/src/blocks/button/Component.tsx
+index 077c91073c..e8bc88544e 100644
+--- a/packages/blocks/src/blocks/button/Component.tsx
++++ b/packages/blocks/src/blocks/button/Component.tsx
+@@ -1,4 +1,5 @@
+-// The button block in the page: a click fires the `click` event.
++// The button block in the page: a click fires the `click` event. A button that runs an operation this
++// person is not offered is not drawn (`BlockProps.can`).
+ import { text as pickText, useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
+ import type { BlockProps } from '../../contract.ts';
+@@ -12,8 +13,9 @@ const VARIANT = {
+   destructive: 'destructive',
+ } as const;
+ 
+-export default function ButtonBlock({ id, settings, emit }: BlockProps<ButtonSettings>) {
++export default function ButtonBlock({ id, settings, emit, can }: BlockProps<ButtonSettings>) {
+   const { i18n } = useTranslation('records');
++  if (can?.('click') === false) return null;
+   return (
+     <Button
+       type="button"
+diff --git a/packages/blocks/src/contract.ts b/packages/blocks/src/contract.ts
+index 97256fef34..7d8d89b4c4 100644
+--- a/packages/blocks/src/contract.ts
++++ b/packages/blocks/src/contract.ts
+@@ -14,7 +14,7 @@ import type { Expr, Operand, Scope, ScopeValue } from '@erp/records/expr';
+ import type { RecordRow } from '@erp/records/model';
+ import type { ComponentType, ReactNode } from 'react';
+ import { z } from 'zod';
+-import type { ModuleValues } from './modules.ts';
++import type { ModuleRow, ModuleValues } from './modules.ts';
+ 
+ export type { Action, BlockNode, FeatureKey, Operand, Scope, ScopeValue };
+ 
+@@ -121,6 +121,13 @@ export interface BlockProps<S> {
+    * tell of it. Absent (the builder's canvas) means yes: ask with `leads?.(event) !== false`.
+    */
+   leads?(event: string): boolean;
++  /**
++   * Whether the button of this event is drawn for this person, with `row` on that row: not when the
++   * module operation bound to it is not theirs, when the row's own `can` leaves it out, or when a
++   * name of `eventsOf` has no action. It is comfort: the press and the server check again. Absent
++   * (the builder's canvas) means yes: ask with `can?.(event, row) !== false`.
++   */
++  can?(event: string, row?: ModuleRow): boolean;
+   /** The rendered child blocks, for a block with `slots: 'children'`. */
+   children?: ReactNode;
+   /** The rendered blocks of each named slot, for a block with named slots. */
+@@ -220,6 +227,11 @@ export interface BlockDefinition<S> {
+   ahead?(settings: S): readonly string[];
+   /** The events a node may bind to an `Action` (`on`); unique names. */
+   events?: readonly string[];
++  /**
++   * Further events, whose names stand in the settings (the buttons of `blockActions`); they come
++   * after `events`. Read them with `blockEvents`, which leaves out what cannot name an event.
++   */
++  eventsOf?(settings: S): readonly string[];
+   /** Child blocks: one list (`'children'`) or named slots. */
+   slots?: 'children' | readonly string[];
+   /** The block in a printed page (PDF); a block without it is left out of print. */
+@@ -309,7 +321,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
+       throw new BlockDefinitionError(type, `${fn} must be a function`);
+     }
+   }
+-  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'shown'] as const) {
++  for (const fn of ['data', 'lazyData', 'ahead', 'eventsOf', 'print', 'shown'] as const) {
+     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
+       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
+     }
+diff --git a/packages/blocks/src/icons.ts b/packages/blocks/src/icons.ts
+index 7ae65f8cfb..d0216ae6d6 100644
+--- a/packages/blocks/src/icons.ts
++++ b/packages/blocks/src/icons.ts
+@@ -1,11 +1,26 @@
+ // Icons the blocks use beside a text. The files of a block import no icon set themselves
+ // (`test/standard.test.ts`); the icons of the channels are in `inbox/channels.tsx`.
+ export {
++  Archive as ArchiveIcon,
+   ArrowDown as FallIcon,
+   ArrowUp as RiseIcon,
+   Check as ChosenIcon,
+   CircleQuestionMark as SenderNotConfirmedIcon,
++  Copy as CopyIcon,
++  Download as DownloadIcon,
++  Eye as ViewIcon,
+   File as FileIcon,
++  type LucideIcon,
++  Mail as MailIcon,
+   Minus as SteadyIcon,
++  Pencil as EditIcon,
++  Plus as AddIcon,
++  Printer as PrintIcon,
++  RefreshCw as RefreshIcon,
++  Send as SendIcon,
++  Trash as RemoveIcon,
++  Undo as UndoIcon,
++  Upload as UploadIcon,
++  UserPlus as AddPersonIcon,
+   X as CloseIcon,
+ } from 'lucide-react';
+diff --git a/packages/blocks/src/index.ts b/packages/blocks/src/index.ts
+index cd241caa95..27b7dd2b28 100644
+--- a/packages/blocks/src/index.ts
++++ b/packages/blocks/src/index.ts
+@@ -1,5 +1,7 @@
+ // @erp/blocks: the block contract, the registry, the data hooks and the block boundary
+ // (docs/ARCHITECTURE.md §9). Browser code; blocks get data only through the hooks.
++
++export * from './actions/index.ts';
+ export {
+   BlockBoundary,
+   type BlockBoundaryProps,
+diff --git a/packages/blocks/src/registry.ts b/packages/blocks/src/registry.ts
+index a69609c8c2..02bb358622 100644
+--- a/packages/blocks/src/registry.ts
++++ b/packages/blocks/src/registry.ts
+@@ -8,6 +8,7 @@ import {
+   BlockDefinitionError,
+   type BlockNode,
+   defineBlock,
++  EVENT_NAME_PATTERN,
+ } from './contract.ts';
+ 
+ export interface BlockRegistry {
+@@ -48,6 +49,24 @@ export function settingsJsonSchema(def: AnyBlockDefinition): Record<string, unkn
+   >;
+ }
+ 
++/**
++ * The names of all events of a node: `events` of its block, then those `eventsOf` reads in the
++ * settings, each once and only where it can name an event. Settings `eventsOf` cannot read, as
++ * those of another version, give `events`; it never throws.
++ */
++export function blockEvents(def: AnyBlockDefinition, settings: unknown): readonly string[] {
++  const fixed = def.events ?? [];
++  if (!def.eventsOf) return fixed;
++  try {
++    const own = def
++      .eventsOf(settings)
++      .filter((name) => typeof name === 'string' && EVENT_NAME_PATTERN.test(name));
++    return [...new Set([...fixed, ...own])];
++  } catch {
++    return fixed;
++  }
++}
++
+ export type BlockMigrationReason = 'newer' | 'migrate' | 'invalid';
+ 
+ /** Stored settings that cannot be brought to the block's current version. */
+diff --git a/packages/blocks/test/actions/bar.test.tsx b/packages/blocks/test/actions/bar.test.tsx
+new file mode 100644
+index 0000000000..70e363d6be
+--- /dev/null
++++ b/packages/blocks/test/actions/bar.test.tsx
+@@ -0,0 +1,422 @@
++// The bar that draws the buttons of `blockActions`: which ones, how many beside each other and how
++// many in the menu, wide and on a phone, what a press hands on, conditions, the keyboard, what a
++// screen reader is told, and the mirrored test language.
++import { readFileSync } from 'node:fs';
++import { I18nextProvider, initI18n } from '@erp/i18n';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  ACTION_ICONS,
++  ActionBar,
++  type ActionBarProps,
++  type BlockAction,
++  type BlockProps,
++  blockActions,
++  type ModuleRow,
++} from '../../src';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const catalog = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as unknown;
++const mirrored = JSON.parse(readFileSync('packages/i18n/locales/ar-XB.json', 'utf8')) as {
++  common: { more: string };
++};
++const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => catalog }) });
++i18n.addResourceBundle('ar-XB', 'common', mirrored.common);
++
++const scope = { user: { id: 'u1' }, now: '2027-01-01T08:00:00.000Z', page: {}, vars: { on: true } };
++const action = (name: string, more: object = {}) =>
++  ({ name, label: { en: `Do ${name}` }, ...more }) as object;
++const list = (...actions: object[]): BlockAction[] => blockActions.parse(actions);
++const many = (count: number) =>
++  list(...Array.from({ length: count }, (_, i) => action(`a${i + 1}`)));
++const words = (count: number, from = 1) =>
++  Array.from({ length: count }, (_, i) => `Do a${from + i}`);
++
++let host: HTMLElement;
++let root: Root;
++let emit: ReturnType<typeof vi.fn<BlockProps<unknown>['emit']>>;
++let media: EventTarget & { matches: boolean };
++beforeEach(() => {
++  host = document.createElement('div');
++  document.body.append(host);
++  root = createRoot(host);
++  emit = vi.fn();
++  media = Object.assign(new EventTarget(), { matches: false });
++  vi.spyOn(window, 'matchMedia').mockReturnValue(media as unknown as MediaQueryList);
++});
++afterEach(async () => {
++  await act(async () => root.unmount());
++  document.body.innerHTML = '';
++  await i18n.changeLanguage('en');
++  vi.restoreAllMocks();
++});
++
++const settle = () =>
++  act(async () => {
++    await new Promise((done) => setTimeout(done, 5));
++  });
++async function draw(actions: BlockAction[], more: Partial<ActionBarProps> = {}) {
++  await act(async () =>
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <h2 id="title">Ada</h2>
++        <ActionBar actions={actions} can={undefined} emit={emit} scope={scope} {...more} />
++      </I18nextProvider>,
++    ),
++  );
++  await settle();
++}
++const resize = async (phone: boolean) => {
++  media.matches = phone;
++  await act(async () => media.dispatchEvent(new Event('change')));
++};
++
++const bar = () => host.querySelector('[data-slot="action-bar"]');
++const more = () => host.querySelector<HTMLElement>('[data-slot="action-bar-more"]');
++const button = (name: string) => host.querySelector<HTMLElement>(`button[data-action="${name}"]`);
++const buttons = () =>
++  [...host.querySelectorAll('button')].filter((b) => b !== more()).map((b) => b.textContent);
++const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
++const inMenu = () => items().map((i) => i.textContent);
++const names = () => emit.mock.calls.map(([name]) => name);
++
++/** A key as the browser gives it: one nobody took presses a native button. */
++async function key(name: string) {
++  const el = document.activeElement as HTMLElement;
++  const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
++  await act(async () => void el.dispatchEvent(event));
++  if (!event.defaultPrevented && name === 'Enter' && el.matches('button')) {
++    await act(async () => el.click());
++  }
++  await settle();
++}
++const press = async (el: HTMLElement | null | undefined) => {
++  if (!el) throw new Error('nothing to press');
++  await act(async () => el.click());
++  await settle();
++};
++const openMenu = async () => {
++  await act(async () => more()?.focus());
++  await key('Enter');
++};
++
++describe('how many stand beside each other', () => {
++  it.each([
++    [0, [], []],
++    [1, words(1), []],
++    [2, words(2), []],
++    [3, words(3), []],
++    [4, words(2), words(2, 3)],
++    [20, words(2), words(18, 3)],
++  ])('%i on a wide screen', async (count, beside, rest) => {
++    await draw(many(count));
++    expect(bar() === null).toBe(count === 0);
++    expect(buttons()).toEqual(beside);
++    expect(more() !== null).toBe(rest.length > 0);
++    if (rest.length > 0) await openMenu();
++    expect(inMenu()).toEqual(rest);
++  });
++
++  it.each([
++    [0, [], []],
++    [1, words(1), []],
++    [2, words(2), []],
++    [3, words(1), words(2, 2)],
++    [20, words(1), words(19, 2)],
++  ])('%i on a phone', async (count, beside, rest) => {
++    media.matches = true;
++    await draw(many(count));
++    expect(bar() === null).toBe(count === 0);
++    expect(buttons()).toEqual(beside);
++    expect(more() !== null).toBe(rest.length > 0);
++    if (rest.length > 0) await openMenu();
++    expect(inMenu()).toEqual(rest);
++  });
++
++  it('follows the width of the screen', async () => {
++    await draw(many(3));
++    await resize(true);
++    expect(buttons()).toEqual(words(1));
++    expect(more()).not.toBeNull();
++    await resize(false);
++    expect(buttons()).toEqual(words(3));
++    expect(more()).toBeNull();
++  });
++
++  it('gives the room of a hidden button to the next', async () => {
++    const can = vi.fn((name: string) => name !== 'a1');
++    await draw(many(5), { can });
++    expect(buttons()).toEqual(words(2, 2));
++    await openMenu();
++    expect(inMenu()).toEqual(words(2, 4));
++    await draw(many(4), { can });
++    expect(buttons()).toEqual(words(3, 2));
++    expect(more()).toBeNull();
++    await draw(many(4), { can: () => false });
++    expect(bar()).toBeNull();
++  });
++});
++
++describe('who is offered a button', () => {
++  it('asks `can` for each with the row, and draws all without it', async () => {
++    const row: ModuleRow = { id: 'r1', version: 2, values: {}, can: ['a2'] };
++    const can = vi.fn((name: string, of?: ModuleRow) => of?.can?.includes(name) ?? false);
++    await draw(many(3), { can, row });
++    expect(buttons()).toEqual(['Do a2']);
++    expect(can.mock.calls.every(([, of]) => of === row)).toBe(true);
++    expect(new Set(can.mock.calls.map(([name]) => name))).toEqual(new Set(['a1', 'a2', 'a3']));
++    await draw(many(3), { row });
++    expect(buttons()).toEqual(words(3));
++  });
++});
++
++describe('what a press hands on', () => {
++  const row: ModuleRow = {
++    id: 'r1',
++    version: 7,
++    values: {
++      name: 'Ada',
++      size: 3,
++      open: false,
++      id: 'another',
++      none: null,
++      away: undefined,
++      price: { amount: 100, currency: 'EUR' },
++      tags: ['a'],
++    },
++  };
++  const plain = { name: 'Ada', size: 3, open: false };
++
++  it('the id, the version and the plain values of the row, from a button and from the menu', async () => {
++    await draw(many(4), { row });
++    await press(button('a1'));
++    await openMenu();
++    await press(items()[1]);
++    expect(emit.mock.calls).toEqual([
++      ['a1', { ...plain, id: 'r1', version: 7 }],
++      ['a4', { ...plain, id: 'r1', version: 7 }],
++    ]);
++  });
++
++  it('no version where the row has none, and nothing without a row', async () => {
++    await draw(many(1), { row: { id: 'r2', values: {} } });
++    await press(button('a1'));
++    await draw(many(1));
++    await press(button('a1'));
++    expect(emit.mock.calls).toEqual([
++      ['a1', { id: 'r2' }],
++      ['a1', {}],
++    ]);
++  });
++
++  it('the values it is given in place of those of the row', async () => {
++    await draw(many(1), { row, values: { name: 'Bo' } });
++    await press(button('a1'));
++    await draw(many(1), { values: { total: 12 } });
++    await press(button('a1'));
++    expect(emit.mock.calls).toEqual([
++      ['a1', { name: 'Bo', id: 'r1', version: 7 }],
++      ['a1', { total: 12 }],
++    ]);
++  });
++});
++
++describe('the condition of a button', () => {
++  const when = (left: object, right: unknown, op = 'eq') => ({
++    when: { v: 1, root: { op, left, right: { value: right } } },
++  });
++  const columns = [
++    { name: 'state', type: 'choice' },
++    { name: 'size', type: 'number' },
++    { name: 'createdAt', type: 'dateTime' },
++  ] as const;
++  const row = (values: ModuleRow['values']): ModuleRow => ({ id: 'r1', version: 3, values });
++  let warn: ReturnType<typeof vi.spyOn>;
++  beforeEach(() => {
++    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
++  });
++
++  it('is asked of the row by the types of its columns', async () => {
++    const actions = list(
++      action('open', when({ field: 'state' }, 'open')),
++      action('large', when({ field: 'size' }, 10, 'gt')),
++      action('new', when({ field: 'createdAt' }, '2027-01-01T00:00:00.000Z', 'gte')),
++      action('third', when({ field: 'version' }, 3)),
++    );
++    await draw(actions, { columns, row: row({ state: 'open', size: 11 }) });
++    expect(buttons()).toEqual(['Do open', 'Do large', 'Do third']);
++    await draw(actions, {
++      columns,
++      row: row({ state: 'closed', size: null, createdAt: '2027-01-01T01:00:00.000Z' }),
++    });
++    expect(buttons()).toEqual(['Do new', 'Do third']);
++    expect(warn).not.toHaveBeenCalled();
++  });
++
++  it('reads the values it is given before those of the row, and those of no row', async () => {
++    const actions = list(action('open', when({ field: 'state' }, 'open')));
++    await draw(actions, { columns, row: row({ state: 'closed' }), values: { state: 'open' } });
++    expect(buttons()).toEqual(['Do open']);
++    await draw(actions, { columns, values: { state: 'open' } });
++    expect(buttons()).toEqual(['Do open']);
++    await draw(actions, { columns, values: {} });
++    expect(bar()).toBeNull();
++    expect(warn).not.toHaveBeenCalled();
++  });
++
++  it('reads the page without a row', async () => {
++    const me = '0190a2c4-0000-7000-8000-0000000000b2';
++    const actions = list(
++      action('on', when({ var: 'vars.on' }, true)),
++      action('mine', when({ var: 'user.id' }, me)),
++    );
++    await draw(actions);
++    expect(buttons()).toEqual(['Do on']);
++    await draw(actions, { scope: { ...scope, user: { id: me }, vars: { on: false } } });
++    expect(buttons()).toEqual(['Do mine']);
++    expect(warn).not.toHaveBeenCalled();
++  });
++
++  it.each([
++    ['names a field where there is no row', when({ field: 'state' }, 'open'), {}],
++    [
++      'names a column the person does not see',
++      when({ field: 'pay' }, 1),
++      { row: row({}), columns },
++    ],
++    [
++      'compares what does not fit',
++      when({ field: 'size' }, 'x'),
++      { row: row({ size: 1 }), columns },
++    ],
++  ])('hides the button when it %s, and warns once', async (_what, broken, more) => {
++    const actions = list(action('broken', broken), action('sound'));
++    await draw(actions, more);
++    await draw(actions, { ...more, emit: vi.fn() });
++    expect(buttons()).toEqual(['Do sound']);
++    expect(warn).toHaveBeenCalledTimes(1);
++    expect(String(warn.mock.calls[0]?.[0])).toContain('"broken" could not be evaluated');
++  });
++});
++
++describe('the menu', () => {
++  it('is used by keyboard alone: opened, walked, chosen from and left', async () => {
++    await draw(many(5));
++    await openMenu();
++    expect(more()?.getAttribute('aria-expanded')).toBe('true');
++    expect(document.activeElement).toBe(items()[0]);
++    await key('ArrowDown');
++    await key('ArrowDown');
++    expect(document.activeElement?.textContent).toBe('Do a5');
++    await key('Escape');
++    expect(items()).toEqual([]);
++    expect(document.activeElement).toBe(more());
++    expect(emit).not.toHaveBeenCalled();
++
++    await key('ArrowDown');
++    expect(document.activeElement).toBe(items()[0]);
++    await key('End');
++    await key('Enter');
++    expect(names()).toEqual(['a5']);
++    expect(items()).toEqual([]);
++    expect(document.activeElement).toBe(more());
++  });
++
++  it('gives the focus to its button before the event, and leaves it where the event puts it', async () => {
++    const field = document.createElement('input');
++    document.body.append(field);
++    const had: (Element | null)[] = [];
++    emit.mockImplementation(() => {
++      had.push(document.activeElement);
++      field.focus();
++    });
++    await draw(many(4));
++    await openMenu();
++    await key('Enter');
++    expect(names()).toEqual(['a3']);
++    expect(had).toEqual([more()]);
++    expect(document.activeElement).toBe(field);
++  });
++
++  it('takes the press outside itself, and no longer once it is closed', async () => {
++    await draw(many(4));
++    const shield = () => document.querySelector('[data-slot="action-bar-shield"]');
++    expect(shield()).toBeNull();
++    await openMenu();
++    expect(shield()?.getAttribute('aria-hidden')).toBe('true');
++    await key('Escape');
++    expect(shield()).toBeNull();
++  });
++});
++
++describe('what a screen reader is told', () => {
++  /** The name by `aria-labelledby`, else the text. */
++  const nameOf = (el: Element | null | undefined) =>
++    el
++      ?.getAttribute('aria-labelledby')
++      ?.split(' ')
++      .map((id) => document.getElementById(id)?.textContent)
++      .join(' ') ?? el?.textContent;
++
++  it('the text of each button, and the menu by that of its own', async () => {
++    await draw(many(4));
++    expect(nameOf(button('a1'))).toBe('Do a1');
++    expect(nameOf(more())).toBe('More');
++    expect(more()?.getAttribute('aria-haspopup')).toBe('menu');
++    await openMenu();
++    expect(nameOf(document.querySelector('[role="menu"]'))).toBe('More');
++  });
++
++  it('the row after it, where the bar is told what names the row', async () => {
++    await draw(many(4), { labelledBy: 'title' });
++    expect(nameOf(button('a2'))).toBe('Do a2 Ada');
++    expect(nameOf(more())).toBe('More Ada');
++    await openMenu();
++    expect(nameOf(document.querySelector('[role="menu"]'))).toBe('More Ada');
++  });
++
++  it('nothing of the icons, and each has one', async () => {
++    await draw(list(...ACTION_ICONS.map((icon, i) => action(`a${i}`, { icon }))));
++    await openMenu();
++    const pictures = [...document.querySelectorAll('[data-action] svg')];
++    expect(pictures).toHaveLength(ACTION_ICONS.length);
++    expect(pictures.every((svg) => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
++    expect(new Set(pictures.map((svg) => svg.innerHTML)).size).toBe(ACTION_ICONS.length);
++  });
++
++  it('the name of the event where nobody wrote a label', async () => {
++    await draw(list({ name: 'remove', label: {} }, { name: 'edit', label: { en: '' } }));
++    expect(buttons()).toEqual(['remove', 'edit']);
++  });
++});
++
++it('shows each style, in the menu too', async () => {
++  const styled = ['primary', 'secondary', 'danger'].map((style) => action(style, { style }));
++  await draw(list(...styled));
++  expect([...host.querySelectorAll('button')].map((b) => b.getAttribute('data-variant'))).toEqual([
++    'default',
++    'secondary',
++    'destructive',
++  ]);
++  await draw(list(...styled, action('last', { style: 'danger' })));
++  await openMenu();
++  expect(items().map((i) => i.getAttribute('data-variant'))).toEqual([
++    'destructive',
++    'destructive',
++  ]);
++});
++
++// That its classes name no left and no right is the check `logical-css`.
++it('speaks the language of the person', async () => {
++  await i18n.changeLanguage('ar-XB');
++  await draw(
++    list(...[1, 2, 3, 4].map((i) => action(`a${i}`, { label: { en: 'x', 'ar-XB': `ن${i}` } }))),
++  );
++  expect(buttons()).toEqual(['ن1', 'ن2']);
++  expect(more()?.textContent).toBe(mirrored.common.more);
++  expect(mirrored.common.more).not.toBe('More');
++  await openMenu();
++  expect(inMenu()).toEqual(['ن3', 'ن4']);
++});
+diff --git a/packages/blocks/test/actions/settings.test.ts b/packages/blocks/test/actions/settings.test.ts
+new file mode 100644
+index 0000000000..82731bd4b8
+--- /dev/null
++++ b/packages/blocks/test/actions/settings.test.ts
+@@ -0,0 +1,177 @@
++// The setting `blockActions`: which lists it takes, the events it gives, and that the generated form
++// has a label and an editor for each part of it.
++import { readFileSync } from 'node:fs';
++import { describe, expect, it, vi } from 'vitest';
++import { z } from 'zod';
++import { widgetOf } from '../../../builder/src/forms/schema.ts';
++import {
++  ACTION_ICONS,
++  ACTION_STYLES,
++  ACTIONS_MAX,
++  actionEvents,
++  blockActions,
++  blockEvents,
++  defineBlock,
++} from '../../src';
++import { greetingBlock } from '../contract/helpers.tsx';
++
++const action = (name: string, more: object = {}) => ({ name, label: { en: name }, ...more });
++const WHEN = { v: 1, root: { op: 'eq', left: { field: 'state' }, right: { value: 'open' } } };
++
++describe('the lists it takes', () => {
++  it('an empty one, and a button with a name and a label, which is then secondary', () => {
++    expect(blockActions.parse([])).toEqual([]);
++    expect(blockActions.parse([action('remove')])).toEqual([
++      { name: 'remove', label: { en: 'remove' }, style: 'secondary' },
++    ]);
++  });
++
++  it('every style and icon, a condition and a label in several languages', () => {
++    for (const style of ACTION_STYLES) blockActions.parse([action('a', { style })]);
++    for (const icon of ACTION_ICONS) blockActions.parse([action('a', { icon })]);
++    const whole = { ...action('sendAgain2'), style: 'danger', icon: 'send', when: WHEN };
++    const label = { en: 'Send again', ar: 'إرسال' };
++    expect(blockActions.parse([{ ...whole, label }])).toEqual([{ ...whole, label }]);
++  });
++
++  it(`up to ${ACTIONS_MAX} buttons`, () => {
++    const many = Array.from({ length: ACTIONS_MAX }, (_, i) => action(`a${i}`));
++    expect(blockActions.parse(many)).toHaveLength(20);
++    expect(blockActions.safeParse([...many, action('more')]).success).toBe(false);
++  });
++
++  it.each([
++    ['no name', { label: { en: 'x' } }],
++    ['an empty name', action('')],
++    ['a name that starts with a capital', action('Remove')],
++    ['a name with a dot', action('members.remove')],
++    ['a name that is too long', action('a'.repeat(41))],
++    ['a name of `Object.prototype`', action('__proto__')],
++    ['no label', { name: 'remove' }],
++    ['a label that is a text', { name: 'remove', label: 'Remove' }],
++    ['a label that is too long', { name: 'remove', label: { en: 'x'.repeat(201) } }],
++    ['an unknown style', action('remove', { style: 'ghost' })],
++    ['an unknown icon', action('remove', { icon: 'rocket' })],
++    ['a condition that is none', action('remove', { when: { op: 'eq' } })],
++    ['a condition that is code', action('remove', { when: 'row.open' })],
++  ])('refuses %s', (_what, bad) => {
++    expect(blockActions.safeParse([bad]).success).toBe(false);
++  });
++
++  it('refuses two buttons of one name', () => {
++    const twice = blockActions.safeParse([action('a'), action('b'), action('a')]);
++    expect(twice.error?.issues.map((i) => i.message)).toEqual(['two buttons have the same name']);
++  });
++});
++
++describe('the events of a node', () => {
++  const settings = z.object({
++    greeting: z.string(),
++    head: blockActions.optional(),
++    rows: blockActions.optional(),
++  });
++  type Settings = z.infer<typeof settings>;
++  const def = (over: object = {}) =>
++    defineBlock({
++      ...(greetingBlock({ events: ['rowClick', 'create'] }) as object),
++      settings,
++      migrate: (s: unknown) => settings.parse(s),
++      eventsOf: (s: Settings) => [...actionEvents(s.head), ...actionEvents(s.rows)],
++      ...over,
++    } as never);
++  const given = {
++    greeting: 'x',
++    head: [action('invite')],
++    rows: [action('edit'), action('remove')],
++  };
++
++  it('are those of the block, then those of its buttons in their order', () => {
++    expect(actionEvents(undefined)).toEqual([]);
++    expect(blockEvents(def(), settings.parse(given))).toEqual([
++      'rowClick',
++      'create',
++      'invite',
++      'edit',
++      'remove',
++    ]);
++    expect(blockEvents(def(), { greeting: 'x' })).toEqual(['rowClick', 'create']);
++  });
++
++  it('have each name once', () => {
++    const rows = [action('create'), action('invite'), action('last')];
++    expect(blockEvents(def(), { ...given, rows })).toEqual([
++      'rowClick',
++      'create',
++      'invite',
++      'last',
++    ]);
++  });
++
++  it('leave out what cannot name an event', () => {
++    const names = ['Bad', 'a.b', '', '__proto__', undefined, 7, null, 'good'];
++    expect(blockEvents(def({ eventsOf: () => names }), {})).toEqual(['rowClick', 'create', 'good']);
++  });
++
++  it('are those of the block for settings that cannot be read, and never throw', () => {
++    for (const other of [null, undefined, 'x', 7, [], { rows: 'x' }, { rows: [null] }]) {
++      expect(blockEvents(def(), other)).toEqual(['rowClick', 'create']);
++    }
++    expect(blockEvents(def({ eventsOf: () => null }), given)).toEqual(['rowClick', 'create']);
++  });
++
++  it('are those of today for a block without `eventsOf`, and none where it has no events', () => {
++    expect(blockEvents(greetingBlock({ events: ['click'] }), given)).toEqual(['click']);
++    expect(blockEvents(greetingBlock(), given)).toEqual([]);
++    const eventsOf = vi.fn(() => ['one']);
++    expect(blockEvents(greetingBlock({ eventsOf }), { greeting: 'x' })).toEqual(['one']);
++  });
++});
++
++describe('the generated form', () => {
++  type Json = Record<string, unknown>;
++  const list = z.toJSONSchema(blockActions, { io: 'input', unrepresentable: 'any' }) as Json;
++  const item = list.items as Json;
++  const parts = item.properties as Record<string, Json>;
++
++  it.each(['en', 'ar-XB'])('there is one for the list, each part and each choice (%s)', (lang) => {
++    const catalog = JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8')) as {
++      records: { actions: { settings: Record<string, string> } };
++      builder: { forms: { option: Record<string, string> } };
++    };
++    const own = catalog.records.actions.settings;
++    const labels = [list, ...Object.values(parts)].map((s) => String(s['x-label']));
++    expect(labels).toEqual(
++      ['actions', 'name', 'label', 'style', 'icon', 'when'].map(
++        (key) => `records:actions.settings.${key}`,
++      ),
++    );
++    expect(Object.keys(own)).toEqual(labels.map((l) => l.split('.').at(-1)));
++    for (const text of Object.values(own)) expect(text).not.toBe('');
++    for (const choice of [...ACTION_STYLES, ...ACTION_ICONS]) {
++      expect(catalog.builder.forms.option[choice], choice).toBeTruthy();
++    }
++  });
++
++  // Drawn and filled in: packages/builder/test/forms/block-actions.test.tsx.
++  it('there is an editor for each part, and none of plain JSON', () => {
++    expect(widgetOf(list)).toBe('list');
++    expect(widgetOf(item)).toBe('object');
++    expect(Object.fromEntries(Object.entries(parts).map(([k, s]) => [k, widgetOf(s)]))).toEqual({
++      name: 'text',
++      label: 'localizedText',
++      style: 'select',
++      icon: 'select',
++      when: 'expression',
++    });
++    expect(item.required).toEqual(['name', 'label']);
++  });
++
++  it('a block may call its list otherwise', () => {
++    const meta = { title: 'Buttons of a row', 'x-label': 'records:x' };
++    const schema = z.toJSONSchema(blockActions.optional().meta(meta), {
++      io: 'input',
++      unrepresentable: 'any',
++    });
++    expect(schema).toMatchObject({ ...meta, type: 'array', maxItems: 20 });
++  });
++});
+diff --git a/packages/blocks/test/contract/boundary.test.tsx b/packages/blocks/test/contract/boundary.test.tsx
+index 20ff6d1076..38a2c35bf0 100644
+--- a/packages/blocks/test/contract/boundary.test.tsx
++++ b/packages/blocks/test/contract/boundary.test.tsx
+@@ -168,6 +168,53 @@ describe('BlockBoundary', () => {
+   });
+ });
+ 
++describe('whether the button of an event is drawn (`can`)', () => {
++  type Can = BlockProps<{ greeting: string }>['can'];
++  /** What the block was given, each time it was drawn. */
++  const given: { has: boolean; can: Can }[] = [];
++  const draw = async (can?: NonNullable<Can>) => {
++    given.length = 0;
++    registry.register(
++      greetingBlock({
++        component: async () => ({
++          default: (props: BlockProps<{ greeting: string }>) => {
++            given.push({ has: 'can' in props, can: props.can });
++            return <p data-testid="greeting">{props.settings.greeting}</p>;
++          },
++        }),
++      }),
++    );
++    await view.render(
++      page(
++        ['core'],
++        <BlockBoundary
++          registry={registry}
++          node={node('greeting', 1, { greeting: 'Hi' })}
++          {...(can ? { can } : {})}
++        />,
++      ),
++    );
++    expect(view.host.querySelector('[data-testid="greeting"]')?.textContent).toBe('Hi');
++    expect(given.length).toBeGreaterThan(0);
++  };
++
++  it('is absent from the props of a block when nobody says it', async () => {
++    await draw();
++    expect(given.every(({ has }) => !has)).toBe(true);
++  });
++
++  it('is handed to the block as it is, and the boundary itself does not ask it', async () => {
++    const can = vi.fn(() => false);
++    await draw(can);
++    expect(given.every((props) => props.can === can)).toBe(true);
++    // Also a no for everything leaves the block drawn: it asks, and draws no button.
++    expect(can).not.toHaveBeenCalled();
++    const row = { id: 'r1', values: {}, can: ['remove'] };
++    expect(given[0]?.can?.('remove', row)).toBe(false);
++    expect(can.mock.calls).toEqual([['remove', row]]);
++  });
++});
++
+ describe('settings validation in the boundary', () => {
+   it('treats stored settings the schema refuses as a failed migration', async () => {
+     registry.register(greetingBlock({ settings: z.object({ greeting: z.string().min(3) }) }));
+diff --git a/packages/blocks/test/contract/define.test.ts b/packages/blocks/test/contract/define.test.ts
+index 66103a2367..af5dca4d0a 100644
+--- a/packages/blocks/test/contract/define.test.ts
++++ b/packages/blocks/test/contract/define.test.ts
+@@ -50,6 +50,34 @@ describe('defineBlock', () => {
+   });
+ });
+ 
++describe('events named by the settings', () => {
++  it('may be absent: a definition without `eventsOf` is as it was', () => {
++    const def = defineBlock(greetingBlock({ events: ['click'] }));
++    expect(def.eventsOf).toBeUndefined();
++    expect(Object.hasOwn(def, 'eventsOf')).toBe(false);
++  });
++
++  it('are given by a function of the settings, which defining a block does not call', () => {
++    const asked: unknown[] = [];
++    const def = greetingBlock({
++      events: ['click'],
++      eventsOf: (settings) => {
++        asked.push(settings);
++        return [settings.greeting];
++      },
++    });
++    expect(defineBlock(def)).toBe(def);
++    expect(asked).toEqual([]);
++    expect(def.eventsOf?.({ greeting: 'hello' })).toEqual(['hello']);
++  });
++
++  it('refuses an `eventsOf` that is no function', () => {
++    for (const eventsOf of [['click'], 'click', {}, null]) {
++      refused({ ...greetingBlock(), eventsOf }, /eventsOf must be a function/);
++    }
++  });
++});
++
+ describe("a data need of a module's view", () => {
+   const scope = { user: { id: 'u1' }, now: '2026-01-01T00:00:00.000Z', page: { state: 'active' } };
+ 
+diff --git a/packages/builder/test/forms/block-actions.test.tsx b/packages/builder/test/forms/block-actions.test.tsx
+new file mode 100644
+index 0000000000..4ace7f170f
+--- /dev/null
++++ b/packages/builder/test/forms/block-actions.test.tsx
+@@ -0,0 +1,64 @@
++// The form the builder generates for a block that has `blockActions` in its settings: nobody has
++// written an editor for it. Buttons are added, named, given a style, an icon and a condition.
++import { actionEvents, blockActions, blockEvents, defineBlock } from '@erp/blocks';
++import { useState } from 'react';
++import { afterEach, expect, it } from 'vitest';
++import { z } from 'zod';
++import { SettingsForm } from '../../src';
++import {
++  button,
++  byLabel,
++  click,
++  labels,
++  lookups,
++  type Mounted,
++  mount,
++  setValue,
++} from './helpers.tsx';
++
++const settings = z.object({ actions: blockActions.optional() });
++const def = defineBlock<z.infer<typeof settings>>({
++  type: 'sample',
++  version: 1,
++  feature: 'core',
++  settings,
++  migrate: (s) => settings.parse(s),
++  eventsOf: (s) => actionEvents(s.actions),
++  component: async () => ({ default: () => null }),
++});
++
++let view: Mounted | undefined;
++afterEach(() => view?.unmount());
++
++it('makes a list of buttons the block takes', async () => {
++  let now: Record<string, unknown> = {};
++  function Form() {
++    const [value, setForm] = useState<Record<string, unknown>>({});
++    now = value;
++    return <SettingsForm def={def} value={value} onChange={setForm} lookups={lookups} />;
++  }
++  view = mount();
++  await view.render(<Form />);
++  await click(button(view.host, 'Add'));
++  expect(view.host.querySelector('[data-slot="unsupported-schema"]')).toBeNull();
++  expect(labels(view.host)).toEqual(expect.arrayContaining(['Name of the event', 'Style', 'Icon']));
++  // The editor of conditions, which names itself.
++  expect(byLabel(view.host, 'Show the button when')).not.toBeNull();
++  // As it is added it has no name yet, which the block refuses.
++  expect(settings.safeParse(now).success).toBe(false);
++
++  const { host } = view;
++  await setValue(byLabel(host, 'Name of the event'), 'remove');
++  await setValue(byLabel(host, 'Style'), 'danger');
++  await setValue(byLabel(host, 'Icon'), 'trash');
++  const [made] = settings.parse(now).actions ?? [];
++  expect(made).toMatchObject({ name: 'remove', style: 'danger', icon: 'trash' });
++  expect(blockEvents(def, now)).toEqual(['remove']);
++
++  const choices = (label: string) =>
++    [...(byLabel(host, label)?.querySelectorAll('option') ?? [])].map((o) => o.textContent);
++  expect(choices('Style')).toEqual(['None', 'Primary', 'Secondary', 'Danger']);
++  // No choice is shown by its stored name.
++  expect(choices('Icon')).toContain('Person with a plus sign');
++  expect(choices('Icon').filter((text) => /^[a-z]/.test(text ?? ''))).toEqual([]);
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 7c4f78e859..9929a994b4 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1267,6 +1267,16 @@
+         "style": "⟦Šţýļé⟧"
+       }
+     },
++    "actions": {
++      "settings": {
++        "actions": "⟦Ɓüţţöñš⟧",
++        "name": "⟦Ñáɱé öƒ ţĥé éṽéñţ⟧",
++        "label": "⟦Ļáƀéļ⟧",
++        "style": "⟦Šţýļé⟧",
++        "icon": "⟦Íçöñ⟧",
++        "when": "⟦Šĥöŵ ţĥé ƀüţţöñ ŵĥéñ⟧"
++      }
++    },
+     "chat": {
+       "label": "⟦Åšķ áƀöüţ ýöüŕ ŕéçöŕðš⟧",
+       "messages": "⟦Çöñṽéŕšáţíöñ⟧",
+@@ -2017,7 +2027,24 @@
+         "last12Months": "⟦Ļášţ 12 ɱöñţĥš⟧",
+         "none": "⟦Ñöñé⟧",
+         "info": "⟦Íñƒöŕɱáţíöñ⟧",
+-        "warning": "⟦Ŵáŕñíñĝ⟧"
++        "warning": "⟦Ŵáŕñíñĝ⟧",
++        "danger": "⟦Ðáñĝéŕ⟧",
++        "plus": "⟦Þļüš šíĝñ⟧",
++        "pencil": "⟦Þéñçíļ⟧",
++        "trash": "⟦Ɓíñ⟧",
++        "check": "⟦Çĥéçķ ɱáŕķ⟧",
++        "x": "⟦Çŕöšš⟧",
++        "send": "⟦Þáþéŕ þļáñé⟧",
++        "mail": "⟦Éñṽéļöþé⟧",
++        "user-plus": "⟦Þéŕšöñ ŵíţĥ á þļüš šíĝñ⟧",
++        "copy": "⟦Çöþý⟧",
++        "download": "⟦Ðöŵñļöáð⟧",
++        "upload": "⟦Ûþļöáð⟧",
++        "printer": "⟦Þŕíñţéŕ⟧",
++        "refresh-cw": "⟦Ŕéƒŕéšĥ⟧",
++        "undo": "⟦Ûñðö⟧",
++        "archive": "⟦Åŕçĥíṽé ƀöẋ⟧",
++        "eye": "⟦Éýé⟧"
+       },
+       "union": {
+         "period": "⟦Þéŕíöð⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index e0588f830b..e4bdf5c70f 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1267,6 +1267,16 @@
+         "style": "Style"
+       }
+     },
++    "actions": {
++      "settings": {
++        "actions": "Buttons",
++        "name": "Name of the event",
++        "label": "Label",
++        "style": "Style",
++        "icon": "Icon",
++        "when": "Show the button when"
++      }
++    },
+     "chat": {
+       "label": "Ask about your records",
+       "messages": "Conversation",
+@@ -2017,7 +2027,24 @@
+         "last12Months": "Last 12 months",
+         "none": "None",
+         "info": "Information",
+-        "warning": "Warning"
++        "warning": "Warning",
++        "danger": "Danger",
++        "plus": "Plus sign",
++        "pencil": "Pencil",
++        "trash": "Bin",
++        "check": "Check mark",
++        "x": "Cross",
++        "send": "Paper plane",
++        "mail": "Envelope",
++        "user-plus": "Person with a plus sign",
++        "copy": "Copy",
++        "download": "Download",
++        "upload": "Upload",
++        "printer": "Printer",
++        "refresh-cw": "Refresh",
++        "undo": "Undo",
++        "archive": "Archive box",
++        "eye": "Eye"
+       },
+       "union": {
+         "period": "Period",
+diff --git a/packages/runtime/src/render/BlockTree.tsx b/packages/runtime/src/render/BlockTree.tsx
+index 78a63147ab..8316a98a87 100644
+--- a/packages/runtime/src/render/BlockTree.tsx
++++ b/packages/runtime/src/render/BlockTree.tsx
+@@ -1,11 +1,20 @@
+ // A page's block tree: each node through `BlockBoundary` (registry lookup, feature, migration,
+ // lazy load, placeholder), its children and named slots rendered the same way, `visibleWhen`
+-// evaluated against the page scope, and the node's events bound to its actions (`on`).
+-import { BlockBoundary, type EventPayload } from '@erp/blocks';
++// evaluated against the page scope, and the node's events bound to its actions (`on`), with what a
++// block is told of them: which lead somewhere (`leads`) and whose button is drawn (`can`).
++import {
++  BlockBoundary,
++  type BlockProps,
++  blockEvents,
++  type EventPayload,
++  migrateNode,
++  useBlockRuntime,
++} from '@erp/blocks';
+ import type { BlockNode } from '@erp/config';
+ import { type Expr, evaluate, type Scope } from '@erp/records/expr';
+ import type { ReactNode } from 'react';
+ import { useOpenPage, useRuntime } from './context.tsx';
++import { pageOf } from './page-of.ts';
+ 
+ /**
+  * Whether a node shows. No condition: shown. A condition that cannot be evaluated without a
+@@ -26,7 +35,8 @@ function renderNodes(nodes: readonly BlockNode[]): ReactNode[] {
+ }
+ 
+ export function BlockTree({ node }: { node: BlockNode }) {
+-  const { registry } = useRuntime('BlockTree');
++  const rt = useRuntime('BlockTree');
++  const blocks = useBlockRuntime('BlockTree');
+   const { scope, runner } = useOpenPage('BlockTree');
+   if (!isVisible(node.visibleWhen, scope)) return null;
+ 
+@@ -34,6 +44,24 @@ export function BlockTree({ node }: { node: BlockNode }) {
+   const actionOf = (event: string) =>
+     node.on && Object.hasOwn(node.on, event) ? node.on[event] : undefined;
+   const leads = (event: string) => actionOf(event) !== undefined;
++  // The names of `eventsOf`, read at most once a drawing and only when an unbound event is asked for.
++  let named: readonly string[] | undefined;
++  /** `BlockProps.can`. Only an operation asks for the catalogue, and only where the key lets it run. */
++  const can: BlockProps<unknown>['can'] = (event, row) => {
++    const action = actionOf(event);
++    if (action?.do === 'runOperation') {
++      const { operation } = action;
++      const { ours, general } = pageOf(rt, blocks);
++      if (!(ours || general) || !blocks.modules?.operation(operation)) return false;
++      const may = row?.can;
++      return !may || may.includes(operation) || may.includes(operation.replace(/^.*\./, ''));
++    }
++    const def = rt.registry.get(node.type);
++    // A block of today draws the control of an unbound fixed event by `leads` alone.
++    if (action || !def?.eventsOf || def.events?.includes(event)) return true;
++    named ??= blockEvents(def, migrateNode(def, node).settings);
++    return !named.includes(event);
++  };
+   const emit = (event: string, payload: EventPayload = {}) => {
+     const action = actionOf(event);
+     if (!action) return;
+@@ -48,7 +76,14 @@ export function BlockTree({ node }: { node: BlockNode }) {
+       )
+     : undefined;
+   return (
+-    <BlockBoundary registry={registry} node={node} emit={emit} leads={leads} slots={slots}>
++    <BlockBoundary
++      registry={rt.registry}
++      node={node}
++      emit={emit}
++      leads={leads}
++      can={can}
++      slots={slots}
++    >
+       {children}
+     </BlockBoundary>
+   );
+diff --git a/packages/runtime/test/modules/can.test.tsx b/packages/runtime/test/modules/can.test.tsx
+new file mode 100644
+index 0000000000..c359613177
+--- /dev/null
++++ b/packages/runtime/test/modules/can.test.tsx
+@@ -0,0 +1,475 @@
++// Which buttons a page draws for a person (`BlockProps.can`, design part 60, 4.5), through real pages:
++// the block `button` and a bar of `blockActions` over the catalogue and the rights of `me`. Every
++// button of today stays: the pages of `templates/crm` and of the gallery are drawn beside a button
++// that asks nobody.
++import { readdirSync, readFileSync } from 'node:fs';
++import {
++  ActionBar,
++  type AnyBlockDefinition,
++  actionEvents,
++  type BlockProps,
++  type BlockRegistry,
++  blockActions,
++  createRegistry,
++  loadBlock,
++  type ModuleRow,
++  registerStandardBlocks,
++  usePageScope,
++} from '@erp/blocks';
++import {
++  type BlockNode,
++  type ConfigDoc,
++  type ConfigObject,
++  FEATURE_KEYS,
++  type ResolvedConfig,
++  type ResolvedPage,
++  resolveConfig,
++} from '@erp/config';
++import type { CatalogueEntry } from '@erp/module-registry/catalogue';
++import { useQueryClient } from '@tanstack/react-query';
++import { act, type ReactNode } from 'react';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { z } from 'zod';
++// @ts-expect-error a .mjs tool without types
++import { galleryOps, readPageFiles } from '../../../../tools/seed/gallery.mjs';
++import type { LoadCatalogue } from '../../src/data/modules-operations.ts';
++import type { RuntimeApi } from '../../src/index.ts';
++import { RuntimeCtx, type RuntimeShared, useRuntime } from '../../src/render/context.tsx';
++import { OperationsProvider } from '../../src/render/OperationsProvider.tsx';
++import { PageView } from '../../src/render/PageView.tsx';
++import { openablePages } from '../../src/render/reach.ts';
++import { deferred, FakeApiError, fakeApi, meOf } from '../data/helpers.tsx';
++import { config, type MountedApp, mountApp, nav, node, page, settle } from '../render/helpers.tsx';
++import { operation } from './run-helpers.tsx';
++
++const client = vi.hoisted(() => ({ loads: 0 }));
++vi.mock('../../../module-registry/src/catalogue.json', () => {
++  client.loads += 1;
++  return { default: [] };
++});
++
++const KEY = ['core', 'blocks.general'];
++const ENTRIES: CatalogueEntry[] = [
++  operation('open'),
++  operation('remove'),
++  operation('paid', { feature: 'extra' }),
++  operation('granted', { grant: 'things.manage' }),
++  operation('old', { retired: true }),
++];
++const run = (name: string) => ({ do: 'runOperation', operation: name }) as const;
++const drawer = { do: 'openDrawer', pageId: 'other' } as const;
++
++// ---------- a block with buttons from its settings ----------
++
++const settings = z.object({
++  v: z.number().optional(),
++  actions: blockActions.optional(),
++  row: z.custom<ModuleRow>().optional(),
++});
++type Settings = z.infer<typeof settings>;
++/** What the block was told of an event, each time it was drawn. */
++const told: ((event: string, row?: ModuleRow) => boolean | undefined)[] = [];
++const can = (event: string, row?: ModuleRow) => told.at(-1)?.(event, row);
++const bar = {
++  type: 'bar',
++  version: 2,
++  feature: 'core',
++  settings,
++  // Version 1 kept the names alone.
++  migrate: (old: { names: string[] }) => ({
++    actions: blockActions.parse(old.names.map((name) => ({ name, label: { en: name } }))),
++  }),
++  events: ['fixed'],
++  eventsOf: (s: Settings) => actionEvents(s.actions),
++  component: async () => ({
++    default: ({ settings: { actions = [], row }, can, emit }: BlockProps<Settings>) => {
++      told.push((event, of) => can?.(event, of));
++      const { scope } = usePageScope();
++      return <ActionBar actions={actions} can={can} emit={emit} row={row} scope={scope} />;
++    },
++  }),
++} as unknown as AnyBlockDefinition;
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++registry.register(bar);
++beforeAll(async () => {
++  await Promise.all(registry.list().map(loadBlock));
++}, 60_000);
++
++// ---------- drawing ----------
++
++let app: MountedApp | undefined;
++afterEach(async () => {
++  await app?.unmount();
++  app = undefined;
++  document.body.innerHTML = '';
++  told.length = 0;
++  client.loads = 0;
++  vi.restoreAllMocks();
++});
++
++let says: (me: object) => Promise<void>;
++/** Puts another `me` into the cache, as the next reading of it does. */
++function Rights() {
++  const cache = useQueryClient();
++  says = (me) =>
++    act(async () => {
++      cache.setQueryData(['me'], { ...meOf(), features: KEY, ...me });
++      await new Promise((done) => setTimeout(done, 0));
++    });
++  return null;
++}
++/** What a page of ours does for its own tree (TBLK4). */
++function Ours({ children }: { children: ReactNode }) {
++  const value = { ...useRuntime('Ours'), ours: true };
++  return <RuntimeCtx.Provider value={value as RuntimeShared}>{children}</RuntimeCtx.Provider>;
++}
++
++interface Options {
++  features?: string[];
++  grants?: Record<string, boolean>;
++  ours?: boolean;
++  catalogue?: LoadCatalogue;
++  /** A client without `call`, as that of the portal. */
++  noCall?: boolean;
++}
++async function draw(
++  root: BlockNode,
++  { features = KEY, grants = {}, ours, catalogue, noCall }: Options = {},
++) {
++  const fake = fakeApi();
++  fake.me.mockImplementation(async () => ({ ...meOf(), features, grants }));
++  const pages = [
++    page('home', 'Home', root),
++    page('other', 'Other', node('text', { text: { en: 'x' } })),
++  ];
++  app = await mountApp(config(pages, [nav('n1', 'Home', 'home')]), '/p/home', {
++    api: noCall ? fake.api : { ...fake.api, call: vi.fn(async () => null) },
++    registry,
++    children: (
++      <OperationsProvider catalogue={catalogue ?? (async () => ENTRIES)}>
++        <Rights />
++        {ours ? (
++          <Ours>
++            <PageView />
++          </Ours>
++        ) : (
++          <PageView />
++        )}
++      </OperationsProvider>
++    ),
++  });
++  await settle();
++}
++
++/** The block `button`, bound to `action` or to nothing. */
++const button = (action?: object) =>
++  node(
++    'button',
++    { label: { en: 'Go' }, style: 'primary' },
++    action ? { on: { click: action } as never } : {},
++  );
++const drawn = () => app?.host.querySelector('[data-slot="button-block"]') != null;
++const inBar = () =>
++  [...(app?.host.querySelectorAll('[data-slot="action-bar"] button') ?? [])].map(
++    (b) => b.textContent,
++  );
++const actions = (...names: string[]) => names.map((name) => ({ name, label: { en: name } }));
++
++describe('the block `button`', () => {
++  it('is drawn for an operation the person may run', async () => {
++    await draw(button(run('things.open')));
++    expect(drawn()).toBe(true);
++  });
++
++  it.each([
++    ['an unknown one', 'things.nothing'],
++    ['a retired one', 'things.old'],
++    ['one whose feature is off', 'things.paid'],
++    ['one whose grant is not held', 'things.granted'],
++    ['a name of `Object.prototype`', 'constructor'],
++  ])('is not drawn for %s', async (_what, name) => {
++    await draw(button(run(name)));
++    expect(drawn()).toBe(false);
++    // Nothing stands in its place, not even something empty of the block.
++    expect(app?.host.textContent).not.toContain('Go');
++    expect(app?.host.querySelector('[data-slot="block-placeholder"]')).toBeNull();
++  });
++
++  it('goes and comes back when the rights change', async () => {
++    await draw(button(run('things.granted')), { grants: { 'things.manage': true } });
++    expect(drawn()).toBe(true);
++    await says({ grants: { 'things.manage': false } });
++    expect(drawn()).toBe(false);
++    await says({ grants: { 'things.manage': true } });
++    expect(drawn()).toBe(true);
++    await says({ features: ['core'], grants: { 'things.manage': true } });
++    expect(drawn()).toBe(false);
++    await says({ grants: { 'things.manage': true } });
++    expect(drawn()).toBe(true);
++  });
++
++  it('is not drawn until the catalogue is there, and then it is', async () => {
++    const answer = deferred<readonly CatalogueEntry[]>();
++    await draw(button(run('things.open')), { catalogue: () => answer.promise });
++    expect(drawn()).toBe(false);
++    await act(async () => answer.resolve(ENTRIES));
++    await settle();
++    expect(drawn()).toBe(true);
++  });
++
++  it('while `blocks.general` is off is drawn on a page of ours alone, and elsewhere asks nothing', async () => {
++    const catalogue = vi.fn<LoadCatalogue>(async () => ENTRIES);
++    await draw(button(run('things.open')), { features: ['core'], catalogue });
++    expect(drawn()).toBe(false);
++    expect(catalogue).not.toHaveBeenCalled();
++    await app?.unmount();
++    await draw(button(run('things.open')), { features: ['core'], catalogue, ours: true });
++    expect(drawn()).toBe(true);
++    await app?.unmount();
++    await draw(button(run('things.paid')), { features: ['core'], catalogue, ours: true });
++    expect(drawn()).toBe(false);
++  });
++
++  it('bound to an operation is not drawn by a client that cannot call, as in the portal', async () => {
++    const catalogue = vi.fn<LoadCatalogue>(async () => ENTRIES);
++    await draw(button(run('things.open')), { noCall: true, catalogue });
++    expect(drawn()).toBe(false);
++    await app?.unmount();
++    await draw(button(run('things.open')), { noCall: true, catalogue, ours: true });
++    expect(drawn()).toBe(false);
++    expect(catalogue).not.toHaveBeenCalled();
++    await app?.unmount();
++    await draw(button(drawer), { noCall: true, features: ['core'] });
++    expect(drawn()).toBe(true);
++  });
++
++  it.each([
++    ['no action', undefined],
++    ['a page', { do: 'openPage', pageId: 'gone' }],
++    ['a drawer', drawer],
++    ['a window', { do: 'openModal', pageId: 'other' }],
++    ['a variable', { do: 'setVariable', name: 'x', value: { value: 1 } }],
++    ['a record', { do: 'createRecord', typeId: 't', values: {} }],
++    ['a change of a record', { do: 'updateRecord', typeId: 't', id: { value: 'r' }, patch: {} }],
++    ['a workflow', { do: 'runWorkflow', workflowId: 'w' }],
++    ['an action of a later version', { do: 'somethingNew' }],
++  ])('bound to %s is drawn as before, and no catalogue is loaded', async (_what, action) => {
++    const catalogue = vi.fn<LoadCatalogue>(async () => ENTRIES);
++    await draw(button(action), { catalogue, features: ['core'] });
++    expect(drawn()).toBe(true);
++    await app?.unmount();
++    await draw(button(action), { catalogue });
++    expect(drawn()).toBe(true);
++    expect(catalogue).not.toHaveBeenCalled();
++  });
++});
++
++describe('buttons from the settings of a block', () => {
++  const on = { open: run('things.open'), remove: run('things.remove'), paid: run('things.paid') };
++  const names = ['open', 'remove', 'paid', 'page', 'lost'];
++  const withRow = (row?: ModuleRow) =>
++    node(
++      'bar',
++      { actions: actions(...names), ...(row && { row: row as never }) },
++      { v: 2, on: { ...on, page: drawer } as never },
++    );
++  const row = (can?: string[]): ModuleRow => ({ id: 'r1', version: 1, values: {}, can });
++
++  it('a button without an action is not drawn, nor one whose operation is not theirs', async () => {
++    await draw(withRow());
++    expect(inBar()).toEqual(['open', 'remove', 'page']);
++  });
++
++  it.each([
++    ['the part after the dot', ['remove'], ['remove', 'page']],
++    ['the full name', ['things.open'], ['open', 'page']],
++    ['both', ['things.open', 'remove'], ['open', 'remove', 'page']],
++    ['none', [], ['page']],
++    ['another operation only', ['rem', 'things', 'things.'], ['page']],
++    ['one that is not theirs', ['paid'], ['page']],
++  ])('on a row whose `can` names %s', async (_what, may, shown) => {
++    await draw(withRow(row(may)));
++    expect(inBar()).toEqual(shown);
++  });
++
++  it('on a row that does not say it, as without a row', async () => {
++    const { can: _can, ...silent } = row();
++    await draw(withRow(silent));
++    expect(inBar()).toEqual(['open', 'remove', 'page']);
++  });
++
++  it('an event of the fixed list counts as drawn without an action, and so does an unknown one', async () => {
++    await draw(withRow());
++    expect(can('fixed')).toBe(true);
++    expect(can('nobodyKnows')).toBe(true);
++    expect(can('lost')).toBe(false);
++    expect(can('lost', row(['lost']))).toBe(false);
++    expect(can('page', row([]))).toBe(true);
++  });
++
++  it('a fixed event whose name the settings repeat stays a fixed one', async () => {
++    await draw(node('bar', { actions: actions('fixed', 'lost') }, { v: 2 }));
++    expect(inBar()).toEqual(['fixed']);
++  });
++
++  it('reads own members of `on` only', async () => {
++    await draw(node('bar', { actions: actions('constructor', 'toString') }, { v: 2, on: {} }));
++    expect(inBar()).toEqual([]);
++  });
++
++  it('finds the names in settings of an older version', async () => {
++    await draw(node('bar', { names: ['open', 'lost'] }, { v: 1, on: on as never }));
++    expect(inBar()).toEqual(['open']);
++    expect(can('lost')).toBe(false);
++  });
++});
++
++// ---------- the pages of today ----------
++
++type Doc = ConfigObject & { key: string };
++const FOLDER = 'templates/crm/objects';
++const crm = readdirSync(FOLDER)
++  .sort()
++  .flatMap(
++    (file) => (JSON.parse(readFileSync(`${FOLDER}/${file}`, 'utf8')) as { objects: Doc[] }).objects,
++  );
++/** What `pnpm seed` makes of the page files for the tenant `gallery`, over the same template. */
++const gallery = galleryOps({
++  existing: [],
++  template: new Map(crm.map((object) => [object.key, object])),
++  pages: readPageFiles(),
++}) as { ops: { op: string; id: string; object: Doc; body: Doc['body'] }[]; typeId: string };
++const changed = new Map(
++  gallery.ops.filter(({ op }) => op === 'update').map(({ id, body }) => [id, body]),
++);
++const template = crm.map((object) => ({ ...object, body: changed.get(object.id) ?? object.body }));
++const today: ResolvedConfig = resolveConfig(
++  {
++    layers: [
++      {
++        templateId: '0190f200-0000-7000-8000-00000000a001',
++        version: 1,
++        doc: { schemaVersion: 1, objects: template } as ConfigDoc,
++      },
++    ],
++    doc: {
++      schemaVersion: 1,
++      objects: gallery.ops
++        .filter(({ op }) => op === 'add')
++        .map(({ object }) => ({ ...object, rev: 1 })),
++    } as ConfigDoc,
++    features: FEATURE_KEYS,
++  },
++  [crm.find(({ key }) => key === 'admin')?.id as string],
++  { id: 'u1' },
++);
++
++const ID = '0190f200-0000-7000-8000-0000000000c1';
++/** A client that answers the reads of a page: one record of every type, and no other procedure. */
++function answering(): RuntimeApi {
++  const at = '2027-01-01T08:00:00.000Z';
++  const recordOf = (typeId: string) => {
++    const label = today.recordTypes.find((t) => t.id === typeId)?.labelFieldId;
++    const by = { createdAt: at, createdBy: 'u1', updatedAt: at, updatedBy: 'u1' };
++    return {
++      id: ID,
++      typeId,
++      ownerId: null,
++      ...by,
++      version: 1,
++      values: label ? { [label]: 'A' } : {},
++    };
++  };
++  const answers: Record<string, (input: { typeId: string; measures?: unknown[] }) => unknown> = {
++    'me.get': () => ({ ...meOf(), features: FEATURE_KEYS }),
++    'records.list': ({ typeId }) => ({ rows: [recordOf(typeId)], nextCursor: null }),
++    'records.get': ({ typeId }) => recordOf(typeId),
++    'records.totals': ({ measures = [] }) => ({
++      groups: [{ key: null, values: measures.map(() => 0) }],
++      truncated: false,
++    }),
++    'records.labels': () => ({}),
++    'people.list': () => ({ people: [], nextCursor: null }),
++    'formulas.plans': () => ({ types: {} }),
++  };
++  const from = (path: string[]): object =>
++    new Proxy(async () => {}, {
++      get: (target, key) =>
++        typeof key !== 'string' || key === 'then' ? Reflect.get(target, key) : from([...path, key]),
++      apply: async (_target, _self, [input]) => {
++        const answer = answers[path.join('.')];
++        if (!answer) throw new FakeApiError('FORBIDDEN');
++        return answer(input);
++      },
++    });
++  const call = async () => null;
++  return new Proxy(Object.defineProperty(from([]), 'call', { value: call, configurable: true }), {
++    get: (target, key) => (key === 'call' ? call : Reflect.get(target, key)),
++  }) as RuntimeApi;
++}
++
++/** The blocks as they were drawn before: nobody tells them of `can`. */
++function untold(): BlockRegistry {
++  const out = createRegistry();
++  for (const def of registry.list()) {
++    out.register({
++      ...def,
++      component: async () => {
++        const { default: Block } = await def.component();
++        return { default: ({ can: _can, ...props }: BlockProps<unknown>) => <Block {...props} /> };
++      },
++    });
++  }
++  return out;
++}
++
++describe('the pages of today', () => {
++  const before = untold();
++  // The others are opened by nobody: no entry of the menu and no page leads there.
++  const openable = openablePages(today);
++  const pages = today.pages.filter(({ id }) => openable.has(id)).map((p) => [p.key, p] as const);
++  const waits = () =>
++    document.querySelector('[data-slot="block-loading"], [data-slot="page-loading"]') !== null;
++  /** What can be pressed on the page: its element, name and state, in order. */
++  const controls = async (of: ResolvedPage, blocks: BlockRegistry) => {
++    const query = of.params.map(({ name }) => `${name}=${ID}`).join('&');
++    app = await mountApp(today, `/p/${of.id}?${query}`, { api: answering(), registry: blocks });
++    for (let i = 0; i < 100 && waits(); i += 1) await settle();
++    await settle();
++    expect(waits()).toBe(false);
++    const found = [...document.querySelectorAll('button, a, [role="button"], [role="menuitem"]')];
++    const out = found.map((el) =>
++      [el.tagName, el.getAttribute('aria-label') ?? '', el.textContent].join('|'),
++    );
++    // More than its head: a page of which nothing is drawn would compare as equal.
++    expect(document.querySelector('[data-slot="page"]')?.children.length).toBeGreaterThan(1);
++    const own = document.querySelectorAll('[data-slot="button-block"]').length;
++    await app.unmount();
++    app = undefined;
++    document.body.innerHTML = '';
++    return { out, own };
++  };
++  const ownOf = ({ type, children = [], slots = {} }: BlockNode): number =>
++    [...children, ...Object.values(slots).flat()].reduce(
++      (sum, child) => sum + ownOf(child),
++      type === 'button' ? 1 : 0,
++    );
++
++  it('are those of `templates/crm` and of the gallery, some with buttons', () => {
++    const keys = pages.map(([key]) => key);
++    expect(keys).toEqual(expect.arrayContaining(['company_list', 'x_actions', 'x_modal']));
++    expect(pages.filter(([, p]) => ownOf(p.root) > 0).length).toBeGreaterThanOrEqual(3);
++  });
++
++  it.each(pages)('%s draws what it drew, and loads no catalogue', async (_key, of) => {
++    vi.spyOn(console, 'warn').mockImplementation(() => {});
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    const was = await controls(of, before);
++    const now = await controls(of, registry);
++    expect(now).toEqual(was);
++    expect(now.own).toBe(ownOf(of.root));
++    expect(client.loads).toBe(0);
++  });
++});
+diff --git a/packages/runtime/test/modules/form.test.tsx b/packages/runtime/test/modules/form.test.tsx
+index 7d64bf6588..17f5295ebf 100644
+--- a/packages/runtime/test/modules/form.test.tsx
++++ b/packages/runtime/test/modules/form.test.tsx
+@@ -569,6 +569,8 @@ describe('while it is sent', () => {
+       submit()?.click();
+     });
+     await closed();
++    // It is said after the window has gone: unwaited for, it came into the next case on a busy machine.
++    await until(() => expect(texts(shown)).toEqual(['Sent']));
+     expect(call).toHaveBeenCalledTimes(1);
+   });
+ });
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 1a7a489e18..8df7783052 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -6,8 +6,8 @@
+     "docs/contracts/permissions.md": "d2df4c082432ee305e82888b5eab5e730035d76eec6df3982c0b47fd4a1a8d15",
+     "docs/contracts/records.md": "325c319b08ab359315ff8e22a06720262a7fd526c96a9647c3756a88f814eb22",
+     "docs/contracts/tenancy.md": "2fb94f94b95d0cacdf5c5dc706c6fd25812465b34a258d180936d4ed24206c95",
+-    "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+-    "packages/blocks/test/contract/define.test.ts": "87472639aa0bf14dc387df8c936ba87a3eb02a86c253f43bf7315c7f59c74595",
++    "packages/blocks/test/contract/boundary.test.tsx": "6e5877a75b3e11310ec860f260fd2771a48c5be4e49772a11243082bd3723b4f",
++    "packages/blocks/test/contract/define.test.ts": "4b3127f80e566e9a356a80f5238cf0f84ef6fe337d15d18208e698df1a8092ce",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",
+     "packages/blocks/test/contract/hooks.test.tsx": "f7abd52865f7f17ca925f15251bd8daa18166dd7856b80e0df467ec5c871cac4",
+     "packages/blocks/test/contract/migrate.test.ts": "3f37bdbbb98eea96616387d63174419dbc144c71e1817dbf2ff5fd51df5217b7",
