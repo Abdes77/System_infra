@@ -80,6 +80,38 @@
       "title": "A staff member has no authenticator",
       "body": "The staff member {{staffId}} has had no authenticator for more than a day. Until one is set up, whoever reads that person's mail can sign in as them and set one up; three days after they were added this stops by itself. The page Users of the admin app shows who it is. Ask the person to sign in and set it up, open the setup again there if the three days are over, or disable the account."
     },
+    "sites_main_domain": {
+      "title": "The main domain is with a company that may not have it: {{reason}}",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: this website has the platform's own domain or the www. before it, and only the one active company with the entitlement staff may have that. not_active: the company is closed. staff_lost: its entitlement staff is off. more_than_one: another active company has staff too, so nobody can say which one the owner is. Nothing was taken off: the website is still shown there, unless another rule hides it. If a switch was a mistake, put it right: give staff back to the owner's company, or take it from the other one. If not, take the names off: open Websites in the staff console at its own address, then this website, and press \"Take off the main domain\". Where the page does not open, call staff.sites.giveMainDomain for this tenant and website with on: false. Both need a sign-in of the last 15 minutes and no right of the company. The alert ends at the next look, within 5 minutes."
+    },
+    "sites_flagged_live": {
+      "title": "A website that is online looks suspicious",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website, and the website is online. It can be the version visitors see, or another one of this website that they do not see now: the one before it, one in a test, or a newer one. Nothing was taken off: a changed list must not take an honest company off the web. Open Websites in the staff console, read what was found, and stop the website if it deceives people, or clear the version if it does not. This alert ends within minutes after either."
+    },
+    "sites_flagged": {
+      "title": "A version of a website waits for staff",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website. The website is not online, and this version cannot go online before staff clear it. Open Websites in the staff console and read what was found: clear the version if it is honest, or stop the website. This alert ends within minutes after either, and when the company saves a version in which nothing is found."
+    },
+    "sites_look_failed": {
+      "title": "Versions of a website could not be looked at last night",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the nightly look at suspicious websites failed for {{count}} versions of this website. None of them was marked suspicious for it, and what is online stays online. The next night looks again by itself. If this alert stays for more than one night, search the server's log for sites.look_failed: it names the version and the kind of error."
+    },
+    "sites_reported": {
+      "title": "Several visitors reported a website",
+      "body": "Tenant {{tenantId}}, website {{siteId}}: {{count}} reports of different senders are open, and at least three of them came within 24 hours. Nothing was taken off, and the company was not told. Open Websites in the staff console and read the reports: stop the website if it deceives or harms people, or mark the reports as worked off if it does not. This alert ends within minutes after either."
+    },
+    "sites_failing": {
+      "title": "The websites of the companies fail or are slow",
+      "body": "All websites together in the last 60 minutes: {{requests}} requests, {{errors}} of them ended in an error of ours ({{errorsPercent}} %) and {{slow}} took longer than a second ({{slowPercent}} %). {{sites}} websites are concerned. Look at the error reports of the site app and at the databases. What one website had in the last 24 hours stands on its page in the staff console. The alert ends by itself when the shares are small again."
+    },
+    "sites_refusing": {
+      "title": "The websites refuse very many requests as robots",
+      "body": "All websites together in the last 60 minutes: {{count}} sendings were refused as those of robots, on {{sites}} websites. The door does its work and nothing was stored. Somebody is trying the forms: see whether honest visitors are refused too, and whether one website is the target. The alert ends by itself when it stops."
+    },
+    "sites_entries_failing": {
+      "title": "Entries from websites are not stored",
+      "body": "All websites together in the last 60 minutes: {{count}} entries of visitors could not be stored, on {{sites}} websites. People filled in a form and it did not arrive. Look at the error reports of the site app and at the databases at once. The alert ends by itself when entries are stored again."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."

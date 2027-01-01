@@ -396,3 +396,12 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
 | TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
+
+## Track TWS12 (the staff side of websites), 1 January 2027
+
+The account's Fable usage stood at 68 percent when the review was due; the chain session had it done on Opus, high, by an agent that did not see the work (order 1420).
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TWS12 | TWS12S14 (review) | the required independent review of the track: what staff see of companies, who may stop a website and use the switch for all, a stopped website coming back, the main domain given to another company or name, a report as a way in, the look and its limit; every definer function of the migrations 4565 to 4568 (runs on Opus at high) | everything of the track since 213ab6694f; the commit is named when it is in main |
+| TWS12 | TWS12S14b (review) | the second look at guard code that changed after the review of S14: `packages/server/src/domain-release.ts` (the main domain stays at the hosting when its company is deleted) and the files of this track's list that the merges of `main` changed or joined, each named in `autobuild/reports/TWS12S14b.fable.review.md` (runs on Opus at high) | the merges 549007c45a and 406d36dd79 and the step TWS12S14b; the commit is named when it is in main |
