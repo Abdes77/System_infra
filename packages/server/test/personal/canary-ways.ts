@@ -11,12 +11,14 @@ import { endReportingPools, reportingStandInEnv, withConn } from '@erp/db/testin
 import type { RecordedRequest, TestReply, TestServer } from '@erp/egress/testing';
 import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import { runJobsUntilIdle } from '@erp/jobs/testing';
+import { MockLanguageModelV4 } from 'ai/test';
 import { vi } from 'vitest';
 import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   type MockStep,
+  modelHooks,
   setMockFixtures,
   setModelStepListenerForTests,
   setModelTurnListenerForTests,
@@ -24,11 +26,14 @@ import {
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
+import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
+import { sendHooks } from '../../src/inbox/send/job.ts';
 import { readOutput } from '../../src/print/outputs.ts';
 import { portalApp, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { keyFor, v1 } from '../api-keys/support.ts';
 import { rootsOf } from '../connectors/needles.ts';
+import { callTools } from '../inbox/ai/conversations.ts';
 import { type Answer, callAs } from '../isolation/api.ts';
 import { entryOf, portalEntryOf } from '../isolation/registry.ts';
 import {
@@ -102,6 +107,8 @@ export interface Caller {
   session: { cookie: string };
   /** The procedures called so far. */
   called: Set<string>;
+  /** All that was answered so far, also what a way hands back to nobody. */
+  answers: Part[];
   call(path: string, input?: unknown): Promise<Answer>;
 }
 
@@ -115,13 +122,18 @@ const good = <T>(path: string, answer: Answer): T => {
 export function callerOf(w: CanaryWorld, who: Who): Caller {
   const { a, b, app, sessions } = w;
   const called = new Set<string>();
+  const answers: Part[] = [];
+  const kept = async (path: string, answer: Promise<Answer>): Promise<Answer> => {
+    called.add(path);
+    const got = await answer;
+    answers.push(seen(`the answer of ${path}`, got));
+    return got;
+  };
   const member = (home: Tenant, of: Tenant, userId: string, email: string, cookie: string) => ({
-    ...{ who, home, of, userId, email, called },
+    ...{ who, home, of, userId, email, called, answers },
     session: { cookie },
-    call(path: string, input?: unknown) {
-      called.add(path);
-      return callAs(app, { host: home.ids.host, cookie }, path, input);
-    },
+    call: (path: string, input?: unknown) =>
+      kept(path, callAs(app, { host: home.ids.host, cookie }, path, input)),
   });
   if (who === 'user') return member(a, a, a.ids.spareId, a.spareEmail, sessions.user.cookie);
   if (who === 'colleague') {
@@ -132,24 +144,24 @@ export function callerOf(w: CanaryWorld, who: Who): Caller {
   if (who === 'stranger with their ids') {
     return member(b, a, b.ids.ownerId, b.ownerEmail, b.owner.cookie);
   }
-  const base = { who, home: a, of: a, userId: newId(), called };
+  const base = { who, home: a, of: a, userId: newId(), called, answers };
   if (who === 'portal') {
     const { cookie, email } = a.portal;
     return {
       ...{ ...base, email, session: { cookie } },
-      call(path, input) {
-        called.add(path);
-        return portalApp().as({ cookie }, a.ids.portalHost).call(path, input);
-      },
+      call: (path, input) =>
+        kept(path, portalApp().as({ cookie }, a.ids.portalHost).call(path, input)),
     };
   }
   return {
     ...{ ...base, email: '', session: { cookie: '' } },
-    async call(path, input) {
-      called.add(path);
+    call(path, input) {
       const url = path.split('.').join('/');
-      const { status, body } = await v1(app, a.ids.host, w.apiKey.key, url, input);
-      return { status, data: body };
+      const sent = v1(app, a.ids.host, w.apiKey.key, url, input);
+      return kept(
+        path,
+        sent.then(({ status, body }) => ({ status, data: body })),
+      );
     },
   };
 }
@@ -1120,7 +1132,7 @@ export const WAYS: readonly Way[] = [
     name: 'the member page',
     paths: [
       ...['members.list', 'people.list', 'access.explain', 'org.membershipGet'],
-      ...['org.unitsList', 'org.groupsList'],
+      ...['org.unitsList', 'org.groupsList', 'staffAccess.list'],
     ],
     run: async (_w, c) => [
       shows('members.list', await c.call('members.list'), c.home.spareEmail),
@@ -1136,6 +1148,12 @@ export const WAYS: readonly Way[] = [
       ),
       seen('org.membershipGet', await c.call('org.membershipGet', { userId: c.of.ids.spareId })),
       ...(await askAll(c, ['org.unitsList', 'org.groupsList'])),
+      // Its isolation input starts behind the only visit there is, and would answer none.
+      shows(
+        'the visits of staff',
+        await c.call('staffAccess.list', {}),
+        `${c.home.sentinel} staff`,
+      ),
     ],
   },
   {
@@ -1284,8 +1302,9 @@ export const WAYS: readonly Way[] = [
     },
   },
   {
-    name: 'the inbox and its leads',
+    name: 'the inbox, what it sends to the customer, and its leads',
     paths: [
+      'inbox.messages.approveDraft',
       ...['inbox.conversations.list', 'inbox.conversations.get', 'inbox.conversations.assign'],
       ...['inbox.conversations.setStatus', 'inbox.conversations.replyOptions'],
       ...['inbox.messages.list', 'inbox.messages.send', 'inbox.messages.retry'],
@@ -1295,7 +1314,26 @@ export const WAYS: readonly Way[] = [
     who: [...DESK, 'user', 'stranger', 'stranger with their ids'],
     run: async (_w, c) => {
       const row = ['conversations.list', 'conversations.get', 'messages.list', 'leads.list'];
-      const text = `${c.home.sentinel} reply`;
+      const { tenantId } = c.home.ids;
+      const text = `${c.home.sentinel} reply ${hex(8)}`;
+      const gone: string[] = [];
+      const asked: string[] = [];
+      // A message waits for those before it in its conversation, so each is sent before the next.
+      const sendAll = async () => {
+        const transport = new MemoryTestTransport();
+        sendHooks.testTransport = transport;
+        modelHooks.languageModel = new MockLanguageModelV4({
+          doGenerate: async () =>
+            callTools({ name: 'record_lead_facts', input: { facts: [] } }) as never,
+        });
+        try {
+          asked.push(await heardByModel(() => runJobs(c.home)));
+        } finally {
+          sendHooks.testTransport = null;
+          modelHooks.languageModel = null;
+        }
+        gone.push(textOf(transport.deliveries));
+      };
       const parts = await showAll(
         c,
         row.map((path) => `inbox.${path}`),
@@ -1310,12 +1348,39 @@ export const WAYS: readonly Way[] = [
           ...['inbox.conversations.replyOptions', 'inbox.leads.suggestions.list'],
           ...['inbox.leads.assessment.get', 'inbox.leads.assessNow'],
         ])),
-        // The message that failed is sent again once; then it is none that failed.
-        { ...seen('sent again', await ask(c, 'inbox.messages.retry')), refused: 'perhaps' },
       );
-      // The lead is assessed anew and the reply goes out; then the lead once more.
-      await runJobs(c.home);
-      parts.push(...(await showAll(c, ['inbox.leads.list'], c.home.sentinel)));
+      // A lead is assessed once a minute at most: the caller before this one was an hour ago.
+      await asTableOwner(
+        tenantId,
+        `update tenant.inbox_lead_assessments set last_run_at = last_run_at - interval '1 hour'
+          where tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      await sendAll();
+      // The message that failed is sent again once; then it is none that failed.
+      const again = await ask(c, 'inbox.messages.retry');
+      parts.push({ ...seen('sent again', again), refused: 'perhaps' });
+      if (again.status === 200) await sendAll();
+      // A second reply waits as the AI's drafts do, until a member lets it go.
+      const draft = `${c.home.sentinel} draft ${hex(8)}`;
+      const written = await ask(c, 'inbox.messages.send', { text: draft });
+      const { row: made } = (written.data ?? {}) as { row?: { id: string } };
+      const messageId = made?.id ?? newId();
+      await asTableOwner(
+        tenantId,
+        `update tenant.inbox_messages set state = 'draft'
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tenantId, messageId],
+      );
+      const approved = await c.call('inbox.messages.approveDraft', { messageId });
+      if (approved.status === 200) await sendAll();
+      parts.push(
+        shows('the draft approved', approved, '"queued"'),
+        shows('what the customer gets', gone.join('\n'), text),
+        shows('the draft the customer gets', gone.join('\n'), draft),
+        shows('the model that assesses the lead', asked.join('\n'), text),
+        ...(await showAll(c, ['inbox.leads.list'], c.home.sentinel)),
+      );
       return parts;
     },
   },
@@ -1345,6 +1410,8 @@ async function feedWith(c: Caller, cursor: string, recordId: string): Promise<An
   for (let n = 0; ; n++) {
     const answer = await c.call('changes.since', { cursor });
     if (c.home !== c.of || n === 200 || textOf(answer).includes(recordId)) return answer;
+    // No answer of the feed (a refusal, an empty one): waiting changes nothing.
+    if (typeof (answer.data as { cursor?: unknown } | null)?.cursor !== 'string') return answer;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -1398,14 +1465,13 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'importSchedules.update': no('the id and state of a schedule'),
   'inbox.ai.settings.*': no('the settings of the assistant of the inbox'),
   'inbox.channels.*': no('the channels and their set-up'),
-  'inbox.conversations.release': no('the state of a conversation'),
+  'inbox.conversations.release': no('the state of a conversation; no AI replies in this world'),
   'inbox.conversations.takeOver': no('the state of a conversation'),
   'inbox.leads.markRead': no('nothing'),
   'inbox.leads.merge': no('the state of a suggestion'),
   'inbox.leads.settings.*': no('the settings of the leads'),
   'inbox.leads.suggestions.accept': no('the state of a suggestion'),
   'inbox.leads.suggestions.dismiss': no('the state of a suggestion'),
-  'inbox.messages.approveDraft': no('the state of a message; it sends the stored text of a draft'),
   'inbox.messages.discardDraft': no('nothing'),
   'inbox.settings.*': no('which types the inbox uses'),
   'inbox.test.receive': no('the id of a message the caller wrote'),
@@ -1444,7 +1510,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'portalUsers.resendInvitation': no('that the invitation was sent; it names no record'),
   'portalUsers.resetSignIn': no('that the sign-in was reset'),
   'portalUsers.sessionsEnd': no('a count'),
-  'push.*': no('ok'),
+  'push.*': no('ok; what is pushed has no text at all'),
   'records.importCancel': no('the state of an import'),
   'records.uniqueRecheck': no('the state of a check'),
   'schedule.calendars.*': no('the calendars of an outside account'),
@@ -1455,7 +1521,6 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'shell.*': no('what a module costs'),
   'signin.*': no('how the members sign in'),
   'signup.*': no('the sign-up of a new workspace'),
-  'staffAccess.*': no('the visits of the support staff'),
   'tenants.*': no('the workspaces of the caller'),
   'voice.*': no('what the caller said or gave to be said, and the length of a recording'),
   'webhooks.create': no('the id and secret of an endpoint'),

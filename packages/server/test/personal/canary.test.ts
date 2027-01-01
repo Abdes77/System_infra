@@ -25,7 +25,8 @@ import { forgetPersonal } from '../../src/personal/forget.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { contextOf } from '../assistant/support.ts';
 import { ensureStandardPlan } from '../billing/support.ts';
-import { captureOutput, tenantRows } from '../connectors/leak-support.ts';
+import { captureOutput, otherSchemas, tenantRows } from '../connectors/leak-support.ts';
+import { rootsOf } from '../connectors/needles.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf, portalContractProcedures, tenantProcedures } from '../isolation/registry.ts';
 import { APP_HOST, refresh } from '../isolation/world.ts';
@@ -117,6 +118,15 @@ describe('every way out', () => {
             ? faultsAcross(w, parts)
             : faultsOf(w, { who, parts })),
         );
+        // And every answer the way got, whether it hands it back or not.
+        for (const { what, text } of caller.answers) {
+          faults.push(...marksIn(w, text).map((mark) => `${who}: ${what}: holds ${mark}`));
+        }
+        // The admin has an own value on the same record (world.ts): nobody else is shown that one.
+        const admins = { needles: who === 'admin' ? [] : [`${w.a.sentinel} own value`] };
+        for (const { what, text } of [...parts, ...caller.answers]) {
+          faults.push(...marksIn(admins, text).map((mark) => `${who}: ${what}: holds ${mark}`));
+        }
         for (const path of caller.called) called.add(path);
       }
       expect(faults).toEqual([]);
@@ -481,30 +491,11 @@ describe('what is written beside the answers', () => {
   });
 
   it('canary log: nothing outside the tables of the workspaces holds any of it: jobs, sign-in, platform', async () => {
-    const found: string[] = [];
-    let rows = 0;
-    for (const target of ['platform', 'tenant'] as const) {
-      await withConn('migrator', target, async (c) => {
-        const tables = await c.query<{ schema: string; name: string }>(
-          `select n.nspname::text as schema, c.relname::text as name
-             from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where c.relkind = 'r' and n.nspname in ('platform', 'auth', 'jobs')
-              and has_table_privilege(c.oid, 'select')`,
-        );
-        for (const { schema, name } of tables) {
-          const [row] = await c.query<{ rows: number; held: number }>(
-            `select count(*)::int as rows,
-                    count(*) filter (where strpos(x::text, $1) > 0)::int as held
-               from "${schema}"."${name}" x`,
-            [w.mark],
-          );
-          rows += row?.rows ?? 0;
-          if (row && row.held > 0) found.push(`${schema}.${name}`);
-        }
-      });
-    }
-    expect(rows).toBeGreaterThan(0);
-    expect(found).toEqual([]);
+    // Every schema but the tenant's, as the superuser, whatever other files make or drop meanwhile.
+    const elsewhere = await otherSchemas(rootsOf(w.mark), [w.a.ids.tenantId]);
+    expect(elsewhere.filter(({ suspects }) => suspects.length > 0).map((t) => t.table)).toEqual([]);
+    // The control: the workspace itself is found, in more than one table.
+    expect(elsewhere.filter(({ control }) => control > 0).length).toBeGreaterThan(1);
   });
 
   it('canary log: the lines, the writes and the error reports of the whole run hold none of it', () => {
