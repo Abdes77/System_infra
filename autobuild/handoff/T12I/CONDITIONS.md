@@ -16,7 +16,7 @@ Written 1 January 2027 on main 5a021f0f7, T12H at 2cb2f80cb (17 of 34 steps clos
 | No staff request opens a tenant database (T12HS12) | the guard it builds | S06 |
 | `LIFECYCLE_RULES`, `LIFECYCLE_ERROR_CODES`, `lifecycle_failed` | SA/lifecycle/alert-rules.ts | S06 |
 | `REPLAY_REQUIRED`, the order of locks, place 3, the job that fills the index after a restore | SA/restore/replay.ts:125, swap.ts:65-76 (main), SA/restore/deleted.ts | S05b |
-| The newest `rule_of_restore` | MT/4583 (main: 3816) | S04, S05 |
+| The newest `rule_of_restore`: it is made again **whole** each time. T12H's last is MT/4588, with `staff_reach.staff_role()` (orders 1517, 1518, 1524). Nobody uses a lower number for it afterwards. A `keep` table with a trigger comes in by a new file with a number behind 4588 that the chain session names, made from the newest body; a file 124x must not hold this function | MT/4588 (main before it: 3816, then 3817, 3818) | S04, S05, S05b |
 | `setRetention`, `workspace_end` | SA/procedures/lifecycle.ts:155 (main's body wins), MP/5999 | S12 |
 | S/cron.ts, catalogs, isolation/jobs.test.ts (T12HS13) | open | S04, S08 |
 | Free numbers: platform 1240 to 1246 and tenant 1240 to 1249 are ours, for new objects only; a function main defines under a higher number, and a right on a table made under a higher number, takes one the chain session names | board, 1 January | S04, S05, S05b, S07, S12 |
