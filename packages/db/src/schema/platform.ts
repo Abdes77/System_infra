@@ -51,6 +51,8 @@ export const databases = platformSchema.table(
     providerRef: jsonb('provider_ref').notNull().default({}),
     // What `provider_ref` said of a database that was removed (migration 3016); null for any other.
     removedRef: jsonb('removed_ref'),
+    // Lost for good while a move named it (migration 3033): it never comes back into service.
+    lostAt: at('lost_at'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }),
     sizeMeasuredAt: at('size_measured_at'),
     touchedAt: at('touched_at'),

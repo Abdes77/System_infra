@@ -3,8 +3,16 @@
 import { commitChange, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { describe, expect, it, vi } from 'vitest';
-import { type ForgetOptions, forgetPersonal, forgetPersonalIn } from '../../src/personal/forget.ts';
+import { hostingRefusal } from '../../src/middleware/hosting.ts';
+import {
+  type ForgetOptions,
+  forgetBatches,
+  forgetPersonal,
+  forgetPersonalIn,
+} from '../../src/personal/forget.ts';
+import { forgetUser } from '../../src/personal/makers.ts';
 import type { PersonalPartEntry } from '../../src/personal/parts.ts';
+import { setHosting } from '../hosting/support.ts';
 import {
   auditOf,
   didOf,
@@ -109,6 +117,44 @@ describe('forgetPersonal', () => {
     expect(await hasRow(t, user)).toBe(true);
     await forgetPersonal(t.tenantId, user, { parts });
     expect(await stateOf(t)).toEqual({});
+  });
+
+  it('forget: a move that shuts the workspace halfway refuses the rest, and the repetition ends it', async () => {
+    const { t, user, parts, forget } = await world();
+    const left = async () => (await stateOf(t))[user]?.things.length ?? 0;
+    const refused = async (work: Promise<unknown>) => {
+      const error = await work.then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      expect(hostingRefusal(error)).not.toBeNull();
+      expect(await left()).toBe(3);
+      expect(await hasRow(t, user)).toBe(true);
+    };
+    try {
+      // The window comes right after the first batch: that one stays, the next is refused.
+      let batches = 0;
+      await refused(
+        forgetBatches(forgetUser(t.tenantId, user), {
+          parts,
+          id: 'erasure',
+          commit: async (change) => {
+            const done = await commitChange(t.db, change);
+            batches += 1;
+            if (batches === 1) await setHosting(t.tenantId, 'read_only');
+            return done;
+          },
+        }),
+      );
+      expect(batches).toBe(1);
+      // Repeated in the window it changes nothing, and does not answer as if it were done.
+      await refused(forget());
+    } finally {
+      await setHosting(t.tenantId, null);
+    }
+    await forget();
+    expect(await stateOf(t)).toEqual({});
+    expect(await hasRow(t, user)).toBe(false);
   });
 
   it('forget: a write between two batches neither survives nor raises an alarm', async () => {

@@ -1923,7 +1923,8 @@ const databases = {
    * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
    * a database that is `preparing` or `retired`, but for giving a creation up: `preparing` to
    * `disabled`; or bringing one into service that never passed the gate of the operator's command, or
-   * whose credentials changed since: `pnpm db:databases set --state active` runs it) or
+   * whose credentials changed since: `pnpm db:databases set --state active` runs it; or one that was
+   * lost for good while a tenant moved, which never comes back into service) or
    * `DATABASE_BEHIND` (bringing one into service, or letting it take new tenants, while its schema is
    * not `ok`). Closing a database is refused for its tenants only.
    */
@@ -2732,6 +2733,99 @@ const experiments = {
     .output(experimentSwitchSchema),
 };
 
+// ---------- moves of tenants between databases (track TS6D, docs/design/part-30.md 4.4) ----------
+
+/** The states of a move, the same list and order as `MoveState` of `@erp/db`. */
+export const moveStateSchema = z.enum([
+  'scheduled',
+  'copying',
+  'ready',
+  'read_only',
+  'verifying',
+  'switching',
+  'switched',
+  'cleaning',
+  'done',
+  'aborted',
+  'failed',
+]);
+
+/** One move of one tenant: ids, counts, times and a code, never its reason or its working cursor. */
+export const moveSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  tenantName: z.string(),
+  /** The ids of the two databases. */
+  from: z.string(),
+  to: z.string(),
+  state: moveStateSchema,
+  windowAt: z.string(),
+  /** How long the workspace will be read-only; null until the runner measured it. */
+  expectedMinutes: z.number().int().nullable(),
+  progress: z.object({
+    tables: z.number().int(),
+    tablesDone: z.number().int(),
+    rowsCopied: z.number().int(),
+  }),
+  /** How long it was read-only in its last window; null before the end of one. */
+  readOnlySeconds: z.number().int().nullable(),
+  /** The code of why the move does not go on. */
+  error: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type MoveEntry = z.infer<typeof moveSchema>;
+
+/** A time in UTC (`...Z`) from the year 2000 on: the database refuses the year 0. */
+const moveWindowAt = z.iso.datetime().regex(/^2/);
+const moveDone = z.object({ ok: z.literal(true) });
+
+const moves = {
+  /** Newest first; `cursor` the `nextCursor` of the page before, `limit` 1 to 100, default 50. */
+  list: adminProcedure('databases.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        state: moveStateSchema.optional(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(z.object({ rows: z.array(moveSchema), nextCursor: z.string().nullable() })),
+  /**
+   * Schedules the move of a tenant to the database `to`. `reason` has 3 to 500 characters. Every rule
+   * against it is an issue of `VALIDATION` with its code (`MoveProblemCode` of `@erp/db`). To another
+   * region the tenant's log says first that staff looked; `CONFLICT` `deletion_running` or
+   * `deletion_begun` there beside the tenant's deletion.
+   */
+  schedule: adminProcedure('databases.move')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        to: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/),
+        windowAt: moveWindowAt,
+        reason: z.string(),
+        /** How long before its window the move is announced; default 48. */
+        noticeHours: z.number().int().min(0).max(720).optional(),
+      }),
+    )
+    .output(z.object({ id: z.string() })),
+  /**
+   * Another window, announced again: as far ahead as the notice of the move asks (`VALIDATION`
+   * `too_soon`), while it is `scheduled`, `copying` or `ready`. Else `CONFLICT` `not_reschedulable`, with
+   * the state in `fields`, or `abort_requested` when it is being cancelled.
+   */
+  reschedule: adminProcedure('databases.move')
+    .input(z.object({ id: z.string(), windowAt: moveWindowAt }))
+    .output(moveDone),
+  /**
+   * Ends a `scheduled` move at once; one that is `copying` or `ready` is ended by its runner. Else
+   * `CONFLICT` `not_cancellable`, with `fields` as above.
+   */
+  cancel: adminProcedure('databases.move')
+    .input(z.object({ id: z.string() }))
+    .output(moveDone),
+};
+
 /**
  * A refund of a closed tenant's own payments that was asked for and not settled (track TWS9-F1). No
  * person, no payer and no name: the amount, its age and the code are what staff decide by.
@@ -2824,6 +2918,7 @@ export const adminContract = {
   experiments,
   finder,
   advertisingManagers,
+  moves,
   payments,
   automations,
 };

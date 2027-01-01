@@ -6,6 +6,9 @@
 // the next run continues.
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
+// While a move of a tenant is between `copying` and `switched` no step starts (docs/contracts/
+// tenancy.md §8): the migrator's writes pass a move's window and its catch-up unseen. A step
+// that is done is skipped as ever, so a run with nothing left to do still ends with exit 0.
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -22,6 +25,7 @@ import {
   withTryLock,
 } from './migrate.ts';
 import { registryEnv } from './migrate-targets.ts';
+import { movesInProgress, platformRunner } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
 import { tenantDbFor } from './tenant-db.ts';
 
@@ -96,6 +100,19 @@ async function everyTenant(
   return rows.map((r) => String(r.id));
 }
 
+/**
+ * Throws while a tenant is being moved. The caller holds the lock `erp:online:meta`, which the
+ * start of a copy and the window of a move take too, so none begins until the caller lets go.
+ */
+async function refuseDuringMove(sql: ReturnType<typeof connect>, stepId: string): Promise<void> {
+  const moves = await movesInProgress(platformRunner(sql));
+  if (moves.length === 0) return;
+  const names = moves.map((m) => `${m.id} (tenant ${m.tenantId}, ${m.state})`).join(', ');
+  throw new Error(
+    `refused before ${stepId}: ${moves.length} move(s) of a tenant in progress: ${names}; run this again when they have ended`,
+  );
+}
+
 export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
   const env = registryEnv(options.target, options.env);
   const { platformUrl } = loadDbEnv('migrator', env);
@@ -110,7 +127,17 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
     await withTryLock(sql, `erp:online:${schema}`, async (holder) => {
       await ensureMetaTables(sql, schema);
       for (const step of steps) {
+        // A step that is done is not run again, so it needs no look: a release that brings no
+        // new step passes while a move waits for its window, and the refusal names the first
+        // step that would have run.
+        const [was] = await sql.unsafe(`select status from ${table} where id = $1`, [step.id]);
+        if (was?.status === 'done') {
+          result.skipped.push(step.id);
+          continue;
+        }
+        // Another run may have the lock by now; what keeps a move out is that this one has it.
         await requireLock(sql, holder);
+        if (schema === 'meta') await refuseDuringMove(sql, step.id);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
           step.id,
         ]);

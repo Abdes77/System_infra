@@ -5,7 +5,7 @@
 // without a question each; whoever is visited is asked for again right before.
 import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
-import { reportError } from '@erp/server';
+import { hostingRefusal, reportError } from '@erp/server';
 import {
   answerOf,
   FLEET_STOP_MARGIN_MS,
@@ -106,7 +106,8 @@ export interface Walk {
  * work: when the time ends the next tick goes on with the first tenant that was not done, and a
  * process that is killed leaves at most `SAVE_EVERY` visits to be made again, which does no harm. A
  * tenant that fails is reported and passed by until the next pass, and so are the others of a database
- * that does not answer: waiting for each would use up the budget of every step.
+ * that does not answer: waiting for each would use up the budget of every step. A tenant that is being
+ * moved is passed by the same way, with a log line and no report: its database refuses it for a while.
  *
  * What a page says of the feature only passes a tenant by; it never leads to a visit without the
  * answer of `tenant_runtime` right before. A walk of a day can wait and goes on at a later tick; a
@@ -138,6 +139,10 @@ export async function walkTenants(
       units += visited.units;
       return !visited.left;
     } catch (error) {
+      if (hostingRefusal(error)) {
+        console.log(`experiments tick: ${name} passed by the tenant ${tenantId}, which is moving`);
+        return true;
+      }
       if (runtime && error instanceof NoAnswer) silent.add(runtime.databaseId);
       reportFailure(error, name, ` for the tenant ${tenantId}`);
       return true;

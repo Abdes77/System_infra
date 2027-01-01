@@ -22,7 +22,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, moves, payments and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingFunds',
@@ -45,6 +45,7 @@ describe('staff contract', () => {
         'jobs',
         'lifecycle',
         'limits',
+        'moves',
         'overrides',
         'payments',
         'personalSwitch',
@@ -244,6 +245,39 @@ describe('staff roles', () => {
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the moves group (TS6DS11a)', () => {
+  it('reads with databases.read and writes with databases.move, both held by owner only', () => {
+    const found = contractToJson(adminContract).procedures.filter((p) => /^moves\./.test(p.path));
+    expect(Object.fromEntries(found.map((p) => [p.path, p.meta]))).toEqual({
+      'moves.list': { feature: 'admin.core', permission: 'databases.read' },
+      'moves.schedule': { feature: 'admin.core', permission: 'databases.move' },
+      'moves.reschedule': { feature: 'admin.core', permission: 'databases.move' },
+      'moves.cancel': { feature: 'admin.core', permission: 'databases.move' },
+    });
+    for (const name of ['databases.read', 'databases.move']) {
+      expect(STAFF_ROLES.owner).toContain(name);
+      expect(STAFF_ROLES.support).not.toContain(name);
+    }
+  });
+
+  it('takes a time in UTC, 0 to 720 hours of notice and the id of a database', () => {
+    const input = inputOf(adminContract.moves.schedule);
+    const valid = { tenantId: 't', to: 'eu_2', windowAt: '2027-01-31T21:00:00Z', reason: 'why' };
+    for (const more of [{}, { noticeHours: 0 }, { noticeHours: 720 }]) {
+      expect(input.safeParse({ ...valid, ...more }).success, JSON.stringify(more)).toBe(true);
+    }
+    for (const more of [
+      { noticeHours: 721 },
+      { noticeHours: -1 },
+      { windowAt: '2027-01-31' },
+      { windowAt: '2027-01-31T21:00:00+01:00' },
+      { to: 'EU 2' },
+    ]) {
+      expect(input.safeParse({ ...valid, ...more }).success, JSON.stringify(more)).toBe(false);
+    }
   });
 });
 

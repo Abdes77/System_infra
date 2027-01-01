@@ -22,6 +22,11 @@ export type ReadNetworkPolicy = (tenantId: string) => Promise<readonly string[] 
 export interface NetworkPolicyReader {
   /** The ranges, or null without a policy; both are cached. A failed read throws. */
   get(tenantId: string): Promise<readonly string[] | null>;
+  /**
+   * Makes sure that a `get` soon after answers from memory: reads the policy unless what is kept has
+   * at least half of its time left. A failed read throws.
+   */
+  ahead(tenantId: string): Promise<void>;
   /** Forgets a tenant's policy: the next `get` reads it. */
   forget(tenantId: string): void;
 }
@@ -44,19 +49,30 @@ export function networkPolicyReader(
   options: { now?: () => number; read?: ReadNetworkPolicy } = {},
 ): NetworkPolicyReader {
   const read = options.read ?? readRow;
+  const now = options.now ?? (() => Date.now());
   // Boxed: the cache answers `undefined` for a miss, and "no row" is an answer worth keeping.
-  const cache = ttlCache<{ cidrs: readonly string[] | null }>(NETWORK_POLICY_TTL_MS, options.now);
+  const cache = ttlCache<{ cidrs: readonly string[] | null; at: number }>(
+    NETWORK_POLICY_TTL_MS,
+    options.now,
+  );
   // Raised by every `forget`: a read that began before one may hold the list from before the
   // change, so it is not kept.
   let forgotten = 0;
+  const fresh = async (tenantId: string): Promise<readonly string[] | null> => {
+    const before = forgotten;
+    const at = now();
+    const cidrs = await read(tenantId);
+    if (forgotten === before) cache.set(tenantId, { cidrs, at });
+    return cidrs;
+  };
   return {
+    async ahead(tenantId) {
+      const cached = cache.get(tenantId);
+      if (!cached || now() - cached.at > NETWORK_POLICY_TTL_MS / 2) await fresh(tenantId);
+    },
     async get(tenantId) {
       const cached = cache.get(tenantId);
-      if (cached) return cached.cidrs;
-      const before = forgotten;
-      const cidrs = await read(tenantId);
-      if (forgotten === before) cache.set(tenantId, { cidrs });
-      return cidrs;
+      return cached ? cached.cidrs : fresh(tenantId);
     },
     forget(tenantId) {
       forgotten += 1;
@@ -72,6 +88,13 @@ const shared = networkPolicyReader();
 export function forgetNetworkPolicy(tenantId: string): void {
   shared.forget(tenantId);
 }
+
+/**
+ * Has the tenant's list in memory for what follows at once: the auth router asks for it before a
+ * sign-in reaches the library, so the check inside the library does not have to read it after a code
+ * was used up, when a read that fails comes too late. Throws when the list cannot be read.
+ */
+export const readNetworkPolicyAhead = (tenantId: string): Promise<void> => shared.ahead(tenantId);
 
 export interface NetworkCheck {
   tenantId: string;

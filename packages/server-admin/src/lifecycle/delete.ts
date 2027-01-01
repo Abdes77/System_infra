@@ -13,12 +13,13 @@
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
 //            document: `cancelled` `posted_documents` (below). Then: no ops store: `failed` `no_store`; an
-//            export of the tenant `running`: wait a minute (`queued` again); a refund of the tenant's own
-//            payments that nobody knows the end of: wait (below); prepaid advertising money that is not
-//            settled: wait (below); its Stripe subscriptions
-//            are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
-//            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept. An
-//            automatic one whose tenant's database says nothing about posted documents waits an hour here.
+//            open move of the tenant: asked to end, and wait (below); an export of it `running`: wait a
+//            minute (`queued` again); a refund of the tenant's own payments that nobody knows the end
+//            of: wait (below); prepaid advertising money that is not settled: wait (below); its Stripe
+//            subscriptions are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed
+//            yet). It fixes the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is
+//            kept. An automatic one whose tenant's database says nothing about posted documents waits
+//            an hour here.
 //   Each slice in `retain` and `documents` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
@@ -118,6 +119,16 @@
 // An earlier deletion that closed the database for good is the one exception, as for refunds (`fundsUnsettled`).
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
+// A move of the tenant between databases (TS6DS06c): while one is open, and for MOVE_SETTLE_MS after
+// a switch, the runner does nothing and waits, `queued` again with `progress.waiting` `move_open`.
+// In `check`, after every look that can end the deletion, it asks the move to end (`endOpenMove`,
+// TS6DS11b): the export, the refunds and Stripe come only once it has. A wait before the line is no
+// beginning (`deletionBegunSql`): staff cancel the deletion, and open the tenant.
+// It looks in `check` and at the start of every later slice, for an open move also at the line, and then
+// goes on in the database the tenant lives in now. A wait that comes after the retain tail is followed by a further tail
+// (`-tail-2` and so on) of the audit rows written since the wait began. An automatic one that waited before
+// the line goes on only once the wait is over by the database's clock too, by which its day is judged.
+//
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
 // (T02A's limit), so the rows older than a minute before the retain phase began are all committed
 // when it reads them; the newer ones are read by the tail, right before the audit tables go.
@@ -171,6 +182,7 @@ import {
   documentsUnchanged,
   keepDocuments,
   newDocuments,
+  ofAnotherWord,
 } from './documents.ts';
 import {
   KEPT_ROWS_CHANGED,
@@ -179,6 +191,7 @@ import {
   sameStanding,
   standingOf,
 } from './kept-tables.ts';
+import { hasOpenMove, switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   DELETE_FUNDS_WAIT_MS,
   FUNDS_FRESH_MS,
@@ -482,6 +495,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Moves between databases (TS6DS01b): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.tenant_moves where tenant_id = $1::uuid', [tenantId]);
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
@@ -569,6 +584,8 @@ export async function withoutRestoreRun<T>(
 
 // ---------- the runner ----------
 
+export { hasOpenMove, MOVE_SETTLE_MS, WAITING_FOR_MOVE } from './move-settle.ts';
+
 export type DeletePhase = 'check' | 'retain' | 'documents' | 'objects' | 'purge' | 'platform';
 
 /** The rows a page of the retain phase reads, and a purge call deletes, at most. */
@@ -586,6 +603,8 @@ export const DELETE_SLICE_RESERVE_MS = 1_500;
 export const RETAIN_LAG_MS = 60_000;
 /** How long a deletion waits for a running export of its tenant before it looks again. */
 export const DELETE_EXPORT_WAIT_MS = 60_000;
+/** How long a deletion waits for an open move of its tenant before it looks again. */
+export const DELETE_MOVE_WAIT_MS = 3_600_000;
 /** The most each statement of the save waits that is made while the tenant's hosting lock is held. */
 export const CLOSE_SAVE_WAIT_MS = 2_000;
 /** The years the audit log is kept when the tenant has no retention row (owner B4). */
@@ -678,6 +697,8 @@ interface DeleteCursor {
     restarts?: number;
     /** The tails written before the one of this pass. */
     tails?: number;
+    /** Set when a wait for a move came after a tail: the next tail holds the rows from here on. */
+    tailFrom?: string;
   } | null;
   /** Rows deleted per table. */
   rows: Record<string, number>;
@@ -862,6 +883,47 @@ async function exportRunning(tenantId: string): Promise<boolean> {
   return row !== undefined;
 }
 
+/** When a deletion may look again because of a move of its tenant; null when none is in its way. */
+async function moveWait(tenantId: string, now: Date): Promise<Date | null> {
+  if (await hasOpenMove(tenantId)) return new Date(now.getTime() + DELETE_MOVE_WAIT_MS);
+  return switchSettlesAt(tenantId, now);
+}
+
+/**
+ * Asks the open move of a tenant that is deleted to end; its runner (`pnpm db:move run`) does the
+ * work. Before `switching` it is given up, as `requestAbort` of `@erp/db/copy` stores it: one that is
+ * `scheduled` has copied nothing and is `aborted` here. One that has switched removes its old copy now,
+ * not after seven days: the deletion empties only the database the tenant lives in. In `switching`
+ * nothing can be asked, so the next look finds it `switched`. `tx` holds the tenant's row
+ * (`tenant-lock.ts`). Asked twice, the second changes nothing.
+ */
+async function endOpenMove(tx: SqlRunner, tenantId: string): Promise<void> {
+  await tx.query(
+    `update platform.tenant_moves
+        set cursor = jsonb_set(cursor, '{abort_requested}', 'true'), updated_at = now(),
+            error = case when state = 'scheduled' then null else error end,
+            state = case when state = 'scheduled' then 'aborted' else state end
+      where tenant_id = $1::uuid and not cursor ? 'abort_requested'
+        and state in ('scheduled', 'copying', 'ready', 'read_only', 'verifying')`,
+    [tenantId],
+  );
+  await tx.query(
+    `update platform.tenant_moves set cleanup_after = now(), updated_at = now()
+      where tenant_id = $1::uuid and state = 'switched'
+        and (cleanup_after is null or cleanup_after > now())`,
+    [tenantId],
+  );
+}
+
+/** The database the tenant lives in now, read from the platform; null when the tenant is gone. */
+async function currentDatabaseId(tenantId: string): Promise<string | null> {
+  const [row] = await authDb('admin').query<{ database_id: string }>(
+    'select database_id from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  return row?.database_id ?? null;
+}
+
 /** An operation the hourly part created (`lifecycle/auto.ts`), not one staff asked for or took over. */
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
@@ -1042,24 +1104,28 @@ const pastLine = (c: DeleteCursor): boolean =>
  * The line: right before the first removal, in one transaction that holds the tenant's row, it asks
  * `mayDelete` once more and writes the mark `removalStartedAt` with the lease-fenced checkpoint. So a
  * change of the tenant that came first is seen here, one that comes later finds `removalBegun`, and a
- * holder that lost its lease rolls back and stops. Null once past the line, else how the deletion ends.
+ * holder that lost its lease rolls back and stops. Null once past the line, `move` while the tenant has
+ * an open move, else how the deletion ends. No move is made for a tenant that is closed
+ * (`scheduleTenantMove` asks under the same lock), so past the line there is none: a move would copy
+ * what goes here, and open the tenant again.
  * Everything inside goes over `tx`: a second connection could wait for the row this one holds.
  */
 async function beginRemoval(
   operation: ClaimedOperation,
   c: DeleteCursor,
   ctx: SliceContext,
-): Promise<SliceAnswer | null> {
+): Promise<SliceAnswer | 'move' | null> {
   // Before the lock: time spent waiting for it can only refuse more.
   const now = await ctx.databaseNow();
   // From the tenant's database, as late as it can be without a second connection under the lock.
   const posted = await askPosted(operation);
   const line = await authDb('admin').transaction(
-    async (tx): Promise<{ refused: SliceAnswer } | { mark: string; kept: () => void }> => {
+    async (tx): Promise<{ refused: SliceAnswer | 'move' } | { mark: string; kept: () => void }> => {
       // `update`, which also holds off a new restore run (its foreign key asks for this row).
       await lockTenant(tx, operation.tenantId);
       const look = await mayDelete(tx, operation, closingOf(c), now, posted);
       if (!look.ok) return { refused: refusedIn(c, look) };
+      if (await hasOpenMove(operation.tenantId, tx)) return { refused: 'move' };
       const mark = now.toISOString();
       const marked: DeleteCursor = { ...c, removalStartedAt: mark };
       const kept = await ctx.checkpointOn(
@@ -1310,6 +1376,34 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       await options.afterPhase?.(phase, operation.id);
     };
 
+    /** Puts the operation back until `until`, saying what it waits for. */
+    const waitForMove = async (until: Date): Promise<SliceAnswer> => {
+      const p = c.purge;
+      if (p?.tailDone) {
+        // The wait can last days, and staff who open the tenant meanwhile write to its audit log:
+        // the rows from now on get a tail of their own before the audit tables go.
+        p.tailDone = false;
+        p.tail = newRun();
+        p.tailFrom = ctx.now.toISOString();
+        p.tails = (p.tails ?? 0) + 1;
+        p.index = Math.min(p.index, p.tables.length - AUDIT_TABLE_NAMES.length);
+        c.phase = 'purge';
+      }
+      await ctx.checkpoint(c as unknown as Record<string, unknown>, {
+        ...progressOf(c),
+        waiting: WAITING_FOR_MOVE,
+      });
+      return { wait: until };
+    };
+    /** The tables to purge in that database: the audit tables last, after the retain tail. */
+    const tablesToPurge = async (databaseId: string): Promise<string[]> => {
+      let tables = await purgeOrder(databaseId);
+      if (options.onlyTables) {
+        const only = new Set(options.onlyTables);
+        tables = tables.filter((t) => only.has(t));
+      }
+      return [...tables.filter((t) => !AUDIT_TABLE_NAMES.includes(t)), ...AUDIT_TABLE_NAMES];
+    };
     const keptFile = ({ key, kind, rows, bytes, sha256 }: RetainedFile, lost = 0) => {
       c.retained.push({ key, kind, rows, bytes, sha256, ...(lost > 0 ? { lost } : {}) });
     };
@@ -1401,6 +1495,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       // Past the last table both audit tables were found empty: what is there now is not kept yet.
       // Before that the tail stands, so that no row is kept twice.
       if (p.index >= p.tables.length) {
+        delete p.tailFrom;
         p.tail = newRun();
         p.tailDone = false;
         p.tails = (p.tails ?? 0) + 1;
@@ -1411,20 +1506,41 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       return null;
     };
 
+    if (c.phase !== 'check') {
+      const until = await moveWait(tenantId, ctx.now);
+      if (until) return waitForMove(until);
+      // The tick ended that wait by the clock of its process. The looks before the line judge
+      // `not_before` by the database's (`mayDelete`), and a no there ends the deletion: so an
+      // automatic one waits on until the database's clock has come that far too.
+      if (
+        !pastLine(c) &&
+        isAutomatic(operation) &&
+        operation.progress.waiting === WAITING_FOR_MOVE
+      ) {
+        const due = new Date(operation.notBefore);
+        if ((await ctx.databaseNow()).getTime() < due.getTime()) return waitForMove(due);
+      }
+      // Moved since the last slice: what is left is purged where the tenant lives now, by the table
+      // list of that database.
+      const databaseId = await currentDatabaseId(tenantId);
+      if (c.tenant && databaseId !== null && databaseId !== c.tenant.databaseId) {
+        if (c.purge) {
+          c.purge.tables = await tablesToPurge(databaseId);
+          c.purge.index = 0;
+        }
+        c.tenant.databaseId = databaseId;
+      }
+    }
+
     for (;;) {
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
           const now = await ctx.databaseNow();
+          const posted = await askPosted(operation);
           let look: DeletionLook;
           try {
-            look = await mayDelete(
-              authDb('admin'),
-              operation,
-              c.closing,
-              now,
-              await askPosted(operation),
-            );
+            look = await mayDelete(authDb('admin'), operation, c.closing, now, posted);
           } catch (error) {
             if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')
               throw error;
@@ -1461,9 +1577,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
-          if ((await withoutRestoreRun(tenantId, {}, async () => null)).open) {
-            return { failed: 'restore_open' };
-          }
+          // Asked once more under the lock on the tenant: the move of one that was opened again since
+          // the look above is not touched.
+          const asked = await withoutRestoreRun(tenantId, {}, async (tx) => {
+            const still = await mayDelete(tx, operation, c.closing, now, posted);
+            if (still.ok) await endOpenMove(tx, tenantId);
+            return still.ok;
+          });
+          if (asked.open) return { failed: 'restore_open' };
+          if (!asked.value) continue;
+          const until = await moveWait(tenantId, ctx.now);
+          if (until) return waitForMove(until);
           if (await exportRunning(tenantId)) {
             return waitUntil(new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS));
           }
@@ -1578,6 +1702,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             await enter('documents');
             break;
           }
+          if (!pastLine(c) && c.documents && ofAnotherWord(c.documents, c.acceptLostFiles)) {
+            // It waited here, for a move or for its next slice, and another request took it over: what was
+            // given up for the first is not given up for it.
+            await enter('documents');
+            break;
+          }
           // Whether this deletion came to its line in an earlier slice: it may have closed the tenant.
           const resumed = c.removalStartedAt !== null;
           // Before the count below is saved: that alone would read as past the line.
@@ -1594,6 +1724,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             }
             if (!room()) return { more: true };
             const stop = await beginRemoval(operation, c, ctx);
+            if (stop === 'move') {
+              return waitForMove(new Date(ctx.now.getTime() + DELETE_MOVE_WAIT_MS));
+            }
             if (stop) return stop;
             await options.afterLine?.(operation.id);
           }
@@ -1680,13 +1813,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           // Only `t/<tenant>/` of the object store and `exports/<tenant>/` of the ops store.
           await objectStore()?.removeTenant(tenantId.toLowerCase());
           await store.removeExports(tenantId.toLowerCase());
-          let tables = await purgeOrder(c.tenant.databaseId);
-          if (options.onlyTables) {
-            const only = new Set(options.onlyTables);
-            tables = tables.filter((t) => only.has(t));
-          }
-          // The audit tables last, after the retain tail.
-          tables = [...tables.filter((t) => !AUDIT_TABLE_NAMES.includes(t)), ...AUDIT_TABLE_NAMES];
+          const tables = await tablesToPurge(c.tenant.databaseId);
           c.purge = { tables, index: 0, tail: newRun(), tailDone: false };
           await enter('purge');
           break;
@@ -1710,7 +1837,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (!p.tailDone && AUDIT_TABLE_NAMES.includes(table)) {
               const store = opsStore();
               if (!store) return { failed: 'no_store' };
-              const tail = [{ source: AUDIT_ROW_SOURCE, window: { from: c.retainBefore } }];
+              const from = p.tailFrom ?? c.retainBefore;
+              const tail = [{ source: AUDIT_ROW_SOURCE, window: { from } }];
               const suffix = p.tails ? `-tail-${p.tails + 1}` : '-tail';
               if (!(await retain(store, p.tail, tail, suffix))) {
                 // As above: the tables passed on the way here, though the tail itself kept nothing yet.

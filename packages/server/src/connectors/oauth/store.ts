@@ -224,6 +224,13 @@ export interface StoreTokensInput {
    * with account hosts.
    */
   apiHost?: string;
+  /**
+   * The tokens these take the place of (`openTokens`), none for none: the box must still hold both. The
+   * refresh token alone would not tell two sign-ins apart at a vendor that gives none, nor two
+   * refreshes where it stays the same. For a store whose lease may have run out while the workspace moved
+   * (`store-surely.ts`).
+   */
+  replaces?: { accessToken?: string; refreshToken?: string };
 }
 
 /**
@@ -239,7 +246,7 @@ export async function storeTokens(
   actor: Actor,
   input: StoreTokensInput,
 ): Promise<{ expiresAt: Date | null }> {
-  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost } = input;
+  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost, replaces } = input;
   if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
   if (flow !== 'code' && flow !== 'client_credentials') {
     throw new TypeError('storeTokens: unknown flow');
@@ -281,6 +288,12 @@ export async function storeTokens(
       const owner = boxOwner(row);
       const values: Record<string, string> =
         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
+      if (
+        replaces !== undefined &&
+        (values[REFRESH] !== replaces.refreshToken || values[ACCESS] !== replaces.accessToken)
+      ) {
+        throw new OAuthLeaseLostError();
+      }
       values[ACCESS] = tokens.accessToken;
       if (tokens.refreshToken !== undefined) values[REFRESH] = tokens.refreshToken;
       else if (kind === 'connect') delete values[REFRESH];
@@ -840,4 +853,20 @@ export async function refreshLeaseRunning(db: TenantDb, connectionId: string): P
     ),
   );
   return row?.running === true;
+}
+
+/**
+ * Whether the connection's row still names a refresh lease, running or not: one that ran out was never
+ * given back, so its holder died, or keeps the new tokens until the workspace has moved.
+ */
+export async function refreshLeaseHeld(db: TenantDb, connectionId: string): Promise<boolean> {
+  if (!isId(connectionId)) return false;
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.integration_oauth
+        where connection_id = $1::uuid and refresh_lease_id is not null`,
+      [connectionId],
+    ),
+  );
+  return rows.length > 0;
 }

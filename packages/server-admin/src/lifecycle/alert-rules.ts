@@ -27,7 +27,8 @@
 //   deletion_stuck    warning, tenant   3600 s  a closed tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
-//                                                 does not say whether it has posted documents, say
+//                                                 does not say whether it has posted documents, or it
+//                                                 waits for a move of the tenant, say
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
@@ -55,6 +56,7 @@ import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 import { blockedSql, DELETE_AT_SQL, dueSql, heldSql, POSTED_DOCUMENTS } from './auto.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { returnedTenants } from './deleted.ts';
+import { WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   AUTO_DELETE_FEATURE,
   autoDeleteOnSql,
@@ -476,8 +478,9 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     // Platform rows alone, for the tenant's own database may be what gives no answer. Either no deletion
     // was made though the hourly part would make one (`dueSql`, `blockedSql`, asked for a day ago), or one
-    // whose notice went out waits a day past its time, but not for refunds or advertising money (`deletion_refunds`, `deletion_advertising`). What changed within the last day has its day first: the
-    // switch, the retention, a deletion that ended.
+    // whose notice went out waits a day past its time, but not for refunds or advertising money alone
+    // (`deletion_refunds`, `deletion_advertising`): one that waits for a move as well counts. What changed
+    // within the last day has its day first: the switch, the retention, a deletion that ended.
     const late = `make_interval(secs => ${DELETION_STUCK_MS / 1000})`;
     const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
@@ -501,7 +504,8 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
                            where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
                              and o.requested_by is null and o.reason = '${AUTOMATIC_REASON}'
                              and not ${switchedOffSql('o')}
-                             and not coalesce(o.progress ? 'waitingFor', false)
+                             and not (coalesce(o.progress ? 'waitingFor', false)
+                                      and o.progress->>'waiting' is distinct from '${WAITING_FOR_MOVE}')
                              and greatest(${DELETE_AT_SQL}, o.notice_sent_at + ${lead}) <= $1::timestamptz
                              and o.notice_sent_at is not null))
         order by t.id`,

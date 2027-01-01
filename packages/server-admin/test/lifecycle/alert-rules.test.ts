@@ -449,8 +449,9 @@ describe('the rules of the data lifecycle', () => {
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the
-    // staff without an authenticator (keeper repairs 16), the missing figures of track TAB2, the foreign advertising account of track TADH and the two of the
-    // advertising money (track TADY).
+    // staff without an authenticator (keeper repairs 16), the missing figures of track TAB2, the
+    // foreign advertising account of track TADH, the two of the advertising money (track TADY), and
+    // the two of the tenant databases (TS6DS11c).
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -458,7 +459,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(29);
+    expect(report?.units).toBe(31);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -796,8 +797,31 @@ describe('the rules of the data lifecycle', () => {
     const under = await told(60, -8 * DAY, `, state = 'running'`);
     // `deletion_refunds` speaks of one that waits for refunds.
     const waits = await told(60, -8 * DAY, `, progress = '{"waitingFor":"refunds"}'`);
-    const tenantIds = [late, notYet, itsDay, itsDayLate, untold, paused, taken, under, waits];
+    // One that waits for a move of its tenant counts, also when it waits for refunds as well.
+    const move = await told(60, -8 * DAY, `, progress = '{"waiting":"move_open"}'`);
+    const both = await told(
+      60,
+      -8 * DAY,
+      `, progress = '{"waiting":"move_open","waitingFor":"refunds"}'`,
+    );
+    const tenantIds = [
+      late,
+      notYet,
+      itsDay,
+      itsDayLate,
+      untold,
+      paused,
+      taken,
+      under,
+      waits,
+      move,
+      both,
+    ];
     const conditions = await DELETION_STUCK_RULE.evaluate({ now: NOW, tenantIds });
-    expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused].sort());
+    expect(conditions.map((c) => c.subjectId)).toEqual(
+      [late, itsDayLate, paused, move, both].sort(),
+    );
+    const { body } = alertText('deletion_stuck', { tenantId: both, day: '2026-12-01' });
+    expect(body).toContain('waits for a move of the tenant to another database');
   });
 });

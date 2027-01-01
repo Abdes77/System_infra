@@ -13,9 +13,12 @@
 //
 // One transaction a workspace, as erp_migrator through `commitChange`: its links end, and one audit row
 // names their number and the staff member. A workspace without an open link gets no row. A run that was
-// cut off is simply run again: what it ended stays ended, the rest follows. One that
-// is closed or being moved has its links ended too: it may open again. One that fails is named, the
-// others go on. Exit 0 when no open link is left (or
+// cut off is simply run again: what it ended stays ended, the rest follows. A closed workspace has its
+// links ended too: it may open again. Each workspace is written under its lock against a move to
+// another database (packages/db/src/move-guard.ts). One in the window of a move (`read_only`,
+// `verifying`, `switching`) is refused, because what is written there then may not come along; one
+// that is only being copied has its links ended, and the move takes that along. One that is refused or
+// fails is named and counts as failed, the others go on. Exit 0 when no open link is left (or
 // when it only counted), 1 when a workspace failed or the command line is wrong. No address with its
 // password is ever printed.
 import { fileURLToPath } from 'node:url';
@@ -23,6 +26,7 @@ import { parseArgs } from 'node:util';
 import { newId } from '../../packages/db/src/id.ts';
 import { commitChange } from '../../packages/db/src/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { WINDOW_STATES, withToolLocks } from '../../packages/db/src/move-guard.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import { openLinks, revokeOpenLinks } from '../../packages/server-admin/src/restore/links.ts';
 
@@ -98,6 +102,20 @@ async function endOf(db, staffId, runId) {
   }
 }
 
+/**
+ * Throws when the platform names another database for the workspace by now: a move ended since the
+ * list was read, and the links to end are there. Asked under the workspace's lock, so it stays true.
+ */
+async function requireStillIn(platform, id, database) {
+  const [row] = await platform.unsafe(
+    'select lower(database_id) as at from platform.tenants where id = $1::uuid',
+    [id],
+  );
+  if (row && row.at !== database) {
+    throw new Error(`it was moved to the database ${row.at} meanwhile; run this for that one`);
+  }
+}
+
 /** The staff member with this address who may still sign in; throws when there is none. */
 async function staffIdOf(platform, email) {
   const [row] = await platform.unsafe(
@@ -134,7 +152,10 @@ async function holdsLinks(url, database, variable) {
   }
 }
 
-/** Runs the command; resolves to its exit code. `io` takes the lines. */
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and in `lockMs` how long to try
+ * for a workspace's lock (tests).
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
@@ -176,22 +197,37 @@ export async function main(argv, io = {}, env = process.env) {
     let links = 0;
     let having = 0;
     let failed = 0;
-    for (const { id } of tenants) {
-      try {
-        const db = tenantDbFor(id, 'migrator', vars);
-        const n =
-          staffId === undefined
-            ? await db.read((tx) => openLinks((text, params) => tx.query(text, params), id))
-            : await endOf(db, staffId, runId);
-        if (n === 0) continue;
-        links += n;
-        having += 1;
-        out(`workspace ${id}: ${n} ${staffId === undefined ? 'open' : 'ended'}`);
-      } catch (error) {
-        failed += 1;
-        err(`workspace ${id}: failed: ${reason(error)}`);
+    const count = async (id) => ({
+      refused: null,
+      result: await tenantDbFor(id, 'migrator', vars).read((tx) =>
+        openLinks((text, params) => tx.query(text, params), id),
+      ),
+    });
+    const locks = { refusing: WINDOW_STATES, lockMs: io.lockMs };
+    await withToolLocks(vars, locks, async (guarded) => {
+      const end = (id) =>
+        guarded(id, async () => {
+          await requireStillIn(platform, id, database);
+          return endOf(tenantDbFor(id, 'migrator', vars), staffId, runId);
+        });
+      for (const { id } of tenants) {
+        try {
+          const { refused, result: n } = await (staffId === undefined ? count(id) : end(id));
+          if (refused) {
+            failed += 1;
+            err(`workspace ${id}: refused: ${refused.reason}`);
+            continue;
+          }
+          if (n === 0) continue;
+          links += n;
+          having += 1;
+          out(`workspace ${id}: ${n} ${staffId === undefined ? 'open' : 'ended'}`);
+        } catch (error) {
+          failed += 1;
+          err(`workspace ${id}: failed: ${reason(error)}`);
+        }
       }
-    }
+    });
     const of = `${links} links of ${having} workspaces (${tenants.length} looked at)`;
     if (staffId === undefined) {
       out(`portal:end-links: ${of} would end; nothing was changed`);

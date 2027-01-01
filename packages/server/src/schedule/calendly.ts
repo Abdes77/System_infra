@@ -163,6 +163,7 @@ interface CallOptions {
   features: readonly string[];
   clean?: readonly string[];
   idempotencyKey?: string;
+  takesBack?: boolean;
 }
 
 /** One call to the link's connection with source `schedule`. */
@@ -182,6 +183,7 @@ function call(
     features: options.features,
     ...(options.clean ? { clean: options.clean } : {}),
     ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
+    ...(options.takesBack ? { takesBack: true } : {}),
   });
 }
 
@@ -209,6 +211,7 @@ async function deleteSubscription(
   connectionId: string,
   subscriptionUri: string,
   features: readonly string[],
+  takesBack = false,
 ): Promise<ConnectorCallResult> {
   const id = subscriptionIdOf(subscriptionUri);
   return call(
@@ -219,6 +222,7 @@ async function deleteSubscription(
     { uri: subscriptionUri },
     {
       features,
+      takesBack,
       ...(id === null ? {} : { clean: [id] }),
     },
   );
@@ -359,7 +363,14 @@ export async function connectCalendly(
   } catch (error) {
     if (subscriptionUri !== null) {
       try {
-        const gone = await deleteSubscription(db, actor, connectionId, subscriptionUri, features);
+        const gone = await deleteSubscription(
+          db,
+          actor,
+          connectionId,
+          subscriptionUri,
+          features,
+          true,
+        );
         if (!gone.ok && gone.code !== 'http_404') {
           console.error(`schedule: calendly subscription_delete_failed code=${gone.code}`);
         }

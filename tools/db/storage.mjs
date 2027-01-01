@@ -4,13 +4,16 @@
 // online step"), and the way back for one tenant in an emergency. `status` reads only: per tenant
 // database its `storage.defaults` row, then the tenants of `platform.tenants` (any status) by their
 // effective state. `revert` puts one split tenant back on the old tables as the migrator, under the
-// exclusive tenant lock (`revertTenantRecords` in packages/db/src/records-split.ts). Exits 0 on
-// success, 1 with the reason on a bad command line, an unknown tenant or any other error.
+// exclusive tenant lock (`revertTenantRecords` in packages/db/src/records-split.ts), and holds the
+// tenant's lock against a move to another database meanwhile (packages/db/src/move-guard.ts). Exits 0
+// on success, 1 with the reason on a bad command line, an unknown tenant, a tenant that is being
+// moved, a lock lost with its connection (the revert may be done: run it again) or any other error.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
+import { withToolLocks } from '../../packages/db/src/move-guard.ts';
 import { recordStorageStatus, revertTenantRecords } from '../../packages/db/src/records-split.ts';
 import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
@@ -98,7 +101,19 @@ export async function listTenants(env) {
   }
 }
 
-/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+/** `revertTenantRecords`, refused while the tenant is being moved to another database. */
+async function revert(tenantId, env, lockMs) {
+  const { refused, result } = await withToolLocks(env, { lockMs }, (guarded) =>
+    guarded(tenantId, () => revertTenantRecords(tenantId, env)),
+  );
+  if (refused) throw new Error(`tenant ${tenantId}: refused: ${refused.reason}`);
+  return result;
+}
+
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and in `lockMs` how long to try
+ * for the tenant's lock (tests); `env` the process env.
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
@@ -108,7 +123,7 @@ export async function main(argv, io = {}, env = process.env) {
     const lines =
       args.command === 'status'
         ? formatStatus(await recordStorageStatus(await listTenants(vars), vars))
-        : formatRevert(await revertTenantRecords(args.tenantId, vars));
+        : formatRevert(await revert(args.tenantId, vars, io.lockMs));
     for (const line of lines) out(line);
     return 0;
   } catch (e) {

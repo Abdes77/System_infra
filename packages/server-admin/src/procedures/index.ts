@@ -109,6 +109,7 @@ import {
   lifecycleSetRetention,
 } from './lifecycle.ts';
 import { limitsReport } from './limits.ts';
+import { movesCancel, movesList, movesReschedule, movesSchedule } from './moves.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -410,6 +411,12 @@ export const implemented: Tree = {
     list: advertisingManagersList,
     setCredential: advertisingManagersSetCredential,
     check: advertisingManagersCheck,
+  },
+  moves: {
+    list: movesList,
+    schedule: movesSchedule,
+    reschedule: movesReschedule,
+    cancel: movesCancel,
   },
   payments: {
     refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },

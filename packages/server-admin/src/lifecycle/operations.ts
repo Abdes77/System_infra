@@ -9,6 +9,7 @@ import {
   authDb,
   CONTROL_PLANE_REGION,
   pausedDeletionSql,
+  removalBegunSql,
   type SqlRunner,
   servedDatabaseRegions,
   servingRegion,
@@ -107,6 +108,25 @@ export const OPERATION_COLUMNS = `id::text as id, tenant_id::text as tenant_id, 
   to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_at,
   to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as started_at,
   to_char(finished_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as finished_at`;
+
+/**
+ * True for a deletion past its `check` phase: it may have an unfinished retained file, so one that is
+ * ended while it waits owes its cleanup (its `lease_until` is set then). A condition on row `alias` of
+ * `platform.tenant_operations`.
+ */
+export const pastCheckSql = (alias: string): string =>
+  `(${alias}.kind = 'delete' and coalesce(${alias}.cursor->>'phase', 'check') <> 'check')`;
+
+/**
+ * True for a deletion that has begun although it waits (`queued`): one past its line, whatever it waits
+ * for, a move of its tenant (TS6DS06c), refunds (`RefundWait` of `delete.ts`, track TWS9-F1) or advertising
+ * money (`FundsWait`, track TADY). Before the line nothing is removed: staff may cancel it, open the
+ * tenant (for a refund they have to), export
+ * it and give it a longer retention, in whatever phase it waits. What they write then is still kept:
+ * the tail of the audit log is written past the line only, and the tables that are kept are compared
+ * at the line. A condition on row `alias` of `platform.tenant_operations`.
+ */
+export const deletionBegunSql = removalBegunSql;
 
 export type OperationRow = {
   id: string;
@@ -273,12 +293,14 @@ export async function readOperationRow(
 }
 
 /**
- * Cancels operation `id` with `code` in one statement: a `queued` operation, or a `running` one
- * of a kind of `CANCELLABLE_WHILE_RUNNING`, becomes `cancelled` with `finished_at`. A running
+ * Cancels operation `id` with `code` in one statement: a `queued` operation (never a deletion that
+ * waits past its line, `deletionBegunSql`), or a `running` one of a kind of
+ * `CANCELLABLE_WHILE_RUNNING`, becomes `cancelled` with `finished_at`. A running
  * holder sees it at its next checkpoint and stops; the tick that sees it runs the kind's
  * cleanup. A `running` one keeps a `lease_until` (its holder's, else now): an ended operation
  * with a lease still owes its cleanup, which the tick runs once that lease ended, so a cancel
- * between two slices or of a holder that died is cleaned up too. Throws `not_found` for an
+ * between two slices or of a holder that died is cleaned up too; so does a deletion that waits past
+ * its `check` (`pastCheckSql`). Throws `not_found` for an
  * unknown id and `not_cancellable` for any other state.
  */
 export async function cancelOperation(
@@ -289,9 +311,11 @@ export async function cancelOperation(
   const rows = await dbOf(opts).query<OperationRow>(
     `update platform.tenant_operations
         set state = 'cancelled', error_code = $2, finished_at = now(),
-            lease_until = case when state = 'running' then coalesce(lease_until, now()) end
+            lease_until = case when state = 'running' then coalesce(lease_until, now())
+                               when ${pastCheckSql('tenant_operations')} then now() end
       where id = $1::uuid
-        and (state = 'queued' or (state = 'running' and kind = any($3::text[])))
+        and ((state = 'queued' and not ${deletionBegunSql('tenant_operations')})
+          or (state = 'running' and kind = any($3::text[])))
       returning ${OPERATION_COLUMNS}`,
     [id, code, [...CANCELLABLE_WHILE_RUNNING]],
   );
@@ -301,13 +325,17 @@ export async function cancelOperation(
   throw new LifecycleError(now ? 'not_cancellable' : 'not_found');
 }
 
-/** One row while a deletion of tenant `$1` is `running` (index `tenant_operations_open_idx`). */
-export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operations
-  where tenant_id = $1::uuid and kind = 'delete' and state = 'running' limit 1`;
+/**
+ * One row while a deletion of tenant `$1` is `running`, or is past its line and waits
+ * (`deletionBegunSql`); index `tenant_operations_open_idx`.
+ */
+export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operations o
+  where o.tenant_id = $1::uuid and o.kind = 'delete'
+    and (o.state = 'running' or (o.state = 'queued' and ${deletionBegunSql('o')})) limit 1`;
 
 /**
- * Whether a deletion of the tenant is `running`: an export then fails `deletion_running`, and
- * staff open its database no more (`staffTenantDb`).
+ * Whether a deletion of the tenant runs, or waits past its line: an export then fails `deletion_running`, and staff
+ * open its database no more (`staffTenantDb`).
  */
 export async function deletionRunning(tenantId: string): Promise<boolean> {
   return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
@@ -370,12 +398,17 @@ export const keyOffSinceSql = (alias: string): string =>
 /**
  * The SQL condition, never null, that row `alias` is a waiting automatic deletion whose tenant's key
  * is or was off (`keyOffSinceSql`). The CASE keeps the read of the key and of the staff audit to
- * waiting automatic deletions.
+ * waiting automatic deletions. One past its `check` that waits for a move is not held, also before its
+ * line: it goes on, and there its own next look ends it (`mayDelete`). One that waits for refunds or
+ * advertising money, with or without a move beside them, is held until it is past its line.
  */
 export const keyLostSql = (alias: string): string =>
   `(case when ${alias}.kind = 'delete' and ${alias}.state = 'queued'
               and ${alias}.requested_by is null
               and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
+              and not (${pastCheckSql(alias)}
+                       and (coalesce(${alias}.cursor->'waiting'->>'for', '') not in ('refunds', 'advertising')
+                            or ${removalBegunSql(alias)}))
          then ${keyOffSinceSql(alias)}
          else false end)`;
 
@@ -387,16 +420,9 @@ export const keyLostSql = (alias: string): string =>
 export const switchedOffSql = (alias: string): string =>
   `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
 
-/**
- * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that is or went
- * past the line (`beginRemoval` of `delete.ts`): it carries the mark, or, one of a release before the
- * mark, its phase or its count of files says that the removal began.
- */
-export const removalBegunSql = (alias: string): string =>
-  `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
-    and (${alias}.cursor->>'removalStartedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
-         or ${alias}.cursor->>'filesRemoved' is not null), false)`;
+// The question whether a deletion is past its line (`beginRemoval` of `delete.ts`). A move of the
+// tenant asks it as well, in `@erp/db`, so it is defined there.
+export { removalBegunSql };
 
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {

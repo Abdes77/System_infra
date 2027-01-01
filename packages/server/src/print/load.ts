@@ -64,6 +64,7 @@ import {
   planFormula,
   type RecordResult,
 } from '@erp/records/formula/server';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { entityNames } from '../money/entity-names.ts';
 import { listPeople, PEOPLE_IDS_MAX } from '../notifications/people.ts';
 import { hiddenFor } from '../workflows/publish-check.ts';
@@ -477,10 +478,11 @@ async function readList(
 
 /**
  * Why a store call failed, for `empty`: the guard (`tooSlow`), a refusal (`refused`), or `null`
- * for any other error. A passed deadline is never a reason: it is thrown again.
+ * for any other error. Never a reason, and thrown again: a passed deadline, and that the database lets
+ * the tenant in later (its record would look as if it were gone, and a list as if it were empty).
  */
 export function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
-  if (error instanceof PrintDeadlineError) throw error;
+  if (error instanceof PrintDeadlineError || waitsForDatabase(error)) throw error;
   if (error instanceof QueryLimitError) return 'tooSlow';
   if (
     error instanceof ValidationError ||
@@ -600,9 +602,13 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
   const inTime = () => {
     if (deadline !== undefined && Date.now() > deadline) throw new PrintDeadlineError();
   };
-  /** With `failOnReadError`, throws the error of a read on, unless it is a limit or a refusal. */
+  /**
+   * Throws what `whyEmpty` throws, and with `failOnReadError` every error of a read that is no limit
+   * and no refusal.
+   */
   const failOn = (error: unknown) => {
-    if (input.failOnReadError && whyEmpty(error) === null) throw error;
+    const why = whyEmpty(error);
+    if (input.failOnReadError && why === null) throw error;
   };
   const empty: PrintEmpty = { tooSlow: 0, refused: 0, groupsTruncated: 0 };
   const storeScope = queryScope(scope);

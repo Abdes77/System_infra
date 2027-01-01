@@ -201,6 +201,7 @@ export async function fireWorld(register: () => void = () => {}): Promise<FireWo
   const options: FireOptions = {};
   const failures: FireWorld['failures'] = [];
   const queue = {
+    databaseId: 'main',
     complete: async () => true,
     send: async () => null,
     fail: async (_queue: string, _id: string, failure: { code: string; message: string }) => {

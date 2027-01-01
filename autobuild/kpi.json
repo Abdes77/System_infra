@@ -787,6 +787,33 @@
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
   },
+  "KDB5": {
+    "value": {
+      "differing": 0,
+      "neighbours": 0,
+      "lost": 0,
+      "wrong": 0
+    },
+    "target": "0 differing rows, 0 lost or wrong writes; other tenants unchanged but for their own writes",
+    "pass": true,
+    "detail": "1000000 records, measured 2027-01-01T00:48:36.589Z; 0 differing of 9037667 rows in 18 tables (273 written since the switch left out); other tenants: 0 differing of 422 rows; 17381 stored writes: 0 lost, 0 wrong; 247 refused: 0 there; 0 without an answer"
+  },
+  "KDB6": {
+    "value": 41.2,
+    "target": "read-only window <= 300 s for 1,000,000 records (fewer: max(60, 300 x n / 1,000,000) s)",
+    "pass": true,
+    "detail": "1000000 records, measured 2027-01-01T00:48:36.589Z; read-only for 41.2 s of at most 300 s; tables copied again in the window: none"
+  },
+  "KDB7": {
+    "value": {
+      "others": 0,
+      "movingReads": 0,
+      "movingWrites": 0
+    },
+    "target": "0 failed of >= 5000 requests of other tenants; 0 failed reads of the moving one, writes refused only in the window",
+    "pass": true,
+    "detail": "1000000 records, measured 2027-01-01T00:48:36.589Z; 0 failed of 39106 requests of the other tenants (at least 5000 wanted), 38707 of them while the move ran and 399 before or after it; moving tenant: 0 failed of 13688 reads, 0 failed of 5866 writes, 247 refused in the window; other tenants inside the window: median 14 ms, slowest 302 ms of 1652 answers; other tenants outside the window: median 12 ms, slowest 419 ms of 37454 answers; 60 requests a second"
+  },
   "KUP10": {
     "value": 33.1,
     "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get <= 150 ms at p95",

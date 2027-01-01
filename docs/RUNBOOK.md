@@ -19,6 +19,12 @@ changes the database structure uses the direct one.
 Use this when data was lost or damaged. You never overwrite the live database: you restore
 into a new branch, look at it, and only then switch to it.
 
+Look for open moves first: `pnpm db:move list --open`. When one names the database you restore, stop its
+run (`pnpm db:move run`, with `--watch` too) before you begin, and read "The new database comes back from a
+backup" under "A database is lost while a workspace moves" before you start it again. When it is the
+platform database, stop every run of every move first, and before any run starts again hold each line of
+`pnpm db:move list` by hand against the workspace's rows in `hosting.tenants` of both its databases.
+
 1. Open the Neon console, choose the project, then Branches. Choose Restore, or Create branch.
 2. Pick "From a point in time" and give the date and time (UTC), a minute before the damage,
    or pick the last good backup. Name the branch `restore-YYYYMMDD`. Create it.
@@ -239,6 +245,9 @@ pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
 pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
 ```
 
+Neither writes in a tenant that is being moved to another database (from `copying` to `switching`): it is named with
+`refused` and the exit code is 1. Run it again when `pnpm db:move list` shows that the move has ended.
+
 To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
 `pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
 tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
@@ -363,6 +372,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
    5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
    is refused with "refresh required" for everyone. The track has no migration and no new variable.
+12. (track TS6D) No move of a workspace is in `switching` while this version goes out: stop `pnpm db:move run`
+   (`--watch` too) before the release, see with `pnpm db:move list --open` that none says so, and start it again
+   from the new version. An older version leaves no mark of whether it had asked the new database to open.
 
 ## Roll a release back
 
@@ -855,6 +867,7 @@ Log lines to watch (`docs/HUMAN_TODO.md`, item 9.13 sets an alert on the first t
 | --- | --- |
 | `job.failed` | one run of a job failed (it may be tried again); has the job, queue, workspace id, code and try |
 | `tx.timeout` | a transaction ran past its limit (5 seconds in the app, 30 in a worker) and was cancelled |
+| `job.waits` | the workspace is being moved and its database refused a job, which waits and uses no try; has the job, workspace id and database id, at most one line a minute per workspace |
 | `drain.run` | the scheduled call did a pass of jobs, so no worker was alive |
 | `tx.slow` | a transaction took more than half of its limit |
 | `drain.error`, `worker.error` | a database, schedule or unexpected error in the stand-in or in a worker |
@@ -991,6 +1004,11 @@ one log line a minute.
   logs nothing here, `STRIPE_CONNECT_WEBHOOK_SECRET`); when they are answered `200`, nothing is to be
   repaired. Do not block the sender's address: it is Stripe's.
 - `billing: webhook_refused: no webhook secret is set`: set `STRIPE_WEBHOOK_SECRET`.
+- `billing.webhook_waits` (at most one a minute per workspace; has the workspace id, the database id and
+  a code): the database of the workspace refused an event, which was answered `503`, and Stripe sends it
+  again. While the workspace is being moved that is as it should be. When the lines go on without a move,
+  look at the code: `TENANT_NOT_HOSTED` or `TENANT_MOVED` means that the platform names a database that
+  does not serve the workspace, `TENANT_MOVING` that its database was shut for writes, by a deletion too.
 - A `429` on `POST /api/inbox/hooks/meta` means that 60 requests of that address had a wrong signature
   in that minute; signed ones of the address wait for its end too, and Meta sends them again. Meta posts
   only to an address that answered its handshake, so strangers' events do not come from Meta's
@@ -2404,6 +2422,10 @@ beforehand, and what was deleted has to be answered before anything is sent:
    closed workspace it can be the automatic deletion that waits its 7 days: do not cancel that one
    (a cancelled one is never made again until the workspace is closed anew), but give the workspace
    more time with `lifecycle.setRetention`, a day more than 7 days away, which ends it without that.
+   Nor does a restore or a preview start while the workspace is being moved to another database, until the
+   old copy is removed seven days after the switch, or in the 2 minutes after a switch (`move_open`); see
+   the move with `pnpm db:move list --open`. A moment before the move is refused (`moved_since`), in the
+   preview already: the present database holds nothing of the workspace from then.
    A tenant another region than the EU's serves cannot be restored yet (`other_region`,
    preview and start): its files are in that region's object store (finding `TS7B-F4`).
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
@@ -3794,7 +3816,7 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 
 1. After a release that carries T14E, run `pnpm db:online`. It runs `1415_money_default_entity` tenant by tenant.
 2. See that it finished: `select id, status from meta.online_steps where id = '1415_money_default_entity';` shows it done, and the output of `pnpm db:online` ends without a "failed" list. A run that was stopped resumes after the last finished tenant when you run `pnpm db:online` again; a second full run writes nothing. A tenant that failed is listed with the repair command and is retried at the next run.
-3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
+3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. In the read-only window of a move to another database it refuses and exits 1; run it again after the move. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
 
@@ -4275,19 +4297,70 @@ The job `migrate` runs `pnpm standby:migrate --all` and then `pnpm db:versions -
 
 ## Retire and remove a database
 
-A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it). A creation that broke off is set `disabled`, then `retired`; when it stopped during its migrations, finish it first (below). Its id is never used again. Then:
+A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it or an open move of a tenant names it). A creation that broke off is set `disabled`, then `retired`; when it stopped during its migrations, finish it first (below). Its id is never used again. A database that a workspace has left is retired after the move is cleaned, seven days after its switch: `pnpm db:move list --open` shows such moves, and `pnpm db:move abort --id <move>` gives one up before its switch. Until then the database can be `draining` or `disabled`. One that is lost for good: "A database is lost while a workspace moves". Then:
 
 ```
 pnpm db:create --remove <id> --confirm <id>
 ```
 
-**Refused** when `--confirm` is not the id, the row is not `retired`, a tenant of the platform database names it, or the database cannot be looked at: the migrator credential does not open (or is missing although the database was migrated once), the database says another id or is a platform database, it holds a tenant, the host does not show the same database, or another database in use is served by it. A database holds no tenant when every row of `hosting.tenants` is `moved`, or `restored` in a restored copy, or belongs to a deleted workspace of which nothing is left. A creation that stopped before its credentials were stored is looked at as the owner of what the host holds, and refused when that is in use or was made for another row. One that stopped during its migrations is finished first: with the same `pnpm db:create` command while it is `preparing`, or with `pnpm db:migrate --database <id>` once it is `disabled` (`db:create` refuses the id then; a `retired` one is set `disabled` again first). A refusal that says a project cannot be looked into: nothing was dropped; look at the project in the host's console before anything else.
+**Refused** when `--confirm` is not the id, the row is not `retired`, a tenant of the platform database or an open move names it, or the database cannot be looked at: the migrator credential does not open (or is missing although the database was migrated once), the database says another id or is a platform database, it holds a tenant, the host does not show the same database, or another database in use is served by it. A database holds no tenant when every row of `hosting.tenants` is `moved`, or `restored` in a restored copy, or belongs to a deleted workspace of which nothing is left. A creation that stopped before its credentials were stored is looked at as the owner of what the host holds, and refused when that is in use or was made for another row. One that stopped during its migrations is finished first: with the same `pnpm db:create` command while it is `preparing`, or with `pnpm db:migrate --database <id>` once it is `disabled` (`db:create` refuses the id then; a `retired` one is set `disabled` again first). A refusal that says a project cannot be looked into: nothing was dropped; look at the project in the host's console before anything else.
 
 **What goes.** The command looks at the database in the same run, then drops it at its host and deletes its credentials and version record; the row stays `retired` with `removed_ref`. A second removal says "was removed before" and asks the host for nothing. For the host `postgres` nothing is dropped: the database, its login roles and its server are removed at the host, by hand.
 
 **A removal that stopped.** Run the same command again. While the removal mark stands, `pnpm db:databases set` refuses another state, host or reference. A later run that finds for certain that the database is not to be dropped (in use by another platform, another id, name or owner, tenants on it, a creation that got further) refuses and takes the mark out, so `set` works again; a run that could not look leaves it. The older words "a removal that has begun can only be finished" hold only that far.
 
 **A project deleted by hand.** `pnpm db:create --remove <id> --confirm <id> --project-gone <project id>` is your word that the project is gone. It is refused while the host still shows the project or the migrator credential still opens a database, and when the id is not the stored one. When the project was deleted before the first removal and the credential is stored, the plain command answers that the database "could not be looked at, so nothing was dropped", with a login code, and does not name `--project-gone`: that is the way.
+
+## A database is lost while a workspace moves
+
+For a database that will not come back, or that somebody else can reach, while a move of a workspace still names it. One that is only away for some hours needs nothing: the move waits and goes on by itself. `pnpm db:move list --open` shows each open move with its `from`, its `to` and its `state`; note the move's id.
+
+**The new database is lost before the switch** (`state` is `scheduled`, `copying`, `ready`, `read_only` or `verifying`). The workspace lives in its old database, and no row of it is lost. In this order:
+
+1. `pnpm db:databases set --id <new database> --state disabled`, or the same on the staff page. It is allowed while the move is open. From then on no new batch is copied there; one that is on its way is still written, at most one for each connection, and a window that is open just then goes on to its end and is given up before the switch. Migrations and the commands over all databases leave the database out. One whose address stands in variables (`..._TENANT_DATABASE_URL_<ID>`) is still visited: take those variables out everywhere. Answers it `DATABASE_IN_USE` ("still serves tenants"), other workspaces live in that database: leave this step out, step 2 does not need it, and treat the loss of that database as an incident of its own ("Restore a backup or a point in time").
+2. `pnpm db:move abort --id <move>`. A `scheduled` move ends at once. Of any other one the workspace can save again first, if it could not; then the copy is removed. A database that answers is emptied and the move is over: go on with "Retire and remove a database". One that does not answer makes the command end with an error of the connection. That is expected: the workspace works, and the wish to end the move is stored.
+3. Only when it did not answer and will not come back: `pnpm db:move end-lost` (below).
+4. Change or withdraw the passwords of the database at its host. Not before step 2 when it still answers, because the copy is removed with them.
+
+**While `state` is `switching`** (seconds, as a rule) a move cannot be given up by hand. When the new database is lost at that moment, the run opens the old one again by itself and the move is `ready`, as long as it had not asked the new one to open yet; then go on as above. Once it had, nobody can tell whether the new database is open: the workspace stays read-only and the run tries until the database answers (`pnpm db:move list --open` keeps saying `switching`, `error=connection_lost`). A database that answers and is not open yet is compared again before the workspace goes there. When it will not answer again, do step 1 and then `pnpm db:move end-lost` (below); it opens the old database.
+
+**The new database comes back from a backup.** It is not the one that went away, even with the same address: what was copied or compared since that moment is not in it. In `switching` nothing has to be done for that, also when the backup says that the workspace is served there, and before it nothing as long as the move shows no `error=not_hosted`: `pnpm db:move run --id <move>` copies the last changes and compares every row again before the workspace goes there, which takes longer than the announced minutes when much is missing, or it gives the window up. With `error=target_restored` it came back from before the copy began: the workspace works on its old database, `--watch` leaves the move alone, and the right thing is `pnpm db:move abort --id <move>` and a new schedule, so that the copy is made while people work. With `error=not_hosted` the backup says something else of the workspace than the move expects, and no run ends that by itself; with `state` `read_only` or `verifying` the workspace **stays read-only** meanwhile. Run `pnpm db:move abort --id <move>` at once. When the abort answers `not_hosted` too, the backup is of an earlier stay of the workspace there or of a restored copy: when no other workspace lives in that database, set it `disabled` and end the move with `pnpm db:move end-lost` and `--although-it-answers` (below), which gives the database up for good; else it is work for Claude Code (finding TS6D-F6). After the switch it is the workspace's own database (below).
+
+**The old database is lost after the switch, before the cleaning** (`state` is `switched` or `cleaning`). The workspace lives in the new database, and only its old copy is lost; there is nothing to give up. Set the old database `disabled` as in step 1, then `pnpm db:move end-lost`. The old, shared database usually holds other workspaces: then it cannot be `disabled` (`DATABASE_IN_USE`), its loss is an incident of its own, and this move waits until they live elsewhere. When it was lost within minutes of the switch and the move stays open for now, run `pnpm jobs:rebuild --tenant <workspace id>` and the same with `--staff`, so that waiting background work is found in the new database; twice does no harm. `end-lost` does it by itself when no run has done it.
+
+**The new database is lost after the switch.** It is then the workspace's own database and cannot be disabled: "Restore a backup or a point in time". Until it is back the old copy stays whole, however long that takes: the cleaning asks the new database first, and the move stays `switched` while that does not answer. The old copy holds what there was at the switch and nothing later, and nobody is served from it.
+
+**End the move of a database that is lost for good.** Your word that it will not come back; there is no way back from it:
+
+```
+pnpm db:move end-lost --id <move> --database <lost database> --confirm <lost database>
+```
+
+The command connects to the lost database once. One that answers is refused, because an abort that only had to wait (`copy_running`, `archive_run_open`) ends by itself with `pnpm db:move run --id <move>`. Add `--although-it-answers` when it is given up all the same: one that somebody else can reach. The same option is needed when it could not be asked, because this environment has no address of it (its variables were taken out) or because it answered with an error, a refused login for example. One try is no proof: a database that sleeps, or a network that fails at that moment, looks as silent as a lost one, so what counts is your own knowledge that it will not come back.
+
+Stop every run of this move first, `pnpm db:move run --watch` too; start the watch again afterwards. While one is at work the command answers that another runner has the move. What it does:
+
+- Before the switch, and in `switching`: the workspace works on its old database, and the move is `aborted`. That database has to answer.
+- After the switch: the move is `done`. The new database has to answer and serve the workspace. When the waiting background work was not written there yet, the command needs the addresses of the client and the admin too, as `pnpm db:move run` does, and names the one that is missing.
+- Nothing of the lost database is read or emptied. It is marked as lost (`lost_at`), and from then on nobody brings it back into service, whatever it answers one day: it stays `disabled` or becomes `retired`. `pnpm db:databases list` shows `lost=<time>` beside its state; the staff page says that the database is not ready.
+- The staff audit gets a line for the database and one for the move (`db:move:end-lost`).
+
+It is refused, with a sentence that says why, for a database that is not `disabled`; for the one the workspace lives in; for a move that is over; before the switch for one that is not given up (step 2); and when the registry sends the workspace elsewhere than the state of the move says. A command that was cut off is simply run again.
+
+Afterwards set the database `retired` and remove it ("Retire and remove a database"). The removal looks into the database, so for one that does not answer: delete the project at its host by hand, then run the removal with `--project-gone <project id>`. Do the same with one that answers again after all: it may still hold rows of the workspace, so the removal refuses to drop it ("still holds tenants"). A database of the host `postgres` has no project: remove it at its host; its row stays `retired`.
+
+**What stays.** Until the command has ended it, the move of a lost database is open, and its row is not to be changed by hand. As long as it is open:
+
+- the workspace cannot be moved again, deleted or restored to a past moment (`move_open`; a deletion asked for after the switch waits), so an erasure of the workspace waits with it;
+- neither database of the move can be `retired`, so neither can be removed with `pnpm db:create --remove`;
+- the alert `database_move_failed` stays open for it;
+- and when it was lost before the switch: `pnpm db:online` refuses every new step, **for the whole platform**; `pnpm db:logs switch`, `pnpm db:storage revert` and the configuration commands leave this workspace out; changes to the tables of its own record types wait; no month of old audit rows is archived or dropped in either database.
+
+What stays after it: the rows of the workspace in the lost database. Nobody is served from there, and nothing in the product can erase them: they go when its project, its disks and its backups are deleted at the host. When people asked for an erasure since, that deletion is part of it.
+
+When the database answers again before you gave your word, run `pnpm db:move run --id <move>`: it ends the abort or the cleaning, also while the database is `disabled`. A cleaning that answers `archive_run_open` waits for an archive run of that database, which goes on only once it is enabled again ("A database that was disabled and is wanted again").
+
+**What the old copy holds.** What people save, and what is erased of them, after the switch is saved and erased in the new database only. The data of a person erased since, their personal pages among it, stands in the old copy until the cleaning: seven days after the switch, or as many as `--keep-days` said.
 
 ## Set up the standby
 
@@ -4786,7 +4859,7 @@ rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of
 
 ## Delete a tenant (track T11F)
 
-Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`). **A tenant with posted financial documents** answers `CONFLICT` `posted_documents` with their number in `fields`: ask again with `confirmPostedDocuments` set to that number (in the dialog: tick the box). When its database cannot say how many there are, the answer is `posted_unreadable` and nothing is asked for: see why the database does not answer. A queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first), a move to another database that has not switched yet (`move_open`: `pnpm db:move run --id <move>` gives it up at once, because the workspace is closed, and `pnpm db:move run --watch` does so by itself once the copy of the move is due, 24 hours before its window unless `--lead-hours` says otherwise, or under way; then ask again) and a running deletion (`operation_open`). A move that has switched is waited for: the deletion says `waiting: move_open` in its progress, and that same command removes the old copy, now and not after seven days. **A tenant with posted financial documents** answers `CONFLICT` `posted_documents` with their number in `fields`: ask again with `confirmPostedDocuments` set to that number (in the dialog: tick the box). When its database cannot say how many there are, the answer is `posted_unreadable` and nothing is asked for: see why the database does not answer. A queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
 
 **What each phase does** (`progress.phase` of the operation):
 
@@ -4906,6 +4979,8 @@ await (await fetch('/api/rpc/tenants/delete', { method: 'POST', headers: { 'cont
 
 The reason counts for that one request. It stands in the staff audit row of `tenants.delete` with the number (written before anything runs, so also when the deletion fails later) and in the notes in the bundles; the row of the operation in `platform.tenant_operations` keeps it too, in `cursor`, which no page and no procedure shows; `progress.documentFilesLost` and `lost` in the certificate count the files; on a deletion that failed without `progress.removalStartedAt` that number only says what its bundles were written without: nothing was given up. When the deletion fails or is asked for again, give both again: without them a lost file stops the deletion as before, also one that had been waiting and is taken over. It does not help with `no_file_store`, `documents_incomplete` or a file storage that does not answer (the deletion is tried again, then fails with the code of the error).
 
+Beside a move of the tenant to another database: before the switch the request is refused with `move_open`, and nothing of it is kept, neither the reason nor a deletion; give the reason and the number again when the move has ended. After the switch the request stands with its reason, the deletion waits until the old copy is gone, and the reason still counts for it.
+
 **Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them. So no account gets a feature that posts (track T15I) before both show a release that has `packages/server-admin/src/lifecycle/documents.ts`.
 
 **The books after a restore.** A deletion locks no period: it ends the tenant's writes in the database instead ("A deleted workspace put back" below), so nothing has to be unlocked afterwards. The other way round needs a look. "Restore one tenant to a past moment" never touches the period locks, so those that a half-done deletion had already removed do not come back with the rows, and every period is open then. Before anybody posts in such a workspace again, read the locks in its audit log (the kept file of it, for what the deletion had removed) and set them again with `finance.periods.lock`, as in "Reopen a locked period". When a whole database is put back from a backup the locks are those of that moment.
@@ -4942,7 +5017,7 @@ A restored database, a nightly copy and a standby that was behind hold the publi
    pnpm portal:end-links --database main --confirm <host>/<database> --staff <email>
    ```
 
-   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended.
+   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended. A workspace in the window of a move to another database is `refused` and counts as failed: its links are still open. Wait until the move has ended, or undo it, and run the command again, for the database the workspace then lives in.
 4. Do steps 2 and 3 for every tenant database (`--database <id>`); the second line of the output names all that hold workspaces. If a workspace was being moved between two databases at the restored moment, finish or undo that move first: until then its links stand in both, and the command ends only those of the database the platform names for it. Go on only when each ended with exit 0 and step 2 counts 0 links.
 5. Tell the companies the command named that shared addresses must be made anew.
 
@@ -5030,7 +5105,7 @@ Audit months that ended more than 13 months ago are archived. The lifecycle tick
 
 | Line after `archive <part>:` (exit 1) | Meaning | What to do |
 | --- | --- | --- |
-| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month |
+| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month. Until then the cleaning (or the abort) of a tenant's move whose rows that run has counted waits too, with `archive_run_open` |
 | `not dropped: its files could not be looked for (<reason>)` | the store did not answer: a wrong key or bucket (`403`, `NoSuchBucket`), or it is away; the run stays `copied` | repair the access; the next run drops the month |
 | `refused archive_file_missing (<file> is not in the ops store)`, or `(no file with the <n> rows of tenant <id> is registered)` | the month is whole in the database, a file of it is not where it should be; the run is `failed` | check first that the bucket is the one the admin app writes to, and find out what removed the file; then `--retry-archive` as in step 4 below |
 | `refused archive_file_size (<file> has <n> bytes in the ops store, <m> are registered)` | the file is not the one that was written | the same |

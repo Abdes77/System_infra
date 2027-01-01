@@ -7,14 +7,7 @@
 // totals day by day. It begins nothing new after 5 seconds. A full batch is `again`: the units
 // written are not found a second time. When only totals are left, the next run has to know where to
 // go on, so a change queues this job with the place in its payload.
-import {
-  type Change,
-  commitChange,
-  type Json,
-  TenantBusyError,
-  type TenantDb,
-  TenantNotFoundError,
-} from '@erp/db';
+import { type Change, commitChange, type Json, type TenantDb, TenantNotFoundError } from '@erp/db';
 import {
   defineJob,
   defineSchedule,
@@ -23,6 +16,7 @@ import {
   jobByName,
   jobEvent,
 } from '@erp/jobs';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import type { UnitFigure, UnitResult, UnitRow } from './contract.ts';
 import { AutomationFault, logFault, timeLimit } from './memory.ts';
 import { type RegisteredAutomation, registeredAutomations } from './registry.ts';
@@ -251,7 +245,7 @@ export async function automationsResultsRun(
         if ((await writeFigures(ctx, automation, now)) === RESULTS_BATCH) full = true;
       } catch (error) {
         // These concern the whole tenant, and the runner has its own way with them.
-        if (error instanceof TenantBusyError || error instanceof TenantNotFoundError) throw error;
+        if (waitsForDatabase(error) || error instanceof TenantNotFoundError) throw error;
         ctx.signal.throwIfAborted();
         logFault('results_failed', { key, tenantId: ctx.tenantId }, error);
         failed = true;

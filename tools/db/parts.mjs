@@ -11,7 +11,8 @@
 // After the parts of every database it finishes the archive runs of old audit months
 // (`finishArchiveRuns`, T11FS09): the month the lifecycle tick copied into retained files is
 // dropped when those hold exactly its rows, with one line per run; a refusal leaves the part as it
-// is and makes the command exit 1 at its end, so the schedule shows it. Before it drops a month it
+// is and makes the command exit 1 at its end, so the schedule shows it. A run whose database a tenant
+// is moving from or to waits, and the next command looks again. Before it drops a month it
 // looks for the month's files in the ops store: OPS_S3_BUCKET (with OPS_S3_REGION and the AWS key,
 // as the admin app has them), or locally the folder OPS_DIR. With neither set, or when the store does
 // not answer, the month stays copied, the line says why and the command exits 1; the parts are made
@@ -104,6 +105,7 @@ export function formatActions(databaseId, rows) {
 
 const WAITS = {
   deletion: 'waits for a deletion',
+  move: 'waits for the move of a tenant from or to this database',
   lock: 'waits for a lock',
   other_run: 'waits for another run',
 };

@@ -3065,6 +3065,7 @@
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again.",
         "not_closed": "The tenant was not deleted: someone opened it again. If it had subscriptions at Stripe, they may be cancelled by now: look there.",
         "operation_open": "This tenant is being deleted already. That goes on by itself.",
+        "move_open": "The tenant was not deleted: it is being moved to another database. Cancel that move, or wait until it has switched or ended, then delete the tenant again.",
         "restore_open": "The tenant was not deleted: its data is being restored. Delete it when that is done.",
         "stripe_cancel_failed": "Nothing was deleted: Stripe did not cancel the subscription {{subscription}}. Cancel it at Stripe, then delete the tenant again.",
         "tenant_gone": "This tenant is deleted already."
@@ -3647,11 +3648,15 @@
       },
       "databases.read": {
         "label": "Read databases",
-        "description": "See the tenant databases with their state, limits, size and schema version."
+        "description": "See the tenant databases with their state, limits, size and schema version, and the moves of tenants between them: their state, window and progress."
       },
       "databases.manage": {
         "label": "Manage databases",
         "description": "Change the state, the limits and the note of a tenant database."
+      },
+      "databases.move": {
+        "label": "Move tenants between databases",
+        "description": "Schedule, reschedule and cancel the move of a tenant to another database. The tenant is read-only for a few minutes during a move."
       },
       "recordTypeMoves.read": {
         "label": "See large record types",
@@ -5115,6 +5120,7 @@
         "feature_off": "Restoring is not allowed for this customer.",
         "invalid_id": "The address of this page names no customer. Open the customer again from the list.",
         "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Ask for the preview in the console of that region.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Nothing was changed. Ask for the preview again when it has ended.",
         "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
         "forbidden": "Nothing was changed: your role may not do this. Ask a colleague who may.",
         "not_found": "Nothing was changed: this customer no longer exists. Open the list of customers again.",
@@ -5352,7 +5358,9 @@
         "deleted_review_required": "A file was taken off its record after the preview and would come back. Make a new preview, read it and start again.",
         "delete_rules_waiting": "Records are still being deleted together with one that stays deleted. Wait some minutes, make a new preview and start again. If it fails again, look under Operations at the failed jobs of this customer.",
         "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Begin again when the export has ended.",
-        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more."
+        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Begin again when it has ended.",
+        "moved_since": "This customer's data was moved to another database after that moment, and its present database holds nothing of it from before. Choose a moment after the move, or ask the platform's operator."
       },
       "command": "The operator runs this command, with their own email address:",
       "readAgain": "Read again",
@@ -5444,6 +5452,7 @@
         "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Nothing was changed. Wait until the export has ended, or cancel the export, then start again. Do not cancel the deletion of a closed customer for this: the platform's operator can put it off.",
         "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
         "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Start the restore in the console of that region.",
+        "move_open": "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Nothing was changed. When it has ended, ask for a new preview and start from it.",
         "signed_out": "Nothing was changed: you are no longer signed in. Sign in and try again.",
         "tenant_moving": "This customer's data is being moved, so nothing was begun. Try again when that is done.",
         "rate_limited": "Nothing was changed: too many requests came in a short time. Wait a minute and try again.",
@@ -9035,6 +9044,9 @@
         "status": "Show the recalculation status",
         "retry": "Retry a failed recalculation"
       },
+      "hosting": {
+        "notice": "Show announced maintenance"
+      },
       "inbox": {
         "ai": {
           "settings": {
@@ -10795,6 +10807,14 @@
         "markdown": "Text",
         "tone": "Tone"
       }
+    }
+  },
+  "hosting": {
+    "notice": {
+      "before_one": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minute.",
+      "before_other": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for about {{count}} minutes.",
+      "beforeUnmeasured": "Planned maintenance on {{date}} at {{time}}: this workspace will be read-only for a few minutes.",
+      "during": "This workspace is being moved. You can read everything; saving is paused for a few minutes."
     }
   },
   "workflowEditor": {

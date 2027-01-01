@@ -406,6 +406,14 @@ describe('phasesOfRestore', () => {
       'deletion_begun',
       'A deletion of this customer has begun to remove its data, so nothing can be restored any more.',
     ],
+    [
+      'move_open',
+      "This customer's data is being moved to another database, or was moved a moment ago. A move is open until its old copy is removed, seven days after the switch. Begin again when it has ended.",
+    ],
+    [
+      'moved_since',
+      "This customer's data was moved to another database after that moment, and its present database holds nothing of it from before. Choose a moment after the move, or ask the platform's operator.",
+    ],
     ['brand_new:x', 'The restore stopped with the code brand_new:x.'],
     ['constructor', 'The restore stopped with the code constructor.'],
   ])('says why it failed: %s', (errorCode, sentence) => {

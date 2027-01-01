@@ -17,10 +17,12 @@
 //   tsx tools/money/default-entities.ts --tenant <id> [--target dev|test|...]
 //
 // prints what it did (created, made default, or already there); exits 2 with the usage on an
-// unknown argument, 1 when the tenant failed.
+// unknown argument, 1 when the tenant failed or is in the window of a move, which refuses it
+// (packages/db/src/move-guard.ts). The online step needs no such look: `pnpm db:online` keeps moves out.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import type { Actor, Json, OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
+import { WINDOW_STATES, withToolLocks } from '../../packages/db/src/move-guard.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import {
   ensureDefaultEntity,
@@ -181,20 +183,27 @@ export async function repairTenant(
   return { outcome, entity };
 }
 
-/** Runs the command; resolves to the exit code. */
+/** Runs the command; resolves to the exit code. `lockMs`: how long to try for the tenant's lock (tests). */
 export async function runRepair(
-  command: RepairCommand,
+  { tenantId, target }: RepairCommand,
   log: (line: string) => void = (line) => console.log(line),
-  env: Env = commandEnv(command.target),
+  env: Env = commandEnv(target),
+  { lockMs }: { lockMs?: number } = {},
 ): Promise<number> {
+  let done: string | undefined;
   try {
-    const { outcome, entity } = await repairTenant(command.tenantId, env);
-    log(
-      `${command.tenantId}: default entity ${outcome} (${entity.code}, ${entity.baseCurrency}, id ${entity.id})`,
+    const { refused } = await withToolLocks(env, { refusing: WINDOW_STATES, lockMs }, (guarded) =>
+      guarded(tenantId, async () => {
+        const { outcome, entity } = await repairTenant(tenantId, env);
+        done = `${tenantId}: default entity ${outcome} (${entity.code}, ${entity.baseCurrency}, id ${entity.id})`;
+      }),
     );
-    return 0;
+    log(refused ? `${tenantId}: refused: ${refused.reason}` : (done as string));
+    return refused ? 1 : 0;
   } catch (error) {
-    log(`${command.tenantId}: FAILED, nothing written: ${reasonOf(error)}`);
+    const how =
+      done === undefined ? `${tenantId}: FAILED, nothing written` : `${done}; FAILED after it`;
+    log(`${how}: ${reasonOf(error)}`);
     return 1;
   }
 }

@@ -34,6 +34,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'advertising.money',
   'databases.read',
   'databases.manage',
+  'databases.move',
   'intake.profiles',
   'payments.refunds',
   'automations.read',

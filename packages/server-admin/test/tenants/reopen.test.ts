@@ -684,6 +684,44 @@ describe('tenants.reopen and the deletion', () => {
     expect(cleaned).toEqual([op.id]);
   });
 
+  // A deletion that waits for a move of the tenant to another database, or for refunds, is `queued`
+  // past its `check` and has not begun before its line (track TS6D, TS6DS11b). A retained file it has
+  // half written is removed by its cleanup only, which the tick runs for an ended one with a lease.
+  it.each([
+    ['check', false],
+    ['retain', true],
+    ['documents', true],
+    ['objects', true],
+  ] as const)(
+    'a deletion that waits in %s, before its line, is ended (the tick cleans up after it: %s)',
+    async (phase, owed) => {
+      const t = await closed();
+      const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+      await sql(
+        `update platform.tenant_operations
+            set cursor = jsonb_build_object('phase', $2::text), not_before = now() + interval '1 hour'
+          where id = $1::uuid`,
+        [op.id, phase],
+      );
+      expect(await started(t.tenantId)).toBe(false);
+      expect((await reopen(t.tenantId)).status).toBe(200);
+      expect(await deletions(t.tenantId)).toMatchObject([{ id: op.id, ...ended }]);
+      const cleaned: string[] = [];
+      const cleanup = async (operation: { id: string }) => void cleaned.push(operation.id);
+      await runLifecycleTick({
+        budgetMs: 20_000,
+        now: new Date(Date.now() + 60_000),
+        seams: {
+          tenantIds: [t.tenantId],
+          runners: { delete: { run: async () => ({ more: true }), cleanup } },
+          hourly: {},
+          perTick: [],
+        },
+      });
+      expect(cleaned).toEqual(owed ? [op.id] : []);
+    },
+  );
+
   it('a deletion that would begin to remove waits for the opening under way, and then stops', async () => {
     const t = await closed();
     const file = upload(t.tenantId);

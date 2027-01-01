@@ -18,6 +18,14 @@ export const targets = {
 
 export const kpiIds = Object.keys(targets);
 
+// The readings of `pnpm kpi:move` (tools/kpi/move.mjs). Not among `targets`: that is the list of the
+// product's own KPIs, each of which `kpi.json` must hold (validate.mjs, tools/checks/report.mjs).
+export const moveTargets = {
+  KDB5: '0 differing rows, 0 lost or wrong writes; other tenants unchanged but for their own writes',
+  KDB6: 'read-only window <= 300 s for 1,000,000 records (fewer: max(60, 300 x n / 1,000,000) s)',
+  KDB7: '0 failed of >= 5000 requests of other tenants; 0 failed reads of the moving one, writes refused only in the window',
+};
+
 // Both log tables of a database (the flag `logs` of `lifecycle.settings` decides which one a save
 // writes; a fresh database, such as a KPI command's own, writes the new ones; track T11A): the audit
 // rows of the new table and the rows of the old table without a twin in it, and the outbox rows of

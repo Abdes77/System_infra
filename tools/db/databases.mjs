@@ -263,6 +263,7 @@ export function formatDatabaseList(rows) {
       `host=${r.host}`,
       `region=${r.region}`,
       `state=${r.state}`,
+      ...(r.lostAt ? [`lost=${r.lostAt.toISOString()}`] : []),
       `accepting=${r.acceptsNew ? 'yes' : 'no'}`,
       `max_tenants=${r.maxTenants}`,
       `max_bytes=${r.maxBytes}`,

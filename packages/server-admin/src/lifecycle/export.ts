@@ -9,7 +9,8 @@
 //             branch made for the export when `exportSourceFor` of the tenant's database says
 //             `branch` (the phase answers `more` while the branch is not ready), else the live
 //             tenant database in pages (`liveSource`). It fixes the export's time, its key and
-//             the list of tables; the manifest's `snapshot` says which source it was.
+//             the list of tables; the manifest's `snapshot` says which source it was. A source
+//             keeps the id of the database it reads in its state.
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
@@ -52,8 +53,17 @@
 //
 // A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
 // serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
-// tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+// tenant that has begun (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
+//
+// A tenant that moves to another database meanwhile (TS6DS06c): a branch is a whole copy of its
+// moment and is read to the end. An export of the live database would hold pages of two databases,
+// so its state's database id is compared with the tenant's at the start of every slice and again
+// before the manifest; when it differs, the partial file is removed and the export begins again
+// from `source` (`progress.restarted` says `moved`). For MOVE_SETTLE_MS after a switch a process may
+// read the old database by the route it keeps, which no comparison of ids shows: until then an
+// export of the live database opens nothing and waits, `queued` again with `progress.waiting`
+// `move_open`, also one that begins again (TS6DS06e). A move that has not switched holds up nothing.
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
@@ -74,6 +84,7 @@ import { exportSource } from './branch.ts';
 import { withoutRestoreRun } from './delete.ts';
 import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
+import { switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   type ClaimedOperation,
   deletionRunning,
@@ -390,7 +401,8 @@ export interface ExportSource {
    * Makes the source ready, from the state it kept (`{}` at first): `ready` with the state the
    * other calls get (and the manifest's `snapshot` when the source chose it per operation, else
    * `snapshot` of the source), or `more` with the state to keep when it is not ready yet (the
-   * tick asks again at its next slice).
+   * tick asks again at its next slice), or `wait` with the time before which nothing may be read,
+   * when nothing was opened (the operation goes back to the queue until then).
    */
   open(
     operation: ClaimedOperation,
@@ -399,6 +411,7 @@ export interface ExportSource {
   ): Promise<
     | { ready: Record<string, unknown>; snapshot?: ExportSnapshot }
     | { more: Record<string, unknown> }
+    | { wait: Date }
   >;
   /** The tenant database the rows are read from (read only). */
   tenantDb(tenantId: string, state: Record<string, unknown>): Pick<TenantDb, 'read'>;
@@ -413,8 +426,12 @@ export interface ExportSource {
 /** The live tenant database: pages of the tables phase, each its own read transaction. */
 export const liveSource: ExportSource = {
   snapshot: 'live',
-  async open() {
-    return { ready: {} };
+  async open(operation, ctx) {
+    // The id first (`switchSettlesAt`).
+    const tenant = await tenantOf(operation.tenantId);
+    const wait = await switchSettlesAt(operation.tenantId, ctx.now);
+    if (wait) return { wait };
+    return { ready: { kind: 'live', databaseId: tenant?.databaseId ?? null } };
   },
   tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),
   async close() {},
@@ -464,6 +481,8 @@ interface ExportCursor {
   counts: Record<string, number>;
   /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
   entries: Record<string, number>;
+  /** Set once the export began again because its tenant moved to another database. */
+  restarted?: 'moved';
   /** Of the `file_objects` entries, those whose file was not `clean`, by status. */
   notClean: Record<string, number>;
 }
@@ -486,6 +505,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
     files: c.files ?? { part: 'files', after: null },
     counts: c.counts ?? {},
     entries: c.entries ?? {},
+    ...(c.restarted === 'moved' ? { restarted: c.restarted } : {}),
     notClean: c.notClean ?? {},
   };
 }
@@ -513,22 +533,51 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
     rows: sumOf(tenantRows.map(([, n]) => n)),
     files: (c.entries.files ?? 0) + (c.entries.file_objects ?? 0),
     bytes: c.writer?.bytes ?? 0,
+    ...(c.restarted ? { restarted: c.restarted } : {}),
   };
 }
 
 /** The tenant row the export checks at every slice; null when it is gone. */
-async function tenantOf(tenantId: string): Promise<{ subdomain: string; region: string } | null> {
+async function tenantOf(
+  tenantId: string,
+): Promise<{ subdomain: string; region: string; databaseId: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string; region: string }>(
-    'select subdomain, region from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{
+    subdomain: string;
+    region: string;
+    databaseId: string;
+  }>(
+    'select subdomain, region, database_id as "databaseId" from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
 }
 
+/**
+ * Whether the export reads the live database (its state then names it) and the tenant lives in
+ * another one now. `tenant` is read from the platform, never from a route a process keeps.
+ */
+const movedAway = (c: ExportCursor, tenant: { databaseId: string }): boolean =>
+  c.source.kind === 'live' && c.source.databaseId !== tenant.databaseId;
+
 /** The ops store key of an export operation. */
 export const exportKeyOf = (operation: Pick<Operation, 'id' | 'tenantId'>): string =>
   exportKey(operation.tenantId.toLowerCase(), operation.id.toLowerCase());
+
+/**
+ * Removes what an unfinished export left of its file: every upload of the key (the cursor's and
+ * any a holder that died started), the pending object and a file whose finish completed before the
+ * end was written.
+ */
+async function removeFile(
+  store: OpsStore,
+  operation: Pick<Operation, 'id' | 'tenantId'>,
+): Promise<void> {
+  const key = exportKeyOf(operation);
+  if (store.kind === 's3') await store.abortOtherUploads(key, null);
+  await store.remove(`${key}${PENDING_SUFFIX}`);
+  await store.remove(key);
+}
 
 /** Test seams of the runner; every one defaults to the real thing. */
 export interface ExportRunnerOptions {
@@ -646,6 +695,19 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     const shapes = new Map<string, TableShape>();
     // The lines of the entry being made; its memory serves every entry of the slice.
     const entry = new LineBuffer();
+    /** Gives up the partial file and sets the export back to `source`: its tenant moved. */
+    const beginAgain = async (): Promise<void> => {
+      // First the proof that this holder still has the operation: another one may have begun again.
+      await save();
+      await removeFile(store, operation);
+      await source.close(tenantId, c.source, operation.id);
+      writer = null;
+      shapes.clear();
+      Object.assign(c, cursorOf({}), { restarted: 'moved' });
+      await save();
+    };
+    // In `finish` the manifest is written: every row was read before the last comparison.
+    if (c.phase !== 'finish' && movedAway(c, tenant)) await beginAgain();
 
     for (;;) {
       if (!room()) return { more: true };
@@ -662,6 +724,13 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             c.source = opened.more;
             await save();
             return { more: true };
+          }
+          if ('wait' in opened) {
+            await ctx.checkpoint(c as unknown as Record<string, unknown>, {
+              ...progressOf(c),
+              waiting: WAITING_FOR_MOVE,
+            });
+            return { wait: opened.wait };
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;
@@ -836,6 +905,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           break;
         }
         case 'manifest': {
+          const now = await tenantOf(tenantId);
+          if (!now) return { failed: 'tenant_gone' };
+          if (movedAway(c, now)) {
+            await beginAgain();
+            break;
+          }
           const manifest = {
             format: EXPORT_FORMAT,
             tenantId,
@@ -896,12 +971,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     try {
       const store = storeOf();
       if (store && UUID.test(operation.tenantId)) {
-        const key = exportKeyOf(operation);
-        // Every unfinished upload of the key (the cursor's and any a holder that died started),
-        // the pending object and a file whose finish completed before the end was written.
-        if (store.kind === 's3') await store.abortOtherUploads(key, null);
-        await store.remove(`${key}${PENDING_SUFFIX}`);
-        await store.remove(key);
+        await removeFile(store, operation);
       }
     } finally {
       // Also when the store fails: a cleanup is not tried again, and the branch is a copy of the

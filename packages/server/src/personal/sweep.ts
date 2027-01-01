@@ -12,15 +12,10 @@
 // - A run goes on in a next one (`again`) only when that one has less to do: this run finished
 //   somebody, or a part wrote something and has more.
 import { PERSONAL_LIMITS } from '@erp/config';
-import {
-  ownRows,
-  type PersonalUser,
-  platformApi,
-  TenantBusyError,
-  type TenantWriteTx,
-} from '@erp/db';
+import { ownRows, type PersonalUser, platformApi, type TenantWriteTx } from '@erp/db';
 import { type JobContext, type JobResult, reportableError } from '@erp/jobs';
 import { tenantMember } from '../auth/members.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
 import { personalBatch } from './batch.ts';
 import { forgetBatches } from './forget.ts';
@@ -91,8 +86,11 @@ async function noteGone({ ctx }: Run, who: PersonalUser, since: Date | null): Pr
 
 /** Notes a failure that is passed over; one that ends the whole run is thrown on. */
 function noteFailure(run: Run, place: string, error: unknown): void {
-  // A run that was cut off may write nothing more; a tenant without a free place waits its turn.
-  if (run.ctx.signal.aborted || error instanceof TenantBusyError) throw error;
+  // A run that was cut off may write nothing more; a tenant without a free place, or one that is
+  // being moved (docs/design/part-30.md 2.21), waits its turn.
+  if (run.ctx.signal.aborted || waitsForDatabase(error)) {
+    throw error;
+  }
   run.failures.add(`${place}: ${reportableError(error, '').name}`);
 }
 

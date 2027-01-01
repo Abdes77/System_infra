@@ -14,6 +14,7 @@ import {
 } from '@erp/automations';
 import { type Change, commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import type { PickedVersion, UnitOutcome } from './contract.ts';
 import { contentSha256 } from './hash.ts';
@@ -223,7 +224,8 @@ class UnitRun {
       try {
         day = await commitChange(db, change);
       } catch (error) {
-        if (tries === 0) throw error;
+        // A move is not over in a moment, and nobody may wait for it here. The log line has its code.
+        if (tries === 0 || hostingRefusal(error)) throw error;
       }
     }
     await putTotals(db, key, day);

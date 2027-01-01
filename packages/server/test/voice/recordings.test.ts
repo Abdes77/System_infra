@@ -7,6 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectStoreError, objectStore } from '../../src/adapters/object-store.ts';
 import { type SpeechAdapter, SpeechUnavailableError } from '../../src/adapters/speech.ts';
@@ -385,6 +386,24 @@ describe('removing', () => {
     }
     expect(seam.removed).toEqual([]);
     expect(await whatIsLeft(ws.tenantId, writing)).toEqual({ ...WHOLE, file: 'uploading' });
+  });
+
+  it('while the workspace is moving: refused before the sound goes, and removed afterwards', async () => {
+    const r = await seedRecording(ws.tenantId, me.userId);
+    const setHosting = (state: 'read_only' | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [ws.tenantId, state]),
+      );
+    await setHosting('read_only');
+    try {
+      const res = await remove(r.id);
+      expect([res.status, res.data.code]).toEqual([503, 'TENANT_MOVING']);
+      expect(await whatIsLeft(ws.tenantId, r)).toEqual(WHOLE);
+    } finally {
+      await setHosting(null);
+    }
+    expect((await remove(r.id)).status).toBe(200);
+    expect(await whatIsLeft(ws.tenantId, r)).toEqual(GONE);
   });
 
   it('a store that fails: an error without a word of it, and the recording stays', async () => {

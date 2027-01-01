@@ -158,6 +158,8 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
   it.each([
     ['CONFLICT', { reason: 'no_store', fields: ['op1'] }, 'no_store'],
     ['CONFLICT', { reason: 'restore_open' }, 'restore_open'],
+    // A move to another database that has not switched (TS6DS11b): refused before anything is made.
+    ['CONFLICT', { reason: 'move_open' }, 'move_open'],
     ['CONFLICT', { reason: 'operation_open' }, 'operation_open'],
     ['CONFLICT', { reason: 'not_closed', fields: ['op1'] }, 'not_closed'],
     ['VALIDATION', { issues: [{ path: 'tenantId', code: 'not_closed' }] }, 'not_closed'],

@@ -12,7 +12,8 @@
 // Each register function answers a function that removes what it registered.
 //
 // The built-in guards: `tenant_absent_at` (the snapshot has no `platform.tenants` row of the
-// tenant), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
+// tenant), `moved_since` (the tenant lived in another database at the restore point, or was moved
+// since: the swap asks it again), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
 // platform database or the tenant's), `changed_since:<table>` (a `guard` table whose tenant rows
 // differ between live and snapshot), `records_copying` and `changed_since:storage_state` by
 // layout (the record layout of design part-02 2.15, below) and `replay_missing:<name>`. The
@@ -361,6 +362,44 @@ export async function guardTableRewound(
   return null;
 }
 
+/** The refusal of a restore that would reach back across a move of the tenant between databases. */
+export const MOVED_SINCE = 'moved_since';
+
+/** The database the tenant lived in at the restore point; null when it did not exist then. */
+export async function databaseAtPoint(
+  snapshotPlatform: SqlRunner,
+  tenantId: string,
+): Promise<string | null> {
+  const [row] = await snapshotPlatform.query<{ id: string }>(
+    'select database_id as id from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  return row?.id ?? null;
+}
+
+/**
+ * Whether the tenant was moved between databases after `at` (Q30.57). The past of its present database
+ * then holds none of its rows, or those of an earlier stay, and a swap would put these in the place of
+ * the live ones. Asked of its moves, which also know of one there and back, and of the database it lived
+ * in at the point (`databaseThen`), which also knows of a move whose row is gone.
+ */
+export async function movedSince(
+  livePlatform: SqlRunner,
+  tenantId: string,
+  at: Date,
+  databaseThen: string | null,
+): Promise<boolean> {
+  const [row] = await livePlatform.query<{ moved: boolean }>(
+    `select exists (select 1 from platform.tenant_moves m
+                     where m.tenant_id = $1::uuid and m.switched_at > $2::timestamptz)
+         or exists (select 1 from platform.tenants t
+                     where t.id = $1::uuid and t.database_id <> $3::text) as moved`,
+    [tenantId, at.toISOString(), databaseThen],
+  );
+  // Never read a missing answer as "no".
+  return row?.moved !== false;
+}
+
 /** The refusal of a run whose tenant's records are being moved to the split table. */
 export const RECORDS_COPYING = 'records_copying';
 
@@ -393,7 +432,8 @@ export async function recordLayoutRefusals(live: TenantDb, snapshot: TenantDb): 
 /**
  * The refusals of the check phase, in order: the built-in guards, then the registered ones. Empty
  * when the run may go on. A registered guard that answers something other than codes refuses
- * with `internal`.
+ * with `internal`. After `moved_since` nothing more is asked: the snapshot's database is not the one
+ * the tenant lived in.
  */
 export async function checkRestoreGuards(
   ctx: RestoreGuardContext,
@@ -405,11 +445,14 @@ export async function checkRestoreGuards(
   };
 
   // tenant_absent_at: the tenant did not exist at the restore point.
-  const present = await ctx.snapshotPlatform.query(
-    'select 1 as one from platform.tenants where id = $1::uuid',
-    [ctx.tenantId],
-  );
-  if (present.length === 0) add('tenant_absent_at');
+  const databaseThen = await databaseAtPoint(ctx.snapshotPlatform, ctx.tenantId);
+  if (databaseThen === null) add('tenant_absent_at');
+
+  // moved_since: it lived in another database, or was in another one since.
+  if (await movedSince(ctx.livePlatform, ctx.tenantId, ctx.at, databaseThen)) {
+    add(MOVED_SINCE);
+    return refusals;
+  }
 
   // online_step_since:<id>: done live, not done in the snapshot, per database.
   const schema = opts.metaSchema ?? 'meta';

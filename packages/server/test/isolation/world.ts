@@ -2703,6 +2703,30 @@ function configurePush(): void {
   setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
 }
 
+/**
+ * The row of B in `platform.tenant_moves` (TS6DS12), so that a fingerprint of B compares one: a move
+ * that was given up, its window a year ahead and its notice not sent, so a mark by B's move id shows.
+ * No sweep, tool or runner takes an ended move, and B is free for the open move that a case of
+ * client-functions.test.ts gives it (a tenant has one open move at most). Its target is a retired
+ * database of the suite: it takes no tenant and is on no list.
+ */
+async function plantEndedMove(tenantId: string): Promise<void> {
+  await onHeld('platform', async (c) => {
+    await c.query(
+      `insert into platform.databases (id, region, state, accepts_new)
+       select 'k1_moves', region, 'retired', false from platform.databases where id = 'main'
+       on conflict (id) do nothing`,
+    );
+    await c.query(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ($1::uuid, $2::uuid, 'main', 'k1_moves', 'aborted', now() + interval '1 year',
+               'K1 isolation move')`,
+      [newId(), tenantId],
+    );
+  });
+}
+
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
   configurePush();
@@ -2745,6 +2769,7 @@ export async function createWorld(app: TestApp): Promise<World> {
       manualRate: { day: '2026-01-06', rate: '99' },
     }),
   ]).finally(() => setMockFixtures([]));
+  await plantEndedMove(b.ids.tenantId);
   const [onA, outsider] = await Promise.all([
     signInAs(dualEmail, a.ids.host),
     signInAs(`outsider.k1${run}@example.test`, b.ids.host),
@@ -2967,6 +2992,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
     ],
     'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
+    'platform.tenant_moves': ['x::text', 'platform.tenant_moves x where x.tenant_id = $1::uuid'],
     'platform.experiment_index': [
       'x::text',
       'platform.experiment_index x where x.tenant_id = $1::uuid',

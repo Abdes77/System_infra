@@ -84,6 +84,7 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
+import { waitsForDatabase } from '../../../hosting/waits.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
@@ -246,8 +247,11 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     if (strangers.ids.size > 0) await toldOfStranger(ctx, await ownRecords(ctx), claim, false);
   } catch (error) {
     // The last attempt leaves its lease where staff heard of nothing: the sweep finds it (`deadTurns`).
+    // A run that only has to wait comes again, so it is not the last one.
     const told = () => ctx.db.read((tx) => staffTold(tx, conversationId, 'other_sender'));
-    if (!ctx.lastAttempt || (await told())) await releaseLease(ctx, claim);
+    if (!ctx.lastAttempt || waitsForDatabase(error) || (await told())) {
+      await releaseLease(ctx, claim);
+    }
     throw error;
   }
 
@@ -323,7 +327,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   } catch (error) {
     if (emergency) await emergencyNow(ctx, records, claim, features);
     await cancelledNow(ctx, records, conversationId, meetings.cancelled);
-    await giveUp(ctx, records, claim, cause, features);
+    await giveUp(ctx, records, claim, cause, features, error);
     throw error;
   }
 
@@ -418,7 +422,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     await undoQueued(ctx, conversationId, turnId);
     if (emergency) await emergencyNow(ctx, records, claim, features);
     await cancelledNow(ctx, records, conversationId, cancelled);
-    await giveUp(ctx, records, claim, cause, features, turnId);
+    await giveUp(ctx, records, claim, cause, features, error, turnId);
     throw error;
   }
 }
@@ -694,7 +698,8 @@ async function assessedLeads(
 /**
  * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. `cause`:
  * the model could not answer, so the writer and staff hear of it (`recordFailure`); not when the
- * turn `turnId` that says so is written already (cut off after its change).
+ * turn `turnId` that says so is written already (cut off after its change). `error`: when the run only
+ * has to wait, it comes again then, so it gives back its lease and nothing else, on the last attempt too.
  */
 async function giveUp(
   ctx: JobContext,
@@ -702,16 +707,19 @@ async function giveUp(
   claim: ReplyClaim,
   cause: CannotAnswerCause | null,
   features: readonly string[],
+  error: unknown,
   turnId: string | null = null,
 ): Promise<void> {
   const { conversationId } = claim;
+  const waits = waitsForDatabase(error);
   try {
-    await recordGivenUp(ctx, records, claim, cause, features, turnId);
+    if (waits) await releaseLease(ctx, claim);
+    else await recordGivenUp(ctx, records, claim, cause, features, turnId);
   } catch {
     // The lease runs out by itself, and the sweep finds what the last attempt could not write
     // (`deadTurns`); the queue's failure is what the caller sees.
   }
-  if (!ctx.lastAttempt || !records) return;
+  if (waits || !ctx.lastAttempt || !records) return;
   try {
     // No later attempt sees to a meeting whose notice was not due, or held back.
     await settleMeetings(ctx, records, conversationId, features, { lease: claim.lease });

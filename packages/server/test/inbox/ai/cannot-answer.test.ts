@@ -4,7 +4,7 @@
 // the real reply job (and the send job, where the notice may be withheld) with a scripted model, as
 // in `emergency.test.ts`.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { commitChange, type Json } from '@erp/db';
+import { commitChange, type Json, TenantMovingError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -232,7 +232,7 @@ function writer(): { conversationId: string; from: string } {
   if (!next) throw new Error('raise WRITERS');
   return next;
 }
-const WRITERS = 60;
+const WRITERS = 61;
 
 /** A customer message, staged and stored by the ingest; its conversation. */
 async function inbound(text: string, from = unique('visitor-'), via = channel): Promise<string> {
@@ -480,6 +480,18 @@ describe('the writer gets one safety notice, staff are told why, the message sta
     const { conversationId } = writer();
     await expect(run(conversationId)).rejects.toThrow('the provider is down');
     expect(await stateOf(conversationId)).toMatchObject({ outcomes: [], out: [], told: [] });
+  });
+
+  it('a last attempt the database lets wait is no model out of reach: nothing is said, the run comes again', async () => {
+    await office('closed', 'silent');
+    const { conversationId } = writer();
+    const moving = new TenantMovingError(t.tenantId, 'main');
+    unreachable(() => Promise.reject(moving));
+    await expect(run(conversationId, true)).rejects.toBe(moving);
+    expect(await stateOf(conversationId)).toMatchObject({
+      ...{ handled: 0, lease: null, paused: null },
+      ...{ outcomes: [], out: [], told: [] },
+    });
   });
 
   it('a tenant without a ready model: nothing changes', async () => {

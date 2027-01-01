@@ -47,6 +47,7 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { hasOpenMove, switchSettlesAt, WAITING_FOR_MOVE } from '../lifecycle/move-settle.ts';
 import {
   lifecycleOperationGuard,
   OTHER_REGION,
@@ -531,6 +532,15 @@ export async function requestRun(
         const open = await lifecycleOperationGuard({ tenantId: tenant.id, livePlatform: tx });
         if (open !== null) throw new RestoreError('CONFLICT', open);
       }
+      // A move, for a dry run too: it would read a database that the tenant leaves, and for a while after
+      // the switch this process may still take the old one for the tenant's. None is scheduled while
+      // the run is open (`openOperations` of `@erp/db`, under the same lock).
+      if (
+        (await hasOpenMove(tenant.id, tx)) ||
+        (await switchSettlesAt(tenant.id, now, tx)) !== null
+      ) {
+        throw new RestoreError('CONFLICT', WAITING_FOR_MOVE);
+      }
       await tx.query(
         `insert into platform.tenant_restore_runs
          (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via)
@@ -922,8 +932,10 @@ class Worker {
         this.opts.objectStore === undefined ? objectStore() : this.opts.objectStore,
       now: () => this.clock(),
       snapshot: () => this.snapshot(),
-      snapshotTenant: async () =>
-        snapshotTenantDb(this.run.tenantId, this.override(this.databaseId, await this.snapshot())),
+      snapshotTenant: async () => {
+        const override = this.override(this.databaseId, await this.snapshot());
+        return snapshotTenantDb(this.run.tenantId, this.databaseId, override);
+      },
       snapshotPlatform: async () =>
         snapshotPlatformDb(this.override(PLATFORM_DATABASE, await this.snapshot())),
       closeSnapshot: () => this.closeSnapshot(),

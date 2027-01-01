@@ -24,9 +24,10 @@
 // Whether the tenant still has the feature is not asked: a running payment is worked off
 // (Q45.909). Every call to the provider has a budget well below the 20 seconds of a run, so that a
 // provider that hangs leaves time to write.
-import { platformApi, type Row, TenantBusyError, type TenantWriteTx } from '@erp/db';
+import { platformApi, type Row, type TenantWriteTx } from '@erp/db';
 import { enqueueJob, type JobContext, type JobResult } from '@erp/jobs';
 import { scrubError } from '../adapters/scrub.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { reportError } from '../middleware/report.ts';
 import { refreshAccount } from './accounts.ts';
 import { applySnapshot, purposeOf, readLook } from './apply.ts';
@@ -77,9 +78,9 @@ const tellStuck = (
   code: 'payment_stuck' | 'refund_stuck' = 'payment_stuck',
 ): Promise<void> => reportPaymentAlarm({ tenantId, paymentId, code, requestId: actor.requestId });
 
-/** Failures no look may take for its own: no place at the database, or the run was cut. */
+/** Failures no look may take for its own: the database lets the tenant in later, or the run was cut. */
 const isTheRuns = (ctx: JobContext, error: unknown): boolean =>
-  error instanceof TenantBusyError || ctx.signal.aborted;
+  waitsForDatabase(error) || ctx.signal.aborted;
 
 // ---- the next look ----
 

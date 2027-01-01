@@ -30,6 +30,7 @@ import {
   receiveWebhook,
   STRIPE_WEBHOOK_PATH,
   sayRefused,
+  sayWaits,
   WebhookError,
 } from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
@@ -40,6 +41,8 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
+import { hostingRefusalResponse, refusalIn } from '../middleware/hosting.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -49,7 +52,16 @@ import {
 } from './adapter-functions.ts';
 import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
-import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import {
+  beginChange,
+  type ChangeAction,
+  cancelInvitation,
+  endChange,
+  inChangeScope,
+  type RequestActor,
+  recordChange,
+  recordMade,
+} from './changes.ts';
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
@@ -65,7 +77,7 @@ import {
   unmailedCodeRequest,
   withClientAddress,
 } from './rate-limit.ts';
-import { inSeatScope, limitMembers } from './seats.ts';
+import { closedWithMember, inSeatScope, limitMembers } from './seats.ts';
 import {
   authenticatorNotice,
   gateSession,
@@ -219,6 +231,9 @@ const CODE_ROUTES: readonly string[] = [
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
 
+/** The route a member leaves a workspace through (blocked for requests; server calls only). */
+const LEAVE_PATH = '/organization/leave';
+
 /** The route the client reads its session through (allow-listed). */
 const GET_SESSION_PATH = '/get-session';
 
@@ -252,13 +267,16 @@ interface InvitationLookup {
  * the instance's tenant of a hostname. On the workspace's instance (`alias`, design part 19, 2.36)
  * only a session issued on the workspace host may accept: any other, and one the instance does not
  * show (undefined), is refused with 401 before the library reads the cookie itself.
+ *
+ * Answers the workspace that somebody with a session is about to join, or null: nobody signed in, or
+ * no such invitation, which the library refuses itself.
  */
 async function refuseForeignInvitation(
   ctx: HookContext & InvitationLookup,
   sessionOf: (ctx: HookContext) => Promise<SessionOrigin | undefined>,
   tenantOf: (host: string) => Promise<string | null>,
   alias: AuthWorkspace | null,
-): Promise<void> {
+): Promise<string | null> {
   const requestHost = hostOf(ctx);
   const issued = requestHost !== null || alias ? await sessionOf(ctx) : undefined;
   const foreign =
@@ -275,12 +293,12 @@ async function refuseForeignInvitation(
   // The id is looked up exactly as the library will look it up (the same adapter, which reads a
   // uuid in any letter case and finds nothing for another text). A narrower test here would let
   // an id the library still finds (upper case) pass both refusals below.
-  if (typeof invitationId !== 'string') return;
+  if (typeof invitationId !== 'string') return null;
   const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
     model: 'invitation',
     where: [{ field: 'id', value: invitationId }],
   });
-  if (!invitation) return;
+  if (!invitation) return null;
   const host = hostOf(ctx);
   if (host !== null && invitation.organizationId !== (await tenantOf(host))) {
     throw new APIError('FORBIDDEN', {
@@ -293,6 +311,7 @@ async function refuseForeignInvitation(
       message: 'the workspace takes no new member until its payment is made',
     });
   }
+  return requestHost !== null && issued === undefined ? null : invitation.organizationId;
 }
 
 /** The tenant (null on app.<domain>) and normalised host a session was issued for. */
@@ -410,6 +429,38 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       requestId: headers?.get('x-request-id') || newId(),
     };
   }
+
+  /**
+   * The last thing before the library changes a member or an invitation: opens the tenant's transaction
+   * that `endChange` writes the change's row in (./changes.ts). A workspace on the move refuses it
+   * here, before anything changed; the refusal is noted, for the library answers it with its own 500.
+   */
+  const begin = (
+    tenantId: string,
+    action: ChangeAction,
+    fallbackUserId: string | null,
+  ): Promise<void> =>
+    noting(async () => beginChange(tenantId, await currentActor(fallbackUserId), action));
+
+  /** Moves an invitation in the library's store; false when it was not in the state `from`. */
+  async function moveInvitationHere(id: string, from: string, to: string): Promise<boolean> {
+    const { adapter } = (await self.instance?.$context) ?? {};
+    const where = [
+      { field: 'id', value: id },
+      { field: 'status', value: from },
+    ];
+    const set = { status: to };
+    return Boolean(await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }));
+  }
+
+  /**
+   * A hook of an acceptance whose failure is noted (`noting`): the library answers a refusal in the
+   * hook with its own 500.
+   */
+  const noted =
+    <A extends unknown[]>(hook: (...args: A) => Promise<void>) =>
+    (...args: A): Promise<void> =>
+      noting(() => hook(...args));
 
   /** Whether the sign-in store holds a member row with these values now. */
   async function hasMember(where: Record<string, string>): Promise<boolean> {
@@ -698,20 +749,42 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           sessionUserId(ctx as unknown as SessionLookupContext),
         );
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await noting(() =>
-            refuseForeignInvitation(
+          await noting(async () => {
+            const tenantId = await refuseForeignInvitation(
               ctx as unknown as HookContext & InvitationLookup,
               sessionOriginOf,
               tenantOf,
               alias,
-            ),
-          );
+            );
+            // Nothing is changed yet, not even what the hook below clears: asked first.
+            if (tenantId !== null) {
+              await assertTenantWritable(getTenantDb(tenantId), await currentActor(null));
+            }
+          });
+          return;
+        }
+        if (ctx.path === LEAVE_PATH) {
+          const { organizationId } = (ctx.body ?? {}) as { organizationId?: unknown };
+          const { userId } = await currentActor(null);
+          // Anyone else is refused by the library, and no workspace of theirs is asked.
+          if (typeof organizationId !== 'string' || userId === null) return;
+          if (await hasMember({ organizationId, userId })) {
+            await begin(organizationId, 'member.remove', userId);
+          }
           return;
         }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
         try {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
+          // The database of the event's tenant refuses it (a move, design part 30, 2.4): the answer of
+          // every other write of that tenant, no failure of ours. Stripe sends the event again. The
+          // log says it once a minute (`sayWaits`): a refusal that never ends is a fault.
+          const refusal = refusalIn(error);
+          if (refusal) {
+            sayWaits(refusal);
+            return hostingRefusalResponse();
+          }
           if (!(error instanceof WebhookError)) throw error;
           if (error.status === 409) throw new APIError('CONFLICT', { message: error.message });
           // A refused signature (400) or no secret (500): answered as the library answers a thrown
@@ -736,12 +809,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         socialStartAfter(ctx);
         await sendSecurityNotice(ctx, sendNotice, tenantOf);
         await passkeyAfter(ctx as unknown as PasskeyHookContext, sendNotice, tenantOf);
-        if (ctx.path !== '/organization/leave') return;
+        if (ctx.path !== LEAVE_PATH) return;
         const left = ctx.context.returned as
           | { id?: string; organizationId?: string; userId?: string }
           | undefined;
         if (!left || left instanceof Error || !left.id || !left.organizationId) return;
-        await recordChange(
+        // Somebody who joined between the look of the hook before and the library's own has no change open.
+        await recordMade(
           left.organizationId,
           await currentActor(left.userId ?? null),
           'member.remove',
@@ -834,20 +908,32 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               name: org.name,
             });
           },
+          async beforeUpdateOrganization({ member, user }) {
+            await begin(member.organizationId, 'organization.update', user.id);
+          },
           async afterUpdateOrganization({ organization: org, user }) {
             if (!org) return;
             await recordChange(org.id, await currentActor(user.id), 'organization.update', org.id, {
               name: org.name,
             });
+            await endChange();
+          },
+          async beforeAddMember({ member, user }) {
+            await begin(member.organizationId, 'member.add', user.id);
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            const { organizationId, id, userId } = member;
+            const actor = await currentActor(user.id);
+            await recordChange(organizationId, actor, 'member.add', id, { userId });
+            // Closed in the transaction of the membership (./seats.ts), recorded in the one of its row.
+            for (const { id: closed, email } of closedWithMember()) {
+              const detail = { email, reason: 'joined' };
+              await recordChange(organizationId, actor, 'invitation.cancel', closed, detail);
+            }
+            await endChange();
+          },
+          async beforeUpdateMemberRole({ member, user }) {
+            await begin(member.organizationId, 'member.update', user.id);
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -857,6 +943,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               member.id,
               { userId: member.userId },
             );
+            await endChange();
+          },
+          async beforeRemoveMember({ member }) {
+            await begin(member.organizationId, 'member.remove', null);
           },
           async afterRemoveMember({ member }) {
             await recordChange(
@@ -866,8 +956,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               member.id,
               { userId: member.userId },
             );
+            await endChange();
           },
-          async beforeCreateInvitation() {
+          async beforeCreateInvitation({ invitation, inviter }) {
+            await begin(invitation.organizationId, 'invitation.create', inviter.id);
             const carried = invitationRoles.getStore();
             if (!carried || carried.roleIds.length === 0) return;
             return { data: { role: carried.roleIds.join(',') } };
@@ -880,6 +972,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange(() => moveInvitationHere(invitation.id, 'pending', 'canceled'));
+          },
+          async beforeCancelInvitation({ invitation, cancelledBy }) {
+            await begin(invitation.organizationId, 'invitation.cancel', cancelledBy.id);
           },
           async afterCancelInvitation({ invitation, cancelledBy }) {
             await recordChange(
@@ -889,6 +985,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange(() => moveInvitationHere(invitation.id, 'canceled', 'pending'));
+          },
+          async beforeRejectInvitation({ invitation, user }) {
+            await begin(invitation.organizationId, 'invitation.reject', user.id);
           },
           async afterRejectInvitation({ invitation, user }) {
             await recordChange(
@@ -898,51 +998,40 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange();
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
           // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
-          beforeAcceptInvitation: ({ invitation, user }) =>
-            noting(async () => {
-              const { organizationId } = invitation;
-              const db = getTenantDb(organizationId);
-              const actor = await currentActor(user.id);
-              // Whoever made the invitation must still cover its roles as they are now (design part
-              // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
-              // open any more: nobody becomes a member without the roles they were promised.
-              const roleIds = roleIdsOf(invitation.role);
-              if (roleIds.length > 0) {
-                const held = await getUserRoleIds(db, invitation.inviterId);
-                const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
-                  await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                    const { adapter } = (await self.instance?.$context) ?? {};
-                    const where = [
-                      { field: 'id', value: invitation.id },
-                      { field: 'status', value: from },
-                    ];
-                    const set = { status: to };
-                    return Boolean(
-                      await adapter?.incrementOne({
-                        model: 'invitation',
-                        where,
-                        increment: {},
-                        set,
-                      }),
-                    );
-                  });
-                  throw new APIError('BAD_REQUEST', {
-                    code: 'INVITATION_NOT_FOUND',
-                    message: 'Invitation not found',
-                  });
-                }
+          beforeAcceptInvitation: noted(async ({ invitation, user }) => {
+            const { organizationId } = invitation;
+            const db = getTenantDb(organizationId);
+            const actor = await currentActor(user.id);
+            // Whoever made the invitation must still cover its roles as they are now (design part
+            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+            // open any more: nobody becomes a member without the roles they were promised.
+            const roleIds = roleIdsOf(invitation.role);
+            if (roleIds.length > 0) {
+              const held = await getUserRoleIds(db, invitation.inviterId);
+              const delegation = await delegationOf(organizationId);
+              if (!(await inviterCovers(delegation, invitation, held))) {
+                await cancelInvitation(organizationId, actor, invitation, (from, to) =>
+                  moveInvitationHere(invitation.id, from, to),
+                );
+                throw new APIError('BAD_REQUEST', {
+                  code: 'INVITATION_NOT_FOUND',
+                  message: 'Invitation not found',
+                });
               }
-              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-              await clearLeftRoles(db, actor, user.id, isMemberNow);
-              // So do the units and groups such a removal left: role rules read them.
-              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-            }),
-          async afterAcceptInvitation({ invitation, member, user }) {
+            }
+            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+            await clearLeftRoles(db, actor, user.id, isMemberNow);
+            // So do the units and groups such a removal left: role rules read them.
+            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+            // Last: the library accepts the invitation and adds the member while it is open.
+            await beginChange(organizationId, actor, 'invitation.accept');
+          }),
+          afterAcceptInvitation: noted(async ({ invitation, member, user }) => {
             const actor = await currentActor(user.id);
             await recordChange(
               invitation.organizationId,
@@ -954,6 +1043,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             await recordChange(member.organizationId, actor, 'member.add', member.id, {
               userId: member.userId,
             });
+            await endChange();
             // The invitation named tenant roles: the new member gets them, and the library's
             // own role of the member goes back to a name it knows. Only while this membership
             // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
@@ -989,7 +1079,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             }
             // What the directory gives someone it manages: nothing while they were no member.
             await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
-          },
+          }),
         },
       }),
       billingPlugin(deps.billing),
@@ -1046,7 +1136,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = inSeatScope(surfacingUnavailable(build(deps, alias)));
+  const instance = inChangeScope(inSeatScope(surfacingUnavailable(build(deps, alias))));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

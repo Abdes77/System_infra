@@ -35,6 +35,10 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
     'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
+  tenant_moves_due_notices:
+    'the moves of every tenant whose notice is still to be sent (migration 3030): takes no id, answers move id, tenant id, window and minutes',
+  tenant_moves_due_notices_region:
+    'the moves whose notice is still to be sent of every tenant a region serves (migration 3031): takes a region and no tenant id, answers move id, tenant id, window and minutes',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -1810,6 +1814,31 @@ export const functions: PlatformInputs = {
   dispatch_endpoint: {
     args: [
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The moves between databases (track TS6D, migration 3030). `tenant_move_notice` is asked with the
+  // tenant id the server passes (tenancy.md §3): B's id answers the window, the minutes and the state
+  // of B's own open move (none in this world: B's row has ended), an id of B that names no tenant nothing.
+  // `tenant_moves_due_notices` and `tenant_moves_due_notices_region` (migration 3031) take no id of a
+  // tenant (`ACROSS_TENANTS`). `tenant_move_notice_sent` takes a move's id and its window: none of the
+  // ids swapped in names a move, so it marks nothing.
+  tenant_move_notice: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  tenant_moves_due_notices: { args: [{ type: 'int', value: () => 100 }] },
+  tenant_moves_due_notices_region: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 100 },
+    ],
+  },
+  tenant_move_notice_sent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
     ],
   },
   // The advertising transport (TADHS06). The stops and the app's buckets belong to no tenant, so a

@@ -22,6 +22,8 @@ const WORDS: Readonly<Record<string, string>> = {
   run_open:
     'Another restore or preview of this workspace is still open. Finish or cancel it first.',
   lifecycle_operation_open: `An export or the deletion of this workspace is waiting or under way. ${NOTHING} Wait until the export has ended, or cancel the operation, then begin again.`,
+  move_open: `The workspace is being moved to another database, or was moved a moment ago; a move is open until its old copy is removed, seven days after the switch. ${NOTHING} See it with: pnpm db:move list --open. Begin again when it has ended.`,
+  moved_since: `The workspace was moved to another database after that moment, and its present database holds nothing of it from before. ${NOTHING} Choose a moment after the move, or ask a developer.`,
   deletion_begun: `A deletion of this workspace has begun to remove its data, so its database takes no change any more. ${NOTHING} Delete the workspace again; docs/RUNBOOK.md, "A deleted workspace put back", says what else there is.`,
   needs_command: `The restore takes longer than the server allows. ${NOTHING} Finish it with: pnpm tenant:restore resume --run <id> --staff <email>`,
   swap_busy:

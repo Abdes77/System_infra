@@ -62,6 +62,15 @@ const RULES: Record<string, Record<string, string | number>> = {
   signin_rule_unmet: { count: 3 },
   staff_not_enrolled: { staffId: TENANT },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
+  // The rules of the tenant databases (TS6DS11c).
+  database_move_failed: {
+    moveId: CHECK,
+    tenantId: TENANT,
+    fromId: 'main',
+    toId: 'eu_two',
+    code: 'verify_failed',
+  },
+  database_capacity: { databaseId: 'main', tenants: 451, limit: 500 },
   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
 };
 

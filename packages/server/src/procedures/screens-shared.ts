@@ -21,6 +21,7 @@ import { checkScreen } from '../assistant/screens.ts';
 import { permissionsVersion } from '../context.ts';
 import { shareTitle } from '../emails/screen-share-title.tsx';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { listPeople } from '../notifications/people.ts';
 import { exportAccess } from '../print/access.ts';
 import { isPreviewRequest } from '../print/outputs.ts';
@@ -132,13 +133,16 @@ const sharedScreen = (row: ShareFacts, now: Date) => ({
 });
 
 /**
- * `noteOpen` for the caller, awaited; a failure is logged by its code and not thrown, because the
- * answer is made by then and right without the note.
+ * `noteOpen` for the caller, awaited. Refused because the workspace moves, the screen is not shown:
+ * its audit row would be missing for good, and the caller comes again. Whoever has an opening of the
+ * day needs no write and sees it. Any other failure is logged by its code and not thrown, because
+ * the answer is made by then and right without the note.
  */
 async function noteOpening(t: TenantContext, shareId: string): Promise<void> {
   try {
     await noteOpen(t.db, t.actor, shareId, t.user.id);
   } catch (error) {
+    if (hostingRefusal(error) !== null) throw error;
     const { code, name } = error as { code?: unknown; name?: unknown };
     console.error('screens.share_open_not_noted', { shareId, error: code ?? name ?? 'unknown' });
   }

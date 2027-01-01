@@ -21,7 +21,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { NOT_CLOSED } from '../lifecycle/auto.ts';
-import { removalBegunSql } from '../lifecycle/operations.ts';
+import { pastCheckSql, removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
@@ -65,7 +65,9 @@ export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boo
  * that staff asked for: it was confirmed for this closing, and the runner would carry it out on the next
  * one. A `running` one keeps a lease, so that the tick cleans up after it, and its holder stops at its
  * next checkpoint. The lock of the row makes that sure: the phase `objects` begins with a checkpoint,
- * which waits for this transaction and then finds the operation ended.
+ * which waits for this transaction and then finds the operation ended. One that waits past its `check`
+ * (for a move of the tenant to another database, for refunds or for advertising money) gets a lease
+ * too, as from `cancelOperation`: it may have a retained file half written, which only its cleanup removes.
  *
  * A deletion that has no row yet cannot be locked. `tenants.delete` and the hourly part make one under the
  * lock on the tenant (`closingToDelete`), so they wait for this transaction and find the tenant open. A
@@ -79,7 +81,8 @@ async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | n
   const [ended] = await tx.query<{ id: string }>(
     `update platform.tenant_operations o
         set state = 'cancelled', error_code = $2, finished_at = now(),
-            lease_until = case when o.state = 'running' then coalesce(o.lease_until, now()) end
+            lease_until = case when o.state = 'running' then coalesce(o.lease_until, now())
+                               when ${pastCheckSql('o')} then now() end
       where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state in ('queued', 'running')
         and not coalesce(${BEGUN}, false)
      returning o.id::text as id`,

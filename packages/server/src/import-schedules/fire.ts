@@ -22,7 +22,6 @@ import { fairUseOf } from '@erp/config';
 import {
   type JsonObject,
   platformApi,
-  TenantBusyError,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
@@ -39,6 +38,7 @@ import {
   connectorRows,
   DATA_SOURCE_CALLS,
 } from '../datasources/index.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { cancelImport, type PreparedImport, prepareImport, writeImport } from '../imports/start.ts';
 import { noteLocalUsage, quotaRefusal } from '../limits/quota.ts';
 import type { TenantState } from '../middleware/context.ts';
@@ -286,8 +286,8 @@ async function outcomeOf(
   try {
     outcome = await inTime(judge(ctx, row, options.runtime, found), options.ms);
   } catch (error) {
-    // Every place of the tenant's database was taken: the runner waits and uses no attempt.
-    if (error instanceof TenantBusyError || !ctx.lastAttempt) throw error;
+    // The database lets the tenant in later: the runner waits and uses no attempt.
+    if (waitsForDatabase(error) || !ctx.lastAttempt) throw error;
     // The runner reports a job that failed; this one ends well, so the error is reported here.
     throttledReport(
       reportError,

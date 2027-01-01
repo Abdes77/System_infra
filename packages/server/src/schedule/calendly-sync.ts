@@ -18,12 +18,16 @@
 //     without a new subscription;
 //   - a transient failure (a timeout, a `429`, a `5xx`, no connection) throws
 //     `ScheduleCalendlyCallError`, so the queue retries the run (the next run starts at
-//     `webhook_get` again, so a half-done re-subscribe is finished).
+//     `webhook_get` again, so a half-done re-subscribe is finished);
+//   - a workspace that moves: nothing is made in its window (`callConnector`), and a subscription
+//     made right before it, whose URI is refused, is deleted again; the run comes after the move.
 // Only `tenant.schedule_calendly` is written, never the settings `version`. The audit row and the
 // event hold the result and a code, never a key, a URI or a token.
 import type { JsonObject } from '@erp/config';
 import type { JobContext, JobResult } from '@erp/jobs';
+import { scrubError } from '../adapters/scrub.ts';
 import { calendly, callConnector, SecretsUnavailableError } from '../connectors/index.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import {
   type CalendlyRow,
   calendlyCallbackUrl,
@@ -61,6 +65,7 @@ async function call(
   input: JsonObject,
   suffix = '',
   clean: readonly string[] = [],
+  takesBack = false,
 ) {
   const res = await callConnector(ctx.db, ctx.actor, {
     connectionId: row.connectionId,
@@ -70,6 +75,7 @@ async function call(
     features: [calendly.feature],
     idempotencyKey: `${ctx.idempotencyKey}${suffix}`,
     ...(clean.length > 0 ? { clean } : {}),
+    ...(takesBack ? { takesBack } : {}),
   });
   if (!res.ok && res.transient) throw new ScheduleCalendlyCallError(operation, res.code, true);
   return res;
@@ -161,14 +167,28 @@ export async function syncCalendly(ctx: JobContext): Promise<JobResult> {
     if (typeof uri !== 'string' || subscriptionIdOf(uri) === null) {
       throw new Refusal('invalid_answer');
     }
-    const hit = await store(ctx, row, 'resubscribed', { uri });
-    if (hit === 0) {
-      // The link was removed while the run was calling: the new subscription belongs to no one.
-      const undone = await call(calls, 'webhook_delete', { uri }, ':undo');
-      if (!undone.ok && undone.code !== 'http_404') {
-        console.error(`schedule: calendly subscription_delete_failed code=${undone.code}`);
+    /** The new subscription belongs to no one: a failure to delete it is logged. */
+    const undo = async (): Promise<void> => {
+      const gone = await call(calls, 'webhook_delete', { uri }, ':undo', [], true);
+      if (!gone.ok && gone.code !== 'http_404') {
+        console.error(`schedule: calendly subscription_delete_failed code=${gone.code}`);
       }
+    };
+    let hit: number;
+    try {
+      hit = await store(ctx, row, 'resubscribed', { uri });
+    } catch (error) {
+      // The workspace moves since: the run comes again after it and makes a new one, so this one,
+      // which nothing names, must go. An undo that fails too hides no refusal.
+      if (hostingRefusal(error)) {
+        await undo().catch((failed: unknown) =>
+          console.error(`schedule: calendly subscription_delete_failed ${scrubError(failed)}`),
+        );
+      }
+      throw error;
     }
+    // The link was removed while the run was calling.
+    if (hit === 0) await undo();
   } catch (error) {
     if (error instanceof Refusal) {
       await store(ctx, row, 'refused', { errorCode: error.code.slice(0, 64) });

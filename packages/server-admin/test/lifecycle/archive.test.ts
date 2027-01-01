@@ -775,6 +775,71 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     },
   );
 
+  it('a run waits while a tenant moves from or to its database, also one that a move meets (TS6DS11d)', async () => {
+    const again = `state = 'queued', expected = '{}', cursor = '{}', copied_at = null`;
+    await updateRun(again);
+    const sql = (text: string, params: unknown[] = []) =>
+      withConn('migrator', 'platform', (conn) => conn.query(text, params));
+    // The database of the runs of this file, registered while the case has moves of it.
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [LABEL],
+    );
+    // A tenant without rows of the month moves; it is switched, so no owner tool refuses because of it.
+    const plantMove = (state: string, to = false) =>
+      sql(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, $3, $4, $5, now(), 'a test')`,
+        [newId(), c, to ? 'main' : LABEL, to ? LABEL : 'main', state],
+      );
+    const removeMoves = () => sql('delete from platform.tenant_moves where tenant_id = $1', [c]);
+    try {
+      for (const to of [false, true]) {
+        await plantMove('switched', to);
+        const held = await tick(later(10.98 * HOUR), {});
+        expect(held.perTick.archiveSlice).toEqual({ ran: false, units: 0 });
+        expect(await runRow()).toMatchObject({ state: 'queued', lease: null, expected: {} });
+        await removeMoves();
+      }
+      // One that begins during a slice: the file that is open is finished, the next is not begun.
+      const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
+      const [first, second] = [a, b].sort() as [string, string];
+      let begun = false;
+      const store: OpsStore = {
+        ...inner,
+        async writePending(key, position, bytes) {
+          await inner.writePending(key, position, bytes);
+          if (begun) return;
+          begun = true;
+          await plantMove('switched');
+        },
+      };
+      const met = await tick(later(10.985 * HOUR), { store: () => store });
+      expect(met.perTick.archiveSlice).toMatchObject({ units: 1, detail: { stopped: 'move' } });
+      const run = await runRow();
+      expect(run).toMatchObject({ state: 'running', lease: null, error_code: null });
+      expect(Object.keys(run?.expected ?? {})).toEqual([first]);
+      expect(run?.expected).not.toHaveProperty(second);
+      expect((await tick(later(10.99 * HOUR), {})).perTick.archiveSlice).toEqual({
+        ran: false,
+        units: 0,
+      });
+      // Over, or not begun yet: the run goes on.
+      for (const state of ['done', 'aborted', 'failed', 'scheduled']) {
+        await removeMoves();
+        await plantMove(state);
+        await updateRun(again);
+        await tick(later(10.995 * HOUR), {});
+        await expectCopied();
+      }
+    } finally {
+      await removeMoves();
+      await sql('delete from platform.databases where id = $1', [LABEL]);
+    }
+  });
+
   it('a part that is gone ends the run failed, and without an ops store nothing is claimed', async () => {
     await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
     const none = await tick(later(11 * HOUR), { store: () => null });

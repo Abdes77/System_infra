@@ -3,8 +3,8 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the seven moved files name none of
-//   the tenant openers at all.
+//   below, each a file and the exact expression with its reason; the moved files name none of the
+//   tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
@@ -24,6 +24,7 @@ import {
   commitChange,
   getTenantDb,
   OUTBOX_SOURCE,
+  REGIONS,
   type Row,
   setDbRole,
   writeEvent,
@@ -83,12 +84,12 @@ afterAll(async () => {
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
-/** The tenant openers of `@erp/db`. */
+/** The tenant openers of `@erp/db`, and `emptyTenant` of `@erp/db/copy`, which only `tools/` may call. */
 const DIRECT =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|emptyTenant)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue|queueReader|openTenantPool)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|emptyTenant|loadConfigInput|openQueue|queueReader|openTenantPool)\b/;
 
 // ---------- the source guard ----------
 
@@ -232,7 +233,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/branch.ts',
-    expression: 'return snapshotTenantDb(tenantId, override).read(fn);',
+    expression: 'return snapshotTenantDb(tenantId, state.databaseId, override).read(fn);',
     kind: 'logged',
     reason: `the Neon branch of an export: ${EXPORT}`,
   },
@@ -314,7 +315,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'restore/engine.ts',
-    expression: 'snapshotTenantDb(this.run.tenantId, this.override(',
+    expression: 'return snapshotTenantDb(this.run.tenantId, this.databaseId, override);',
     kind: 'exempt',
     reason: `the snapshot of the phase context: ${PHASE}`,
   },
@@ -449,6 +450,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/moves.ts',
 ];
 
 /**
@@ -457,6 +459,21 @@ const MOVED = [
  * on a tenant database), each with the file and the function that proves it.
  */
 const REQUEST_PATHS = [
+  {
+    procedure: 'tenants.export',
+    file: 'lifecycle/export.ts',
+    name: 'createExportRunner',
+    verdict: 'logged',
+    reason: 'the runner runs after staffTenantDb logged the request; without that row no operation',
+  },
+  {
+    procedure: 'tenants.delete',
+    file: 'lifecycle/delete.ts',
+    name: 'createDeleteRunner',
+    verdict: 'exempt',
+    reason:
+      'the log goes with the tenant; platform.staff_audit and the certificate keep the record',
+  },
   {
     procedure: 'isolation.run',
     file: 'fleet/isolation.ts',
@@ -688,7 +705,7 @@ describe('the source guard', () => {
     }
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('the moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -728,6 +745,21 @@ describe('the source guard', () => {
     }
   });
 
+  it('moves.schedule asks about the files after the log row, before the platform transaction', () => {
+    const text = files.find((f) => f.rel === 'procedures/moves.ts')?.text ?? '';
+    const body = text.slice(text.indexOf('async function mayLeaveFiles('));
+    const logged = body.indexOf('await staffTenantDb(');
+    expect(logged).toBeGreaterThan(0);
+    expect(body.indexOf('.read(tenantHasFiles)')).toBeGreaterThan(logged);
+    // The one place of the file that opens a tenant, and that asks.
+    expect(text.match(/\bstaffTenantDb\(/g)).toHaveLength(1);
+    expect(text.match(/\bmayLeaveFiles\(/g)).toHaveLength(2);
+    const handler = text.slice(text.indexOf('export const movesSchedule'));
+    const looked = handler.indexOf('await mayLeaveFiles(');
+    expect(looked).toBeGreaterThan(0);
+    expect(handler.indexOf('.transaction(')).toBeGreaterThan(looked);
+  });
+
   it('names each request path through a background folder or another package', () => {
     for (const path of REQUEST_PATHS) {
       const file = files.find((f) => f.rel === path.file);
@@ -757,6 +789,11 @@ let templateId: string;
 const tenants: TestTenant[] = [];
 const scratch: ScratchQueue[] = [];
 const opened: StaffTenantAccessEntry[] = [];
+/** A database of another region that takes no tenant: `moves.schedule` looks, and then refuses. */
+const ABROAD = `lg${newId().replaceAll('-', '').slice(-12)}`;
+/** The region of that database, known to this process alone. */
+const REGION = 'logged-test';
+const regionsHere = REGIONS as Record<string, (typeof REGIONS)[string]>;
 
 interface LogRow extends Row {
   id: string;
@@ -916,6 +953,16 @@ beforeAll(async () => {
   ]);
   tenants.push(a, b, c, r);
   await grantTenantFeature(a.tenantId, 'experiments.core');
+  // `moves.schedule` opens the tenant only for another region of the same deployment, and the
+  // control plane's serves `eu` alone: in this process it serves this one too, which nothing else uses.
+  regionsHere[REGION] = { servingRegion: 'eu', hostingRegion: null };
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, $2, 'retired', false)`,
+      [ABROAD, REGION],
+    ),
+  );
   // The restore tenant was made 10 minutes ago, as far as a restore sees.
   await withConn('migrator', 'platform', (conn) =>
     conn.query(
@@ -993,6 +1040,10 @@ afterAll(async () => {
     );
   }
   for (const t of tenants) await purgeTenant(t.tenantId);
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query('delete from platform.databases where id = $1', [ABROAD]),
+  );
+  delete regionsHere[REGION];
   vi.unstubAllEnvs();
   for (const dir of [stores.opsDir, stores.objectsDir]) {
     rmSync(dir, { recursive: true, force: true });
@@ -1009,6 +1060,14 @@ interface Case {
 }
 
 const target = () => ({ templateId, version: 1 });
+
+/** A schedule of tenant A that is refused whatever the look finds: its window has passed. */
+const moveTo = (to: string) => ({
+  tenantId: a.tenantId,
+  to,
+  windowAt: '2020-01-01T00:00:00Z',
+  reason: 'a logged move',
+});
 
 const CASES: Case[] = [
   {
@@ -1215,6 +1274,12 @@ const CASES: Case[] = [
     role: 'client',
     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
+  {
+    procedure: 'moves.schedule',
+    access: 'move',
+    role: 'admin',
+    input: () => moveTo(ABROAD),
+  },
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
@@ -1270,6 +1335,17 @@ describe('each moved procedure logs in its tenant first', () => {
     expect(await accessRows(b.tenantId)).toEqual([]);
   });
 
+  it('moves.schedule within one region opens no tenant and writes no row', async () => {
+    const before = await accessRows(a.tenantId);
+    const from = opened.length;
+    for (const to of [a.databaseId, 'lg_no_such_database']) {
+      const res = await staff.call('moves.schedule', moveTo(to), owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+    }
+    expect(opened.slice(from)).toEqual([]);
+    expect(await accessRows(a.tenantId)).toEqual(before);
+  });
+
   it('writes the event staff_access.logged with the access, once per row', async () => {
     const rows = await accessRows(a.tenantId);
     const events = await getTenantDb(a.tenantId, 'admin').read((tx) =>
@@ -1286,15 +1362,24 @@ describe('each moved procedure logs in its tenant first', () => {
 });
 
 describe('while the deletion of the tenant runs', () => {
-  /** Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it). */
-  async function whileDeleting<T>(state: 'queued' | 'running', fn: () => Promise<T>): Promise<T> {
+  /**
+   * Runs `fn` while tenant A has a deletion in `state` (its lease far ahead: no tick takes it), at
+   * `phase` of its cursor when one is given.
+   */
+  async function whileDeleting<T>(
+    state: 'queued' | 'running',
+    fn: () => Promise<T>,
+    phase?: string,
+    more: Record<string, unknown> = {},
+  ): Promise<T> {
     const id = newId();
     await withConn('migrator', 'platform', (conn) =>
       conn.query(
-        `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, lease_until)
+        `insert into platform.tenant_operations
+           (id, tenant_id, kind, state, not_before, lease_until, cursor)
          values ($1::uuid, $2::uuid, 'delete', $3, now() + interval '1 day',
-                 case when $3 = 'running' then now() + interval '1 day' end)`,
-        [id, a.tenantId, state],
+                 case when $3 = 'running' then now() + interval '1 day' end, $4::text::jsonb)`,
+        [id, a.tenantId, state, JSON.stringify(phase ? { phase, ...more } : {})],
       ),
     );
     try {
@@ -1355,6 +1440,7 @@ describe('while the deletion of the tenant runs', () => {
       for (const [procedure, input] of [
         ['audit.list', { tenantId: a.tenantId }],
         ['lifecycle.archiveLink', { archiveId }],
+        ['moves.schedule', moveTo(ABROAD)],
       ] as const) {
         const res = await staff.call(procedure, input, owner.cookie);
         expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(409);
@@ -1418,6 +1504,57 @@ describe('while the deletion of the tenant runs', () => {
   it('goes on while the deletion only waits: its rows are still to be kept', async () => {
     const res = await whileDeleting('queued', () =>
       staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  });
+
+  // A deletion that waits for a move of the tenant is `queued` (TS6DS06c). Past its line it may have
+  // kept the tail of the log already, so a row written now could be purged unkept, as while it runs.
+  it.each([
+    ['objects', { removalStartedAt: '2026-12-30T10:00:00.000Z' }],
+    ['purge', {}],
+    ['platform', {}],
+  ])(
+    'is refused, unlogged and unopened, while a deletion that has begun waits in %s',
+    async (phase, more) => {
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting(
+        'queued',
+        () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+        phase,
+        more,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+      expect(await accessRows(a.tenantId)).toHaveLength(before);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+    },
+  );
+
+  // The tail is written past the line only (TS6DS11b), so it will hold the row of this look.
+  it.each(['retain', 'documents', 'objects'])(
+    'is logged and opened while a deletion waits in %s, before its line',
+    async (phase) => {
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting(
+        'queued',
+        () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+        phase,
+        { removalStartedAt: null },
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(await accessRows(a.tenantId)).toHaveLength(before + 1);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toHaveLength(1);
+    },
+  );
+
+  it('goes on while a deletion waits in its check, where nothing is kept or removed yet', async () => {
+    const res = await whileDeleting(
+      'queued',
+      () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+      'check',
     );
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   });
@@ -1677,7 +1814,8 @@ describe('fail closed', () => {
       expect(draft.status).toBeGreaterThanOrEqual(400);
       const tests = await call('experiments.list', { tenantId: a.tenantId });
       expect(tests).toBeGreaterThanOrEqual(400);
-      expect(tried).toBe(3);
+      expect(await call('moves.schedule', moveTo(ABROAD))).toBeGreaterThanOrEqual(500);
+      expect(tried).toBe(4);
       // No database was handed out, so no tenant reader ran; nothing of the rows committed.
       expect(opened.slice(from)).toEqual([]);
       expect(await accessRows(a.tenantId)).toHaveLength(before);

@@ -14,7 +14,7 @@ import {
   parsePartsArgs,
 } from '../../../../tools/db/parts.mjs';
 import { newId } from '../../src/id.ts';
-import { withConn } from '../../src/testing.ts';
+import { createTestTenant, withConn } from '../../src/testing.ts';
 
 describe('pnpm db:parts', () => {
   it('reads --target and --from', () => {
@@ -130,6 +130,9 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
     expect(formatArchiveRun({ ...about, outcome: 'waits', for: 'lock' })).toBe(
       `${head} waits for a lock`,
     );
+    expect(formatArchiveRun({ ...about, outcome: 'waits', for: 'move' })).toBe(
+      `${head} waits for the move of a tenant from or to this database`,
+    );
   });
 
   it('finishes the copied runs of its databases after the parts, exits 1 for a refusal, and --retry-archive queues the run again', async () => {
@@ -226,5 +229,42 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
       });
     }
     expect(await runOf(waiting)).toMatchObject({ state: 'copied' });
+  });
+
+  it('says that a run waits for a move, and of a database without a URL that it has none (TS6DS11d)', async () => {
+    const { tenantId } = await createTestTenant();
+    const moved = 'tenant_time.audit_log_v2_y1999m03';
+    await platform(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [label],
+    );
+    try {
+      await platform(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, $3, 'main', 'switched', now(), 'a test')`,
+        [newId(), tenantId, label],
+      );
+      await platform(
+        `insert into platform.archive_runs (database_id, part, period_from, period_to, state)
+         values ($1, $2, '1999-03-01', '1999-04-01', 'copied')`,
+        [label, moved],
+      );
+      const { code, out } = await run([]);
+      expect(code).toBe(0);
+      expect(out).toContain(
+        `database ${label}: archive ${moved}: waits for the move of a tenant from or to this database`,
+      );
+      expect(await runOf(moved)).toMatchObject({ state: 'copied', open: true, free: true });
+      const others: string[] = [];
+      await main([], { out: (l: string) => others.push(l), err: (l: string) => others.push(l) });
+      expect(others).toContain(
+        `database ${label}: archive ${moved}: stays copied, not dropped: no migrator URL of this database here`,
+      );
+    } finally {
+      await platform('delete from platform.tenant_moves where from_database_id = $1', [label]);
+      await platform('delete from platform.databases where id = $1', [label]);
+    }
   });
 });

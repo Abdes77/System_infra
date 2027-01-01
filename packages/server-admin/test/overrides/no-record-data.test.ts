@@ -320,6 +320,17 @@ describe('no record data in a staff answer', () => {
       'personalSwitch.get': undefined,
       'personalSwitch.set': { layout: true, fields: true, pages: true, share: true, reason: 'no' },
       'limits.report': { days: 7 },
+      // The moves between databases: the list is read; the schedule is refused (the window has
+      // passed), and there is no move of that id to change.
+      'moves.list': { tenantId },
+      'moves.schedule': {
+        tenantId,
+        to: 'nr_no_such_database',
+        windowAt: '2020-01-01T00:00:00Z',
+        reason: 'sentinel test',
+      },
+      'moves.reschedule': { id: newId(), windowAt: '2030-01-01T00:00:00Z' },
+      'moves.cancel': { id: newId() },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
       'staff.settingPresets.modules': undefined,

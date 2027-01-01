@@ -75,11 +75,15 @@ export class DatabasesError extends Error {
   }
 }
 
-/** Every registry row, retired ones included, with the role names of its credentials. */
+/**
+ * Every registry row, retired ones included, with the role names of its credentials. `lost_at` by its
+ * name in the row, for a platform database that does not have the column yet (migration 3033).
+ */
 export async function listDatabaseRows(sql: Queryable) {
   const rows = await sql.unsafe(
     `select d.id, d.kind, d.host, d.region, d.state, d.accepts_new,
             d.max_tenants::text as max_tenants, d.max_bytes::text as max_bytes,
+            to_jsonb(d) ->> 'lost_at' as lost_at,
             coalesce((select string_agg(c.role, ',' order by c.role)
                         from platform.database_credentials c where c.database_id = d.id), '') as roles
        from platform.databases d
@@ -91,6 +95,8 @@ export async function listDatabaseRows(sql: Queryable) {
     host: String(r.host),
     region: String(r.region),
     state: String(r.state),
+    /** When it was given up as lost for good (`pnpm db:move end-lost`). */
+    lostAt: r.lost_at === null ? null : new Date(String(r.lost_at)),
     acceptsNew: r.accepts_new === true,
     maxTenants: String(r.max_tenants),
     maxBytes: String(r.max_bytes),
@@ -504,6 +510,8 @@ interface Subject {
   removing: boolean;
   /** A removal of this database was finished (migration 3016). */
   removed: boolean;
+  /** It was lost for good while a move named it (migration 3033). */
+  lost: boolean;
   credentials: string;
 }
 
@@ -515,6 +523,7 @@ async function readSubject(sql: Queryable, id: string, lock = false): Promise<Su
   }
   const [row] = await sql.unsafe(
     `select d.state, d.provider_ref ? 'removing' as removing, d.removed_ref is not null as removed,
+            d.lost_at is not null as lost,
             coalesce((select string_agg(c.role || ' ' || c.sealed, ',' order by c.role)
                         from platform.database_credentials c where c.database_id = d.id), '')
               as credentials
@@ -537,6 +546,11 @@ const wasRemoved = (id: string): DatabasesError =>
   new DatabasesError(
     `database ${id} was removed, so its row stays as it is; an id is never used for a second database`,
   );
+const isLost = (id: string): DatabasesError =>
+  new DatabasesError(
+    `database ${id} was lost for good while a tenant moved (pnpm db:move end-lost), so it never comes ` +
+      'back into service; it can only be set to retired, and then removed',
+  );
 const credentialChanged = (id: string): DatabasesError =>
   new DatabasesError(`a credential of database ${id} was changed during the run`);
 
@@ -544,8 +558,9 @@ const credentialChanged = (id: string): DatabasesError =>
  * Changes the given columns of one row (`updated_at` set). A change that brings the database into
  * service (`comesIntoService`) first passes `requireMigrated` and `requireSafeRoles`; any other one,
  * so every way out of service, asks nothing of the database or its credentials. `ctx` is for the
- * gate. `DATABASE_IN_USE` of the state guard is a plain sentence. With `expected` the row must be in
- * that state.
+ * gate. `DATABASE_IN_USE` of the state guard is a plain sentence, and so is `DATABASE_IN_MOVE`: a
+ * database that an open move names is not retired, but it may be disabled (migration 3032). With
+ * `expected` the row must be in that state.
  *
  * The gate logs in to another server while a sign-up may wait for the row (`platform.tenants_place`),
  * so it looks first and holds no lock. The update then holds only for what was looked at: the same
@@ -554,8 +569,9 @@ const credentialChanged = (id: string): DatabasesError =>
  *
  * A row whose removal has begun or was finished takes no other state, host or reference: the marks of
  * a removal (`REMOVAL_MARKS`) hold only for the row they were set on and are never written here, and
- * a database that was removed never comes back. A removal that finds that the database is not to be
- * dropped takes its marks out itself, and then the row can be changed again.
+ * a database that was removed never comes back. Nor does one that was lost for good while a move named
+ * it (migration 3033): it stays `disabled` or becomes `retired`. A removal that finds that the database
+ * is not to be dropped takes its marks out itself, and then the row can be changed again.
  */
 export async function setDatabase(
   sql: Queryable,
@@ -577,6 +593,8 @@ export async function setDatabase(
     args.providerRef === undefined;
   // Before the gate, which would say that it lacks a credential.
   if (before.removed && !keepsRow) throw wasRemoved(id);
+  // Before it as well: the gate would log in to a database that may be anybody's by now.
+  if (before.lost && comesIntoService(before.state, args)) throw isLost(id);
   if (expected !== undefined && before.state !== expected) throw stateChanged(id);
   const looked = comesIntoService(before.state, args);
   if (looked) {
@@ -629,7 +647,16 @@ export async function setDatabase(
       }
     });
   } catch (e) {
-    if ((e as { message?: unknown } | null)?.message === 'DATABASE_IN_USE') {
+    const refused = (e as { message?: unknown } | null)?.message;
+    if (refused === 'DATABASE_LOST') throw isLost(id);
+    if (refused === 'DATABASE_IN_MOVE') {
+      throw new DatabasesError(
+        `an open move of a tenant names database ${id}, so it cannot be set to ${args.state}; ` +
+          'see pnpm db:move list --open: before its switch a move can be given up, after it wait ' +
+          'until its old copy is removed; the database can be set to draining or disabled meanwhile',
+      );
+    }
+    if (refused === 'DATABASE_IN_USE') {
       throw new DatabasesError(
         args.state === 'preparing'
           ? `database ${id} still serves tenants, so it cannot be set to preparing; ` +

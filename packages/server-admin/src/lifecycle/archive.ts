@@ -51,6 +51,14 @@
 // (`archive-look.ts`), TENANT_BATCH tenants at a time, resumable (`cursor.look`). One that is missing
 // or has another size ends the run `failed`; a store that does not answer stops the slice.
 //
+// A run waits while a tenant moves from or to its database (track TS6D): it is not claimed, and the
+// slice that a move meets stops before the next tenant (`runWaitsForMoveSql` of `@erp/db`, which has
+// the rules). A run that the end of a move waits for goes on once every such tenant was switched, and
+// then copies the tenants whose old copy is still in its database as well. Their rows are read where
+// the tenant lives now: the switch found both copies equal, and nobody writes to a month this old.
+// A tenant with a move that has not ended is named in the run's row before a row of it is read, for
+// the end of that move asks the row alone whether a run counts on the copy it is about to empty.
+//
 // The copy is background work beside the saves of the same database (T11FS15ac): it reads a tenant
 // once, writes to the run once per page, and after each tenant and page it rests as long as that
 // took (COPY_REST_SHARE), at most COPY_REST_MAX_MS.
@@ -65,6 +73,7 @@ import {
   getTenantDb,
   type LogTx,
   type Row,
+  runWaitsForMoveSql,
 } from '@erp/db';
 import { fleetErrorCode } from '../fleet/tick.ts';
 import { faultOf, registeredMonths } from './archive-look.ts';
@@ -248,7 +257,7 @@ type RunRow = {
 const iso = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
 
-/** Claims the open run of the oldest month whose lease is free, in one statement. */
+/** Claims the open run of the oldest month whose lease is free and that no move holds, in one statement. */
 async function claimRun(databaseIds: readonly string[], now: Date): Promise<ClaimedRun | null> {
   const lease = new Date(now.getTime() + ARCHIVE_LEASE_MS).toISOString();
   const due = `state in ('queued', 'running')
@@ -257,11 +266,12 @@ async function claimRun(databaseIds: readonly string[], now: Date): Promise<Clai
     `update platform.archive_runs
         set state = 'running', lease_until = $2::timestamptz
       where (database_id, part) = (
-              select database_id, part from platform.archive_runs
-               where lower(database_id) = any($3::text[]) and ${due}
-               order by period_from, database_id, part
+              select r.database_id, r.part from platform.archive_runs r
+               where lower(r.database_id) = any($3::text[]) and ${due}
+                 and not ${runWaitsForMoveSql('r')}
+               order by r.period_from, r.database_id, r.part
                limit 1
-               for update skip locked)
+               for update of r skip locked)
         and ${due}
       returning database_id, part, ${iso('period_from')}, ${iso('period_to')}, cursor`,
     [now.toISOString(), lease, [...databaseIds]],
@@ -358,6 +368,40 @@ async function auditKeepYears(tenantId: string): Promise<number> {
     [tenantId],
   );
   return Number(row?.years ?? DEFAULT_AUDIT_KEEP_YEARS);
+}
+
+/**
+ * The SQL condition that rows of tenant `t` lie in the run's database: it lives there (`home`), or
+ * its switch left them there (`runDatabase`) and no cleaning has begun.
+ */
+const heldSql = (home: string, runDatabase: string): string =>
+  `(t.database_id = ${home}
+    or exists (select 1 from platform.tenant_moves m
+                where m.tenant_id = t.id and m.from_database_id = ${runDatabase}
+                  and m.state = 'switched'))`;
+
+/** The SQL condition that move `m` of a tenant has not ended. */
+const OPEN_MOVE = `m.state not in ('done', 'aborted', 'failed')`;
+
+/**
+ * Right before a tenant is copied: whether a move holds the run by now, whether its rows are there,
+ * and whether the tenant has a move that has not ended (`moving`).
+ */
+async function lookAgain(
+  run: ClaimedRun,
+  homeId: string,
+  tenantId: string,
+): Promise<{ waits: boolean; held: boolean; moving: boolean }> {
+  const [now] = await authDb('admin').query<{ waits: boolean; held: boolean; moving: boolean }>(
+    `select ${runWaitsForMoveSql('r')} as waits,
+            exists (select 1 from platform.tenants t
+                     where t.id = $4::uuid and ${heldSql('$3', '$1')}) as held,
+            exists (select 1 from platform.tenant_moves m
+                     where m.tenant_id = $4::uuid and ${OPEN_MOVE}) as moving
+       from platform.archive_runs r where r.database_id = $1 and r.part = $2`,
+    [run.databaseId, run.part, homeId, tenantId],
+  );
+  return { waits: now?.waits === true, held: now?.held === true, moving: now?.moving === true };
 }
 
 async function tenantExists(tenantId: string): Promise<boolean> {
@@ -476,6 +520,56 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       c.after = id;
       c.tenant = null;
       c.file = null;
+    };
+
+    /**
+     * Before a row of a tenant with an open move is read: the run's row names the tenant from now on
+     * (`cursor.tenant`, with `counted` and a renewed lease, as `save`), and the answer is whether its
+     * rows still lie in the run's database. The end of a move empties no copy while an open run names
+     * the tenant, and it knows that from the row alone (`copy/clean.ts` of `@erp/db`): a tenant that
+     * was only looked at would be emptied under the copy that counts it. The move's row is locked for
+     * the write, so its cleaning either begins after the name is stored and finds it, or has begun,
+     * and then the tenant is not named and not copied.
+     */
+    const name = async (tenantId: string, homeId: string): Promise<boolean> => {
+      const lease = new Date(at().getTime() + ARCHIVE_LEASE_MS).toISOString();
+      const named = { ...c, tenant: tenantId, file: null };
+      const held = await authDb('admin').transaction(async (tx) => {
+        await tx.query(
+          `select 1 as one from platform.tenant_moves m
+            where m.tenant_id = $1::uuid and ${OPEN_MOVE} for share`,
+          [tenantId],
+        );
+        // Read committed: this statement sees the move as it is now that nobody can change it.
+        const [row] = await tx.query<{ held: boolean }>(
+          `update platform.archive_runs r
+              set cursor = case when h.held then $5::text::jsonb else r.cursor end,
+                  expected = case when h.held then r.expected || $6::text::jsonb else r.expected end,
+                  lease_until = case when h.held then $7::timestamptz else r.lease_until end
+             from (select exists (select 1 from platform.tenants t
+                                   where t.id = $8::uuid and ${heldSql('$4', '$1')}) as held) h
+            where r.database_id = $1 and r.part = $2 and r.lease_until = $3::timestamptz
+              and r.state = 'running'
+            returning h.held`,
+          [
+            run.databaseId,
+            run.part,
+            run.lease,
+            homeId,
+            JSON.stringify(named),
+            JSON.stringify(counted),
+            lease,
+            tenantId,
+          ],
+        );
+        if (!row) throw new LifecycleError('lease_lost');
+        return row.held === true;
+      });
+      if (!held) return false;
+      run.lease = lease;
+      counted = {};
+      c.tenant = tenantId;
+      return true;
     };
 
     /**
@@ -631,14 +725,21 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         await save();
       }
       let ids: string[] = c.tenant && c.file ? [c.tenant] : [];
+      let stopped = 'budget';
       while (room()) {
         if (ids.length === 0) {
           const next = await authDb('admin').query<{ id: string }>(
-            `select id::text as id from platform.tenants
-              where database_id = $1 and ($2::uuid is null or id > $2::uuid)
-                and ($3::uuid[] is null or id = any($3::uuid[]))
-              order by id limit $4`,
-            [homeId, c.after, ctx.tenantIds ? [...ctx.tenantIds] : null, TENANT_BATCH],
+            `select t.id::text as id from platform.tenants t
+              where ${heldSql('$1', '$5')} and ($2::uuid is null or t.id > $2::uuid)
+                and ($3::uuid[] is null or t.id = any($3::uuid[]))
+              order by t.id limit $4`,
+            [
+              homeId,
+              c.after,
+              ctx.tenantIds ? [...ctx.tenantIds] : null,
+              TENANT_BATCH,
+              run.databaseId,
+            ],
           );
           ids = next.map((t) => t.id);
         }
@@ -664,6 +765,20 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           );
           return { ran: true, units: files, detail: { rows, copied: 1 } };
         }
+        const now = await lookAgain(run, homeId, tenantId);
+        if (now.waits) {
+          stopped = 'move';
+          break;
+        }
+        // An open file names its tenant already. For a tenant with a move the look counts for nothing:
+        // what the row says under the lock of the move does.
+        const held = now.moving && !c.file ? await name(tenantId, homeId) : now.held;
+        if (!held && !c.file) {
+          // Deleted, or its old copy is being removed, since the tenants were listed.
+          passed(tenantId);
+          ids.shift();
+          continue;
+        }
         let done: boolean;
         try {
           done = await copyTenant(tenantId, bounds);
@@ -685,7 +800,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
          expected = expected || $5::text::jsonb`,
         [JSON.stringify(c), JSON.stringify(counted)],
       );
-      return { ran: true, units: files, detail: { rows, stopped: 'budget' } };
+      return { ran: true, units: files, detail: { rows, stopped } };
     } catch (error) {
       if (error instanceof LifecycleError && error.code === 'lease_lost') {
         return { ran: true, units: files, detail: { rows, stopped: 'lease_lost' } };

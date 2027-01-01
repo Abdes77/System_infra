@@ -15,7 +15,9 @@
 // would tell whether the address of a start is a portal user.
 // `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
 // clears the cookie and answers `200 { ok: true }`. With such a session nothing but the origin and
-// the sign-out's own limit per address keeps it alive (`portalLeaveStage`); without one the request
+// the sign-out's own limit per address keeps it alive (`portalLeaveStage`), and a move of the tenant
+// between databases: while its database takes no write the answer is `TENANT_MOVING`, never a success,
+// the cookie stays, and the same call ends the session after it. Without a session the request
 // passes the stages of every other, so it tells nothing they do not tell.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import type { Context, MiddlewareHandler } from 'hono';

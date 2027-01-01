@@ -843,3 +843,102 @@ describe('a deletion with a reason that waits and is taken over', () => {
     expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
   }, 60_000);
 });
+
+// A move keeps a deletion waiting in the phase it stands in (`delete.ts`), also right before its line.
+describe('a deletion with a reason beside a move of the tenant to another database', () => {
+  const database = `lf${newId().replaceAll('-', '').slice(-16)}`;
+  beforeAll(() =>
+    sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [database],
+    ),
+  );
+  afterAll(async () => {
+    await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
+    await sql('delete from platform.databases where id = $1', [database]);
+  });
+  const OTHER = 'The customer has the paper copies.';
+  const openMove = (tenantId: string, state: string) =>
+    sql(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ($1::uuid, $2::uuid, 'main', $3, $4, now(), 'lost files test')`,
+      [newId(), tenantId, database, state],
+    );
+  const endMove = (tenantId: string) =>
+    sql(`update platform.tenant_moves set state = 'done' where tenant_id = $1::uuid`, [tenantId]);
+
+  it('that has not switched: refused, and neither the reason nor a deletion is kept', async () => {
+    const t = await withoutFile();
+    await openMove(t.tenantId, 'copying');
+    expect(refusal(await ask(t, 1, REASON))).toEqual({ reason: 'move_open' });
+    expect(await auditOf(t.tenantId)).toEqual([]);
+    expect(
+      await platformCount('platform.tenant_operations where tenant_id = $1::uuid', t.tenantId),
+    ).toBe(0);
+  }, 60_000);
+
+  it('that has switched: the reason is on record at once and still counts after the wait', async () => {
+    const t = await withoutFile();
+    await openMove(t.tenantId, 'switched');
+    const res = await ask(t, 1, REASON);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { operationId } = res.data as { operationId: string };
+    expect(await operationRow(operationId)).toMatchObject({
+      state: 'queued',
+      cursor: { phase: 'check', acceptLostFiles: { reason: REASON, files: 1, by: OWNER } },
+      progress: { waiting: 'move_open' },
+    });
+    expect((await auditOf(t.tenantId))[0]?.detail.acceptLostFiles).toEqual({
+      reason: REASON,
+      files: 1,
+    });
+    await endMove(t.tenantId);
+    expect(await done(res)).toBe(operationId);
+    const entries = await bundled(t.tenantId, operationId);
+    expect(JSON.parse(entries.get(`${t.gone}/pdf.missing.json`) as string).reason).toBe(REASON);
+  }, 60_000);
+
+  it.each([
+    ['without a reason: nothing is given up for it', undefined, 'failed', 'document_file_missing'],
+    ['with another: written anew, for that one', OTHER, 'done', null],
+    ['with the same: goes on with what is written', REASON, 'done', null],
+  ] as const)(
+    'that keeps it waiting right before its line, taken over %s',
+    async (_, reason, state, code) => {
+      const t = await withoutFile();
+      const { id } = await createOperation(t.tenantId, 'delete', {
+        requestedBy: OWNER,
+        acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
+      });
+      await go(id, {
+        afterPhase: async (next) => {
+          if (next === 'objects') await openMove(t.tenantId, 'switched');
+        },
+      });
+      expect(await operationRow(id)).toMatchObject({
+        state: 'queued',
+        cursor: { phase: 'objects', documents: { step: 'done', lost: 1 } },
+        progress: { waiting: 'move_open' },
+      });
+      const before = (await rowCounts('tenant', t.tenantId, COUNTED)) as Record<string, number>;
+      const res = await ask(t, 1, reason);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toMatchObject({ deleted: false, operationId: id });
+
+      await endMove(t.tenantId);
+      expect((await go(id)).state).toBe(state);
+      expect((await operationRow(id))?.error_code).toBe(code);
+      if (state === 'failed') return expectWhole(t.tenantId, id, before);
+      const entries = await bundled(t.tenantId, id);
+      const anew = await bundled(t.tenantId, id, '-pass2');
+      expect(anew.size).toBe(reason === REASON ? 0 : 1);
+      const kept = reason === REASON ? entries : anew;
+      expect(kept.size).toBe(1);
+      expect(JSON.parse(kept.get(`${t.gone}/pdf.missing.json`) as string).reason).toBe(reason);
+      expect((await auditOf(t.tenantId))[0]?.detail.acceptLostFiles).toEqual({ reason, files: 1 });
+    },
+    60_000,
+  );
+});

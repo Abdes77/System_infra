@@ -67,13 +67,10 @@ export const withInvitationRule = <T>(rule: SeatRule, work: () => Promise<T>): P
 
 /**
  * Runs `work`, whose membership also needs a free seat as `asked` counts them. The invitations it
- * closes are added to `closed`.
+ * closes are told by `closedWithMember`.
  */
-export const withSeats = <T>(
-  asked: SeatsAsked | undefined,
-  closed: ClosedInvitation[],
-  work: () => Promise<T>,
-): Promise<T> => scope.run({ asked, closed }, work);
+export const withSeats = <T>(asked: SeatsAsked | undefined, work: () => Promise<T>): Promise<T> =>
+  scope.run({ asked, closed: [] }, work);
 
 /** The library's own refusal of a member over its limit. */
 const full = () =>
@@ -109,6 +106,9 @@ export function limitMembers(tenantId: string, limit: number): void {
     },
   };
 }
+
+/** The invitations closed with the membership this call of the library has just written. */
+export const closedWithMember = (): readonly ClosedInvitation[] => scope.getStore()?.closed ?? [];
 
 interface Instance {
   handler(request: Request): Promise<Response>;

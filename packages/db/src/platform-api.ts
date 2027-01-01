@@ -24,6 +24,7 @@ import type {
   DatabaseEntry,
   DbRole,
   DueDomain,
+  DueMoveNotice,
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
@@ -43,6 +44,7 @@ import type {
   MeterClaim,
   MeterDue,
   MeterMetric,
+  MoveState,
   OAuthState,
   OfferedPlan,
   PaymentAccountRow,
@@ -392,6 +394,14 @@ const paymentAccountOf = (r: Row): PaymentAccountRow => ({
   state: r.state as PaymentAccountRow['state'],
   checkedAt: r.checked_at as Date,
   updatedAt: r.updated_at as Date,
+});
+
+/** A row of `tenant_moves_due_notices` or `tenant_moves_due_notices_region`. */
+const dueMoveNoticeOf = (r: Row): DueMoveNotice => ({
+  id: r.id as string,
+  tenantId: r.tenant_id as string,
+  windowAt: r.window_at as Date,
+  expectedMinutes: r.expected_minutes as number | null,
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
@@ -1673,6 +1683,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         REGISTRY_LIMIT_MS,
       );
       return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async tenant_move_notice(tenantId) {
+      const r = await first('select * from platform_api.tenant_move_notice($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        windowAt: r.window_at as Date,
+        expectedMinutes: r.expected_minutes as number | null,
+        state: r.state as MoveState,
+      };
+    },
+    async tenant_moves_due_notices(limit) {
+      const result = await rows('select * from platform_api.tenant_moves_due_notices($1::int)', [
+        limit,
+      ]);
+      return result.map(dueMoveNoticeOf);
+    },
+    async tenant_moves_due_notices_region(region, limit) {
+      const result = await rows(
+        'select * from platform_api.tenant_moves_due_notices_region($1::text, $2::int)',
+        [region, limit],
+      );
+      return result.map(dueMoveNoticeOf);
+    },
+    async tenant_move_notice_sent(moveId, windowAt) {
+      await rows('select platform_api.tenant_move_notice_sent($1::uuid, $2::timestamptz)', [
+        moveId,
+        iso(windowAt),
+      ]);
     },
     async experiments_open() {
       return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);

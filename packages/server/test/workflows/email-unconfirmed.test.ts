@@ -22,6 +22,7 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { testApp } from '../../src/testing.ts';
+import { bindEvaluator, evaluatorOf } from '../../src/workflows/plans.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { startRun } from '../../src/workflows/runs.ts';
 import { runnerOf, type StepRunner } from '../../src/workflows/steps/index.ts';
@@ -30,6 +31,7 @@ import {
   setStepRuntime,
   setTestStepRunner,
 } from '../../src/workflows/testing.ts';
+import { setHosting } from '../hosting/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   answer,
@@ -436,6 +438,56 @@ describe('an address of a lead that nobody confirmed', () => {
     const stuck = await talkOf(never);
     await writes(never, stuck.id, lead.id, 'staged');
     expect(await runOf('writer', stuck.id)).toEqual({ status: 'done', email: 'unconfirmed' });
+  }, 60_000);
+
+  it('off: in the window of a move a mail that is being taken in is waited for, on the last attempt too', async () => {
+    const to = address();
+    const lead = await leadWith(address(), false);
+    const talk = await inbox.create(TALK, {
+      values: {
+        [T('subject')]: 'Roof',
+        [T('status')]: 'open',
+        [T('lead')]: lead.id,
+        [T('customer_email')]: to,
+      } as Values,
+    });
+    const messageId = await writes(to, talk.id, lead.id, 'staged');
+    const runner = runnerOf('email') as StepRunner;
+    const answers: string[] = [];
+    setTestStepRunner('email', async (ctx) => {
+      const last = { ...ctx, job: { ...ctx.job, lastAttempt: true } };
+      bindEvaluator(last, evaluatorOf(ctx));
+      await setHosting(ws.tenantId, 'read_only');
+      try {
+        for (const each of [ctx, last]) {
+          answers.push(
+            await runner(each).then(
+              (outcome) => outcome.kind,
+              (error: Error) => error.name,
+            ),
+          );
+        }
+      } finally {
+        await setHosting(ws.tenantId, null);
+      }
+      // The window is over, and the mail is taken in.
+      await asOwner((tx) =>
+        tx.query(
+          `update tenant.inbox_messages set state = 'stored', seq = 1
+            where tenant_id = $1 and message_id = $2`,
+          [ws.tenantId, messageId],
+        ),
+      );
+      return runner(ctx);
+    });
+    try {
+      expect((await runOf('writer', talk.id)).email).toBe('sent');
+    } finally {
+      clearTestStepRunners();
+    }
+    // The refusal the runner of the jobs waits for, not `SenderPendingError`, which uses an attempt.
+    expect(answers).toEqual(['TenantMovingError', 'TenantMovingError']);
+    expect(await got(to)).toBe(1);
   }, 60_000);
 
   it('off: an address somebody only wrote in a text is neither theirs nor taken from others', async () => {

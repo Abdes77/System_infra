@@ -1,0 +1,371 @@
+diff --git a/docs/design/part-30.md b/docs/design/part-30.md
+index a3118e91d3..e4a4ce1bf4 100644
+--- a/docs/design/part-30.md
++++ b/docs/design/part-30.md
+@@ -509,7 +509,8 @@ with no notice):
+    source is `read_only` already; it never takes that state over. The other way round no deletion
+    passes its line while a move is open, asked under `lockTenant` (`beginRemoval`).
+ 2. **Final round** of 2.20, up to the source's current transaction number.
+-3. **Verify.** For every copied table, on both sides in parallel (four connections each): per
++3. **Verify.** For every copied table, on both sides at once (one connection each and no parallel
++   workers, so that the other tenants keep their processors): per
+    bucket (`hashtextextended(<primary key as text>, 0) & (B-1)`, `B` = 64, or 1,024 above
+    1,000,000 rows), the row count and the sum of
+    `('x' || left(md5(row_to_json(t)::text), 16))::bit(64)::bigint` as `numeric`. A sum does not
+diff --git a/packages/db/src/copy/plan.ts b/packages/db/src/copy/plan.ts
+index fd2b9efac3..dcbf5a7aea 100644
+--- a/packages/db/src/copy/plan.ts
++++ b/packages/db/src/copy/plan.ts
+@@ -11,7 +11,7 @@ import {
+   WHOLE_MAX_ROWS,
+ } from './policies.ts';
+ import { type CopySide, readTenant } from './session.ts';
+-import { bucketCount, bucketSql, rowHashSql } from './verify.ts';
++import { bucketCount, bucketSql, NO_WORKERS, rowHashSql } from './verify.ts';
+ 
+ /** At most this many rows of a table are weighed; the rest is reckoned from them. */
+ const WEIGHED_ROWS = 10_000;
+@@ -21,8 +21,6 @@ const BUCKETS = bucketCount(Number.POSITIVE_INFINITY);
+ export const SAMPLED_BUCKETS = Math.round(BUCKETS / 100);
+ /** The tables, by bytes, that are timed; the others are reckoned by the rate of these. */
+ export const SAMPLED_TABLES = 8;
+-/** The tables `verifyTenant` checks at once. */
+-const LANES = 4;
+ /** How often each of the two passes of a sample is timed. */
+ export const TIMED_PASSES = 3;
+ /** Added for the last round of changes and the switch. */
+@@ -139,6 +137,7 @@ async function timedSample(
+       await tx.query(text, [tenantId]);
+       return (clock() - started) / 1_000;
+     };
++    await tx.query(NO_WORKERS);
+     // Untimed, so that the first timed pass does not pay alone for reading the rows from disk.
+     await tx.query(counting, [tenantId]);
+     // In turn, and the quickest of each: the difference is a hundredth of the hashing, so what else
+@@ -153,20 +152,11 @@ async function timedSample(
+   });
+ }
+ 
+-/** When the last lane ends, if each takes the next table, in this order, as soon as it is free. */
+-function spread(seconds: readonly number[]): number {
+-  const lanes = new Array<number>(LANES).fill(0);
+-  for (const next of seconds) {
+-    const free = lanes.indexOf(Math.min(...lanes));
+-    lanes[free] = (lanes[free] as number) + next;
+-  }
+-  return Math.max(...lanes);
+-}
+-
+ /**
+  * How long the tenant will be read-only: the time `verifyTenant` will need, if the target is as
+- * fast as the source, plus a last round. The largest tables are timed on a sample of 1 % of their
+- * buckets; the others are reckoned by their bytes. The sample uses one lane of the source.
++ * fast as the source, one table after the other (`WINDOW_LANES`), plus a last round. The largest tables
++ * are timed on a sample of 1 % of their buckets; the others are reckoned by their bytes. The sample uses
++ * one lane of the source.
+  */
+ export async function estimateWindow(options: EstimateWindowOptions): Promise<WindowEstimate> {
+   const { source, tenantId, signal, clock = () => performance.now() } = options;
+@@ -189,6 +179,6 @@ export async function estimateWindow(options: EstimateWindowOptions): Promise<Wi
+     sampledSeconds += took;
+     sampledBytes += bytes;
+   }
+-  const total = spread(seconds) + WINDOW_FLOOR_SECONDS;
++  const total = seconds.reduce((sum, next) => sum + next, 0) + WINDOW_FLOOR_SECONDS;
+   return { seconds: total, minutes: Math.max(1, Math.ceil(total / 60)) };
+ }
+diff --git a/packages/db/src/copy/verify.ts b/packages/db/src/copy/verify.ts
+index 52f0c810ec..0577fa89a7 100644
+--- a/packages/db/src/copy/verify.ts
++++ b/packages/db/src/copy/verify.ts
+@@ -27,6 +27,11 @@ const BUCKETS = 64;
+ const MANY_BUCKETS = 1_024;
+ /** The most tables checked at once, each on one lane of either side. */
+ const MAX_LANES = 4;
++/**
++ * For a reading that hashes the tenant's rows: one processor a statement. PostgreSQL may add
++ * workers to the scan of a large table by itself, which would take the processors of the other tenants.
++ */
++export const NO_WORKERS = `select set_config('max_parallel_workers_per_gather', '0', true)`;
+ /** No row takes less room on disk: its header and address, the tenant's id and another key. */
+ const ROW_BYTES = 50;
+ 
+@@ -165,6 +170,7 @@ async function sumsOf(
+   };
+   const key = keyOf(table);
+   await readTenant(lane, tenantId, async (tx) => {
++    await tx.query(NO_WORKERS);
+     if (rangeRows === undefined || key.length === 0) return add(tx);
+     const types = new Map(table.columns.map((c) => [c.name, c.type]));
+     const names = key.map((name) => `t.${quoteIdent(name)}`).join(', ');
+diff --git a/packages/db/src/copy/window.ts b/packages/db/src/copy/window.ts
+index c6694b6007..7f6ea68d9e 100644
+--- a/packages/db/src/copy/window.ts
++++ b/packages/db/src/copy/window.ts
+@@ -37,8 +37,12 @@ import {
+ } from './turn.ts';
+ import { verifyAndRepair } from './verify.ts';
+ 
+-/** So many connections to each side check the tables. */
+-export const WINDOW_LANES = 4;
++/**
++ * So many connections to each side check the tables. One, as in the online pass: hashing keeps a processor
++ * busy for each, and with four on both sides the API, beside them on four processors, fell behind, and the
++ * requests of all tenants waited until the check was over. The window is longer for it.
++ */
++export const WINDOW_LANES = 1;
+ /** Nobody was told of a time later than this after the announced one. */
+ const LATE = 60 * MINUTE;
+ const COPY_BEHIND = MINUTE;
+@@ -212,7 +216,7 @@ export async function openWindowAgain(
+ async function closeWindow(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
+   const { limits, deps, signal } = move;
+   const { tenantId } = move.row;
+-  // The tenant waits: nothing is held back for its neighbours.
++  // The tenant waits: no row is held back for its neighbours. What protects them is `WINDOW_LANES`.
+   const throttle: Throttle = {
+     ...deps.throttle,
+     rowsPerSecond: 100_000,
+diff --git a/packages/db/test/copy/plan.test.ts b/packages/db/test/copy/plan.test.ts
+index 7d7fd50ba4..8ff8a64280 100644
+--- a/packages/db/test/copy/plan.test.ts
++++ b/packages/db/test/copy/plan.test.ts
+@@ -6,7 +6,6 @@ import { copiedTables } from '../../src/copy/bulk.ts';
+ import {
+   estimateWindow,
+   measureTenant,
+-  SAMPLED_BUCKETS,
+   SAMPLED_TABLES,
+   TIMED_PASSES,
+   WINDOW_FLOOR_SECONDS,
+@@ -81,9 +80,6 @@ function recorded(side: CopySide): { side: CopySide; texts: string[] } {
+   return { side: { ...side, lanes }, texts };
+ }
+ 
+-/** `t0`, `t1` as the arithmetic has them: the share of the sample is 10 of 1,024 buckets. */
+-const reckoned = (t0: number, t1: number): number => t0 + ((t1 - t0) * 1_024) / SAMPLED_BUCKETS;
+-
+ describe('measureTenant', () => {
+   it('counts the rows of the tenant in every copied table, and none of a neighbour', async () => {
+     const tenantId = newTenantId();
+@@ -159,7 +155,7 @@ describe('measureTenant', () => {
+ });
+ 
+ describe('estimateWindow', () => {
+-  it('scales the hashing of the sample and spreads the tables over four lanes', async () => {
++  it('scales the hashing of the sample and adds the tables up', async () => {
+     // By bytes, not as listed: records 600, activity 500, audit 400, versions 300, outbox 200.
+     const tables = (
+       [
+@@ -176,7 +172,7 @@ describe('estimateWindow', () => {
+       steady(2, 2.25), // activity: 27.6
+       steady(1, 1.125), // audit_log: 13.8
+       steady(4, 3), // record_versions: a faster hashing pass counts as no hashing: 4
+-      steady(5, 5.25), // outbox: 30.6, on the lane that is free first (record_versions)
++      steady(5, 5.25), // outbox: 30.6
+     ];
+     const { clock, passes: ran } = scripted(passes.flat());
+ 
+@@ -188,11 +184,11 @@ describe('estimateWindow', () => {
+     });
+ 
+     expect(ran()).toBe(5 * 2 * TIMED_PASSES);
+-    expect(window.seconds).toBeCloseTo(reckoned(10, 10.5) + WINDOW_FLOOR_SECONDS, 6);
+-    expect(window.minutes).toBe(2);
++    expect(window.seconds).toBeCloseTo(61.2 + 27.6 + 13.8 + 4 + 30.6 + WINDOW_FLOOR_SECONDS, 6);
++    expect(window.minutes).toBe(3);
+   });
+ 
+-  it('adds the tables of one lane and rounds the minutes up', async () => {
++  it('rounds the minutes up', async () => {
+     const names = [
+       'tenant.records',
+       'tenant.activity',
+@@ -210,9 +206,8 @@ describe('estimateWindow', () => {
+       clock,
+     });
+ 
+-    // The fifth joins the lane of the fourth: 70 + 60.
+-    expect(window.seconds).toBeCloseTo(130 + WINDOW_FLOOR_SECONDS, 6);
+-    expect(window.minutes).toBe(3);
++    expect(window.seconds).toBeCloseTo(400 + WINDOW_FLOOR_SECONDS, 6);
++    expect(window.minutes).toBe(8);
+   });
+ 
+   it('times the largest tables only and reckons the others by their bytes', async () => {
+@@ -234,9 +229,9 @@ describe('estimateWindow', () => {
+     });
+ 
+     expect(passes()).toBe(timed);
+-    // Two of 8 s on each lane, then one of 4 s.
+-    expect(window.seconds).toBeCloseTo(20 + WINDOW_FLOOR_SECONDS, 6);
+-    expect(window.minutes).toBe(1);
++    // Eight of 8 s, then four of 4 s.
++    expect(window.seconds).toBeCloseTo(80 + WINDOW_FLOOR_SECONDS, 6);
++    expect(window.minutes).toBe(2);
+   });
+ 
+   it('finds the bucket of every row and hashes those of ten buckets only', async () => {
+diff --git a/packages/db/test/copy/verify.test.ts b/packages/db/test/copy/verify.test.ts
+index 1f37a8ccc7..fdb7eda597 100644
+--- a/packages/db/test/copy/verify.test.ts
++++ b/packages/db/test/copy/verify.test.ts
+@@ -396,6 +396,25 @@ describe('verifyTenant', () => {
+     );
+   });
+ 
++  it('reads each side without parallel workers, which would take the processors of others', async () => {
++    const tenantId = newTenantId();
++    const settings: unknown[] = [];
++    const asked = (side: CopySide): CopySide => ({
++      ...side,
++      lanes: side.lanes.map((lane) => ({
++        async query(text, params) {
++          if (text.includes('hashtextextended')) {
++            const [row] = await lane.query('show max_parallel_workers_per_gather');
++            settings.push(row?.max_parallel_workers_per_gather);
++          }
++          return lane.query(text, params);
++        },
++      })),
++    });
++    await verifyTenant({ source: asked(pair.source), target: asked(pair.target), tenantId });
++    expect(settings).toEqual(new Array(2 * COPIED_TABLES.length).fill('0'));
++  });
++
+   it('rejects at a lost lane or a signal, and leaves every lane free', async () => {
+     const tenantId = newTenantId();
+     const lost = new Error('lost');
+diff --git a/packages/db/test/copy/window.test.ts b/packages/db/test/copy/window.test.ts
+index c3a6ffece7..a03d87af2a 100644
+--- a/packages/db/test/copy/window.test.ts
++++ b/packages/db/test/copy/window.test.ts
+@@ -215,8 +215,8 @@ describe('a window', () => {
+       expect(await run).toMatchObject(switched);
+       expect(refused).toBeInstanceOf(TenantMovingError);
+       expect(equal).toBe(true);
+-      // Four lanes; `withConn` of the case itself has ended.
+-      expect(Number(connections)).toBe(4);
++      // One lane, so that the check leaves the other tenants their processors.
++      expect(Number(connections)).toBe(1);
+       expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
+       expect(multi.platform.psql(ONLINE_FREE)).toBe('t');
+     },
+diff --git a/tools/kpi/move.mjs b/tools/kpi/move.mjs
+index 1fe88af1f7..75afe8050a 100644
+--- a/tools/kpi/move.mjs
++++ b/tools/kpi/move.mjs
+@@ -287,6 +287,50 @@ export function partsOf(events) {
+   };
+ }
+ 
++/**
++ * How long the answers of the tenants that stay took, by tenant and part of the move, in whole
++ * milliseconds: `parts` as `{ name: { from, to } }`, and a request belongs to the part in which it was
++ * made. A part without its times, or in which nothing was asked, has no entry.
++ */
++export function waitsOf(answers, { moving, parts }) {
++  const out = {};
++  for (const [part, span] of Object.entries(parts)) {
++    if (!(span.from < span.to)) continue;
++    for (const { tenant, at, end } of answers) {
++      if (tenant === moving || at < span.from || at >= span.to) continue;
++      out[part] ??= {};
++      out[part][tenant] ??= [];
++      out[part][tenant].push(end - at);
++    }
++  }
++  const describe = (list) => {
++    const sorted = list.sort((a, b) => a - b);
++    const at = (q) => sorted[Math.ceil(q * sorted.length) - 1];
++    return { median: at(0.5), p95: at(0.95), p99: at(0.99), slowest: at(1), count: list.length };
++  };
++  for (const tenants of Object.values(out)) {
++    for (const name of Object.keys(tenants)) tenants[name] = describe(tenants[name]);
++  }
++  return out;
++}
++
++/** The parts of the move for `waitsOf`, from the engine's events, the window and when it began. */
++export function spansOf(events, { window, moveStarted }) {
++  const at = (name, test = () => true) =>
++    events.findLast((e) => e.event === name && test(e.detail))?.at;
++  const copied = at('db.move_table');
++  const round = at('db.move_round', (detail) => detail.final === true);
++  const verified = at('db.move_verified');
++  return {
++    'before the move': { from: moveStarted - AROUND_MS, to: moveStarted },
++    'bulk copy': { from: at('db.move_copying'), to: copied },
++    'online pass': { from: copied, to: at('db.move_pass') },
++    'window, last round': { from: window.from, to: round },
++    'window, comparison': { from: round, to: verified },
++    'after the switch': { from: window.to, to: window.to + 3 * AROUND_MS },
++  };
++}
++
+ // ---------------------------------------------------------------------------------------------
+ // The run.
+ 
+@@ -723,6 +767,17 @@ async function measure({ records }) {
+     log(`${name}: written meanwhile and not compared: ${list.join(', ') || 'nothing'}`);
+   }
+   sayParts({ parts, stats: row.stats, history, planned: planned ?? row.minutes, window });
++  const waits = waitsOf(answers, {
++    moving: MOVING,
++    parts: spansOf(events, { window, moveStarted }),
++  });
++  for (const [part, tenants] of Object.entries(waits)) {
++    const each = Object.entries(tenants).map(
++      ([name, { median, p95, p99, slowest, count }]) =>
++        `${name} ${median} / ${p95} / ${p99} / ${slowest} ms of ${count}`,
++    );
++    log(`answers, ${part} (median / p95 / p99 / slowest): ${each.join('; ')}`);
++  }
+   const during = answers.filter(
+     ({ tenant, at }) => tenant !== MOVING && at >= moveStarted && at <= moveEnded,
+   ).length;
+diff --git a/tools/kpi/test/move.test.ts b/tools/kpi/test/move.test.ts
+index 6e2c0e77e4..5b8ec26ca2 100644
+--- a/tools/kpi/test/move.test.ts
++++ b/tools/kpi/test/move.test.ts
+@@ -18,6 +18,7 @@ import {
+   moveArgs,
+   partsOf,
+   SWEPT_TABLES,
++  waitsOf,
+   windowLimit,
+ } from '../move.mjs';
+ import { outcomeOf, witness } from '../move-load.mjs';
+@@ -333,6 +334,32 @@ describe('the lines of the engine', () => {
+   });
+ });
+ 
++describe('how long the others waited', () => {
++  it('goes by the part in which a request was made, and leaves the moving tenant out', () => {
++    const answer = (tenant: string, at: number, ms: number) => ({ tenant, at, end: at + ms });
++    const answers = [
++      ...Array.from({ length: 100 }, (_, i) => answer('near', 1_000 + i, 100 - i)),
++      answer('near', 1_999, 9_000),
++      answer('near', 2_000, 7),
++      answer('far', 1_500, 30),
++      answer('big', 1_500, 50_000),
++    ];
++    const parts = {
++      window: { from: 1_000, to: 2_000 },
++      later: { from: 2_000, to: 3_000 },
++      'not seen': { from: 2_000, to: undefined },
++      empty: { from: 5_000, to: 6_000 },
++    };
++    expect(waitsOf(answers, { moving: 'big', parts })).toEqual({
++      window: {
++        near: { median: 51, p95: 96, p99: 100, slowest: 9_000, count: 101 },
++        far: { median: 30, p95: 30, p99: 30, slowest: 30, count: 1 },
++      },
++      later: { near: { median: 7, p95: 7, p99: 7, slowest: 7, count: 1 } },
++    });
++  });
++});
++
+ describe('what the load keeps', () => {
+   it('tells a refused write from one that may have been stored', () => {
+     expect(outcomeOf({ status: 200, code: null })).toBe('stored');

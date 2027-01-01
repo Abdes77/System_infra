@@ -40,6 +40,8 @@ const WHY: Readonly<Record<string, string>> = {
   delete_rules_waiting: 'delete_rules_waiting',
   lifecycle_operation_open: 'lifecycle_operation_open',
   deletion_begun: 'deletion_begun',
+  move_open: 'move_open',
+  moved_since: 'moved_since',
 };
 
 /** A code in words, with what stands after its ":"; a code without words as it is. */

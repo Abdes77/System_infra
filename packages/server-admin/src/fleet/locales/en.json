@@ -92,6 +92,14 @@
       "title": "Database {{databaseId}} is nearly full and is the last one open",
       "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
     },
+    "database_move_failed": {
+      "title": "The move of a tenant needs help: {{code}}",
+      "body": "The move {{moveId}} of tenant {{tenantId}} from database {{fromId}} to {{toId}} does not go on (code {{code}}). See it with pnpm db:move list --open. runner_gone: the command that was running the move has ended in the middle of its window or right after its switch. In the window the workspace cannot save, so run pnpm db:move run --id {{moveId}} at once: it goes on or gives the window up. route_differs, not_hosted: the tenant is not where the move says, and no run ends that by itself. In the window the workspace cannot save meanwhile. A person has to look at where the tenant is served, by its row on the platform and its hosting rows in both databases, before anything is changed. verify_failed: the two copies differ and could not be made equal; the tenant works on {{fromId}}. Find the difference before the next try. target_restored: the new database came back from a backup of before the copy; the tenant works on {{fromId}}. Give the move up with pnpm db:move abort and schedule it again. window_missed, notice_missing: the announced time has passed, or nobody was told of it. The move needs a new time. lives_here, tenant_unknown, state_differs, own_id_differs: the removal of a copy was stopped because its rows may be in use. Nothing was deleted, and a person has to look. archive_run_open: the removal of a copy waits for the archive of an old audit month and goes on by itself; if that takes more than a day, check that the daily pnpm db:parts runs. Any other code: the output of pnpm db:move run --id {{moveId}} says what keeps the move from going on. A move that failed is over: remove the cause and schedule it again. This alert closes when the move goes on, has a new time or is cancelled."
+    },
+    "database_capacity": {
+      "title": "Database {{databaseId}} is nearly full and takes no new tenants",
+      "body": "The shared database {{databaseId}} is at 90 percent or more of its limit of tenants or of bytes and is closed to new tenants. It holds {{tenants}} tenants of at most {{limit}}. New tenants go to the other shared databases of its region. Check that these have room, add a shared database, raise the limit, or move tenants away with pnpm db:move drain. Only staff open a database again; this alert closes when it is open again or has room."
+    },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
@@ -126,7 +134,7 @@
     },
     "deletion_stuck": {
       "title": "The automatic deletion of a closed tenant does not go on",
-      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
+      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Or it waits for a move of the tenant to another database to end: see the move with pnpm db:move list --open, and end it with pnpm db:move run --id and the id of the move. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
     },
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",

@@ -1110,7 +1110,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       version: 'a',
       stage: 1,
       share: 5000,
-      seen_at: '2026-01-01T10:00:00Z',
+      // Now, as the writer notes it: a copy of the tenant reads new units by it.
+      seen_at: new Date().toISOString(),
     },
   }),
   experiment_events: (tenantId) => ({

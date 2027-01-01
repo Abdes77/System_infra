@@ -2,7 +2,8 @@
 // ../auth/allow-list.ts). The client instance answers the route from a `before` hook with
 // `receiveWebhook`, so the plugin's own handlers never run: they would write a repeated
 // delivery's payload again, while `onBillingEvent` applies each event id once. An event that could
-// not be applied is answered with a 500, so that Stripe delivers it again. The signature
+// not be applied is answered with a 500, one whose tenant is being moved with a 503 (`TENANT_MOVING`),
+// so that Stripe delivers it again. The signature
 // is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
 // without a secret every webhook is refused.
 // The route has no limit per client address (`customRules` of ../auth/instance.ts): Stripe sends the
@@ -12,6 +13,8 @@
 // may be read from or written to the database, or logged per request, before the signature is
 // verified; the body is at most 2 MB (`bodyLimitStage` of ../app.ts).
 import type Stripe from 'stripe';
+import type { HostingRefusal } from '../middleware/hosting.ts';
+import { createMemoryRateLimiter, type MemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { BillingEventBusy, onBillingEvent } from './events.ts';
 import { stripeClient, stripeWebhookSecret } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
@@ -44,6 +47,26 @@ export function sayRefused(reason: string): void {
   console.error(
     `billing: webhook_refused: ${reason}; if our own Stripe account shows it, check STRIPE_WEBHOOK_SECRET`,
   );
+}
+
+/** One line per tenant and minute; made at its first use, as the log of ../regions/guard.ts. */
+let waitLines: MemoryRateLimiter | undefined;
+
+/**
+ * Says in the log, at most once a minute per tenant, that its database refused an event, which Stripe
+ * sends again: `billing.webhook_waits {tenantId, databaseId, code}`. In a move that is as it should be;
+ * a line that does not end tells of a tenant that is routed to a database that does not serve it, or
+ * whose database was shut for good.
+ */
+export function sayWaits({ tenantId, databaseId, code }: HostingRefusal): void {
+  waitLines ??= createMemoryRateLimiter({
+    max: 1,
+    windowSeconds: 60,
+    maxKeys: 1_000,
+    now: () => Date.now(),
+  });
+  if (!waitLines.hit(tenantId).allowed) return;
+  console.warn(`billing.webhook_waits ${JSON.stringify({ tenantId, databaseId, code })}`);
 }
 
 /** The event of a webhook request, once its `stripe-signature` header proved it. */

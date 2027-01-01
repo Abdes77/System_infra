@@ -72,6 +72,7 @@ const NOT_DELETED = new Set([
   'document_file_missing',
   'documents_incomplete',
   'no_file_store',
+  'move_open',
   'no_store',
   'not_closed',
   'operation_open',

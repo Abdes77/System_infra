@@ -7,9 +7,10 @@ import {
   platformApi,
   registerPreCommitCheck,
   type TenantDb,
+  TenantMovingError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tenantOrigin } from '../../src/domain.ts';
 import {
@@ -145,10 +146,13 @@ const providerWith = (change: (real: PaymentProvider) => Partial<PaymentProvider
   const real = paymentProvider() as PaymentProvider;
   return { ...real, ...change(real) };
 };
-/** The change fails before anything of it is stored, as when the process stops there. */
+/**
+ * The change fails before anything of it is stored, as when the process stops there. The question
+ * whether the workspace takes writes, which comes before Stripe is asked, is not that change.
+ */
 async function stoppedBeforeCommit(work: () => Promise<unknown>): Promise<void> {
-  const remove = registerPreCommitCheck(async () => {
-    throw new Error('stopped');
+  const remove = registerPreCommitCheck(async ({ action }) => {
+    if (action !== 'hosting.writable') throw new Error('stopped');
   });
   try {
     await expect(work()).rejects.toThrow('stopped');
@@ -206,6 +210,20 @@ describe('connecting', () => {
     expect(accountOf(again.url)).toBe(accountId);
     expect(madeFor(db)).toEqual([accountId]);
     expect(await auditOf(db)).toHaveLength(1);
+  });
+
+  it('makes no account at Stripe for a workspace that is moving', async () => {
+    const db = await tenant();
+    const setHosting = (state: 'read_only' | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [db.tenantId, state]),
+      );
+    await setHosting('read_only');
+    await expect(connect(db)).rejects.toBeInstanceOf(TenantMovingError);
+    expect(madeFor(db)).toEqual([]);
+    await setHosting(null);
+    expect((await connect(db)).state).toBe('open');
+    expect(madeFor(db)).toHaveLength(1);
   });
 
   it('makes one account for two calls at once', async () => {
@@ -279,6 +297,7 @@ describe('connecting', () => {
   it('gives the same account after a stop between the answer of Stripe and our commit', async () => {
     const db = await tenant();
     await stoppedBeforeCommit(() => connect(db));
+    expect(madeFor(db)).toHaveLength(1);
     expect(await stateOf(db)).toBe('none');
     const answer = await connect(db);
     expect(madeFor(db)).toHaveLength(1);

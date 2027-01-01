@@ -630,19 +630,29 @@ async function writeFile(
 }
 
 /**
+ * Whether what was given up, or the look under way, is of another word than `accepted`. `delete.ts` asks it
+ * once more before the line, which a deletion that waited there comes to without a look at its documents.
+ */
+export function ofAnotherWord(
+  c: DocumentsCursor,
+  accepted: LostFilesAccepted | null | undefined,
+): boolean {
+  if (!c.lost && !c.look) return false;
+  const under = c.look ? c.look.accepted : c.accepted;
+  return (
+    accepted?.reason !== under?.reason ||
+    accepted?.files !== under?.files ||
+    accepted?.by !== under?.by
+  );
+}
+
+/**
  * A deletion that waited can be taken over by a later request. What was given up for an earlier one is not
  * given up for it: another word, or none, and all is written once more, under names of its own.
  */
 async function underNewWord(input: KeepDocumentsInput): Promise<void> {
-  const { cursor: c, accepted } = input;
-  if (!c.lost && !c.look) return;
-  const under = c.look ? c.look.accepted : c.accepted;
-  if (
-    accepted?.reason === under?.reason &&
-    accepted?.files === under?.files &&
-    accepted?.by === under?.by
-  )
-    return;
+  const { cursor: c } = input;
+  if (!ofAnotherWord(c, input.accepted)) return;
   // Nothing given up yet, only looked: the new word decides about the file it stopped at.
   c.look = null;
   if (c.lost) {

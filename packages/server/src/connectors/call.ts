@@ -50,6 +50,9 @@ import {
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
+import { writePastMove } from '../hosting/past-move.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { clientSecretValues } from './oauth/flow.ts';
 import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
 import { readOAuthStatus } from './oauth/store.ts';
@@ -92,6 +95,11 @@ export interface ConnectorCallInput {
   stepRunId?: string;
   /** Sent as the `idempotency-key` header; a tenant's own header of that name never wins. */
   idempotencyKey?: string;
+  /**
+   * The call takes back what the platform just made and could not note: also made while the workspace
+   * moves. Every other write is refused then before it is sent (`assertTenantWritable`).
+   */
+  takesBack?: boolean;
   /** The tenant's feature keys that are on. */
   features: readonly string[];
   /**
@@ -440,8 +448,8 @@ function writeCallRecord(
   connection: ConnectionRow,
   c: ConnectorCallInput,
   row: CallRow,
+  id: string = newId(),
 ): Promise<string> {
-  const id = newId();
   const method: EgressMethod = row.call.method;
   return commitChange(db, {
     actor,
@@ -765,8 +773,20 @@ export async function callConnector(
   const first = secretsOf(prepared, c.clean ?? []);
   if ('refusal' in first) return refused(first.refusal, started);
   let opened = first;
-  const record = (row: CallRow) =>
-    writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, opened.clean) });
+  const record = async (row: CallRow): Promise<void> => {
+    const cleaned = { ...row, call: cleanCall(row.call, opened.clean) };
+    const id = newId();
+    try {
+      await writeCallRecord(db, actor, connection, c, cleaned, id);
+    } catch (error) {
+      // The workspace moves since the call was made. A read is made again by whoever asked; what a
+      // write was answered must not be lost, so the caller gets it and the record follows.
+      if (REPEATABLE.includes(row.call.method) || !hostingRefusal(error)) throw error;
+      writePastMove(db.tenantId, 'the record of a connector call', (served) =>
+        writeCallRecord(served, actor, connection, c, cleaned, id),
+      );
+    }
+  };
 
   // 3. The request, with the caller's idempotency key and no tenant's own.
   const view = { host: connection.host, settings: connection.settings };
@@ -827,6 +847,9 @@ export async function callConnector(
     });
     return { ok: false, code, ms, transient: false };
   }
+  // What cannot be taken back is not begun while the workspace moves: nobody could note it.
+  if (!REPEATABLE.includes(req.method) && c.takesBack !== true)
+    await assertTenantWritable(db, actor);
   const gateStarted = Date.now();
   let received: EgressResponse;
   try {

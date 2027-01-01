@@ -104,8 +104,12 @@ export function scriptMissing(command, root) {
 
 const lastLines = (text, n = 20) => text.replace(/\s+$/, '').split('\n').slice(-n).join('\n');
 
-// Runs one command in its own process group; the group is killed at the time limit.
-export function runCommand(command, { cwd, timeout, env = process.env }) {
+// Runs one command in its own process group; the group is killed at the time limit: SIGTERM, and
+// SIGKILL `graceMs` later. `signal` (an AbortSignal) ends it the same way before that.
+export function runCommand(
+  command,
+  { cwd, timeout, env = process.env, graceMs = 5000, signal: stop },
+) {
   return new Promise((resolve) => {
     const started = Date.now();
     let out = '';
@@ -126,13 +130,20 @@ export function runCommand(command, { cwd, timeout, env = process.env }) {
         process.kill(-child.pid, signal);
       } catch {}
     };
+    let killing;
+    const end = () => {
+      kill('SIGTERM');
+      killing ??= setTimeout(() => kill('SIGKILL'), graceMs).unref();
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      kill('SIGTERM');
-      setTimeout(() => kill('SIGKILL'), 5000).unref();
+      end();
     }, timeout * 1000);
+    stop?.addEventListener('abort', end, { once: true });
     const done = (code, spawnError) => {
       clearTimeout(timer);
+      clearTimeout(killing);
+      stop?.removeEventListener('abort', end);
       kill('SIGKILL');
       if (spawnError) out += `\n${spawnError}`;
       if (timedOut) out += `\ntimed out after ${timeout} s`;

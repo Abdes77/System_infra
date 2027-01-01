@@ -29,18 +29,23 @@ function causes(error: unknown): unknown[] {
   return chain;
 }
 
-/**
- * The `TENANT_MOVING` data when `error` is a refusal of the tenant's database (`TenantMovedError`,
- * `TenantNotHostedError`, `TenantMovingError` of `@erp/db`), otherwise null.
- */
-export function hostingRefusal(error: unknown): TenantMovingData | null {
-  const isRefusal = causes(error).some(
-    (e) =>
+/** The errors by which the database of a tenant refuses it (`@erp/db`). */
+export type HostingRefusal = TenantMovedError | TenantNotHostedError | TenantMovingError;
+
+/** The refusal of a tenant's database in `error` or in what it wraps, for a log line; else null. */
+export function refusalIn(error: unknown): HostingRefusal | null {
+  const found = causes(error).find(
+    (e): e is HostingRefusal =>
       e instanceof TenantMovedError ||
       e instanceof TenantNotHostedError ||
       e instanceof TenantMovingError,
   );
-  return isRefusal ? { retryAfterSeconds: TENANT_MOVING_RETRY_SECONDS } : null;
+  return found ?? null;
+}
+
+/** The `TENANT_MOVING` data when `error` is a refusal of the tenant's database, otherwise null. */
+export function hostingRefusal(error: unknown): TenantMovingData | null {
+  return refusalIn(error) ? { retryAfterSeconds: TENANT_MOVING_RETRY_SECONDS } : null;
 }
 
 /**

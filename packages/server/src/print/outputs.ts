@@ -29,6 +29,7 @@ import { newId } from '@erp/db/id';
 import { NotFoundError, utcText } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { accessVersion, PREVIEW_HEADER, previewOptions } from '../context.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import type { TenantContext } from '../middleware/context.ts';
 
 /** How long an output is kept after it was asked for. */
@@ -446,7 +447,8 @@ export async function copyAllowed(
     let record = null;
     try {
       record = await store.get(row.typeId, row.recordId);
-    } catch {
+    } catch (error) {
+      if (waitsForDatabase(error)) throw error;
       record = null;
     }
     if (!record) throw downloadRefusal('print_stale');

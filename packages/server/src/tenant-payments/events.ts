@@ -29,11 +29,10 @@ import {
   commitChange,
   getTenantDb,
   platformApi,
-  TenantBusyError,
   type TenantDb,
 } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
-import { hostingRefusal } from '../middleware/hosting.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { databaseElsewhere } from '../regions/guard.ts';
 import { refreshAccount } from './accounts.ts';
@@ -245,7 +244,7 @@ export async function receivePaymentEvent(
     const { requestId, report = reportError } = options;
     const ids = JSON.stringify({ ...known, requestId });
     console.error(`payments hook: ${event.type} ${ids}: ${scrubError(error)}`);
-    const passes = error instanceof TenantBusyError || hostingRefusal(error) !== null;
+    const passes = waitsForDatabase(error);
     if (!(error instanceof PaymentProviderError || passes)) {
       try {
         await report(error, { requestId });

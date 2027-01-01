@@ -18,7 +18,12 @@ import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
-import { createDeleteRunner, type DeletePhase, RETAIN_LAG_MS } from '../../src/lifecycle/delete.ts';
+import {
+  createDeleteRunner,
+  type DeletePhase,
+  deleteTenant,
+  RETAIN_LAG_MS,
+} from '../../src/lifecycle/delete.ts';
 import {
   createOperation,
   getOperation,
@@ -47,6 +52,7 @@ import {
   setStatus,
   storeTenantFile,
   stubStores,
+  waiterFor,
 } from './delete-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -348,6 +354,230 @@ describe('the deletion operation', () => {
         c.query(`update platform.tenant_restore_runs set state = 'cancelled' where id = $1`, [run]),
       );
     }
+  });
+
+  it('deletes the tenant’s moves between databases with it, and no other tenant’s (TS6DS01b)', async () => {
+    const gone = await newTenant('dlm');
+    const database = `dl${newId().replaceAll('-', '').slice(-16)}`;
+    const moves = (tenantId: string) =>
+      platformCount('platform.tenant_moves where tenant_id = $1::uuid', tenantId);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.databases (id, region, state, accepts_new)
+         values ($1, 'eu', 'retired', false)`,
+        [database],
+      );
+      for (const [tenantId, state] of [
+        [gone.tenantId, 'done'],
+        [gone.tenantId, 'scheduled'],
+        [b.tenantId, 'done'],
+      ]) {
+        await c.query(
+          `insert into platform.tenant_moves
+             (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+           values ($1, $2, 'main', $3, $4, now() + interval '30 days', 'deletion check')`,
+          [newId(), tenantId, database, state],
+        );
+      }
+    });
+    try {
+      expect(await moves(gone.tenantId)).toBe(2);
+      await deleteTenant(gone.tenantId, undefined, { cancelSubscriptions: false });
+      expect(await moves(gone.tenantId)).toBe(0);
+      expect(await platformCount('platform.tenants where id = $1::uuid', gone.tenantId)).toBe(0);
+      expect(await moves(b.tenantId)).toBe(1);
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.tenant_moves where to_database_id = $1', [database]);
+        await c.query('delete from platform.databases where id = $1', [database]);
+      });
+    }
+  });
+
+  describe('beside a move of the tenant to another database (TS6DS11b)', () => {
+    const database = `dl${newId().replaceAll('-', '').slice(-16)}`;
+    const onPlatform = <T extends Record<string, unknown>>(text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query<T>(text, params));
+    beforeAll(() =>
+      onPlatform(
+        `insert into platform.databases (id, region, state, accepts_new)
+         values ($1, 'eu', 'retired', false)`,
+        [database],
+      ),
+    );
+    afterAll(async () => {
+      await onPlatform('delete from platform.tenant_moves where to_database_id = $1', [database]);
+      await onPlatform('delete from platform.databases where id = $1', [database]);
+    });
+    /** A row of a move that would be cleaned in a week. */
+    const openMove = async (tenantId: string, state: string): Promise<string> => {
+      const id = newId();
+      await onPlatform(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, cleanup_after,
+            reason, error)
+         values ($1, $2, 'main', $3, $4, now() + interval '3 days', now() + interval '7 days',
+                 'deletion check', 'a_code')`,
+        [id, tenantId, database, state],
+      );
+      return id;
+    };
+    const moveRow = async (id: string) =>
+      (
+        await onPlatform<{ state: string; asked: boolean; due: boolean; error: string | null }>(
+          `select state, cursor ? 'abort_requested' as asked, cleanup_after <= now() as due, error
+             from platform.tenant_moves where id = $1::uuid`,
+          [id],
+        )
+      )[0];
+    const untouched = (state: string) => ({ state, asked: false, due: false, error: 'a_code' });
+    const setMove = (id: string, state: string) =>
+      onPlatform('update platform.tenant_moves set state = $2 where id = $1::uuid', [id, state]);
+    const deletions = (tenantId: string) =>
+      platformCount('platform.tenant_operations where tenant_id = $1::uuid', tenantId);
+    const runner = createDeleteRunner({ onlyTables: ['file_objects'], cancelSubscriptions: false });
+    /** The deletion until it ends or waits; each look is past the hour that the one before set. */
+    let looks = 0;
+    const look = (id: string) => {
+      looks += 1;
+      return runToEnd(id, { runner, base: new Date(Date.now() + looks * 2 * 3_600_000) });
+    };
+
+    it.each(['scheduled', 'copying', 'ready', 'read_only', 'verifying', 'switching'])(
+      'staff are refused with move_open while it is %s, and nothing is written',
+      async (state) => {
+        const t = await newTenant('dlv');
+        const id = await openMove(t.tenantId, state);
+        const res = await del(t.tenantId, t.subdomain);
+        expect(res.status, JSON.stringify(res.data)).toBe(409);
+        expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'move_open' } });
+        expect(await deletions(t.tenantId)).toBe(0);
+        expect(await moveRow(id)).toEqual(untouched(state));
+      },
+    );
+
+    it.each(['switched', 'cleaning'])(
+      'staff may ask while it is %s: the deletion waits for the old copy to go',
+      async (state) => {
+        const t = await newTenant('dlw');
+        const id = await openMove(t.tenantId, state);
+        const res = await del(t.tenantId, t.subdomain);
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        const { deleted, operationId } = res.data as { deleted: boolean; operationId: string };
+        expect(deleted).toBe(false);
+        expect(await operationRow(operationId)).toMatchObject({
+          state: 'queued',
+          progress: { phase: 'check', waiting: 'move_open' },
+        });
+        expect(await moveRow(id)).toEqual({ ...untouched(state), due: state === 'switched' });
+        await setMove(id, 'done');
+        expect((await look(operationId)).state).toBe('done');
+        expect(await platformCount('platform.tenants where id = $1::uuid', t.tenantId)).toBe(0);
+      },
+    );
+
+    it.each(['copying', 'ready', 'read_only', 'verifying'])(
+      'the check of a waiting deletion asks one that is %s to be given up, once, and waits',
+      async (state) => {
+        const t = await newTenant('dlx');
+        const id = await openMove(t.tenantId, state);
+        const op = await createOperation(t.tenantId, 'delete');
+        for (const _ of ['asked', 'asked again']) {
+          expect((await look(op.id)).state).toBe('queued');
+          expect(await moveRow(id)).toEqual({ ...untouched(state), asked: true });
+        }
+        expect((await operationRow(op.id))?.progress).toMatchObject({ waiting: 'move_open' });
+        await setMove(id, 'aborted');
+        expect((await look(op.id)).state).toBe('done');
+      },
+    );
+
+    it('one that is scheduled ends at once, and the deletion goes on; one that switches is let be', async () => {
+      const t = await newTenant('dly');
+      await openMove(t.tenantId, 'scheduled');
+      const op = await createOperation(t.tenantId, 'delete');
+      expect((await look(op.id)).state).toBe('done');
+
+      const u = await newTenant('dlz');
+      const id = await openMove(u.tenantId, 'switching');
+      const other = await createOperation(u.tenantId, 'delete');
+      expect((await look(other.id)).state).toBe('queued');
+      expect(await moveRow(id)).toEqual(untouched('switching'));
+      // The next look finds it switched.
+      await setMove(id, 'switched');
+      expect((await look(other.id)).state).toBe('queued');
+      expect(await moveRow(id)).toEqual({ ...untouched('switched'), due: true });
+    });
+
+    it('a tenant opened again while it waits: cancelled, and nothing more than the end of the move', async () => {
+      const t = await newTenant('dlu');
+      await storeFile(t.tenantId, 'bytes of U');
+      const id = await openMove(t.tenantId, 'copying');
+      const op = await createOperation(t.tenantId, 'delete');
+      expect((await look(op.id)).state).toBe('queued');
+      await setStatus(t.tenantId, 'active');
+      expect((await look(op.id)).state).toBe('cancelled');
+      expect((await operationRow(op.id))?.error_code).toBe('not_closed');
+      expect(await moveRow(id)).toEqual({ ...untouched('copying'), asked: true });
+      expect((await rowCounts('tenant', t.tenantId, ['file_objects'])).file_objects).toBe(1);
+      expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
+      expect(await registered(t.tenantId)).toEqual([]);
+    });
+
+    it.each(['no_store', 'restore_open', 'not_closed'])(
+      'one that ends %s has asked for nothing',
+      async (code) => {
+        const t = await newTenant('dlk');
+        const moves = [];
+        for (const state of ['scheduled', 'switched']) {
+          const id = await openMove(t.tenantId, state);
+          const op = await createOperation(t.tenantId, 'delete');
+          if (code === 'no_store') vi.stubEnv('NODE_ENV', 'production');
+          if (code === 'not_closed') await setStatus(t.tenantId, 'active');
+          if (code === 'restore_open') {
+            await onPlatform(
+              `insert into platform.tenant_restore_runs
+                 (id, tenant_id, at, dry_run, reason, requested_by, via)
+               values ($1, $2, now(), true, 'restore check', $3, 'api')
+               on conflict do nothing`,
+              [newId(), t.tenantId, owner.staffId],
+            );
+          }
+          try {
+            await look(op.id);
+          } finally {
+            vi.stubEnv('NODE_ENV', 'test');
+          }
+          expect((await operationRow(op.id))?.error_code).toBe(code);
+          moves.push(await moveRow(id));
+          await setMove(id, 'done');
+          await setStatus(t.tenantId, 'closed');
+        }
+        expect(moves).toEqual([untouched('scheduled'), untouched('switched')]);
+      },
+    );
+
+    it('a tenant opened again right before the move is asked: its move is let be', async () => {
+      const t = await newTenant('dlj');
+      const id = await openMove(t.tenantId, 'scheduled');
+      const op = await createOperation(t.tenantId, 'delete');
+      let run: ReturnType<typeof look> | undefined;
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+        await c.query(
+          `update platform.tenants set status = 'active', closed_at = null where id = $1::uuid`,
+          [t.tenantId],
+        );
+        // It has seen the tenant closed, and waits for its row.
+        run = look(op.id);
+        await waiterFor(me?.pid as number);
+        await c.query('commit');
+      });
+      expect((await run)?.state).toBe('cancelled');
+      expect((await operationRow(op.id))?.error_code).toBe('not_closed');
+      expect(await moveRow(id)).toEqual(untouched('scheduled'));
+    });
   });
 
   it('waits a minute while an export of the tenant runs, and the restore guard refuses meanwhile', async () => {

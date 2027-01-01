@@ -15,16 +15,18 @@ import { type Actor, commitChange, getTenantDb, OUTBOX_SOURCE, platformApi } fro
 import { recordChange } from '../auth/changes.ts';
 import {
   type ClientAuth,
-  cancelInvitations,
   cancelledInvitation,
+  changeRecorded,
   type InvitationRef,
   invitationsOf,
   isMember,
+  moveInvitation,
   removeOrganizationMember,
   type SeatsAsked,
   tenantMember,
   verifiedEmail,
 } from '../auth/index.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { findPerson } from '../sso/identity.ts';
 import { addMembership, requireSeat } from '../sso/membership.ts';
@@ -85,8 +87,9 @@ export async function provisionUser(
 // ---------- the records of a removal ----------
 //
 // The membership and the invitations go in the platform's database, their audit rows are in the
-// tenant's: a failure in between would leave a removal nobody recorded, and the next try finds
-// nothing left to record. So what is about to go is noted first (`scim.access.remove`, which the audit
+// tenant's. Each goes inside the tenant's transaction that writes its row (../auth/changes.ts), so a
+// move never comes between them. A connection lost at the commit still would: a removal nobody
+// recorded, and the next try finds nothing left to record. So what is about to go is noted first (`scim.access.remove`, which the audit
 // log keeps too). A try that finds an active user who is no member looks in the notes, for as long as
 // the outbox keeps them (two weeks), for a removal without its row, and writes it.
 
@@ -176,18 +179,27 @@ async function removePerson(
     await recordLost(tenantId, userId, actor, auth);
   }
 
-  let cancelled: InvitationRef[] = [];
-  let memberId: string | null = null;
-  try {
-    cancelled = await cancelInvitations(invitations, auth);
-    // The membership before the sessions, so a sign-in beside this request finds no member.
-    memberId = await removeOrganizationMember(tenantId, userId, auth);
-    await platformApi().signin_sessions_end_in_tenant(userId, tenantId);
-  } finally {
-    // Also when a later one failed.
-    if (memberId !== null) await recordMember(tenantId, actor, userId, memberId);
-    for (const invitation of cancelled) await recordInvitation(tenantId, actor, invitation);
+  // Everything is tried, so that a failure leaves no way in: what is gone and not recorded is in the
+  // note, so nothing is put back. Only a workspace on the move ends it at once: nothing more is taken.
+  let failure: { error: unknown } | null = null;
+  const attempt = async (step: () => Promise<unknown>): Promise<void> => {
+    try {
+      await step();
+    } catch (error) {
+      if (hostingRefusal(error)) throw error;
+      failure ??= { error };
+    }
+  };
+  for (const { id, email } of invitations) {
+    const row = { actor, action: 'invitation.cancel', objectId: id, detail: { email } } as const;
+    await attempt(() =>
+      changeRecorded(tenantId, row, () => moveInvitation(id, 'pending', 'canceled', auth)),
+    );
   }
+  // The membership before the sessions, so a sign-in beside this request finds no member.
+  await attempt(() => removeOrganizationMember(tenantId, userId, auth, actor));
+  await attempt(() => platformApi().signin_sessions_end_in_tenant(userId, tenantId));
+  if (failure) throw (failure as { error: unknown }).error;
   await betweenDatabases?.();
   await removeAccess(tenantId, userId, actor, auth);
 }

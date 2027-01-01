@@ -148,7 +148,8 @@ async function giveRoles(
 /**
  * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
  * when the last seat is gone by now: over the member limit, or as `seats` (the answer of
- * `requireSeat`) counts them.
+ * `requireSeat`) counts them. The library adds the member inside the tenant's transaction that writes
+ * its audit row: a workspace on the move gets no member its log does not know (../auth/changes.ts).
  */
 export async function addMembership(
   tenantId: string,

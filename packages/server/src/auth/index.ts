@@ -2,8 +2,7 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
-import { newId } from '@erp/db/id';
-import { type RequestActor, recordChange } from './changes.ts';
+import type { RequestActor } from './changes.ts';
 import {
   changeActor,
   createClientAuth,
@@ -14,7 +13,7 @@ import {
   workspaceOf,
 } from './instance.ts';
 import { type BeforeLibrary, routerOver } from './router.ts';
-import { type ClosedInvitation, type SeatsAsked, withSeats } from './seats.ts';
+import { type SeatsAsked, withSeats } from './seats.ts';
 import { deployedMethods } from './signin-methods.ts';
 import { acceptedByRow, savedPolicyRow, survivesMethodCut } from './signin-policy.ts';
 import {
@@ -71,10 +70,14 @@ export {
  * null for an instance of every hostname (the shared one among them).
  */
 export const authWorkspaceOf = workspaceOf;
-export { cancelInvitation, writeInvitationCancelled } from './changes.ts';
+export {
+  cancelInvitation,
+  changeRecorded,
+  type InvitationState,
+  writeInvitationCancelled,
+} from './changes.ts';
 export { clearLeftRoles, NoMember } from './left-roles.ts';
 export {
-  cancelInvitations,
   cancelledInvitation,
   countSeats,
   findMember,
@@ -328,7 +331,7 @@ export async function findOrCreateUser(email: string, auth?: ClientAuth): Promis
  * is given, else by the person themselves. Refused by the library's error
  * `ORGANIZATION_MEMBERSHIP_LIMIT_REACHED` over the member limit, and without a free seat when
  * `seats` asks for one. An open invitation to the address `seats` names is closed in the transaction
- * of the membership, for the person would hold two seats.
+ * of the membership, for the person would hold two seats; it is recorded with it (`afterAddMember`).
  */
 export async function addOrganizationMember(
   tenantId: string,
@@ -340,11 +343,5 @@ export async function addOrganizationMember(
   const instance = instanceOf(auth ?? sharedAuth());
   const add = () =>
     instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
-  const closed: ClosedInvitation[] = [];
-  await withSeats(seats, closed, () => (actor ? changeActor.run(actor, add) : add()));
-  // Closed with the membership (./seats.ts); recorded as the library's changes are, afterwards.
-  const by = actor ?? { userId, staffId: null, requestId: newId() };
-  for (const { id, email } of closed) {
-    await recordChange(tenantId, by, 'invitation.cancel', id, { email, reason: 'joined' });
-  }
+  await withSeats(seats, () => (actor ? changeActor.run(actor, add) : add()));
 }

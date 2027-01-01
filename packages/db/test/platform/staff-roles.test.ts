@@ -19,9 +19,9 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
  * tests with real visitors of track TAB1, `advertising.money` of track TADH, `databases.read` and
- * `databases.manage` of track TS6B, `intake.profiles` of TIMPL1, `payments.refunds` of TWS9-F1,
- * `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, `automations.read` and
- * `automations.manage` of track TSI1, docs/DECISIONS.md).
+ * `databases.manage` of track TS6B, `databases.move` of track TS6D, `intake.profiles` of TIMPL1,
+ * `payments.refunds` of TWS9-F1, `recordTypeMoves.read` and `recordTypeMoves.manage` of track
+ * TS10S, `automations.read` and `automations.manage` of track TSI1, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -33,6 +33,7 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'advertising.money',
   'databases.read',
   'databases.manage',
+  'databases.move',
   'intake.profiles',
   'recordTypeMoves.read',
   'recordTypeMoves.manage',

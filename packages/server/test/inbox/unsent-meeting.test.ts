@@ -625,6 +625,27 @@ it.concurrent('a meeting that starts within the hour: staff are told of the wait
   expect(await told(c)).toEqual([stands(slot)]);
 });
 
+it.concurrent('a message that waited long and that a run took up to send a moment ago may still arrive, as after a move of the workspace', async () => {
+  const c = await customer();
+  const slot = takeSlot();
+  const messageId = await reply(c, booking(slot));
+  const taken = (minutes: number) =>
+    write(
+      `update tenant.inbox_messages
+          set state = 'sending', queued_at = now() - interval '61 minutes',
+              updated_at = now() - make_interval(mins => $3)
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId, minutes],
+    );
+  await taken(6);
+  await sweep();
+  expect(await told(c)).toEqual([]);
+  // That run is over.
+  await taken(11);
+  await sweep();
+  expect(await told(c)).toEqual([stands(slot)]);
+});
+
 // ---------- a run that died for good ----------
 
 /** Moves what became of the time's hold into the past, as if the run had been over for so long. */

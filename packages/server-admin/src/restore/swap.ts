@@ -4,7 +4,9 @@
 // 1. takes a lock of the run for the transaction (a second worker that finds it taken stops, and the
 //    run is resumed: `swap_running`) and looks for the run's `tenant.restore.applied`
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
-//    run goes on from that entry (a swap never runs twice);
+//    run goes on from that entry (a swap never runs twice). Then it asks for a move of the tenant
+//    between databases (`refuseBesideMove`), before any row is locked: `moved_since` when it was moved
+//    after the restore point, `move_open` when a move is open or its switch has not settled;
 // 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
@@ -74,6 +76,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import {
   AUDIT_LOG_SOURCE,
+  authDb,
   type Change,
   commitChange,
   getTenantDb,
@@ -95,6 +98,7 @@ import {
   storedRollups,
   TotalsBusy,
 } from '@erp/records/rollup-maintenance';
+import { hasOpenMove, switchSettlesAt, WAITING_FOR_MOVE } from '../lifecycle/move-settle.ts';
 import { checkAccessBeforeSwap, keepAccessPoint } from './access.ts';
 import { OUTBOX_IDS_MAX } from './count.ts';
 import {
@@ -124,11 +128,14 @@ import {
 import { afterPoint, eventsAtPoint } from './point.ts';
 import {
   BUILT_IN_REPLAYS,
+  databaseAtPoint,
   type GuardPrints,
   guardPrints,
   guardsChanged,
   guardTableRewound,
   lockedGuardPrints,
+  MOVED_SINCE,
+  movedSince,
   RECORDS_COPYING,
   restoreReplays,
 } from './replay.ts';
@@ -498,6 +505,8 @@ interface SwapOutcome {
 
 /** What the swap reads before its lock: the restore point never changes, the live rows do. */
 interface Prepared {
+  /** The database the tenant lived in at the restore point. */
+  databaseThen: string | null;
   /** The pending events the snapshot holds (`eventsAtPoint`). */
   known: readonly string[];
   kept: Awaited<ReturnType<typeof keepAccessPoint>>;
@@ -528,8 +537,28 @@ async function versionedNow(ctx: PhaseContext, q: Query, records: string): Promi
   );
 }
 
+/**
+ * Refuses the swap of a tenant that was moved to another database since the restore point, or is being
+ * moved. Asked before the snapshot is read, which is that of the tenant's database when the run began,
+ * and once more in the swap's transaction: that one holds the hosting lock of the database as every
+ * write does, and no move switches the tenant away under it. It reads the platform, and locks nothing.
+ */
+async function refuseBesideMove(ctx: PhaseContext, databaseThen: string | null): Promise<void> {
+  const { tenantId, at } = ctx.run;
+  const platform = authDb('admin');
+  if (await movedSince(platform, tenantId, at, databaseThen)) throw new RestoreRefusal(MOVED_SINCE);
+  if (
+    (await hasOpenMove(tenantId, platform)) ||
+    (await switchSettlesAt(tenantId, ctx.now(), platform)) !== null
+  ) {
+    throw new RestoreRefusal(WAITING_FOR_MOVE);
+  }
+}
+
 async function prepare(ctx: PhaseContext, db: TenantDb): Promise<Prepared> {
   const run = ctx.run;
+  const databaseThen = await databaseAtPoint(await ctx.snapshotPlatform(), run.tenantId);
+  await refuseBesideMove(ctx, databaseThen);
   const snapshot = await ctx.snapshotTenant();
   const kept = await keepAccessPoint(ctx);
   const review = await reviewPoint(snapshot);
@@ -538,6 +567,7 @@ async function prepare(ctx: PhaseContext, db: TenantDb): Promise<Prepared> {
   // Saved before anything is replaced: the auth phase after the swap needs no snapshot.
   await ctx.renew();
   return {
+    databaseThen,
     known: await eventsAtPoint(db, snapshot, run.tenantId, run.at),
     kept,
     review,
@@ -622,6 +652,7 @@ function swapChange(
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
       if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
+      await refuseBesideMove(ctx, prepared.databaseThen);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
       // While this waits, every later write of the tenant waits behind it, so it gives up soon and

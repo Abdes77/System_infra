@@ -400,12 +400,13 @@ export function asMovedTenant<T>(
   );
 }
 
-/** Inserts or sets the platform row of a type on `moved` (`ddl_pending` as given). */
+/** Inserts or sets the platform row of a type on `moved`, or `env` (`ddl_pending` as given). */
 export async function movedPlatformRow(
   tenantId: string,
   typeId: string,
   state: string,
   ddlPending = true,
+  env: Env = movedEnv(),
 ): Promise<void> {
   await withConn(
     'migrator',
@@ -417,7 +418,7 @@ export async function movedPlatformRow(
          on conflict (tenant_id, type_id) do update set ddl_pending = $4, state = $3`,
         [tenantId, typeId, state, ddlPending],
       ),
-    movedEnv(),
+    env,
   );
 }
 
@@ -461,7 +462,7 @@ export async function seedPlanned(
     target,
     env,
   );
-  await movedPlatformRow(tenantId, plan.typeId, 'planned');
+  await movedPlatformRow(tenantId, plan.typeId, 'planned', true, env);
   return generatedTableName(tenantId, plan.typeId);
 }
 
@@ -510,7 +511,32 @@ export async function requestPlanChange(
     target,
     env,
   );
-  await movedPlatformRow(tenantId, next.typeId, 'created');
+  await movedPlatformRow(tenantId, next.typeId, 'created', true, env);
+}
+
+/**
+ * A move of a tenant of `moved` from one database id to another in the state `copying`; `close`
+ * deletes its row (a tenant with one cannot be deleted).
+ */
+export async function movedMove(
+  tenantId: string,
+  from: string,
+  to: string,
+): Promise<{ id: string; close(): Promise<void> }> {
+  const id = newId();
+  const onPlatform = (text: string, params: unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(text, params), movedEnv());
+  await onPlatform(
+    `insert into platform.tenant_moves
+       (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+     values ($1, $2, $3, $4, 'copying', now(), 'TS6DS01c test')`,
+    [id, tenantId, from, to],
+  );
+  return {
+    id,
+    close: async () =>
+      void (await onPlatform('delete from platform.tenant_moves where id = $1', [id])),
+  };
 }
 
 /**

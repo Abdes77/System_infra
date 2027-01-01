@@ -5,8 +5,8 @@
 // asks the setting `ai.sends` first (extract-gate.ts).
 import { defineJob, jobByName, onEvent } from '@erp/jobs';
 import { registerKnowledgeExtract } from './automation-run.ts';
-import { KNOWLEDGE_PAGE_CHANGED, runKnowledgeCrawl } from './crawl-job.ts';
-import { KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
+import { crawlFailed, KNOWLEDGE_PAGE_CHANGED, runKnowledgeCrawl } from './crawl-job.ts';
+import { extractFailed, KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
 import { runKnowledgeExtractIfAllowed } from './extract-gate.ts';
 import { KNOWLEDGE_CRAWL_JOB } from './sources.ts';
 
@@ -22,6 +22,7 @@ export function registerKnowledgeJobs(): void {
       queue: 'bulk',
       feature: 'knowledge.crawl',
       handler: (ctx) => runKnowledgeCrawl(ctx),
+      failed: crawlFailed,
     });
   }
   if (!jobByName(KNOWLEDGE_EXTRACT_JOB)) {
@@ -30,6 +31,7 @@ export function registerKnowledgeJobs(): void {
       queue: 'bulk',
       feature: 'knowledge.crawl',
       handler: (ctx) => runKnowledgeExtractIfAllowed(ctx),
+      failed: extractFailed,
     });
     onEvent(KNOWLEDGE_PAGE_CHANGED, job);
   }

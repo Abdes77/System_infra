@@ -318,6 +318,33 @@ describe('databases.update', () => {
     await refused('used', { state: 'disabled' }, 'DATABASE_IN_USE');
   });
 
+  it('disables a database that an open move names, on either side', async () => {
+    await addDatabase('left');
+    await addDatabase('reached');
+    const { tenantId } = await createTestTenant();
+    const moveId = newId();
+    // It was switched: the tenant lives elsewhere, and its old copy is not cleaned yet.
+    await sql(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ($1::uuid, $2::uuid, $3, $4, 'switched', now(), 'a test')`,
+      [moveId, tenantId, id('left'), id('reached')],
+    );
+    try {
+      for (const name of ['left', 'reached']) {
+        // Lost, or in somebody else's hands: it leaves the work of every command over all databases.
+        await accepted(name, { state: 'disabled', note: 'lost' });
+        expect((await entry(name))?.state).toBe('disabled');
+      }
+      // The operator's command retires it, and only after the move (packages/db/test/copy/target-in-service.test.ts).
+      await expect(
+        sql(`update platform.databases set state = 'retired' where id = $1`, [id('left')]),
+      ).rejects.toThrow('DATABASE_IN_MOVE');
+    } finally {
+      await sql('delete from platform.tenant_moves where id = $1::uuid', [moveId]);
+    }
+  });
+
   it('refuses to open a database that is being prepared (DATABASE_NOT_READY)', async () => {
     await addDatabase('prep', { state: 'preparing' });
     await addVersion('prep', MOST, `${run}-most`);
@@ -435,6 +462,19 @@ describe('databases.update', () => {
     await refused('mark1', { state: 'active' }, 'DATABASE_NOT_READY');
     await addVersionedMark('mark2', 'preparing');
     await refused('mark2', { state: 'disabled' }, 'DATABASE_NOT_READY');
+  });
+
+  it('never opens a database again that was lost for good in a move, whatever else speaks for it', async () => {
+    await addDatabase('lost', { state: 'disabled' });
+    await addVersion('lost', MOST, `${run}-most`);
+    await addCheck('lost');
+    await sql('update platform.databases set lost_at = now() where id = $1', [id('lost')]);
+    for (const state of ['active', 'draining']) {
+      await refused('lost', { state }, 'DATABASE_NOT_READY');
+    }
+    await refused('lost', { acceptsNew: true }, 'DATABASE_NOT_READY');
+    await accepted('lost', { note: 'Lost in January' });
+    expect((await stored('lost'))?.state).toBe('disabled');
   });
 
   it('judges the row as it is once its lock is free, not as it was before', async () => {

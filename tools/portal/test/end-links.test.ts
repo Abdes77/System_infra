@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { connect } from '../../../packages/db/src/migrate.ts';
+import { toolLockKey } from '../../../packages/db/src/move-guard.ts';
 import { endTenantPools } from '../../../packages/db/src/tenant-db.ts';
 import { pollUntil } from '../../../packages/db/src/testing.ts';
 import {
@@ -35,10 +36,14 @@ let place: string;
 const databaseIn = (url: string) => new URL(url).pathname.slice(1);
 const sql = (text: string) => psqlRows(tenantDb, text);
 
-async function run(argv: string[], vars: Record<string, string | undefined> = env) {
+async function run(
+  argv: string[],
+  vars: Record<string, string | undefined> = env,
+  lockMs?: number,
+) {
   const out: string[] = [];
   const err: string[] = [];
-  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
+  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l), lockMs };
   const code = await main(argv, io, vars as NodeJS.ProcessEnv);
   return { code, out, err };
 }
@@ -256,6 +261,126 @@ describe('portal:end-links', () => {
       expect(links(second)).toEqual([0, 4]);
     } finally {
       state('active');
+    }
+  });
+
+  /** A move of `second` out of this database, in this state. */
+  function plantMove(state: string): string {
+    const id = newId();
+    psqlRows(
+      platformDb,
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ('${id}', '${second}', 'main', 'other', '${state}', now(), 'a test')`,
+    );
+    return id;
+  }
+  const removeMoves = () => psqlRows(platformDb, 'delete from platform.tenant_moves');
+
+  it.each(['read_only', 'verifying', 'switching'])(
+    'a workspace in the window of a move (%s) is refused, and its links stay',
+    async (state) => {
+      const move = plantMove(state);
+      try {
+        const r = await run(real());
+        expect([r.code, r.err]).toEqual([
+          1,
+          [
+            `workspace ${second}: refused: its move ${move} is in state ${state}; run this again when the move has ended`,
+            'portal:end-links: 1 workspace(s) failed; their links may still open',
+          ],
+        ]);
+        expect(r.out.at(-1)).toBe('portal:end-links: 4 links of 2 workspaces (3 looked at) ended');
+        expect([first, second, closed].map(links)).toEqual([
+          [0, 4],
+          [2, 4],
+          [0, 4],
+        ]);
+        expect(audit(second)).toEqual([]);
+        // The count writes nothing, so a move does not keep it away.
+        const counted = await run(dry);
+        expect([counted.code, counted.err]).toEqual([0, []]);
+        expect(counted.out).toContain(`workspace ${second}: 2 open`);
+      } finally {
+        removeMoves();
+      }
+      expect((await run(real())).code).toBe(0);
+      expect(links(second)).toEqual([0, 4]);
+      expect(audit(second)).toHaveLength(1);
+    },
+  );
+
+  it.each(['scheduled', 'copying', 'ready', 'switched'])(
+    'ends the links of a workspace whose move is not in its window (%s)',
+    async (state) => {
+      plantMove(state);
+      try {
+        const r = await run(real());
+        expect([r.code, r.err]).toEqual([0, []]);
+        expect(links(second)).toEqual([0, 4]);
+        expect(audit(second)).toHaveLength(1);
+      } finally {
+        removeMoves();
+      }
+    },
+  );
+
+  /** Runs `act` while a move holds the lock of `second`, as when it stores its next state. */
+  async function whileMoveHoldsLock(act: (release: () => Promise<unknown>) => Promise<void>) {
+    const move = connect(env.MIGRATOR_PLATFORM_DATABASE_URL as string);
+    try {
+      await move.unsafe(`select pg_advisory_lock(${toolLockKey('$1::text')})`, [second]);
+      await act(() =>
+        move.unsafe(`select pg_advisory_unlock(${toolLockKey('$1::text')})`, [second]),
+      );
+    } finally {
+      await move.end({ timeout: 5 });
+    }
+  }
+
+  it('leaves a workspace alone whose move is just beginning', async () => {
+    await whileMoveHoldsLock(async () => {
+      const r = await run(real(), env, 200);
+      expect(r.code).toBe(1);
+      expect(r.err[0]).toBe(
+        `workspace ${second}: refused: a move of it is beginning; run this again when the move has ended`,
+      );
+    });
+    expect([first, second, closed].map(links)).toEqual([
+      [0, 4],
+      [2, 4],
+      [0, 4],
+    ]);
+    expect(audit(second)).toEqual([]);
+  });
+
+  it('a workspace that was moved away since the list was read counts as failed', async () => {
+    const livesIn = (id: string) =>
+      psqlRows(
+        platformDb,
+        `update platform.tenants set database_id = '${id}' where id = '${second}'`,
+      );
+    try {
+      await whileMoveHoldsLock(async (release) => {
+        const running = run(real(), env, 30_000);
+        try {
+          // The list was read before the first workspace was written.
+          await pollUntil(async () => links(first)?.[0] === 0);
+          livesIn('other');
+        } finally {
+          await release();
+          await running;
+        }
+        const r = await running;
+        expect([r.code, r.err[0]]).toEqual([
+          1,
+          `workspace ${second}: failed: it was moved to the database other meanwhile; run this for that one`,
+        ]);
+      });
+      expect(links(second)).toEqual([2, 4]);
+      expect(audit(second)).toEqual([]);
+    } finally {
+      livesIn('main');
     }
   });
 

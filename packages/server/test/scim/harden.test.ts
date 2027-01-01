@@ -3,8 +3,9 @@
 // is in deprovision, protocol, tokens and the isolation cases. Workspace `a` has the directory, `b` is
 // another one with a directory of its own.
 //
-// `failing` names an action of the audit log: the next change of that name fails before it writes
-// anything, as a tenant database that went away would.
+// `failing` names an action of the audit log: the next change of that name fails at its audit row and
+// leaves nothing, as a tenant database that went away would. A change of the sign-in store runs inside
+// that change (../../src/auth/changes.ts), so it is made by then.
 import { type Change, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
@@ -36,7 +37,10 @@ vi.mock('@erp/db', async (importOriginal) => {
   const commitChange: typeof real.commitChange = async (db, change: Change<never>) => {
     if (change.action === failing.action) {
       failing.action = '';
-      throw new Error(`the write of ${change.action} failed`);
+      const audit = () => {
+        throw new Error(`the write of ${change.action} failed`);
+      };
+      return real.commitChange(db, { ...change, audit });
     }
     return real.commitChange(db, change);
   };

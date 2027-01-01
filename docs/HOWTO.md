@@ -4919,7 +4919,7 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
    check. Another name needs both.
 2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data);
    also its definition in `packages/db/src/schema/tenant.ts` and its line in `packages/db/test/client-role.extras.json`.
-   `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
+   `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too: `whole` for a small one.
 3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
    is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
    that file to `NAMING_FILES` of `tools/checks/personal-tables.mjs`). A member's own fields are in the full export

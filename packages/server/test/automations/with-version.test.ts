@@ -707,6 +707,31 @@ describe('a record that cannot be stored', () => {
     );
   });
 
+  it('in the window of a move is one log line with its code, and the run after it counts', async () => {
+    const def = await planted();
+    const tenantId = await tenant();
+    const setHosting = (state: 'read_only' | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [tenantId, state]),
+      );
+    // As a job does: it asks, then writes, and the refusal of its own change ends it.
+    const run = () =>
+      runUnit(def.key, tenantId, async (v) => {
+        await v.mayAct(ACTS.touch);
+        await commit(tenantId, v, { ok: true });
+      });
+    await setHosting('read_only');
+    try {
+      await expect(run()).rejects.toMatchObject({ code: 'TENANT_MOVING' });
+      expect(takeLog()).toEqual(['automations.unit_not_stored TENANT_MOVING']);
+      expect(await unitsOf(def.key, tenantId)).toEqual([]);
+    } finally {
+      await setHosting(null);
+    }
+    await run();
+    expect(await unitsOf(def.key, tenantId)).toMatchObject([{ runs: 1, touches: 1 }]);
+  });
+
   it('is one log line, and the result of the run stands', async () => {
     const def = await planted();
     // No such tenant: every statement for it fails.

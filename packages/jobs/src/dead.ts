@@ -3,7 +3,7 @@
 // and stored output into its dead-letter copy; the queue client hands them out as `failed`. The
 // output is the `{ code, message }` the runner passed to `fail` (already scrubbed), or nothing
 // of ours when pg-boss expired the job itself: then the code is `expired`.
-import { currentDbRole, type DbRole, failEvent, getTenantDb } from '@erp/db';
+import { currentDbRole, type DbRole, failEvent, getTenantDb, platformApi } from '@erp/db';
 import {
   DEAD_QUEUE,
   type FailureInput,
@@ -80,9 +80,20 @@ function failureRow(dead: QueueJob): { row: FailureInput; expired: boolean; ok: 
 }
 
 /**
+ * Whether the event of a job of `queue` belongs to another queue by now: its tenant has moved, and the
+ * pointer in its new database runs it (as in `run.ts`). So nothing is ended from here.
+ */
+async function movedAway(queue: Queue, tenantId: string, role: DbRole): Promise<boolean> {
+  const runtime = await platformApi(role)
+    .tenant_runtime(tenantId)
+    .catch(() => null);
+  return runtime !== null && runtime.databaseId !== queue.databaseId;
+}
+
+/**
  * Takes the jobs of `dead` and writes one `jobs.failures` row per failed job (a repeated dead
  * job adds nothing). For a job that expired without a runner it also marks the event failed for
- * good (`failEvent`) inside the job's tenant. Resolves to the number of dead jobs taken.
+ * good (`failEvent`) inside the job's tenant, unless that has moved. Resolves to the number of dead jobs taken.
  */
 export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}): Promise<number> {
   const role = options.role ?? currentDbRole();
@@ -97,7 +108,11 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
     for (const dead of jobs) {
       const { row, expired, ok } = failureRow(dead);
       await queue.failures.add(row);
-      if (expired && ok && row.outboxId && row.tenantId && row.job !== SETTLE_JOB) {
+      const elsewhere =
+        expired && ok && row.outboxId && row.tenantId
+          ? await movedAway(queue, row.tenantId, role)
+          : false;
+      if (expired && ok && !elsewhere && row.outboxId && row.tenantId && row.job !== SETTLE_JOB) {
         // The runner did this for a throw on the last attempt; an expiry had no runner. A tenant
         // gone meanwhile has no event left to mark.
         const { tenantId, outboxId } = row;
@@ -105,7 +120,7 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
           .then(() => failEvent(getTenantDb(tenantId, role), outboxId))
           .catch(() => {});
       }
-      if (expired && ok && row.tenantId && row.job && row.job !== SETTLE_JOB) {
+      if (expired && ok && !elsewhere && row.tenantId && row.job && row.job !== SETTLE_JOB) {
         // The job's own "failed for good", which the runner calls for a throw (`failed.ts`).
         await runFailedHook(
           {

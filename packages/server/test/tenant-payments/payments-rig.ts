@@ -225,7 +225,12 @@ export async function runOnce(
     lastAttempt,
     createdOn: new Date(),
   };
-  const queue = { send: async () => newId(), complete: async () => {}, fail: async () => {} };
+  const queue = {
+    databaseId: 'main',
+    send: async () => newId(),
+    complete: async () => {},
+    fail: async () => {},
+  };
   return runJob(fetched, { queue: queue as unknown as Queue });
 }
 

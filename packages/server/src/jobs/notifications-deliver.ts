@@ -24,6 +24,7 @@ import { sendEmail } from '../adapters/email.ts';
 import { canSendEmail } from '../adapters/email-provider.ts';
 import { sendPush } from '../adapters/push.ts';
 import { notificationMessage } from '../emails/index.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { NOTIFICATIONS_DELIVER_JOB } from '../notifications/notify.ts';
 import { listPeople } from '../notifications/people.ts';
 import { CHANNEL_FEATURES } from '../notifications/prefs.ts';
@@ -200,7 +201,10 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
     });
     if (sent.status === 'sent') return 'sent';
     return sent.status === 'suppressed' ? 'skipped' : 'failed';
-  } catch {
+  } catch (error) {
+    // The tenant's database refused its log row, or the look before it: the claim stays, and the run
+    // that takes it over sends with the same key, so the provider has the message once.
+    if (waitsForDatabase(error)) throw error;
     // No host, or the provider refused: no error text is kept with the notification.
     return 'failed';
   }

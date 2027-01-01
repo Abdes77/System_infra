@@ -20,6 +20,7 @@ import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { automationsPart } from '../automations/part.ts';
 import { runMonthlyCredits } from '../credits/run.ts';
+import { DATABASE_RULES } from '../databases/alert-rules.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
 import { revenuePart } from '../revenue/index.ts';
@@ -266,7 +267,7 @@ export function sweepPart(deps: { totalsBatch?: number } & CursorDbOption = {}):
 export function defaultFleetParts(): FleetPart[] {
   return [
     isolationPart(),
-    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
+    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES, ...DATABASE_RULES]),
     experimentsPart(),
     creditsPart(),
     automationsPart(),

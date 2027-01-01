@@ -22,7 +22,9 @@
 // the K3 tenant. It is put in another part of the split tables than the K3 tenant and touches no
 // row of the K3 data set or its marker. A tenant of that subdomain that is there is reported, not
 // doubled; one an interrupted seed left half written is emptied and written again.
-// `pnpm kpi:lifecycle` deletes and removes such tenants.
+// `pnpm kpi:lifecycle` deletes and removes such tenants. `pnpm kpi:move` (tools/kpi/move.mjs) writes
+// its big tenant with the same `seedTenant` into the target `multi`, which has no K3 tenant to follow:
+// it gives a `SeedPlace`, and `seedHistory` then adds the log rows that many records leave.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,7 +86,8 @@ const arrayLiteral = (ids: string[], check: RegExp): string => {
   return `array[${ids.map((id) => `'${id}'`).join(',')}]::text[]`;
 };
 
-function newState(): PerfState {
+/** A new data set: fresh ids, the options of the K3 type. */
+export function newState(): PerfState {
   return {
     bigTenantId: newId(),
     smallTenantIds: Array.from({ length: SMALL_TENANTS }, () => newId()),
@@ -304,16 +307,40 @@ export interface SeededTenant {
   created: boolean;
 }
 
+/** Where the tenant is put. `platform`: a migrator connection to the platform database. */
+export interface SeedPlace {
+  platform: postgres.Sql;
+  region: string;
+  databaseId: string;
+  planKey: string;
+}
+
+/** The place of the K3 tenant, whose platform and tenant tables are in one database. */
+async function placeOfK3(sql: postgres.Sql, state: PerfState): Promise<SeedPlace> {
+  const [row] = await sql.unsafe<Omit<SeedPlace, 'platform'>[]>(
+    `select region, database_id as "databaseId", plan_key as "planKey"
+       from platform.tenants where id = $1::uuid`,
+    [state.bigTenantId],
+  );
+  if (!row) throw new Error('--tenant: the K3 tenant is not there; run pnpm kpi:k3 first');
+  return { ...row, platform: sql };
+}
+
 /**
  * Adds the tenant `subdomain` with `records` records of the type of `state` in the split layout
- * (see the top of this file). `sql` is a migrator connection to the seeded, split database. The
- * tenant's `storage_state` row is written last: a tenant without one is a seed that was stopped.
+ * (see the top of this file). `sql` is a migrator connection to the tenant database. The tenant's
+ * `storage_state` row is written last: a tenant without one is a seed that was stopped.
+ *
+ * Without `given` the tenant follows the K3 tenant of `state`: its region, database and plan, and
+ * the K3 tenant must be split. With it, `state` needs no tenant in the database: the tenant goes to
+ * that place, and the database must keep its new tenants split.
  */
 export async function seedTenant(
   sql: postgres.Sql,
   state: PerfState,
   { subdomain, records }: { subdomain: string; records: number },
   log: (line: string) => void = () => {},
+  given?: SeedPlace,
 ): Promise<SeededTenant> {
   const inTenant = <T>(tenantId: string, fn: (tx: postgres.TransactionSql) => Promise<T>) =>
     sql.begin(async (tx) => {
@@ -326,10 +353,16 @@ export async function seedTenant(
     return String(row?.value ?? 'none');
   });
   if (layout !== 'split') {
-    throw new Error(`--tenant: the K3 tenant is ${layout}, not split; run pnpm kpi:k3 first`);
+    // Of a tenant that is not there, `LAYOUT_SQL` answers the default of the database.
+    throw new Error(
+      given
+        ? `the database "${given.databaseId}" keeps new tenants ${layout}, not split`
+        : `--tenant: the K3 tenant is ${layout}, not split; run pnpm kpi:k3 first`,
+    );
   }
+  const place = given ?? (await placeOfK3(sql, state));
 
-  const [found] = await sql.unsafe<{ id: string }[]>(
+  const [found] = await place.platform.unsafe<{ id: string }[]>(
     'select id::text as id from platform.tenants where subdomain = $1',
     [subdomain],
   );
@@ -350,12 +383,16 @@ export async function seedTenant(
 
   const tenantId = found?.id ?? (await idInAnotherPart(sql, state.bigTenantId));
   if (!found) {
-    await sql.unsafe(
+    const [placed] = await place.platform.unsafe<{ id: string }[]>(
       `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
-       select $1::uuid, 'Perf ' || $2::text, $2::text, 'active', t.region, t.database_id, t.plan_key
-         from platform.tenants t where t.id = $3::uuid`,
-      [tenantId, subdomain, state.bigTenantId],
+       values ($1::uuid, 'Perf ' || $2::text, $2::text, 'active', $3::text, $4::text, $5::text)
+       returning database_id as id`,
+      [tenantId, subdomain, place.region, place.databaseId, place.planKey],
     );
+    // The placement trigger takes another database when this one accepts no tenant.
+    if (placed?.id !== place.databaseId) {
+      throw new Error(`the tenant was placed in "${placed?.id}", not in "${place.databaseId}"`);
+    }
   }
   const rowsSql = insertSql(state, 'split');
   for (let from = 1; from <= records; from += BATCH_ROWS) {
@@ -380,6 +417,98 @@ export async function seedTenant(
     );
   });
   return { tenantId, records, created: true };
+}
+
+/** The rows of `seedHistory` are from the last days, up to an hour ago; its old slice is older. */
+export const HISTORY_DAYS = 5;
+export const OLD_SLICE_DAYS = 10;
+/** The old slice: one row for so many records. */
+export const OLD_SLICE_EVERY = 10;
+
+/** An id of UUID version 7 of the time `at`, the same for the same `salt`; both SQL. */
+const idAt = (at: string, salt: string): string =>
+  `(substr(replace(tenant_fn.uuid7_floor(${at})::text, '-', ''), 1, 12) || '7' ||
+    substr(md5(${salt}), 1, 3) || '8' || substr(md5(${salt}), 4, 15))::uuid`;
+
+/**
+ * What the creation of the seeded records leaves, for the tenant of the transaction ($1), as seen at
+ * the time $2, the same for every table, so that a run names the event it is of: one version,
+ * one audit row, one event that is done, one run of a subscriber and one command per record, by the
+ * name of the table. The commands and the runs also have an old slice (`OLD_SLICE_DAYS`), whose
+ * events are gone: what the daily jobs delete.
+ */
+export function historySql(state: PerfState): Record<string, string> {
+  if (!UUID.test(state.typeId)) throw new Error(`not a UUID: ${state.typeId}`);
+  const at = `$2::timestamptz - interval '1 hour' - (r.i::float8 / r.n) * interval '${HISTORY_DAYS} days'`;
+  const old = `$2::timestamptz - interval '${OLD_SLICE_DAYS} days' - r.i * interval '1 millisecond'`;
+  const event = idAt('r.at', `'event ' || r.id`);
+  const rows = `(select x.*, ${at.replaceAll('r.', 'x.')} as at from (
+      select r.tenant_id, r.type_id, r.id, r.data, r.created_by, count(*) over () as n,
+             row_number() over (order by r.id) as i
+        from ${SEED_TABLES.split.records} r
+       where r.tenant_id = $1::uuid and r.type_id = '${state.typeId}'::uuid
+         and r.deleted_at is null) x) r`;
+  const oldRows = `${rows} where r.i % ${OLD_SLICE_EVERY} = 0`;
+  const command = `r.tenant_id, gen_random_uuid(), r.created_by, 'record.create', 'record',
+             r.id::text, jsonb_build_object('typeId', r.type_id, 'id', r.id, 'version', 1)`;
+  return {
+    'tenant.record_versions': `
+      insert into tenant.record_versions
+        (tenant_id, type_id, record_id, version, action, changes, actor_user_id, at)
+      select r.tenant_id, r.type_id, r.id, 1, 'create',
+             (select jsonb_object_agg(d.key, jsonb_build_array(null, d.value))
+                from jsonb_each(r.data) d), r.created_by, r.at
+        from ${rows}`,
+    'tenant.audit_log_v2': `
+      insert into tenant.audit_log_v2
+        (tenant_id, id, at, actor_user_id, action, object_kind, object_id, detail, request_id)
+      select r.tenant_id, ${idAt('r.at', `'audit ' || r.id`)}, r.at, r.created_by,
+             'record.create', 'record', r.id::text,
+             jsonb_build_object('typeId', r.type_id, 'version', 1, 'changes', r.data), 'perf-seed'
+        from ${rows}`,
+    'tenant.outbox_v2': `
+      insert into tenant.outbox_v2
+        (tenant_id, id, topic, payload, created_at, available_at, attempts, processed_at)
+      select r.tenant_id, ${event}, 'record.created',
+             jsonb_build_object('typeId', r.type_id, 'id', r.id, 'version', 1),
+             r.at, r.at, 1, r.at + interval '1 second'
+        from ${rows}`,
+    'tenant.jobs_done': `
+      insert into tenant.jobs_done (tenant_id, outbox_id, job, done_at)
+      select r.tenant_id, ${event}, 'perf.seed', r.at + interval '1 second' from ${rows}
+      union all
+      select r.tenant_id, gen_random_uuid(), 'perf.seed', ${old} from ${oldRows}`,
+    'tenant.command_log': `
+      insert into tenant.command_log
+        (tenant_id, command_id, actor_user_id, action, object_kind, object_id, result, created_at)
+      select ${command}, r.at from ${rows}
+      union all
+      select ${command}, ${old} from ${oldRows}`,
+  };
+}
+
+/**
+ * Writes the rows of `historySql` for a tenant of `seedTenant`, once; answers the rows per table. The
+ * database must have the dated parts of the last `HISTORY_DAYS` days, or its default parts take them.
+ */
+export async function seedHistory(
+  sql: postgres.Sql,
+  state: PerfState,
+  tenantId: string,
+  log: (line: string) => void = () => {},
+): Promise<Record<string, number>> {
+  const written: Record<string, number> = {};
+  const now = new Date().toISOString();
+  for (const [table, text] of Object.entries(historySql(state))) {
+    written[table] = await sql.begin(async (tx) => {
+      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      return (await tx.unsafe(text, [tenantId, now])).count;
+    });
+    // Statistics and visibility, as after the records.
+    await sql.unsafe(`vacuum (analyze) ${table}`);
+    log(`${written[table]} rows in ${table}`);
+  }
+  return written;
 }
 
 /** `pnpm perf:seed --tenant <subdomain> --records <n>`: `seedTenant` on the seeded `erp_perf`. */

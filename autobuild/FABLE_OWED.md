@@ -725,6 +725,8 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
 - TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`.
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
+- TS6D TS6DS10b: independent review of the notice (a sweep that writes into every due tenant, and the tenant procedure `hosting.notice`; isolation) (was owed to Fable, ran on opus high) — commits: 7e698089a a7350930e
+- TS6D TS6DS10c: independent review of what sign-in, member changes, single sign-on and the directory feed answer while a workspace moves (sign-in) (was owed to Fable, ran on opus high) — commits: 53139976e 49616c18b
 
 ## Track TIMPVG: Google Sheets and Google Contacts
 

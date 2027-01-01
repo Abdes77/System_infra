@@ -441,17 +441,23 @@ export async function reportingPool(databaseId: string, env?: Env): Promise<Sql>
   return reportingPoolOfUrl(url, databaseId, env);
 }
 
+/** Whether this process has a pool of `url` open. Internal (copy/reporting-copy.ts). */
+export const hasOpenPool = (url: string): boolean => pools.has(url);
+
+/**
+ * Ends the pool of one reporting URL, if there is one; a statement that still runs gets `seconds`.
+ * A later read opens a new one. Internal.
+ */
+export async function endReportingPool(url: string, seconds = 5): Promise<void> {
+  reportingUrls.delete(url);
+  const pool = pools.get(url);
+  pools.delete(url);
+  await pool?.sql.end({ timeout: seconds });
+}
+
 /** Ends every pool opened for a reporting URL; a later read opens a new one. Internal (tests). */
 export async function endReportingPools(): Promise<void> {
-  const urls = [...reportingUrls];
-  reportingUrls.clear();
-  await Promise.all(
-    urls.map((url) => {
-      const pool = pools.get(url);
-      pools.delete(url);
-      return pool?.sql.end({ timeout: 5 });
-    }),
-  );
+  await Promise.all([...reportingUrls].map((url) => endReportingPool(url)));
 }
 
 /**
@@ -515,7 +521,7 @@ const databaseIds = new Map<string, { databaseId: string; at: number }>();
 
 /**
  * The `database_id` of a tenant, read from the live platform database and cached for a short
- * time. Internal to this package (also used by snapshot.ts).
+ * time. Internal to this package (also used by purge.ts).
  */
 export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));

@@ -3,6 +3,9 @@
 // people keep working (docs/design/part-02.md 2.15 and section 3, "the online step"). The online
 // step `packages/db/online/0250_records_split.ts` runs it on every tenant of every tenant database
 // of the run; tests run it on their own tenants with an in-memory database default.
+// It does not ask `move-guard.ts` itself: `pnpm db:online` starts no step while a tenant is being
+// moved, and no move begins to copy or opens its window while a step runs or is half done, also when
+// the step lost its lock (`stepsRunning` of copy/preflight.ts).
 //
 // Per tenant, five stages, each write one change of `commitChange` as the migrator (tenancy.md
 // §5.1), object `{ kind: 'tenant_storage', id: <tenant> }`, one event `record_storage.changed`:

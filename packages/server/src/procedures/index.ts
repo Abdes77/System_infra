@@ -23,6 +23,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions 
 import { files } from './files.ts';
 import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
+import { hosting } from './hosting.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { intake } from './intake/index.ts';
@@ -98,6 +99,7 @@ export const procedures = {
   assistantFiles,
   formulas,
   inbox,
+  hosting,
   limits,
   schedule,
   knowledge,

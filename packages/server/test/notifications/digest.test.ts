@@ -16,9 +16,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { addressHash } from '../../src/email/hash.ts';
 import { digestRun, NOTIFICATIONS_DIGEST_JOB } from '../../src/jobs/notifications-digest.ts';
+import { hostingRefusal } from '../../src/middleware/hosting.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { setHosting } from '../hosting/support.ts';
 import { ALL_FEATURES, inChange, rowsOf } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -428,4 +430,41 @@ describe('notifications.digest: how many users a run takes', () => {
     );
     expect(states.map((s) => s.email_state)).toEqual(Array(60).fill('skipped'));
   }, 120_000);
+});
+
+describe('notifications.digest: beside a move of the workspace', () => {
+  it('a workspace that moves while the summary is sent: nothing is given up, and the next one lists it', async () => {
+    await settings([t.owner.userId], { hour: 9 });
+    const [id] = (await daily([t.owner.userId], { en: 'Moving item' })) as [string];
+    const db = getTenantDb(t.tenantId);
+    let commits = 0;
+    const ctx: JobContext = {
+      ...runContext(),
+      commit: async (change) => {
+        commits += 1;
+        // The window opens after the claim, and ends right before the result would be stored.
+        if (commits > 1) await setHosting(t.tenantId, null);
+        const done = await commitChange(db, change);
+        if (commits === 1) await setHosting(t.tenantId, 'read_only');
+        return done;
+      },
+    };
+    try {
+      const error = await digestRun(ctx, { now: new Date('2026-06-15T10:00:00Z') }).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      expect(hostingRefusal(error)).not.toBeNull();
+    } finally {
+      await setHosting(t.tenantId, null);
+    }
+    expect(await statesOf([id])).toEqual(['digest']);
+    // The day is claimed: no second summary of it.
+    const sent = (await mailOf(t.owner.email, id)).length;
+    await run('2026-06-15T11:00:00Z');
+    expect(await mailOf(t.owner.email, id)).toHaveLength(sent);
+    await run('2026-06-16T10:00:00Z');
+    expect(await mailOf(t.owner.email, id)).toHaveLength(sent + 1);
+    expect(await statesOf([id])).toEqual(['sent']);
+  });
 });

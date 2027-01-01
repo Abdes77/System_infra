@@ -18,9 +18,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, resetLoaderCaches } from '@erp/config/server';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
-import { enqueueJob } from '@erp/jobs';
+import { enqueueJob, type JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -29,12 +30,14 @@ import { readFakeInbox } from '../../src/adapters/email.ts';
 import { readFakePushes } from '../../src/adapters/push.ts';
 import { addressHash } from '../../src/email/hash.ts';
 import { registerServerJobs } from '../../src/index.ts';
-import { deliverHooks } from '../../src/jobs/notifications-deliver.ts';
+import { deliverHooks, deliverNotification } from '../../src/jobs/notifications-deliver.ts';
+import { hostingRefusal } from '../../src/middleware/hosting.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { testApp } from '../../src/testing.ts';
+import { setHosting } from '../hosting/support.ts';
 import {
   answer,
   crmWorkspace,
@@ -252,6 +255,54 @@ afterAll(async () => {
 }, 30_000);
 
 describe('notifications.deliver: the instant email', () => {
+  it('waits when the workspace moves while it is sent: not failed, and the person has it once', async () => {
+    const { userId, email } = ws.members.viewer;
+    const id = await mailed(userId, { title: { en: 'Moving' } });
+    const ctx: JobContext = {
+      job: NOTIFICATIONS_DELIVER_JOB,
+      tenantId: ws.tenantId,
+      attempt: 1,
+      lastAttempt: true,
+      signal: new AbortController().signal,
+      db: ws.db,
+      actor: { userId: null, staffId: null, requestId: `job:${id}` },
+      idempotencyKey: `${NOTIFICATIONS_DELIVER_JOB}:${id}:test`,
+      event: { id: newId(), topic: 'test', payload: { notificationId: id } },
+      commit: async (change) => {
+        // The window ends right before the run would store what became of the email.
+        await setHosting(ws.tenantId, null);
+        return commitChange(ws.db, change);
+      },
+    } as JobContext;
+    deliverHooks.afterClaim = () => setHosting(ws.tenantId, 'read_only');
+    try {
+      const error = await deliverNotification(ctx).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      expect(hostingRefusal(error)).not.toBeNull();
+    } finally {
+      deliverHooks.afterClaim = null;
+      await setHosting(ws.tenantId, null);
+    }
+    // The provider had it, its log row was refused: the claim stays for the run that takes it over.
+    expect((await stateOf(id))?.email_state).toBe('sending');
+    expect(await mailOf(email, id)).toHaveLength(1);
+    await inChange(ws.tenantId, (tx) =>
+      tx.query(
+        `update tenant.notifications set email_at = now() - interval '11 minutes'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id],
+      ),
+    );
+    await deliverNotification(ctx);
+    expect((await stateOf(id))?.email_state).toBe('sent');
+    expect(await mailOf(email, id)).toHaveLength(1);
+    // The queued job of the same notification finds nothing left to do.
+    expect(deliverRuns(await run())).toEqual(['done']);
+    expect(await mailOf(email, id)).toHaveLength(1);
+  });
+
   it("is sent once, after the claim's commit, with the inbox link and the recipient's texts in their language, and counted as the tenant's emails_sent", async () => {
     const viewer = ws.members.viewer;
     await inChange(ws.tenantId, (tx) =>

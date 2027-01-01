@@ -30,10 +30,14 @@
 // now; a run that gives up leaves the mark it found, because the run that set it may still drop the
 // part. That the part is gone may be noted by any run while nobody holds the lease.
 //
+// While a tenant of the database moves (track TS6D), the part holds rows the run has not counted, or
+// loses rows it has. The run then waits as for a deletion; `archive-moves.ts` says for which moves,
+// and why the two never wait in a circle.
 // A sealed credential can be replaced by one of another database, where the part is missing too. So
 // the own id of the database is compared with the run's on the connection that drops: another id, or
 // none, is an error and the run stays `copied`.
 import type postgres from 'postgres';
+import { moveNeedsRunSql, runMetMoveEndSql, runWaitsForMoveSql } from './archive-moves.ts';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
 import { connect, ownDatabaseId } from './migrate.ts';
@@ -43,7 +47,7 @@ import {
   ownerTargets,
   TARGET_PROBLEMS,
 } from './migrate-targets.ts';
-import { pausedDeletionSql } from './paused-deletion.ts';
+import { pausedDeletionSql, removalBegunSql } from './paused-deletion.ts';
 import { DatabasesError } from './registry-write.ts';
 
 /** A month copied into files: its bounds (ISO) and the rows of each tenant that has some. */
@@ -97,7 +101,7 @@ export type ArchiveRunOutcome = { databaseId: string; part: string } & (
   | { outcome: 'unseen'; why: 'no_store' }
   | { outcome: 'unseen'; why: 'store_failed'; message: string }
   /** The run stays `copied` for the next owner run. */
-  | { outcome: 'waits'; for: 'deletion' | 'lock' | 'other_run' }
+  | { outcome: 'waits'; for: 'deletion' | 'move' | 'lock' | 'other_run' }
   /** The run stays `copied`: its database could not be reached, or the like. */
   | { outcome: 'error'; message: string }
 );
@@ -106,19 +110,29 @@ export type ArchiveRunOutcome = { databaseId: string; part: string } & (
 const LEASE = '15 minutes';
 
 /**
- * The deletions among the tenants: whether one is open, and which are over. A paused one removes
- * nothing, perhaps for years, and is waited for no more than none.
+ * The deletions among the tenants of a run: whether one is open, and which are over. A paused one
+ * removes nothing, perhaps for years, and is waited for no more than none. Nor is one that has not
+ * come to its line and waits for a move that needs this run to end: it has removed nothing, and
+ * cannot pass the line before that move has ended.
  */
 async function deletionsOf(
   platform: postgres.Sql,
+  databaseId: string,
+  part: string,
   tenantIds: string[],
 ): Promise<{ open: boolean; gone: Set<string> }> {
   const [open] = await platform.unsafe(
     `select exists (select 1 from platform.tenant_operations o
                      where o.kind = 'delete' and o.state in ('queued', 'running')
                        and not ${pausedDeletionSql('o')}
-                       and o.tenant_id = any($1::uuid[])) as open`,
-    [tenantIds],
+                       and o.tenant_id = any($1::uuid[])
+                       and (${removalBegunSql('o')}
+                            or not exists (
+                              select 1 from platform.archive_runs r
+                                join platform.tenant_moves m on ${moveNeedsRunSql('m', 'r')}
+                               where r.database_id = $2 and r.part = $3
+                                 and m.tenant_id = o.tenant_id))) as open`,
+    [tenantIds, databaseId, part],
   );
   const gone = await platform.unsafe(
     `select c.tenant_id::text as id from platform.deletion_certificates c
@@ -127,6 +141,26 @@ async function deletionsOf(
     [tenantIds],
   );
   return { open: open?.open === true, gone: new Set(gone.map((r) => String(r.id))) };
+}
+
+/**
+ * Whether the run waits for a move. `countedSince`: the part held other rows than the run expects, which
+ * the cleaning of a tenant that the run does not name explains as well, and so does the end of any move
+ * of the database since that time, the one of the claim.
+ */
+async function waitsForMove(
+  platform: postgres.Sql,
+  databaseId: string,
+  part: string,
+  countedSince: string | null,
+): Promise<boolean> {
+  const [run] = await platform.unsafe(
+    `select ${runWaitsForMoveSql('r')}
+            or ($3::timestamptz is not null and ${runMetMoveEndSql('r', '$3::timestamptz')}) as waits
+       from platform.archive_runs r where r.database_id = $1 and r.part = $2`,
+    [databaseId, part, countedSince],
+  );
+  return run?.waits === true;
 }
 
 async function partExists(url: string, part: string): Promise<boolean> {
@@ -161,8 +195,8 @@ async function finishRun(
     `update platform.archive_runs set lease_until = now() + interval '${LEASE}'
       where database_id = $1 and part = $2 and state = 'copied'
         and (lease_until is null or lease_until < now())
-      returning lease_until::text as lease, expected, cursor ? 'dropping' as dropping,
-                period_from, period_to`,
+      returning lease_until::text as lease, now()::text as since, expected,
+                cursor ? 'dropping' as dropping, period_from, period_to`,
     [databaseId, part],
   );
   if (!claimed) return { ...about, outcome: 'waits', for: 'other_run' };
@@ -210,11 +244,15 @@ async function finishRun(
   try {
     const expected = (claimed.expected ?? {}) as Record<string, number>;
     const tenantIds = Object.keys(expected);
-    const before = await deletionsOf(platform, tenantIds);
+    const before = await deletionsOf(platform, databaseId, part, tenantIds);
     if (before.open) {
       // Its rows may be half purged.
       await write('lease_until = null');
       return { ...about, outcome: 'waits', for: 'deletion' };
+    }
+    if (await waitsForMove(platform, databaseId, part, null)) {
+      await write('lease_until = null');
+      return { ...about, outcome: 'waits', for: 'move' };
     }
     const want = Object.fromEntries(
       Object.entries(expected).filter(([tenant]) => !before.gone.has(tenant)),
@@ -244,6 +282,11 @@ async function finishRun(
         if (!(await end('failed', fault.code))) return lost;
         return { ...about, outcome: 'refused', ...fault };
       }
+      // The look asks the store for every file, which takes its time: a move may have begun meanwhile.
+      if (await waitsForMove(platform, databaseId, part, null)) {
+        await write('lease_until = null');
+        return { ...about, outcome: 'waits', for: 'move' };
+      }
     }
     if (!(await write(`cursor = cursor || '{"dropping": true}'`))) return lost;
     let rows: number;
@@ -263,10 +306,15 @@ async function finishRun(
       }
       if (e.code === 'unexpected_rows') {
         // A deletion that began after the look above purged rows: it is waited for as any other.
-        const after = await deletionsOf(platform, tenantIds);
+        const after = await deletionsOf(platform, databaseId, part, tenantIds);
         if (after.open || after.gone.size > before.gone.size) {
           await release();
           return { ...about, outcome: 'waits', for: 'deletion' };
+        }
+        // So is a move that began to copy after it, or that ended while the rows were counted.
+        if (await waitsForMove(platform, databaseId, part, String(claimed.since))) {
+          await release();
+          return { ...about, outcome: 'waits', for: 'move' };
         }
       }
       const droppedBefore =
@@ -300,9 +348,10 @@ async function finishRun(
  * (`ownerTargets`: the environment's and those of the registry in use; runs of other databases are
  * left alone), the oldest month first, and answers what became of each. The run of a database
  * without a URL is an `error` and stays as it is; it holds up no other. A run waits (stays `copied`)
- * while a tenant of its `expected` has an open deletion (not a paused one), a lock is refused or its
- * files cannot be looked for (`unseen`); it ends `failed` with the refusal's code when a file is not
- * there whole or the drop refuses, the part staying attached.
+ * while a tenant of its `expected` has an open deletion (not a paused one), while a tenant moves from
+ * or to its database (`archive-moves.ts`), a lock is refused or its files cannot be looked for
+ * (`unseen`); it ends `failed` with the refusal's code when a file is not there whole or the drop
+ * refuses, the part staying attached.
  */
 export async function finishArchiveRuns(
   options: FinishArchiveRunsOptions,
@@ -317,9 +366,10 @@ export async function finishArchiveRuns(
   const platform = connect(platformUrl);
   try {
     const [table] = await platform.unsafe(
-      `select to_regclass('platform.archive_runs') is not null as present`,
+      `select to_regclass('platform.archive_runs') is not null
+              and to_regclass('platform.tenant_moves') is not null as present`,
     );
-    // A platform database not migrated to this release yet has no run.
+    // A platform database not migrated to this release yet: its runs wait for the migration.
     if (table?.present !== true) return [];
     const runs = await platform.unsafe(
       `select database_id, part from platform.archive_runs

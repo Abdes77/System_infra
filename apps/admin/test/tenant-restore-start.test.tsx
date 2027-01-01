@@ -288,6 +288,7 @@ const PREVIEW_REFUSALS: Refusal[] = [
   ['other_region', 'CONFLICT', null],
   ['run_open', 'CONFLICT', null],
   ['deletion_begun', 'CONFLICT', null],
+  ['move_open', 'CONFLICT', null],
 ];
 const START_REFUSALS: Refusal[] = [
   ['invalid_id', 'VALIDATION', 'previewRunId'],
@@ -305,6 +306,7 @@ const START_REFUSALS: Refusal[] = [
   ['lifecycle_operation_open', 'CONFLICT', null],
   ['run_open', 'CONFLICT', null],
   ['deletion_begun', 'CONFLICT', null],
+  ['move_open', 'CONFLICT', null],
 ];
 /** As `mapped` of `procedures/tenant-restore.ts` answers; NOT_FOUND names no code. */
 const answer = ([code, kind, path]: Refusal): Error =>
@@ -315,7 +317,7 @@ const answer = ([code, kind, path]: Refusal): Error =>
 describe('what the server does, as its files stand', () => {
   it('it refuses a preview and a start with these codes and no others', () => {
     // `requestRun` with the time it reads and the choice about deleted things, and the feature. The
-    // region and the lifecycle guard are constants there.
+    // region, the lifecycle guard and the move are constants there.
     const engine = server('restore/engine.ts');
     const found = new Set([
       ...codes(between(engine, 'function timeOf', '// ---- the phase table')),
@@ -327,6 +329,7 @@ describe('what the server does, as its files stand', () => {
     for (const [name, file, code] of [
       ['OTHER_REGION', 'lifecycle/operations.ts', 'other_region'],
       ['open', 'lifecycle/operations.ts', 'lifecycle_operation_open'],
+      ['WAITING_FOR_MOVE', 'lifecycle/move-settle.ts', 'move_open'],
     ] as const) {
       expect(request).toContain(`throw new RestoreError('CONFLICT', ${name})`);
       expect(server(file)).toContain(`= '${code}'`);
@@ -1092,6 +1095,7 @@ describe('a restore that failed', () => {
     // These refuse a request and end a run as well.
     const both = ['access_review_required', 'deleted_review_required', 'source_unavailable'];
     both.push('lifecycle_operation_open', 'deletion_begun', 'feature_off', 'no_owner_after');
+    both.push('move_open');
     const notOfARun = new Set([
       ...[...PREVIEW_REFUSALS, ...START_REFUSALS].map(([code]) => code),
       ...['needs_command', 'swap_busy', 'swap_running', 'run_busy', 'not_cancellable'],

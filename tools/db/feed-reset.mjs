@@ -6,12 +6,18 @@
 // the migrator (`bumpFeedEpoch`), with its audit row. Without `--target` the databases come from
 // the environment (as `pnpm db:migrate`): `tools/rehearse/restore.mjs` runs it that way against
 // the restored copy. Prints one line per tenant and a last line `feed:reset <n> tenants`; exits 1
-// on a bad command line or when any tenant failed (the others are still raised).
+// on a bad command line or when any tenant failed (the others are still raised). A tenant in the
+// window of a move to another database (`read_only`, `verifying`, `switching`) is refused and counts
+// as failed; one that is only being copied is raised (after a switch to the standby every epoch must
+// be), and the move then copies anew. Each tenant is raised under its lock against a move, held for
+// that tenant only (packages/db/src/move-guard.ts); when that lock was lost with its connection the
+// tenant counts as failed, though its epoch may be raised: raising it again is safe.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { bumpFeedEpoch } from '../../packages/db/src/change-feed.ts';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { WINDOW_STATES, withToolLocks } from '../../packages/db/src/move-guard.ts';
 import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,7 +69,10 @@ export async function activeTenants(env) {
 
 const reason = (e) => (e instanceof Error ? e.message : String(e));
 
-/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and in `lockMs` how long to try
+ * for a tenant's lock (tests); `env` the process env.
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
@@ -80,16 +89,24 @@ export async function main(argv, io = {}, env = process.env) {
   }
   let raised = 0;
   let failed = 0;
-  for (const id of tenants) {
-    try {
-      const epoch = await bumpFeedEpoch(id, vars);
-      out(`tenant ${id}: epoch ${epoch}`);
-      raised += 1;
-    } catch (e) {
-      err(`tenant ${id}: failed: ${reason(e)}`);
-      failed += 1;
+  const locks = { refusing: WINDOW_STATES, lockMs: io.lockMs };
+  await withToolLocks(vars, locks, async (guarded) => {
+    for (const id of tenants) {
+      try {
+        const { refused, result: epoch } = await guarded(id, () => bumpFeedEpoch(id, vars));
+        if (refused) {
+          err(`tenant ${id}: refused: ${refused.reason}`);
+          failed += 1;
+          continue;
+        }
+        out(`tenant ${id}: epoch ${epoch}`);
+        raised += 1;
+      } catch (e) {
+        err(`tenant ${id}: failed: ${reason(e)}`);
+        failed += 1;
+      }
     }
-  }
+  });
   out(`feed:reset ${raised} tenants`);
   if (failed > 0) {
     err(`feed:reset: ${failed} tenant(s) failed`);

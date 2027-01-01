@@ -8,8 +8,11 @@
 // (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
 // a stopped run is simply started again. Every statement lives in that file; this one names no
 // table of the log. Both reach the databases of the registry too (TS6BS09): `status` leaves out one
-// without a URL that no tenant names, `switch` starts nothing while one in use has none. Exits 0
-// on success, 1 with the reason on a bad command line or any error.
+// without a URL that no tenant names, `switch` starts nothing while one in use has none. `switch`
+// leaves out a tenant that is being moved to another database, with a line, and holds the tenant's
+// lock against a move while it writes it (packages/db/src/move-guard.ts); a run whose lock was lost
+// with its connection stops before the next batch. Exits 0 on success, 1 with the reason on a bad
+// command line, any error or a tenant left out (the others are still switched).
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { targetFromArgs } from '../../packages/db/src/env.ts';
@@ -86,13 +89,17 @@ export function formatSwitch(r) {
   ];
 }
 
-/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and in `lockMs` how long to try
+ * for a tenant's lock (tests); `env` the process env.
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseLogsArgs(argv);
     const vars = registryEnv(args.target, env);
+    const moving = [];
     let lines;
     if (args.command === 'status') {
       const tenants = await listLogsTenants(vars, args.tenantId);
@@ -102,9 +109,13 @@ export async function main(argv, io = {}, env = process.env) {
       lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
     } else {
       const databases = await migratorDatabaseIds(vars);
-      lines = formatSwitch(await switchLogs({ ...commandLogsSwitchOptions(vars, out), databases }));
+      const options = commandLogsSwitchOptions(vars, out, (id) => moving.push(id), io.lockMs);
+      lines = formatSwitch(await switchLogs({ ...options, databases }));
     }
     for (const line of lines) out(line);
+    if (moving.length > 0) {
+      throw new Error(`${moving.length} tenant(s) skipped while they are being moved`);
+    }
     return 0;
   } catch (e) {
     err(`db:logs: ${e instanceof Error ? e.message : String(e)}`);

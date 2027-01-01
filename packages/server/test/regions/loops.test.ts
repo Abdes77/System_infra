@@ -22,6 +22,11 @@ import {
 } from '../../src/billing/advance-job.ts';
 import { type Budget, type CronJob, jobs } from '../../src/cron.ts';
 import { FEED_EXPIRE_CURSOR, feedExpireJob, feedExpireMemory } from '../../src/feed/expire-job.ts';
+import {
+  HOSTING_NOTICE_CURSOR,
+  hostingNoticeMemory,
+  hostingNoticeSweepJob,
+} from '../../src/hosting/notice-sweep.ts';
 import { BILLING_NOTICE_TOPIC } from '../../src/jobs/billing-notice.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
@@ -310,6 +315,7 @@ describe('a region without an active tenant', () => {
       'door-clean',
       'feed-expire',
       'ads-managers',
+      'hosting-notice',
       'money-rates-fetch',
     ]);
     const ran: string[] = [];
@@ -367,6 +373,39 @@ describe('the expiry of the change feed', () => {
     expect(await cursors(FEED_EXPIRE_CURSOR)).toEqual({
       'feed.expire': new Date(T0 + 10 * 60_000).toISOString(),
       'feed.expire.na': new Date(T0 + 11 * 60_000).toISOString(),
+    });
+  });
+});
+
+describe('the notices of moves', () => {
+  it('each region tells the tenants it serves, and passes the others by without a word', async () => {
+    const windowAt = new Date(T0 + 60 * 60 * 60_000);
+    const due = [eu[0], na[0]].map((id) => {
+      return { id: newId(), tenantId: id as string, windowAt, expectedMinutes: null };
+    });
+    const told = async (region: Deployment, minutes: number) => {
+      deploy(region);
+      const sent: string[] = [];
+      const lines: string[] = [];
+      await hostingNoticeSweepJob({
+        now: () => new Date(T0 + minutes * 60_000),
+        memory: hostingNoticeMemory(),
+        platform: {
+          ...platformApi(),
+          // Both, as if they had changed their region since the list was read.
+          tenant_moves_due_notices_region: async () => due,
+          tenant_move_notice_sent: async (id) => void sent.push(id),
+        },
+        log: (line) => void lines.push(line),
+      }).run(newId(), FULL);
+      return { sent, lines };
+    };
+    expect(await told(undefined, 0)).toEqual({ sent: [due[0]?.id], lines: [] });
+    // Its own cursor: the run of the other region at the same moment does not hold it back.
+    expect(await told('na', 0)).toEqual({ sent: [due[1]?.id], lines: [] });
+    expect(await cursors(HOSTING_NOTICE_CURSOR)).toEqual({
+      'hosting.notice': new Date(T0).toISOString(),
+      'hosting.notice.na': new Date(T0).toISOString(),
     });
   });
 });

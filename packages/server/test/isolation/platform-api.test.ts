@@ -203,6 +203,8 @@ describe('the platform functions, as erp_client', () => {
       'billing_notices_claim_region',
       'intake_profiles_by_signature',
       'meter_due',
+      'tenant_moves_due_notices',
+      'tenant_moves_due_notices_region',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -665,6 +667,93 @@ describe('the platform functions, as erp_client', () => {
         c.query('delete from platform.plans where key = any($1::text[])', [plans]),
       );
     }
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `tenant_moves_due_notices` (migration 3030) takes no id and reads the moves of
+  // every tenant. As erp_client it answers and writes nothing. As the migrator, with one move of A
+  // to announce, planted in a transaction that is rolled back, A's row is exactly the move's id,
+  // the tenant's id, the window and the minutes: not the reason, the databases or the staff member.
+  it('platform function tenant_moves_due_notices: writes nothing and answers only move id, tenant id, window and minutes', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('tenant_moves_due_notices');
+    expect(platformInputs.tenant_moves_due_notices?.args.some((a) => a.swap?.length)).toBe(false);
+    const call = 'select * from platform_api.tenant_moves_due_notices($1::int)';
+    const columns = 'expected_minutes id tenant_id window_at';
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      const rows = await c.query(call, [100]);
+      for (const row of rows) expect(Object.keys(row).sort().join(' ')).toBe(columns);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+    });
+    await rolledBack('migrator', async (c) => {
+      const id = newId();
+      const database = `k1m${id.replaceAll('-', '').slice(-16)}`;
+      await c.query(
+        `insert into platform.databases (id, region, state, accepts_new)
+         values ($1, 'eu', 'retired', false)`,
+        [database],
+      );
+      // The nearest window comes first, so A's move is on the page whatever else is due.
+      const [planted] = await c.query<{ window_at: Date }>(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, window_at, expected_minutes, reason,
+            requested_by_staff_id)
+         values ($1::uuid, $2::uuid, 'main', $3, now() + interval '1 second', 5, 'K1 reason',
+                 $1::uuid)
+         returning window_at`,
+        [id, w.a.ids.tenantId, database],
+      );
+      const rows = await c.query(call, [100]);
+      expect(rows.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([
+        { id, tenant_id: w.a.ids.tenantId, window_at: planted?.window_at, expected_minutes: 5 },
+      ]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `tenant_moves_due_notices_region` (migration 3031), the same for the tenants a
+  // region serves: it takes a region and no tenant id. A's move is answered for the region of A only.
+  it('platform function tenant_moves_due_notices_region: writes nothing, answers only move id, tenant id, window and minutes, and only for the region that serves the tenant', async () => {
+    const name = 'tenant_moves_due_notices_region';
+    expect(catalog, 'erp_client may execute it').toContain(name);
+    expect(platformInputs[name]?.args.some((a) => a.swap?.length)).toBe(false);
+    const call = `select * from platform_api.${name}($1::text, $2::int)`;
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      const rows = [...(await c.query(call, ['eu', 100])), ...(await c.query(call, ['na', 100]))];
+      for (const row of rows) {
+        expect(Object.keys(row).sort().join(' ')).toBe('expected_minutes id tenant_id window_at');
+      }
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+    });
+    await rolledBack('migrator', async (c) => {
+      const id = newId();
+      const database = `k1m${id.replaceAll('-', '').slice(-16)}`;
+      await c.query(
+        `insert into platform.databases (id, region, state, accepts_new)
+         values ($1, 'eu', 'retired', false)`,
+        [database],
+      );
+      const [planted] = await c.query<{ window_at: Date }>(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, window_at, expected_minutes, reason,
+            requested_by_staff_id)
+         values ($1::uuid, $2::uuid, 'main', $3, now() + interval '1 second', 5, 'K1 reason',
+                 $1::uuid)
+         returning window_at`,
+        [id, w.a.ids.tenantId, database],
+      );
+      const rows = await c.query(call, ['eu', 100]);
+      expect(rows.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([
+        { id, tenant_id: w.a.ids.tenantId, window_at: planted?.window_at, expected_minutes: 5 },
+      ]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      const elsewhere = await c.query(call, ['na', 100]);
+      expect(elsewhere.filter((r) => r.id === id)).toEqual([]);
+    });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
