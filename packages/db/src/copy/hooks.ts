@@ -38,6 +38,7 @@ export interface MoveHook {
    */
   crossRegion?: boolean;
   preflight?: HookCall;
+  /** Called again in the same window when a switch that was cut off is compared again. */
   beforeSwitch?: HookCall;
   afterSwitch?: HookCall;
 }

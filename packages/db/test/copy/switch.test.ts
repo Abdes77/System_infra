@@ -38,6 +38,7 @@ import {
 const multi = scratchMulti('switch');
 const openTwice = openOnBothSides(multi);
 const DAY = 24 * 60 * 60_000;
+const NOWHERE = 'postgres://nobody@127.0.0.1:1/none';
 type Hosted = HostingState | null;
 
 let lines: string[] = [];
@@ -584,7 +585,7 @@ describe('a target that is away in the switch', () => {
     return {
       env,
       leave(): void {
-        env[NAME] = 'postgres://nobody@127.0.0.1:1/none';
+        env[NAME] = NOWHERE;
         multi.b.psql(
           `select pg_terminate_backend(pid, 5000) from pg_stat_activity
             where datname = current_database() and usename = 'erp_migrator'`,
@@ -708,12 +709,32 @@ describe('a target that is away in the switch', () => {
     expect(run).toMatchObject({ state: 'ready', error: 'database_not_active' });
     await onSource(moveId, tenantId, 'database_not_active');
   });
+
+  it('a target that is found open without a mark is marked before it is shut', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env, 'switching');
+    await setHosted(multi.env, tenantId, 'read_only', 'active');
+    const dying = dyingAt(multi.env, moveId, 'target incoming');
+    await turn(moveId, { env: dying.env, signal: dying.signal }, { at: dying.at });
+    expect(dying.died()).toBe(true);
+    // It is still open, and away for the next run: the source stays shut.
+    const away = leaving();
+    away.leave();
+    let pauses = 0;
+    const sleep = async (): Promise<void> => {
+      pauses += 1;
+      expect(await hosted(tenantId)).toEqual(['read_only', 'active']);
+      if (pauses === 2) away.comeBack();
+    };
+    expect(await turn(moveId, { env: away.env, sleep })).toMatchObject(switched);
+    expect(pauses).toBe(2);
+    await onTarget(moveId, tenantId, []);
+  });
 });
 
-// ---------- the target answers, and is shut ----------
+// ---------- the target answers, and is not trusted ----------
 
 /** What was compared before is not trusted: packages/db/test/copy/lost.test.ts has the lost rows. */
-describe('a target that is found shut in the switch', () => {
+describe('a target that is found in the switch, before the route names it,', () => {
   /** As a run leaves it that was killed before it asked the target to open. */
   async function plantShut() {
     const planted = await plantReady(multi.env, 'switching');
@@ -727,8 +748,9 @@ describe('a target that is found shut in the switch', () => {
     },
   };
 
-  it('is compared again before it opens', async () => {
+  it.each<Hosted>(['incoming', 'active'])('%s: compared again before it opens', async (target) => {
     const { moveId, tenantId } = await plantShut();
+    await setHosted(multi.env, tenantId, undefined, target);
     const role = newRow('tenant.user_roles', tenantId);
     await withConn(
       'migrator',
@@ -741,11 +763,67 @@ describe('a target that is found shut in the switch', () => {
     await onTarget(moveId, tenantId, [String(role.role_id)]);
   });
 
-  it('and is not open yet when the window fails then: the tenant works on its source', async () => {
-    const { moveId, tenantId } = await plantShut();
-    const run = await turn(moveId, { hooks: [refusing] });
-    expect(run).toMatchObject({ state: 'ready', next: 'window', error: 'no_says' });
-    await onSource(moveId, tenantId, 'no_says');
+  it.each<Hosted>(['incoming', 'active'])(
+    '%s: shut when the window fails then, and the tenant works on its source',
+    async (target) => {
+      const { moveId, tenantId } = await plantShut();
+      await setHosted(multi.env, tenantId, undefined, target);
+      const run = await turn(moveId, { hooks: [refusing] });
+      expect(run).toMatchObject({ state: 'ready', next: 'window', error: 'no_says' });
+      await onSource(moveId, tenantId, 'no_says');
+    },
+  );
+
+  /** A run that finds the target open is killed before `point`; whether it was still open then. */
+  const AGAIN: [MovePoint, boolean][] = [
+    ['target incoming', true],
+    ['source read_only', false],
+    ['state verifying', false],
+    ['state switching', false],
+    ['target active', false],
+    ['route', true],
+  ];
+  async function plantKilledAgain(point: MovePoint) {
+    const planted = await plantReady(multi.env);
+    const before = [await write(planted.tenantId)];
+    for (const at of ['route', point] as const) {
+      const dying = dyingAt(multi.env, planted.moveId, at);
+      const deps = { env: dying.env, signal: dying.signal };
+      await turn(planted.moveId, deps, { at: dying.at });
+      expect(dying.died(), at).toBe(true);
+    }
+    return { ...planted, before };
+  }
+
+  it.each(AGAIN)('active, killed before "%s": the next run ends it', async (point, open) => {
+    const { moveId, tenantId, before } = await plantKilledAgain(point);
+    expect(await hosted(tenantId)).toEqual(['read_only', open ? 'active' : 'incoming']);
+    expect(await turn(moveId)).toMatchObject(switched);
+    await onTarget(moveId, tenantId, before);
+  });
+
+  it.each(AGAIN)('active, killed before "%s", and then away', async (point, open) => {
+    const { moveId, tenantId, before } = await plantKilledAgain(point);
+    const found = await hosted(tenantId);
+    const { state } = await move(moveId);
+    const env: Env = { ...multi.env, MIGRATOR_TENANT_DATABASE_URL_B: NOWHERE };
+    let pauses = 0;
+    const sleep = async (): Promise<void> => {
+      pauses += 1;
+      expect(await hosted(tenantId)).toEqual(found);
+      if (pauses === 2) Object.assign(env, multi.env);
+    };
+    const run = await turn(moveId, { env, sleep });
+    if (state === 'verifying') {
+      // It was seen shut before this state was stored, so the tenant need not wait for it.
+      expect(open).toBe(false);
+      expect(run).toMatchObject({ state: 'ready', error: 'connection_lost' });
+      await onSource(moveId, tenantId, 'connection_lost');
+      return;
+    }
+    expect(run).toMatchObject(switched);
+    expect(pauses).toBe(2);
+    await onTarget(moveId, tenantId, before);
   });
 
   it('and out of service: the window is given up', async () => {
@@ -755,7 +833,7 @@ describe('a target that is found shut in the switch', () => {
     await onSource(moveId, tenantId, 'database_not_active');
   });
 
-  it.each<Hosted>(['incoming', null])(
+  it.each<Hosted>(['incoming', 'active', null])(
     'and says %s of a tenant that was sent elsewhere by hand: nothing is changed',
     async (target) => {
       const { moveId, tenantId } = await plantShut();
@@ -771,11 +849,11 @@ describe('a target that is found shut in the switch', () => {
     const { moveId, tenantId } = await plantShut();
     const late = await lateState('b', tenantId, 'active');
     const limits = { windowLock: { lockMs: 2_000, pauseMs: 50, totalMs: 4_000 } };
-    // Taken for shut, it would be open beside the source when this hook gives the window up.
+    // Taken for shut, it would be open beside the source once this hook gives the window up.
     const run = turn(moveId, { hooks: [refusing] }, limits);
     await late.commit();
-    expect(await run).toMatchObject(switched);
-    await onTarget(moveId, tenantId, []);
+    expect(await run).toMatchObject({ state: 'ready', error: 'no_says' });
+    await onSource(moveId, tenantId, 'no_says');
   });
 });
 

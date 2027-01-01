@@ -2,10 +2,10 @@
 // rows and the tenant is read-only. Each part may be done twice, so a run that ended anywhere is followed
 // by one that begins again with part 1. Until the target is asked to open, which the platform is told
 // first (`markOpening`), whatever fails gives the window up, as before: the target is shut for certain.
-// From that mark on the move goes forward; but a target that a later turn finds shut is compared again
-// before it opens (`goOn`, move.ts). The platform update of part 4 is the switch itself. Only the
-// platform's own refusal of it leads back; any other error there may have come after the commit, and only
-// a new connection can tell.
+// From that mark on the move goes forward. The platform update of part 4 is the switch itself, and nothing
+// else tells that it has happened: a later turn that finds the route on the source shuts the target and
+// compares both sides again before it comes here (`goOn`, move.ts). Only the platform's own refusal of it
+// leads back; any other error there may have come after the commit, and only a new connection can tell.
 import type { SqlRunner } from '../contract.ts';
 import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { callHooks } from './hooks.ts';

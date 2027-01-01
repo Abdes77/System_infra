@@ -89,6 +89,7 @@ import {
   opensNow,
   openWindow,
   openWindowAgain,
+  shutTarget,
   WINDOW_LANES,
   WindowError,
   windowIsDue,
@@ -713,18 +714,19 @@ async function goOn(move: Move): Promise<Turn> {
     return { ...go('window'), refusals };
   }
   if (state === 'switching') {
-    if (there === 'active') {
-      // Seen with one's own eyes; a run of before the mark was there did not leave it.
-      if (!mayBeOpen(move.row)) await markOpening(move);
-      return switchOver(move);
-    }
-    const stopped = await refusedByPlatform(move);
+    const targetToo = there === 'active';
+    // Before anything else: a run that is killed here must not leave it open and unmarked, for the next
+    // one would open the source beside it when it is away.
+    if (targetToo && !mayBeOpen(move.row)) await markOpening(move);
+    const stopped = await refusedByPlatform(move, { targetToo });
     if (stopped) return stopped;
+    if (targetToo) await shutTarget(move);
   }
   // In `switching` too: both sides were equal, but a target that was away since may have come back from a
-  // backup of before that, and no row of the hosting or of the platform tells. So nothing is taken on
-  // trust: the last round, the comparison and its repair run again while the tenant cannot save, or the
-  // window is given up, which a target that is seen to be shut always allows.
+  // backup of before that, also open, as in an earlier stay of the tenant there, and no row of the hosting
+  // or of the platform tells. So nothing is taken on trust while the route names the source: the last
+  // round, the comparison and its repair run again while the tenant cannot save, or the window is given
+  // up, which a target that is seen to be shut always allows.
   return (await openWindowAgain(move, finalRoundOf(move))) ?? switchOver(move);
 }
 

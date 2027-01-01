@@ -1,7 +1,7 @@
 STATUS: BLOCKED
 
 The end of a move whose database is lost for good (finding TS6D-F5), on top of 1f05fa8f7e (the merge of main 20ffb91152 and its repairs), on 1 January 2027 (UTC). It answers R1, R2, S2 and N5 to N9 of the
-independent reading of that commit, and, in a second commit on top of f3ac2768c4, R3 and N1 to N5 of the independent reading of that one (approved, no MUST).
+independent reading of that commit, and, in a second commit on top of f3ac2768c4, R3 and N1 to N5 of the independent reading of that one (approved, no MUST); in a third, on top of d128878430, R4 and N6 to N8 of the reading of that one (approved, no MUST).
 
 **Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI. Only the syntax of the changed files was parsed by Node. Where this report says
 that something holds, it was read, not measured. The status becomes DONE when the run list below has passed and the cases have been seen red as named. It changes tenant isolation, so it also needs its own
@@ -51,6 +51,25 @@ failure opens the source beside it. The route and the state of the target are lo
 One case gives the window up at once: a target without a hosting row of the workspace, or with `moved`, which came back from before the copy (`target_restored`). It said `not_hosted` until now, and the workspace
 stayed read-only, for nobody can abort in `switching`. It is made `incoming`, then the source opens. `--watch` leaves such a move alone, and the alert's text and the runbook say: abort, schedule again.
 
+### R4: nor is a target that is found open
+
+While the route names the source, a target that says `active` in `switching` is not trusted either: it may have come back from a backup of an earlier stay of the workspace there. In this order (`goOn`):
+
+1. `markOpening`, when the mark of this window is missing. A kill right after it must not leave an open target that the next run takes for shut.
+2. The route and the registry (`refusedByPlatform`); a refusal shuts the target before the source opens.
+3. `shutTarget` (`window.ts`, taken out of `giveUp`): `incoming`, committed under the lock of its writers.
+4. The same way as for a shut one: last round, comparison, switch.
+
+Killed before 3 the target is open and marked, and the next run begins again, or waits when it is away. Killed after 3 it is shut; the mark still makes a run in `switching` wait for a target that is away, and from
+`verifying` on the source opens without it. Only the route says that a switch has happened. Price: one comparison more after a run that was cut off between two statements, or after a failed update of the route.
+
+### N6 to N8, the classes 53 and 57, and `restored`
+
+- N6: the runbook says "until the route names it", and that `not_hosted` in `read_only` or `verifying` keeps the workspace read-only until an abort. N7: one try is no proof. N8: the comment at
+  `MoveHook.beforeSwitch` (`hooks.ts`).
+- `lost.test.ts`, "a database whose server answers 53300 (57P01, 57P03)": a small server in the test answers with that error, so nothing of the cluster is changed.
+- A target that says `restored`: not the same branch, because that one writes `incoming` over the row. Finding TS6D-F6, for TS6E.
+
 ### N1 to N5
 
 - N1: `end-lost` connects to the lost database once (`refuseIfItAnswers`). It refuses one that answers, and one that could not be asked for another reason than a failed connection, unless
@@ -72,6 +91,7 @@ again from the new version.
 | `tools/db/test/move.test.ts`, "lets go of a switch whose target is away" | no mark planted | plants the mark; every assertion as it was | the case is about a switch that waits |
 | `clean.test.ts`, "stops when the target is not open" | state `cleaning` | state `switched`; the other two rows unchanged | N8 |
 | `switch.test.ts`, "switching with any other pair: not_hosted", the pair `read_only` and no row | `not_hosted`, nothing changed | for `switching` only: `ready`, `target_restored`, in the table above it; the other five states as they were | R3 |
+| `switch.test.ts`, "is waited for while a run that was cut off still opens it" (new in d128878430) | `switched` | `ready`, `no_says`, both hosting rows as after a give-up | R4: the target seen open is compared again, so the hook that refuses is called |
 | `lost.test.ts`, "is refused, and nothing is changed" and "in the last moment" | the lost database answered and nobody asked | the same assertions with `althoughItAnswers` | N1; each case is about another refusal |
 | `switch.test.ts`, "waits for a run that was cut off while it opened the source again" | its transaction written in the case | the same transaction from `lateState`, which the new case for the target uses too | no assertion changed |
 
@@ -99,13 +119,17 @@ again from the new version.
 | `goBack` and its condition in `goOn` | "after a run that was killed before ..." (the first three points), `away.test.ts` row `switching` with the target away |
 | the look at the route in `goBack` | "with a tenant that was sent elsewhere by hand" |
 | the look at the state in `goBack` | "and disabled: the next run gives the window up and says why" |
-| `markOpening` in `goOn` | "a target that is found open without a mark is shut before the source opens" |
+| `markOpening` in `goOn` | "a target that is found open without a mark is marked before it is shut" |
+| `shutTarget` in `goOn` | `switch.test.ts`: "active: shut when the window fails then ...", "active, killed before ..." (`source read_only` and after); the watch of both sides |
+| the whole treatment of `active` in `goOn` (forward as before R4) | `lost.test.ts`: "a target that comes back open, as in an earlier stay ..."; `switch.test.ts`: "active: compared again before it opens", "active: shut when the window fails then ..." |
+| `targetToo` in the call of `refusedByPlatform` in `goOn` | "a target that is found open without a mark is shut before the source opens", "killed after the refusal, before the target is shut ..." |
+| `startsWith('5')` in `refuseIfItAnswers` | `lost.test.ts`: "a database whose server answers ..." |
 | `look()` in `beating`, or `askIfGivenUp` back in `look` | `target-in-service.test.ts`: "ends a run that waits for its window, at the next beat" |
 | the look at the target back behind `advance(move, 'cleaning')` | `clean.test.ts`: "is not begun while the target does not answer", "stops when the target is not open" |
-| `there === 'active'` around the way forward in `goOn` (so that a shut target goes forward as before) | `lost.test.ts`: "a target that comes back as it was before the window ..."; `switch.test.ts`: "is compared again before it opens", "and is not open yet when the window fails then" |
+| the way of `openWindowAgain` for `switching` (a shut target goes forward as before R3) | `lost.test.ts`: "a target that comes back as it was before the window ..."; `switch.test.ts`: "incoming: compared again before it opens", "incoming: shut when the window fails then ..." |
 | the branch of `target_restored` | `lost.test.ts`: "a target that comes back as it was before the copy ..."; the two new rows of the table in `switch.test.ts` |
 | `readSettledHosting` for the target (back to `readHosting`) | `switch.test.ts`: "is waited for while a run that was cut off still opens it" |
-| `refusedByPlatform` in `goOn` | "and says incoming of a tenant that was sent elsewhere by hand", "and out of service" |
+| `refusedByPlatform` in `goOn` | "and says incoming (active) of a tenant that was sent elsewhere by hand", "and out of service" |
 | the look at the route in `refusedByPlatform` | the same with `incoming` and `null`, and "with a tenant that was sent elsewhere by hand" |
 | `refuseIfItAnswers` | `lost.test.ts`: "b (main), when it answers or cannot be asked, unless told to"; `tools/db/test/move.test.ts`: "end-lost ends the move of a lost database ..." |
 | `isLost(error)` there (every error taken for silence) | the same case, `not_asked` |
@@ -130,8 +154,8 @@ run with it away, and `end-lost` after each), and between any two of the command
 2. `pnpm typecheck`; `pnpm lint` (everything was formatted by hand, so the formatter may move lines); `pnpm check` (migrations, findings, frozen, claude-md); `node tools/checks/frozen.mjs --reviewed`.
 3. K1, for isolation changed; `pnpm kpi:move` with its gate and log, for `packages/db/src/copy/**` changed (one small update more in the switch).
 4. `pnpm verify`.
-5. The red runs of the table above, and those the reading of f3ac2768c4 names.
-6. An independent reading of the second commit: it changes tenant isolation too (`goOn`, `endLost`).
+5. The red runs of the table above, and those the readings of f3ac2768c4 and d128878430 name.
+6. An independent reading of the third commit: it changes tenant isolation too (`goOn`). The first two are read.
 
 ## Deviations
 
@@ -146,7 +170,7 @@ run with it away, and `end-lost` after each), and between any two of the command
 ## For TS6DS16 (sentences of `docs/design/part-30.md` 2.21 that are not true any more)
 
 - Step 4, "Switch, in this order": before the target's `set_state(tenant, 'active')` the platform gets `stats.targetOpening`; a target that is away before that gives the window up.
-- "A run found in the window": a `switching` move whose target is shut is compared again like a `verifying` one, and one whose target has no row gives the window up (`target_restored`).
+- "A run found in the window": a `switching` move whose route still names the source is compared again like a `verifying` one, its target made `incoming` first when it is open, and one whose target has no row gives the window up (`target_restored`).
 - "Abort": "After the switch there is no abort" and the abort itself need the sentence that `pnpm db:move end-lost` ends a move whose database is lost.
 - "Cleaning": the target is asked before the state `cleaning` is stored.
 - 2.13 and 3.5: `platform.databases.lost_at` and `databases_lost_guard` (3033).
@@ -157,8 +181,7 @@ run with it away, and `end-lost` after each), and between any two of the command
 - The rows of a workspace in a lost database can only be erased at its host; the runbook says so.
 - A lost database that answers again is not dropped by `pnpm db:create --remove` while its own rows name a workspace; its project is deleted by hand, then `--project-gone`. The look of the removal was left
   as strict as it is.
-- A target that is found open in `switching` still goes forward without another comparison. It is open only after the comparison of this window, unless it came back from a moment of an earlier stay of the
-  workspace there, or of the seconds of an earlier switch that was given up. Seen while building R3; for the keeper to weigh.
+- A target whose hosting row says `restored` in `switching`: finding TS6D-F6, for TS6E.
 - A move that an engine from before this commit left in `switching` has no mark. No move ran on a production platform.
 
 Searched (rule 14): nothing generic in this piece; no package and no foreign file was used. No screen: the brief asks for none.

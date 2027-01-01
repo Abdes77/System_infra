@@ -364,6 +364,14 @@ export async function letWrite(move: Move): Promise<void> {
   await move.setSource('active', null, move.limits.windowLock);
 }
 
+/** The target takes the tenant no more. When it returns that is committed, whatever a run did before. */
+export async function shutTarget(move: Move): Promise<void> {
+  await move.at('target incoming');
+  const [lane] = (await move.sides()).target.lanes;
+  if (!lane) throw new TypeError('the window needs a lane');
+  await setHosting(lane, move.row.tenantId, 'incoming', null, move.limits.windowLock);
+}
+
 /**
  * Ends the window without a switch, and tries that until it works: the source is `active` again,
  * committed first, then the move is `ready`. `targetToo`: the target may be `active` already and
@@ -374,19 +382,14 @@ export async function giveUp(
   cause: unknown,
   { targetToo = false }: { targetToo?: boolean } = {},
 ): Promise<Turn> {
-  const { platform, id, deps, limits } = move;
+  const { platform, id, deps } = move;
   const { code, unforeseen } = reasonOf(move, cause);
   const { refusals = [], detail = {} } = cause instanceof WindowError ? cause : {};
   const event = code === 'verify_failed' ? 'db.move_verify_failed' : 'db.move_window_failed';
   move.log(event, { error: code, ...detail });
   for (let tries = 1; ; tries++) {
     try {
-      if (targetToo) {
-        await move.at('target incoming');
-        const [lane] = (await move.sides()).target.lanes;
-        if (!lane) throw new TypeError('the window needs a lane');
-        await setHosting(lane, move.row.tenantId, 'incoming', null, limits.windowLock);
-      }
+      if (targetToo) await shutTarget(move);
       await move.at('source active');
       await letWrite(move);
       await move.at('state ready');

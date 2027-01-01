@@ -783,9 +783,10 @@ each of the two rows, the move's and the target's, then `row_locked`). A copy th
 commit on the target and ends with `database_not_active` when that was closed. In the switch the
 platform is told before the target is asked to open (`stats.targetOpening`, the time its window began):
 without that mark a target that is away gives the window up, with it the run waits for the target. A
-target that a run finds shut in `switching` may have come back from a backup, so it goes through the last
-round and the comparison again before it opens (`goOn`, `packages/db/src/copy/move.ts`), or the window is
-given up; one without a hosting row gives it up at once (`target_restored`).
+target that a run finds in `switching` may have come back from a backup, so while the route names the
+source it is not trusted, open or not: it is made `incoming` and goes through the last round and the
+comparison again before it opens (`goOn`, `packages/db/src/copy/move.ts`), or the window is given up; one
+without a hosting row gives it up at once (`target_restored`).
 `pnpm db:move end-lost` ends a move whose database is lost for good (`packages/db/src/copy/lost.ts`) and
 marks that database in the registry (`lost_at`, `3033`); one that still answers is refused without
 `--although-it-answers`. `deleteTenant` deletes

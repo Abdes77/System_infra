@@ -5,8 +5,18 @@
 // hold: nothing of it is emptied, the tenant works on the other side, it is never open in two databases
 // of which both may serve it, and the lost one never comes back into service, whoever asks for that. On
 // databases of this file, as switch.test.ts, with a third one, `c`, for a second move.
+import { type AddressInfo, createServer } from 'node:net';
 import type postgres from 'postgres';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from 'vitest';
 import type { MoveState, SqlRunner } from '../../src/contract.ts';
 import { LOST_ACTION, type LostMoveError } from '../../src/copy/lost.ts';
 import {
@@ -234,6 +244,20 @@ async function worksOn(home: Db, tenantId: string, role: string): Promise<void> 
   expect(rowsIn(other, tenantId)).toBe(left);
 }
 
+/** The address of a server that answers every connection with the error `code`, and ends it. */
+async function refusingServer(code: string): Promise<string> {
+  const fields = Buffer.from(`SFATAL\0VFATAL\0C${code}\0Mno\0\0`);
+  const head = Buffer.alloc(5, 'E');
+  head.writeInt32BE(fields.length + 4, 1);
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', () => socket.end(Buffer.concat([head, fields])));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  onTestFinished(() => void server.close());
+  return `postgres://nobody@127.0.0.1:${(server.address() as AddressInfo).port}/none`;
+}
+
 /** The message of the refusal, or `accepted`. */
 const answer = (going: Promise<unknown>): Promise<string> =>
   going.then(
@@ -421,6 +445,23 @@ describe('a target that is lost in the switch', () => {
     expect(rowsIn('main', tenantId)).toBe(role);
   });
 
+  it('a target that comes back open, as in an earlier stay of the workspace there, is compared again too', async () => {
+    const { moveId, tenantId, role } = await plantKilled('route');
+    expect(await hosted(tenantId)).toEqual(['read_only', 'active']);
+    // As a restore to a moment when the workspace lived there leaves it: open, with the rows of then.
+    multi.b.psql(`delete from tenant.user_roles where tenant_id = '${tenantId}'`);
+    await addRows(side('b'), 'tenant.user_roles', [newRow('tenant.user_roles', tenantId)]);
+    const run = await turn(moveId);
+    // The window is given up, or the switch is made with the rows of now: never with those of then.
+    if (run.state === 'switched') expect(rowsIn('b', tenantId)).toBe(role);
+    else {
+      expect(run).toMatchObject({ state: 'ready' });
+      expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+      expect(routeOf(tenantId)).toBe('main');
+    }
+    expect(rowsIn('main', tenantId)).toBe(role);
+  });
+
   it('a target that comes back as it was before the copy: the tenant works on its source, and a later window takes every row', async () => {
     const { moveId, tenantId, role } = await plantKilled('route');
     await setHosted(env, tenantId, undefined, null);
@@ -594,6 +635,14 @@ describe('is refused, and nothing is changed', () => {
     expect(await endLost(moveId, id, ANYWAY)).toMatchObject(id === 'b' ? aborted : done);
     await worksOn(id === 'b' ? 'main' : 'b', tenantId, role);
     await staysLost(id, tenantId);
+  });
+
+  /** They end a connection as well, but a server says them: it is full, it stops, or it starts. */
+  it.each(['53300', '57P01', '57P03'])('a database whose server answers %s', async (code) => {
+    const { moveId } = await plantKilled('route');
+    await lose('b');
+    const away = { ...env, [ADDRESS.b]: await refusingServer(code) };
+    expect(await refused(moveId, 'b', { env: away })).toBe('not_asked');
   });
 
   it('but a database that is marked already is asked nothing: a call that was cut off is ended', async () => {
