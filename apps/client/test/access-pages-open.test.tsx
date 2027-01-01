@@ -418,4 +418,27 @@ describe('"Who can see this?" on a record', () => {
     expect(button(app.host)).toBeNull();
     expect(app.host.textContent).not.toMatch(/who can see/i);
   });
+
+  it.each([
+    ['the grant is lost', () => person(false)],
+    ['the feature is lost', () => person(true, without('access.explain'))],
+    [
+      'another member signs in',
+      () => ({ ...person(false), user: { id: 'u2', email: 'b@b.c', name: 'B' } }),
+    ],
+  ])('goes with the next `me.get` when %s, the record staying open', async (_what, me) => {
+    const app = await record();
+    expect(button(app.host)).not.toBeNull();
+    const { meQuery, queryClient } = await import('../src/api.ts');
+    fake.me = me();
+    await act(async () => queryClient.refetchQueries({ queryKey: meQuery().queryKey }));
+    await vi.waitFor(async () => {
+      await settle(1);
+      expect(button(app.host)).toBeNull();
+      expect(app.host.querySelector('[data-slot="detail-block"]')?.textContent).toContain(
+        'Big deal',
+      );
+    });
+    expect(app.host.textContent).not.toMatch(/who can see/i);
+  });
 });

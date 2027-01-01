@@ -972,15 +972,15 @@ export interface RecordOpener {
   open(typeId: string, id: string): void;
 }
 
-/**
- * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
- * block-facing hooks of this module call them and add nothing.
- */
 /** The way from a record to the page that says who can see it. */
 export interface RecordAccess {
   open(typeId: string, recordId: string): void;
 }
 
+/**
+ * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
+ * block-facing hooks of this module call them and add nothing.
+ */
 export interface BlockRuntime {
   /** The tenant's feature keys; a block whose feature is not among them renders nothing. */
   features: readonly string[];
