@@ -218,3 +218,20 @@ Deploy lines so far:
   - TUP2 and TBLK2 (started early on TBLK1): started 13:20 UTC, ids in list_sessions
 - T15I: released by 1236, name written in order 1248; the tool keeps the claim on chain C. T12H left to chain E.
 - Pull request 333 (one record of TIMPS1) travels with the keeper's repairs 29.
+
+## 1 January 2027, 01:20 UTC
+
+- IN MAIN by chain F since the reset: TBLK1, TINB4, TUI23, T15D (with S5b), TUI10, TUI04, TS6B, TUP3 and the
+  keeper's repairs, the last with bundle 22 (pull request 365, main 20ffb91152). Their sessions are archived, but for TUI10
+  and TUI04 (small follow-ups).
+- LANE: 331 (never), chain E's 367, T15I behind it, then chain F's bundle 23 between 05:30 and 06:30 UTC: keeper-41, 42, 43,
+  TUI04's names, TUI10's follow-ups, TUI26 part 1, TUI01, TUI02 part 1, TAB3, TUI09, TUP1 as far as ready. Bundle 24: TUI04's own
+  name, the rest.
+- NEW SESSIONS since 31 December 17:00 UTC:
+  - TOF1 session_016RdqYjw5Dt2n5Zn6rMyhTe (first half), session_016RdqYjrBHux3v3sK7aJboG (second half, branch -f-b)
+  - TOF2 session_016RdqYmGiSjSknDHa4QihG6; a second machine after its S03a and TUI26 part 1 in main
+  - TWS8 session_016RdqYim9eZ7KapTjECMe5V, second machine session_016RdqYh8PXFkFyWcaZxrzkw (branch -f-b)
+  - TAB4 session_016RdqYhZxuwMNnxJXuVqv7h
+- TOF3: plan reviewed on claude/final-build-tof3-f (abf9c8081d); S01 may start when TOF1's S06 is closed.
+- KEEPER next: the function that deletes a closed workspace for good (before the first paying customer), then the import
+  limits, the archive tests at midnight, TS6B's findings.

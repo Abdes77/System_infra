@@ -109,6 +109,27 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
 - `[skip ci]` is never used on a branch with an open pull request.
 - Usage: at 95 percent the chain session says so; then save, push, hand over and rest.
 
+### Orders of 31 December and 1 January
+
+- **Go-live first** (the owner, order 1264). List 1, before the first paying customer: TUI01, TUI02, TUI04, TUI09,
+  TUI10, TUI23, TUI26, TOF1, TOF2. List 2, the owner's own websites: TWS1, TWS8, TWS12, TWS3, TWS2, TWS15.
+  List 3, first month: T12H, T12I, TUI03. TOF3 follows at once (1276). Running work goes on; free places,
+  the lane and the keeper's time go to the lists first.
+- **The gate of a step** (the owner, order 1263; it replaces "The whole verify of a step" above where they
+  differ): its own checks, typecheck, lint, check and all tests of the packages it touches and of those that
+  use them; a change in `packages/db` runs all of `packages/db/test`. The whole verify runs after every third
+  step, at the acceptance and at the closing, and as GitHub's one run on the head that lands.
+- **Landing in bundles.** The chain session merges finished heads into one branch `claude/chain-f-bundle-<n>` and
+  lands them from one run. A track says "ready" with its head and its Deploy line and starts no whole
+  GitHub run of its own unless the chain session asks for it.
+- **Nobody merges or pushes pull request 331** (1262).
+- **Nothing goes online by chain F** (990, 993): after each landing look that the migrate and deploy steps of main's
+  run were skipped. Going online belongs to the owner's own conversation for it.
+- Early starts only on a reviewed base named on the board (1303); nobody changes a check of its own step
+  (1197); a refused builder stops and reports first (1256); no price changes and no moved lookup key before
+  TOF2 is in main (1276).
+- Push finished parts at once; inside an open step the gate's own push is enough (1317).
+
 ## The chain session
 
 - **Places.** At most 27 working track sessions, so that two places of the account stay free (the
