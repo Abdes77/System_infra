@@ -2920,9 +2920,10 @@ it again.
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
 state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
-`billing_end_refused` (below; it needs no refund). Every
+`billing_end_refused` and `billing_price_differs` (both below; they need no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
-alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
+alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others);
+only `billing_price_differs` opens again while its cause is there.
 
 - **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
   `billing_unattached`, `billing_unmatched` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
@@ -2983,8 +2984,29 @@ reasons say what is wrong with it, each with what to do below: `back_refused`, `
 - If Stripe refuses it in the dashboard too: close the alert with a note, and tell Claude Code Stripe's words. The end is
   still asked for every day; the same reason raises no new alert.
 
+**`billing_price_differs`: a plan is not sold, because its price at Stripe is not what our price says.** (Track TOF2,
+migration `4220`.) Somebody wanted to buy and was refused, before anything was charged. It is the one payment alert that is
+also mailed (`ALERT_EMAILS`); the mail opens the plan's page. Companies that pay already go on as before. Nobody can buy
+at this price until it is right, and a company in its trial that holds this price cannot pay either. There is one
+alert for each price; it names the plan and the last reason. `plans.prices` says for each price of the plan what Stripe
+says of it now (`check`).
+
+- **`archived`: somebody archived the price at Stripe.** Open the plan's product in Stripe, find the price and activate it
+  again. If it was archived because the plan shall cost something else: make the new price in the staff app, put it in use,
+  and activate the old one all the same while a company in its trial still holds it.
+- **`differs`: the price at Stripe says something else than ours** (amount, currency, month or year, tax), or it can also be
+  paid in a second currency. Stripe lets nobody change the amount of a price, so mostly something was added: take the
+  second currency away at Stripe. What Stripe does not let you change stays wrong: make a new price in the staff app and put
+  it in use; a company in its trial that holds the old one then needs a word from you.
+- **`missing`: Stripe does not know the price.** Look first whether other prices are `missing` too. Then the key of this
+  server (`STRIPE_SECRET_KEY`) is most likely the one of another Stripe account: put the right key back and make no new
+  price. Only when the key is right: make a new price and put it in use.
+- **Then close the alert with a note.** It does not close by itself. Closed while the price is still wrong, it opens again,
+  with a new mail, at the next try to buy.
+- Never move or set a lookup key at Stripe to get around it: the subscriptions of today are recognised by it.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
-page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
+page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent, except for `billing_price_differs`. The query below reads the same,
 reading only, on the platform database:
 
 ```sql
@@ -2992,7 +3014,7 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
        coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
        coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
        a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
-       a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
+       a.params ->> 'sessionId' as payment_page, a.params ->> 'planKey' as plan, a.acknowledged_at,
        case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
          when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
          when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
@@ -3012,11 +3034,14 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_end_refused back_no_answer' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
          when 'billing_end_refused ends_too_early' then 'an end set at Stripe comes before the last paid day: move it to a day after that, or leave it if it is meant and close'
          when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_price_differs archived' then 'the plan is not sold: activate its price at Stripe again, or make a new price in the staff app and put it in use; then close'
+         when 'billing_price_differs differs' then 'the plan is not sold: take away at Stripe what was added to its price, or make a new price in the staff app and put it in use; then close'
+         when 'billing_price_differs missing' then 'the plan is not sold: see first whether STRIPE_SECRET_KEY is of the right account; only then make a new price and put it in use; then close'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused', 'billing_price_differs')
  order by a.first_seen_at;
 ```
 

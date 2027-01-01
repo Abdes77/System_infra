@@ -124,7 +124,7 @@ export async function readPlan(
 }
 
 /** The plan of `key`, or `VALIDATION` (`invalid_key` for a malformed key, else `unknown_plan`). */
-async function existing(errors: unknown, key: string): Promise<Plan> {
+export async function existing(errors: unknown, key: string): Promise<Plan> {
   refuse(errors, PLAN_KEY.test(key) ? [] : [{ path: 'key', code: 'invalid_key' }]);
   const plan = await readPlan(key);
   if (!plan) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
