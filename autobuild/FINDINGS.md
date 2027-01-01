@@ -1098,3 +1098,9 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2027-01-01 (chain E, review owed on Fable, workflows): **WF-1, WF-2** (workflows; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
 
 - 2027-01-01 (chain E, review owed on Fable, workflows): **WF-4** (a missing test of workflows; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-1** (staff side; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-2** (staff side; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-3, LS-4** (missing tests of the staff side; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.

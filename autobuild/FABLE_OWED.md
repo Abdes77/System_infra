@@ -7,7 +7,9 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
-Sorted on 31 December 2026 for the lines of chains A, B and E: 272 rows are closed and taken off, each with its evidence in `autobuild/reports/fable-owed/SORT.md`; 248 are still owed and are worked off by chain E.
+Sorted on 31 December 2026 for the lines of chains A, B and E: 272 rows are closed and taken off, each with its evidence in `autobuild/reports/fable-owed/SORT.md`; 248 were left to do; what is left of them now stands under "What chain E still owes".
+
+Done on Fable on 2027-01-01 and taken off the list: 16 rows, the log tables, the staff side and background error reports (`autobuild/reports/fable-owed/logs-staff.md`). No company can read or change another's log, and no high or medium finding. LS-1 to LS-4, all low (open; two are missing tests). 37 planted faults: 32 red, 2 halves of one double guard, 3 green (LS-3, LS-4). Two rows stay on the list for the part named in them.
 
 Done on Fable on 2027-01-01 and taken off the list: 17 rows, workflows, for permissions and isolation (`autobuild/reports/fable-owed/workflows.md`). No stranger and no other company can start or feed a run, and nobody decides an approval who may not. WF-3 medium, WF-1, WF-2 and WF-4 low (open). 33 planted faults: 30 red, 2 held by a second check, 1 green (WF-4).
 
@@ -39,6 +41,24 @@ Done on 25 December 2026 and taken off the list: the five rows of track TS9C (it
 
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
 
+## What chain E still owes (1 January 2027)
+
+The reviews stopped at the bound on the use of Fable (board order 1329), not because the list was empty: **105 rows** of chains A, B
+and E and of the keeper are left. Each row stands below, with the part that is left where it was read in part.
+The rows of chains C, D and F stand below as well and are not counted here.
+
+| Subject | Rows | Kind | Advice: read before |
+| --- | --- | --- | --- |
+| Formulas, data sources, print, reports, CSV import | 14 | rights, isolation | the first paying customer |
+| Settings store and design packs, scripts, offline settings, finder, browser memory; the unread rest of three merges, of the K2 cuts, of the log readers and of TUI01 | 19 | rights, isolation | the first paying customer, as far as a sold plan holds it |
+| Connector sign-in, inbox, scheduling, knowledge (read, not run: `connectors-inbox.md`) | 13 | isolation, rights | one of them is in a sold plan |
+| Inbox AI signals, the AI step of workflows, ad texts | 3 | the assistant | one of them is in a sold plan |
+| Advertising door (TADH) | 21 | isolation, sign-in, money | advertising is switched on |
+| Advertising spending guard (TADK) | 20 | money | advertising is switched on |
+| Advertising wires: TikTok, LinkedIn, Meta | 15 | money, personal data | advertising is switched on |
+
+## The rows
+
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | T04 | T04S15 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md`. **Read in part on Fable; left: A in part: kind checks of tenant-store/loader not read** |
@@ -48,8 +68,6 @@ Done on 23 December 2026 and taken off the list: the design review of part 45 (`
 | T15V | T15VS04 | review of the Storecove access-point adapter (handles the API key), done on Opus at high | commits `16b2d0ed52a3`, review commit of T15VS04 |
 | T15V | T15VS05 | review of the access-point stand-in tests and the key-leak proof, done on Opus at high | commits `029705199ead`, review commit of T15VS05 |
 | T15V | T15VS07 | review of the harden step of both adapters (network boundary carrying the key), done on Opus at high | commits `6f5bce906b90`, review commit of T15VS07 |
-| TOBS | TOBS03 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md`. **Read in part on Fable; left: A in part: K1 cases not rerun** |
-| TOBS | TOBS04 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md`. **Read in part on Fable; left: A in part: oRPC interceptor not read** |
 | T15X | plan review | completeness critic of the plan done on Opus (Fable reviews wait for the owner); no step of the track changes isolation, sign-in or permissions | `autobuild/archive/T15X/FABLE_OWED.md` |
 | T10A | T10AS05 | independent review (section 12) done on Opus at high; Fable second look owed: the job `print.render` and `print.outputs.cleanup`: the job acts as the person, one tenant per statement, nothing removed that is attached | `git log --oneline --grep '^T10AS05'`: 98892bc8, 11687f37. **Read in part on Fable; left: F: job files print.render/outputs.cleanup not read line by line, tests run** |
 | T02B | T02BS20 | Independent review (isolation hardening of the whole track: attack cases, K1 self-test, tool env isolation) (done on Opus at high) | commits 28fa363..abfea3c. **Read in part on Fable; left: the env isolation of the measuring and rehearsal tools; the self-test leak that drops a policy, not run** |
@@ -68,11 +86,6 @@ Done on 23 December 2026 and taken off the list: the design review of part 45 (`
 | T21B | T21BS02 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `a184fbc8`, `d9833fcf`. **Read in part on Fable; left: F: offline/settings.ts not read (its isolation test ran)** |
 | T21B | T21BS05 | independent review (section 12, tenant isolation and permissions) planned on Fable, run on Opus at high; Fable second look owed | `1f697cd9`, `8b449e62`. **Read in part on Fable; left: F: offline/settings.ts not read (its isolation test ran)** |
 | TINB3 | TINB3S07 | independent review of takeover, signals, opt-out, the send-time withhold and inbox.handoff recipients (permissions) done on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md. **Read in part on Fable; left: D: inbox/signals.ts not read** |
-| T11D | T11DS04 | independent permissions review (section 12) of the six fleet and alert staff procedures, `fleet.read`, `alerts.manage`, and the role migration (spec: Fable at high; run on Opus at high) | `git log --oneline --grep '^T11DS04'`. **Read in part on Fable; left: C partly: permissions and gate, not the handlers** |
-| T11D | T11DS02 | independent isolation review (section 12) of the health pass's admin reads of every tenant database and the grouped open-failure count over `erp_dispatch` (run on Opus at high) | `git log --oneline --grep '^T11DS02'`. **Read in part on Fable; left: C partly: heads of fleet/health.ts, isolation.ts** |
-| T11D | T11DS03b | independent isolation review (section 12) of the hourly isolation check and the five alert rules (run on Opus at high) | `git log --oneline --grep '^T11DS03b'`. **Read in part on Fable; left: C partly: heads of fleet/health.ts, isolation.ts** |
-| T11D | T11DS05 | independent isolation review (section 12) of the T11D K1 cases and their fixes (run on Opus at high) | `git log --oneline --grep '^T11DS05'` |
-| T11D | T11DS04b | independent permissions review (section 12) of the `tenants.list` health input and summary field (run on Opus at high) | `git log --oneline --grep '^T11DS04b'`. **Read in part on Fable; left: C partly: permissions and gate, not the handlers** |
 | TSET | TSETS03 | independent review of tenant.module_settings, platform.module_setting_presets and platform_api.module_setting_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md |
 | TSET | TSETS08 | hardening pass (13 attack cases, repairs) reviewed inside the independent whole-track review TSETS09 on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md. **Read in part on Fable; left: B: step not judged; code read under S04-S06, migrations/definer functions not** |
 | TSET | TSETS09 | independent whole-track review (isolation and permissions of the settings registry) done on Opus at high; Fable second look owed | autobuild/archive/TSET/FABLE_OWED.md. **Read in part on Fable; left: B: step not judged; code read under S04-S06, migrations/definer functions not** |
@@ -84,17 +97,10 @@ Done on 23 December 2026 and taken off the list: the design review of part 45 (`
 | TSCH | TSCHS07a | independent review of the Calendly connect flow (route claim, sealed key, subscription) done on Opus at high; Fable second look owed | autobuild/archive/TSCH/FABLE_OWED.md. **Read on Fable; left: read whole on 1 January 2027, no fault proven; the run of its tests and planted faults** |
 | TDSN | TDSNS10 | Independent review, section 12 (design selection: settings, permission design.manage, feature key design.packs, the tenant table, the definer function and the public pack routes) done on Opus at high; Fable second look owed | `9cc76a7b`. **Read in part on Fable; left: F: platform definer migration and public pack routes not read (tests only)** |
 | TDSN | TDSNS10 (review) | Review of the TDSNS10 repairs (done on Opus at high) | `650cc980`. **Read in part on Fable; left: F: platform definer migration and public pack routes not read (tests only)** |
-| T11E | T11ES04 | independent review (section 12, permissions) of the fourteen rollouts/changeSets procedures and their K2 rows, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES04'`: 18864614, 2a298d89. **Read in part on Fable; left: C partly: permissions and gate, not the handlers** |
-| T11E | T11ES05 | independent review (section 12, tenant isolation) of the rollout and change-set isolation cases, done on Opus at high; Fable second look owed | `git log --oneline --grep '^T11ES05'`: fe64bb05, 8da97b37 |
 | TKNW | TKNWS05 | independent review of the crawl's use of the gate (site policy, redirects, robots, private addresses) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS05.review.md. **Read on Fable; left: read whole on 1 January 2027, no fault proven; the run of its tests and planted faults** |
 | TKNW | TKNWS11 | independent whole-track review (gate policy, redirects, robots, quote checks, prompt as data, AI allowance, tenant scoping) done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.md. **Read on Fable; left: read whole on 1 January 2027, no fault proven; the run of its tests and planted faults** |
 | TKNW | TKNWS11 (review) | independent review of the whole-track review's repairs done on Opus at high; Fable second look owed | autobuild/reports/TKNWS11.review.md. **Read on Fable; left: read whole on 1 January 2027, no fault proven; the run of its tests and planted faults** |
-| T11A | T11AS01 | independent review (isolation: schema, flag, dated tables) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a1ed19b9`, `b737169d`. **Read in part on Fable; left: C partly: catalog check of dated parts only** |
-| T11A | T11AS02 | independent review (isolation: owner function with security off inside it) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `72e5c619`, `656bd1bb`. **Read in part on Fable; left: C partly: migration 1123 read; TypeScript that makes/drops parts not** |
-| T11A | T11AS03 | independent review (isolation: the write path) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `9e9bedeb`, `c3032b5e` |
-| T11A | T11AS04 | independent review (isolation: readers of both tables, jobs.retry, audit.list) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `509314f4`, `2c837a75` |
-| T11A | T11AS05 | independent review (isolation: remaining readers) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a411bf0b`, `5e071e85` |
-| T11A | T11AS07 | independent review (isolation: the migrator copies and deletes) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `596e4c84`, `4c0354c3` |
+| T11A | T11AS05 | independent review (isolation: remaining readers) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/`, commits `a411bf0b`, `5e071e85`. **Read in part on Fable; left: the insides of export, restore and deletion where they read the dated log tables** |
 
 ## Track T06A: live updates (the change feed)
 
@@ -107,8 +113,6 @@ code).
 
 | Track | Step | What Fable was to do | Commits |
 | --- | --- | --- | --- |
-| T11A | merge of main (T06A) | independent review of the merged write path and tenancy contract (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT06A.review.md` |
-| T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T12E | merge of main, 22 December 2026 | independent review of the merge (frozen contracts, sign-in path) done on Opus at high in place of Fable; second look done on Fable: `autobuild/archive/T12E/reports/T12Emergemain2.review.md`, except the merge commit `5dfd6c665` itself (the frozen files and the sign-in path it left were read in the diff against main `b97228fce`), still open | 5dfd6c665. **Read in part on Fable; left: the other 32 resolved files of the merge 5dfd6c665** |
 
 ## Track T21C: offline use in the app
@@ -340,7 +344,7 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | --- | --- | --- | --- |
 | TWS18 | merge of main | independent review of the merge of main 25691b4a5 (rights of the `door_*` functions, `withinLimit` in place of `answerWithin`, clause 1.7 of docs/contracts/tenancy.md), done on Opus at high because the account's usage was at 74 to 77 %; the door itself was reviewed on Fable (TWS18S14, S14b) | first parent of 1e87863c1; autobuild/archive/TWS18/reports/TWS18mergeMain.review.md |
 - TUI06 last merge: second look at the isolation review of the merged browser memory (main's refusal rule and the running imports; `isOutsideFailure`), done on opus high because the week's usage was over 70 percent (order 886) — `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`, `packages/runtime/src/data/{cache.ts,errors.ts,RuntimeDataProvider.tsx}`
-- Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md` **Read in part on Fable; left: the joined files of the merge other than the deletion's line, its look at open restores, the sign-in rows of a deletion and the quota rule**
+- Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md` **Read in part on Fable; left: the joined files of the merge 6d93e2130 other than the line of a deletion, open restores, sign-in rows, the quota rule, limits.status, the feature list and the list of fleet rules**
 - TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`. **Read in part on Fable; left: the permission half (procedures money, import-schedules, builder, members, me, billing; apps/client/src/router.tsx and screens)**
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
 
