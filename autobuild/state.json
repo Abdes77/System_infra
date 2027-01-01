@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016RdqYkBn17q7hWDxqyay77",
   "lean": false,
-  "current": {
-    "id": "TUI02S13c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4d41befdfdbae94cc5583e67cd6b51a882e60fd7",
-    "issued": true,
-    "issued_at": "2026-12-31T23:24:48Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "86d700d1afe09a72751140992ea6f575287a935c"
-  },
+  "current": null,
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -235,8 +225,15 @@
       "review": "applied"
     },
     "TUI02S13c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T06:56:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tui02-checks.mjs"
+      ]
     },
     "TUI02S13d": {
       "status": "todo",
