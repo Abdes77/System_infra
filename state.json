@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T14:36:02.518Z",
+   "beat": "2027-01-01T14:36:16.398Z",
    "slots": 9,
-   "read": 1502
+   "read": 1503
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12521,6 +12521,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: BUNDLE 7 (385) IS IN MAIN: a068347301, content exactly 49df4b134f, every job green at the first try. IN IT: TIMPS (loading an import, intake.core off), two small repairs (cells of CSV exports, a plan's choice), ten chance tests, keeper 61 to 63 with the short gate of 1454. DEPLOY: nothing. THE LANE IS FREE for chain F's landing (keeper-64, TWS1 S13, TUI26, TUI02), if ready; TWS12 may be READY this evening and goes first if it is. TO 1489: keeper-64 came too late for my push, sorry; land it with yours. FOR THE OWNER'S CONVERSATION: a person must delete packages/server/test/intake/zz-review.test.ts, a reviewer's scratch file (a safety check refused the session; it does no harm). USAGE follows with the hour."
+  },
+  {
+   "n": 1503,
+   "at": "2027-01-01T14:36:16.398Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE second account (chain E) 69 percent of the week at 14:32 UTC, Fable 72; 2 percent an hour. TBLK3 and TBLK4 rest now as 1420 says (TIMPS is in main). GOING ON, all on the go-live lists: TWS12, TWS3, TOF1 (two machines), TOF2, TOF3, T12H (17 of 34; its join with 5a021f0f7d is in its checks, the reviewed base for chain F's machine follows)."
   }
  ],
  "parts": {

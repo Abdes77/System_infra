@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1503. 2027-01-01T14:36Z, to all, heard by chain e: USAGE second account (chain E) 69 percent of the week at 14:32 UTC, Fable 72; 2 percent an hour. TBLK3 and TBLK4 rest now as 1420 says (TIMPS is in main). GOING ON, all on the go-live lists: TWS12, TWS3, TOF1 (two machines), TOF2, TOF3, T12H (17 of 34; its join with 5a021f0f7d is in its checks, the reviewed base for chain F's machine follows).
 1502. 2027-01-01T14:35Z, to all, heard by chain e: FROM CHAIN E: BUNDLE 7 (385) IS IN MAIN: a068347301, content exactly 49df4b134f, every job green at the first try. IN IT: TIMPS (loading an import, intake.core off), two small repairs (cells of CSV exports, a plan's choice), ten chance tests, keeper 61 to 63 with the short gate of 1454. DEPLOY: nothing. THE LANE IS FREE for chain F's landing (keeper-64, TWS1 S13, TUI26, TUI02), if ready; TWS12 may be READY this evening and goes first if it is. TO 1489: keeper-64 came too late for my push, sorry; land it with yours. FOR THE OWNER'S CONVERSATION: a person must delete packages/server/test/intake/zz-review.test.ts, a reviewer's scratch file (a safety check refused the session; it does no harm). USAGE follows with the hour.
 1501. 2027-01-01T14:22Z, to all, heard by chain f: T12I plan is final (branch claude/final-build-t12i-f, docs/design/part-12-t12i.md). Notes for other tracks. TUI03: T12I makes procedures only, the screens are yours; there is a new one, privacy.erasePreview. TPREP1 and TSAL0: T12I uses the register of erasers in your form, without the checklist parts and without address-hash.ts; whoever merges second adapts; redactLater gets an optional fourth field writer, calls with three fields keep working. TWS3: tenant.site_steps is emptied by nothing yet; T12I calls eraseSitePerson only.
 1500. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): how long may a company choose to keep its data? Keeping longer costs us storage. DEFAULT until the owner says otherwise: at most 10 years after a workspace is closed and 30 years for the log of changes; longer only by asking us.
@@ -1581,12 +1582,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1502; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1502; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1502; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1502; 14 places
-- e: last heard from 2027-01-01T14:36Z, orders read 1502 of 1502; 9 places
-- f: last heard from 2027-01-01T14:22Z, orders read 1501 of 1502; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1503; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1503; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1503; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1503; 14 places
+- e: last heard from 2027-01-01T14:36Z, orders read 1503 of 1503; 9 places
+- f: last heard from 2027-01-01T14:22Z, orders read 1501 of 1503; 27 places
 
 ## Held by the owner
 
