@@ -6330,8 +6330,8 @@
       "keptDays_one": "Its data is kept for at least {{count}} day; the last one is not known yet.",
       "keptDays_other": "Its data is kept for at least {{count}} days; the last one is not known yet.",
       "byItself": "After that day the platform may delete it by itself.",
-      "textEnded": "Its subscription is over; the last paid day is {{date}}. If its access has ended by now, the workspace stays shut after the opening and its members cannot use it, until it buys a new plan or gets a later day in the Billing tab. Everything in it is as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
-      "saidShut": "The tenant is open again, but its workspace stays shut, because its subscription ended: until it buys again, or gets a later day in the Billing tab. This reaches its members within 30 seconds."
+      "textEnded": "Its subscription is over; the last paid day is {{date}}. Opening does not start it again: a new plan must be bought, so tell the customer. If its access has ended by now, the workspace stays shut after the opening and its members cannot use it, until that plan is bought or it gets a later day in the Billing tab. Everything in it is as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "saidShut": "The tenant is open again, but its workspace stays shut, because its subscription is over: until a new plan is bought, or it gets a later day in the Billing tab. Tell the customer. This reaches its members within 30 seconds."
     },
     "limitNames": {
       "seats": "Seats",

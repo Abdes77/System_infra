@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
-  "current": {
-    "id": "TUI26S06",
-    "phase": "review",
-    "attempt": 3,
-    "base": "8b77e0815d561e977e0d374350463efb7df8c74a",
-    "issued": false,
-    "issued_at": "2027-01-01T06:25:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -84,8 +75,12 @@
       "review": "applied"
     },
     "TUI26S06": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2027-01-01T06:51:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S04b": {
       "status": "todo",
@@ -179,13 +174,5 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z",
-  "last_failure": {
-    "id": "TUI26S06",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder changed files but wrote no report at autobuild/reports/TUI26S06.md.",
-    "log": null,
-    "at": "2027-01-01T06:25:53Z"
-  }
+  "taken_over_at": "2026-12-31T13:20:12Z"
 }

@@ -126,6 +126,8 @@ function ReopenDialog({
 
   /** The last paid day of a subscription that is over: it may stay shut when it is open again. */
   const endedAt = seen.subscription?.ended ? seen.subscription.at : null;
+  /** Over, also where no day is known or a debt decides: no opening starts it again. */
+  const over = seen.subscription != null && (seen.subscription.ended || !seen.subscription.at);
 
   const send = async (reason: string) => {
     let opened: Answer | undefined;
@@ -157,7 +159,9 @@ function ReopenDialog({
       shut = now.billing.locked && now.billing.subscription?.ended === true;
     }
     await refresh();
-    onSaved(opened?.subscription, shut);
+    // Without Stripe's answer, or without any, one that was over is still over, not "set to end".
+    const became = opened?.subscription;
+    onSaved(over && (became === undefined || became === 'pending') ? 'ended' : became, shut);
   };
   const confirm = (reason: string) => {
     setBusy(true);
@@ -186,8 +190,7 @@ function ReopenDialog({
     >
       {seen.subscription && !endedAt ? (
         <p className="m-0 text-sm" data-slot="reopen-payment">
-          {/* (Without a day it is over too, and a debt decides.) */}
-          {seen.subscription.ended || !seen.subscription.at
+          {over
             ? t('reopen.payment.ended')
             : t('reopen.payment.ends', { when: when(seen.subscription.at) })}
         </p>

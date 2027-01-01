@@ -621,6 +621,62 @@ describe('opening such a workspace again', () => {
     expect(accessProblems(dialog())).toEqual([]);
   });
 
+  // One sentence of the subscription: the dialog's own text where the last paid day is known, else the line below it.
+  it.each<[string, Partial<Billing>, 'textEnded' | 'ends' | 'ended' | null]>([
+    ['over, the day past', { subscription: { ended: true, at: PAST } }, 'textEnded'],
+    ['over, the day to come', { subscription: { ended: true, at: TO_COME } }, 'textEnded'],
+    [
+      'over, with a debt from after the end',
+      { subscription: { ended: true, at: PAST }, pastDueSince: SINCE },
+      'textEnded',
+    ],
+    ['over, day unknown', { subscription: { ended: true, at: null } }, 'ended'],
+    [
+      'over, a debt decides',
+      { subscription: { ended: false, at: null, cancelled: true }, pastDueSince: SINCE },
+      'ended',
+    ],
+    ['set to end', { subscription: { ended: false, at: TO_COME } }, 'ends'],
+    [
+      'set to end, with a debt',
+      { subscription: { ended: false, at: TO_COME }, pastDueSince: SINCE },
+      'ends',
+    ],
+    ['only an unpaid one', { pastDueSince: SINCE }, null],
+  ])('says once what becomes of the subscription: %s', async (_name, b, what) => {
+    await drawOverview(closed(b));
+    await click(button(document.body, tx('reopen.open')));
+    const text = dialog().textContent ?? '';
+    const day = b.subscription?.at ? inTab(b.subscription.at) : '';
+    expect(text.includes(tx('reopen.textEnded', { date: day }))).toBe(what === 'textEnded');
+    expect(slot('reopen-payment')?.textContent).toBe(
+      what === 'ends' || what === 'ended' ? tx(`reopen.payment.${what}`, { when: day }) : undefined,
+    );
+    // Whoever reads that it is over reads, once, that the opening does not start it again.
+    expect(text.split('Opening does not start it again: a new plan must be bought')).toHaveLength(
+      what === 'textEnded' || what === 'ended' ? 2 : 1,
+    );
+  });
+
+  it.each<[string, Sub, string | null, string]>([
+    ['over, Stripe silent', { ended: true, at: TO_COME }, 'pending', 'ended'],
+    ['over, a debt decides, Stripe silent', { ended: false, at: null }, 'pending', 'ended'],
+    ['over, the answer lost', { ended: true, at: TO_COME }, null, 'ended'],
+    ['set to end, Stripe silent', { ended: false, at: TO_COME }, 'pending', 'pending'],
+    ['bought again meanwhile', { ended: true, at: TO_COME }, 'goes_on', 'goes_on'],
+  ])('says after the opening what is true of one %s', async (_name, subscription, became, said) => {
+    await drawOverview(closed({ subscription }));
+    reopenAnswer = async () => {
+      detail = tenantWith({ subscription });
+      if (became === null) throw new Error('lost');
+      return { subscription: became };
+    };
+    await reopenByKeyboard();
+    expect(slot('overview-said')?.textContent).toBe(
+      `${tx('reopen.said')} ${tx(`reopen.after.${said}`)}`,
+    );
+  });
+
   it('says that it stays shut when the answer says so', async () => {
     reopenAnswer = async () => ({ shut: true });
     await drawOverview(closed());

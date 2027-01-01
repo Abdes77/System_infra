@@ -376,7 +376,9 @@ export function OverviewTab({
             tenant={tenant}
             canSetTrialEnd={canSetTrialEnd}
             onSaved={(subscription, shut) => {
-              const open = t(shut ? 'reopen.saidShut' : 'reopen.said');
+              // One that stays shut is over: its sentence says all that `after` would say again.
+              if (shut) return setSaid(t('reopen.saidShut'));
+              const open = t('reopen.said');
               setSaid(subscription ? `${open} ${t(`reopen.after.${subscription}`)}` : open);
             }}
           />
