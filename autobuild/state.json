@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:30:48Z",
   "runner": "01LiNex3ARMrAVw49bsmMtTQ",
   "lean": true,
-  "current": {
-    "id": "TS7ES02a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1fd039a99e3039c2c33fb98803498a3edd1b8cff",
-    "issued": false,
-    "issued_at": "2027-01-01T00:05:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7ES01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TS7ES02a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:59:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7ES02b": {
       "status": "todo",
@@ -179,5 +174,6 @@
   ],
   "watchdog": "trig_01NZdxK1san2QUtE4KH9KEMX",
   "runner_started_at": "2026-12-25T01:30:52Z",
-  "taken_over_at": "2026-12-31T21:22:06Z"
+  "taken_over_at": "2026-12-31T21:22:06Z",
+  "reason": "TS7ES02a is gated; the proof of the steps is re-planned before the next one is issued (orders 1214, 1263)"
 }
