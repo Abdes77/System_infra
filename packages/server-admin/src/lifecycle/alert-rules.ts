@@ -66,6 +66,7 @@ import {
   removalBegunSql,
   servedByStaffSql,
   switchedOffSql,
+  whenAutoDeletedSql,
 } from './operations.ts';
 import { opsStore } from './ops-store.ts';
 
@@ -306,7 +307,6 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenant_operations o
          left join platform.tenants t on t.id = o.tenant_id
-         left join platform.tenant_retention r on r.tenant_id = o.tenant_id
         where o.kind = 'delete' and o.state = 'queued' and o.requested_by is null
           and not ${switchedOffSql('o')}
           and not coalesce(o.progress ? 'waitingFor', false)
@@ -341,12 +341,10 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
           and ${servedByStaffSql('t')}
-          and ${DELETE_AT_SQL} <= $1::timestamptz
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
-          and ${autoDeleteOnSql('t.id')}
+          and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
           and (not ${canBeToldSql('t.id')}
                or exists (
                 select 1 from platform.tenant_operations o
@@ -385,7 +383,6 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
           and ($1::uuid[] is null or t.id = any($1::uuid[]))
           and ${autoDeleteOnSql('t.id')}

@@ -44,7 +44,7 @@ describe('a field that comes to be hidden from who publishes it', () => {
   const next = () => ({ fieldId: id(++count), key: `x_f${count}` });
   beforeAll(async () => {
     ws = await crmWorkspace('standard', extra);
-    await overrideFeatures(ws.tenantId, { 'records.formulas': true });
+    await overrideFeatures(ws.tenantId, { 'records.formulas': true, 'access.tags': true });
     admin = ws.members.admin;
     editor = ws.members.limited;
     desk = publishDesk(app, ws);

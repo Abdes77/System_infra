@@ -3,7 +3,7 @@
 // procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
 // `draftApply` then checks every operation against the grant of the kind of object it touches
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
-// (`featureIssue`, with `access.rules` of design part 12, 4.1); the
+// (`featureIssue`, with `access.rules` and `access.tags` of design part 12, 4.1); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` stand in `publishing.ts`. `draftApply` also
 // refuses an operation that would break a role's audience (`portalRoleIssue`, design part 20,
@@ -44,6 +44,7 @@ import { impl } from './base.ts';
 // The rules of an edit live in `config-edit-rules.ts`, shared with the builder help (T13ES02).
 export {
   ACCESS_RULES_FEATURE,
+  ACCESS_TAGS_FEATURE,
   addsFormula,
   DATA_SOURCES_FEATURE,
   FORMULAS_FEATURE,

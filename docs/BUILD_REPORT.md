@@ -10837,6 +10837,144 @@ open page of a recomputed quote total.
 Deploy: nothing beyond the normal release; existing customers get the pages through the template upgrade
 (`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
 
+## Final build, track TIMPC
+
+Built: the set-up of an import project, that is the procedures `intake.setup.get`, `propose`, `save`, `ops`, `settle` and `revert`, the table `tenant.intake_setup` (tenant migration `4010`) and the registration of the CRM template's set-up hints. A person who imports is shown what the workspace lacks for the plan, chooses, and the client makes it with the builder's own procedures; the plan then names the real fields, and the round can be taken back while no load stands. Nothing changes until `intake.core` is on; there is no screen. The way of a client is in `docs/ARCHITECTURE.md`, "The set-up of an import project (track TIMPC)".
+
+Steps: TIMPCS01 (wishes), TIMPCS02 (table), TIMPCS03 (attack cases first), TIMPCS04 and 04a (propose, get, save), TIMPCS05 (operations), TIMPCS06 and 06a (settle, revert), TIMPCS07, 07a and 07b (the whole way, the way back, names that are only ids), TIMPCS08 (independent rights review and repairs), TIMPCS09 (this section).
+
+| Command, as run by TIMPCS09 | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | pass: 350 fixtures of 51 checks; 54 frozen files; 0 recorded exceptions |
+| `pnpm kpi:k1 --gate` | 0 leaks, 5,090 cases |
+| `pnpm kpi:k2 --gate` | 100 %, 26,699 of 26,699 cases |
+| `pnpm test` of `intake/setup.test.ts` and `intake/setup-back.test.ts` | 2 files, 44 tests passed |
+| files deleted against `origin/main`, outside `autobuild/archive` | none |
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| tenant isolation (K1) | 0 leaks | pass |
+| permission matrix (K2) | 100 % | pass |
+| KIMP44 the whole way | 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled | pass |
+| the other KPIs (K3 to K8) | not run: the track adds no screen and changes no path they measure; their readings are `main`'s | not run |
+
+The whole `pnpm verify` and the browser suite: GitHub's run on the commit of this step, which the gate of its review reads; no result of it is known to this section. The last local whole run ended `exit 0` (`/tmp/TIMPCS08-verify.log`, 1 January 2027, 00:04 to 01:27 UTC, static and the 8 test shards, no browser suite). It ran on the tree of TIMPCS08's review, so before the merge of `main` 07ecfa14fa and this step. The machine restarted during shard 2, which was run again from its start. Shard 5 was red once, with 3 tests of `packages/server-admin/test/restore/swap.test.ts` (another track's: the order in which two invoices are stored, and two that followed from it), and green when it was run again. The run before it, on 31 December after 22:00 UTC, had stopped at shard 5 in `packages/server-admin/test/lifecycle/archive.test.ts`, a test of another track that takes the real date and failed in the last hours of a month; `main` repaired it since (74eb590de0, merged here before this step).
+
+Not verified:
+
+- **The load with `leaveOut`** (Q40.521): the set-up only leaves items new in the plan; TIMPS proves that the load leaves them out.
+- The way with a real connected platform: source info is filled by the tests (TIMPVW writes it).
+- Any screen: there is none.
+- Columns of persons in a platform's data hold ids too and are not held back as unnamed options (TIMPCS07b's review).
+
+Findings of the independent review (`autobuild/archive/TIMPC/reports/TIMPC.fable-review.md`, 3 low) and of TIMPCS08:
+
+| Finding | State |
+| --- | --- |
+| a done undo that does not say what it kept counted as nothing kept | repaired: the load stands (`records_kept`) |
+| records of another project, or made by hand, do not hold a round | kept as designed (P12), a known limit in `docs/ARCHITECTURE.md` |
+| source info was joined to every field before any cut | repaired: bounded; the slowest request measured at the limits was just under 2 s |
+| TIMPCS08: an id `__proto__` of a column that holds ids could never be named | repaired |
+| the way back did not say which version it was worked out on | repaired: the view has `expectedVersion` and the test client sends it to `builder.rollback` since TIMPCS08; a screen must too |
+| TIMPCS08's review: a test that passed only by the state of the database, and a part of the new cap without a test | both repaired |
+| the merge with T15I: an option could be added to the unit or supply of an invoice line, whose table refuses it in every record | repaired (1 January 2027) |
+
+The merge with `main` a2562ec47d (track T15I, 1 January 2027) brought a record type `product`, so 29 tests whose example of a new record type was "Product" failed: the set-up rightly used the template's. The example is now "Boiler" (`x_boilers`) with the same checks, and KIMP44 reads as before: 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled. `packages/server/test/intake/setup-existing.test.ts` is new: products go into the template's `product`, only what it lacks is added, a second round adds nothing and the way back takes back only that. It also covers the repair in the table above. KIMP40 now also requires that no set-up adds an option to a field in a column of a table; without the repair it fails.
+
+The closing (1 January 2027). The local whole run on the tree of TIMPCS09's review, so with `main` 07ecfa14fa, ended `exit 0` in 4,256 s, static and the 8 test shards, each green at the first try; no browser suite. After it came `main` a2562ec47d (T15I) and chain F's bundle 23 (523eda7cf8). On that tree no whole run and no browser suite was run: bundle 23's run on GitHub is to be it. An agent that had not seen the work reviewed the repair and both merges and ran, each `exit 0`: 7,597 tests of imports, 3,216 tests of the set-up's rules, isolation, restore and the assistant, K1 with 0 leaks in 5,185 cases and K2 with 28,214 of 28,214.
+
+## Final build, track TAB3
+
+Track TAB3 is the brake of the test engine (design part 43): a version of something is checked before it acts, a winner
+waits for staff or is put into use, and the previous version comes back by itself. **Nothing changes for people using the
+app:** no screen was built, no real kind of test is registered, the feature key and every kind stay off, and no page asks
+the engine. Staff got procedures for modes, limits, decisions, undo and applies, and seven alerts. See
+`docs/ARCHITECTURE.md`, "Tests of everything: limits, applying and going back (track TAB3)", `docs/HOWTO.md`, "Add a hard
+limit", and `docs/RUNBOOK.md`, "A version went back (track TAB3)".
+
+All steps are done; TAB3S16 is this section.
+
+| Step | Title | Status | Commit |
+| --- | --- | --- | --- |
+| TAB3S02a, 02c | Tables of modes, limits, applies and touches; the touch | done | `9984d5bb7`, `ffb653c40` |
+| TAB3S03a, 03b, 03c | The missing rules; reading and writing modes and limits | done | `4d8dc5e9b`, `65a249ba7`, `cbedfcead` |
+| TAB3S01 | Stories first | done | `5fe47ae55` |
+| TAB3S04, 05 | The gates of a start and a stage; touches and old tests | done | `ad3611bd1`, `f51de7562` |
+| TAB3S06a, 06b | `armFor`, `tenantArmFor`, `tenantArmsFor` | done | `b706d4d16`, `bcea9fdf4` |
+| TAB3S07 | Review of the guard | done | `c0a1647d6` |
+| TAB3S08a, 08b | Apply and undo, on the platform and in a tenant | done | `27be03076`, `5674b57d4` |
+| TAB3S09a to 09d | The watch of both homes, the time of the tick, what staff confirmed | done | `e6cf82b2d`, `cd0a912f6`, `08f496748`, `7aa70c9f7` |
+| TAB3S10a, 10b | Staff procedures; seven alert rules | done | `74cce59dd`, `a1fb40e01` |
+| TAB3S11, 12 | KTB 7, KTB 8 and KTB 9 | done | `f29ad20b9`, `f737c4a8e` |
+| TAB3S13 | Attacks across tenants and roles; K1, K2, KTB 3 | done | `5e48baab7` |
+| TAB3S14a, 14b | Reviews of the way into use and back, and of what is given out | done | `287071e01`, `70edf1a71` |
+| TAB3S15 | Acceptance | done | `23505d3a6` |
+
+Readings of the gate of TAB3S15 (`autobuild/kpi.json`):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTB1 | 0 of 1,000,000 units change | 0 changed; 0 of 1,000 splits fail | met |
+| KTB2 | 0 lost, doubled or with two versions | 0 in 1,000 histories, 407 kills | met |
+| KTB2, part results | 0 counted twice or lost | 0 in 1,000 histories, 408 kills | met |
+| KTB3 | list and home page with 220 open tests at most 1.05 times | 0.9999; 0 statements added | met |
+| KTB4 | ask at most 10 ms at 10 million units | 9.39 ms (fresh list 9.38 ms, kept 2.75 ms) | met |
+| KTB4, part tick | platform tick at most 2 s | longest 1,864.52 ms; tenant tick p95 336.42 ms; round 2.37 min | met, 135 ms of margin |
+| KTB7 | 0 of 1,000 histories broken, stored figures | 0 broken; 300 kills | met |
+| KTB8 | at most 1 of each target | 0.9939 (touch to all 9.94 s, 0.03 s with `fresh`; 208 of 208 undos right) | met |
+| KTB9 | 0 challengers too late | 0 | met |
+| K1 tenant isolation | 0 leaks | 0 leaks, 4,986 cases; tables 165 of 165, procedures 360 of 360, jobs 83 of 83 | met |
+| K2 permission matrix | 100 % | 26,275 of 26,275 | met |
+| K4 migration under load | 0 failed of at least 5,000 | 0 failed of 5,237 in the record; 1,572 jobs, none lost or twice; 11 migrations of this track applied under load | met |
+
+The latency of K4 was high on this machine (p95 11,266 ms in the record, 20,691 ms in the run of the step). A comparison
+with `main` of three runs each (`main` median p95 14,872 ms, this branch 17,812 ms) does not show that the branch is no
+worse: the tool said "above level". It was measured again with five rounds at closing, below.
+
+**At closing**, with `main` 2efc83bb8f merged in (31 December 2026, the same machine):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks | 0 leaks, 5,060 cases; tables 168 of 168, procedures 369 of 369, jobs 85 of 85 | met |
+| K2 | 100 % | 26,541 of 26,541 | met |
+| K4 | 0 failed of at least 5,000 | 0 failed of 5,352; 1,606 jobs, none lost or twice | met |
+| KTB4, part tick | platform tick at most 2 s | longest 1,747.81 ms of 60; tenant tick p95 317.61 ms; round 2.24 min | met |
+| K4 beside `main`, five rounds | median p95 at most 10 % above `main` | this branch 17,356 ms (18,095, 15,276, 17,356, 22,688, 17,283), `main` 17,342 ms (17,342, 14,052, 14,868, 24,317, 21,525); no failed request in ten runs | at level |
+
+`pnpm verify` on that code (f57214cdb3): exit 0 in 5,879 s, 177,431 tests passed, 92 skipped.
+
+Then `main` 20ffb91152 was merged (1 January 2027) and measured again: K1 0 leaks in 5,097 cases (tables 169 of 169,
+procedures 374 of 374, jobs 85 of 85); K2 26,699 of 26,699; K4 0 failed of 5,598, no job lost or twice. All met.
+
+Joined with bundle 23 (523eda7cf8, 1 January 2027), read again: K1 0 leaks in 5,198 cases (tables 172 of 172, procedures 388 of 388, jobs 87 of 87); K2 28,214 of 28,214; K4 0 failed of 5,772, no job lost or twice. All met. Of 15,277 tests around the join 15,274 passed, one was skipped and two failed (`packages/server-admin/test/lifecycle/refunds.test.ts`); the same two fail on the bundle without this track, and the keeper repairs them. The whole verify and the browser suite are the bundle's own run.
+`pnpm verify` on that code (24a75c38ef): exit 0 in 5,777 s, 181,800 tests passed, 89 skipped.
+
+The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
+level". All eight together: this branch 17,584 ms, `main` 16,107 ms, 9 % more, where the tool allows 10 %. The runs of
+`main` alone lie 10 seconds apart, so a small cost can be neither shown nor ruled out here. K4's wish of 0.6 s is met by
+neither side on this machine.
+
+Deploy: migrations of this track, all additive, applied with `pnpm db:migrate`; no variable, no start-up check; the
+feature key and every kind stay off, no real kind exists yet. platform/4320: tables of mode and limits per kind, history of
+the limits, what was put into use, how often a limit refused an act. platform/4321: the two read functions of the brake for
+a tenant's process. tenant/4322: `tenant.experiment_applies`. platform/4323: the touch function, `return_wanted` on
+`platform.experiments`, `experiments_open` made anew with it. tenant/4324: `return_wanted` on `tenant.experiments`.
+platform/4325: checks on `platform.experiment_applies`. platform/4326 and 4327: indexes on it (concurrently).
+tenant/4328: the same checks in a tenant. platform/4329: index `experiment_units_split_idx` (concurrently; on a large
+table it takes a while). platform/4380: repair of the touch function of 4323.
+
+What has to be written by the owner before the AI applies anything for prices, offers and plans is in
+`docs/HUMAN_TODO.md`, item 43-1. Screens put off: `autobuild/UI_DEFERRED.md`, "Track TAB3 (limits and going back)".
+
+**Not verified.**
+
+- No real kind has used the limits, the apply or the watch; every test ran with stand-ins.
+- `pnpm test:e2e`, KTB 5, KTB 10, K3 and the acceptance list were not run by TAB3S15.
+- Whether the track costs K4 a few percent of latency: five rounds say "at level", the three before did not (above).
+
+**Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4 and R7, TAB3-V1 and V2,
+TAB3-GATE-1 and GATE-2 (GATE-2 is a fault of `main`).
+
 ## Final build, track TUI01, part B
 
 Part B built the screens of signing in and of one's own account on the server that was already there:
@@ -10860,7 +10998,8 @@ no migration, no online step, no new procedure, feature key or variable. How it 
 | QU01.21 | no page tells a stranger whether an address has an account; English and right to left, phone and desktop |
 
 Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterwards, up to 07ecfa14fa
-(`autobuild/handoff/TUI01/MERGE_B7.md`); only the lines that say so were read on that code:
+(`autobuild/handoff/TUI01/MERGE_B7.md`), and then with chain F's bundle 23 (`MERGE_B9.md` there); only the
+lines that say so were read on that code:
 
 | Measure | Reading | Verdict |
 | --- | --- | --- |
@@ -10869,7 +11008,9 @@ Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterw
 | Permission cases (K2) | 100 % (26,541 of 26,541) | pass |
 | Navigation p95 (K6, at most 150 ms) | 86.4 ms | pass |
 | First load (K6, at most 350 kB gzip; 347.96 before part B) | 343.53 kB | pass |
-| First load after the last merge (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass, 0.39 kB left |
+| First load with main 07ecfa14fa (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass |
+| First load with bundle 23, which holds the cut of the shell | 324.96 kB | pass |
+| Full `pnpm verify` with main 07ecfa14fa | 181,066 passed, 0 failed, 89 pending, in 5,270 s | pass |
 | Sign-in suite, three runs in a row (at most 420 s each) | 136 passed each time, 343.1 / 350.0 / 344.0 s | pass |
 | Serious or critical accessibility findings on the new screens | 0 in what was scanned (1280 and 390 px, English and right to left); the refusal of a wrong password on the account page was scanned in the light colours only, see "Known and open" | pass, with that exception |
 | Browser suite | 290 passed in 2,232.9 s (at most 2,400) | pass |
@@ -10917,8 +11058,85 @@ Known and open:
 - Design pack `compact-dark-topbar`, unchanged after the last merge: red text has a contrast of 4.15:1
   on its dark ground and 3.76:1 on a card, below the 4.5 asked for. It concerns every refusal in red
   in that pack's dark colours and belongs to the design packs.
-- The first load has 0.39 kB left: the next addition to the shell needs room made first.
 - A notification email also links to `/settings/notifications`, which has no page.
 
 Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on
 (`docs/HUMAN_TODO.md`, 12.T05-1).
+
+## Final build, track TUI02, first part
+
+Track TUI02 builds the screens on which a company decides who may see and do what. This is its first part. How it
+works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no online step, no
+new variable.
+
+**What people get.** A feature key in brackets starts off; a line without one needs no new key.
+
+- A unit is chosen from the tree of units and shown by its name in forms, lists, details and the list's filter
+  (`org.units`).
+- In the role editor, what a role reaches is chosen in words: every record, own records or a condition, and with
+  `access.rules` also the records of one's units, with or without the units below, of colleagues, and linked records.
+  A rule the choices cannot show is said in words and kept.
+- Fields get tags, and a role hides or locks the fields with a tag (`access.tags`). Exporting is a right of its own.
+- A refusal of publishing, rolling back or giving roles is said at the role it is about.
+- Settings, Network (`signin.network`): the networks people may work from, with a warning before a list applies.
+- Settings, Audit log (`audit.log`): who did what, with filters and an export.
+- Staff see and raise "Roles per user" on a workspace's plan tab.
+
+**KPIs** (`docs/KPI_LOG.md`; 1 January 2027, code c4d9233538):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, `access.viewers` covered | 0 leaks, 5087 cases, 0 failed (`pnpm kpi:k1 --gate`) | met |
+| K2 permission matrix | 100 % | 100 %, 28115 of 28115 (`pnpm kpi:k2 --gate`) | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 349.49 kB (main 349.11 kB); navigation p95 88.2 ms (`pnpm kpi:k6 --gate`) | met |
+| KU2a stored rules kept | 100 % of at least 40 conditions and 12 rules | 135 of 135 conditions and 18 of 18 rules unchanged (cases counted; tests green on GitHub, run 53086794187) | met |
+| KU2b nothing widens while typing | 0 of at least 25 unfinished edits | 0 of 56 unfinished edits reach the draft (same run) | met |
+| KU2c nothing given away (the pages of the first part) | 0 | 0: the 4 cases of `e2e/access-closed.spec.ts` passed (same run) | met |
+| KU2d browser time of the track's specs | at most 220 s | 195.1 s for the 8 files of the first part (durations of GitHub's browser jobs, same run); `test:e2e` stopped at 2,400 s on this machine | files met; `test:e2e` inside its limit: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: `test:a11y` 85 of 85 passed on this machine | met |
+| KU2f a branch rule in few acts | at most 3 | 1 act (counted in TUI02S09); `e2e/access-scopes.spec.ts` asserts at most 3 and passed (same run) | met |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 577.8 ms, p50 519 ms (`tools/perf/access-viewers.ts`) | met |
+
+**Not met:**
+
+- `test:e2e` on one machine: stopped at 2,400 s (test 302 had passed in the record by then, none seen failing in its
+  end; code f5172ef4ba); the proof that every test passes is GitHub's run 53086794187 on c4d9233538: browser (1) to
+  (3), second-factor, portal and e2e green. Missed on time, never a pass; no limit was raised.
+
+A first reading of K6 navigation (p95 180.4 ms, f5172ef4ba) does not count: other checks ran on the machine beside it.
+On the quiet machine, on c4d9233538: p95 97 ms, and 88.2 ms in this step's own run.
+
+**Open, low** (`autobuild/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
+after a change of language makes it readable one way; the question before a tag is taken off a field does not name
+calculated fields that read it.
+
+**Not verified:** no real screen reader was used; nothing was deployed.
+
+**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
+procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
+and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
+`TUI02mergea2562ec47.review.md` in the same folder).
+
+**Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
+that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
+browser tests of the roles, the audit log, the network page and their accessibility passed. The whole run of the joined
+tree is the bundle's own run on GitHub.
+
+**Joined with main** (`docs/DECISIONS.md`, "TUI02, merge of main ..."): roles for customers write their conditions
+with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
+at the role. The workflow editor keeps its formula field.
+
+**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI02-screens/`.
+
+**Screens that are code, and why** (rule 17):
+
+- NOT FROM BLOCKS: role editor, field editor, version history: editors that part 60 keeps as code
+- NOT FROM BLOCKS: members page: coded before the rule, only its refusals change here
+- NOT FROM BLOCKS: /settings/network: a list with its own guard, version and warning, which the settings registry cannot hold; part 60 converts it
+- NOT FROM BLOCKS: /settings/audit-log: the block list reads records only; part 60 converts it (audit.entries)
+- NOT FROM BLOCKS: staff app, plan tab: coded before the rule, one row added; TBLK11 converts the staff app
+
+Deploy: nothing beyond the normal release. Before customers see these screens a plan needs their keys
+(`docs/HUMAN_TODO.md`, 11.T12D-1).
+
+Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.

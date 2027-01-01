@@ -15,9 +15,12 @@ vi.mock('../src/api', async (original) => ({
   api: { tenants: { handoff: stub.handoff } },
   myTenantsQuery: () => ({
     queryKey: ['tenants'],
-    queryFn: async () => ({ tenants: [{ id: 't1', name: 'Acme', host: 'acme.ws.test' }] }),
+    queryFn: async () => ({ tenants: [{ id: 't1', name: 'Acme', host: 'acme.ws.localhost' }] }),
   }),
   signOut: vi.fn(),
+  errorData: (error: { data?: object }) => error.data ?? {},
+  needsSecondFactor: (error: { data?: { reason?: string } }) =>
+    error.data?.reason === 'second-factor',
 }));
 vi.mock('../src/views/show-switch', () => ({ showSwitch: 'production' }));
 
@@ -82,6 +85,30 @@ describe('the hand-off', () => {
 });
 
 describe('the workspace picker', () => {
+  it.each([
+    [
+      'takes the sign-in along to the workspace that asks for a second factor',
+      { from: 'b1' },
+      '/api/handoff/signin?from=b1',
+    ],
+    ['goes to its sign-in page when the server names none', {}, '/login'],
+  ])('%s', async (_, more, path) => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const page = await mount(<TenantPicker />);
+    stub.handoff.mockRejectedValueOnce(
+      Object.assign(new Error('SIGNIN_REQUIRED'), {
+        code: 'SIGNIN_REQUIRED',
+        data: { reason: 'second-factor', ...more },
+      }),
+    );
+    await act(async () => (page.host.querySelector('button') as HTMLButtonElement).click());
+    await settle();
+    expect(assign).toHaveBeenCalledTimes(1);
+    const url = new URL(String(assign.mock.calls[0]?.[0]));
+    expect(url.pathname + url.search).toBe(path);
+    page.unmount();
+  });
+
   it('says that an address it may not go to could not be opened, and can be tried again', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const page = await mount(<TenantPicker />);

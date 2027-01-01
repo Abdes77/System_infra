@@ -1,180 +1,175 @@
 {
   "version": 1,
-  "status": "running",
-  "started_at": "2026-12-25T18:25:42Z",
-  "runner": "016RdqYhSD6LR4oup8rzJ2zT",
-  "lean": false,
-  "current": {
-    "id": "TUI01S23",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a202eb9f715947a0fb83f0cf7babb03a4ef0d5a9",
-    "issued": true,
-    "issued_at": "2027-01-01T02:49:19Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "1706e41bfeb3deb1fc56c58e10b6cf5cd2b7444f"
-  },
+  "status": "paused",
+  "started_at": "2026-12-30T02:27:50Z",
+  "runner": "016RdqYjaFaoxa3yjkrVBDZH",
+  "lean": true,
+  "current": null,
   "steps": {
-    "TUI01S10": {
+    "TUI26S01a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-25T21:00:53Z",
+      "done_at": "2026-12-30T05:32:43Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI01S11": {
+    "TUI26S01b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-29T13:20:21Z",
+      "done_at": "2026-12-30T06:43:18Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI01S11b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T14:42:27Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S12": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T18:32:13Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI01S13": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T19:45:56Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S14": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T21:41:56Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S14b": {
+    "TUI26S02a": {
       "status": "done",
       "attempts": 2,
-      "done_at": "2026-12-29T23:18:59Z",
-      "model": "sonnet",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S15": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T01:56:03Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI01S17": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T10:07:20Z",
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-30T09:08:56Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI01S18": {
-      "status": "done",
-      "attempts": 2,
-      "done_at": "2026-12-30T12:45:59Z",
-      "model": "sonnet",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S19": {
+    "TUI26S02b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-30T14:00:31Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI01S20": {
-      "status": "done",
-      "attempts": 2,
-      "done_at": "2026-12-30T16:02:08Z",
+      "done_at": "2026-12-30T11:43:47Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI01S21": {
+    "TUI26S03": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-31T19:53:24Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
-    },
-    "TUI01S22": {
-      "status": "done",
-      "attempts": 2,
-      "merge_settled_protected": [
-        "e2e/admin/tenants.spec.ts",
-        "apps/client/src/api.ts",
-        "apps/client/test/shared-sign-in.test.tsx"
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract tools/stripe-mock"
       ],
-      "done_at": "2027-01-01T01:54:52Z",
+      "done_at": "2026-12-30T20:00:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S04a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T22:35:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/contract-frozen.json"
+      ]
+    },
+    "TUI26S05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test apps/client packages/i18n",
+        "pnpm test apps/client/test/billing-cancel.test.tsx"
+      ],
+      "done_at": "2026-12-31T21:13:33Z",
       "model": "sonnet",
-      "effort": "high",
-      "review": "none"
+      "effort": "medium",
+      "review": "applied"
     },
-    "TUI01S23": {
+    "TUI26S06": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 0
     },
-    "TUI01S14c": {
+    "TUI26S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S02c": {
       "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T00:33:21Z",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-30T10:46:39Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI01S17b": {
+    "TUI26S02d": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-30T11:28:56Z",
+      "done_at": "2026-12-30T16:19:17Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI26S04c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI26S02e": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:22:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S02f": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:04:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T16:07:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI26S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:12:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "packages/server-admin/src/fleet/locales/en.json"
+      ]
     }
   },
   "known": [
-    "TUI01S10",
-    "TUI01S11",
-    "TUI01S11b",
-    "TUI01S12",
-    "TUI01S13",
-    "TUI01S14",
-    "TUI01S14b",
-    "TUI01S14c",
-    "TUI01S15",
-    "TUI01S17",
-    "TUI01S17b",
-    "TUI01S18",
-    "TUI01S19",
-    "TUI01S20",
-    "TUI01S21",
-    "TUI01S22",
-    "TUI01S23"
+    "TUI26S01a",
+    "TUI26S01b",
+    "TUI26S02a",
+    "TUI26S02c",
+    "TUI26S02b",
+    "TUI26S02d",
+    "TUI26S02e",
+    "TUI26S03",
+    "TUI26S02f",
+    "TUI26S03a",
+    "TUI26S03b",
+    "TUI26S05",
+    "TUI26S04a",
+    "TUI26S06",
+    "TUI26S04c",
+    "TUI26S04b",
+    "TUI26S07",
+    "TUI26S08"
   ],
-  "watchdog": null,
-  "runner_started_at": "2026-12-25T19:30:23Z",
-  "push_failures": 0,
-  "taken_over_at": "2027-01-01T02:46:57Z"
+  "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
+  "runner_started_at": "2026-12-30T02:27:51Z",
+  "taken_over_at": "2026-12-31T13:20:12Z",
+  "reason": "whole run of S04a"
 }

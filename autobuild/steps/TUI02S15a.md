@@ -1,51 +1,59 @@
-# TUI02S15a · The pages in the shell: joined to TUI01's registry, or ready to be
+# TUI02S15a · The three pages in the real shell: each opens for whom it is meant, and for nobody else
 
-Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
+**A part of TUI02S12c since 31 December 2026**, no step of its own: `autobuild/steps/TUI02S12c.md` says how the parts are joined and what the code has changed since, and there is one report, `autobuild/reports/TUI02S12c.md`. All else below holds as it stands.
 
-Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S15a.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
+
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S15a.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
-Whichever shell main has, every page of this track opens for whom it is meant and for nobody else, and is listed where people look for it. TUI01's part A finds pages by their file and lets a page open only when an entry of the server or an `export const entry` names its right; a page without either "opens for nobody".
+Every page of this track opens for whom it is meant and for nobody else, and is listed where people look for it. One test on the client's real router proves this for all of them together. The shell's registry has been in main since 5067f0a71, the pages were built as files in TUI02S11, S12a and S13a and the two entries registered in S13a, so what is left is the proof and the repair of what it finds.
 
-## Which case this is
-
-`test -f packages/server/src/shell/registry.ts`. **Case A**, the file is there: the track session merged main with TUI01's part A before this step. **Case B**, it is not: today's shell stands. Write the case into the report (`Case:`). Do not merge or fetch anything yourself.
+This step was made smaller on 29 December 2026: the case "main has no registry yet" and the file of moves (`autobuild/reports/TUI02-shell-moves.md`) are gone with it, and the spec's request (1) to TUI01 is met by S11, S12a and S13a.
 
 ## Read
 
-- autobuild/steps/TUI02-DESIGN.md (section 3); autobuild/SPEC.md, "Requests to other tracks" (1)
-- the lines marked `TUI01: becomes registerShellEntries` (`grep -rn "TUI01:" apps/client/src`), apps/client/src/screens/*.tsx, apps/client/src/{router.tsx,page-chunk.tsx}, apps/client/src/views/shell.tsx
-- case A: packages/server/src/shell/registry.ts, docs/HOWTO.md "Add a screen to the shell", apps/client/src/screens.ts, and one entry that exists (`grep -rn registerShellEntries packages/server/src/procedures`)
-- case B: `git show origin/claude/final-build-tui01:autobuild/steps/TUI01A-DESIGN.md` (sections 2 and 3) and `…:autobuild/steps/TUI01S04.md` (what to build, 1 to 3), `git show origin/claude/final-build-tui01:packages/server/src/shell/registry.ts`; if the branch is gone, the HOWTO of main
+- autobuild/steps/TUI02-DESIGN.md (section 3); docs/HOWTO.md, "Add a screen to the shell"
+- apps/client/src/{screens.tsx,gate.ts}, apps/client/src/screens/settings.{access-explain,network,audit-log}.tsx; `grep -n registerShellEntries -A9 packages/server/src/procedures/{signin,audit,members}.ts`
+- apps/client/test/{shell-of.ts,shell-entries.test.tsx} (the real router with a `me` that has `shell`), apps/client/test/page-data-chunks.test.tsx
 
 ## Owns
 
-- apps/client/src/screens/{settings.access-explain,settings.network,settings.audit-log}.tsx, apps/client/src/{router.tsx,views/shell.tsx} (only this track's marked lines), apps/client/test/access-pages-open.test.tsx (new)
-- packages/server/src/procedures/{signin.ts,audit.ts} (only a call of `registerShellEntries`) and packages/server/test/shell/** (a case for the two entries), both in case A
-- e2e/{access-explain,network,audit-log}.spec.ts where they go through a menu; autobuild/reports/TUI02-shell-moves.md (new)
+- apps/client/test/access-pages-open.test.tsx (new), apps/client/test/shell-of.ts
+- apps/client/src/screens/{settings.access-explain,settings.network,settings.audit-log}.tsx and the pages they show, only for what the test finds
+- e2e/{access-explain,network,audit-log}.spec.ts where they do not yet go through `openSettings`
 
 ## What to do
 
-1. `access-pages-open.test.tsx`, in both cases, on the real router: for each of the three addresses a member with the feature and the grant sees the page's heading, a member without sees "Page not found", and each address has exactly one route. The `me` it answers is the one main's server gives (with `shell` in case A). It fails on a tree where part A is merged and the moves are not made: that is its purpose at the closing merge.
-2. **Case A.** In `signin.ts`: `registerShellEntries({ key: 'network', place: 'settings', labelKey: 'access:network.menu', opens: { route: '/settings/network' }, feature: 'signin.network', right: 'manageMembers', order, icon })`; in `audit.ts` the same with `audit-log`, `access:audit.menu`, `/settings/audit-log`, `audit.log`. `export const entry = 'members'` in the access page (its own check of `access.explain` stays in the page).
-   The network page must stay reachable by address for a kept list without the key (the server's rule): if the gate closes it, that is said under `Review items:` and in docs/DECISIONS.md, and the entry decides. The marked lines in `router.tsx` and `shell.tsx` go. The specs open the pages through `openSettings` of `e2e/helpers.ts`.
-3. **Case B.** The entries of today work: prove them (1, and the specs through the user menu). Write `autobuild/reports/TUI02-shell-moves.md`: every move of case A as a unified diff against this tree, file by file, with the commands that prove it. The session that merges main at the closing gives it to the builder of the merge (`autobuild/CHAIN.md`, 6c).
+1. `access-pages-open.test.tsx`, on the real router with `me.shell` as the server answers it (`shell-of.ts`; its rows for `network` and `audit-log` equal the registered entries: same key, label, address, feature and right). For each of the three addresses:
+   - a member with the feature and the grant sees the page's heading; a member without the grant, and one without the feature, sees "Page not found", and no procedure of the page is called;
+   - the address has exactly one route.
+2. The gate of the network page, in the same file: without the key `signin.network` and with a stored list the page opens by its address for a member with `manageMembers`, shows the list as it applies, and `/settings` does not name it; without key and list it says "Page not found"; without the grant it says so whatever is stored, and nothing is called.
+3. The access page follows the entry `members`: it opens although no entry has its address, and says "Page not found" to a member with `manageMembers` in a workspace without `access.explain`.
+4. The three specs open Network and Audit log through `openSettings`, and "Check access" from the members page.
+
+## Blocks first
+
+No new screen. The three pages are code for the reasons their own briefs give (TUI02S11; TUI02S13 and S14, the parts of TUI02S13a); this step changes nothing of that.
 
 ## Done when
 
-- `pnpm test apps/client/test/access-pages-open.test.tsx apps/client/test/page-data-chunks.test.tsx` passes; in case A also `pnpm test packages/server/test/shell`
+- `pnpm test apps/client/test/access-pages-open.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx packages/server/test/shell` passes
+- broken on purpose, one at a time, and put back: the `entry` line of the access page taken out, that of the network page taken out, the grant check of one page taken out; each makes the new test red (`Broken on purpose:` in the report)
 - `pnpm test:e2e e2e/access-explain.spec.ts e2e/network.spec.ts e2e/audit-log.spec.ts` passes
-- case A: `grep -rn "TUI01:" apps/client/src` finds nothing of this track. Case B: `git apply --check` accepts the diff's hunks for files that are in this tree, and the report says which could not be checked
-- the report has `Case:` and `Moves:` ("made", or the path of the file)
-- `Verify: exit 0` from one full run
+- `grep -rn "TUI01:" apps/client/src` finds nothing, and no route of this track stands in `router.tsx`
+- `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 3` pass
+- the report has `Entries:` (each page with its address, the entry it follows, feature and right)
+- `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
 
-- Any other page's entry; the shell itself; the pages' content.
+- Any other page's entry; the shell itself, `screens.tsx` and `gate.ts`; the server; the pages' content. A fault in the shell goes under `Review items:`.
 
 ## Working
 
+**When a permission check refuses a command, stop and report it. Do not make the same change by another tool** (order 1256; builder and reviewer).
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs.
-Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

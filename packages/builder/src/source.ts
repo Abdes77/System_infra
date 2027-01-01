@@ -26,7 +26,14 @@ export type BuilderApi = Pick<TenantApi, 'builder'> & {
 } & Partial<
     Pick<
       TenantApi,
-      'config' | 'members' | 'aiBuilder' | 'formulas' | 'workflows' | 'people' | 'connections'
+      | 'config'
+      | 'members'
+      | 'aiBuilder'
+      | 'formulas'
+      | 'workflows'
+      | 'people'
+      | 'connections'
+      | 'org'
     >
   >;
 

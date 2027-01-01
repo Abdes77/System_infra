@@ -522,6 +522,14 @@ describe('the platform address with `workspace`', () => {
       expect(left()).toEqual([elsewhere('/login?next=%2Fp%2F1')]);
     });
 
+    it('second factor: the way to its own page takes this sign-in along, and the wanted page', async () => {
+      const data = { reason: 'second-factor', secondFactor: true, from: 'b.1+s' };
+      server.handoff = [403, 'SIGNIN_REQUIRED', data];
+      server.workspaceMethods = ['password'];
+      await arrive();
+      expect(left()).toEqual([elsewhere('/api/handoff/signin?from=b.1%2Bs&next=%2Fp%2F1')]);
+    });
+
     it('second factor: the set-up here, when it takes no typed method; still refused is too old', async () => {
       const methods = ['google'];
       server.handoff = [403, 'SIGNIN_REQUIRED', { reason: 'second-factor', methods }];

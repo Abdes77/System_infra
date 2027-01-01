@@ -26,6 +26,11 @@ vi.mock('../../../api-contract-admin/src/modules/catalogue.json', () => {
   loaded.push('staff');
   return { default: [] };
 });
+// The code that reads a view, which comes with the catalogue.
+vi.mock('../../src/data/modules/access.ts', (original) => {
+  loaded.push('code');
+  return original();
+});
 
 const P = '0190f200-0000-7000-8000-';
 const COMPANY = `${P}0000000000c1`;
@@ -200,9 +205,39 @@ describe('a page of today', () => {
     });
   }
 
+  it('asks the same of a client with `call` alone: the real provider offers the modules', async () => {
+    const pages = ['company_list', 'dashboard'].map((key) => `/p/${pageId(key)}`);
+    const drawn = async (call?: RuntimeApi['call']) => {
+      const requests: string[][] = [];
+      const offered: boolean[] = [];
+      function Page() {
+        offered.push(useBlockRuntime('Page').modules !== undefined);
+        return <PageView />;
+      }
+      for (const href of pages) {
+        const client = countingApi(call);
+        await draw(href, { api: client.api, children: <Page /> });
+        requests.push(client.requests);
+      }
+      return { requests, offered: [...new Set(offered)] };
+    };
+    // The chunks are loaded for the two drawings that are compared.
+    await drawn();
+    const call = vi.fn(async () => null);
+    const before = await drawn();
+    const after = await drawn(call);
+    expect(before.offered).toEqual([false]);
+    expect(after.offered).toEqual([true]);
+    expect(after.requests).toEqual(before.requests);
+    expect(call).not.toHaveBeenCalled();
+    expect(loaded).toEqual([]);
+  });
+
   it('would be seen loading a catalogue', async () => {
     await import('../../../module-registry/src/catalogue.json');
     await import('../../../api-contract-admin/src/modules/catalogue.json');
     expect(loaded).toEqual(['client', 'staff']);
+    await import('../../src/data/modules/access.ts');
+    expect(loaded).toEqual(['client', 'staff', 'code']);
   });
 });

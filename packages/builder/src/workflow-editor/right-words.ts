@@ -53,8 +53,8 @@ const carded = (issue: DraftIssue, objects: readonly LiveObject[]): boolean =>
 /**
  * Whether the cards and the builder's general line say the refusal, so that the section's own note
  * is silent: a code of the publish check, what a card says, or a problem at another object than a
- * workflow (`type_changed` at a field). A refused change of a workflow is at `ops.<n>`, or at the
- * workflow with a code of its form.
+ * workflow of the draft (`type_changed` at a field, a role that was removed there). A refused change
+ * of a workflow is at `ops.<n>`, or at the workflow with a code of its form.
  */
 export const isPublishRefusal = (
   issues: readonly DraftIssue[],
@@ -64,7 +64,8 @@ export const isPublishRefusal = (
     (i) =>
       PUBLISH_CODES.has(i.code) ||
       carded(i, objects) ||
-      objects.some((o) => o.kind !== 'workflow' && `${i.path}.`.startsWith(`objects.${o.id}.`)),
+      (i.path.startsWith('objects.') &&
+        !objects.some((o) => o.kind === 'workflow' && `${i.path}.`.startsWith(`objects.${o.id}.`))),
   );
 
 /** The issues of a refusal, parted into what the workflow cards say and what is left. */

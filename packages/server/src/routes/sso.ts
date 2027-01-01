@@ -43,6 +43,7 @@ import {
   isHookRefusal,
   reliesOnSso,
   savedPolicyRow,
+  sessionCookies,
   signinDeps,
   tenantFeaturesOf,
 } from '../auth/index.ts';
@@ -160,8 +161,10 @@ async function signIn(
   auth: ClientAuth | undefined,
 ): Promise<void> {
   await ensureMembership(tenant.id, userId, connection, auth);
-  const { setCookie } = await createSsoSession(userId, tenant.id, tenant.host, connection, auth);
-  c.header('set-cookie', setCookie, { append: true });
+  const made = await createSsoSession(userId, tenant.id, tenant.host, connection, auth);
+  for (const cookie of await sessionCookies(made, c.req.header('cookie'), { join: true, auth })) {
+    c.header('set-cookie', cookie, { append: true });
+  }
 }
 
 /** What every protocol does with verified claims: signed in, or a code to confirm the link. */

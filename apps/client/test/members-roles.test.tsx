@@ -32,6 +32,7 @@ const stub = vi.hoisted(() => {
     policyGet: vi.fn(),
     sessionsEnd: vi.fn(),
     stage: 'ok',
+    invite: vi.fn(),
     members: [
       {
         userId: 'u2',
@@ -73,6 +74,7 @@ vi.mock('../src/api', async () => {
       },
       members: {
         setRoles: (input: unknown) => stub.setRoles(input),
+        invite: (input: unknown) => stub.invite(input),
         remove: async () => ({ userId: 'u2' }),
         list: async () => ({
           members: stub.members,
@@ -172,9 +174,37 @@ it('says that a role for customers cannot be given to a colleague', async () => 
   );
   await pressed(en.shell.members.changeRoles);
   await pressed(en.shell.members.saveRoles);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    en.shell.members.errors.portalRole,
+  // In the dialog, which stays open with the choice, and nowhere else.
+  const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+  expect(alerts()).toEqual([en.shell.members.errors.portalRole]);
+  expect(dialogText()).toContain(en.shell.members.errors.portalRole);
+  // Opened again for the same person: nothing of the refusal, and the portal role is still left out.
+  await pressed(en.shell.members.cancel);
+  await pressed(en.shell.members.changeRoles);
+  expect(alerts()).toEqual([]);
+  await pressed(en.shell.members.saveRoles);
+  expect(stub.setRoles).toHaveBeenLastCalledWith({ userId: 'u2', roleIds: ['r-viewer'] });
+});
+
+it('says it at the invitation too', async () => {
+  stub.invite.mockRejectedValue(
+    Object.assign(new Error('no'), {
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'roleIds', code: 'portal_role' }] },
+    }),
   );
+  await act(async () => {
+    const email = host.querySelector<HTMLInputElement>('form input[type="email"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      email,
+      'cal@example.test',
+    );
+    email?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => host.querySelector('form')?.requestSubmit());
+  for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  const alerts = [...document.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+  expect(alerts).toEqual([en.shell.members.errors.portalRole]);
 });
 
 const links = en.shell.members.removeLinks.replace('{{name}}', 'Bea');

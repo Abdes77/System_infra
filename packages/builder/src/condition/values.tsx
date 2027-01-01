@@ -3,7 +3,7 @@
 // reads: the text of an input, an id, `{ var }`, or a list of these.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, cn, Input } from '@erp/ui';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { selectClass } from '../forms/parts.tsx';
 import type { ConditionField, ConditionLookups, ConditionVariable } from './types.ts';
 
@@ -82,21 +82,27 @@ export function useLoaded(
     );
   }, [key, answers]);
   // What is not asked for (half an id, a field without a record type) is not loading either.
-  return { names, state: (id) => states[id] ?? (ids.includes(id) ? 'loading' : 'done') };
+  return useMemo(() => {
+    const wanted = new Set(key === '' ? [] : key.split(' '));
+    return { names, state: (id) => states[id] ?? (wanted.has(id) ? 'loading' : 'done') };
+  }, [names, states, key]);
 }
 
 /** What a chosen id is called; never the id itself. */
 export function useNameOf() {
   const { t } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
-  return (loaded: Loaded, id: string, gone: 'person' | 'record' | 'file'): string => {
-    const name = Object.hasOwn(loaded.names, id) ? loaded.names[id] : undefined;
-    if (name) return name;
-    if (name === '' && gone === 'person') return tr('user.unnamed');
-    const state = loaded.state(id);
-    if (state === 'loading') return tr('user.loading');
-    return state === 'failed' ? t('condition.namesFailed') : t(`condition.gone.${gone}`);
-  };
+  return useCallback(
+    (loaded: Loaded, id: string, gone: 'person' | 'record' | 'file'): string => {
+      const name = Object.hasOwn(loaded.names, id) ? loaded.names[id] : undefined;
+      if (name) return name;
+      if (name === '' && gone === 'person') return tr('user.unnamed');
+      const state = loaded.state(id);
+      if (state === 'loading') return tr('user.loading');
+      return state === 'failed' ? t('condition.namesFailed') : t(`condition.gone.${gone}`);
+    },
+    [t, tr],
+  );
 }
 
 // ---------- the controls ----------
@@ -534,6 +540,7 @@ function Several(props: ValueProps) {
         <Named title={tr('list.editor.value')}>
           <Input
             aria-label={tr('list.editor.value')}
+            title={tr('list.editor.value')}
             aria-describedby={hint}
             className={cn('h-9', className)}
             value={literals.join(',')}
@@ -617,6 +624,7 @@ export function ValueControl(props: ValueProps) {
         <Named title={label}>
           <select
             aria-label={label}
+            title={label}
             className={cn(selectClass, 'w-auto max-w-full', className)}
             value={named || selected}
             onChange={(e) => {

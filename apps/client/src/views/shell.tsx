@@ -48,6 +48,7 @@ import { isChunkLoadError } from '../pwa/chunk-errors';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { EndingBanner } from './billing/ending-banner';
 import { ReadOnlyBanner } from './billing/read-only-banner';
 import { SearchBox } from './search';
 import { showSwitch } from './show-switch';
@@ -413,6 +414,7 @@ export function TenantShell() {
         {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
+        {pathname !== '/billing' ? <EndingBanner endsAt={me.data.subscriptionEndsAt} /> : null}
         {me.data.askName && pageIdOf(pathname) === homePageId(config.data.config) ? (
           <Suspense fallback={null}>
             <OwnName userId={me.data.user.id} />

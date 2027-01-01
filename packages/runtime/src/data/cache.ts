@@ -34,6 +34,8 @@ export const POLL_MS = 30_000;
 export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
+/** Period of the lists the feed does not name (the inbox, the meetings, a module's views) with it. */
+export const NEWEST_FEED_MS = 60_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
 export const FRESH_MS = 5_000;
 
@@ -817,6 +819,11 @@ export type OwnCache = RecordCache & {
  * `client` for the user it has now. Once it is another user's (or the session ended), this finds
  * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
  * the earlier user's.
+ *
+ * Call it once it is known whose the client is: its `me` was read, or it was made with an `owner`. Work
+ * begun before that belongs to nobody yet and becomes the first owner's, so a page must begin none for
+ * a person before its `me` is there. The apps draw no page before it (shell-before-me.test.tsx of
+ * the client); the runtime's own provider takes this cache at its start and relies on that.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);

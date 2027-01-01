@@ -113,6 +113,68 @@ describe('a write of the member before', () => {
     },
   );
 
+  // What the caller gets to know of it is nothing: a block goes on with an answer, in the next one's name.
+  const GIVEN_UP = { code: 'UNAUTHENTICATED', refusal: 'UNAUTHENTICATED' };
+  it.each([
+    ['assignLead', ...CALLS.assignLead, GIVEN_UP],
+    ['setStatus', ...CALLS.setStatus, GIVEN_UP],
+    ['retry', ...CALLS.retry, GIVEN_UP],
+    ['markRead', ...CALLS.markRead, GIVEN_UP],
+    [
+      'approveDraft',
+      'inbox.messages.approveDraft',
+      (t: SetUp) => (i: InboxAccess) => i.approveDraft?.(t.lead, t.draft) as Promise<unknown>,
+      { result: 'refused', error: GIVEN_UP },
+    ],
+    [
+      'send',
+      'inbox.messages.send',
+      (t: SetUp) => (i: InboxAccess) => {
+        t.s.customerWrites(t.item.row.id);
+        return i.send(t.lead, { conversationId: t.item.row.id, text: 'Hello' });
+      },
+      // Nobody is told that it was not sent: that is not known.
+      { result: 'unknown' },
+    ],
+  ] as const)(
+    '%s: a late answer is not given to who called',
+    async (_name, procedure, call, end) => {
+      const t = await setUp();
+      const answer = t.s.holdNext(procedure);
+      let ended: unknown;
+      await press(t, (i) =>
+        call(t)(i).then(
+          (value) => (ended = value ?? 'answered'),
+          (error) => (ended = error),
+        ),
+      );
+      await t.signIn();
+      const read = t.s.count('inbox.leads.timeline');
+      answer();
+      await tick(10);
+      expect(ended).toMatchObject(end);
+      expect(t.s.count('inbox.leads.timeline')).toBe(read);
+      expect(t.ofTheFirst()).toBe(0);
+    },
+  );
+
+  it('what became of its draft is looked up no further, and nothing is kept under the first', async () => {
+    const t = await setUp();
+    t.s.refuseNext('inbox.messages.approveDraft', 'CONFLICT');
+    const answer = t.s.holdNext('inbox.leads.timeline');
+    let ended: unknown;
+    await press(t, async (i) => {
+      ended = await i.approveDraft?.(t.lead, t.draft);
+    });
+    await t.signIn();
+    const read = t.s.count('inbox.leads.timeline');
+    answer();
+    await tick(10);
+    expect(ended).toMatchObject({ result: 'refused', error: { code: 'CONFLICT' } });
+    expect(t.s.count('inbox.leads.timeline')).toBe(read);
+    expect(t.ofTheFirst()).toBe(0);
+  });
+
   it('its discard of a draft is not the answer to the approval of the next one', async () => {
     const t = await setUp();
     const answer = t.s.holdNext('inbox.messages.discardDraft');

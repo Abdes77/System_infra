@@ -49,6 +49,8 @@ export interface WorkspaceRefusal {
   next?: string;
   /** `methods`: those the workspace accepts; `old`: the one to sign in with again. */
   methods?: string[];
+  /** The sign-in of the platform address, signed and for two minutes only (`workspaceLogin`). */
+  from?: string;
 }
 
 /** What came of opening a workspace; `dropped`: the session ended, or is another person's now. */
@@ -103,9 +105,21 @@ const TYPED: readonly string[] = ['email-code', 'password'];
 export const isPlatformMethod = (method: string | undefined): method is PlatformMethod =>
   PLATFORM_METHODS.some((known) => known === method);
 
-/** The address of a sign-in page of the workspace itself; null for one the browser is not sent to. */
-export const workspaceLogin = (host: string, next?: string): string | null =>
-  redeemUrl(`https://${host}${loginHref({ next })}`);
+/**
+ * The address of a sign-in page of the workspace itself; null for one the browser is not sent to.
+ * With `from` (the refusal of a hand-off brings it) the way leads through the route that takes the
+ * caller's sign-in along, so that a sign-out there ends the session of the platform address too.
+ */
+export const workspaceLogin = (host: string, next?: string, from?: string): string | null =>
+  redeemUrl(
+    from === undefined
+      ? `https://${host}${loginHref({ next })}`
+      : `https://${host}${handoffSignin(from, signinSearch({ next }).next)}`,
+  );
+
+/** The route of a workspace that leads on to its sign-in page (`routes/handoff.ts`). */
+const handoffSignin = (from: string, next: string | undefined): string =>
+  `/api/handoff/signin?from=${encodeURIComponent(from)}${next ? `&next=${encodeURIComponent(next)}` : ''}`;
 
 /** The account page that leads on into the workspace once a passkey was added there. */
 export const accountHref = (workspace: string, next?: string): string =>
@@ -124,15 +138,15 @@ async function refusedHandoff(
   const code = errorCode(error);
   if (code === 'NOT_FOUND') return { is: 'noAccess', ...why };
   if (code !== 'SIGNIN_REQUIRED') return { is: 'failed', ...why };
-  const { reason, methods } =
-    (error as { data?: { reason?: string; methods?: string[] } }).data ?? {};
+  const { reason, methods, from } =
+    (error as { data?: { reason?: string; methods?: string[]; from?: string } }).data ?? {};
 
   if (reason === 'second-factor') {
     const accepted = methods ?? (await readOptions(host))?.workspaceMethods;
     if (!mine()) return 'dropped';
     // Its own page asks for the authenticator, or sets one up.
     if (!accepted || accepted.some((method) => TYPED.includes(method))) {
-      return goTo(workspaceLogin(host, next)) ? 'leaving' : { is: 'failed', ...why };
+      return goTo(workspaceLogin(host, next, from)) ? 'leaving' : { is: 'failed', ...why };
     }
     // Set up already, and still refused: this sign-in was made without it.
     if (router.state.location.pathname === SECOND_FACTOR_PATH) return { is: 'old', ...why };
@@ -146,7 +160,8 @@ async function refusedHandoff(
   const here = devices?.devices.find((device) => device.current);
   if (!here) return { is: 'failed', ...why };
   const used = here.methods.find((method) => methods.includes(method));
-  return used ? { is: 'old', methods: [used], ...why } : { is: 'methods', methods, ...why };
+  const along = from === undefined ? why : { ...why, from };
+  return used ? { is: 'old', methods: [used], ...along } : { is: 'methods', methods, ...along };
 }
 
 /**

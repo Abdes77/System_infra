@@ -62,6 +62,7 @@ import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { views } from './views/index.ts';
 import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
@@ -132,6 +133,7 @@ export const procedures = {
   workflows,
   workflowHooks,
   webhooks,
+  views,
 };
 
 serveProcedures(procedures);

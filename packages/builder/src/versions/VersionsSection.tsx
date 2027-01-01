@@ -1,7 +1,7 @@
 // The version history (S062): the published versions of the workspace, newest first, with the
 // date, the author, where each came from and its note, and a rollback with a confirmation. A
 // rollback writes a new version that copies the chosen one; nothing is deleted.
-import { useTranslation } from '@erp/i18n';
+import { text, useTranslation } from '@erp/i18n';
 import {
   Button,
   Table,
@@ -15,33 +15,41 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { canPublish } from '../access.ts';
 import { useBuilder } from '../context.tsx';
+import { rolesOf } from '../roles-editor/model.ts';
+import {
+  otherRefusals,
+  publishedRoles,
+  type RefusedRole,
+  refusedRoles,
+} from '../roles-editor/refusals.ts';
 import type { DraftIssue, VersionEntry } from '../source.ts';
-import { describeError, objectName, publishIssueText } from '../store.ts';
-import { workflowValidationIssues } from '../workflow-editor/issues.ts';
+import { describeError, objectName, refusalIssues } from '../store.ts';
 import { PublishRefusal } from '../workflow-editor/PublishRefusal.tsx';
-import { onlyOthers } from '../workflow-editor/right-words.ts';
+import { partRefusal } from '../workflow-editor/right-words.ts';
 
 const NOTE_MAX = 500;
 
+/** What a rollback was refused for: workflows on their cards, roles in a list, the rest a line. */
 interface Refused {
   issues: readonly DraftIssue[];
+  roles: readonly RefusedRole[];
   line: string | null;
 }
 
 export function VersionsSection() {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
-  const { store, source } = useBuilder();
+  const { store, source, api } = useBuilder();
   // Rolling back needs `config.publish`; without it the history is only read.
   const mayRollBack = store.state ? canPublish(store.state.grants) : false;
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Why the list could not be read. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
-  // What the last rollback was refused for, and the line for what no card says of it; null: the
-  // cards are those of a refused publish.
+  // What the last rollback was refused for; null: the cards are those of a refused publish.
   const [refused, setRefused] = useState<Refused | null>(null);
   const supported = source.versions !== undefined && source.rollback !== undefined;
   const baseVersion = store.state?.baseVersion;
@@ -51,9 +59,9 @@ export function VersionsSection() {
     if (!source.versions) return;
     try {
       setVersions(await source.versions());
-      setError(null);
+      setLoadError(null);
     } catch (e) {
-      setError(describeError(e));
+      setLoadError(describeError(e));
     }
   }, [source]);
 
@@ -78,7 +86,7 @@ export function VersionsSection() {
     );
   }
 
-  const said = error ?? refused?.line;
+  const said = refused?.line ?? loadError;
   const newest = versions?.[0]?.version;
   const when = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, {
@@ -87,41 +95,52 @@ export function VersionsSection() {
       timeZone: 'UTC',
     }).format(new Date(iso));
 
-  /** Opens the question for a version, or closes it (null). What was typed goes with the form. */
+  /**
+   * Opens the question for a version, or closes it (null). What was typed goes with the form, and so
+   * does what was said of the version before.
+   */
   function choose(version: number | null) {
     setChoice(version);
     setNote('');
+    setRefused(null);
+  }
+
+  /**
+   * Says why a rollback was refused: a workflow on its card, a role by its name in the published
+   * version, which the rollback would replace, else in the draft, and the rest in one line.
+   */
+  async function sayRefused(e: unknown) {
+    const lang = i18n.language;
+    const issues = refusalIssues(e);
+    if (issues.length === 0) return setRefused({ issues, roles: [], line: describeError(e) });
+    const { others } = partRefusal(issues, store.objects);
+    const names = new Map(
+      rolesOf(store.objects).map((r) => [r.id, text(r.body.name, lang) || r.key]),
+    );
+    if (others.length > 0) {
+      for (const r of await publishedRoles(api)) names.set(r.id, text(r.name, lang) || r.key);
+    }
+    const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
+    const { roles, rest } = refusedRoles(others, say, (id) => names.get(id));
+    const { message } = e as { message?: unknown };
+    const first = roles.length > 0 ? t('roles.refused.others') : String(message);
+    const line = otherRefusals(first, rest, say, (id) => objectName(store.objects, id, lang));
+    setRefused({ issues, roles, line });
   }
 
   async function rollback(toVersion: number) {
-    if (!source.rollback) return;
+    if (!source.rollback || working) return;
     setWorking(true);
     try {
       await store.flush();
       await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
-      setError(null);
-      setRefused(null);
       store.forgetRefusal();
       setDone(toVersion);
       choose(null);
       await store.reload();
       await load();
     } catch (e) {
-      const left = onlyOthers(e, store.objects);
-      setError(null);
-      setRefused({
-        issues: workflowValidationIssues(e),
-        line:
-          left === null
-            ? null
-            : describeError(left, (issue) =>
-                publishIssueText(
-                  (key, values) => t(key, { ...values }),
-                  issue,
-                  (id) => objectName(store.objects, id, i18n.language),
-                ),
-              ),
-      });
+      await sayRefused(e);
     } finally {
       setWorking(false);
     }
@@ -136,6 +155,20 @@ export function VersionsSection() {
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
           {said}
         </p>
+      ) : null}
+      {refused && refused.roles.length > 0 ? (
+        <div role="alert" data-slot="versions-refused" className="text-sm text-destructive">
+          <p className="m-0 font-medium">
+            {t('roles.refused.count', { count: refused.roles.length })}
+          </p>
+          <ul className="m-0 list-disc ps-5">
+            {refused.roles.map((r) => (
+              <li key={r.roleId}>
+                {t('roles.refused.line', { name: r.name, sentence: r.sentence })}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       {done !== null ? (
         <p role="status" data-slot="versions-done" className="text-sm">
@@ -220,7 +253,8 @@ export function VersionsSection() {
             <Button
               type="button"
               size="sm"
-              disabled={working}
+              // Not `disabled`: the focus stays on it while it works and after a refusal.
+              aria-disabled={working}
               onClick={() => void rollback(choice)}
             >
               {t('versions.confirm', { version: choice })}

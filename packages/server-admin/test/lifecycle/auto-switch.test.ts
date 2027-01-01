@@ -240,11 +240,11 @@ describe('the key lifecycle.auto_delete', () => {
       `insert into platform.plan_features (plan_key, feature_key) values ($1, 'lifecycle.auto_delete')`,
       [plan],
     );
-    const held = await closed(at(-40 * DAY), { key: null, planKey: plan });
-    const refused = await closed(at(-40 * DAY), { key: false, planKey: plan });
-    const own = await closed(at(-40 * DAY), { key: true, planKey: plan });
+    const held = await closed(at(-100 * DAY), { key: null, planKey: plan });
+    const refused = await closed(at(-100 * DAY), { key: false, planKey: plan });
+    const own = await closed(at(-100 * DAY), { key: true, planKey: plan });
     // One of a tenant that has the key by its plan only does not start either.
-    const waiting = await closed(at(-40 * DAY), { key: true, planKey: plan });
+    const waiting = await closed(at(-100 * DAY), { key: true, planKey: plan });
     await run(T0, [held.id, refused.id, own.id, waiting.id]);
     await sql('delete from platform.tenant_overrides where tenant_id = $1::uuid', [waiting.id]);
     await run(at(HOUR), [held.id, waiting.id]);
@@ -270,9 +270,9 @@ describe('the key lifecycle.auto_delete', () => {
   });
 
   it('switched off: the waiting deletion is marked paused and stays queued; staff ones are not', async () => {
-    const t = await closed(at(-25 * DAY));
-    const byStaff = await closed(at(-25 * DAY), { key: null });
-    const takenOver = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
+    const byStaff = await closed(at(-85 * DAY), { key: null });
+    const takenOver = await closed(at(-85 * DAY));
     await run(T0, [t.id, takenOver.id]);
     const before = await only(t.id);
     const staff = await createOperation(byStaff.id, 'delete', {
@@ -297,7 +297,7 @@ describe('the key lifecycle.auto_delete', () => {
   });
 
   it('switched off: a waiting deletion that nobody was told about yet is not announced', async () => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     const since = Date.now();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const failing = (async () => {
@@ -317,7 +317,7 @@ describe('the key lifecycle.auto_delete', () => {
   });
 
   it('on again: a new deletion with a new notice and 7 full days replaces the paused one', async () => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     const since = Date.now();
     await run(T0, [t.id]);
     await setAutoDelete(t.id, false);
@@ -360,7 +360,7 @@ describe('the key lifecycle.auto_delete', () => {
     };
     /** An account closed long ago, its deletion made and announced now. */
     const announced = async () => {
-      const t = await closed(new Date(Date.now() - 40 * DAY));
+      const t = await closed(new Date(Date.now() - 100 * DAY));
       await run(new Date(), [t.id], 'real');
       const op = await only(t.id);
       expect(op.notice_sent_at).not.toBeNull();
@@ -442,7 +442,7 @@ describe('the key lifecycle.auto_delete', () => {
   });
 
   it('is not replaced without an ops store: the paused one stays until a new one can be made', async () => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     await run(T0, [t.id]);
     await setAutoDelete(t.id, false);
     await run(at(HOUR), [t.id]);
@@ -460,7 +460,7 @@ describe('the key lifecycle.auto_delete', () => {
   it.each(['switched_off', 'not_due', 'extended', 'not_closed'])(
     'a deletion that ended %s holds nothing: the next run makes a new one',
     async (code) => {
-      const t = await closed(at(-25 * DAY));
+      const t = await closed(at(-85 * DAY));
       await run(T0, [t.id]);
       await cancelOperation((await only(t.id)).id, code);
       await run(at(HOUR), [t.id]);
@@ -471,7 +471,7 @@ describe('the key lifecycle.auto_delete', () => {
 
 describe('the claim of the tick', () => {
   it('leaves a waiting automatic deletion alone while its key is off, and a paused one also with the key on', async () => {
-    const t = await closed(at(-40 * DAY));
+    const t = await closed(at(-100 * DAY));
     await run(T0, [t.id]);
     const { id } = await only(t.id);
     const due = at(8 * DAY);
@@ -502,8 +502,8 @@ describe('the claim of the tick', () => {
   });
 
   it('takes a running one whatever its key and mark, and one staff took over', async () => {
-    const running = await closed(at(-40 * DAY));
-    const taken = await closed(at(-40 * DAY));
+    const running = await closed(at(-100 * DAY));
+    const taken = await closed(at(-100 * DAY));
     await run(T0, [running.id, taken.id]);
     for (const t of [running, taken]) await setAutoDelete(t.id, false);
     await run(at(HOUR), [running.id, taken.id]);
@@ -526,7 +526,7 @@ describe('the claim of the tick', () => {
   });
 
   it('still takes a deletion with no reason and an export while the key is off', async () => {
-    const t = await closed(at(-40 * DAY), { key: null });
+    const t = await closed(at(-100 * DAY), { key: null });
     const { ran, runner } = noting();
     const plain = await createOperation(t.id, 'delete');
     const exported = await createOperation(t.id, 'export');
@@ -579,8 +579,8 @@ describe('one definition of paused', () => {
 describe('a clock that is wrong', () => {
   it('8 days ahead or behind the real database: nothing is made, mailed or dated', async () => {
     const real = Date.now();
-    const due = await closed(new Date(real - 25 * DAY));
-    const soon = await closed(new Date(real - 16 * DAY));
+    const due = await closed(new Date(real - 85 * DAY));
+    const soon = await closed(new Date(real - 76 * DAY));
     const undated = await closed(null);
     const since = Date.now();
     const ids = [due.id, soon.id, undated.id];
@@ -605,7 +605,7 @@ describe('a clock that is wrong', () => {
   });
 
   it('5 minutes apart is still the same time, a millisecond more is not, either way', async () => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     for (const apart of [5 * MINUTE + 1, -5 * MINUTE - 1]) {
       expect((await run(T0, [t.id], at(apart))).detail).toMatchObject({ skipped: 'clock' });
     }
@@ -614,14 +614,14 @@ describe('a clock that is wrong', () => {
     });
     expect(await ops(t.id)).toEqual([]);
     expect((await run(T0, [t.id], at(-5 * MINUTE))).detail).toMatchObject({ created: 1 });
-    const u = await closed(at(-25 * DAY));
+    const u = await closed(at(-85 * DAY));
     expect((await run(T0, [u.id], at(5 * MINUTE))).detail).toMatchObject({ created: 1 });
   });
 
   it('a wrong clock still withdraws: a switched-off one is marked, one of a reopened tenant ends', async () => {
-    const off = await closed(at(-25 * DAY));
-    const reopened = await closed(at(-25 * DAY));
-    const paused = await closed(at(-25 * DAY));
+    const off = await closed(at(-85 * DAY));
+    const reopened = await closed(at(-85 * DAY));
+    const paused = await closed(at(-85 * DAY));
     await run(T0, [off.id, reopened.id, paused.id]);
     await setAutoDelete(paused.id, false);
     await run(at(HOUR), [paused.id]);
@@ -642,7 +642,7 @@ describe('a clock that is wrong', () => {
   });
 
   it('the tick hands its databaseNow to the hourly part', async () => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     const tick = (databaseNow?: () => Promise<Date>) =>
       runLifecycleTick({
         budgetMs: 10_000,
@@ -825,8 +825,8 @@ describe('the 7 days of the notice', () => {
 
 describe('without a mail provider', () => {
   it('makes and sends nothing, and leaves a paused one and a waiting one alone', async () => {
-    const t = await closed(at(-40 * DAY));
-    const waiting = await closed(at(-40 * DAY));
+    const t = await closed(at(-100 * DAY));
+    const waiting = await closed(at(-100 * DAY));
     const failing = (async () => {
       throw new Error('provider down');
     }) as unknown as typeof sendEmail;
@@ -892,10 +892,10 @@ describe('a skipped hour, said aloud', () => {
         `lifecycle: auto_deletion.skipped ${why}`,
         `lifecycle: automatic deletions wait, ${why}`,
       ];
-      const waits = await closed(at(-40 * DAY));
+      const waits = await closed(at(-100 * DAY));
       expect(await said(why, waits.id)).toEqual(aloud);
       // One made, its notice still owed.
-      const unsent = await closed(at(-40 * DAY));
+      const unsent = await closed(at(-100 * DAY));
       await run(T0, [unsent.id]);
       expect(await said(why, unsent.id)).toEqual([]);
       await sql(
@@ -934,7 +934,7 @@ describe('one account among others', () => {
   };
 
   it("whose deletion cannot be made stops neither the others' nor the notices", async () => {
-    const [bad, good] = [await closed(at(-50 * DAY)), await closed(at(-40 * DAY))];
+    const [bad, good] = [await closed(at(-110 * DAY)), await closed(at(-100 * DAY))];
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const report = await through(
       async (n) => {
@@ -954,8 +954,8 @@ describe('one account among others', () => {
   it.each(['key', 'address'])(
     'that loses its %s between the query and the insert gets no deletion, and keeps a paused one',
     async (what) => {
-      const t = await closed(at(-40 * DAY));
-      const paused = await closed(at(-40 * DAY));
+      const t = await closed(at(-100 * DAY));
+      const paused = await closed(at(-100 * DAY));
       await run(T0, [paused.id]);
       await setAutoDelete(paused.id, false);
       await run(at(HOUR), [paused.id]);
@@ -993,8 +993,8 @@ describe('an account with a posted financial document', () => {
   };
 
   it('gets no deletion and no notice, but a hold; its neighbours with a draft or nothing get theirs', async () => {
-    const [posted, reversed] = [await closed(at(-50 * DAY)), await closed(at(-50 * DAY))];
-    const [draft, none] = [await closed(at(-40 * DAY)), await closed(at(-40 * DAY))];
+    const [posted, reversed] = [await closed(at(-110 * DAY)), await closed(at(-110 * DAY))];
+    const [draft, none] = [await closed(at(-100 * DAY)), await closed(at(-100 * DAY))];
     await plantInvoice(posted.id, 'posted');
     await plantInvoice(reversed.id, 'reversed');
     await plantInvoice(draft.id, 'draft');
@@ -1022,7 +1022,7 @@ describe('an account with a posted financial document', () => {
   });
 
   it('a paused deletion of it ends, and the hold takes its place', async () => {
-    const t = await closed(at(-40 * DAY));
+    const t = await closed(at(-100 * DAY));
     await run(T0, [t.id]);
     await setAutoDelete(t.id, false);
     await run(at(HOUR), [t.id]);
@@ -1043,7 +1043,7 @@ describe('an account with a posted financial document', () => {
   });
 
   it('is not told of a deletion that waits for its notice: that one ends with the hold', async () => {
-    const [t, taken] = [await closed(at(-40 * DAY)), await closed(at(-40 * DAY))];
+    const [t, taken] = [await closed(at(-100 * DAY)), await closed(at(-100 * DAY))];
     for (const x of [t, taken]) {
       await unannounced(x);
       await plantInvoice(x.id, 'posted');
@@ -1067,7 +1067,7 @@ describe('an account with a posted financial document', () => {
   ])(
     'is %s while its database is asked: the notice leaves that deletion as it is',
     async (_what, set) => {
-      const t = await closed(at(-40 * DAY));
+      const t = await closed(at(-100 * DAY));
       await unannounced(t);
       await plantInvoice(t.id, 'posted');
       during.set(t.id, async () => {
@@ -1092,7 +1092,7 @@ describe('an account with a posted financial document', () => {
     /** Tenants closed earlier than every other one here. */
     const early = async (count: number) => {
       const made: { id: string; email: string }[] = [];
-      for (let i = 0; i < count; i += 1) made.push(await closed(at((i - 60) * DAY)));
+      for (let i = 0; i < count; i += 1) made.push(await closed(at((i - 120) * DAY)));
       return made;
     };
 
@@ -1100,9 +1100,9 @@ describe('an account with a posted financial document', () => {
       'that %s: asked once in the run, and the tenants of the others get their deletion and their notice',
       async (how) => {
         const others = await early(3);
-        const waiting = await closed(at(-59 * DAY));
+        const waiting = await closed(at(-119 * DAY));
         await unannounced(waiting);
-        const good = await closed(at(-40 * DAY));
+        const good = await closed(at(-100 * DAY));
         const theirs = [...others.map((t) => t.id), waiting.id];
         await move(theirs, AWAY);
         for (const id of theirs) silent.set(id, how);
@@ -1154,8 +1154,8 @@ describe('an account with a posted financial document', () => {
   });
 
   it('a question cut short near the end of the run says nothing of its database', async () => {
-    const slow = await closed(at(-50 * DAY));
-    const good = await closed(at(-40 * DAY));
+    const slow = await closed(at(-110 * DAY));
+    const good = await closed(at(-100 * DAY));
     silent.set(slow.id, 'hangs');
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     // Half of it is kept for the notices: the question has 1.5 seconds.
@@ -1174,15 +1174,15 @@ describe('an account with a posted financial document', () => {
   }, 20_000);
 
   it('so many invoices that a count is slow: it is held, and the others of its database get theirs, hour by hour', async () => {
-    const slow = await closed(at(-60 * DAY));
+    const slow = await closed(at(-120 * DAY));
     await plantInvoice(slow.id, 'posted');
-    const hours = [await closed(at(-50 * DAY))];
+    const hours = [await closed(at(-110 * DAY))];
     // Nothing posted yet: this one is asked again each hour, for its notice.
-    const waiting = await closed(at(-55 * DAY));
+    const waiting = await closed(at(-115 * DAY));
     await unannounced(waiting);
     slowToCount.add(slow.id).add(waiting.id);
     const report = await run(at(HOUR), [slow.id, waiting.id, ...hours.map((t) => t.id)]);
-    hours.push(await closed(at(-45 * DAY)));
+    hours.push(await closed(at(-105 * DAY)));
     const next = await run(at(2 * HOUR), [slow.id, waiting.id, ...hours.map((t) => t.id)]);
     slowToCount.clear();
     expect(report.detail).toMatchObject({ withheld: 1, created: 1, noticesSent: 2 });
@@ -1198,8 +1198,8 @@ describe('an account with a posted financial document', () => {
   }, 60_000);
 
   it('whose questions take the time of the run: the notices keep theirs', async () => {
-    const made = [await closed(at(-50 * DAY)), await closed(at(-45 * DAY))];
-    const later = await closed(at(-40 * DAY));
+    const made = [await closed(at(-110 * DAY)), await closed(at(-105 * DAY))];
+    const later = await closed(at(-100 * DAY));
     let left = 20_000;
     // How long the question of each takes, by the clock of the tick.
     const takes = (t: { id: string } | undefined, ms: number) =>
@@ -1223,8 +1223,8 @@ describe('an account with a posted financial document', () => {
   });
 
   it('whose database gives no answer: nothing is made and nobody told this hour, the others go on', async () => {
-    const [bad, waiting] = [await closed(at(-50 * DAY)), await closed(at(-50 * DAY))];
-    const good = await closed(at(-40 * DAY));
+    const [bad, waiting] = [await closed(at(-110 * DAY)), await closed(at(-110 * DAY))];
+    const good = await closed(at(-100 * DAY));
     await unannounced(waiting);
     const since = Date.now();
     deaf.add(bad.id).add(waiting.id);
@@ -1261,7 +1261,7 @@ describe('an account with a posted financial document', () => {
   });
 
   it('a tick without time left asks and makes nothing more, and says so', async () => {
-    const t = await closed(at(-40 * DAY));
+    const t = await closed(at(-100 * DAY));
     const report = await createAutoDeletions()({
       now: T0,
       left: () => 999,
@@ -1310,13 +1310,13 @@ describe('the limits of the queries', () => {
     ['without the key', false],
     ['with nobody to tell', true],
   ])('accounts %s hide no other, in the making and in the notices', async (_what, key) => {
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     const crowd = await plant(500, key);
     const report = await run(T0, [...crowd, t.id]);
     expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
     expect(await ops(t.id)).toHaveLength(1);
 
-    const u = await closed(at(-25 * DAY));
+    const u = await closed(at(-85 * DAY));
     const since = Date.now();
     await plantOps([...crowd.slice(0, 100), u.id]);
     // The last of them by age.
@@ -1335,7 +1335,7 @@ describe('the limits of the queries', () => {
 
   it('500 accounts with a posted invoice hide the 501st for one hour at most', async () => {
     const crowd = await plant(500, true);
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     await sql(
       `insert into platform.tenant_billing (tenant_id, billing_user_id)
        select x.id, b.billing_user_id
@@ -1356,7 +1356,7 @@ describe('the limits of the queries', () => {
 
   it('500 accounts due on a database that is away do not hide one of another database', async () => {
     const crowd = await plant(500, true);
-    const t = await closed(at(-25 * DAY));
+    const t = await closed(at(-85 * DAY));
     await sql(
       `insert into platform.tenant_billing (tenant_id, billing_user_id)
        select x.id, b.billing_user_id
@@ -1382,14 +1382,14 @@ describe('the limits of the queries', () => {
 
   it('notices that always fail do not fill the batch and hide a later one', async () => {
     const crowd = await plant(100, true);
-    const refused = await closed(at(-25 * DAY));
+    const refused = await closed(at(-85 * DAY));
     await sql(
       `insert into platform.tenant_billing (tenant_id, billing_user_id)
        select x.id, b.billing_user_id
          from unnest($1::uuid[]) as x (id), platform.tenant_billing b where b.tenant_id = $2::uuid`,
       [crowd, refused.id],
     );
-    const later = await closed(at(-25 * DAY));
+    const later = await closed(at(-85 * DAY));
     await plantOps([...crowd, later.id]);
     await sql(
       `update platform.tenant_operations set created_at = $2::timestamptz where tenant_id = $1::uuid`,

@@ -114,11 +114,11 @@ export function TenantPicker() {
 function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
-  const { is, host, name = host, next, methods = [] } = refusal;
+  const { is, host, name = host, next, methods = [], from } = refusal;
 
   /** Signs in anew: here, or for the company's own sign-in on the workspace's page. */
   function signIn(method?: string): void {
-    if (method === 'sso' && goTo(workspaceLogin(host, next))) return;
+    if (method === 'sso' && goTo(workspaceLogin(host, next, from))) return;
     const platform = isPlatformMethod(method) ? method : undefined;
     router.history.push(loginHref({ workspace: host, next, method: platform, again: 1 }));
   }

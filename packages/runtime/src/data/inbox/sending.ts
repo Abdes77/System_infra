@@ -156,7 +156,8 @@ export function createSending(layer: InboxLayer) {
       );
     } catch (error) {
       const refusal = error as Refusal;
-      if (refusal.noAnswer) return notKnown();
+      // Given up for the member before: whether it was sent is not known here.
+      if (refusal.noAnswer || !cache.mine()) return notKnown();
       if (unsure) {
         // The server checks the window, the channel and the template before it looks for the id, so
         // this refusal says nothing about the call before.
