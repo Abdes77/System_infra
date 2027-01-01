@@ -425,11 +425,16 @@ async function swallows(
 }
 
 /**
- * A door to the platform's database through which a statement with `text` in it passes only after
+ * A door to the platform's database (or `to`) through which a statement with `text` in it passes only after
  * `ms`. For the client it also ends the connection that looks at the role: a platform that fails.
  */
-async function late(text: string, ms: number, kind: 'client' | 'admin'): Promise<string> {
-  const url = new URL(String(regions.stub('eu')[`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]));
+async function late(
+  text: string,
+  ms: number,
+  kind: 'client' | 'admin',
+  to = String(regions.stub('eu')[`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]),
+): Promise<string> {
+  const url = new URL(to);
   const real = { port: Number(url.port || 5432), host: url.hostname };
   const door = createServer((from) => {
     const to = connect(real.port, real.host);
@@ -712,6 +717,33 @@ describe("the control plane's deployment", () => {
     },
     30_000,
   );
+
+  it('one fails at once, an unsafe one answers after 2 s and the list later still: it is told', async () => {
+    deploy('eu', {
+      ADMIN_PLATFORM_DATABASE_URL: await late('databases_list', 3_500, 'admin'),
+      ADMIN_TENANT_DATABASE_URL: `postgres://erp_admin:x@127.0.0.1:${await port(false)}/x`,
+      ADMIN_TENANT_DATABASE_URL_EU2: await late(
+        'rolbypassrls',
+        2_300,
+        'admin',
+        bypass(regions.euDatabase),
+      ),
+    });
+    expect(await outcome('admin')).toBe('bypassrls');
+  }, 20_000);
+
+  it('an unsafe role found at once does not wait for a list that is late', async () => {
+    deploy('eu', {
+      ADMIN_PLATFORM_DATABASE_URL: await late('databases_list', 7_000, 'admin'),
+      ADMIN_TENANT_DATABASE_URL: bypass(regions.euDatabase),
+    });
+    const started = performance.now();
+    expect(await outcome('admin')).toBe('bypassrls');
+    // The readiness route gives up after 5 s.
+    expect(performance.now() - started).toBeLessThan(4_500);
+    // The list still comes, and says so: in this case, not in the next one.
+    await vi.waitFor(() => expect(lines.join()).toContain('db.registry_skipped'), 9_000);
+  }, 20_000);
 
   it('a database that refuses is said at once although another one hangs', async () => {
     deploy('eu', {

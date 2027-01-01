@@ -67,6 +67,7 @@ describe('the job domain-notes', () => {
       expect(await held(w.workspace)).toEqual([w.tenantId]);
       expect(await held(w.portal)).toEqual([w.tenantId]);
       expect(await held(w.asked)).toEqual([]);
+      expect(await held(w.portalAsked)).toEqual([]);
     }
     // Another workspace that asks for it is asked for the proof.
     const { tenantId: other } = await createTestTenant();
@@ -123,21 +124,67 @@ describe('the job domain-notes', () => {
     expect(asked.slice(3)).toEqual([null, pages[0]?.[0]?.tenantId, pages[1]?.[1]?.tenantId]);
   });
 
-  it('a page whose note fails is done again', async () => {
+  it('a name that changes hands while the walk is under way keeps the note of its new holder', async () => {
+    const from = await named('active');
+    const to = await createTestTenant();
+    const api = platformApi();
+    let calls = 0;
+    await domainNotesJob({
+      memory: { quietUntil: null },
+      platform: {
+        hostnames_connected: async () => {
+          calls += 1;
+          if (calls > 1) return [];
+          // Read as the first workspace's; the other one has it before the note is written.
+          await api.hostname_hold(to.tenantId, hostnameHash(from.portal));
+          return [from.workspace, from.portal].map((hostname) => ({
+            tenantId: from.tenantId,
+            hostname,
+          }));
+        },
+        job_cursor_get: async () => null,
+        job_cursor_set: async () => {},
+      },
+    }).run('', budget);
+    expect(await held(from.workspace)).toEqual([from.tenantId]);
+    expect(await held(from.portal)).toEqual([to.tenantId]);
+  });
+
+  it('walks again when the last walk ended in the future of a clock that was set back', async () => {
+    const list = vi.fn(async () => []);
+    await domainNotesJob({
+      memory: { quietUntil: null },
+      platform: {
+        hostnames_connected: list,
+        job_cursor_get: async () => new Date(Date.now() + 2 * DOMAIN_NOTES_REST_MS).toISOString(),
+        job_cursor_set: async () => {},
+      },
+    }).run('', budget);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('a name whose note fails fails the run and keeps no other from its turn', async () => {
     const set = vi.fn(async () => {});
+    const tenantId = newId();
+    const noted: string[] = [];
     const job = domainNotesJob({
       memory: { quietUntil: null },
-      hold: async () => {
-        throw new Error('no answer');
+      hold: async (_, hostname) => {
+        if (hostname === 'a.example.test') throw new Error('no answer');
+        noted.push(hostname);
       },
       platform: {
-        hostnames_connected: async () => [{ tenantId: newId(), hostname: 'a.example.test' }],
+        hostnames_connected: async (_, after) =>
+          after
+            ? []
+            : ['a.example.test', 'b.example.test'].map((hostname) => ({ tenantId, hostname })),
         job_cursor_get: async () => null,
         job_cursor_set: set,
       },
     });
-    await expect(job.run('', budget)).rejects.toThrow('no answer');
-    expect(set).not.toHaveBeenCalled();
+    await expect(job.run('', budget)).rejects.toThrow('1 connected name(s)');
+    expect(noted).toEqual(['b.example.test']);
+    expect(set).toHaveBeenCalledWith(expect.any(String), tenantId);
   });
 
   it('reads workspaces in order, each with all its names, and refuses a wrong limit', async () => {
@@ -148,6 +195,9 @@ describe('the job domain-notes', () => {
     );
     expect([...new Set(found.map((n) => n.tenantId))]).toEqual(ids);
     expect(found).toHaveLength(4);
+    // The limit counts workspaces: the cursor goes on after the last one.
+    const first = await platformApi().hostnames_connected('eu', before, 1);
+    expect(first.map((n) => n.tenantId)).toEqual([ids[0], ids[0]]);
     await expect(platformApi().hostnames_connected('eu', null, 0)).rejects.toMatchObject({
       code: 'INVALID_LIMIT',
     });

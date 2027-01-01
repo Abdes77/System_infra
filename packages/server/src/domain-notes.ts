@@ -8,6 +8,7 @@
 // The work is the deployment's (`perDeployment`): the names of the workspaces its region serves, a page
 // of workspaces at a time. The cursor in `platform.job_cursors`, one per region, is the id of the last
 // workspace of the last page, or the time a walk ended, and then the next one begins an hour later. A
+// name whose note fails keeps no other from its turn: the run fails, and the next walk tries it again. A
 // note younger than a day is not written again (`hostname_hold`, migration 2090).
 import { appRegion, type PlatformApi, platformApi } from '@erp/db';
 import type { CronJob } from './cron.ts';
@@ -20,8 +21,8 @@ export const DOMAIN_NOTES_EVERY_MS = 50_000;
 export const DOMAIN_NOTES_REST_MS = 3_600_000;
 /** The workspaces of one page; the cursor moves after each. */
 export const DOMAIN_NOTES_PAGE = 50;
-/** At most this many pages in one run. */
-export const DOMAIN_NOTES_PAGES = 20;
+/** At most this many pages in one run: the call's time belongs to the workspaces' jobs. */
+export const DOMAIN_NOTES_PAGES = 5;
 
 export interface DomainNotesOptions {
   now?: () => Date;
@@ -55,6 +56,7 @@ export function domainNotesJob(options: DomainNotesOptions = {}): CronJob {
       // `abs`: a clock that was set back does not stop the walks until it has caught up.
       if (!UUID.test(cursor) && Math.abs(now - Date.parse(cursor)) < DOMAIN_NOTES_REST_MS) return;
       let after = UUID.test(cursor) ? cursor : null;
+      const errors: unknown[] = [];
       for (let page = 0; page < DOMAIN_NOTES_PAGES; page += 1) {
         // Before the names are read: one that changes hands meanwhile keeps its new holder's note.
         const seen = new Date();
@@ -63,10 +65,21 @@ export function domainNotesJob(options: DomainNotesOptions = {}): CronJob {
           after,
           options.page ?? DOMAIN_NOTES_PAGE,
         );
-        for (const { tenantId, hostname } of names) await hold(tenantId, hostname, seen);
+        for (const { tenantId, hostname } of names) {
+          try {
+            await hold(tenantId, hostname, seen);
+          } catch (error) {
+            errors.push(error);
+          }
+        }
         after = names.at(-1)?.tenantId ?? null;
         await api.job_cursor_set(cursorName, after ?? new Date(now).toISOString());
-        if (after === null || budget.expired()) return;
+        if (after === null || budget.expired()) break;
+      }
+      if (errors.length > 0) {
+        throw new Error(`domains: ${errors.length} connected name(s) were not noted`, {
+          cause: errors[0],
+        });
       }
     },
   };

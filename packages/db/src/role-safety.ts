@@ -45,7 +45,7 @@ const LAST_WORD_MS = 500;
  *
  * `later`: the databases that are known only once the list was read. The first ones do not wait for
  * it, so a platform that does not answer costs its wait once, not once more for the list. An error
- * does wait for it, and for the looks at what it names: each has `REST_MS` from its own start. Told
+ * does wait for it, and for every look: each has `REST_MS` from then, or from its own start. Told
  * before, it would hide the unsafe role of a database nobody had looked at yet.
  */
 async function lookAll(
@@ -62,6 +62,11 @@ async function lookAll(
   const hurrying = new Promise<void>((resolve) => {
     hurried = resolve;
   });
+  let listed = () => {};
+  /** Over once the list was read or failed: until then a slow look costs the check no time. */
+  const listRead = new Promise<void>((resolve) => {
+    listed = resolve;
+  });
   let seen = () => {};
   /** Over once one database was unsafe. */
   const unsafeSeen = new Promise<void>((resolve) => {
@@ -74,8 +79,9 @@ async function lookAll(
     };
   });
   /**
-   * The signal of one look and what ends with the look. It is dropped `REST_MS` after the hurry began
-   * or, when it began later, after its own start; and with all others once the answer stands.
+   * The signal of one look and what ends with the look. It is dropped `REST_MS` after the hurry
+   * began, the list was there and the look had started, whichever came last; and with all others
+   * once the answer stands.
    */
   const signalOf = (): { signal: AbortSignal; over: () => void } => {
     const own = new AbortController();
@@ -83,7 +89,7 @@ async function lookAll(
     stop.signal.addEventListener('abort', drop, { once: true });
     let rest: ReturnType<typeof setTimeout> | undefined;
     let ended = false;
-    void hurrying.then(() => {
+    void Promise.all([hurrying, listRead]).then(() => {
       if (!ended) rest = setTimeout(drop, REST_MS);
     });
     return {
@@ -120,6 +126,8 @@ async function lookAll(
       errors[looks.length] = { error };
       hurry();
       return;
+    } finally {
+      listed();
     }
     await Promise.all(rest.map((look, i) => run(look, looks.length + i)));
   };
