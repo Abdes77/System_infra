@@ -1,5 +1,5 @@
-// What is loaded when it is first needed (TUI23S10b): the members of `print` (`print/access.ts`) and
-// the writes of a record's timeline (`timeline/writes.ts`). When each is asked for, and what a call
+// What is loaded when it is first needed (TUI23S10b): the members of `print` (`print/access.ts`), the
+// writes of a record's timeline (`timeline/writes.ts`) and the invoices (`invoicing.ts`, T15I). When each is asked for, and what a call
 // gets when the code does not come, or comes when somebody else has signed in.
 import type { BlockRuntime, TimelineState } from '@erp/blocks';
 import { act, type ReactNode } from 'react';
@@ -19,9 +19,11 @@ import {
 
 const PRINT = '../../src/data/print/access.ts';
 const WRITES = '../../src/data/timeline/writes.ts';
+const INVOICING = '../../src/data/invoicing.ts';
 const loading = vi.hoisted(() => ({
   print: 0,
   writes: 0,
+  invoicing: 0,
   gate: undefined as Promise<void> | undefined,
 }));
 
@@ -29,7 +31,7 @@ let root: Root | undefined;
 let runtime: BlockRuntime | undefined;
 let timeline: TimelineState | null;
 
-const FEATURES = ['core', 'print.templates', 'records.comments'];
+const FEATURES = ['core', 'print.templates', 'records.comments', 'invoicing.core'];
 const meWith = (user = 'u1') => ({ ...meOf({ user }), features: FEATURES });
 const lost = () => new Error('Failed to fetch dynamically imported module');
 
@@ -42,7 +44,21 @@ async function open(recordId?: string | null) {
   fake.me.mockImplementation(async () => meWith());
   const print = fakePrintApi();
   const comments = fakeComments([comment('c1', '2026-01-01T00:00:00.000000Z', { mine: true })]);
-  const api = { ...fake.api, print: print.print, comments: comments.comments } as RuntimeApi;
+  const invoicing = {
+    documents: { calculate: vi.fn(), post: vi.fn(), credit: vi.fn() },
+    payments: {
+      list: vi.fn(async () => ({ payments: [] })),
+      record: vi.fn(async (_input: { commandId: string }) => ({ id: 'p1' })),
+      void: vi.fn(async () => ({ id: 'p1' })),
+    },
+    settings: { get: vi.fn() },
+  };
+  const api = {
+    ...fake.api,
+    print: print.print,
+    comments: comments.comments,
+    invoicing,
+  } as unknown as RuntimeApi;
   const client = createRuntimeQueryClient();
   function Timeline({ id }: { id: string | null }): ReactNode {
     timeline = useTimeline('task', id) as unknown as typeof timeline;
@@ -63,7 +79,7 @@ async function open(recordId?: string | null) {
   );
   await tick(1);
   await settle();
-  return { print, comments, client, fake };
+  return { print, comments, invoicing, client, fake };
 }
 
 /** Lets a module that is on its way arrive. */
@@ -96,7 +112,7 @@ async function signInAnother(client: Awaited<ReturnType<typeof open>>['client'])
 beforeEach(() => {
   runtime = undefined;
   timeline = null;
-  Object.assign(loading, { print: 0, writes: 0, gate: undefined });
+  Object.assign(loading, { print: 0, writes: 0, invoicing: 0, gate: undefined });
   vi.doMock(PRINT, async (original) => {
     loading.print++;
     await loading.gate;
@@ -104,6 +120,11 @@ beforeEach(() => {
   });
   vi.doMock(WRITES, async (original) => {
     loading.writes++;
+    await loading.gate;
+    return original();
+  });
+  vi.doMock(INVOICING, async (original) => {
+    loading.invoicing++;
     await loading.gate;
     return original();
   });
@@ -115,6 +136,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.doUnmock(PRINT);
   vi.doUnmock(WRITES);
+  vi.doUnmock(INVOICING);
   vi.resetModules();
 });
 
@@ -194,6 +216,80 @@ describe('the members of print', () => {
     expect(print.outputDownload.mock.calls).toEqual([[{ outputId: 'o2' }]]);
     expect(assign.mock.calls).toEqual([['https://files.example.test/o2.pdf']]);
     assign.mockRestore();
+  });
+});
+
+describe('the invoices', () => {
+  const invoices = () => {
+    if (!runtime?.invoicing) throw new Error('the runtime offers no invoices');
+    return runtime.invoicing;
+  };
+  const PAID = {
+    documentId: 'inv',
+    paidOn: '2026-06-20',
+    amount: { amount: 100, currency: 'SEK' },
+    method: 'bank' as const,
+  };
+
+  it('pressed twice while they are loaded, a payment is sent once', async () => {
+    const gate: Deferred<void> = deferred();
+    loading.gate = gate.promise;
+    const { invoicing } = await open();
+    expect(loading.invoicing).toBe(0);
+    await act(async () => {
+      const both = [invoices().recordPayment(PAID), invoices().recordPayment({ ...PAID })];
+      gate.resolve();
+      expect(await Promise.all(both)).toEqual([{ id: 'p1' }, { id: 'p1' }]);
+    });
+    expect(invoicing.payments.record).toHaveBeenCalledTimes(1);
+    expect(loading.invoicing).toBe(1);
+  });
+
+  it('send no change for somebody who is gone when they come', async () => {
+    const gate: Deferred<void> = deferred();
+    loading.gate = gate.promise;
+    const { invoicing, client, fake } = await open();
+    let refused: Promise<unknown> | undefined;
+    await act(async () => {
+      const changes = [
+        invoices().recordPayment(PAID),
+        invoices().voidPayment({ id: 'p1', reason: 'x' }),
+        invoices().post({ id: 'inv', expectedVersion: 1 }),
+        invoices().credit({ id: 'inv' }),
+      ];
+      refused = Promise.all(
+        changes.map((one) => expect(one).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })),
+      );
+    });
+    fake.me.mockImplementation(async () => meWith('u2'));
+    await signInAnother(client);
+    await act(async () => {
+      gate.resolve();
+      await refused;
+    });
+    const { documents, payments } = invoicing;
+    for (const call of [payments.record, payments.void, documents.post, documents.credit]) {
+      expect(call).not.toHaveBeenCalled();
+    }
+  });
+
+  it('say that nothing was sent when they cannot be loaded; a later payment tries again', async () => {
+    const broken: Deferred<void> = deferred();
+    loading.gate = broken.promise;
+    const { invoicing } = await open();
+    await act(async () => {
+      const refused = expect(invoices().recordPayment(PAID)).rejects.toMatchObject({
+        code: 'UNKNOWN',
+        noAnswer: false,
+      });
+      broken.reject(lost());
+      await refused;
+    });
+    expect(invoicing.payments.record).not.toHaveBeenCalled();
+    loading.gate = undefined;
+    await tick(5_000);
+    await act(async () => invoices().recordPayment(PAID));
+    expect(invoicing.payments.record).toHaveBeenCalledTimes(1);
   });
 });
 
