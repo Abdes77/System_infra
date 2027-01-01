@@ -48,3 +48,5 @@ Chain E's session decided the point that was open here (1 January 2027): no butt
 | NOTE 5 | With the choice of plans and no plan to choose, "Continue to payment" stays and says so when pressed | Left: as before this step |
 
 In a browser, once, against the stand-in: a trial that ended, on to an offer without an end on a plan without a price, from there to a paid plan. Passed.
+
+Run on `cb67e55495d3c094089bf759f327283ac43ad0e1`, every one exit 0: billing, offers, isolation, shell and signup of the server with `packages/api-contract` and `packages/i18n` (209 passed (209) files; 8019 passed (8019) tests); `apps/` (236 passed (236) files; 7556 passed (7556) tests); the five browser files of the step (16 passed); typecheck, lint and check. After it only reports and the hand-over changed.
