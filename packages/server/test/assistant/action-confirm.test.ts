@@ -596,6 +596,75 @@ describe('every action with a command id leaves evidence', () => {
   });
 });
 
+// ---------- the user's own pages ----------
+
+describe("the user's own pages", () => {
+  interface Page {
+    id: string;
+    title: string;
+    version: number;
+  }
+  const pages = async (title: string): Promise<Page[]> => {
+    const ran = await runAction(me, 'personal.pages.list', {}, 'none');
+    expect(ran).toMatchObject({ ok: true });
+    return (ran as { output: { pages: Page[] } }).output.pages.filter((p) => p.title === title);
+  };
+  const root = () => ({ id: newId(), type: 'text', v: 1, settings: { text: { en: 'Hello' } } });
+  const create = (title: string) => act('personal.pages.create', { title, root: root() });
+  const done = async (path: string, input: Obj) =>
+    expect(await runAction(me, path, input, 'confirmed')).toMatchObject({ ok: true });
+  const made = async (title: string): Promise<Page> => {
+    await done('personal.pages.create', { title, root: root(), commandId: newId() });
+    return (await pages(title))[0] as Page;
+  };
+  /** Confirmed and saved by a call that was killed before it could say so, a minute ago. */
+  async function killedAfter(action: ProposalAction): Promise<ProposalRow> {
+    const row = await proposed(action);
+    before.set('ai.action_confirm', dies);
+    await expect(press(row)).rejects.toThrow('killed');
+    return begunAgo(row, 60);
+  }
+
+  it('create: a page that was removed since is made again by no press and no call of the turn', async () => {
+    const title = `Kept ${newId()}`;
+    const row = await killedAfter(create(title));
+    const [page] = await pages(title);
+    await done('personal.pages.remove', { id: page?.id });
+    expect([await press(row), await goOn(row)]).toEqual(['running', 'running']);
+    const late = await begunAgo(row, 180);
+    expect(await shown(late)).toMatchObject({ state: 'unknown' });
+    expect([await press(late), await goOn(late)]).toEqual(['not_open', 'not_open']);
+    expect(await pages(title)).toEqual([]);
+  });
+
+  it('create: a page that is still there stays the only one', async () => {
+    const title = `Kept ${newId()}`;
+    const row = await killedAfter(create(title));
+    expect([await press(row), await goOn(row)]).toEqual(['running', 'running']);
+    expect(await pages(title)).toHaveLength(1);
+  });
+
+  it('update: runs once', async () => {
+    const to = `New ${newId()}`;
+    const { id } = await made(`Old ${newId()}`);
+    const input = { id, title: to, expectedVersion: 1 };
+    const row = await killedAfter(act('personal.pages.update', input));
+    expect([await press(row), await goOn(row)]).toEqual(['running', 'running']);
+    expect(await pages(to)).toMatchObject([{ id, version: 2 }]);
+  });
+
+  it('remove: a repeat finds no page and takes no other', async () => {
+    const title = `Gone ${newId()}`;
+    const { id } = await made(title);
+    const other = await made(`Other ${newId()}`);
+    const row = await killedAfter(act('personal.pages.remove', { id }));
+    expect(await pages(title)).toEqual([]);
+    expect(await goOn(row)).toBe('not_found');
+    expect(await stateOf(row)).toBe('unknown');
+    expect(await pages(other.title)).toEqual([other]);
+  });
+});
+
 // ---------- the stop of staff ----------
 
 const KINDS = ['create', 'update', 'workflow', 'action'] as const;

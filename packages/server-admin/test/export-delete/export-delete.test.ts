@@ -681,6 +681,35 @@ describe('tenant export and deletion', () => {
     expect(text).not.toContain(String(added[0]?.id));
   });
 
+  it('holds no proposal about a page a member made for themselves, and the others of the conversation', async () => {
+    const f = await makeTenant('xf', [`${unique('f')}@example.test`]);
+    const own = unique('own-page-by-the-assistant-');
+    // Beside the one of the world, which names no procedure.
+    const added = await asRows(
+      f.tenantId,
+      `insert into tenant.ai_proposals
+         (tenant_id, id, conversation_id, message_seq, user_id, kind, procedure, input, command_id,
+          expires_at)
+       select p.tenant_id, gen_random_uuid(), p.conversation_id, p.message_seq, p.user_id, 'action',
+              v.procedure, jsonb_build_object('title', v.title), gen_random_uuid(), p.expires_at
+         from tenant.ai_proposals p,
+              (values ('personal.pages.create', $2::text), ('personal.pages.update', $2::text),
+                      ('comments.create', 'a comment')) v (procedure, title)
+        where p.tenant_id = $1::uuid
+       returning id::text as id, procedure`,
+      [own],
+    );
+    expect(added).toHaveLength(3);
+    const operation = await createOperation(f.tenantId, 'export', { notBefore: new Date() });
+    const entries = untar(await exportFile(operation.id));
+    const procedures = tableLines(entries, 'ai_proposals').map((r) => r.procedure);
+    expect(procedures).toHaveLength(2);
+    expect(new Set(procedures)).toEqual(new Set([null, 'comments.create']));
+    const text = [...entries.values()].map((entry) => entry.toString('latin1')).join('\n');
+    expect(text).not.toContain(own);
+    expect(text).not.toContain('personal.pages.');
+  });
+
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
     // The ops store stays (production would have neither here); only the object store is gone.
     const operation = await createOperation(a.tenantId, 'export', { notBefore: new Date() });

@@ -92,13 +92,22 @@ describe('the rows', () => {
     }
   });
 
-  it('repeat by command id exactly when the input takes one', () => {
+  it('repeat by command id exactly when the input takes one, or say why not', () => {
+    // `command` promises that the same command gives the first result, and that evidence of it is found.
+    // A row here breaks that promise and runs once at most: the stricter of the two.
+    const ONCE: Readonly<Record<string, string>> = {
+      'personal.pages.create':
+        'the page is the only memory of its command: the same one makes a second page after a removal',
+    };
     const inputs = new Map(contractToJson(contract).procedures.map((p) => [p.path, p.input]));
+    const once: string[] = [];
     for (const [path, rule] of rules) {
       if (rule.class !== 'write' && rule.class !== 'always') continue;
       const takesOne = JSON.stringify(inputs.get(path)).includes('"commandId":');
-      expect(rule.repeat === 'command', path).toBe(takesOne);
+      if (takesOne && rule.repeat === 'once' && Object.hasOwn(ONCE, path)) once.push(path);
+      else expect(rule.repeat === 'command', path).toBe(takesOne);
     }
+    expect(once).toEqual(Object.keys(ONCE));
   });
 
   // A proposal waits up to an hour: without the version the user saw, its Confirm would replace what a
