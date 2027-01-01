@@ -184,7 +184,9 @@ describe('closed, and nothing was paid beyond it', () => {
   it('no debt was heard of, and it is ended after the closing: from the closing too', async () => {
     await rolledBack(async (c) => {
       const s = sub('unpaid', { periodEnd: days(300) });
-      const w = await put(c, [s], { closedAt: days(-90) });
+      // By its own deletion; by anybody else 14 days later at most (ended-workspace.test.ts).
+      const deletion = { started: 0, finished: null };
+      const w = await put(c, [s], { closedAt: days(-90), deletion });
       await save(c, [[w, { ...s, status: 'canceled', ended: 0 }]]);
       expect(await about(c, w)).toMatchObject(until(0));
     });
