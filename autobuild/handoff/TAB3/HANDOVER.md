@@ -38,7 +38,7 @@ To know before a kind is written:
 
 ## Open findings, all low (autobuild/FINDINGS.md)
 
-TAB3-F1 to F9, R1 to R4, R7, GATE-1; GATE-2 is a fault of `main`. Two low points for part 44 (V1, V2) are with the chain session, not written here, because the repository is public.
+TAB3-F1 to F9, R1 to R4, R7, R10, R11, GATE-1; GATE-2 is a fault of `main`. Two low points for part 44 (V1, V2) are with the chain session, not written here, because the repository is public.
 
 ## Traps
 

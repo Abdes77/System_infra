@@ -607,9 +607,11 @@ describe('tenant.experiment_applies', () => {
           (await c.query(`select x::text as r from ${T} x order by 1`)).map((r) => String(r.r)),
         );
       const purge = (tenant: string) =>
-        withConn('admin', target, (c) =>
-          c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]),
-        );
+        withConn('admin', target, async (c) => {
+          // erp_admin removes only the rows of a tenant that a deletion holds closed (3002).
+          await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant]);
+          await c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
+        });
       try {
         for (const [tenant, n] of [
           [a, 2],
