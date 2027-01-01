@@ -138,7 +138,9 @@ async function provisioning(planKey: string) {
     seats: 1,
   });
   await api.signup_mark_paid(signup.id);
-  const host = `${subdomain}.example.test`;
+  // Under the domain of every other workspace: the company stays in the database of the run, and the domain
+  // of a workspace is closed to the portal names of all (`portal_domain_request`).
+  const host = `${subdomain}.${process.env.APP_DOMAIN ?? 'erp.test'}`;
   let go!: () => void;
   const told = new Promise<void>((resolve) => {
     go = resolve;
