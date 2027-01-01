@@ -14,7 +14,8 @@
 //   anew for every batch and every slice of the reading back.
 // - A batch whose room rows of other imports may still take waits, a bounded number of times. The count
 //   and the event that goes on are one commit, so a worker that stops loses neither, and that commit
-//   moves the run, so the sweep leaves it alone.
+//   moves the run, so the sweep leaves it alone. That event carries the number of its wait
+//   (`{ runId, wait }`); once the cursor stands at another one it does nothing.
 // - Every end goes through `finishLoad`, and is one commit with the report and the notice.
 import { platformApi } from '@erp/db';
 import type { IntakePlan } from '@erp/intake';
@@ -26,6 +27,7 @@ import {
   atPlace,
   commitTurn,
   foundEarlier,
+  isPast,
   isWritten,
   loadWith,
   nextBatch,
@@ -33,6 +35,7 @@ import {
   Overtaken,
   placeOf,
   rememberEarlier,
+  waitEndedBy,
   waiting,
 } from '../intake/load.ts';
 import { endOfImport, finishLoad, LOAD_WAIT_SECONDS } from '../intake/load-end.ts';
@@ -136,7 +139,7 @@ async function settleBatch(
 async function waitForRoom(ctx: JobContext, at: RunAtWork, now: number): Promise<JobResult> {
   // Those rows are not written then, nor would ours be.
   if (!(await importsOn(ctx))) return endLoad(ctx, at, failed('imports_off'));
-  const wait = nextWait(at.cursor, now);
+  const wait = nextWait(at.cursor, waitEndedBy(ctx.event), now);
   if (wait === 'waits') return;
   return wait === 'over' ? endLoad(ctx, at, failed('stalled')) : commitTurn(ctx, at, waiting(wait));
 }
@@ -180,6 +183,7 @@ async function turn(
 ): Promise<JobResult> {
   const { clock = Date.now, sliceMs = SLICE_MS } = options;
   const started = clock();
+  if (isPast(found.cursor, waitEndedBy(ctx.event))) return;
   const at: RunAtWork = { ...found, run: await takeUp(ctx, found.run) };
   const { cursor, batchImportId } = at;
 
@@ -214,7 +218,7 @@ async function turn(
   return commitTurn(ctx, at, atPlace(writeWith.plan, next));
 }
 
-/** The handler of `intake.load { runId }`, and of the events that end an import; see the file header. */
+/** The handler of `intake.load { runId, wait? }`, and of the events that end an import; see the file header. */
 export const runIntakeLoad = (
   ctx: JobContext,
   options: IntakeLoadOptions = {},

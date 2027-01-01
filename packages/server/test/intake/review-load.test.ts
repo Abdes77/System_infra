@@ -583,11 +583,11 @@ describe('the quota of records', () => {
       ),
     );
     expect(waits).toHaveLength(1);
-    const [event] = await d.sql<{ payload: { runId: string } }>(
+    const [event] = await d.sql<{ payload: { runId: string; wait: number } }>(
       'select payload from tenant.outbox where tenant_id = $1::uuid and id = $2::uuid',
       [d.tenantId, waits[0]?.id],
     );
-    expect(event?.payload).toEqual({ runId: expect.any(String) });
+    expect(event?.payload).toEqual({ runId: expect.any(String), wait: expect.any(Number) });
     await sendEvent(d.tenantId, `job.${LOAD_JOB}`, event?.payload ?? {});
     await d.runJobs();
   }
@@ -731,9 +731,11 @@ describe('the quota of records', () => {
   /** Four rows the store refuses: a name may have 500 characters. */
   const REFUSED = [1, 2, 3, 4].map((n) => `${'long '.repeat(120)}${n}`);
   const FOUR = ['A', 'B', 'C', 'D'];
-  /** One turn of the load at the time `now`, as its job takes it. */
-  const turnAt = (d: Desk, { runId }: Load, now = Date.now()) =>
-    runIntakeLoad(contextOf(LOAD_JOB, d.db, { runId }), { clock: () => now });
+  /** One turn of the load at the time `now`, as its job takes it; by the event that ends wait `wait`. */
+  const turnAt = (d: Desk, { runId }: Load, now = Date.now(), wait?: number) =>
+    runIntakeLoad(contextOf(LOAD_JOB, d.db, wait === undefined ? { runId } : { runId, wait }), {
+      clock: () => now,
+    });
   const WAIT_MS = ROOM_WAIT_SECONDS * 1000;
   const waitedOf = async (d: Desk, { runId }: Load) => {
     const [run] = await d.sql<{ times: number | null; state: string; asked: boolean }>(
@@ -848,6 +850,89 @@ describe('the quota of records', () => {
     await turnAt(d, load, from + 2 * WAIT_MS);
     expect((await waitedOf(d, load))?.times).toBeNull();
     expect(await importsOf(d)).toHaveLength(2);
+  }, 120_000);
+
+  /** A load that began to wait at `from`, beside an import whose four rows nobody writes. */
+  async function waitingFrom(from: number): Promise<{ d: Desk; load: Load }> {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    await waitingImport(d, FOUR);
+    await turnAt(d, load, from);
+    return { d, load };
+  }
+  const HOUR_MS = 3_600_000;
+
+  it('has one row of waits, whenever another event of the load comes', async () => {
+    const from = Date.now() + HOUR_MS;
+    const { d, load } = await waitingFrom(from);
+    await turnAt(d, load, from + WAIT_MS / 2);
+    await turnAt(d, load, from + WAIT_MS - 1);
+    expect((await waitedOf(d, load))?.times).toBe(1);
+    expect(await dueOf(d)).toEqual([from + WAIT_MS]);
+    await holdJobs(d);
+    await turnAt(d, load, from + WAIT_MS, 1);
+    // The same event once more, and one without a number that came late.
+    await turnAt(d, load, from + 2 * WAIT_MS, 1);
+    await turnAt(d, load, from + WAIT_MS + WAIT_MS / 2);
+    expect((await waitedOf(d, load))?.times).toBe(2);
+    expect(await dueOf(d)).toEqual([from + 2 * WAIT_MS]);
+  }, 120_000);
+
+  it.each([-60, -20, 20])(
+    'a wait ends by its event on a worker whose clock is %i seconds off',
+    async (off) => {
+      const from = Date.now() + HOUR_MS;
+      const { d, load } = await waitingFrom(from);
+      await holdJobs(d);
+      const now = from + WAIT_MS + off * 1000;
+      await turnAt(d, load, now, 1);
+      expect((await waitedOf(d, load))?.times).toBe(2);
+      expect(await dueOf(d)).toEqual([now + WAIT_MS]);
+    },
+    120_000,
+  );
+
+  it('a wait from before events had a number ends by its event, and so does one whose event was lost', async () => {
+    const from = Date.now() + HOUR_MS;
+    const { d, load } = await waitingFrom(from);
+    await d.sql(
+      `update tenant.intake_runs set cursor = cursor #- '{waited,named}'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [d.tenantId, load.runId],
+    );
+    await holdJobs(d);
+    // Queued then, and taken by a worker whose clock is a little behind.
+    await turnAt(d, load, from + WAIT_MS - 1000);
+    expect((await waitedOf(d, load))?.times).toBe(2);
+    await holdJobs(d);
+    // The sweep asks a load that stands still, by its run alone.
+    await turnAt(d, load, from + HOUR_MS);
+    expect((await waitedOf(d, load))?.times).toBe(3);
+    expect(await dueOf(d)).toEqual([from + HOUR_MS + WAIT_MS]);
+  }, 120_000);
+
+  it('the event of a wait does nothing once the load went on without it', async () => {
+    const from = Date.now() + HOUR_MS;
+    const { d, load } = await waitingFrom(from);
+    await d.sql(`update tenant.imports set status = 'cancelled' where tenant_id = $1::uuid`, [
+      d.tenantId,
+    ]);
+    await turnAt(d, load, from + 1000);
+    const handed = await importsOf(d);
+    expect(handed).toHaveLength(2);
+    await write(d, String(handed[1]?.id));
+    const run = () =>
+      d.sql(
+        `select cursor, batch_import_id, progress_at from tenant.intake_runs
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [d.tenantId, load.runId],
+      );
+    const before = await run();
+    await turnAt(d, load, from + WAIT_MS, 1);
+    expect(await run()).toEqual(before);
+    await goOn(d, load);
+    expect(await reportOf(d, 'me', load)).toMatchObject({ state: 'done', errorCode: null });
+    expect(await held(d)).toBe(2);
   }, 120_000);
 
   it('is no load that stands still: the sweep neither asks it nor ends it', async () => {

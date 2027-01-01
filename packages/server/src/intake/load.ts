@@ -6,7 +6,7 @@
 // (`VERIFY`), where it stands (`PLACE`), how often it has waited for room (`WAITED`) and the numbers
 // `done` and `total` of `RunView`. Saving
 // replaces the whole cursor, so every turn hands on what it read and changes its own members only.
-import type { JsonObject, TenantReadTx, TenantWriteTx } from '@erp/db';
+import type { Json, JsonObject, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type IntakePlan, loadOrder, type PlanObject } from '@erp/intake';
 import { type JobContext, jobEvent } from '@erp/jobs';
@@ -115,29 +115,55 @@ export const ROOM_WAIT_SECONDS = 30;
  */
 export const ROOM_WAITS_MAX = 40;
 
-/** How often the next batch has waited, and when it last began to, in milliseconds. */
-export type Waited = { times: number; at: number };
+/**
+ * How often the next batch has waited, and when it last began to, in milliseconds. `named`: the event
+ * that ends the wait carries `times` as `wait`; a wait from before events did has it not.
+ */
+export type Waited = { times: number; at: number; named?: true };
 /** The member that holds it. Every commit but that of a wait leaves it out: the load went on. */
 const WAITED = 'waited';
 const waitedOf = (cursor: JsonObject): Waited | null =>
   (cursor[WAITED] as Waited | undefined) ?? null;
 
-/**
- * The next wait of a load whose batch has no room yet; `over` after the last one. `waits`: its last wait
- * is not over, so another event of the load brought this turn, and the one that ends the wait is queued.
- * Half the time is enough for that, because two clocks are never quite the same.
- */
-export function nextWait(cursor: JsonObject, now: number): Waited | 'waits' | 'over' {
-  const last = waitedOf(cursor);
-  if (last === null) return { times: 1, at: now };
-  if (Math.abs(now - last.at) < (ROOM_WAIT_SECONDS * 1000) / 2) return 'waits';
-  return last.times >= ROOM_WAITS_MAX ? 'over' : { times: last.times + 1, at: now };
+/** The number of the wait an event ends; null for every other event of a load. */
+export function waitEndedBy(event: JobContext['event']): number | null {
+  const payload: Json | undefined = event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  return typeof payload.wait === 'number' ? payload.wait : null;
 }
 
-/** The turn of a load that waits: nothing but that, and when it goes on. */
+/**
+ * Whether the wait an event ends is over already: whatever ended it has queued what goes on, so a turn
+ * of this event would be a second one beside that.
+ */
+export const isPast = (cursor: JsonObject, wait: number | null): boolean =>
+  wait !== null && waitedOf(cursor)?.times !== wait;
+
+/**
+ * The next wait of a load whose batch has no room yet; `over` after the last one. `wait` is the number
+ * the event of this turn carries: it ends that wait whatever the clocks say, for the event was due by
+ * the database's and `now` is the worker's. `waits`: an event without a number came before the time, and
+ * the one that ends the wait is queued. Once the time is there it goes on too, since the sweep asks with
+ * such an event when the other was dropped; of a wait that is not `named` after half the time, because
+ * then the clocks are all there is.
+ */
+export function nextWait(
+  cursor: JsonObject,
+  wait: number | null,
+  now: number,
+): Waited | 'waits' | 'over' {
+  const last = waitedOf(cursor);
+  if (last === null) return { times: 1, at: now, named: true };
+  const least = ROOM_WAIT_SECONDS * 1000 * (last.named ? 1 : 0.5);
+  if (wait !== last.times && Math.abs(now - last.at) < least) return 'waits';
+  if (last.times >= ROOM_WAITS_MAX) return 'over';
+  return { times: last.times + 1, at: now, named: true };
+}
+
+/** The turn of a load that waits: nothing but that, and the event that ends the wait. */
 export const waiting = (waited: Waited): Turn => ({
   ...{ phase: 'write', members: { [WAITED]: waited } },
-  goesOnAt: new Date(waited.at + ROOM_WAIT_SECONDS * 1000),
+  goesOn: { at: new Date(waited.at + ROOM_WAIT_SECONDS * 1000), wait: waited.times },
 });
 
 // ---------- the commit of a turn ----------
@@ -237,8 +263,8 @@ export type Turn = {
   phase: 'write' | 'verify';
   members: JsonObject;
   batch?: Batch | null;
-  /** When a load without lines goes on; at once when it is left out. */
-  goesOnAt?: Date;
+  /** When a load without lines goes on, and the wait that ends then; at once when it is left out. */
+  goesOn?: { at: Date; wait: number };
 };
 export function atPlace(plan: IntakePlan, { place, batch }: NextBatch): Turn {
   const members = { [PLACE]: place };
@@ -254,7 +280,7 @@ export function atPlace(plan: IntakePlan, { place, batch }: NextBatch): Turn {
 export async function commitTurn(
   ctx: JobContext,
   at: RunAtWork,
-  { phase, members, batch, goesOnAt }: Turn,
+  { phase, members, batch, goesOn }: Turn,
 ): Promise<void> {
   const ids = { projectId: at.run.projectId, runId: at.run.id };
   const { [WAITED]: _, ...before } = at.cursor;
@@ -285,7 +311,11 @@ export async function commitTurn(
     events: ({ importId }) => [
       runChanged(ids.projectId, ids.runId, 'running'),
       ...(importId === null
-        ? [jobEvent(LOAD_JOB, { runId: ids.runId }, goesOnAt && { runAt: goesOnAt })]
+        ? [
+            goesOn
+              ? jobEvent(LOAD_JOB, { runId: ids.runId, wait: goesOn.wait }, { runAt: goesOn.at })
+              : jobEvent(LOAD_JOB, { runId: ids.runId }),
+          ]
         : []),
     ],
   });
