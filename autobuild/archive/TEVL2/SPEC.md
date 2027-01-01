@@ -1,8 +1,8 @@
 # Spec of track TEVL2: evaluation set of the inbox AI
 
 Part 37 (owner, 10 December 2026, "recycle as much as possible…"). Design:
-`docs/design/part-37.md` (M5); port list and overlaps: `autobuild/designs/modules-cs.md`. Step ids
-`TEVL2S01` to `TEVL2S06`. No migration. Branch `claude/final-build-tevl2`. Suggested priority 4.
+`docs/design/part-37.md` (M5); port list and overlaps: `autobuild/designs/modules-cs.md`. The steps:
+`autobuild/plan.json`. No migration. Branch `claude/final-build-tevl2`. Suggested priority 4.
 
 Needs: TEVL (`@erp/ai-evals`) and TINB4 (the inbox reply engine of TINB3 and the lead assessment
 of TINB4). Neither is merged today. Port source (rule 15): `packages/evals/src/fixtures/
@@ -55,16 +55,8 @@ None.
 
 ## Step outline
 
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TEVL2S01 | Bot port | build | `bot.ts`; tests. Proven by the tests | opus, high | opus, medium | Q37.115 |
-| TEVL2S02 | Fixtures | build | Ported world; 30 scenarios. Proven by `pnpm test packages/server/test/inbox-eval` | opus, medium | opus, medium | Q37.116 |
-| TEVL2S03 | Command | build | `tools/ai-eval/inbox.mjs`, `package.json` script; results; baseline. Proven by a stand-in run | opus, medium | opus, medium | Q37.117 |
-| TEVL2S04 | In CI | build | The stand-in run in `pnpm test` (KE3). Proven by `pnpm test` | sonnet, high | opus, medium | Q37.118 |
-| TEVL2S05 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest --strict`; KE3; `e2e` untouched | opus, medium | opus, medium | all |
-| TEVL2S06 | Documents | docs | `docs/HOWTO.md` ("Run the inbox evaluation"), `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `THIRD_PARTY.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q37.119 |
-
-Order: as listed.
+The steps, their order, models, reviews and checks are in `autobuild/plan.json`, their briefs in
+`autobuild/steps/`.
 
 ## From TEVL's close (18 December 2026)
 

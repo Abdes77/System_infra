@@ -49,7 +49,7 @@ import { inboxText } from '../../text.ts';
 import type { NotAFitCategory, TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
 import { GUARD_CODES, type GuardCode, guardReply } from '../guard/guard.ts';
 import { historyItem } from '../history.ts';
-import { InboxAiLimitError, inboxModelTurn } from '../model.ts';
+import { InboxAiLimitError, InboxAiPausedError, inboxModelTurn } from '../model.ts';
 import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation, type TurnSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
@@ -552,7 +552,7 @@ export interface TurnRun {
  * one model turn with the kept tools and the providers', then the guard: `no_reply` is `silent`;
  * `after_hours_message` the after-hours message; a failed guard hands over with its codes (in `auto`
  * mode with the catalog's notice to the customer), after what the turn's tools did is taken back;
- * past the AI limit `limit`, the messages left unanswered. Any other failure of the model call, and
+ * past the AI limit, or for an account that does not pay, `limit`, the messages left unanswered. Any other failure of the model call, and
  * an unexpected one of a provider's tool, is thrown. `reach`: the job's connection and the features of
  * the runtime row the run read.
  *
@@ -655,6 +655,9 @@ export async function decideTurn(
       advance: false,
       cannotAnswer: cause,
     });
+    if (error instanceof InboxAiPausedError) {
+      return unanswered('account', fixed ?? plainDecision('limit', { promptVersion }));
+    }
     if (error instanceof InboxAiLimitError) {
       return unanswered('limit', fixed ?? plainDecision('limit', { promptVersion }));
     }

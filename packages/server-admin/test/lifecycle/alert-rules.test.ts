@@ -467,8 +467,8 @@ describe('the rules of the data lifecycle', () => {
     // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
-    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
-    // figures of track TAB2, the foreign advertising account of track TADH and the two of the
+    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the
+    // staff without an authenticator (keeper repairs 16), the missing figures of track TAB2, the foreign advertising account of track TADH and the two of the
     // advertising money (track TADY).
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
@@ -477,7 +477,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(28);
+    expect(report?.units).toBe(29);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
