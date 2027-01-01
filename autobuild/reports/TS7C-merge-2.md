@@ -1,6 +1,6 @@
 # TS7C merge 2: independent review of the merge of main 20ffb9115 and its repairs
 
-Model: claude-fable-5-2 (Fable 5.2), a session that did not see the work
+Model: Fable, a session that did not see the work
 Head reviewed: 886bdce9ca4fd8712523472c394b621acac27177
 
 Merges reviewed:
