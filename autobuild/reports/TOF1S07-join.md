@@ -85,3 +85,7 @@ Taken in after the review (TOF1's first half is in it). Five files met, all of t
 ## Main 19a0e5aa2d and 5a021f0f7d
 
 Taken in after TOF1S08b (TUI26's first part; TWS1, the websites). One file of code met: `packages/db/src/platform-api.ts`. Main gave every call its time limit and the counts of strangers their share of the pool; the one transaction of this track (a signup is provisioned with its offer's lock) goes through main's new way too. `tenancy.md` keeps this track's three rows of offers beside main's `provision_tenant`, whose new body (4502) is that of 3111 with one check more. Four hashes of `tenancy.md` were recorded anew as before.
+
+## TOF1S09a (16fe832ac9)
+
+Joined after that. Git found no conflict in code; `typecheck` found one place where the two sides meet: S09a asks whoever works out what a company may use for the seats it bought (`AllowanceOf`), and main's websites gave two values. `siteAllowance` hands the seats on; the workspace's own question (`procedures/sites.ts`) is about features alone and gives none. In `docs/HUMAN_TODO.md` two items had the number 7.TOF1-2: S09a's is 7.TOF1-3.
