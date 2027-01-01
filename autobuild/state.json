@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
@@ -178,5 +178,6 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z"
+  "runner_started_at": "2026-12-31T21:56:13Z",
+  "reason": "remove 22 step files of TUI02 that the guard put back"
 }
