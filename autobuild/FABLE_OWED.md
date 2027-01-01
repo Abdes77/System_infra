@@ -746,4 +746,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
-| TUP1 | TUP1S09 (review) | the independent review of the whole track by an agent that wrote none of it: the whole range from the first step to the last, the walls between tenants and between two members of one tenant, what a layer can bring in or hide for whoever writes it, what is told to an admin, a colleague or staff, the attack rows 2, 4, 5 and 7 with two new cases each, and 22 planted faults (`autobuild/reports/TUP1S09.md`) | git log --oneline --grep '^TUP1S' |
+| TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
