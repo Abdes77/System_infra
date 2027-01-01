@@ -5,7 +5,7 @@
 import { performance } from 'node:perf_hooks';
 import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
-import { insertRawRecords } from '../../packages/records/src/testing.ts';
+import { insertRawRecords, testRecordTable } from '../../packages/records/src/testing.ts';
 import { publishedSchema } from '../../packages/server/src/binding/by-keys.ts';
 import { liveRecordsOf } from '../../packages/server/src/limits/record-count.ts';
 import { testApp } from '../../packages/server/src/testing.ts';
@@ -103,7 +103,7 @@ async function count() {
   const large = await crmWorkspace();
   await fillTo(large, KOF2_RECORDS);
   await getTenantDb(large.tenantId).read((tx) => tx.query('select 1'));
-  await withConn('migrator', 'tenant', (c) => c.query('analyze tenant.records_v2'));
+  await withConn('migrator', 'tenant', (c) => c.query(`analyze ${testRecordTable()}`));
   const live = liveRecordsOf(large.tenantId);
   let counted = 0;
   const countMs: number[] = [];
