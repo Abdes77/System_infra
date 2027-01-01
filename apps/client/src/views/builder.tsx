@@ -10,7 +10,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { errorCode, meQuery, previewApi, previewApiFor, queryClient } from '../api';
 import { type OwnWork, ownWork } from '../own-api';
 import { pageChunk } from '../page-chunk';
-import { canOpenBuilder } from './builder-access';
+import { canOpenBuilder } from './can-open-builder';
 import { NotFound } from './not-found';
 import { registry } from './shell';
 

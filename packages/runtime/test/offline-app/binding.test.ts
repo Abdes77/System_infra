@@ -6,7 +6,14 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOwner, isFresh, leaveTo } from '../../src/data/cache.ts';
-import { computedKey, ME_KEY, plansKey, recordKey, typeKey } from '../../src/data/keys.ts';
+import {
+  calculationKey,
+  computedKey,
+  ME_KEY,
+  plansKey,
+  recordKey,
+  typeKey,
+} from '../../src/data/keys.ts';
 import { openDeviceStore, wipeAllDeviceCopies } from '../../src/device/store.ts';
 import {
   type Connection,
@@ -802,9 +809,11 @@ describe('what a send comes to', () => {
     const b = await openTab('b');
     const own = computedKey('ten', TYPE_ID, ['r1']);
     const other = computedKey('ten', 'another-type', ['x']);
+    // The figures of an invoice are worked out of the same records.
+    const figures = calculationKey('ten', 'i1');
     const plans = plansKey('ten', 1);
     for (const { client } of [a, b]) {
-      for (const key of [own, other]) client.setQueryData(key, {});
+      for (const key of [own, other, figures]) client.setQueryData(key, {});
       client.setQueryData(plans, { types: {} });
     }
     const old = (client: QueryClient, key: readonly unknown[]) =>
@@ -812,11 +821,16 @@ describe('what a send comes to', () => {
     for (const tab of [a, b]) tab.connection.set('offline');
     await ended(b.submit(update('r1', 1, { a: 'new' })));
     // Nothing landed yet, so nothing on the server changed.
-    for (const { client } of [a, b]) expect(old(client, own)).toBe(false);
+    for (const { client } of [a, b]) {
+      expect([own, figures].map((key) => old(client, key))).toEqual([false, false]);
+    }
     for (const tab of [a, b]) tab.connection.set('online');
     await until(() => old(b.client, own) === true, 'b reads the computed values again');
     for (const { client } of [a, b]) {
-      expect([own, other, plans].map((key) => old(client, key))).toEqual([true, true, false]);
+      expect([own, other, figures, plans].map((key) => old(client, key))).toEqual([
+        ...[true, true, true],
+        false,
+      ]);
     }
   });
 

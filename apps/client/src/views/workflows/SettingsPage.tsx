@@ -35,7 +35,7 @@ import { api, errorCode, meQuery, queryClient } from '../../api';
 import { type OwnWork, ownWork, sameUser } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
-import { canOpenBuilder } from '../builder-access';
+import { canOpenBuilder } from '../can-open-builder';
 import { NotFound } from '../not-found';
 import { pageAllowed, workflowsPage } from '../settings/data-in-access';
 import { PageFrame, PageStateView } from '../settings/parts/PageFrame';

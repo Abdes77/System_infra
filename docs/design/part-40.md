@@ -797,7 +797,7 @@ interface TargetField {
   key: string; labels: string[];           // every language's label
   type: 'text' | 'longText' | 'number' | 'money' | 'date' | 'dateTime' | 'boolean' | 'choice'
     | 'multiChoice' | 'reference' | 'user' | 'email' | 'phone' | 'url'
-    | 'multiReference' | 'attachment' | 'orgUnit';
+    | 'multiReference' | 'attachment' | 'orgUnit' | 'legalEntity';
   required: boolean; writable: boolean;     // false: computed, numbered or read-only for the caller
   indexed: boolean;
   options?: { id: string; labels: string[] }[];
@@ -894,7 +894,7 @@ fill which field type: `text` and `name_part` fill `text` and `longText`; `email
 and `text`; `phone` fills `phone` and `text`; `url` fills `url` and `text`; `number`, `money`,
 `date`, `boolean`, `choice`, `multiChoice` fill the type of their name; `dateTime` fills
 `dateTime`; `reference` fills `reference`; `user` fills `user` and `ownerId`. No transform fills
-`multiReference`, `attachment` or `orgUnit` in version 1; files have a part of their own in the plan,
+`multiReference`, `attachment`, `orgUnit` or `legalEntity` in version 1; files have a part of their own in the plan,
 the optional `files`, which TIMPF adds (settings design, 4.2). TIMPD2 adds two optional members,
 `also` on a field match and `wins` on a field (changes design, D2 and D5); `version` stays 1. From
 TIMPD2 on, the server ignores `match_field_not_indexed`; a browser may show it as a hint.

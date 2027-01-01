@@ -282,8 +282,14 @@ describe('setRecordOwner on documents', () => {
       // Not the owner: nothing is told of the state.
       const other = { ...deps, actor: { ...actor, userId: newId() } };
       expect(await answerOf(setRecordOwner(other, type.id, row, wrong))).toBe('ForbiddenError');
-      expect(await answerOf(setRecordOwner(deps, type.id, row, wrong))).toEqual([
+      // The state is told of the stored version alone, and then before the input is judged.
+      const right = { ...wrong, expectedVersion: 1 };
+      expect(await answerOf(setRecordOwner(deps, type.id, row, right))).toEqual([
         { path: 'id', code: 'document_posted' },
+      ]);
+      expect(await answerOf(setRecordOwner(deps, type.id, row, wrong))).toEqual([
+        { path: 'expectedVersion', code: 'out_of_range' },
+        { path: 'ownerId', code: 'invalid_id' },
       ]);
     }
     // Nor to the owner of a line whose document they cannot read.

@@ -111,6 +111,7 @@ const KEYS = [
   'assistant.autosave',
   'lifecycle.auto_delete',
   'finance.periods',
+  'invoicing.core',
   'assistant.voice',
   'intake.monday',
   'intake.documents',

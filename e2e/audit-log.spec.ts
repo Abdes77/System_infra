@@ -244,6 +244,7 @@ test('who did what: filters, pages, details and the file', async ({ page, browse
   await top.getByRole('button', { name: /^Details/ }).click();
   const changes = main.getByRole('table', { name: 'Changes' });
   await expect(changes.getByRole('row').filter({ hasText: 'Phone' })).toContainText(phone);
+  const own = (await top.getAttribute('data-audit')) ?? '';
   await picture(page, 'audit-log');
 
   // --- The file of the day holds the row.
@@ -279,6 +280,8 @@ test('who did what: filters, pages, details and the file', async ({ page, browse
         { timeout: 45_000 },
       )
       .toBe(1);
+    // The same row whose details named the phone above.
+    await expect(rowsOf(hidden).first()).toHaveAttribute('data-audit', own);
     await rowsOf(hidden)
       .first()
       .getByRole('button', { name: /^Details/ })
