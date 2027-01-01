@@ -2,10 +2,14 @@
 // `parts.form` on a page: what it asks, what it sends, where a refusal stands, what stays, and where
 // the focus goes.
 import { readFileSync } from 'node:fs';
+import { I18nextProvider } from '@erp/i18n';
 import type { CatalogueOperation } from '@erp/module-registry/catalogue';
-import { act } from 'react';
+import { act, type ReactNode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearRuntimeCache } from '../../src/data/cache.ts';
+import { clearRuntimeCache, type OwnCache } from '../../src/data/cache.ts';
+import type { FormLink } from '../../src/data/modules-run.ts';
+import { askForm } from '../../src/render/OperationForm.tsx';
 import { WINDOW_CLASS } from '../../src/render/window-class.ts';
 import { deferred, FakeApiError } from '../data/helpers.tsx';
 import { button, click, i18n, settle } from '../render/helpers.tsx';
@@ -435,9 +439,46 @@ describe('a refusal', () => {
     expect(input('email').value).toBe('a@b.test');
   });
 
+  it('says all that is refused of one arg, each once', async () => {
+    const call = callOf(() => {
+      throw refused([
+        { path: 'roleIds.0', code: 'role' },
+        { path: 'roleIds.1', code: 'role' },
+        { path: 'roleIds', code: 'taken' },
+      ]);
+    });
+    await draw(ENTRY, { args: { email: 'a@b.test', note: '' } }, call);
+    await open();
+    await send();
+    await until(() =>
+      expect(refusalAt('roleIds')).toBe('Not a role you may give. This address is taken.'),
+    );
+  });
+
+  it("of the contract's own schema (`BAD_REQUEST`, paths as lists) stands at its field", async () => {
+    const call = callOf(() => {
+      const issues = [
+        { path: ['email'], code: 'too_big', message: 'server words' },
+        { path: ['note'], code: 'taken' },
+      ];
+      throw Object.assign(new FakeApiError('BAD_REQUEST', { issues }), { status: 400 });
+    });
+    await draw(ENTRY, { args: { note: 'bound', roleIds: [] } }, call);
+    await open();
+    await type(input('email'), 'long');
+    await send();
+    await until(() => expect(refusalAt('email')).toBe('Something in it is not right.'));
+    expect(document.activeElement).toBe(input('email'));
+    expect(form()?.querySelector('[data-slot="alert"]')?.textContent).toBe(
+      'This address is taken.',
+    );
+    expect(form()?.textContent).not.toContain('server words');
+  });
+
   it.each([
     ['FORBIDDEN', TEXT.forbidden],
     ['CONFLICT', TEXT.conflict],
+    ['BAD_REQUEST', TEXT.generic],
     ['QUOTA_EXCEEDED', TEXT.generic],
     ['SOMETHING_NEW', TEXT.generic],
   ])('of any other kind (%s) stands above the button, and the form stays', async (code, words) => {
@@ -576,6 +617,59 @@ describe('closing', () => {
     await expect(outcome).resolves.toEqual({ status: 'cancelled' });
     await closed();
     expect(call).not.toHaveBeenCalled();
+  });
+
+  it('keeps the place in the form when a press outside took the focus before it asked', async () => {
+    await draw(entryOf({ first: text(), line: text() }));
+    await open();
+    await type(input('line'), 'precious');
+    await act(async () => input('line').blur());
+    expect(document.activeElement).toBe(document.body);
+    await pressEscape();
+    await click(button('Keep editing'));
+    await until(() => expect(dialogs()).toHaveLength(1));
+    await until(() => expect(document.activeElement).toBe(input('line')));
+  });
+
+  it('a refusal that comes when the form was taken away with its page ends the run', async () => {
+    const answer = deferred<null>();
+    const call = callOf(() => answer.promise);
+    await draw(entryOf(FIELDS), {}, call);
+    const { outcome } = await running();
+    await send();
+    await until(() => expect(call).toHaveBeenCalledTimes(1));
+    await drawn?.app.unmount();
+    drawn = undefined;
+    await settle();
+    answer.reject(new FakeApiError('FORBIDDEN'));
+    await expect(outcome).resolves.toEqual({ status: 'cancelled' });
+  });
+
+  it('a form that follows another at once begins with nothing of it', async () => {
+    const entry = entryOf(FIELDS);
+    let show: (window: ReactNode) => void = () => {};
+    const Place = () => {
+      const [window, setWindow] = useState<ReactNode>(null);
+      show = setWindow;
+      return <I18nextProvider i18n={i18n}>{window}</I18nextProvider>;
+    };
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<Place />));
+    const own = { mine: () => true } as OwnCache;
+    const ask = (link: FormLink) =>
+      askForm({ entry, names: ['line'], values: {}, link }, own, show, () => {});
+    const first: FormLink = {};
+    await act(async () => void ask(first));
+    await type(input('line'), 'of the first');
+    const second: FormLink = {};
+    await act(async () => {
+      void first.stays?.close();
+      void ask(second);
+    });
+    expect(input('line').value).toBe('');
+    await act(async () => void second.stays?.close());
+    await closed();
+    await act(async () => root.unmount());
   });
 
   it('puts the focus on the first field, and back on the button that opened it', async () => {

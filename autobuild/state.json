@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:34:39Z",
   "runner": "01LiNex1WmAu8m9hdkFLgaRt",
   "lean": true,
-  "current": {
-    "id": "TBLK3S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "daf8097dd641ea9e1fe94be89de319b7305798ac",
-    "issued": false,
-    "issued_at": "2027-01-01T09:23:04Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "f8c32acd00c5dbb4bc523ff55114c809d65b8e79"
-  },
+  "current": null,
   "steps": {
     "TBLK3S01": {
       "status": "done",
@@ -41,8 +31,12 @@
       "review": "applied"
     },
     "TBLK3S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:06:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TBLK3S04": {
       "status": "todo",
@@ -107,5 +101,6 @@
     "TBLK3S13"
   ],
   "watchdog": "trig_01PLaGBskRR6xAHwDy1oLxtF",
-  "runner_started_at": "2026-12-31T22:34:42Z"
+  "runner_started_at": "2026-12-31T22:34:42Z",
+  "reason": "publish S03"
 }

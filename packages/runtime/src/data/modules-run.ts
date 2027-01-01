@@ -326,24 +326,34 @@ export async function runOperation(press: Press, around: RunAround): Promise<Ope
     return i18n.t(key, values ?? {});
   };
 
-  /** What a refusal says at a form: an issue at the arg its path starts with, when that was asked. */
+  /**
+   * What a refusal says at a form: an issue at the arg its path starts with, when that was asked. What
+   * the contract's own schema refuses (a text that is too long) comes as `BAD_REQUEST` with each path
+   * as a list: read as the `VALIDATION` it is.
+   */
   const refusalOf = (
     entry: CatalogueOperation,
     error: unknown,
     names: readonly string[],
   ): FormRefusal => {
-    const { code, data } = error as { code?: unknown; data?: object };
-    const args: Record<string, string> = {};
+    const { code: given, data } = error as { code?: unknown; data?: object };
+    const code = given === 'BAD_REQUEST' ? 'VALIDATION' : given;
+    const args = new Map<string, Set<string>>();
     const other = new Set<string>();
-    const issues = issuesOf(error);
+    const issues = issuesOf({ code, data });
     for (const issue of issues) {
       const text = wordsOf(entry, { code, data: { ...data, issues: [issue] } });
-      const name = typeof issue.path === 'string' ? (issue.path.split('.')[0] as string) : '';
-      if (names.includes(name)) args[name] ??= text;
-      else other.add(text);
+      const path: unknown = issue.path;
+      const first = Array.isArray(path) ? path[0] : typeof path === 'string' && path.split('.')[0];
+      const name = names.find((one) => one === first);
+      if (name === undefined) other.add(text);
+      else args.set(name, (args.get(name) ?? new Set()).add(text));
     }
     if (issues.length === 0) other.add(wordsOf(entry, error));
-    return { args, other: [...other] };
+    return {
+      args: Object.fromEntries([...args].map(([name, texts]) => [name, [...texts].join(' ')])),
+      other: [...other],
+    };
   };
 
   const readAgain = ({ refresh }: CatalogueOperation) => {

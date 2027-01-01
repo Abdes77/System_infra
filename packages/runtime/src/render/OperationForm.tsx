@@ -156,7 +156,10 @@ export function OperationForm(props: OperationFormProps) {
   const [asking, setAsking] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  /** Where the person was when asked about leaving. */
+  /**
+   * Where the person is in the form. Noted as it happens: a press outside has already taken the focus
+   * from the page when the question about leaving opens.
+   */
   const place = useRef<HTMLElement | null>(null);
 
   /** To the first of the args that was refused. */
@@ -190,7 +193,6 @@ export function OperationForm(props: OperationFormProps) {
   const close = () => {
     if (busy) return;
     if (!dirty.current) return props.onClose();
-    place.current = document.activeElement as HTMLElement | null;
     setAsking(true);
   };
 
@@ -238,6 +240,9 @@ export function OperationForm(props: OperationFormProps) {
           data-slot="operation-form"
           {...(help === undefined ? { 'aria-describedby': undefined } : {})}
           onCloseAutoFocus={props.onCloseAutoFocus}
+          onFocus={(event) => {
+            if (event.currentTarget.contains(event.target)) place.current = event.target;
+          }}
         >
           <DialogHeader>
             <DialogTitle>{t(labelKey)}</DialogTitle>
@@ -369,6 +374,8 @@ function Watched({ gone, children }: { gone(): void; children: ReactNode }) {
 
 /** The forms that are open, each by the place it is drawn in: one for a person at a time. */
 const forms = new Map<(window: ReactNode) => void, { own: OwnCache; drop(): void }>();
+/** Counts the forms: each is drawn anew, so that none begins with what was typed in the one before. */
+let count = 0;
 onClientLeft(() => {
   for (const { own, drop } of [...forms.values()]) if (!own.mine()) drop();
 });
@@ -401,6 +408,7 @@ export function askForm(
   let problems: FormRefusal | undefined;
   let busy = false;
   let closed: Promise<void> | undefined;
+  const nth = ++count;
 
   const settle = (given: Values | null) => {
     const to = answer;
@@ -428,7 +436,13 @@ export function askForm(
   const draw = () =>
     show(
       <Watched
+        key={nth}
         gone={() => {
+          // Taken away with what it was drawn in: nobody can be told a refusal there any more.
+          if (!closed) {
+            closed = Promise.resolve();
+            forms.delete(show);
+          }
           settle(null);
           gone();
         }}
