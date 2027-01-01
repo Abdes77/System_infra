@@ -1,7 +1,8 @@
 -- An offer after a plan that has ended (track TOF3, step TOF3S09; requirement Q42.306, autobuild/SPEC.md).
 -- Additive. A company whose plan ended can go on with the offer its plan names (`plans.next_family`, 4247). It is
 -- then open with what the offer gives, has no end and no day of deletion, until it buys again. Nobody comes onto
--- such an offer by themselves, and for every other company every column of every function is what it was.
+-- such an offer by themselves, and for every other company every column of every function is what it was. One thing
+-- is new for all: a company counts once per family of offers, so one that comes back to an offer takes no second place.
 --
 -- THE RULE, WITHOUT A CLOCK (`platform.offer_after_plan`). When the offer is taken the ids of the company's
 -- subscriptions are stored (`tenant_billing.left_subscriptions`, 4247). It is on the offer while each subscription it
@@ -14,8 +15,8 @@
 -- counts towards a deletion.
 --
 -- The bodies replaced, each from its newest version: `billing_state` and `meter_note` (5998), `tenant_take_offer`
--- (4242), `tenant_next_offer` (4248), `tenant_held_line` (4245). `workspace_end` is not copied but asked: whatever body stands when this
--- file runs goes on answering as `platform.workspace_end_by_plan`, so nothing that was repaired in it is lost.
+-- (4242), `tenant_next_offer` (4248), `tenant_held_line` (4245). `workspace_end` is not copied but asked: whatever
+-- body stands when this file runs goes on answering as `platform.workspace_end_by_plan`, so nothing that was repaired in it is lost.
 -- WHOEVER CHANGES IT LATER, or brings an older file to a database that has this one, replaces
 -- `platform.workspace_end_by_plan` and not `platform_api.workspace_end`: that would take this file's case away, and a
 -- company on such an offer would count as gone. 6009 replaces the second and has to come first, everywhere.

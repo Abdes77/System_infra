@@ -17,3 +17,18 @@ Done on 1 January 2027 by an agent that did not see the work, at high effort: th
 | NOTE 3 | Staff's page on a subscription's end does not say that the company is on the offer | S10 |
 | NOTE 4 | Open places of the report | Filled with the gate |
 | NOTE 5 | Cases that were missing | Added |
+
+## Second look, at `9b35c80462`
+
+By the same reviewer. No must in the code: the repairs hold. Checked anew with its own cases through the webhook, the meter across a month, eight companies asking at once for three places, a database with `6009` and then `6190`, and ten connections for 40 seconds without a deadlock.
+
+| | Finding | What was done |
+|---|---|---|
+| SHOULD 1 | That `6009` comes before `6190` is held by words on a live database | Asked of the chain: this step joins `main` only after `6009`; the case in the tests stays |
+| SHOULD 2 | The report had open places | Filled with the gate |
+| NOTE 3 | Money, small: a case of several events that never arrive | Left, on the reviewer's advice; told to the chain |
+| NOTE 4 | Money, small, older than this step | Left; told to the chain |
+| NOTE 5 | The file's head said that nothing changes for others, but the count per family does | In the head |
+| NOTE 6 | No `4246` is on any branch yet, so the fit with it was not looked at | For the session that writes it |
+
+Not looked at: Stripe itself, a hosted database, browser suites, this branch joined with `main`.
