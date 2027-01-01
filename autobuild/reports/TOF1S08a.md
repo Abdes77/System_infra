@@ -16,7 +16,16 @@ On `/trials` staff make and change any offer without a developer: with an end or
 
 ## Runs
 
-RUNS
+On `af84464baa`, 1 January 2027, one after another:
+
+| Run | Result |
+|---|---|
+| `pnpm test apps/` | exit 0, 233 files, 7,326 tests |
+| `pnpm test packages/{i18n,ui,blocks,blocks-staff,builder,runtime,site}/` | exit 0, 570 files, 12,920 tests |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `pnpm test:e2e e2e/admin/plans-offers.spec.ts e2e/admin/plans-billing.spec.ts` | exit 0 |
+
+**Not run:** a whole `pnpm verify`, the other browser suites.
 
 Whole run: owed until TOF1S08b
 
