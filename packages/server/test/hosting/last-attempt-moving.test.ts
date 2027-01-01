@@ -754,15 +754,12 @@ describe.each(KINDS)('$job, $what', (kind) => {
     return null;
   }
 
-  it.each(FIRST_STEPS)(
-    'waits and is done once, refused at step %i or the next',
-    async (first) => {
-      const wrong: (string | null)[] = [];
-      for (let at = first; at < first + STEPS && !over; at += 1) wrong.push(await wrongAt(at));
-      expect(wrong.filter((text) => text !== null)).toEqual([]);
-      expect(reported).not.toHaveBeenCalled();
-    },
-  );
+  it.each(FIRST_STEPS)('waits and is done once, refused at step %i or the next', async (first) => {
+    const wrong: (string | null)[] = [];
+    for (let at = first; at < first + STEPS && !over; at += 1) wrong.push(await wrongAt(at));
+    expect(wrong.filter((text) => text !== null)).toEqual([]);
+    expect(reported).not.toHaveBeenCalled();
+  });
   it('was refused at every step it has', () => {
     expect(over).toBe(true);
     expect(waited).toBeGreaterThan(1);

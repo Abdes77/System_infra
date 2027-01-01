@@ -125,7 +125,7 @@ Nothing here is generic: the work is the platform's own engine, guards and tests
 
 ## Repairs of the review
 
-The review approved the step with four SHOULD items. Each was checked by reading before its repair, and all four hold. **Not run yet:** the databases were in use, so no test, typecheck, lint, format or
+The review approved the step with four SHOULD items. Each was checked by reading before its repair, and all four hold. They were run later, see "The joined tree". When they were written: the databases were in use, so no test, typecheck, lint, format or
 check was run on these repairs. Only the scan of S1 was called, in plain node without a test runner: the list agrees with the 4,204 source files, and every row counts as written.
 
 | Item | Repair | Test |
@@ -142,3 +142,20 @@ check was run on these repairs. Only the scan of S1 was called, in plain node wi
 - **S1, what stays:** the scan does not see an address or a role that another file hands over, nor whether each write of a guarded file is inside the guard. The head of the test says so.
 - `packages/db/src/copy/window.ts` and `move.ts` changed after the reading at 1,000,000 records: one lock statement before the window and the order of the hooks, nothing in the copy or the comparison. The brief asks for that reading after the last
   change there, so it has to be taken again.
+
+## The joined tree
+
+Both parts with their repairs, and main up to 76bcacd23a (reports `TS6D-merge-main-8.md`, `-9.md`). Main's `packages/db/src/repair-5984.ts` takes the migration lock through `withMigrationLock`.
+
+| Item | Result |
+| --- | --- |
+| repairs of 14b, migrations | `pnpm test packages/db/test/migrate packages/db/test/copy/window.test.ts`: exit 0, 13 files, 153 tests |
+| whole suite in parts, slow lifecycle suites, contracts, K1 | `TS6D-merge-main-9.md` |
+| K1 again on 1bc44a173a | `pnpm kpi:k1 --gate --log`: exit 0 |
+| the move again, 1,000,000 records, on 1bc44a173a | `KDB_STEP=TS6DS14 pnpm kpi:move --gate --log`: exit 0 |
+| KDB5 | 0 differing of 9,037,667 rows; other tenants 0 of 422; 17,381 stored writes, 0 lost, 0 wrong; 247 refused, 0 there |
+| KDB6 | read-only for 41.2 s of at most 300 s |
+| KDB7 | 0 failed of 39,106 requests of the others; inside the window median 14 ms, slowest 302 ms of 1,652 answers; moving tenant 0 of 13,688 reads and 0 of 5,866 writes failed |
+| red without its guard | take-over of a deletion at its line (2 rows), a late row handed on twice, the second question of the drop of a month: each exit 1, as wanted |
+
+GitHub's run 53061867617 on 1bc44a173a: 11 of 13 test, static and browser jobs green, two red by the time limit of three cases. Cause, and what was done: `autobuild/FINDINGS.md`, TS6D-F4.
