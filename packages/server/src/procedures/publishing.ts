@@ -110,6 +110,45 @@ export async function rolesStillHeld(
   return new Set(rows.map((r) => r.id));
 }
 
+/**
+ * The sets of two roles or more that somebody other than the member `except` has together: each
+ * member's and each portal user's, the default roles of each sign-on connection, and every two roles
+ * of the map of the directory's groups, of which a person gets those of their own groups. An API key
+ * and a webhook endpoint have one role.
+ */
+export async function rolesHeldTogether(
+  tx: PublishCheckTx,
+  except: string | null,
+): Promise<string[][]> {
+  const rows = await tx.query<{ role_ids: string[]; mapped: boolean }>(
+    `select distinct s.role_ids, false as mapped from (
+       select array_agg(u.role_id::text order by u.role_id) as role_ids from tenant.user_roles u
+        where u.tenant_id = $1::uuid and ($2::uuid is null or u.user_id <> $2::uuid)
+        group by u.user_id having count(*) > 1
+       union all
+       select p.role_ids::text[] from tenant.portal_users p
+        where p.tenant_id = $1::uuid and cardinality(p.role_ids) > 1
+       union all
+       select c.default_role_ids::text[] from tenant.sso_connections c
+        where c.tenant_id = $1::uuid and cardinality(c.default_role_ids) > 1) s
+     union all
+     select array_agg(distinct m.target_id::text), true from tenant.directory_group_map m
+      where m.tenant_id = $1::uuid and m.target_kind = 'role' having count(*) > 0`,
+    [tx.tenantId, except],
+  );
+  return rows.flatMap(({ role_ids: ids, mapped }) =>
+    mapped ? ids.flatMap((a, i) => ids.slice(i + 1).map((b) => [a, b])) : [ids],
+  );
+}
+
+/** Some rule of the role hides a field or keeps it from being written, itself or by a tag. */
+const keepsFields = (role: { tagRules?: unknown; rules: Record<string, unknown> }): boolean =>
+  role.tagRules !== undefined ||
+  Object.values(role.rules).some((rule) => {
+    const { fields, tags } = (rule ?? {}) as { fields?: unknown; tags?: unknown };
+    return fields != null || tags != null;
+  });
+
 /** The members of a configuration that say what a field is and who sees it. */
 const fieldsAndRoles = (side: EffectiveConfig): string =>
   JSON.stringify(
@@ -337,15 +376,23 @@ export function publishCheck(
       const placed = [was, now].some((side) =>
         side.objects.some((o) => o.kind === 'role' && usesRoleVars(o.body.rules)),
       );
-      const heldByOthers = placed
-        ? [
-            ...(await inTransaction(async (tx) => {
+      // And which roles somebody has together, only where there are two and one keeps a field back.
+      const roles = now.objects.filter((o) => o.kind === 'role');
+      const together =
+        roles.length > 1 &&
+        roles.some((o) => keepsFields(o.body)) &&
+        fieldsAndRoles(was) !== fieldsAndRoles(now);
+      const { heldByOthers, heldTogether } =
+        placed || together
+          ? await inTransaction(async (tx) => {
               // A hand-out under way is waited for, and the next one is judged by this version.
               await lockRoleAssignments(tx);
-              return rolesStillHeld(tx, live, userId);
-            })),
-          ]
-        : [];
+              return {
+                heldByOthers: placed ? [...(await rolesStillHeld(tx, live, userId))] : [],
+                heldTogether: together ? await rolesHeldTogether(tx, userId) : [],
+              };
+            })
+          : { heldByOthers: [], heldTogether: [] };
       const judged = (newTypeIds?: readonly string[]): ValidationIssue[] => [
         ...formulaPublishIssues({
           holder,
@@ -362,6 +409,7 @@ export function publishCheck(
           newTypeIds,
           unheldRoleIds,
           heldByOthers,
+          heldTogether,
         }),
       ];
       let exceeding = judged();
