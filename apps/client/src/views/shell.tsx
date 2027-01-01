@@ -1,7 +1,7 @@
 // The authenticated layout of a workspace: the page runtime (`AppRuntime`) with the standard
 // blocks, the sidebar it draws from the resolved navigation, the user menu with sign-out, and the
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { createRegistry } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import {
   AppRuntime,
@@ -36,9 +36,26 @@ import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
 
-/** The client's block registry: the standard blocks. */
+/** The client's block registry: the standard blocks, once `loadBlocks` has registered them. */
 export const registry = createRegistry();
-registerStandardBlocks(registry);
+
+let blocks: Promise<void> | undefined;
+
+/**
+ * Registers the standard blocks. Their definitions and the settings' schemas are a chunk of their own
+ * (K6: nothing outside a workspace's pages needs them, the sign-in page least of all). The start of the
+ * app asks for it beside its first answers, and the signed-in area waits for it before it shows, so
+ * whatever draws a block finds the registry full. After a failure the next call tries again.
+ */
+export function loadBlocks(): Promise<void> {
+  blocks ??= import('@erp/blocks/standard')
+    .then((m) => m.registerStandardBlocks(registry))
+    .catch((error) => {
+      blocks = undefined;
+      throw error;
+    });
+  return blocks;
+}
 
 /**
  * Whether the page runtime itself draws `href`: a page of the company's app. Everything else a
