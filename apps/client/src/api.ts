@@ -547,7 +547,7 @@ export async function sendCode(email: string): Promise<boolean> {
 }
 
 /**
- * Why a sign-in did not come about (autobuild/steps/TUI01B-DESIGN.md, section 3): the code was not
+ * Why a sign-in did not come about (autobuild/archive/TUI01/steps/TUI01B-DESIGN.md, section 3): the code was not
  * accepted (`refused`), the workspace's network rule, the method is not accepted any more, company
  * sign-on is asked for, the rules changed meanwhile (`again`), too many tries, no answer.
  */

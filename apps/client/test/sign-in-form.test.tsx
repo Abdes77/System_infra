@@ -185,7 +185,7 @@ async function toCode(page: Awaited<ReturnType<typeof form>>, email = 'a@b.c', c
 
 describe('what an answer says', () => {
   const texts = en.auth.refusal;
-  // Every row of the table in autobuild/steps/TUI01B-DESIGN.md, section 3.
+  // Every row of the table in autobuild/archive/TUI01/steps/TUI01B-DESIGN.md, section 3.
   it.each<[string, () => Response | Error, string, string, 'email' | 'code']>([
     ['400', json(400, { code: 'INVALID_OTP' }), 'refused', en.auth.codeRefused, 'code'],
     ['400, another code', json(400, { code: 'ELSE' }), 'refused', en.auth.codeRefused, 'code'],

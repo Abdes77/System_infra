@@ -1,5 +1,7 @@
 # TUI01, part B: stopped by order 1206, 30 December 2026, 18:00 UTC. This part is current
 
+**Closed on 1 January 2027: 17 of 17 steps.** The run is in `autobuild/archive/TUI01/`; its last merges are described in `MERGE_B7.md` to `MERGE_B9.md` here. What stands below is history.
+
 Chain A's session session_016VpDmnFsUEMx5GCniGwUhX stopped; the track is released on the board. Branch `claude/final-build-tui01-f-a`, draft pull request 327. 14 of 17 steps are closed (S10 to S20 with S14b, S14c, S17b), each reviewed; main 44b7b2e62c is merged and reviewed (`MERGE_B3*.md`).
 
 **What S21 still needs:** its builder was stopped in the middle; its work is in the last commit, UNFINISHED, with no report: which of its tests ran is not known, nothing of it counts as passed, and nothing of it is reviewed. The next builder checks and finishes it (`harden.spec.ts` for points 1 to 5, the pictures of point 7 anew, since `.tmp` is lost, the reading of the texts, the table of point 8, the whole `pnpm test:e2e`, every command under "Done when", the report); then the review (Fable) and the full run of S21, which is local (S22 compares its record).

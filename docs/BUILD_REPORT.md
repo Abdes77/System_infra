@@ -10860,7 +10860,8 @@ no migration, no online step, no new procedure, feature key or variable. How it 
 | QU01.21 | no page tells a stranger whether an address has an account; English and right to left, phone and desktop |
 
 Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterwards, up to 07ecfa14fa
-(`autobuild/handoff/TUI01/MERGE_B7.md`); only the lines that say so were read on that code:
+(`autobuild/handoff/TUI01/MERGE_B7.md`), and then with chain F's bundle 23 (`MERGE_B9.md` there); only the
+lines that say so were read on that code:
 
 | Measure | Reading | Verdict |
 | --- | --- | --- |
@@ -10869,7 +10870,9 @@ Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterw
 | Permission cases (K2) | 100 % (26,541 of 26,541) | pass |
 | Navigation p95 (K6, at most 150 ms) | 86.4 ms | pass |
 | First load (K6, at most 350 kB gzip; 347.96 before part B) | 343.53 kB | pass |
-| First load after the last merge (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass, 0.39 kB left |
+| First load with main 07ecfa14fa (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass |
+| First load with bundle 23, which holds the cut of the shell | 324.96 kB | pass |
+| Full `pnpm verify` with main 07ecfa14fa | 181,066 passed, 0 failed, 89 pending, in 5,270 s | pass |
 | Sign-in suite, three runs in a row (at most 420 s each) | 136 passed each time, 343.1 / 350.0 / 344.0 s | pass |
 | Serious or critical accessibility findings on the new screens | 0 in what was scanned (1280 and 390 px, English and right to left); the refusal of a wrong password on the account page was scanned in the light colours only, see "Known and open" | pass, with that exception |
 | Browser suite | 290 passed in 2,232.9 s (at most 2,400) | pass |
@@ -10917,7 +10920,6 @@ Known and open:
 - Design pack `compact-dark-topbar`, unchanged after the last merge: red text has a contrast of 4.15:1
   on its dark ground and 3.76:1 on a card, below the 4.5 asked for. It concerns every refusal in red
   in that pack's dark colours and belongs to the design packs.
-- The first load has 0.39 kB left: the next addition to the shell needs room made first.
 - A notification email also links to `/settings/notifications`, which has no page.
 
 Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on
