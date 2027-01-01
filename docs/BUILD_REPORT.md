@@ -11263,8 +11263,8 @@ Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row
 | Measure | Reading | Where from |
 | --- | --- | --- |
 | KIMP1b every row ends | every fixture file, sums agree | `report.test.ts`, run again by S13a |
-| KIMP4 exactly once | 0 twice, 0 lost in three seeds of 100 stops | S10; measured again by S13a, see its report |
-| KIMP5 speed | load of 100,000 records 15.9 min, preview 10 s, on PostgreSQL with `fsync` off | S10; measured again by S13a, see its report |
+| KIMP4 exactly once | 0 twice, 0 lost in three seeds of 100 stops | S13a, on the final code of the load; S10 read the same |
+| KIMP5 speed | load of 100,000 records 19.3 min (86.5 a second), preview 12.6 s, on PostgreSQL with `fsync` off; target met | S13a, on the final code of the load (4 CPUs at 2.1 GHz); S10, before S12a's repairs and at 2.3 GHz, read 15.9 min and 10.4 s |
 | KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
 | K1, K2 | 0 leaks in 5,036 cases; 26,761 of 26,761 | S12a |
 | whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then; S13's run covers the final code |
