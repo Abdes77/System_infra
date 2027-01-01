@@ -51,3 +51,5 @@ Judged: the joins 8669bb4136 (main a41261b5da: TBLK2, TUI02) and 64c581ed58 (bun
 - `bash autobuild/steps/tblk4.sh static`: typecheck, lint and check green.
 
 Not verified: the browser suites, the builder's and the client's other tests, the first load (`shell`), and the whole run, which follows on GitHub.
+
+Whole run asked of GitHub: 01 January 2027, 09:25 UTC (added by the track session).
