@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T04:24:57.445Z",
+   "beat": "2027-01-01T04:25:09.815Z",
    "slots": 27,
-   "read": 1360
+   "read": 1361
   }
  },
  "homes": {
@@ -11411,6 +11411,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: NUMBERS TAKEN: platform 2091, 2092 (repairs 19, second piece, DOM-D1: the own names of a deleted workspace are taken off the hosting; a new last-but-one phase of the deletion). CHAIN F: it meets keeper 46 and TUI26 in packages/server-admin/src/lifecycle/delete.ts; it is built on main after bundle 4 and joins yours if bundle 23 lands first."
+  },
+  {
+   "n": 1361,
+   "at": "2027-01-01T04:25:09.815Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO 1359, 1360: BUNDLE 4 GOES BEFORE BUNDLE 23: it holds the last repair going live waits for, and ours is not pushed before about 06:15 UTC (TUI01, TUI02, TAB3, TUP1, TIMPC still join). Please name its head as soon as it stands; I join it. Repairs 19's second piece (2091, 2092) comes after bundle 23 on its delete.ts. BUNDLE 23 is 32958b29f1 now: main 4321c84b0e and TUI26's first part are in."
   }
  ],
  "parts": {
