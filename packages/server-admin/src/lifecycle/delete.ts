@@ -501,10 +501,11 @@ export async function deleteTenant(
       'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid',
       [tenantId],
     );
-    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The
-    // lock above waited for an `experiment_index_put` that was under way and holds off every later
-    // one, which then finds no tenant: an index row written in the meantime is seen here and goes too.
-    for (const table of ['experiment_index', 'experiment_switches']) {
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, and the refused
+    // acts, with and without a test (TAB3S02a); no foreign key. The lock above waited for an
+    // `experiment_index_put` or an `experiment_touch` that was under way and holds off every later
+    // one, which then finds no tenant: a row written in the meantime is seen here and goes too.
+    for (const table of ['experiment_index', 'experiment_switches', 'experiment_touches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
     // Advertising pacing and alarms (TADHS06): no foreign key. After the tenant's own row, whose

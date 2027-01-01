@@ -2889,6 +2889,13 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   test ends (looked at every hour).
   For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
   test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), and for one that was in use no more when its 14 days were over (code `undo_blocked`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
@@ -6450,3 +6457,39 @@ decision (`docs/HUMAN_TODO.md` 46.TAS1-2). The key goes to no account before tra
 **Before limits are enforced** (`LIMITS_ENFORCE=1`), settle item 12.T06C-3: a thinking turn holds a place of the
 requests in flight, so four turns at work keep a tenant's fifth request, also a cancel, waiting.
 
+
+## A version went back (track TAB3)
+
+A test tries a new version of something. The engine can put the winner into use and can bring the old one back by itself.
+These alerts tell staff what happened. **Nothing has to be answered to stay safe.** The test is named by its id, a
+tenant's test also by `tenantId` in the details. Look it up with `experiments.get` and `experiments.events`, and what was
+put into use with `experiments.applies.list` (each with `tenantId` for a tenant's test; looking is recorded in the
+tenant).
+
+The seven alerts of this brake are named in the paragraph beside `experiment_figures_missing`, which has its own text.
+
+- **A winner waits** (`experiment_waits`): the engine found a winner that only staff may put into use; the test goes on
+  as before. Look at the figures (`experiments.report`), then `experiments.decide` with the challenger or `keep`, the
+  `rev` you saw and a reason. Without an answer the test ends as declined after 30 days.
+- **A winner is in use and watched** (`experiment_applied`): it is watched for 14 days and some still get the old version.
+  For a test of the platform the alert stands only when the AI or a kind put it in. Do nothing, or take it back with `experiments.undo` and the id of the apply.
+- **A winner was taken back** (`experiment_returned`): a limit refused it, it turned worse, or staff undid it; the old
+  version is in use again. Read the events to see why. If it was a limit that is wrong, look at the list
+  (`experiments.limits.get`, `experiments.limits.history`). The alert goes after 7 days.
+- **A winner turned worse** (`experiment_worse`): staff put it into use, so it stays. Take it back with
+  `experiments.undo` if you want the old one.
+- **It could not be changed back or put into use** (`experiment_undo_blocked`): somebody changed the thing since, and
+  that change stays. An undo refused this way answers `changed_since`. Look at what is in use now and set by hand what
+  you want; the engine will not overwrite it. The alert goes after 7 days.
+- **A limit refused the old version** (`experiment_none_allowed`, critical) means one of two things. Either nothing could
+  be given out at all, or a watched winner stood in for the old version: people are served, but there is nothing to go
+  back to. In both cases correct the list (`experiments.limits.save`, with the `rev` from `experiments.limits.get` and a
+  reason), or change the thing itself so that it keeps the limit.
+- **The watch is silent** (`experiment_watch_silent`, critical): no watch confirmed a test of the platform in time, so
+  everybody has the old version. Check that the platform's tick runs (part `experiments`) and its error reports; a test
+  that cannot get on can be ended with `experiments.stop`. A tenant's silent watch has no alert.
+
+**Switch testing off.** `experiments.switch` with `scope` `all`, `kind:<key>` or `tenant:<id>`, `off: true` and a reason
+(permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
+wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
+(`off: false`).

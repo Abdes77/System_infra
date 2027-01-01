@@ -1342,6 +1342,39 @@ export interface PlatformApi {
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
   /**
+   * The stored policy of a kind of test, read as one state: the row of `kind` when there is one,
+   * and the row of every family that has one (`family:<family>`), ordered by kind. A row with
+   * `rev` 0 reads like no row. Never who confirmed the limits, why, or the history (track TAB3).
+   */
+  experiment_policy(kind: string): Promise<ExperimentPolicyRow[]>;
+  /**
+   * How often each limit refused each version of the tenant's test, summed from the day `since`
+   * (`YYYY-MM-DD`, UTC) on. Only rows of both that tenant and that test: a test of another tenant
+   * or of the platform has none (track TAB3).
+   */
+  experiment_touch_counts(
+    tenantId: string,
+    testId: string,
+    since: string,
+  ): Promise<ExperimentTouchCount[]>;
+  /**
+   * Reports an act of `version` that the limit `code` refused, and counts it for today (UTC). Without
+   * `tenantId` and with `never` (a limit of kind `never`) the version of that open platform test is
+   * not given out again after this call: `dropped`, or for a watched winner `return_wanted`; a
+   * version dropped before, `a`, and a test that is not open are `counted`. With `tenantId` it only
+   * counts, the tenant's own test is moved in the tenant. `testId` null: no open test.
+   * `INVALID_TOUCH` for a kind that is none, a code without 1 to 80 characters or a version that is
+   * no key; `TENANT_NOT_FOUND`; `TEST_TAKEN` when the test is another owner's (track TAB3).
+   */
+  experiment_touch(
+    kind: string,
+    testId: string | null,
+    version: string,
+    code: string,
+    never: boolean,
+    tenantId: string | null,
+  ): Promise<ExperimentTouchEffect>;
+  /**
    * Counts one more under `key` in the door's own table (`platform.door_marks`) and answers the
    * count with the end of its window; a window that is over starts again with 1. Null, and nothing
    * counted, for a key shorter than 16 or longer than 200 characters or in the form of a ticket's
@@ -1719,6 +1752,8 @@ export interface ExperimentRow {
   readonly limitsRev: number | null;
   readonly waived: readonly string[];
   readonly rev: number;
+  /** The code of the limit for which the watched winner goes back; null: nothing asks for it. */
+  readonly returnWanted: string | null;
 }
 /** `a` is the version in use when the test began. */
 export type ExperimentVersionKey = 'a' | 'b' | 'c' | 'd';
@@ -1943,6 +1978,30 @@ export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
 }
+
+/** A stored policy (`platform.experiment_kinds`), as `experiment_policy` answers it. */
+export interface ExperimentPolicyRow {
+  /** The kind, or `family:<family>`: a family's row holds a mode only. */
+  kind: string;
+  /** Null: none stored, the family or the default decides. */
+  mode: 'staff_first' | 'ai_applies' | null;
+  /** Code of a limit to its value. */
+  limits: JsonObject;
+  limitsRev: number;
+  /** Whether staff confirmed the limits. */
+  confirmed: boolean;
+  /** 0: nobody saved anything yet. */
+  rev: number;
+}
+/** The refusals of one limit for one version of a test, as `experiment_touch_counts` answers them. */
+export interface ExperimentTouchCount {
+  version: string;
+  code: string;
+  refused: number;
+}
+
+/** What a reported touch did, as `experiment_touch` answers it. */
+export type ExperimentTouchEffect = 'counted' | 'dropped' | 'return_wanted';
 
 export type PaymentAccountProvider = 'stripe';
 /** What the tenant's payment account may do; `closed` is disconnected. */
@@ -2172,6 +2231,7 @@ export type PlatformErrorCode =
   | 'INVALID_DRAW'
   | 'INVALID_UNIT'
   | 'TEST_TAKEN'
+  | 'INVALID_TOUCH'
   | 'INVALID_HOUR'
   | 'INVALID_COUNT'
   | 'INVALID_RANGE'

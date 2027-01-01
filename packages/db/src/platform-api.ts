@@ -30,7 +30,9 @@ import type {
   EndNext,
   EndToCheck,
   EndWish,
+  ExperimentPolicyRow,
   ExperimentRow,
+  ExperimentTouchEffect,
   ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
@@ -115,6 +117,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_DRAW',
   'INVALID_UNIT',
   'TEST_TAKEN',
+  'INVALID_TOUCH',
   'INVALID_HOUR',
   'INVALID_COUNT',
   'INVALID_RANGE',
@@ -415,6 +418,7 @@ const experimentOf = (r: Row): ExperimentRow => ({
   limitsRev: r.limits_rev as number | null,
   waived: r.waived as string[],
   rev: r.rev as number,
+  returnWanted: r.return_wanted as string | null,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -490,6 +494,11 @@ const signupArgs = (i: SignupInput): unknown[] => [
 ];
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
+/** Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`. */
+type Send = (text: string, params: unknown[], limitMs?: number) => Promise<readonly Row[]>;
+/** Runs `ask` in a read committed transaction of its own. */
+type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
+
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
@@ -498,15 +507,53 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
+  const pool = () => poolOf(role ?? currentDbRole(), env);
+  return apiOver(
+    async (text, params, limitMs) =>
+      limitMs === undefined
+        ? pool().unsafe<Row[]>(text, params as never[])
+        : withinLimit(pool(), limitMs, (conn) =>
+            conn.unsafe<Row[]>(text, typedTexts(conn, params)),
+          ),
+    (ask) =>
+      pool().begin('isolation level read committed', (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      ),
+  );
+}
+
+/**
+ * The same functions over a transaction of the platform that is open already (`authDb`), as its
+ * role: they see what it wrote, and take no second connection of the pool of 4, for which a few
+ * such transactions at once would wait for ever. As with every statement of a transaction, one that
+ * fails ends it. A function that moves a hostname counts the change before the commit, so its
+ * caller calls `noteHostChange` once more after it. `handoff_staff_allowed` needs a transaction of
+ * its own, whose lock limit and snapshots are not those of `tx`: it is refused here. So is a call
+ * with a time limit, before anything is sent, because cancelling it would end `tx`:
+ * `databases_list`, `database_region`, `database_endpoint`, `database_touch`, `dispatch_endpoint`,
+ * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
+ */
+export function platformApiIn(tx: SqlRunner): PlatformApi {
+  return apiOver(
+    async (text, params, limitMs) => {
+      if (limitMs !== undefined) {
+        throw new TypeError(
+          'a call with a time limit needs platformApi(): the transaction is open',
+        );
+      }
+      return tx.query(text, params);
+    },
+    async () => {
+      throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
+    },
+  );
+}
+
+function apiOver(send: Send, alone: Alone): PlatformApi {
   /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
   async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
-      const pool = poolOf(role ?? currentDbRole(), env);
-      const result =
-        limitMs === undefined
-          ? await pool.unsafe(text, params as never[])
-          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, typedTexts(conn, params)));
-      return result.map((row) => ({ ...row }));
+      return (await send(text, params, limitMs)).map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }
@@ -1209,21 +1256,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       // question that could not be asked in time is answered `false`, so the redeem fails closed.
       // The limit is for the lock alone: the question runs with the connection's own setting.
       try {
-        return await poolOf(role ?? currentDbRole(), env).begin(
-          'isolation level read committed',
-          async (tx) => {
-            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
-            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
-              STAFF_CHANGE_LOCK_KEY,
-            ]);
-            await tx.unsafe('set local lock_timeout to default');
-            const [r] = await tx.unsafe(
-              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
-              [handoffId],
-            );
-            return r?.allowed === true;
-          },
-        );
+        return await alone(async (ask) => {
+          await ask(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`, []);
+          await ask('select pg_advisory_xact_lock_shared($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+          await ask('set local lock_timeout to default', []);
+          const [r] = await ask('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+            handoffId,
+          ]);
+          return r?.allowed === true;
+        });
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
         throw toPlatformError(error);
@@ -1730,6 +1771,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async experiment_policy(kind) {
+      const result = await rows('select * from platform_api.experiment_policy($1::text)', [kind]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        mode: r.mode as ExperimentPolicyRow['mode'],
+        limits: r.limits as JsonObject,
+        limitsRev: r.limits_rev as number,
+        confirmed: r.confirmed as boolean,
+        rev: r.rev as number,
+      }));
+    },
+    async experiment_touch_counts(tenantId, testId, since) {
+      const result = await rows(
+        'select * from platform_api.experiment_touch_counts($1::uuid, $2::uuid, $3::date)',
+        [tenantId, testId, since],
+      );
+      return result.map((r) => ({
+        version: r.version as string,
+        code: r.code as string,
+        refused: Number(r.refused),
+      }));
+    },
+    async experiment_touch(kind, testId, version, code, never, tenantId) {
+      const r = await first(
+        `select platform_api.experiment_touch(
+           $1::text, $2::uuid, $3::text, $4::text, $5::bool, $6::uuid) as effect`,
+        [kind, testId, version, code, never, tenantId],
+      );
+      return (r as Row).effect as ExperimentTouchEffect;
     },
     async payment_account_get(tenantId) {
       const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);
