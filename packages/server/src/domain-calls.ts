@@ -27,8 +27,16 @@ export class NotAskedError extends Error {
   }
 }
 
+/** Errors of the platform while a note was made again: told as they are, and the hosting was not asked. */
+const unnoted = new WeakSet<object>();
+
+/** Whether `ask` gave this error without running its request. */
+export const notAsked = (error: unknown): boolean =>
+  error instanceof NotAskedError ||
+  (typeof error === 'object' && error !== null && unnoted.has(error));
+
 export interface HostingCall {
-  /** Runs `request` under the note; its error is the caller's. */
+  /** Runs `request` under the note; its error is the caller's. `notAsked` tells whether it was run. */
   ask<T>(request: () => Promise<T>): Promise<T>;
   /** The hosting answered, or was never asked: the name is free for others as far as this goes. */
   over(): Promise<void>;
@@ -48,9 +56,15 @@ export async function hostingCall(
   return {
     async ask(request) {
       if (since() > ASK_WITHIN_MS) {
-        since = watch();
-        if (!(await note())) throw new NotAskedError('the name is not this workspace’s any more');
-        if (since() > ASK_WITHIN_MS) throw new NotAskedError('too late to ask the hosting');
+        // `since` only from a note that stands and is young enough: after a refusal the next one asks anew.
+        const again = watch();
+        const stands = await note().catch((error) => {
+          if (typeof error === 'object' && error !== null) unnoted.add(error);
+          throw error;
+        });
+        if (!stands) throw new NotAskedError('the name is not this workspace’s any more');
+        if (again() > ASK_WITHIN_MS) throw new NotAskedError('too late to ask the hosting');
+        since = again;
       }
       return request();
     },

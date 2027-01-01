@@ -149,7 +149,7 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
   expect(figures.paying.ratio).toBeLessThanOrEqual(LIMIT);
 }, 120_000);
 
-it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, over ${WORKSPACES} workspaces`, async () => {
+it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, but for the claims on the day of a release, over ${WORKSPACES} workspaces`, async () => {
   const BIG = 1_000_000;
   const advance = `billing_advance(${BIG})`;
   const claims = {

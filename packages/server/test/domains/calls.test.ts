@@ -13,7 +13,7 @@ import {
   setMockDomains,
 } from '../../src/adapters/hosting.ts';
 import { type DomainJobHosting, domainRecheckJob } from '../../src/custom-domains.ts';
-import { ASK_WITHIN_MS, hostingCall } from '../../src/domain-calls.ts';
+import { ASK_WITHIN_MS, hostingCall, notAsked } from '../../src/domain-calls.ts';
 import { proofRecord, setMockTxtRecords } from '../../src/domain-proof.ts';
 import { siteDomainRules } from '../../src/sites/domains.ts';
 import { testApp } from '../../src/testing.ts';
@@ -26,7 +26,45 @@ import { setFeatures } from '../sites/support.ts';
 const before = vi.hoisted(() => ({
   add: null as null | ((hostname: string) => Promise<void>),
   remove: null as null | ((hostname: string) => Promise<void>),
+  /** Once the first note of a call stands, before the hosting is asked. */
+  noted: null as null | ((hostname: string) => Promise<void>),
+  /** Instead of the platform's answer to a note. */
+  note: null as null | (() => Promise<boolean>),
+  /** What the clocks of the calls say, in milliseconds; null: the real ones. */
+  now: null as null | number,
 }));
+/** A clock of its own for each start, as the real one. */
+const clock = vi.hoisted(() => () => {
+  const from = before.now ?? 0;
+  return () => (before.now ?? 0) - from;
+});
+vi.mock('../../src/domain-calls.ts', async (original) => {
+  const real = await original<typeof import('../../src/domain-calls.ts')>();
+  return {
+    ...real,
+    hostingCall: async (...[tenantId, hostname]: Parameters<typeof real.hostingCall>) => {
+      const one = await real.hostingCall(
+        tenantId,
+        hostname,
+        before.now === null ? undefined : clock,
+      );
+      await before.noted?.(hostname);
+      return one;
+    },
+  };
+});
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof import('@erp/db')>();
+  return {
+    ...real,
+    platformApi: (...args: Parameters<typeof real.platformApi>) => {
+      const api = real.platformApi(...args);
+      const hosting_call_begin: typeof api.hosting_call_begin = (...given) =>
+        before.note ? before.note() : api.hosting_call_begin(...given);
+      return { ...api, hosting_call_begin };
+    },
+  };
+});
 vi.mock('../../src/adapters/hosting.ts', async (original) => {
   const real = await original<typeof import('../../src/adapters/hosting.ts')>();
   return {
@@ -130,6 +168,9 @@ beforeAll(async () => {
 const clear = async () => {
   before.add = null;
   before.remove = null;
+  before.noted = null;
+  before.note = null;
+  before.now = null;
   setMockDomains({});
   setMockTxtRecords({});
   await sql('delete from platform.hosting_calls where tenant_id = any($1::uuid[])', [
@@ -212,6 +253,89 @@ describe.each(kinds)('a name that changes hands while the hosting is asked (%s)'
       gate.give();
       expect((await request).status).not.toBe(200);
     });
+  });
+
+  it.each(['is somebody else’s by then', 'cannot be noted again'])(
+    'a request that stands still before it asks the hosting: the name %s',
+    async (how) => {
+      const name = newName();
+      const taken = how.startsWith('is');
+      const removed: string[] = [];
+      before.now = 0;
+      before.noted = async () => {
+        before.noted = null;
+        before.now = ASK_WITHIN_MS + 1;
+        if (taken) {
+          // Longer than the note stands. A gives the name up meanwhile, B connects it.
+          await later(name, 300);
+          await sql(`delete from platform.${KINDS[kind].table} where hostname = $1`, [name]);
+          await connect(b, name, kind);
+        } else {
+          before.note = async () => {
+            throw new Error('the database is away');
+          };
+        }
+        before.remove = async (hostname) => {
+          removed.push(hostname);
+        };
+      };
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect((await call(a, 'request', name, kind)).status).not.toBe(200);
+      log.mockRestore();
+      expect([before.noted, before.now]).toEqual([null, ASK_WITHIN_MS + 1]);
+      // The hosting was not asked for the name, so there is nothing to take off it.
+      expect(removed).toEqual([]);
+      expect(hosted(kind)).toEqual(taken ? [name] : []);
+      expect(await ownerOf(name, kind)).toBe(taken ? b.tenantId : undefined);
+      expect(await notes(name)).toBe(0);
+    },
+  );
+
+  it('a note that cannot be made again keeps a connected name for the next run of the job', async () => {
+    const name = newName();
+    await connect(a, name, kind);
+    await sql(
+      `update platform.${KINDS[kind].table} set failing_since = now() - interval '3 days', checked_at = now() - interval '2 hours' where hostname = $1`,
+      [name],
+    );
+    before.now = 0;
+    before.noted = async () => {
+      before.noted = null;
+      before.now = ASK_WITHIN_MS + 1;
+      before.note = async () => {
+        throw new Error('the database is away');
+      };
+    };
+    const removed = vi.fn(async () => {});
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await job(kind, removed).catch(() => {});
+    log.mockRestore();
+    expect([before.noted, before.now]).toEqual([null, ASK_WITHIN_MS + 1]);
+    expect(removed).not.toHaveBeenCalled();
+    expect(await ownerOf(name, kind)).toBe(a.tenantId);
+  });
+
+  it('an adding whose answer is lost after the name went to somebody else takes nothing off', async () => {
+    const name = newName();
+    const removed: string[] = [];
+    before.now = 0;
+    before.add = async () => {
+      before.add = null;
+      before.now = ASK_WITHIN_MS + 1;
+      await later(name, 300);
+      await sql(`delete from platform.${KINDS[kind].table} where hostname = $1`, [name]);
+      await connect(b, name, kind);
+      before.remove = async (hostname) => {
+        removed.push(hostname);
+      };
+      throw new Error('hosting: the provider did not answer in time');
+    };
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await call(a, 'request', name, kind)).status).not.toBe(200);
+    log.mockRestore();
+    expect(before.add).toBeNull();
+    expect(removed).toEqual([]);
+    expect([await ownerOf(name, kind), hosted(kind)]).toEqual([b.tenantId, [name]]);
   });
 
   it('an answer that never came: free for others when its time is over, for the same workspace at once', async () => {
@@ -349,23 +473,54 @@ describe('the note of a call', () => {
 
   it('is made again when the hosting is asked late, and nothing is asked for a name that went', async () => {
     const name = newName();
-    let ms = 0;
-    const one = await hostingCall(a.tenantId, name, () => {
-      ms = 0;
-      return () => ms;
-    });
+    before.now = 0;
+    const one = await hostingCall(a.tenantId, name);
     const asked = vi.fn(async () => 'answer');
-    ms = ASK_WITHIN_MS;
+    before.now += ASK_WITHIN_MS;
     expect(await one?.ask(asked)).toBe('answer');
     await later(name, 240);
-    ms = ASK_WITHIN_MS + 1;
+    before.now += 1;
     expect(await one?.ask(asked)).toBe('answer');
     await later(name, 240);
     expect((await call(b, 'request', name, 'domains')).status).toBe(409);
     await later(name, 60);
     await ask(b, name, 'domains');
-    ms = ASK_WITHIN_MS + 1;
-    await expect(one?.ask(asked)).rejects.toThrow('not this workspace');
+    before.now += ASK_WITHIN_MS + 1;
+    // However often it is asked after that, and at once.
+    for (let time = 0; time < 3; time += 1) {
+      await expect(one?.ask(asked)).rejects.toThrow('not this workspace');
+    }
     expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it('that fails or comes too late asks nobody, and the next one is made anew', async () => {
+    const name = newName();
+    const asked = vi.fn(async () => 'answer');
+    before.now = 0;
+    const fails = vi.fn(async (): Promise<boolean> => {
+      throw new Error('the database is away');
+    });
+    let answer = async () => true;
+    before.note = () => answer();
+    const one = await hostingCall(a.tenantId, name);
+    before.now += ASK_WITHIN_MS + 1;
+    answer = fails;
+    for (let time = 0; time < 2; time += 1) {
+      // The platform's own error, so that the caller and the log are told what it was.
+      const error = await one?.ask(asked).catch((given: unknown) => given);
+      expect(error).toMatchObject({ message: 'the database is away' });
+      expect(notAsked(error)).toBe(true);
+    }
+    expect(fails).toHaveBeenCalledTimes(2);
+    answer = async () => {
+      before.now = (before.now ?? 0) + ASK_WITHIN_MS + 1;
+      return true;
+    };
+    for (let time = 0; time < 2; time += 1) {
+      await expect(one?.ask(asked)).rejects.toThrow('too late');
+    }
+    expect(asked).not.toHaveBeenCalled();
+    answer = async () => true;
+    expect(await one?.ask(asked)).toBe('answer');
   });
 });

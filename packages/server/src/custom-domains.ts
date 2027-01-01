@@ -52,7 +52,7 @@ import {
 import { scrubError } from './adapters/scrub.ts';
 import type { Budget, CronJob } from './cron.ts';
 import { appDomain, tenantDomain } from './domain.ts';
-import { type HostingCall, hostingCall, IN_FLIGHT_MS, NotAskedError } from './domain-calls.ts';
+import { type HostingCall, hostingCall, IN_FLIGHT_MS, notAsked } from './domain-calls.ts';
 import { DomainProofError, holdName, missingProof } from './domain-proof.ts';
 import {
   checkOutcomeOf,
@@ -405,8 +405,10 @@ export async function requestDomainOn(
     await under.over();
     return viewOf(still, record);
   } catch (error) {
-    // Nothing is left half done: first the hosting, then the row that says whose the name is.
-    if (under && !(error instanceof HostingConflictError)) {
+    // Nothing is left half done: first the hosting, then the row that says whose the name is. A hosting
+    // that was never asked to add it has nothing of this request, and the name may be another's by now.
+    const asked = !(error instanceof HostingConflictError || notAsked(error));
+    if (under && asked) {
       try {
         await under.ask(() => removeDomain(created.hostname, surface.project));
       } catch (left) {
@@ -760,7 +762,7 @@ async function endDomain(
   } catch (error) {
     if (error instanceof HostingUnavailableError) await call.over();
     // Never asked: the row stays for the next run, also of a name that was connected.
-    else if (action === 'expire' || error instanceof NotAskedError) throw error;
+    else if (action === 'expire' || notAsked(error)) throw error;
     console.error(`${path.label}: the hosting did not remove a domain`, scrubError(error));
   }
   if (action === 'expire') await note();

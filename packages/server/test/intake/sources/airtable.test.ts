@@ -586,13 +586,14 @@ describe('rows', () => {
     };
     // The first one also pays for what is made once.
     await cost(8);
-    // A busy machine adds to one reading: over the limit, it is read again, three times at most.
-    let more = Number.POSITIVE_INFINITY;
-    for (let round = 0; round < 3 && more >= 1_000; round += 1) {
-      const short = await cost(8);
-      more = Math.min(more, (await cost(8_000)) - short);
+    // A busy machine adds to one reading: the least of three short ones, and of up to three long ones while
+    // they are over the limit.
+    const short = Math.min(await cost(8), await cost(8), await cost(8));
+    let long = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 3 && long - short >= 1_000; round += 1) {
+      long = Math.min(long, await cost(8_000));
     }
-    expect(more).toBeLessThan(1_000);
+    expect(long - short).toBeLessThan(1_000);
   });
 
   it('adds the notices of a page up, and keeps them within what a page may have', async () => {
