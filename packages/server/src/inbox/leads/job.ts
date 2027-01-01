@@ -75,6 +75,7 @@ import { InboxAiLimitError } from '../ai/model.ts';
 import { MARKED_NOT_A_FIT } from '../ai/reply/commit.ts';
 import { turnCost } from '../ai/reply/generate.ts';
 import { activeRuntime, REPLY_MODEL_BUDGET_MS } from '../ai/reply/job.ts';
+import { channelTakenAway } from '../channel-allowance.ts';
 import type { ChannelKind } from '../channels/contract.ts';
 import { INBOX_MESSAGE_STORED } from '../ingest.ts';
 import { heardThreadSql, leadPeople, leadProof, leadScope, unheardMail } from '../lead-scope.ts';
@@ -136,6 +137,15 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   if (!binding) return;
   const about = await leadAskedFor(ctx.db, request);
   if (!about) return;
+  // Nothing is spent on a message whose channel the billing state takes away; a later one of the lead,
+  // or a member, asks again.
+  if (
+    request.messageId &&
+    about.conversationId &&
+    (await channelTakenAway(ctx.db, runtime, about.conversationId))
+  ) {
+    return;
+  }
 
   // An email that proved no sender asks for nothing on the lead of a verified person, and a message
   // marked `automated` (a forged sender) on no lead.

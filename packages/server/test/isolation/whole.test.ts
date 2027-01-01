@@ -49,7 +49,7 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
   }),
 }));
 
-const { changed, fingerprint, partOf } = await import('./world.ts');
+const { changed, fingerprint, leaksOf, partOf } = await import('./world.ts');
 const { NOT_COMPARED } = await import('./whole.ts');
 type Tenant = import('./world.ts').Tenant;
 
@@ -137,5 +137,32 @@ describe('changed compares checked fingerprints only', () => {
     ).toEqual([]);
     expect(() => partOf(one, () => false)).toThrow('no entry');
     expect(() => partOf({ ...one }, () => true)).toThrow('not a checked fingerprint');
+  });
+});
+
+// Every case of the suite reads the answers of A through `leaksOf`: what it does not see, none sees.
+describe('leaksOf finds what an answer holds of B', () => {
+  const own = '00000000-0000-4000-8000-0000000000b1';
+  const sent = '00000000-0000-4000-8000-0000000000b2';
+  const other = { ...b, sentinel: 'sentinel-of-b', ownIds: [own, sent] } as Tenant;
+  const data = `B's data (${other.sentinel})`;
+
+  it('a text of B, wherever it stands and whatever is around it, with no id of B beside it', () => {
+    expect(leaksOf({ note: `x ${other.sentinel} y` }, other)).toEqual([data]);
+    expect(leaksOf([{ rows: [{ [other.sentinel]: 1 }] }], other)).toEqual([data]);
+    expect(leaksOf(other.sentinel, other)).toEqual([data]);
+  });
+
+  it('a text of B also where the ids in the answer are the ones the caller sent', () => {
+    expect(leaksOf({ error: sent, near: other.sentinel }, other, [sent])).toEqual([data]);
+  });
+
+  it('an id of B that the caller did not send', () => {
+    expect(leaksOf({ id: own }, other, [sent])).toEqual([`B's id ${own}`]);
+  });
+
+  it('nothing in an answer without either, and none in no answer', () => {
+    expect(leaksOf({ note: 'nothing', id: sent }, other, [sent])).toEqual([]);
+    expect(leaksOf(undefined, other)).toEqual([]);
   });
 });

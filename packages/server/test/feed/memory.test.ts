@@ -10,6 +10,7 @@
 // versions (`sinceProcedure`), so a time that decides a result is read through an injected clock.
 import type { DbRole, TenantDb, TenantReadTx } from '@erp/db';
 import { bumpFeedEpoch } from '@erp/db';
+import { newId } from '@erp/db/id';
 import {
   closeConnections,
   createTestTenant,
@@ -222,19 +223,22 @@ async function settledDatabase(): Promise<void> {
   await waitForHorizonPast(databaseId, String(row?.txid));
 }
 
+/** An app whose `changes.since` reads these heads, versions and clock. */
+const appWith = (own: { heads: FeedHeads; versions: FeedVersions; now: () => number }) =>
+  testApp({
+    router: {
+      ...procedures,
+      changes: { since: sinceProcedure(own) },
+    } as unknown as Router<never, RequestContext>,
+  });
+
 /** An app whose `changes.since` has its own clock, heads and versions. */
 function clockedApp() {
   const state = { clock: Date.now() };
   const now = () => state.clock;
   const heads: FeedHeads = createFeedHeads({ now });
   const versions: FeedVersions = createFeedVersions();
-  const app = testApp({
-    router: {
-      ...procedures,
-      changes: { since: sinceProcedure({ heads, versions, now }) },
-    } as unknown as Router<never, RequestContext>,
-  });
-  return { app, heads, versions, state };
+  return { app: appWith({ heads, versions, now }), heads, versions, state, now };
 }
 
 /**
@@ -487,6 +491,87 @@ describe('changes.since from memory', () => {
       expect(await costed(app, admin, memory.cursor)).toEqual({ answer: memory, cost: 0 });
       state.clock += 11 * 1000;
       expect((await costed(app, admin, memory.cursor)).cost).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  // THREAT_MODEL FD-6: the versions are remembered per tenant and user, and the cursor is of the
+  // caller's database and of the kept epoch. Each case starts from a cursor memory does answer.
+  it(
+    'versions remembered for the same user in another company are never used here',
+    async () => {
+      const admin = ws.members.admin;
+      const { heads, state, now, answer } = await settledClockedApp(admin);
+      // A process that knows this person from another company only.
+      const versions = createFeedVersions();
+      const elsewhere = { permissionsVersion: 987_654, configVersion: 876_543, at: state.clock };
+      const other = newId();
+      versions.set(other, admin.userId, elsewhere);
+      expect(versions.get(ws.tenantId, admin.userId)).toBeNull();
+      const app = appWith({ heads, versions, now });
+      const first = await costed(app, admin, answer.cursor);
+      expect(first.cost).toBeGreaterThan(0);
+      expect(first.answer.permissionsVersion).toBe(answer.permissionsVersion);
+      expect(first.answer.configVersion).toBe(answer.configVersion);
+      // Nor do this company's take the place of the other's.
+      expect(versions.get(other, admin.userId)).toEqual(elsewhere);
+      expect(versions.get(ws.tenantId, admin.userId)).toMatchObject({
+        permissionsVersion: answer.permissionsVersion,
+        configVersion: answer.configVersion,
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
+    "a colleague's remembered versions are never used for another member of the company",
+    async () => {
+      const { admin, sales } = ws.members;
+      const { app, versions, answer } = await settledClockedApp(admin);
+      const own = await me(app, sales);
+      expect(own.permissionsVersion).not.toBe(answer.permissionsVersion);
+      expect(versions.get(ws.tenantId, sales.userId)).toBeNull();
+      // The cursor is the company's: memory would answer it if it knew this member.
+      const first = await costed(app, sales, answer.cursor);
+      expect(first.cost).toBeGreaterThan(0);
+      expect(first.answer.permissionsVersion).toBe(own.permissionsVersion);
+      // Nor does the colleague's poll change what the first member is told.
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a cursor of another database takes the database way and gets its reset, not "nothing new"',
+    async () => {
+      const admin = ws.members.admin;
+      const { app, answer } = await settledClockedApp(admin);
+      const parts = parseCursor(answer.cursor);
+      if (!parts) throw new Error('unreadable cursor');
+      const foreign = formatCursor({ ...parts, databaseId: `${parts.databaseId}_other` });
+      const moved = await costed(app, admin, foreign);
+      expect(moved.cost).toBeGreaterThan(0);
+      expect(moved.answer.reset).toBe(true);
+      expect(parseCursor(moved.answer.cursor)?.databaseId).toBe(parts.databaseId);
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a cursor of another epoch takes the database way and gets its reset, not "nothing new"',
+    async () => {
+      const admin = ws.members.admin;
+      const { app, answer } = await settledClockedApp(admin);
+      const parts = parseCursor(answer.cursor);
+      if (!parts) throw new Error('unreadable cursor');
+      for (const epoch of [parts.epoch + 1, parts.epoch - 1].filter((e) => e >= 0)) {
+        const before = await costed(app, admin, formatCursor({ ...parts, epoch }));
+        expect(before.cost).toBeGreaterThan(0);
+        expect(before.answer.reset).toBe(true);
+        expect(parseCursor(before.answer.cursor)?.epoch).toBe(parts.epoch);
+      }
+      expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
     },
     CASE_MS,
   );
