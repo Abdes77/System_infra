@@ -3,19 +3,19 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5002 cases, 0 failed; tenant tables covered 168 of 168; tenant procedures covered 373 of 373; tenant jobs covered 85 of 85"
+    "detail": "5045 cases, 0 failed; tenant tables covered 169 of 169; tenant procedures covered 378 of 378; tenant jobs covered 85 of 85"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "26541 of 26541 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18240)"
+    "detail": "26699 of 26699 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18398)"
   },
   "K3": {
-    "value": 32.5,
+    "value": 36.2,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 32.5 ms, grouped total 449.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 28.3 ms; page 21 p95 32.5 ms; count and money sum by status 436.4 ms; count by month 449.6 ms; pages found by walk1 231)"
+    "detail": "list p95 36.2 ms, grouped total 560.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 36.2 ms; count and money sum by status 560.5 ms; count by month 434.6 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5111 requests (60/s over 85 s; A 996, B 4115; latency p50 21 ms, p95 2191 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 106 open request(s) in 1010 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows"
   },
   "K5": {
-    "value": 7.56,
+    "value": 9.75,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 7.56 s end to end, provisioning 1.31 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 9.75 s end to end, provisioning 1.73 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 87.4,
-      "shellKb": 343.24
+      "navP95Ms": 91.8,
+      "shellKb": 349.8
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 87.4 ms (visited 75.2 ms over 60, hovered 87.4 ms over 20, 10 pages); shell 343.24 kB gzip (production build)"
+    "detail": "navigation p95 91.8 ms (visited 88.8 ms over 60, hovered 91.8 ms over 20, 10 pages); shell 349.8 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -761,12 +761,12 @@
   },
   "KUP4": {
     "value": {
-      "withoutLayer": 1.96,
-      "largestLayer": 5.36
+      "withoutLayer": 2.19,
+      "largestLayer": 6.05
     },
     "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95, with the largest layer ≤ 15 ms more; `me.get` unchanged",
     "pass": true,
-    "detail": "with the largest layer config.resolved 5.4 ms more (p95 17.5 ms off, 22.8 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2 ms more with the features on (p95 13.5 ms off, 15.4 ms on, 2000 calls each in turn); me.get p95 10.8 ms off, 11.1 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 70cf9a2ac8522186"
+    "detail": "with the largest layer config.resolved 6 ms more (p95 24.4 ms off, 30.5 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2.2 ms more with the features on (p95 14.6 ms off, 16.8 ms on, 2000 calls each in turn); me.get p95 11.5 ms off, 12 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources d226ab5fe6bd163f"
   },
   "KUP7": {
     "value": 13.5,
@@ -797,27 +797,27 @@
     "detail": "1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e"
   },
   "KUP5": {
-    "value": 3.83,
+    "value": 5,
     "target": "a page of 2,000 blocks and a menu of 200 items, an order in every container: laid together in ≤ 10 ms at p95",
     "pass": true,
-    "detail": "p95 3.83 ms, slowest 4.1 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources 70cf9a2ac8522186"
+    "detail": "p95 5 ms, slowest 6.8 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources d226ab5fe6bd163f"
   },
   "KUP1": {
     "value": 0,
     "target": "10,000 generated apps, roles and layers: 0 members too many, 0 blocks that fail their schema, 0 exceptions",
     "pass": true,
-    "detail": "0 of 10,000 generated cases; 6 cases of packages/config/test/personal-never-widens.test.ts; sources 70cf9a2ac8522186"
+    "detail": "0 of 10,000 generated cases; 6 cases of packages/config/test/personal-never-widens.test.ts; sources d226ab5fe6bd163f"
   },
   "KUP3": {
     "value": 100,
     "target": "100 % refused as designed, every procedure of the group personal",
     "pass": true,
-    "detail": "every procedure of the group in each case of the matrix; 23 cases of packages/server/test/personal/matrix.test.ts; sources 70cf9a2ac8522186"
+    "detail": "every procedure of the group in each case of the matrix; 23 cases of packages/server/test/personal/matrix.test.ts; sources d226ab5fe6bd163f"
   },
   "KUP9": {
     "value": 100,
     "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
     "pass": true,
-    "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources 70cf9a2ac8522186"
+    "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
   }
 }

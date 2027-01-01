@@ -4,17 +4,7 @@
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": {
-    "id": "TUP1S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ac45017f6d161559f0b15ef3898c53eaada80c68",
-    "issued": true,
-    "issued_at": "2027-01-01T02:40:20Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "1357ce851da98994ac3e3b2ad75ee9ea199d3690"
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -116,8 +106,12 @@
       "review": "applied"
     },
     "TUP1S12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T03:26:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

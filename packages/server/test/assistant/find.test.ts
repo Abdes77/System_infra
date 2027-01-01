@@ -84,6 +84,21 @@ describe('what is found', () => {
     expect(paths(everything, query)[0]).toBe(path);
   });
 
+  // Standing behind other rows that match equally well must not push a row out of the ten.
+  it.each([
+    ['new dashboard', 'personal.pages.create'],
+    ['show my pages', 'personal.pages.get'],
+    ['move my page up', 'personal.pages.update'],
+    ['hide my page', 'personal.layout.change'],
+    ['show the hidden page in the menu again', 'personal.layout.change'],
+    ['move tasks up in the menu', 'personal.layout.change'],
+    ['take back my last change', 'personal.layout.undo'],
+    ['restore the default', 'personal.layout.reset'],
+    ['reset the arrangement of a colleague', 'personal.admin.reset'],
+  ])('"%s" still finds %s among every action there is', (query, path) => {
+    expect(paths(everything, query)).toContain(path);
+  });
+
   it('gives title, line, class and input schema of the row', () => {
     const [remove] = findActions(contexts.admin, { query: 'delete a record' });
     expect(remove).toMatchObject({

@@ -17029,7 +17029,8 @@ support session reads the pages of its member, cut to that member's rights.
 
 The assistant's rules (`assistant/rules/personal.ts`) read `list` and `get` and ask the user before each `create`,
 `update` and `remove`. Their words are none that find a row of `records`, and of rows that match equally well
-`findActions` answers those of `personal.` last: "delete a deal" is no question about one's own page. The card of
+`findActions` answers those of `personal.` right behind those of `records.`: "delete a deal" is no question about one's
+own page, and behind all others a row would fall out of the ten that are answered. The card of
 `personal.layout.change` names an own page by its title.
 
 ### Cut at each opening
@@ -17048,11 +17049,15 @@ The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`,
 then `id`, and they open in the app. One menu has them from one place:
 
 - **The layer draws the menu** (its code is there): `menuOf` puts each page where the member's layout has it, and a
-  page they hid nowhere. Without a layout, or without `personal.layout`, they stand behind everything of the group
-  `main`.
+  page they hid nowhere. Without a layout they stand behind everything of the group `main`.
 - **Its code is not there** (still loading, or it could not be loaded): `RuntimeShell` puts them behind the group
   `main` with `withOwnPages`. `shell.tsx` gives it `ownPagesOf(layer)`: the pages of the answer without those its
   layout hides. So a page the member hid is not shown, though the role's entries they hid are for that time.
+
+**With `personal.layout` off and `personal.pages` on** no layout is read at all: an own page the member hid stands in
+their menu again, behind the group `main`, as the role's entries they hid do. The layout stays stored, and hides both
+again once the feature is back. Only the page's owner sees it. Whoever switches the one feature without the other, or
+builds on "hidden", must reckon with that.
 
 `personalLayer` lets pages through only while both `me.features` and the answer's `can` have the part. Hiding a page is
 no right: its address still opens it, for its owner alone.

@@ -111,15 +111,16 @@ const limitOf = (limit: unknown): number =>
     : Math.min(LIMIT_MAX, Math.max(1, Math.trunc(limit)));
 
 /**
- * Whether a row is about what the user made of the app for themselves. Who means that says so ("my
- * page", "my menu"); "delete a deal" or "change a deal" says the verb alone, which these rows share
- * with those of the workspace's own data, and is not to find them first by the alphabet.
+ * Where a row stands among those that match equally well: by its path, but for the rows of
+ * `personal.`, which stand right behind those of `records.`. "Delete a deal" or "change a deal" says
+ * the verb alone, which both share, and is not to find one's own page before the record. They stand
+ * behind no row more: one that is no longer among the first ten cannot be found at all.
  */
-const isPersonal = (path: string): boolean => path.startsWith('personal.');
+const placeOf = (path: string): string =>
+  path.startsWith('personal.') ? `records.~${path}` : path;
 
-/** Of two paths that match equally well, which comes first: those of `isPersonal` last, else by name. */
-const byPath = (a: string, b: string): number =>
-  Number(isPersonal(a)) - Number(isPersonal(b)) || (a < b ? -1 : 1);
+/** Of two paths that match equally well, which comes first (`placeOf`). */
+const byPath = (a: string, b: string): number => (placeOf(a) < placeOf(b) ? -1 : 1);
 
 /**
  * The actions `query` finds, best first and equal ones by `byPath`, among those the user passes at the

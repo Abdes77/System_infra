@@ -120,7 +120,7 @@ defineRules('personal', {
     about: "Hides, shows or moves entries of the menu or of a page, in the user's own view only.",
     // Nor "order", which a workspace says of its orders: `about` holds it, at the lowest weight, as
     // "move" and "show".
-    words: ['arrange', 'reorder', 'hide', 'unhide', 'my menu', 'columns', 'layout'],
+    words: ['arrange', 'reorder', 'hide', 'hidden', 'unhide', 'my menu', 'columns', 'layout'],
     repeat: 'safe',
     // The card names each id itself: an entry of the menu, a block or a tab by its label, an own
     // page by its title, else a field.

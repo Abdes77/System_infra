@@ -4485,7 +4485,7 @@ Answer by running it:
 
 ### Where other parts plug in
 
-- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items and of own pages, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
 
 ## Take a payment for a module
@@ -4967,6 +4967,8 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
 - What a part puts into the menu goes through `menuOf` (`packages/runtime/src/nav/menu.ts`), which arranges the top level
   by the user's layout; nothing is added to its answer, or a thing the user hid comes back. What is drawn before the
   code of the layer is there leaves out what the layout hides (`ownPagesOf`), and counts in `isSeen` (`usePersonal.ts`).
+  With `personal.layout` off nothing is hidden: what a user hid shows again to them, an own page too (`docs/ARCHITECTURE.md`,
+  "Own pages", "Menu and address"). So hiding is never a promise a part may build on.
 - No word of a row in `assistant/rules/personal.ts` is a word of a row of `records`, and no title says "company"
   (`packages/server/test/assistant/rules.test.ts`).
 
