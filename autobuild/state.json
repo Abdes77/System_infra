@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": {
-    "id": "TWS12S06a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "afb7a0563d9b4edd20aa65d4f8740756beec017f",
-    "issued": false,
-    "issued_at": "2027-01-01T06:20:43Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -52,11 +43,15 @@
       "review": "applied"
     },
     "TWS12S06a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "test -f packages/server/test/sites/look-job.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server/test/sites packages/server/test/procedures/sites.test.ts packages/server/test/isolation/sites.test.ts packages/server-admin/test/sites packages/server-admin/test/fleet packages/server-admin/test/coverage.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts packages/server-admin/test/tenant-access packages/api-contract-admin/test packages/server/test/notifications packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server/test/email/union.test.ts"
-      ]
+      ],
+      "done_at": "2027-01-01T06:59:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS12S06b": {
       "status": "todo",

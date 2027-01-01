@@ -369,9 +369,10 @@ describe('any document', () => {
     }
   }
 
-  // The slowest found. The 100 ms of the spec are measured alone (the step's report); this bound
-  // only says that nothing grows faster than the text. The fastest of ten counts: what another process
-  // takes from a busy machine only ever adds to a reading, and a text that grows too fast is slow in all.
+  // The slowest found. The 100 ms of the spec are a target, measured by hand (the report of TWS12S05);
+  // this bound only says that nothing grows faster than the text. It is of processor time in this
+  // thread, the median of five: beside other work a clock on the wall tells how busy the machine is
+  // (up to 512 ms for what takes 65), and not how much work a text makes.
   it.each([
     'we are visa. ',
     'ä pin. ',
@@ -387,15 +388,16 @@ describe('any document', () => {
     `[x](https://${'a.'.repeat(100)}#N.grabify.link) `,
     '[x](https://pаypal-#N.se)',
     '[x](https://ä#N.se)',
-  ])('the largest document of %j takes at most 250 ms', (unit) => {
+  ])('the largest document of %j takes at most 250 ms of processor time', (unit) => {
     const doc = full(unit);
     expect(Buffer.byteLength(JSON.stringify(doc))).toBeGreaterThan(380_000);
-    const times = Array.from({ length: 10 }, () => {
-      const from = performance.now();
+    const times = Array.from({ length: 5 }, () => {
+      const from = process.threadCpuUsage();
       riskFindings(doc, { hosts: [] });
-      return performance.now() - from;
-    });
-    expect(Math.min(...times)).toBeLessThan(250);
+      const { user, system } = process.threadCpuUsage(from);
+      return (user + system) / 1_000;
+    }).sort((a, b) => a - b);
+    expect(times[2]).toBeLessThan(250);
   });
 
   it('links to more than 2,000 hosts are a finding of their own, each of fewer is looked at', () => {
