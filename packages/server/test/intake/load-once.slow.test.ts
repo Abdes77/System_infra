@@ -3,7 +3,10 @@
 // ends as one that nobody stopped. A slow test: collected only with `ERP_SLOW_TESTS=1`
 // (vitest.config.ts).
 //
-//   ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/load-once.slow.test.ts [-t 'seed 1']
+//   ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/load-once.slow.test.ts [-t 'nobody|seed 1']
+//
+// One seed goes with 'nobody', the load without a stop held against the source: a seed alone is compared
+// with that load only, so it does not see what goes wrong in both.
 //
 // A stop is an error thrown at a commit, as a process that dies there: before the transaction begins,
 // inside it when everything is written (it is rolled back), or right after it landed. The job is then

@@ -341,6 +341,10 @@ async function main(argv) {
 /** The company above a company, one of four; it stands before or behind it in the file. */
 const HAS_PARENT = 'n % 4 = 1';
 const parentOf = (companies) => `((n * 7 + 2) % ${companies}) + 1`;
+/** The amount of deal `n` in whole units and hundredths, and its currency: as a file and a record has them. */
+const UNITS = '(100 + n % 9000)';
+const HUNDREDTHS = 'n % 100';
+const CURRENCY = `case when n % 3 = 0 then 'SEK' else 'EUR' end`;
 /** The number of the row a reference of row `n` leads to, scattered over the table. */
 const scattered = (rows) => `((n::bigint * 7919 + 13) % ${rows}) + 1`;
 const TABLES = {
@@ -359,8 +363,7 @@ const TABLES = {
     columns: ['Id', 'Name', 'Company', 'Contact', 'Stage', 'Amount', 'Currency'],
     cells: ({ companies, contacts }) => `n::text, 'Deal ' || n, (${scattered(companies)})::text,
       (${scattered(contacts)})::text, (array['Lead', 'Won'])[1 + n % 2],
-      (100 + n % 9000) || '.' || lpad((n % 100)::text, 2, '0'),
-      case when n % 3 = 0 then 'SEK' else 'EUR' end`,
+      ${UNITS} || '.' || lpad((${HUNDREDTHS})::text, 2, '0'), ${CURRENCY}`,
   },
 };
 
@@ -580,7 +583,25 @@ async function wrongOf(way, sizes, { projectId, runId, counts, later, table: rec
       expect(`right ${key} of ${name}`, right.n, expected);
     }
   }
+  // From the records themselves: the sums below are the product's own reading of both sides.
+  const [amounts] = await way.sql(
+    `with own as (
+       select l.record_id, split_part(l.source_key, ':', 2)::int as n from tenant.intake_links l
+        where l.tenant_id = $1::uuid and l.project_id = $2::uuid and l.source_object = 'deals')
+     select count(*) as n from own
+       join ${records} r on r.tenant_id = $1::uuid and r.type_id = $3::uuid and r.id = own.record_id
+      where r.data->$4 = jsonb_build_object('amount', ${UNITS} * 100 + ${HUNDREDTHS},
+                                            'currency', ${CURRENCY})`,
+    [projectId, typeIds.deals, fieldId('amount', typeIds.deals)],
+  );
+  expect('right amounts of deals', amounts.n, sizes.deals);
   const all = Object.values(sizes).reduce((a, b) => a + b, 0);
+  const [links] = await way.sql(
+    `select count(*) as n from tenant.intake_links
+      where tenant_id = $1::uuid and project_id = $2::uuid`,
+    [projectId],
+  );
+  expect('links', links.n, all);
   const [ledger] = await way.sql(
     `select count(*) filter (where state = 'written') as written, count(*) as n,
             count(distinct (type_id, record_id)) as records
