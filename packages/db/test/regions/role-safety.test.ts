@@ -125,6 +125,10 @@ const clientsOf = (database: string) => recorded.made.filter((c) => c.database =
 const unsafeLine = (id: string, reason: string) =>
   `db.role_unsafe ${JSON.stringify({ id, reason })}`;
 
+/** A list that came after the answer writes its line in the case that asked for it, not in the next. */
+const listCame = () =>
+  vi.waitFor(() => expect(lines.join()).toContain('db.registry_skipped'), 9_000);
+
 /** Runs `work` while the list of databases answers an error. */
 async function withoutList(work: () => Promise<void>): Promise<void> {
   const list = 'platform_api.databases_list()';
@@ -425,6 +429,40 @@ async function swallows(
 }
 
 /**
+ * A door to the platform's database (or `to`) through which a statement with `text` in it passes only after
+ * `ms`. For the client it also ends the connection that looks at the role: a platform that fails.
+ */
+async function late(
+  text: string,
+  ms: number,
+  kind: 'client' | 'admin',
+  to = String(regions.stub('eu')[`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]),
+): Promise<string> {
+  const url = new URL(to);
+  const real = { port: Number(url.port || 5432), host: url.hostname };
+  const door = createServer((from) => {
+    const to = connect(real.port, real.host);
+    for (const socket of [from, to]) socket.on('error', () => {});
+    let passed = Promise.resolve();
+    from.on('data', (data) => {
+      if (kind === 'client' && data.includes('rolbypassrls')) {
+        from.destroy();
+        return;
+      }
+      const held = data.includes(text) ? new Promise((go) => setTimeout(go, ms)) : undefined;
+      passed = passed.then(() => held).then(() => void to.write(data));
+    });
+    to.pipe(from);
+    from.on('close', () => to.destroy());
+  });
+  await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+  servers.push(door);
+  url.hostname = '127.0.0.1';
+  url.port = String((door.address() as { port: number }).port);
+  return url.toString();
+}
+
+/**
  * What a check says that waits in `silence`, on a clock that passes its limits at once. `beside`: a
  * real database is asked beside it once the limit is over; from there the clock goes no faster than
  * the real one, or it would drop that database before it could answer.
@@ -657,6 +695,59 @@ describe("the control plane's deployment", () => {
     expect(clientsOf(regions.naDatabase)).toEqual([]);
     expect(lines).toEqual([]);
   });
+
+  // `REST_MS` is over before the list is there: the error that came first does not end the check.
+  it.each(['client', 'admin'] as const)(
+    '%s: one fails at once and the list comes late: the unsafe role it leads to is told',
+    async (kind) => {
+      await seal('na1', localUrl('admin', regions.naDatabase), 'admin');
+      await seal('eu2', bypass(regions.euDatabase), kind);
+      try {
+        const door = await late('databases_list', 2_600, kind);
+        deploy('eu', {
+          [`${kind.toUpperCase()}_PLATFORM_DATABASE_URL`]: door,
+          ...(kind === 'admin' && {
+            ADMIN_TENANT_DATABASE_URL: `postgres://erp_admin:x@127.0.0.1:${await port(false)}/x`,
+          }),
+        });
+        expect(await outcome(kind)).toBe('bypassrls');
+        // With a safe one the error is told as before.
+        await seal('eu2', localUrl(kind, regions.euDatabase), kind);
+        resetRegistryCaches();
+        expect(await outcome(kind)).toMatch(/^other: /);
+      } finally {
+        await unseal();
+      }
+    },
+    30_000,
+  );
+
+  it('one fails at once, an unsafe one answers after 2 s and the list later still: it is told', async () => {
+    deploy('eu', {
+      ADMIN_PLATFORM_DATABASE_URL: await late('databases_list', 3_500, 'admin'),
+      ADMIN_TENANT_DATABASE_URL: `postgres://erp_admin:x@127.0.0.1:${await port(false)}/x`,
+      ADMIN_TENANT_DATABASE_URL_EU2: await late(
+        'rolbypassrls',
+        2_300,
+        'admin',
+        bypass(regions.euDatabase),
+      ),
+    });
+    expect(await outcome('admin')).toBe('bypassrls');
+    await listCame();
+  }, 20_000);
+
+  it('an unsafe role found at once does not wait for a list that is late', async () => {
+    deploy('eu', {
+      ADMIN_PLATFORM_DATABASE_URL: await late('databases_list', 7_000, 'admin'),
+      ADMIN_TENANT_DATABASE_URL: bypass(regions.euDatabase),
+    });
+    const started = performance.now();
+    expect(await outcome('admin')).toBe('bypassrls');
+    // The readiness route gives up after 5 s.
+    expect(performance.now() - started).toBeLessThan(4_500);
+    await listCame();
+  }, 20_000);
 
   it('a database that refuses is said at once although another one hangs', async () => {
     deploy('eu', {

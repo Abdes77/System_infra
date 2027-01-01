@@ -1935,8 +1935,9 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
   value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
   region, the same value in each, and leave it there. Without it
-  the domains of customers who left are forgotten; those connected now are noted again within an
-  hour or so, and a customer who was told a TXT record gets another value.
+  the domains of customers who left are forgotten; those connected now, closed workspaces included,
+  are noted again within an hour or so (job `domain-notes`), and a customer who was told a TXT record
+  gets another value.
 - A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
   (needs the grant `customize`). Each open page and each device follows at the next start, when the
   page is shown again, or within about 15 minutes, and wipes its copy.
@@ -5562,7 +5563,7 @@ And one act of staff is only half done there (finding `TS6B-F22`): after **"Open
 | `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. With `code` `NO_ANSWER` the list, or a credential in it, did not come within 10 s: the role check then refuses the process too, because nobody knows what was not looked at. | Check the platform database and `DATABASE_SECRET_KEYS`. |
 | `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
 | `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
-| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s, or within 2 s once another one had failed; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
 | `db.role_unsafe {"id","reason"}` | The login role that a sealed credential of this database names may see too much (the reasons: "refuses to start: unsafe database role"). It is said by client and staff processes; they refuse to start, and `/api/health` answers 503. | Repair the role at that database, or take it out of service at once: `pnpm db:databases set --id <id> --state disabled` (refused while tenants are on it: then repair the role). Within a minute the check passes again. |
 | `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
 

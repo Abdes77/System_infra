@@ -8,6 +8,7 @@ import { billingAdvanceJob } from './billing/advance-job.ts';
 import { meterReportJob } from './billing/meter-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
+import { domainNotesJob } from './domain-notes.ts';
 import { domainReleaseJob } from './domain-release.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
@@ -98,6 +99,7 @@ export const jobs: readonly CronJob[] = [
   usageSweepJob(),
   domainRecheckJob({ more: siteDomainRules() }),
   domainReleaseJob(),
+  domainNotesJob(),
   emailDailyJob(),
   billingAdvanceJob(),
   meterReportJob(),

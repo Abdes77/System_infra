@@ -204,6 +204,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_ends_to_check',
       'billing_end_wishes_take',
       'hostnames_leaving',
+      'hostnames_connected',
       'intake_profiles_by_signature',
       'meter_due',
     ]);
@@ -547,6 +548,37 @@ describe('the platform functions, as erp_client', () => {
       expect(leaksOf(rows, w.b, [])).toEqual([]);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `hostnames_connected` (migration 6001) takes a region and a place to go on from, no
+  // tenant id: the names that are connected, not those only asked for nor the workspace's own address,
+  // for the region that serves them. In a transaction that is rolled back; it writes nothing.
+  it('platform function hostnames_connected: answers only connected names, only for the region that serves them', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('hostnames_connected');
+    expect(platformInputs.hostnames_connected?.args.some((a) => a.swap?.length)).toBe(false);
+    const names = { a: `${newId()}.example.test`, asked: `${newId()}.example.test` };
+    await rolledBack('migrator', async (c) => {
+      const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+      const ask = async (region = 'eu') =>
+        (
+          await c.query('select * from platform_api.hostnames_connected($1::text, null, 1000)', [
+            region,
+          ])
+        ).filter((r) => r.tenant_id === a || r.tenant_id === b);
+      const before = await ask();
+      await c.query(
+        `insert into platform.portal_domains (hostname, tenant_id, status)
+         values ($1, $3::uuid, 'active'), ($2, $4::uuid, 'pending')`,
+        [names.a, names.asked, a, b],
+      );
+      const added = (rows: Record<string, unknown>[]) =>
+        rows.filter((r) => !before.some((was) => was.hostname === r.hostname));
+      for (const status of ['active', 'closed']) {
+        await c.query('update platform.tenants set status = $2 where id = $1::uuid', [a, status]);
+        expect(added(await ask())).toEqual([{ tenant_id: a, hostname: names.a }]);
+      }
+      expect(await ask('na')).toEqual([]);
+    });
   });
 
   // ACROSS_TENANTS: `hostnames_leaving` (migrations 2091 and 4503) takes a region and no tenant id: nothing of a

@@ -9485,6 +9485,10 @@ last holder and the time, through `platform_api.hostname_hold` and `hostname_hel
 `requestDomainOn` refuses another workspace with `DomainProofError` (`CONFLICT` `hostname_proof` and the TXT
 `record`) until the record stands, and `verifyDomainOn` asks again. A request that fails takes the name off the
 hosting before its row; a pending row whose name the hosting does not give up stays for the job.
+The job `domain-notes` (`packages/server/src/domain-notes.ts`, a job of the deployment in the scheduled route)
+walks the connected names of every workspace its region serves, closed ones too (`platform_api.hostnames_connected`,
+migration `6001`), a page of 50 workspaces at a time with a cursor in `platform.job_cursors`, and notes each; a walk
+begins an hour after the last one ended. It asks the hosting nothing.
 
 **Tenant deletion and export.** The export lists `platform/portal_domains.jsonl` (`PLATFORM_TABLES`);
 deletion removes the tenant's rows before `platform.tenants`; a restore keeps the table (`RESTORE_OUTSIDE`,
