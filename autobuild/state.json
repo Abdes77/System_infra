@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "94816ac746c7b75f1e36788ff3243b1453f444bc",
-    "issued": false,
-    "issued_at": "2027-01-01T00:55:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TWS3S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T02:56:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS3S03": {
       "status": "todo",
@@ -129,5 +124,5 @@
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
   "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "a line for the reviewer goes into the brief of S02"
+  "reason": "the plan changes after S02"
 }
